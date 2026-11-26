@@ -18,5 +18,7 @@
   "iso-supply-truck": "res://assets/icons/isometric-game/iso-supply-truck.png",
   "iso-tank-mixed": "res://assets/icons/isometric-game/iso-tank-mixed.png",
   "iso-tiltrotor": "res://assets/icons/isometric-game/iso-tiltrotor.png",
-  "iso-cruise-carrier": "res://assets/icons/isometric-game/iso-cruise-carrier.png"
+  "iso-cruise-carrier": "res://assets/icons/isometric-game/iso-cruise-carrier.png",
+  "iso-crane": "res://assets/icons/isometric-game/iso-crane.png",
+  "iso-radar": "res://assets/icons/isometric-game/iso-radar.png"
 }

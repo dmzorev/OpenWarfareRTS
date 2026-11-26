@@ -133,6 +133,9 @@ internal static class ConfigurationChecks
             const string tankIcon = "res://assets/icons/isometric-game/iso-tank.png";
             Check(isometric.Icons.Count == 1 && models.Models["iso-tank"].Icon == tankIcon && models.Models["tank"].Icon == tankIcon,
                 "The generated isometric tank icon was not attached through its model override");
+            Check(models.Models["headquarters"].Icon == "res://assets/icons/isometric-game/iso-radar.png" &&
+                models.Models["crane"].Icon == "res://assets/icons/isometric-game/iso-crane.png",
+                "The generated building icons were not attached");
             Check(standard.LoadModels().Models["tank"].Icon is null, "Composed icons leaked into the standard profile");
         });
         test("Configuration: icon declarations require concrete models and res paths", () =>

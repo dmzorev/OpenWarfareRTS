@@ -1,0 +1,22 @@
+{
+  "iso-apc-upgradable": "res://assets/icons/isometric-game-facing-180/iso-apc-upgradable.png",
+  "iso-apc-missiles": "res://assets/icons/isometric-game-facing-180/iso-apc-missiles.png",
+  "iso-tank": "res://assets/icons/isometric-game-facing-180/iso-tank.png",
+  "iso-engineer": "res://assets/icons/isometric-game-facing-180/iso-engineer.png",
+  "iso-construction-tiltrotor": "res://assets/icons/isometric-game-facing-180/iso-construction-tiltrotor.png",
+  "iso-fighter": "res://assets/icons/isometric-game-facing-180/iso-fighter.png",
+  "iso-heavy-air-transport": "res://assets/icons/isometric-game-facing-180/iso-heavy-air-transport.png",
+  "iso-wheeled-howitzer": "res://assets/icons/isometric-game-facing-180/iso-wheeled-howitzer.png",
+  "iso-missile-tiltrotor": "res://assets/icons/isometric-game-facing-180/iso-missile-tiltrotor.png",
+  "iso-salvo-carrier": "res://assets/icons/isometric-game-facing-180/iso-salvo-carrier.png",
+  "iso-mobile-aa": "res://assets/icons/isometric-game-facing-180/iso-mobile-aa.png",
+  "iso-radar-buggy": "res://assets/icons/isometric-game-facing-180/iso-radar-buggy.png",
+  "iso-ballistic-carrier": "res://assets/icons/isometric-game-facing-180/iso-ballistic-carrier.png",
+  "iso-shield-truck": "res://assets/icons/isometric-game-facing-180/iso-shield-truck.png",
+  "iso-stealth-truck": "res://assets/icons/isometric-game-facing-180/iso-stealth-truck.png",
+  "iso-supply-tiltrotor": "res://assets/icons/isometric-game-facing-180/iso-supply-tiltrotor.png",
+  "iso-supply-truck": "res://assets/icons/isometric-game-facing-180/iso-supply-truck.png",
+  "iso-tank-mixed": "res://assets/icons/isometric-game-facing-180/iso-tank-mixed.png",
+  "iso-tiltrotor": "res://assets/icons/isometric-game-facing-180/iso-tiltrotor.png",
+  "iso-cruise-carrier": "res://assets/icons/isometric-game-facing-180/iso-cruise-carrier.png"
+}
