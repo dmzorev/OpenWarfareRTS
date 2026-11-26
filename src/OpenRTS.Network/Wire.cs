@@ -17,7 +17,7 @@ internal static class Wire
         CommandKind.SetRally, CommandKind.Enter, CommandKind.Unload, CommandKind.UnloadAt,
         CommandKind.PlanConstruction, CommandKind.BuildSite, CommandKind.CancelConstruction,
         CommandKind.StartUpgrade, CommandKind.CancelUpgrade, CommandKind.Transform, CommandKind.Land,
-        CommandKind.ReturnToBase, CommandKind.AttackContact, CommandKind.Aim, CommandKind.ClearAim];
+        CommandKind.ReturnToBase, CommandKind.AttackContact, CommandKind.Aim, CommandKind.ClearAim, CommandKind.Pickup];
     internal static byte[] Pack(Action<BinaryWriter> write)
     {
         using var s = new MemoryStream();

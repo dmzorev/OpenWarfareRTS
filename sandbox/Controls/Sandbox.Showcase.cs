@@ -93,7 +93,8 @@ public partial class Sandbox
 
         void Add(UnitActionKind kind, string text, string tooltip)
         {
-            var button = TerminalButton(text, tooltip, () => ActivateAction(kind, Input.IsPhysicalKeyPressed(Key.Shift)));
+            var button = TerminalButton(text, tooltip, () => ActivateAction(
+                kind == UnitActionKind.Enter ? DefaultBoardingAction() : kind, Input.IsPhysicalKeyPressed(Key.Shift)));
             button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             _actionButtons.Add(kind, button);
             row.AddChild(button);

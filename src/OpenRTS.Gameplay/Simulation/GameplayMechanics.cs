@@ -49,6 +49,7 @@ public sealed class GameplayMechanics
     public static GameplayRegistration<IConstructionMechanic> BuiltInConstruction { get; } = new("openrts.construction", 1, static () => new StandardConstruction());
     public GameplayRegistration<ICaptureMechanic>? Capture { get; init; } = BuiltInCapture;
     public GameplayRegistration<ITransportMechanic>? Transport { get; init; } = BuiltInTransport;
+    public IReadOnlyList<GameplayRegistration<ICargoTransferMode>> CargoTransfers { get; init; } = [];
     public GameplayRegistration<IConstructionMechanic>? Construction { get; init; } = BuiltInConstruction;
     public GameplayRegistration<IEndOfTickRule>? EndOfTick { get; init; }
     public ProductionRateRule? ProductionRate { get; init; }
@@ -91,6 +92,13 @@ public sealed partial class SimulationWorld
 {
     private void WriteMechanics(BinaryWriter writer)
     {
+        if (_mechanics.CargoTransfers.Count > 0)
+        {
+            writer.Write(37);
+            writer.Write(_mechanics.CargoTransfers.Count);
+            foreach (var registration in _mechanics.CargoTransfers.OrderBy(item => item.Id, StringComparer.Ordinal))
+                registration.WriteIdentity(writer);
+        }
         writer.Write(35); // Includes canonical roof work flights.
         writer.Write((int)_mechanics.ConstructionPayment);
         WriteTransformations(writer);

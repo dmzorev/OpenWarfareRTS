@@ -169,6 +169,7 @@ public partial class Sandbox
         Check(type.IdleAnimation, 10, 9, "frame1");
         Check(type.IdleAnimation, 10, 9, "frame2", 1);
         probe.Node.Visible = false; probe.Node.QueueFree();
+        VerifyPartHeights(resource);
         void Check(int animation, int duration, int tick, string expected, float alpha = 0)
         {
             var view = new EntityPresentation(0, FacingDirection.North, FacingDirection.North, FacingDirection.North, FacingDirection.North,
@@ -182,6 +183,55 @@ public partial class Sandbox
         static Texture2D TestTexture(string name, Color color) => new GradientTexture2D
         { Width = 4, Height = 4, ResourceName = name, Gradient = new Gradient { Colors = [color, color] } };
     }
+
+    private void VerifyPartHeights(string resource)
+    {
+        var units = UnitCatalog.Load([new("part-height-unit", "u: {Health: {HP: 1}, Presentation: {Model: m, Animations: [idle, move]}}")]);
+        var models = ModelCatalog.Load([new("part-height-model", $$"""
+            m:
+              Model:
+                Parts:
+                  body: { Resource: '{{resource}}' }
+                  cargo: { Resource: '{{resource}}', Parent: body, Offset: [0.5, 0], HeightOffset: -1.25, Layer: 1 }
+                  low: { Resource: '{{resource}}', Parent: body, HeightOffset: 0.75, Layer: 2 }
+                  turret: { Resource: '{{resource}}', Parent: low, HeightOffset: 1.25, Layer: 3 }
+                Animations:
+                  idle: { Sequence: stand, Parts: [body, cargo, low, turret] }
+                  move: { Sequence: travel, Parts: [body, cargo, low, turret] }
+            """)]);
+        var camera = new Camera3D { Projection = Camera3D.ProjectionType.Orthogonal,
+            Size = 12, RotationDegrees = new(-35.26439f, 45, 0) };
+        AddChild(camera);
+        camera.Position = camera.Basis.Z * 10;
+        var probe = new SpriteWorldView(units, models);
+        AddChild(probe.Node);
+        probe.AlignDepthWithCamera(camera);
+        var north = FacingDirection.North;
+        var view = new EntityPresentation(0, north, north, north, north,
+            new(units.Units[0].IdleAnimation, 0, 0), AnimationPlayback.None, 0);
+        probe.Apply([new(new(1), 0, new(1024, 1024), new(1024, 1024), view)], 0, 0, 10);
+        var batch = probe.Node.GetChildren().OfType<MultiMeshInstance3D>().Single(n => n.Multimesh.VisibleInstanceCount != 0).Multimesh;
+        if (batch.VisibleInstanceCount != 4)
+            throw new InvalidOperationException("Part height fixture did not draw all attachments.");
+        if (DisplayServer.GetName() != "headless")
+        {
+            var root = batch.GetInstanceTransform(0).Origin;
+            var origin = camera.UnprojectPosition(root);
+            Vector3[] offsets = [new(0.5f, -1.25f, 0), new(0, 0.75f, 0), new(0, 2, 0)];
+            for (int i = 0; i < offsets.Length; i++)
+            {
+                var part = batch.GetInstanceTransform(i + 1).Origin;
+                var projected = camera.UnprojectPosition(part);
+                var expected = camera.UnprojectPosition(root + offsets[i]);
+                if (projected.DistanceTo(expected) > 0.1f || part.Y <= root.Y)
+                    throw new InvalidOperationException($"Part {i + 1}: projection {projected} expected {expected}, depth {part.Y} must exceed {root.Y}.");
+            }
+        }
+        probe.Node.Visible = false;
+        probe.Node.QueueFree();
+        camera.QueueFree();
+    }
+
     private void VerifyDirectionalAnimation()
     {
         string resource = $"res://.godot/presentation-tests/facings-{System.Environment.ProcessId}.tres";

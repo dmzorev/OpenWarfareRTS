@@ -119,9 +119,26 @@ internal static class PresentationChecks
             NavigationChecks.Reject<ContentException>(() => Load("m: {Model: {Parts: {body: {Resource: 'res://x', Parent: body}}}}"));
             NavigationChecks.Reject<ContentException>(() => Load("m: {Model: {Parts: {body: {Resource: 'res://x', Size: [1]}}}}"));
             NavigationChecks.Reject<ContentException>(() => Load("m: {Model: {Parts: {body: {Resource: 'res://x', Facings: 65}}}}"));
+            NavigationChecks.Reject<ContentException>(() => Load("m: {Model: {Parts: {body: {Resource: 'res://x', HeightOffset: 33}}}}"));
             NavigationChecks.Reject<ContentException>(() => Load("m: {Model: {Parts: {body: {Resource: 'res://x'}}, Animations: {idle: {Sequence: stand, Parts: [missing]}}}}"));
             var missing = UnitCatalog.Load([new("u", "u: {Health: {HP: 1}, Presentation: {Model: absent}}")]);
             NavigationChecks.Reject<ArgumentException>(() => models.ValidateUnits(missing));
+        });
+        test("Part heights accumulate along the attachment chain independently of horizontal and draw offsets", () =>
+        {
+            var model = ModelCatalog.Load([new("part-heights", """
+                m:
+                  Model:
+                    Parts:
+                      frame: { Resource: 'res://frame', Offset: [0.5, -1], HeightOffset: 0.5 }
+                      cargo: { Resource: 'res://cargo', Parent: frame, HeightOffset: -1.25, Layer: 1 }
+                      cradle: { Resource: 'res://cradle', Parent: frame, HeightOffset: 1.75 }
+                      turret: { Resource: 'res://turret', Parent: cradle, Layer: 2 }
+                      floor: { Resource: 'res://floor' }
+                """)]).Models["m"];
+            double Height(string id) => model.PartHeight(model.Parts.IndexOf(model.Parts.Single(part => part.Id == id)));
+            NavigationChecks.Check(Height("frame") == 0.5 && Height("cargo") == -0.75 &&
+                Height("turret") == 2.25 && Height("floor") == 0, "Part heights did not resolve through their parents");
         });
     }
 }

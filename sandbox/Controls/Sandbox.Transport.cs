@@ -28,7 +28,7 @@ public partial class Sandbox
         if (id == carrier.Id || !_selectionPoses.TryGetValue(id, out var pose) || !Controls(pose.Presentation.Owner)) return false;
         var type = _catalog!.Units[carrier.UnitType];
         var passenger = _catalog.Units[pose.UnitType].Passenger;
-        return (type.Flight is null || carrier.Flight.Phase == FlightPhase.Landed || type.Flight.Mode == FlightMode.Hover) && passenger is not null && type.TransportFor(carrier.Upgrade.Completed) is { } transport && passenger.Slots <= transport.Slots &&
+        return (type.Flight is null || carrier.Flight.Phase == FlightPhase.Landed || type.Flight.Mode == FlightMode.Hover) && passenger is not null && type.TransportFor(carrier.Upgrade.Completed) is { UsesPickupOrder: false } transport && passenger.Slots <= transport.Slots &&
             transport.Accepts.Contains(passenger.Type) && !_loadedTransports.Contains(id) &&
             (carrier.Presentation.Owner == pose.Presentation.Owner || carrier.Presentation.Owner == 0 && !type.Movable);
     }
@@ -42,6 +42,34 @@ public partial class Sandbox
 
     private bool CanUnload(EntityPose carrier) =>
         _selection.Contains(carrier.Id) && Controls(carrier.Presentation.Owner) && _loadedTransports.Contains(carrier.Id);
+
+    private bool EmptyExternalTransport(EntityId id) => _selectionPoses.TryGetValue(id, out var pose) &&
+        Controls(pose.Presentation.Owner) && !pose.Construction.Active && !pose.Upgrade.Active &&
+        !_loadedTransports.Contains(id) && _catalog!.Units[pose.UnitType].Transport is { UsesPickupOrder: true };
+
+    private bool CanPickupWithSelection()
+    {
+        foreach (var id in _selection.Ids)
+            if (EmptyExternalTransport(id)) return true;
+        return false;
+    }
+
+    private UnitActionKind DefaultBoardingAction() => CanPickupWithSelection() ? UnitActionKind.Pickup : UnitActionKind.Enter;
+
+    private EntityId PickupCarrier(EntityPose target)
+    {
+        if (target.Construction.Active || target.Upgrade.Active || target.Transformation.Phase != TransformationPhase.None ||
+            _loadedTransports.Contains(target.Id) || _catalog!.Units[target.UnitType].Passenger is not { } passenger) return default;
+        foreach (var id in _selection.Ids)
+        {
+            if (id == target.Id || !EmptyExternalTransport(id)) continue;
+            var carrier = _selectionPoses[id];
+            var transport = _catalog.Units[carrier.UnitType].Transport!;
+            if (carrier.Presentation.Owner == target.Presentation.Owner && passenger.Slots <= transport.Slots &&
+                transport.Accepts.Contains(passenger.Type)) return id;
+        }
+        return default;
+    }
 
     private void RefreshStoredPanel()
     {
@@ -91,6 +119,7 @@ public partial class Sandbox
             _session!.Submit(CommandKind.Unload, entity: carrier.Id);
             return true;
         }
-        return IssueAction(UnitActionKind.Enter, default, carrier.Id, click.ShiftPressed);
+        return IssueAction(UnitActionKind.Pickup, default, carrier.Id, click.ShiftPressed) ||
+            IssueAction(UnitActionKind.Enter, default, carrier.Id, click.ShiftPressed);
     }
 }

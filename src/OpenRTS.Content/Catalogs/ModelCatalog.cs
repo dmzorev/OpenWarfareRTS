@@ -11,12 +11,22 @@ public sealed record ModelPart(string Id, int Parent, string Resource, ModelFaci
     double Width, double Height, double PivotX, double PivotY, double OffsetX, double OffsetY, int Layer, string? Mount = null, ReadOnlyCollection<string>? VisibleWhen = null, ReadOnlyCollection<string>? HiddenWhen = null,
     double Spin = 0, string? SpinWhen = null, string? LoopWhen = null, string? LoopAnimation = null, int Facings = 0,
     ModelDrawLayer? DrawLayer = null, bool EmitterSpin = false, double SpriteRotation = 0, (double X, double Y)? Muzzle = null,
-    bool AimAtConstruction = false, (double X, double Y, double Z)? MuzzleLocal = null, int? FarLayer = null);
+    bool AimAtConstruction = false, (double X, double Y, double Z)? MuzzleLocal = null, int? FarLayer = null, double HeightOffset = 0);
 public sealed record ModelAnimation(string Sequence, ReadOnlyCollection<string> Parts, double Bob, double Recoil, double Flash, double ScaleFrom = 1, double OpacityFrom = 1, double SlideX = 0, double SlideY = 0, ModelFacing? Facing = null, string? WindupSequence = null, (double X, double Y, double Z)? LaunchLocal = null);
 public sealed record ModelState(double Red, double Green, double Blue, double Scale, double Opacity, double Pulse = 0);
 public sealed record ModelDefinition(string Id, ReadOnlyCollection<ModelPart> Parts,
     ReadOnlyDictionary<string, ModelAnimation> Animations, ReadOnlyDictionary<string, ModelState> States, string? DamagedState = null, string? DestroyedState = null,
-    ModelDrawLayer DrawLayer = ModelDrawLayer.World, double SortOffset = 0, string? Icon = null);
+    ModelDrawLayer DrawLayer = ModelDrawLayer.World, double SortOffset = 0, string? Icon = null,
+    (double X, double Y, double Z)? CargoOffset = null, double PickScale = 1, string? CargoParachute = null)
+{
+    public double PartHeight(int index)
+    {
+        double height = 0;
+        for (int part = index; part >= 0; part = Parts[part].Parent)
+            height += Parts[part].HeightOffset;
+        return height;
+    }
+}
 
 /// <summary>Adapter declarations, loaded separately from UnitCatalog; never used by World.Step.</summary>
 public sealed class ModelCatalog
@@ -79,6 +89,8 @@ public sealed class ModelCatalog
                     if (part.DrawLayer is { } layer && !Enum.IsDefined(layer))
                         throw node.Error(id + ".Model.Parts." + name + ".DrawLayer", "Unknown sprite layer.");
                     ValidateVector(part.Size, 0.01, 32, "Size"); ValidateVector(part.Pivot, 0, 1, "Pivot"); ValidateVector(part.Offset, -32, 32, "Offset");
+                    if (!double.IsFinite(part.HeightOffset) || Math.Abs(part.HeightOffset) > 32)
+                        throw node.Error(id + ".Model.Parts." + name + ".HeightOffset", "Requires a finite value in -32..32.");
                     if (part.Muzzle is { } muzzle)
                         ValidateVector(muzzle, 0, 1, "Muzzle");
                     if (part.MuzzleLocal is { } localMuzzle &&
@@ -92,7 +104,7 @@ public sealed class ModelCatalog
                             throw node.Error(id + ".Model.Parts." + name + ".Muzzle", "Each muzzle must name a distinct Mount.");
                     }
                     ordered.Add(new(name, parent, part.Resource, part.Facing, part.Size[0], part.Size[1], part.Pivot[0], part.Pivot[1], part.Offset[0], part.Offset[1], part.Layer, part.Mount, Array.AsReadOnly(part.VisibleWhen), Array.AsReadOnly(part.HiddenWhen), part.Spin, part.SpinWhen, part.LoopWhen, part.LoopAnimation, part.Facings, part.DrawLayer, part.EmitterSpin, part.SpriteRotation, part.Muzzle is { } point ? (point[0], point[1]) : null, part.AimAtConstruction,
-                        part.MuzzleLocal is { } local ? (local[0], local[1], local[2]) : null, part.FarLayer));
+                        part.MuzzleLocal is { } local ? (local[0], local[1], local[2]) : null, part.FarLayer, part.HeightOffset));
                     pending.RemoveAt(i--); progress = true;
                 }
                 if (!progress) throw node.Error(id + ".Model.Parts", "Part parent cycle.");
@@ -118,8 +130,13 @@ public sealed class ModelCatalog
                     throw node.Error(id + ".Model.States." + name, "State tint requires three values in 0..2.");
                 states.Add(name, new(state.Tint[0], state.Tint[1], state.Tint[2], state.Scale, state.Opacity, state.Pulse));
             }
+            if (options.CargoOffset is { } cargo && (cargo.Length != 3 || cargo.Any(v => !double.IsFinite(v) || Math.Abs(v) > 32)))
+                throw node.Error(id + ".Model.CargoOffset", "Requires three finite values in -32..32.");
+            if (options.CargoParachute is { } chute && !chute.StartsWith("res://", StringComparison.Ordinal))
+                throw node.Error(id + ".Model.CargoParachute", "Requires a res:// texture path.");
             models.Add(id, new(id, Array.AsReadOnly(ordered.ToArray()), new(animations), new(states), options.DamagedState, options.DestroyedState,
-                options.DrawLayer, options.SortOffset, options.Icon));
+                options.DrawLayer, options.SortOffset, options.Icon, options.CargoOffset is { } anchor ? (anchor[0], anchor[1], anchor[2]) : null,
+                options.PickScale, options.CargoParachute));
             void ValidateVector(double[] value, double min, double max, string name)
             {
                 if (value.Length != 2 || value.Any(v => v < min || v > max)) throw node.Error(id + ".Model.Parts." + name, $"Requires two values in {min}..{max}.");
@@ -173,6 +190,9 @@ public sealed class ModelCatalog
     private sealed class ModelOptions
     {
         public string? Icon { get; set; }
+        public double[]? CargoOffset { get; set; }
+        [Range(0.1, 2.0)] public double PickScale { get; set; } = 1;
+        public string? CargoParachute { get; set; }
         public string? DamagedState { get; set; }
         public string? DestroyedState { get; set; }
         public string Kind { get; set; } = "Sprite";
@@ -203,6 +223,7 @@ public sealed class ModelCatalog
         public double[] Size { get; set; } = [1, 1];
         public double[] Pivot { get; set; } = [0.5, 0.5];
         public double[] Offset { get; set; } = [0, 0];
+        public double HeightOffset { get; set; }
         [Range(0, 16)] public int Layer { get; set; }
         [Range(0, 16)] public int? FarLayer { get; set; }
         public ModelDrawLayer? DrawLayer { get; set; }

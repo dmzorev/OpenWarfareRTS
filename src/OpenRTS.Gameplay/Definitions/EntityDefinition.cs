@@ -65,7 +65,7 @@ public sealed record EntityDefinition
         WorkInterval = workInterval;
         Supply = supply;
         if (supply is not null && (spatial is null || health is null ||
-            (supply.Role == SupplyRole.Truck ? !spatial.Movable || passenger is not null : spatial.Movable) ||
+            (supply.Role == SupplyRole.Truck ? !spatial.Movable : spatial.Movable) ||
             supply.Role == SupplyRole.Depot && spatial.Footprint is null ||
             supply.Role == SupplyRole.Mine && (capturable is not null ||
                 !supply.RemoveWhenEmpty && (spatial.Footprint is null || health.Destruction != DestructionPolicy.Neutralize))))
@@ -92,6 +92,9 @@ public sealed record EntityDefinition
             throw new ArgumentException("Passenger requires a movable unit without a footprint or production.");
         if (transport is not null && (health is null || spatial is null || !spatial.Movable && transport.UnloadDistance != -1))
             throw new ArgumentException("Transport requires health and spatial capability; static transports unload in place.");
+        if (transport is { } cargo && (cargo.UsesPickupOrder || cargo.UsesUnloadTransfer) &&
+            (flight?.Mode != FlightMode.Hover || cargo.UnloadDistance < 0))
+            throw new ArgumentException("Configured cargo transfer requires a hover aircraft and an unload distance.");
         if (economy is not null && (spatial is null || spatial.Movable || presentation is null || !presentation.States.Contains(economy.LowPowerState))) throw new ArgumentException("Economy requires an immobile entity and declared lowpower state.");
         if (capturable is not null && (spatial is null || spatial.Movable || health is null || health.Destruction == DestructionPolicy.Invulnerable)) throw new ArgumentException("Capturable requires an immobile attackable entity with health.");
         if (health?.Destruction == DestructionPolicy.Neutralize && capturable is null && supply?.Role != SupplyRole.Mine) throw new ArgumentException("Neutralize requires Capturable.");

@@ -417,6 +417,59 @@ supply-tiltrotor:
     States:
       loaded: { Tint: [0.9, 1.1, 0.9] }
 
+supply-carryall:
+  Inherits: ^sprite
+  Model:
+    States:
+      airborne: { Tint: [1, 1, 1] }
+      loaded: { Tint: [1, 1, 1] }
+    Parts:
+      body:
+        Resource: res://resources/units/supply-carryall-top.tres
+        Size: [5.6, 5.6]
+        HiddenWhen: [airborne, loaded]
+      flight:
+        Resource: res://resources/units/supply-carryall-top-airborne.tres
+        Size: [5.6, 5.6]
+        VisibleWhen: [airborne]
+        HiddenWhen: [loaded]
+        LoopAnimation: move
+        LoopWhen: airborne
+      loaded-body:
+        Resource: res://resources/units/supply-carryall-loaded-top.tres
+        Size: [5.6, 5.6]
+        VisibleWhen: [loaded]
+        HiddenWhen: [airborne]
+      loaded-flight:
+        Resource: res://resources/units/supply-carryall-loaded-top-airborne.tres
+        Size: [5.6, 5.6]
+        VisibleWhen: [loaded, airborne]
+        LoopAnimation: move
+        LoopWhen: airborne
+    Animations:
+      idle:
+        { Sequence: stand, Parts: [body, flight, loaded-body, loaded-flight] }
+      move: { Sequence: travel, Parts: [flight, loaded-flight] }
+
+carryall:
+  Inherits: supply-carryall
+  Model:
+    Icon: res://assets/icons/isometric-game/iso-carryall.png
+    CargoOffset: [0, 0.25, 0.32]
+    PickScale: 0.66667
+    CargoParachute: res://assets/effects/cargo-parachute.png
+    States:
+      -loaded:
+    Parts:
+      body: { HiddenWhen: [airborne], Size: [4.2, 4.2] }
+      flight: { -HiddenWhen, Size: [4.2, 4.2] }
+      -loaded-body:
+      -loaded-flight:
+    Animations:
+      idle: { Parts: [body, flight] }
+      move: { Parts: [flight] }
+      fire: { Sequence: stand, Parts: [body] }
+
 heavy-air-transport:
   Inherits: ^sprite
   Model:

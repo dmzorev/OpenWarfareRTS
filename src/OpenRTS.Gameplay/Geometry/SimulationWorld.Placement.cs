@@ -25,13 +25,15 @@ public sealed partial class SimulationWorld
     }
 
     private bool TryFindExitPlacement(int type, WorldPosition exit, int radius, out WorldPosition point, UnitDefinition? origin = null,
-        WorldPosition? originPosition = null, WorldBox? avoid = null, bool clearPath = false)
+        WorldPosition? originPosition = null, WorldBox? avoid = null, bool clearPath = false, EntityId cargoCarrier = default)
     {
         point = default;
         long best = long.MaxValue;
         var definition = _types[type];
         var body = definition.Body;
         var index = _motion ?? _combatIndex;
+        Predicate<EntityId>? blocks = cargoCarrier != default && _motion is null
+            ? id => TryGetEntity(id, out var entity) && GroundContact(entity) : null;
         int first = -(radius / 256) * 256;
         long radiusSquared = (long)radius * radius;
 
@@ -51,7 +53,7 @@ public sealed partial class SimulationWorld
                 if (origin is not null && (origin.Footprint is { } footprint
                     ? Construction.ConstructionGeometry.Touches(footprint, center, candidate, candidate, body)
                     : ObjectGeometry.DistanceSquared(definition, candidate, origin, center, out _, out _) == 0)) continue;
-                if (index is not null && !index.ClearPlacement(candidate, out _, body)) continue;
+                if (index is not null && !index.ClearPlacement(candidate, out _, body, cargoCarrier, blocks)) continue;
                 best = distance;
                 point = GroundPosition(candidate, exit.Elevation);
             }

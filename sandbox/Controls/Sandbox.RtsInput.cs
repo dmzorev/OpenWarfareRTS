@@ -155,7 +155,18 @@ public partial class Sandbox
         _availabilityRevision = -1;
         RefreshCommandSelection();
         foreach (var (kind, button) in _actionButtons)
-        { button.Disabled = !CanIssue(kind); button.Modulate = _armedAction == kind ? ActiveButtonColor : Colors.White; }
+        {
+            var action = kind;
+            if (kind == UnitActionKind.Enter)
+            {
+                action = DefaultBoardingAction();
+                bool pickup = action == UnitActionKind.Pickup;
+                button.Text = pickup ? "Enter · Подхватить" : "Enter · Войти";
+                button.TooltipText = pickup ? "Выберите свою наземную машину" : "Enter → войти в транспорт или здание";
+            }
+            button.Disabled = !CanIssue(action);
+            button.Modulate = _armedAction == action ? ActiveButtonColor : Colors.White;
+        }
     }
     private EntityPose? Selected() => _selectionPoses.TryGetValue(_activeRecipients.Length > 0 ? _activeRecipients[0] : _selection.Primary, out var pose) ? pose : null;
     private EntityPose? Pick(WorldPosition point)
@@ -248,6 +259,7 @@ public partial class Sandbox
         }
         if (kind is UnitActionKind.Land or UnitActionKind.ReturnToBase) return _canControl && Controlled().Any(id => _catalog.Units[_selectionPoses[id].UnitType].Flight is { } flight && (kind != UnitActionKind.Land || !flight.NeedsRunway));
         if (kind == UnitActionKind.Enter) return Controlled().Any(id => _catalog.Units[_selectionPoses[id].UnitType].Passenger is not null);
+        if (kind == UnitActionKind.Pickup) return CanPickupWithSelection();
         if (kind is UnitActionKind.Unload or UnitActionKind.UnloadAt) return SelectedTransports().Length > 0;
         return _canControl && kind switch { UnitActionKind.Attack => _canAttack, UnitActionKind.AttackMove => _canAttackMove, UnitActionKind.Repair => _canRepair, UnitActionKind.Move => _canMove, _ => true };
     }
@@ -256,7 +268,7 @@ public partial class Sandbox
         ResetPlacementRotation();
         _armedCustom = null; _panelDirty = true; _placing = false; _productionPlacement = null; _sitePlacement = null;
         if (!CanIssue(kind)) { _notice = "Действие недоступно текущему выбору."; return false; }
-        if (kind is UnitActionKind.Move or UnitActionKind.AttackMove or UnitActionKind.Attack or UnitActionKind.Repair or UnitActionKind.Enter or UnitActionKind.UnloadAt or UnitActionKind.Land)
+        if (kind is UnitActionKind.Move or UnitActionKind.AttackMove or UnitActionKind.Attack or UnitActionKind.Repair or UnitActionKind.Enter or UnitActionKind.Pickup or UnitActionKind.UnloadAt or UnitActionKind.Land)
         { _armedAction = kind; _queueArmed = queued; _pointerDown = false; if (_rtsOverlay is not null) _rtsOverlay.Marquee = null; }
         else IssueAction(kind, default, default, queued);
         UpdateRtsCursor(); return true;
@@ -264,6 +276,12 @@ public partial class Sandbox
     private bool IssueAction(UnitActionKind kind, WorldPosition point, EntityId target, bool queued)
     {
         if (_session is null) return false;
+        if (kind == UnitActionKind.Pickup)
+        {
+            if (!_selectionPoses.TryGetValue(target, out var vehicle) || PickupCarrier(vehicle) is not { Value: > 0 } pickup) return false;
+            _session.Issue(new(kind, new EntitySet([pickup]), Target: target, Queued: queued));
+            return true;
+        }
         if (kind == UnitActionKind.Enter)
         {
             if (!_selectionPoses.TryGetValue(target, out var carrier)) return false;
@@ -339,7 +357,7 @@ public partial class Sandbox
                 return;
             }
             var kind = armed == UnitActionKind.AttackMove && picked is { } armedEnemy && Enemy(armedEnemy) ? UnitActionKind.Attack : armed;
-            if (IssueAction(kind, point, kind is UnitActionKind.Attack or UnitActionKind.Repair or UnitActionKind.Enter ? picked?.Id ?? default : default, click.ShiftPressed || _queueArmed) && !click.ShiftPressed)
+            if (IssueAction(kind, point, kind is UnitActionKind.Attack or UnitActionKind.Repair or UnitActionKind.Enter or UnitActionKind.Pickup ? picked?.Id ?? default : default, click.ShiftPressed || _queueArmed) && !click.ShiftPressed)
                 _armedAction = null;
             UpdateRtsCursor(); return;
         }
@@ -450,7 +468,7 @@ public partial class Sandbox
                 CenterCamera(new((float)poses.Average(p => p.Current.X) / 1024, (float)poses.Average(p => p.Current.Y) / 1024));
             return true;
         }
-        var action = code switch { Key.A => CanIssue(UnitActionKind.AttackMove) ? UnitActionKind.AttackMove : UnitActionKind.Attack, Key.M => UnitActionKind.Move, Key.Enter => UnitActionKind.Enter, Key.J => UnitActionKind.ReturnToBase, Key.L => UnitActionKind.Land, Key.S => UnitActionKind.Stop, Key.H => UnitActionKind.HoldPosition, _ => (UnitActionKind?)null };
+        var action = code switch { Key.A => CanIssue(UnitActionKind.AttackMove) ? UnitActionKind.AttackMove : UnitActionKind.Attack, Key.M => UnitActionKind.Move, Key.Enter => DefaultBoardingAction(), Key.J => UnitActionKind.ReturnToBase, Key.L => UnitActionKind.Land, Key.S => UnitActionKind.Stop, Key.H => UnitActionKind.HoldPosition, _ => (UnitActionKind?)null };
         return action is { } kind && ActivateAction(kind, key.ShiftPressed);
     }
     private void UpdateRtsCursor()
@@ -466,6 +484,8 @@ public partial class Sandbox
             else if (_armedAction == UnitActionKind.UnloadAt) cursor = RtsCursor.Unload;
             else if (_armedAction == UnitActionKind.Enter)
                 cursor = hovered is { } entry && CanBoardSelected(entry) ? RtsCursor.Enter : RtsCursor.Unavailable;
+            else if (_armedAction == UnitActionKind.Pickup)
+                cursor = hovered is { } pickup && PickupCarrier(pickup) != default ? RtsCursor.Enter : RtsCursor.Unavailable;
             else if (_armedCustom is null && (_armedAction is null or UnitActionKind.Attack or UnitActionKind.AttackMove) &&
                 hovered is null && !Input.IsPhysicalKeyPressed(Key.Ctrl) && !Input.IsPhysicalKeyPressed(Key.Alt) &&
                 PickRadarContact(_pointer) is { } contact)
@@ -473,7 +493,8 @@ public partial class Sandbox
                     _radarWeapons.Any(pair => pair.Value <= contact.Level && _selection.Contains(pair.Key)) ? RtsCursor.Attack : RtsCursor.Unavailable;
             else if (_armedAction is null && _armedCustom is null && !Input.IsPhysicalKeyPressed(Key.Ctrl) && !Input.IsPhysicalKeyPressed(Key.Alt) && hovered is { } host && CanUnload(host))
                 cursor = RtsCursor.Unload;
-            else if (_armedAction is null && _armedCustom is null && !Input.IsPhysicalKeyPressed(Key.Ctrl) && !Input.IsPhysicalKeyPressed(Key.Alt) && hovered is { } transport && CanBoardSelected(transport))
+            else if (_armedAction is null && _armedCustom is null && !Input.IsPhysicalKeyPressed(Key.Ctrl) && !Input.IsPhysicalKeyPressed(Key.Alt) && hovered is { } transport &&
+                (CanBoardSelected(transport) || PickupCarrier(transport) != default))
                 cursor = RtsCursor.Enter;
             else if (_armedAction == UnitActionKind.Repair || _armedAction is null && CanIssue(UnitActionKind.Repair) && hovered is { } candidate && Ally(candidate) && candidate.Health < _catalog!.Units[candidate.UnitType].MaxHealth && _catalog.Units[candidate.UnitType].Armor != ArmorKind.Living)
             { cursor = hovered is { } ally && Ally(ally) && ally.Health < _catalog!.Units[ally.UnitType].MaxHealth && _catalog.Units[ally.UnitType].Armor != ArmorKind.Living ? RtsCursor.Repair : RtsCursor.Unavailable; }

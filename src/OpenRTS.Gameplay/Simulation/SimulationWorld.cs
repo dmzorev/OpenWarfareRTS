@@ -120,7 +120,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         if (mechanics.Capture is { } capture && (usesCapture || !ReferenceEquals(capture, GameplayMechanics.BuiltInCapture)))
             _capture = new(this, capture.Create());
         if (mechanics.Transport is { } transport && (usesTransport || !ReferenceEquals(transport, GameplayMechanics.BuiltInTransport)))
-            _transport = new(this, transport.Create());
+            _transport = new(this, transport.Create(), _types, mechanics.CargoTransfers);
         if (mechanics.Construction is { } construction && (usesConstruction || !ReferenceEquals(construction, GameplayMechanics.BuiltInConstruction)))
             _construction = new(this, construction.Create(), mechanics.ConstructionPayment);
         _combatTargetRule = mechanics.CombatTargeting?.Create();
@@ -287,6 +287,17 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             if (IsAircraft(entity) && type.States.Contains("airborne"))
                 states = Airborne(entity) ? states | type.StateMask("airborne") : states & ~type.StateMask("airborne");
             var carrier = TransportSystem.Project(_transport, entity, type, ref states, out var spatial);
+            var facing = entityPresentation;
+            CargoDescent drop = default;
+            bool externalCargo = false;
+            if (carrier != default)
+            {
+                var host = _entityHandles[_indices[carrier]];
+                drop = host.Has<FlightState>() ? _transport!.CargoDrop(host, entityIdentity.Id, host.Get<OrderState>(), host.Get<FlightState>().WorkStart) : default;
+                if (drop.Ticks > 0) drop = drop with { Destination = GroundPosition(drop.Destination, 0) };
+                externalCargo = TypeOf(host).Transport?.External == true || drop.Ticks > 0;
+                if (externalCargo) facing = host.Get<PresentationState>();
+            }
             var construction = _construction?.Project(entity, type, ref states) ?? default;
             if (!construction.Active && type.LowPowerVisualMask != 0 && ReadConditions(type, entityOwnership.Owner).HasFlag(GameplayConditions.LowPower))
                 states |= type.LowPowerVisualMask;
@@ -301,10 +312,13 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             var capture = _capture?.GetProgress(entity, entityOrders) ?? default;
             var captureTarget = _capture?.GetTargetProgress(entity, type) ?? default;
             destination[i] = new(entityIdentity.Id, entityIdentity.Type, spatial.Previous, spatial.Position,
-                new(entityOwnership.Owner, entityPresentation.PreviousBodyFacing, entityPresentation.BodyFacing, entityPresentation.PreviousWeaponFacing, entityPresentation.WeaponFacing,
+                new(entityOwnership.Owner, facing.PreviousBodyFacing, facing.BodyFacing,
+                    externalCargo ? facing.PreviousBodyFacing : facing.PreviousWeaponFacing, externalCargo ? facing.BodyFacing : facing.WeaponFacing,
                     entityPresentation.BodyAnimation, entityPresentation.WeaponAnimation, states),
-                new(entityOrders.ActiveOrder.Kind, entityOrders.OrderPhase, entityMotion.Target, entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Build or UnitActionKind.UpgradeSupport or UnitActionKind.Capture ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget, entityOrders.PendingOrders?.Count ?? 0, entityCombat.WeaponReadyTick, capture.Progress, capture.Duration), health, weaponOffset, entityCombat.Weapons.Length, entityNavigation.TerrainStranded, rally.HasRally, rally.Rally, carrier, construction, entityOrders.AutoBuild, supply, upgrade, captureTarget)
+                new(entityOrders.ActiveOrder.Kind, entityOrders.OrderPhase, entityMotion.Target, entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Build or UnitActionKind.UpgradeSupport or UnitActionKind.Capture or UnitActionKind.Pickup ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget, entityOrders.PendingOrders?.Count ?? 0, entityCombat.WeaponReadyTick, capture.Progress, capture.Duration), health, weaponOffset, entityCombat.Weapons.Length, entityNavigation.TerrainStranded, rally.HasRally, rally.Rally, carrier, construction, entityOrders.AutoBuild, supply, upgrade, captureTarget)
                 { Cloaked = IsOpticallyConcealed(entity), Emitter = ReadEmitterVisual(entity), QuarterTurns = type.Footprint is not null ? RotationOf(entity) : 0, Transformation = transformation,
+                    ExternalCargo = externalCargo,
+                    CargoDrop = drop,
                     Flight = IsAircraft(entity) ? new(entity.Get<FlightState>().Phase, entity.Get<FlightState>().Ammo, type.Flight!.Ammo, entity.Get<FlightState>().Base, entity.Get<FlightState>().Slot, Airborne(entity)) : default };
             weaponOffset += entityCombat.Weapons.Length;
         }
@@ -426,7 +440,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             ConstructionSystem.Apply(_construction, this, command);
             return;
         }
-        if (command.Kind is CommandKind.Enter or CommandKind.Unload or CommandKind.UnloadAt)
+        if (command.Kind is CommandKind.Enter or CommandKind.Pickup or CommandKind.Unload or CommandKind.UnloadAt)
         {
             TransportSystem.Apply(_transport, this, command);
             return;

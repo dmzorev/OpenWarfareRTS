@@ -1,6 +1,8 @@
 using OpenRTS.Content;
 using OpenRTS.Core;
 using OpenRTS.Core.Orders;
+using OpenRTS.Core.Simulation;
+using OpenRTS.Core.Transport;
 using static NavigationChecks;
 
 internal static class AirBoardingChecks
@@ -19,6 +21,164 @@ internal static class AirBoardingChecks
 
     public static void Run(Action<string, Action> test)
     {
+        test("Carryall follows its vehicle, turns with the cargo and unloads only at a free point", () =>
+        {
+            var catalog = GameManifest.Load("sandbox/isometric-game.yaml").LoadUnits();
+            int Type(string name) => catalog.Units.ToList().FindIndex(unit => unit.Id == name);
+            byte grass = catalog.Locomotion!.TerrainIndex("grass");
+            using var w = SimulationWorld.CreateWithMechanics(new GameplayMechanics { FogCellSize = 1024 }, catalog.Units, 32768, 24576,
+                navigationGrid: new(32, 24, terrain: Enumerable.Repeat(grass, 32 * 24)),
+                players: [new(1, "Blue"), new(2, "Red")]);
+            w.RestrictCommandsToPlayers();
+            var carrier = w.AddInitialUnit(Type("carryall"), Center, 1);
+            var vehicleStart = new WorldPosition(8192, 8192);
+            var vehicle = w.AddInitialUnit(Type("tank"), vehicleStart, 1);
+            var second = w.AddInitialUnit(Type("tank"), new(24576, 4096), 1);
+            var blocked = new WorldPosition(24576, 16384);
+            var enemy = w.AddInitialUnit(Type("supply-truck"), blocked, 2);
+            void Command(CommandKind kind, EntityId actor, EntityId target = default, WorldPosition position = default) =>
+                w.Step([new(w.Tick + 1, 1, w.Tick + 1, kind, actor, position, TargetEntity: target)]);
+            Command(CommandKind.Pickup, carrier, enemy);
+            Step(w, 5);
+            NavigationChecks.Check(Pose(w, carrier).Current == Center, "The Carryall pursued a foreign vehicle.");
+            Command(CommandKind.Enter, vehicle, carrier);
+            NavigationChecks.Check(Pose(w, vehicle).Carrier == default && Pose(w, carrier).Current == Center,
+                "Ordinary boarding started a Carryall pickup.");
+            Command(CommandKind.Pickup, carrier, vehicle);
+            Command(CommandKind.Move, vehicle, position: new(8192, 13824));
+            bool pickupDescent = false, grippedAtHover = false;
+            for (int i = 0; i < 220; i++)
+            {
+                w.Step();
+                var flight = Pose(w, carrier);
+                pickupDescent |= flight.Flight.Phase == FlightPhase.CargoTransfer && flight.Current.Elevation < flight.Previous.Elevation;
+                grippedAtHover |= flight.Previous.Elevation == TransportDefinition.ExternalTransferClearance &&
+                    Pose(w, vehicle).Carrier == carrier && flight.Current.Elevation > flight.Previous.Elevation;
+            }
+            var loaded = Pose(w, vehicle);
+            var airborne = Pose(w, carrier);
+            NavigationChecks.Check(pickupDescent && grippedAtHover && loaded.Carrier == carrier && loaded.ExternalCargo &&
+                airborne.Current.Elevation == catalog.Units[Type("carryall")].Flight!.CruiseAltitude &&
+                loaded.Current == airborne.Current && loaded.Current.Y > vehicleStart.Y,
+                "The Carryall failed to catch and pick up the moving vehicle.");
+            var frames = new FrameExchange();
+            frames.TryPublish(w);
+            using (var unseen = frames.AcquireLatest(2)!)
+                NavigationChecks.Check(!unseen.Poses.ToArray().Any(p => p.Id == carrier || p.Id == vehicle),
+                    "Suspended cargo leaked the position of the Carryall in fog.");
+            Command(CommandKind.Pickup, carrier, second);
+            NavigationChecks.Check(Pose(w, vehicle).Carrier == carrier && Pose(w, second).Carrier == default,
+                "A second pickup replaced the carried vehicle.");
+            Command(CommandKind.Move, carrier, position: new(22016, 8192));
+            Step(w, 140);
+            var turned = Pose(w, carrier).Presentation.BodyFacing;
+            var cargoFacing = Pose(w, vehicle).Presentation;
+            NavigationChecks.Check(turned != airborne.Presentation.BodyFacing && cargoFacing.BodyFacing == turned &&
+                cargoFacing.WeaponFacing == turned && cargoFacing.PreviousBodyFacing == Pose(w, carrier).Presentation.PreviousBodyFacing,
+                "The cargo hull and turret did not turn with the aircraft.");
+            Command(CommandKind.Move, carrier, position: blocked);
+            Step(w, 150);
+            Command(CommandKind.UnloadAt, carrier, position: blocked);
+            NavigationChecks.Check(Pose(w, vehicle).Carrier == carrier &&
+                w.Events.ToArray().Any(e => e.Kind == WorldEventKind.UnloadBlocked && e.Entity == vehicle), "An occupied drop point lost the cargo.");
+            frames.TryPublish(w);
+            using (var seen = frames.AcquireLatest(2)!)
+                NavigationChecks.Check(seen.Poses.ToArray().Any(p => p.Id == vehicle && p.Carrier == carrier && p.ExternalCargo),
+                    "An observer could see the aircraft but not its external cargo.");
+            var drop = new WorldPosition(23040, 20224);
+            int cruise = catalog.Units[Type("carryall")].Flight!.CruiseAltitude;
+            Command(CommandKind.UnloadAt, carrier, position: drop);
+            for (int i = 0; i < 120 && Pose(w, carrier).Flight.Phase != FlightPhase.CargoTransfer; i++) w.Step();
+            NavigationChecks.Check(Pose(w, carrier).Flight.Phase == FlightPhase.CargoTransfer, "Unload never started descending.");
+            Command(CommandKind.Stop, carrier);
+            Step(w, 40);
+            NavigationChecks.Check(Pose(w, vehicle).Carrier == carrier && Pose(w, carrier).Current.Elevation == cruise,
+                "Stop during descent left the Carryall low or dropped its cargo.");
+            Command(CommandKind.UnloadAt, carrier, position: drop);
+            bool unloadingDescent = false, releasedAtHover = false;
+            for (int i = 0; i < 180; i++)
+            {
+                w.Step();
+                var flight = Pose(w, carrier);
+                unloadingDescent |= Pose(w, vehicle).Carrier == carrier && flight.Flight.Phase == FlightPhase.CargoTransfer &&
+                    flight.Current.Elevation < flight.Previous.Elevation;
+                releasedAtHover |= flight.Previous.Elevation == TransportDefinition.ExternalTransferClearance &&
+                    w.Events.ToArray().Any(e => e.Kind == WorldEventKind.Unloaded && e.Entity == vehicle) &&
+                    Pose(w, vehicle).Presentation.PreviousBodyFacing == flight.Presentation.PreviousBodyFacing;
+            }
+            var released = Pose(w, vehicle);
+            NavigationChecks.Check(unloadingDescent && releasedAtHover && released.Carrier == default && !released.ExternalCargo && released.Current == drop &&
+                Pose(w, carrier).Current.Elevation == cruise,
+                "The vehicle did not return to the ordered ground point at the heading held on release.");
+            var move = drop with { X = drop.X - 2048 };
+            Command(CommandKind.Move, vehicle, position: move);
+            Step(w, 100);
+            NavigationChecks.Check(Pose(w, vehicle).Current == move, "The released vehicle could not move.");
+        });
+
+        test("Carryall cargo modes select independent approach, release and timing, including registered plans", () =>
+        {
+            var target = new WorldPosition(8192, 8192);
+            var drop = new WorldPosition(23040, 16384);
+            foreach (var (loading, unloading, expectedGround, chute) in new[]
+            {
+                ("instant", "parachute", false, true),
+                ("landing", "landing", true, false),
+                ("test-delayed", "instant", false, false)
+            })
+            {
+                var aircraftType = new UnitDefinition("aircraft", 100, flight: new(cruiseAltitude: 1536),
+                    transport: new(["vehicle"], 1, unloadDistance: 384, external: true,
+                        loading: new(loading, ticks: 4, verticalSpeed: 81), unloading: new(unloading, ticks: 10, verticalSpeed: 76)));
+                var vehicleType = new UnitDefinition("vehicle", 100, passenger: new("vehicle"));
+                var mechanics = new GameplayMechanics { CargoTransfers = [new("test-delayed", 1, () => new DelayedCargoMode())] };
+                SimulationWorld Create()
+                {
+                    var world = SimulationWorld.CreateWithMechanics(mechanics, [aircraftType, vehicleType], 32768, 24576,
+                        navigationGrid: loading == "test-delayed" ? null : new(32, 24));
+                    world.AddInitialUnit(0, Center with { Elevation = 1536 }, 1);
+                    world.AddInitialUnit(1, target, 1);
+                    return world;
+                }
+                using var world = Create();
+                var carrier = new EntityId(1);
+                var vehicle = new EntityId(2);
+                world.Step([new(1, 0, 1, CommandKind.Pickup, carrier, TargetEntity: vehicle)]);
+                int work = 0;
+                for (int i = 0; i < 150 && Pose(world, vehicle).Carrier == default; i++)
+                {
+                    world.Step();
+                    var aircraft = Pose(world, carrier);
+                    if (aircraft.Order.Phase == OrderPhase.Engaging) work++;
+                    if (work == 1 && loading == "test-delayed" && aircraft.Order.Phase == OrderPhase.Engaging)
+                    {
+                        using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
+                        Step(restored, 7);
+                        NavigationChecks.Check(Pose(restored, vehicle).Carrier == carrier &&
+                            restored.Tick == world.Tick + 7, "Restoring a transfer lost the configured work timer.");
+                    }
+                    if (expectedGround && aircraft.Flight.Phase == FlightPhase.CargoTransfer)
+                        NavigationChecks.Check(aircraft.Previous.Elevation - aircraft.Current.Elevation <= 81, "Configured pickup speed was ignored.");
+                }
+                NavigationChecks.Check(Pose(world, vehicle).Carrier == carrier && work == (loading == "test-delayed" ? 7 : 4) &&
+                    (Pose(world, carrier).Current.Elevation == 0) == expectedGround, $"Pickup model '{loading}' was not followed.");
+                world.Step([new(world.Tick + 1, 0, 1, CommandKind.UnloadAt, carrier, drop)]);
+                int fall = 0;
+                for (int i = 0; i < 180 && Pose(world, vehicle).Carrier != default; i++)
+                {
+                    world.Step();
+                    if (Pose(world, vehicle).CargoDrop is { Ticks: > 0 } descent)
+                    {
+                        fall++;
+                        NavigationChecks.Check(descent.Destination == drop && descent.Ticks == 10 &&
+                            Pose(world, carrier).Current.Elevation == 1536, "Parachute descent did not retain its destination and duration.");
+                    }
+                }
+                NavigationChecks.Check(Pose(world, vehicle).Current == drop && (Pose(world, carrier).Current.Elevation == 0) == expectedGround &&
+                    fall == (chute ? 10 : 0), $"Unload model '{unloading}' was not followed.");
+            }
+        });
+
         test("Air boarding: real heavy transport and combat tiltrotor land for a selected passenger", () =>
         {
             var catalog = GameManifest.Load("sandbox/game.yaml").LoadUnits();
@@ -174,5 +334,11 @@ internal static class AirBoardingChecks
             NavigationChecks.Check(Pose(w, host).Flight.Airborne && Pose(w, loaded).Carrier == host && Pose(w, extra).Carrier == default,
                 "A full aircraft started an unnecessary landing or lost cargo");
         });
+    }
+
+    private sealed class DelayedCargoMode : ICargoTransferMode
+    {
+        public CargoTransferPlan Plan(CargoTransferContext context) =>
+            new(CargoMotion.Immediate, context.Settings.Ticks!.Value + 3, context.Settings.VerticalSpeed!.Value);
     }
 }

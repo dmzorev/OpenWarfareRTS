@@ -202,7 +202,17 @@ public sealed partial class UnitCatalog
         public int Slots { get; set; }
         public bool FireFromInside { get; set; }
         public int UnloadDistance { get; set; } = -1;
-        public TransportDefinition Compile() => new(Accepts, Slots, FireFromInside, UnloadDistance);
+        public bool External { get; set; }
+        public CargoTransferOptions? Loading { get; set; }
+        public CargoTransferOptions? Unloading { get; set; }
+        public TransportDefinition Compile() => new(Accepts, Slots, FireFromInside, UnloadDistance, External, Loading?.Compile(), Unloading?.Compile());
+    }
+    private sealed class CargoTransferOptions
+    {
+        [Required] public string Mode { get; set; } = "";
+        public int? Ticks { get; set; }
+        public int? VerticalSpeed { get; set; }
+        public OpenRTS.Core.Transport.CargoTransferSettings Compile() => new(Mode, Ticks, VerticalSpeed);
     }
     private sealed class CapturableOptions { public int? Ticks { get; set; } public CapturableDefinition Compile() => new(Ticks); }
     private sealed class BodyOptions { public BodyKind Kind { get; set; } = BodyKind.Circle; public int Radius { get; set; } = 256; public int[] HalfSize { get; set; } = [256, 256]; }

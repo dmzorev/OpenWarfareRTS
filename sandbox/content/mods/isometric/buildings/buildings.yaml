@@ -219,6 +219,7 @@ helipad:
       engineer-air: { Unit: engineering-tiltrotor }
       supply-air: { Unit: supply-tiltrotor }
       heavy-transport: { Unit: heavy-air-transport }
+      carryall: { Unit: carryall }
   ActionPanel:
     Buttons:
       tiltrotor: { Label: Конвертоплан поддержки }
@@ -226,6 +227,7 @@ helipad:
       engineer-air: { Label: Воздушный инженер }
       supply-air: { Label: Воздушное снабжение }
       heavy-transport: { Label: Тяжёлый транспорт }
+      carryall: { Label: Carryall }
   Presentation: { Model: helipad, Name: Вертолётная площадка }
 
 airfield:

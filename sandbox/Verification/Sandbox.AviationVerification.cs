@@ -27,6 +27,9 @@ public partial class Sandbox
                 VerifyIsometricTiltrotor(frame);
             if (_manifest.Settings.Presentation.ModelOverrides.GetValueOrDefault("heavy-air-transport") == "iso-heavy-air-transport")
                 VerifyIsometricHeavyTransport(frame);
+            if (_manifest.Settings.Presentation.ModelOverrides.GetValueOrDefault("carryall") == "iso-carryall")
+                VerifyCarryallRender(frame);
+            VerifySupplyCarryallArt(frame);
             var poses = frame.Poses.ToArray();
             var report = _session!.Completion.GetAwaiter().GetResult();
             if (frame.Tick != report.Tick || !poses.Any(p => _catalog!.Units[p.UnitType].Airbase is not null) ||
@@ -152,9 +155,92 @@ public partial class Sandbox
             .Select(node => (ShaderMaterial)node.Multimesh.Mesh.SurfaceGetMaterial(0)).ToArray();
         if (visible.Length != (pose.Flight.Airborne ? 2 : 1) || visible.Any(material =>
                 material.GetShaderParameter("sprite_texture").AsGodotObject() is not Texture2D texture ||
-                !texture.ResourcePath.EndsWith("/isometric/" + atlas, StringComparison.Ordinal)))
+                !texture.ResourcePath.EndsWith("/" + atlas, StringComparison.Ordinal)))
             throw new InvalidOperationException($"The aircraft pose did not select {atlas}.");
         return visible[0].GetShaderParameter("uv_rect").AsVector4();
+    }
+
+    private void VerifyCarryallRender(FrameExchange.FrameLease frame)
+    {
+        var types = _catalog!.Units.ToList();
+        int aircraft = types.FindIndex(unit => unit.Id == "carryall"), tank = types.FindIndex(unit => unit.Id == "tank");
+        var air = new WorldPosition(32 * 1024, 32 * 1024, types[aircraft].Flight!.CruiseAltitude);
+        var north = FacingDirection.North;
+        var rider = new EntityPose(new(90001), tank, air, air,
+            new(1, north, north, north, north, new(types[tank].IdleAnimation, 0, 0), AnimationPlayback.None, 0));
+        var carrier = new EntityPose(new(90002), aircraft, air, air,
+            new(1, north, north, north, north, new(types[aircraft].IdleAnimation, 0, 0), AnimationPlayback.None, types[aircraft].StateMask("airborne")))
+        { Flight = new(FlightPhase.Hovering, 0, 0, default, -1, true) };
+        var suspended = rider with { Carrier = carrier.Id, ExternalCargo = true };
+        var sprites = _sprites!;
+        int supply = types.FindIndex(unit => unit.Id == "supply-tiltrotor");
+        var camera = _camera!;
+        float originalRadius = sprites.PickRadius(carrier with { UnitType = supply }, camera);
+        float pickupRadius = sprites.PickRadius(carrier, camera);
+        if (pickupRadius < .44f * originalRadius || pickupRadius > .58f * originalRadius)
+            throw new InvalidOperationException("Carryall selection radius is not approximately half its original size.");
+        var low = air with { Elevation = TransportDefinition.ExternalTransferClearance };
+        if (sprites.DisplayPosition(carrier with { Previous = low, Current = low }).Y >= sprites.DisplayPosition(carrier).Y)
+            throw new InvalidOperationException("Carryall transfer altitude is not projected below cruise.");
+        sprites.Apply([suspended], 1, 0, frame.TickRate);
+        if (sprites.SpriteCount != 0) throw new InvalidOperationException("Cargo appeared without its carrier.");
+        foreach (var heading in new[] { north, FacingDirection.FromQuarterTurns(1), FacingDirection.FromQuarterTurns(2) })
+        {
+            var reference = rider with { Presentation = rider.Presentation with
+                { BodyFacing = heading, PreviousBodyFacing = heading, WeaponFacing = heading, PreviousWeaponFacing = heading } };
+            sprites.Apply([reference], 1, 0, frame.TickRate);
+            var hull = Atlas("medium-tank-hull.png").Material.GetShaderParameter("uv_rect").AsVector4();
+            var turret = Atlas("medium-tank-turret.png").Material.GetShaderParameter("uv_rect").AsVector4();
+            var flying = carrier with { Presentation = carrier.Presentation with { BodyFacing = heading, PreviousBodyFacing = heading } };
+            sprites.Apply([suspended, flying], 1, 0, frame.TickRate);
+            var carriedHull = Atlas("medium-tank-hull.png");
+            var carriedTurret = Atlas("medium-tank-turret.png");
+            if (sprites.SpriteCount != 4 || carriedHull.Material.GetShaderParameter("uv_rect").AsVector4() != hull ||
+                carriedTurret.Material.GetShaderParameter("uv_rect").AsVector4() != turret)
+                throw new InvalidOperationException("Carryall cargo did not draw both tank parts in its own heading.");
+            if (DisplayServer.GetName() != "headless")
+            {
+                float frameDepth = VisibleAtlases().Where(entry => TexturePath(entry.Material).EndsWith("/supply-carryall-airborne.png", StringComparison.Ordinal))
+                    .Max(entry => entry.Mesh.GetInstanceTransform(0).Origin.Y);
+                if (carriedTurret.Mesh.GetInstanceTransform(0).Origin.Y >= frameDepth)
+                    throw new InvalidOperationException("The tank was drawn in front of the aircraft.");
+            }
+        }
+        sprites.Apply([suspended with { CargoDrop = new(0, 10, air with { Elevation = 0 }) }, carrier], 0, 5, frame.TickRate);
+        _ = Atlas("cargo-parachute.png");
+        sprites.Apply(frame.Poses, 1, frame.Tick, frame.TickRate, frame.Weapons, contacts: frame.Contacts);
+        GD.Print("OPENRTS_CARRYALL_RENDER:PASS hull and turret follow the carrier across three headings");
+
+        (MultiMesh Mesh, ShaderMaterial Material) Atlas(string file) =>
+            VisibleAtlases().Single(entry => TexturePath(entry.Material).EndsWith("/" + file, StringComparison.Ordinal));
+        System.Collections.Generic.IEnumerable<(MultiMesh Mesh, ShaderMaterial Material)> VisibleAtlases() =>
+            sprites.Node.GetChildren().OfType<MultiMeshInstance3D>().Where(node => node.Multimesh.VisibleInstanceCount > 0)
+                .Select(node => (node.Multimesh, (ShaderMaterial)node.Multimesh.Mesh.SurfaceGetMaterial(0)));
+        static string TexturePath(ShaderMaterial material) => ((Texture2D)material.GetShaderParameter("sprite_texture").AsGodotObject()).ResourcePath;
+    }
+
+    private void VerifySupplyCarryallArt(FrameExchange.FrameLease frame)
+    {
+        var units = _catalog!.Units;
+        int type = units.ToList().FindIndex(unit => unit.Id == "supply-tiltrotor");
+        var unit = units[type];
+        var north = FacingDirection.North;
+        bool isometric = _manifest.Settings.Presentation.ModelOverrides.GetValueOrDefault("supply-tiltrotor") == "iso-supply-tiltrotor";
+        foreach (var (airborne, loaded) in new[] { (false, false), (false, true), (true, false), (true, true) })
+        {
+            string atlas = "supply-carryall" + (loaded ? "-loaded" : "") +
+                (isometric ? "" : "-top") + (airborne ? "-airborne" : "") + ".png";
+            var position = new WorldPosition(32 * 1024, 32 * 1024, airborne ? unit.Flight!.CruiseAltitude : 0);
+            uint states = (airborne ? unit.StateMask("airborne") : 0) | (loaded ? unit.StateMask("loaded") : 0);
+            var pose = new EntityPose(new(90005), type, position, position,
+                new(1, north, north, north, north, new(unit.IdleAnimation, 0, 0), AnimationPlayback.None, states))
+            { Flight = new(airborne ? FlightPhase.Hovering : FlightPhase.Landed, 0, 0, default, -1, airborne) };
+            var initial = AircraftAtlasFrame(pose, atlas, 0, frame.TickRate);
+            if (airborne && initial == AircraftAtlasFrame(pose, atlas, (int)Math.Ceiling(frame.TickRate / 12d), frame.TickRate))
+                throw new InvalidOperationException($"{atlas} did not animate while hovering.");
+        }
+        _sprites!.Apply(frame.Poses, 1, frame.Tick, frame.TickRate, frame.Weapons, contacts: frame.Contacts);
+        GD.Print("OPENRTS_SUPPLY_CARRYALL:PASS empty and loaded, landed and hovering");
     }
 
     private void VerifyIsometricHeavyTransport(FrameExchange.FrameLease frame)

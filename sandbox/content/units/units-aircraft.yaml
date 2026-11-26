@@ -57,6 +57,7 @@ missile-tiltrotor:
 
 engineering-tiltrotor:
   Inherits: construction-engineer
+  -Passenger:
   Builder: { Range: 1536, WorkInterval: 2 }
   Body: { Radius: 320 }
   Buildable: { Ticks: 550, Cost: 1300 }
@@ -75,6 +76,7 @@ engineering-tiltrotor:
 
 supply-tiltrotor:
   Inherits: supply-truck
+  -Passenger:
   Body: { Radius: 320 }
   Buildable: { Ticks: 425, Cost: 1100 }
   Supply: { Role: Truck, Capacity: 400 }
@@ -101,3 +103,16 @@ heavy-air-transport:
   Presentation:
     Model: heavy-air-transport
     Name: Тяжёлый воздушный транспорт
+
+carryall:
+  Inherits: heavy-air-transport
+  Health: { HP: 550 }
+  Buildable: { Ticks: 350, Cost: 1400 }
+  Transport:
+    Accepts: [vehicle]
+    Slots: 6
+    UnloadDistance: 384
+    External: true
+    Loading: { Mode: low-hover, VerticalSpeed: 112, Ticks: 5 }
+    Unloading: { Mode: low-hover, VerticalSpeed: 112, Ticks: 5 }
+  Presentation: { Model: carryall, Name: Carryall }

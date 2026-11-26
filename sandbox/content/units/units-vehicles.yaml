@@ -9,6 +9,7 @@
     States: [damaged]
 
 engineer:
+  Passenger: { Type: vehicle, Slots: 6 }
   Sensors:
     Detectors:
       [
@@ -56,6 +57,7 @@ construction-engineer:
   Presentation: { Name: Инженер }
 
 supply-truck:
+  Passenger: { Type: vehicle, Slots: 6 }
   Inherits: ^unit
   Supply: { Role: Truck, Capacity: 600 }
   Buildable: { Ticks: 250, Cost: 450 }
@@ -171,6 +173,7 @@ stealth-truck:
   Presentation: { Model: stealth-truck, Name: Мобильный стелс-генератор }
 
 radar-buggy:
+  Passenger: { Type: vehicle, Slots: 6 }
   Inherits: ^unit
   Armaments: { Mounts: { main: { Weapon: autocanon, FireWhileMoving: true } } }
   Health: { HP: 180, Armor: Light }

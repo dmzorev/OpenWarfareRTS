@@ -93,7 +93,8 @@ public sealed record UnitDefinition
                     if (Upgrades[u].Products.Contains(Products[p].Id)) _variantProducts[u] |= 1ul << p;
                 if (Transport is { } transport)
                     _variantTransport[u] = new(transport.Accepts, Upgrades[u].Seats ?? transport.Slots,
-                        Upgrades[u].PassengerFire ?? transport.FireFromInside, transport.UnloadDistance);
+                        Upgrades[u].PassengerFire ?? transport.FireFromInside, transport.UnloadDistance, transport.External,
+                        transport.Loading, transport.Unloading);
                 _baseMounts &= ~_variantMounts[u];
                 _baseProducts &= ~_variantProducts[u];
             }
@@ -126,6 +127,13 @@ public sealed record UnitDefinition
 
     public void WriteState(BinaryWriter writer)
     {
+        if (Transport?.External == true) { writer.Write(-37); writer.Write(TransportDefinition.ExternalTransferClearance); }
+        if (Transport is { } cargo && (cargo.Loading is not null || cargo.Unloading is not null))
+        {
+            writer.Write(-38);
+            writer.Write(cargo.Loading is not null); cargo.Loading?.Write(writer);
+            writer.Write(cargo.Unloading is not null); cargo.Unloading?.Write(writer);
+        }
         if (WorkInterval != 1) { writer.Write(-36); writer.Write(WorkInterval); }
         if (Sensors is { } sensors) { writer.Write(-30); sensors.WriteState(writer); }
         if (VisionRadius > 0) { writer.Write(-29); writer.Write(VisionRadius); }

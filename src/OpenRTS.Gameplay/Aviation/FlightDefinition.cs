@@ -4,7 +4,7 @@ using OpenRTS.Core.Combat;
 namespace OpenRTS.Core;
 
 public enum FlightMode { Hover, ForwardFlight }
-public enum FlightPhase { Landed, TakingOff, Flying, Hovering, Loitering, Approaching, Landing, Servicing, Taxiing, RunwayTakeoff, RunwayLanding }
+public enum FlightPhase { Landed, TakingOff, Flying, Hovering, Loitering, Approaching, Landing, Servicing, Taxiing, RunwayTakeoff, RunwayLanding, CargoTransfer }
 
 public sealed record FlightDefinition
 {

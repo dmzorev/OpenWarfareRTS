@@ -14,6 +14,7 @@
 - [Архитектура](architecture.md) · [План разработки](plan.md) · [Внешние референсы](references.md).
 - [Симуляция и фиксированный тик](decisions/002-simulation.md) · [Граница Core и Gameplay](decisions/023-core-and-gameplay.md) · [ECS](research/ecs-selection/README.md) · [Подключаемые механики](research/mechanic-modularity/README.md).
 - [Навигация](research/navigation-layers/README.md) · [Групповое движение](research/rts-group-navigation/README.md) · [Приказы](decisions/010-orders-and-controls.md) · [Геометрия зданий](decisions/012-buildings-and-geometry.md).
+- [Слои карты и переходы](research/layered-maps/README.md) · [Мосты и тоннели](research/bridges-and-tunnels/README.md).
 - [Оружие и снаряды](decisions/011-weapons-and-projectiles.md) · [Авиация](decisions/032-aviation-and-target-categories.md) · [Способности и производство](decisions/013-actions-and-production.md) · [Экономика и захват](decisions/020-players-economy-capture.md).
 - [Интеграция Godot](research/godot-integration/README.md) · [Компиляция карт](research/map-compilation/README.md) · [3D-рельеф](research/3d-terrain/README.md) · [Сетевые исследования](research/networking/README.md).
 

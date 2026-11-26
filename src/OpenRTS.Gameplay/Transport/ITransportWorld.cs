@@ -3,6 +3,8 @@ using OpenRTS.Core.Orders;
 
 namespace OpenRTS.Core.Transport;
 
+internal enum CargoApproach { Approaching, Ready, Blocked }
+
 internal interface ITransportWorld
 {
     long Tick { get; }
@@ -12,6 +14,10 @@ internal interface ITransportWorld
     UnitDefinition TypeOf(Entity entity);
     TransportDefinition? TransportOf(Entity entity);
     bool IsUnderConstruction(Entity entity);
+    bool CanBePickedUp(Entity entity);
+    CargoApproach PrepareCargoTransfer(Entity carrier, WorldPosition ground, BodyShape cargoBody, CargoTransferPlan plan);
+    bool CargoWorkComplete(Entity carrier, int ticks);
+    void FinishCargoTransfer(Entity carrier);
     bool CanBoardTransport(Entity carrier);
     bool CanRequestBoarding(Entity carrier);
     bool BoardingRequestCurrent(Entity passenger, Entity carrier);
@@ -25,8 +31,8 @@ internal interface ITransportWorld
     void RemoveEntity(EntityId actor);
 
     void EnsureMotionIndex();
-    bool TryFindExitPlacement(int type, WorldPosition origin, int radius, out WorldPosition exit, UnitDefinition carrier);
+    bool TryFindExitPlacement(int type, WorldPosition origin, int radius, out WorldPosition exit, UnitDefinition? carrier, EntityId cargoCarrier = default);
     void PassengerBoarded(EntityId actor);
-    void PlacePassenger(EntityId actor, WorldPosition exit);
+    void PlacePassenger(EntityId actor, WorldPosition exit, FacingDirection? facing = null);
     void Emit(WorldEvent value);
 }

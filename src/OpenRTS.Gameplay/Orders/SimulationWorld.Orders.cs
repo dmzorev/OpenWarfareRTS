@@ -60,7 +60,7 @@ public sealed partial class SimulationWorld
         }
         if (order.Kind == UnitActionKind.Capture && _capture?.CanStart(entity, order.Target) != true)
         { EmitEvent(new(Tick, WorldEventKind.InvalidOrder, entityIdentity.Id)); return false; }
-        if (order.Kind is UnitActionKind.Enter or UnitActionKind.UnloadAt && _transport?.CanStartOrder(entity, order) != true)
+        if (order.Kind is UnitActionKind.Enter or UnitActionKind.Pickup or UnitActionKind.UnloadAt && _transport?.CanStartOrder(entity, order) != true)
         { EmitEvent(new(Tick, WorldEventKind.InvalidOrder, entityIdentity.Id)); return false; }
         if (order.Kind == UnitActionKind.Enter && TryGetEntity(order.Target, out var carrier) && IsAircraft(carrier))
         {
@@ -133,7 +133,7 @@ public sealed partial class SimulationWorld
             if (UpgradeImmobilizes(entity))
             {
                 if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.UnloadAt)
-                    _transport!.UpdateUnload(entity, entityOrders.ActiveOrder.Position);
+                    _transport!.UpdateUnload(entity, entityOrders.ActiveOrder);
                 continue;
             }
             if (IsAircraft(entity) && (entity.Get<FlightState>().ReturnRequested ||
@@ -159,8 +159,9 @@ public sealed partial class SimulationWorld
                 if (!entityOrders.HasOrder) continue;
             }
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.UpgradeSupport) { UpdateUpgradeSupport(i); continue; }
+            if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Pickup) { _transport!.UpdatePickup(entity, entityOrders.ActiveOrder); continue; }
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Enter) { _transport!.UpdateEnter(entity, entityOrders.ActiveOrder); continue; }
-            if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.UnloadAt) { _transport!.UpdateUnload(entity, entityOrders.ActiveOrder.Position); continue; }
+            if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.UnloadAt) { _transport!.UpdateUnload(entity, entityOrders.ActiveOrder); continue; }
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Build) { _construction!.UpdateOrder(entity, entityOrders.ActiveOrder); continue; }
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Capture) { _capture!.Advance(entity, Tick); continue; }
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Ability) { UpdateAbilityOrder(i); continue; }

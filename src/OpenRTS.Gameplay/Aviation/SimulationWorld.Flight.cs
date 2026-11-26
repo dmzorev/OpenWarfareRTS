@@ -11,7 +11,7 @@ public sealed partial class SimulationWorld
     private readonly Dictionary<EntityId, EntityId> _runways = new();
     private readonly List<EntityId> _flightCandidates = [];
     private static readonly Comparison<EntityId> FlightIdComparison = static (a, b) => a.Value.CompareTo(b.Value);
-    private const int FlightGroundContactHeight = 512;
+    internal const int FlightGroundContactHeight = 512;
     private MotionIndex? _airIndex;
 
     private EntityId[]? _flightOrder;
@@ -163,6 +163,7 @@ public sealed partial class SimulationWorld
         var f = actor.Get<FlightState>();
         ReleaseAirAssignment(actor.Get<EntityIdentity>().Id, f);
         f.ReturnRequested = f.LandRequested = false; f.ReloadWork = 0; f.ExitPoint = default;
+        if (f.Phase == FlightPhase.CargoTransfer) FinishCargoTransfer(actor);
         if (f.Phase is FlightPhase.Approaching or FlightPhase.Landing) f.Phase = FlightPhase.TakingOff;
         if (f.Phase is FlightPhase.Taxiing or FlightPhase.RunwayTakeoff or FlightPhase.RunwayLanding)
             f.Phase = GroundContact(actor) ? FlightPhase.Landed : FlightPhase.TakingOff;
@@ -391,6 +392,12 @@ public sealed partial class SimulationWorld
                 if (position.Position.Elevation == height) { f.Phase = FlightPhase.Flying; if (!f.ReturnRequested) ReleaseAirAssignment(id, f); }
                 motion.Moving = true; continue;
             }
+            if (f.Phase == FlightPhase.CargoTransfer)
+            {
+                f.Speed = 0;
+                motion.Moving = false;
+                continue;
+            }
             if (f.ReturnRequested || f.LandRequested)
             {
                 if (definition.NeedsRunway && f.ReturnRequested)
@@ -479,10 +486,11 @@ public sealed partial class SimulationWorld
         return new(start.X - (int)(dx * distance / length), start.Y - (int)(dy * distance / length), start.Elevation);
     }
 
-    private bool PreciseFlightMove(Entity actor, WorldPosition target, int speed, bool synchronize = false, bool followRelief = false)
+    private bool PreciseFlightMove(Entity actor, WorldPosition target, int speed, bool synchronize = false, bool followRelief = false,
+        int? verticalSpeed = null)
     {
         var p = actor.Get<SpatialState>().Position; var f = actor.Get<FlightState>();
-        int vertical = TypeOf(actor).Flight!.VerticalSpeed;
+        int vertical = verticalSpeed ?? TypeOf(actor).Flight!.VerticalSpeed;
         speed = Math.Max(1, speed);
         if (synchronize)
         {

@@ -20,9 +20,9 @@ public sealed class SpriteWorldView
             return Frames[i];
         }
     }
-    private sealed record Part(ModelPart Definition, Sequence[]?[] Sequences, Sequence[]?[]? Windups, ModelAnimation?[] Animations, int Mount, uint Visible, uint Hidden, uint SpinWhen, uint LoopWhen, int LoopAnimation, int WorkAnimation);
+    private sealed record Part(ModelPart Definition, Sequence[]?[] Sequences, Sequence[]?[]? Windups, ModelAnimation?[] Animations, int Mount, uint Visible, uint Hidden, uint SpinWhen, uint LoopWhen, int LoopAnimation, int WorkAnimation, float Height);
     private sealed record Model(UnitDefinition Unit, Part[] Parts, ModelState[] States, uint Damaged, uint Destroyed, uint NearlyDestroyed,
-        ModelDrawLayer DrawLayer, int DrawLayers, double SortOffset, int PartLayerCount, float Scale);
+        ModelDrawLayer DrawLayer, int DrawLayers, double SortOffset, int PartLayerCount, float Scale, Vector3? CargoOffset, float PickScale, SpriteBatch? CargoParachute);
     private readonly record struct DrawItem(int Index, int Layer, double Depth, uint Id) : IComparable<DrawItem>
     {
         public int CompareTo(DrawItem other)
@@ -48,6 +48,7 @@ public sealed class SpriteWorldView
     private DrawItem[] _drawOrder = [];
     private (float Height, float Stride)[] _drawDepths = [];
     private readonly HashSet<EntityId> _liveIds = [];
+    private readonly Dictionary<EntityId, int> _cargoCarriers = [];
     public int WreckCount => _wrecks.Count;
     public void ClearWrecks() => _wrecks.Clear();
     public void Accept(WorldEvent value)
@@ -70,16 +71,21 @@ public sealed class SpriteWorldView
 
     private readonly Func<uint, Color> _ownerColor;
     private Vector3 _depthAxis = Vector3.Up;
+    private Vector3 _partHeightProjection;
     private Vector2 _sortAxis = Vector2.Down;
     private float _flightSurface;
     private NavigationGrid? _reliefSurface;
     internal float FlightSurface => _flightSurface;
 
-    internal void AlignDepthWithCamera(Camera3D camera)
+    internal void AlignDepthWithCamera(Camera3D camera, bool sortDepth = true)
     {
         var back = camera.Basis.Z;
         // Moving along an orthographic view ray preserves the projected anchor.
-        _depthAxis = back / back.Y;
+        var viewRay = back / back.Y;
+        // Parts move on screen according to height while the declared layers keep their draw order.
+        _partHeightProjection = Vector3.Up - viewRay;
+        if (!sortDepth) return;
+        _depthAxis = viewRay;
         _sortAxis = new Vector2(back.X, back.Z).Normalized();
     }
 
@@ -93,7 +99,9 @@ public sealed class SpriteWorldView
     public Vector3 DisplayPosition(in EntityPose pose, float alpha = 1)
     {
         var point = Interpolate(pose, alpha);
-        point.Z -= HoverLift(_models[pose.UnitType].Unit, point.Y);
+        var model = _models[pose.UnitType];
+        point.Y = FlightVisualElevation(model, point, FlightSurfaceAt(model, point));
+        point.Z -= HoverLift(model.Unit, point.Y);
         return point;
     }
 
@@ -113,10 +121,10 @@ public sealed class SpriteWorldView
             {
                 var corner = Rotate(new((float)((x - root.PivotX) * root.Width), (float)((y - root.PivotY) * root.Height)),
                     angle + Mathf.DegToRad((float)root.SpriteRotation)) + Rotate(new((float)root.OffsetX, (float)root.OffsetY), angle);
-                squared = Math.Max(squared, center.DistanceSquaredTo(camera.UnprojectPosition(position + new Vector3(corner.X, 0, corner.Y) * model.Scale)));
+                squared = Math.Max(squared, center.DistanceSquaredTo(camera.UnprojectPosition(position + new Vector3(corner.X, part.Height, corner.Y) * model.Scale)));
             }
         }
-        return MathF.Sqrt(squared) + 4;
+        return (MathF.Sqrt(squared) + 4) * model.PickScale;
     }
 
     public SpriteWorldView(UnitCatalog units, ModelCatalog models, Func<uint, Color>? ownerColor = null, Func<string, SpriteFrames>? framesFor = null)
@@ -157,13 +165,16 @@ public sealed class SpriteWorldView
                     parts[p] = new(part, sequences, windups, animations, part.Mount is null ? -1 : type.Weapons.ToList().FindIndex(m => m.Id == part.Mount),
                         Mask(part.VisibleWhen), Mask(part.HiddenWhen), State(part.SpinWhen), State(part.LoopWhen),
                         part.LoopAnimation is null ? -1 : type.AnimationIndex(part.LoopAnimation),
-                        part.AimAtConstruction ? type.AnimationIndex("produce") : -1);
+                        part.AimAtConstruction ? type.AnimationIndex("produce") : -1, (float)definition.PartHeight(p));
                 }
                 int drawLayers = 0;
                 foreach (var part in definition.Parts) drawLayers |= 1 << (int)(part.DrawLayer ?? definition.DrawLayer);
                 _models[i] = new(type, parts, type.States.Select(name => definition.States[name]).ToArray(), definition.DamagedState is null ? 0 : type.StateMask(definition.DamagedState), definition.DestroyedState is null ? 0 : type.StateMask(definition.DestroyedState), type.States.Contains("nearly-destroyed") ? type.StateMask("nearly-destroyed") : 0,
                     definition.DrawLayer, drawLayers, definition.SortOffset,
-                    definition.Parts.Max(part => Math.Max(part.Layer, part.FarLayer ?? 0)) + 1, models.ScaleFor(type));
+                    definition.Parts.Max(part => Math.Max(part.Layer, part.FarLayer ?? 0)) + 1, models.ScaleFor(type),
+                    definition.CargoOffset is { } cargo ? new Vector3((float)cargo.X, (float)cargo.Y, (float)cargo.Z) : null,
+                    (float)definition.PickScale, definition.CargoParachute is { } chute ? Batch(GD.Load<Texture2D>(chute) ??
+                        throw new ArgumentException($"Missing cargo parachute: {chute}.")) : null);
                 MaximumParts = Math.Max(MaximumParts, parts.Length);
             }
         }
@@ -236,7 +247,12 @@ public sealed class SpriteWorldView
         foreach (var contact in contacts) if (ContactDisplay.ShowsModel(contact.Knowledge, contactStyle)) count++;
         if (_ordered.Length < count) Array.Resize(ref _ordered, Math.Max(count, _ordered.Length * 2));
         int at = 0;
-        foreach (var pose in poses) if (pose.Carrier.Value == 0) _ordered[at++] = pose;
+        _cargoCarriers.Clear();
+        foreach (var pose in poses)
+        {
+            if (pose.Carrier == default || pose.ExternalCargo) _ordered[at++] = pose;
+            if (pose.ExternalCargo) _cargoCarriers.TryAdd(pose.Carrier, -1);
+        }
         if (_wrecks.Count > 0)
         {
             _liveIds.Clear(); foreach (var pose in poses) _liveIds.Add(pose.Id);
@@ -286,6 +302,8 @@ public sealed class SpriteWorldView
         {
             var pose = _ordered[i];
             var model = _models[pose.UnitType];
+            if (pose.ExternalCargo) continue;
+            if (_cargoCarriers.Count != 0 && _cargoCarriers.ContainsKey(pose.Id)) _cargoCarriers[pose.Id] = i;
             int mask = _ghostIds.Contains(pose.Id) ? 1 << PreviewLayer : pose.Flight.Airborne ? 1 << AirLayer : model.DrawLayers;
             double x = pose.Previous.X + ((long)pose.Current.X - pose.Previous.X) * (double)alpha;
             double y = pose.Previous.Y + ((long)pose.Current.Y - pose.Previous.Y) * (double)alpha;
@@ -312,17 +330,53 @@ public sealed class SpriteWorldView
         {
             var pose = _ordered[i];
             var model = _models[pose.UnitType]; var view = pose.Presentation;
+            int anchorIndex = i;
+            var anchor = pose;
+            var anchorModel = model;
+            bool hasCargo = _cargoCarriers.Count != 0 && _cargoCarriers.ContainsKey(pose.Id);
+            Vector3 cargoOffset = default;
+            if (pose.ExternalCargo)
+            {
+                if (!_cargoCarriers.TryGetValue(pose.Carrier, out anchorIndex) || anchorIndex < 0) continue;
+                anchor = _ordered[anchorIndex];
+                anchorModel = _models[anchor.UnitType];
+                if (anchorModel.CargoOffset is null && pose.CargoDrop.Ticks == 0) continue;
+                cargoOffset = anchorModel.CargoOffset.GetValueOrDefault() * anchorModel.Scale;
+                view = view with { Body = new(model.Unit.IdleAnimation, 0, 0), Weapon = AnimationPlayback.None };
+            }
             if (model.Damaged != 0 && pose.Health > 0 && (long)pose.Health * 2 <= model.Unit.MaxHealth) view = view with { States = view.States | model.Damaged };
             if (model.NearlyDestroyed != 0 && pose.Health > 0 && (long)pose.Health * 4 <= model.Unit.MaxHealth) view = view with { States = view.States | model.NearlyDestroyed };
             bool ghost = _ghostIds.Contains(pose.Id);
-            var point = Interpolate(pose, alpha);
-            float elevation = point.Y;
-            float surface = _reliefSurface is { } grid && model.Unit.Flight is not null
-                ? grid.SurfaceElevationAt(new((int)(point.X * 1024), (int)(point.Z * 1024))) / 1024f : _flightSurface;
+            var point = Interpolate(anchor, alpha);
+            var anchorType = anchorModel.Unit;
+            float surface = FlightSurfaceAt(anchorModel, point);
+            float elevation = FlightVisualElevation(anchorModel, point, surface);
             float height = Math.Max(0, elevation - surface);
-            float lift = HoverLift(model.Unit, elevation);
+            float lift = HoverLift(anchorType, elevation);
             Vector2 origin = new(point.X, point.Z - lift);
-            float body = _workFlights.Heading(pose, time, Angle(view.PreviousBodyFacing, view.BodyFacing, alpha)), weapon = Angle(view.PreviousWeaponFacing, view.WeaponFacing, alpha);
+            float body = _workFlights.Heading(anchor, time, Angle(anchor.Presentation.PreviousBodyFacing, anchor.Presentation.BodyFacing, alpha));
+            float weapon = pose.ExternalCargo ? body : Angle(view.PreviousWeaponFacing, view.WeaponFacing, alpha);
+            if (pose.ExternalCargo)
+            {
+                cargoOffset *= Math.Clamp(height, 0, 1);
+                origin += Rotate(new(cargoOffset.X, cargoOffset.Z), body);
+                if (pose.CargoDrop is { Ticks: > 0 } descent)
+                {
+                    float progress = Math.Clamp((float)((time - descent.StartTick) / descent.Ticks), 0, 1);
+                    origin = origin.Lerp(new(descent.Destination.X / 1024f, descent.Destination.Y / 1024f), progress);
+                    elevation = Mathf.Lerp(elevation, descent.Destination.Elevation / 1024f, progress);
+                    cargoOffset.Y *= 1 - progress;
+                    if (anchorModel.CargoParachute is { } chute && progress > .12f)
+                    {
+                        var (depth, stride) = _drawDepths[anchorIndex * LayerCount + AirLayer];
+                        var chutePosition = new Vector3(origin.X, elevation, origin.Y) + _depthAxis * (depth + .49f * stride) +
+                            _partHeightProjection * (cargoOffset.Y + 1.45f * model.Scale);
+                        float angle = MathF.Atan2(-_sortAxis.X, _sortAxis.Y);
+                        chute.Add(chutePosition, angle, new Vector2(2.2f, 2.6f) * model.Scale, Colors.White, Colors.Transparent);
+                        SpriteCount++;
+                    }
+                }
+            }
             int construct = pose.Upgrade.Active ? model.Unit.AnimationIndex("construct") : -1;
             bool moving = view.Body.Animation == model.Unit.MoveAnimation ||
                 pose.Order is { Kind: UnitActionKind.Move or UnitActionKind.AttackMove,
@@ -351,7 +405,7 @@ public sealed class SpriteWorldView
                 Sequence[]? windingUp = null;
                 WeaponPose? stagedChannel = null;
                 // shortcut: a shared part has one base clip; use rig mixing for layered skeletal animation.
-                if (construct < 0 && pose.WeaponCount > 0 && pose.WeaponOffset + pose.WeaponCount <= weapons.Length)
+                if (!pose.ExternalCargo && construct < 0 && pose.WeaponCount > 0 && pose.WeaponOffset + pose.WeaponCount <= weapons.Length)
                     foreach (var channel in weapons.Slice(pose.WeaponOffset, pose.WeaponCount))
                     {
                         var clip = channel.Animation;
@@ -399,7 +453,7 @@ public sealed class SpriteWorldView
                 float angle = facing == ModelFacing.Body ? body : weapon;
                 if (facing == ModelFacing.Weapon && stagedChannel is { } stagedAim)
                     angle = Angle(stagedAim.Facing, stagedAim.Facing, 1);
-                else if (!ghost && facing == ModelFacing.Weapon && runtime.Mount >= 0 && pose.WeaponOffset + runtime.Mount < weapons.Length)
+                else if (!pose.ExternalCargo && !ghost && facing == ModelFacing.Weapon && runtime.Mount >= 0 && pose.WeaponOffset + runtime.Mount < weapons.Length)
                 {
                     var aim = weapons[pose.WeaponOffset + runtime.Mount];
                     bool firing = effect.Facing == ModelFacing.Weapon && part.MuzzleLocal.HasValue &&
@@ -407,9 +461,9 @@ public sealed class SpriteWorldView
                     angle = part.AimAtConstruction && aim.Target == default && !aim.Animation.IsActive(tick)
                         ? body + MathF.PI : Angle(aim.PreviousFacing, aim.Facing, firing ? 1 : alpha);
                 }
-                else if (part.AimAtConstruction) angle = body + MathF.PI;
+                else if (!pose.ExternalCargo && part.AimAtConstruction) angle = body + MathF.PI;
                 angle = constructionAngle ?? angle;
-                if (part.Spin != 0 && (runtime.SpinWhen == 0 || (view.States & runtime.SpinWhen) != 0))
+                if (!pose.ExternalCargo && part.Spin != 0 && (runtime.SpinWhen == 0 || (view.States & runtime.SpinWhen) != 0))
                 {
                     double seconds = time / tickRate;
                     if (part.EmitterSpin)
@@ -466,11 +520,19 @@ public sealed class SpriteWorldView
                         drawAngle, size * 0.9f, shadow, Colors.Transparent);
                     SpriteCount++;
                 }
-                int layer = ghost ? PreviewLayer : pose.Flight.Airborne ? AirLayer : (int)(part.DrawLayer ?? model.DrawLayer);
-                var (depth, stride) = _drawDepths[i * LayerCount + layer];
+                int layer = ghost ? PreviewLayer : anchor.Flight.Airborne ? AirLayer :
+                    (int)(pose.ExternalCargo ? anchorModel.DrawLayer : part.DrawLayer ?? model.DrawLayer);
+                var (depth, stride) = _drawDepths[anchorIndex * LayerCount + layer];
+                // Cargo and carrier share one depth rank, with the airframe over the cargo.
+                if (pose.ExternalCargo || hasCargo)
+                {
+                    stride *= 0.5f;
+                    if (!pose.ExternalCargo) depth += stride;
+                }
                 int partLayer = part.FarLayer is int farLayer && parentOffset.Dot(new(_depthAxis.X, _depthAxis.Z)) < 0
                     ? farLayer : part.Layer;
                 var position = new Vector3(center.X, elevation, center.Y) + _depthAxis * (depth + partLayer * (stride / model.PartLayerCount));
+                position += _partHeightProjection * (runtime.Height * scale + cargoOffset.Y);
                 TintedBatch(frame, partTint).Add(position, drawAngle, size, partTint, team);
                 SpriteCount++;
             }
@@ -497,6 +559,17 @@ public sealed class SpriteWorldView
     private float HoverLift(UnitDefinition unit, float elevation) => _reliefSurface is null && unit.Flight?.Mode == FlightMode.Hover
         ? HoverLift(elevation, _flightSurface) : 0;
     internal static float HoverLift(float elevation, float surface) => Math.Max(0, elevation - surface) * HoverLiftScale;
+    private float FlightSurfaceAt(Model model, Vector3 point) => _reliefSurface is { } grid && model.Unit.Flight is not null
+        ? grid.SurfaceElevationAt(new((int)(point.X * 1024), (int)(point.Z * 1024))) / 1024f : _flightSurface;
+    private static float FlightVisualElevation(Model model, Vector3 point, float surface)
+    {
+        if (model.CargoOffset is null || model.Unit.Flight is not { } flight || point.Y <= surface) return point.Y;
+        float clearance = TransportDefinition.ExternalTransferClearance / 1024f;
+        float cruise = flight.CruiseAltitude / 1024f;
+        if (cruise <= clearance || point.Y >= surface + cruise) return point.Y;
+        // The grab reaches the cargo at the safe hover height, while the airframe keeps its normal cruise projection.
+        return surface + Math.Max(0, (point.Y - surface - clearance) * cruise / (cruise - clearance));
+    }
     private static Vector3 Interpolate(in EntityPose pose, float alpha) => new(
         Lerp(pose.Previous.X, pose.Current.X, alpha), Lerp(pose.Previous.Elevation, pose.Current.Elevation, alpha), Lerp(pose.Previous.Y, pose.Current.Y, alpha));
     private static float Lerp(int previous, int current, float alpha) => (previous + ((long)current - previous) * alpha) / 1024;

@@ -59,6 +59,7 @@ public sealed class SimulationSession : SimulationSession<SimulationWorld, World
             UnitActionKind.Attack => CommandKind.AttackTarget,
             UnitActionKind.Repair => CommandKind.RepairTarget,
             UnitActionKind.Enter => CommandKind.Enter,
+            UnitActionKind.Pickup => CommandKind.Pickup,
             UnitActionKind.Unload => CommandKind.Unload,
             UnitActionKind.UnloadAt => CommandKind.UnloadAt,
             UnitActionKind.Build => CommandKind.BuildSite,

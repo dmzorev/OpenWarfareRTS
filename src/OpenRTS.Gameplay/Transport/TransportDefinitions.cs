@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using OpenRTS.Core.Transport;
 
 namespace OpenRTS.Core;
 
@@ -18,12 +19,20 @@ public sealed record PassengerDefinition
 
 public sealed record TransportDefinition
 {
+    public const int ExternalTransferClearance = 640;
+
     public ReadOnlyCollection<string> Accepts { get; }
     public int Slots { get; }
     public bool FireFromInside { get; }
     public int UnloadDistance { get; }
+    public bool External { get; }
+    public CargoTransferSettings? Loading { get; }
+    public CargoTransferSettings? Unloading { get; }
+    public bool UsesPickupOrder => External || Loading is not null;
+    public bool UsesUnloadTransfer => External || Unloading is not null;
 
-    public TransportDefinition(IEnumerable<string> accepts, int slots, bool fireFromInside = false, int unloadDistance = -1)
+    public TransportDefinition(IEnumerable<string> accepts, int slots, bool fireFromInside = false, int unloadDistance = -1, bool external = false,
+        CargoTransferSettings? loading = null, CargoTransferSettings? unloading = null)
     {
         ArgumentNullException.ThrowIfNull(accepts);
         var types = accepts.ToArray();
@@ -31,9 +40,14 @@ public sealed record TransportDefinition
             throw new ArgumentException("Transport needs distinct passenger types.", nameof(accepts));
         if (slots is < 1 or > 256) throw new ArgumentOutOfRangeException(nameof(slots));
         if (unloadDistance < -1) throw new ArgumentOutOfRangeException(nameof(unloadDistance));
+        if (external && (fireFromInside || unloadDistance < 0))
+            throw new ArgumentException("External transports need an unload distance and cannot fire from cargo.");
         Accepts = Array.AsReadOnly(types.Order(StringComparer.Ordinal).ToArray());
         Slots = slots;
         FireFromInside = fireFromInside;
         UnloadDistance = unloadDistance;
+        External = external;
+        Loading = loading;
+        Unloading = unloading;
     }
 }

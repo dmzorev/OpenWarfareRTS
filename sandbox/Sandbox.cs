@@ -747,6 +747,7 @@ public partial class Sandbox : Node3D
         {
             camera.RotationDegrees = new(-53, -18, 0);
             camera.Position = center + new Vector3(0, 1, 4.1f) + camera.Basis.Z * side;
+            _sprites?.AlignDepthWithCamera(camera, sortDepth: false);
         }
         else camera.RotationDegrees = new(-90, 0, 0);
         if (_showcase && !isometric && _rampTerrain is not null)

@@ -13,6 +13,7 @@ Presentation:
     missile-tiltrotor: iso-missile-tiltrotor
     supply-tiltrotor: iso-supply-tiltrotor
     heavy-air-transport: iso-heavy-air-transport
+    carryall: iso-carryall
     engineering-tiltrotor: iso-construction-tiltrotor
     apc-upgradable: iso-apc-upgradable
     apc-missiles: iso-apc-missiles

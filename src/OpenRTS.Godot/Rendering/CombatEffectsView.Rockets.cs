@@ -63,7 +63,8 @@ public sealed partial class CombatEffectsView
             return MountedRocket(unit, mount, rocket, origin, body, weapon, 1, (float)style.Size);
         if (LaunchAnimation(unit, mount) is { LaunchLocal: { } local } animation)
         {
-            var part = _models[unit]!.Parts.First(p => animation.Parts.Contains(p.Id));
+            var model = _models[unit]!;
+            var part = model.Parts.First(p => animation.Parts.Contains(p.Id));
             float angle = (animation.Facing ?? part.Facing) == ModelFacing.Body ? body : weapon;
             if (part.Facings > 1)
             {
@@ -71,7 +72,8 @@ public sealed partial class CombatEffectsView
                 angle = MathF.Floor(Mathf.PosMod(angle, MathF.Tau) / step + 0.5f) * step;
             }
             var offset = new Vector2((float)local.X, (float)local.Z).Rotated(angle);
-            return (direction, origin + new Vector3(offset.X, (float)local.Y, offset.Y) * ModelScale(unit));
+            float height = (float)(local.Y + model.PartHeight(model.Parts.IndexOf(part)));
+            return (direction, origin + new Vector3(offset.X, height, offset.Y) * ModelScale(unit));
         }
         var socket = MountVisual(unit, mount, body, weapon, spatialOnly: false);
         return socket is { } anchor ? (direction, origin + anchor.Point * ModelScale(unit)) : null;
@@ -102,16 +104,17 @@ public sealed partial class CombatEffectsView
             var offset = new Vector2((float)part.OffsetX, (float)part.OffsetY);
             pivots[i] = part.Parent < 0 ? offset.Rotated(body) : pivots[part.Parent] + offset.Rotated(angles[part.Parent]);
             if (part.Mount != mountId) continue;
+            float height = (float)model.PartHeight(i);
             if (part.MuzzleLocal is { } localMuzzle)
             {
                 var tip = pivots[i] + new Vector2((float)localMuzzle.X, (float)localMuzzle.Z).Rotated(angle);
-                return (new Vector3(tip.X, (float)localMuzzle.Y, tip.Y), angle);
+                return (new Vector3(tip.X, height + (float)localMuzzle.Y, tip.Y), angle);
             }
             if (spatialOnly || part.Muzzle is not { } point) continue;
             var local = new Vector2((float)((point.X - part.PivotX) * part.Width), (float)((point.Y - part.PivotY) * part.Height));
             float drawAngle = (part.Facings == 0 ? angle : 0) + Mathf.DegToRad((float)part.SpriteRotation);
             var muzzle = pivots[i] + local.Rotated(drawAngle);
-            return (new Vector3(muzzle.X, 0, muzzle.Y), angle);
+            return (new Vector3(muzzle.X, height, muzzle.Y), angle);
         }
         return null;
     }

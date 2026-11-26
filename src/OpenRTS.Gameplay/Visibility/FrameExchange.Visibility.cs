@@ -46,17 +46,21 @@ public sealed partial class FrameExchange
         if (slot.Observers.Length < slot.Count) { slot.Observers = new ulong[slot.Count]; slot.PreviousObservers = new ulong[slot.Count]; }
         for (int i = 0; i < slot.Count; i++)
         {
+            var pose = slot.Poses[i];
             ulong mask = 0, previous = 0, health = 0, states = 0;
             for (int p = 0; p < players.Count; p++)
             {
                 ulong bit = 1ul << p;
-                if (world.ModelObservation(players[p], slot.Poses[i].Id) is { } fields)
+                var fields = world.ModelObservation(players[p], pose.Id);
+                if (pose.ExternalCargo && fields is null && world.ModelObservation(players[p], pose.Carrier) is { } carrierFields)
+                    fields = carrierFields & LiveObservationFields.States;
+                if (fields is { } observed)
                 {
                     mask |= bit;
-                    if ((fields & LiveObservationFields.Health) != 0) health |= bit;
-                    if ((fields & LiveObservationFields.States) != 0) states |= bit;
+                    if ((observed & LiveObservationFields.Health) != 0) health |= bit;
+                    if ((observed & LiveObservationFields.States) != 0) states |= bit;
                 }
-                if (world.WasVisible(players[p], slot.Poses[i].Id)) previous |= bit;
+                if (world.WasVisible(players[p], pose.ExternalCargo ? pose.Carrier : pose.Id)) previous |= bit;
             }
             slot.Observers[i] = mask; slot.PreviousObservers[i] = previous;
             if (world.UsesSensors) { slot.HealthObservers[i] = health; slot.StateObservers[i] = states; }
@@ -99,7 +103,7 @@ public sealed partial class FrameExchange
             p = p with { Emitter = mine ? p.Emitter : p.Emitter with { JamRange = 0, StealthRange = 0 }, WeaponOffset = start, Order = mine ? p.Order with { Target = visible.Contains(p.Order.Target) || ownProjects.Contains(p.Order.Target) ? p.Order.Target : default } : default,
                 Health = health ? p.Health : 0, Presentation = states ? p.Presentation : p.Presentation with { States = 0 },
                 TerrainStranded = states && p.TerrainStranded, Construction = states ? p.Construction : default,
-                Carrier = visible.Contains(p.Carrier) ? p.Carrier : default,
+                Carrier = p.ExternalCargo || visible.Contains(p.Carrier) ? p.Carrier : default,
                 HasRally = mine && p.HasRally, Rally = mine ? p.Rally : default,
                 Supply = mine || states && source.ResourceIds.Contains(p.Id) ? p.Supply : default,
                 Capture = mine || states ? p.Capture : default, AutoBuild = mine && p.AutoBuild,

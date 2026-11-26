@@ -165,46 +165,44 @@ iso-heavy-air-transport:
       fire: { Sequence: stand, Parts: [body] }
 
 iso-supply-tiltrotor:
-  Inherits: ^sprite
+  Inherits: supply-tiltrotor
   Model:
-    States:
-      airborne: { Tint: [1, 1, 1] }
-      loaded: { Tint: [1, 1, 1] }
     Parts:
       body:
-        Resource: res://resources/units/isometric/supply-tiltrotor.tres
-        Size: [4.83942, 4.83942]
-        Pivot: [0.65611, 0.65611]
+        Resource: res://resources/units/isometric/supply-carryall.tres
+        Size: [8.54015, 8.56204]
+        Pivot: [0.66923, 0.66752]
         Facings: 32
-        HiddenWhen: [airborne, loaded]
       flight:
-        Resource: res://resources/units/isometric/supply-tiltrotor-airborne.tres
-        Size: [4.81752, 4.83942]
-        Pivot: [0.65455, 0.65611]
+        Resource: res://resources/units/isometric/supply-carryall-airborne.tres
+        Size: [8.45255, 8.43066]
+        Pivot: [0.68653, 0.68831]
         Facings: 32
-        VisibleWhen: [airborne]
-        HiddenWhen: [loaded]
-        LoopAnimation: move
-        LoopWhen: airborne
       loaded-body:
-        Resource: res://resources/units/isometric/supply-tiltrotor-loaded.tres
-        Size: [4.83942, 4.83942]
-        Pivot: [0.65611, 0.65611]
+        Resource: res://resources/units/isometric/supply-carryall-loaded.tres
+        Size: [8.54015, 8.56204]
+        Pivot: [0.66923, 0.66752]
         Facings: 32
-        VisibleWhen: [loaded]
-        HiddenWhen: [airborne]
       loaded-flight:
-        Resource: res://resources/units/isometric/supply-tiltrotor-loaded-airborne.tres
-        Size: [4.81752, 4.83942]
-        Pivot: [0.65455, 0.65611]
+        Resource: res://resources/units/isometric/supply-carryall-loaded-airborne.tres
+        Size: [8.45255, 8.43066]
+        Pivot: [0.68653, 0.68831]
         Facings: 32
-        VisibleWhen: [loaded, airborne]
-        LoopAnimation: move
-        LoopWhen: airborne
-    Animations:
-      idle:
-        { Sequence: stand, Parts: [body, flight, loaded-body, loaded-flight] }
-      move: { Sequence: travel, Parts: [flight, loaded-flight] }
+
+iso-carryall:
+  Inherits: carryall
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/supply-carryall.tres
+        Size: [6.40511, 6.42153]
+        Pivot: [0.66923, 0.66752]
+        Facings: 32
+      flight:
+        Resource: res://resources/units/isometric/supply-carryall-airborne.tres
+        Size: [6.33941, 6.32300]
+        Pivot: [0.68653, 0.68831]
+        Facings: 32
 
 iso-construction-tiltrotor:
   Inherits: ^sprite
