@@ -21,7 +21,9 @@ public partial class Sandbox
             _skirmishBlueCredits = players.Single(p => p.Id == 1).Credits;
             _skirmishRedCredits = players.Single(p => p.Id == 2).Credits;
             VerifyRallyProjection();
-            var empty = _sprites!.Node.GetNode<MultiMeshInstance3D>("Sprite_supply-truck-empty").Multimesh;
+            string emptyTruck = _manifest.Settings.Presentation.Camera == OpenRTS.Content.GameCamera.Isometric
+                ? "Sprite_military-truck-cargo-empty" : "Sprite_supply-truck-empty";
+            var empty = _sprites!.Node.GetNode<MultiMeshInstance3D>(emptyTruck).Multimesh;
             CheckSkirmish(empty.VisibleInstanceCount == 2, "Starting trucks did not use the empty sprite");
             CheckSkirmish(_rtsOverlay!.HealthBars.Count == 1, "Selected base has no world health bar");
             var window = new Rect2I(-1200, 100, 960, 600);

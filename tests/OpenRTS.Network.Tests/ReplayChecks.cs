@@ -9,8 +9,8 @@ using OpenRTS.Samples;
 
 internal static class ReplayChecks
 {
-    private static readonly Lazy<UnitCatalog> Catalog = new(() => GameManifest.Load("sandbox/game.yaml").LoadUnits());
-    private static ContentSource Read(string path) => new(path, File.ReadAllText(Path.Combine("sandbox", path)));
+    private static readonly Lazy<UnitCatalog> Catalog = new(() => TestContent.Manifest("topdown/game.yaml").LoadUnits());
+    private static ContentSource Read(string path) => TestContent.Read(path);
     private static SimulationWorld World(string recipe, int workers = 1) => recipe switch {
         "production" => BuildingScenario.Create(Catalog.Value, workers),
         "aviation" => AviationScenario.Load(Catalog.Value, Read).CreateWorld(workers, restrictPlayerCommands: true),
@@ -74,7 +74,7 @@ internal static class ReplayChecks
             var slots = Enumerable.Range(0, 8).Select(i => new MapSlotSource($"start-{i}", new(4608 + i * 10240, 7168))).ToArray();
             var source = new MapSource("eight-seats", true, 96, 16, ground, ground, slots, []);
             var map = GameMap.Load(new("eight-seats.mapsource.json", source.Write()), catalog);
-            var set = StartingSet.Load(Read("content/start-sets/supply.yaml"));
+            var set = StartingSet.Load(Read("common/start-sets/supply.yaml"));
             foreach (int active in new[] { 6, 8 })
             {
                 var seats = Enumerable.Range(0, 8).Select(i => new MatchSeat(
@@ -184,7 +184,7 @@ internal static class ReplayChecks
         test("Replay bootstrap rejects a mismatched authored map initializer", () =>
         {
             var catalog = Catalog.Value;
-            var original = MapSource.Read(Read("content/maps/compilation-fixture.mapsource.json"));
+            var original = MapSource.Read(Read("common/maps/compilation-fixture.mapsource.json"));
             CompiledMap Compile(int hp)
             {
                 var placements = original.Objects.ToArray();

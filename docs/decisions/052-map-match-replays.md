@@ -22,4 +22,4 @@ Sandbox выбирает skirmish-карты M1, `.ortmap.json` и `.scenemap.js
   --map=artifacts/maps/initial-properties-isometric.ortmap.json
 ```
 
-Для другого манифеста укажите `--mod=res://game.yaml` в Godot или `--mod=sandbox/game.yaml` в headless. Путь архивного набора задаётся через `--replay-start-set` и `--start-set` соответственно. `replay` проверяет хеш каждого тика и выдаёт итоговый отчёт `OPENRTS_REPLAY`.
+Для другого манифеста укажите `--mod=topdown` в Godot или `--mod=sandbox/content/topdown/game.yaml` в headless. Путь архивного набора задаётся через `--replay-start-set` и `--start-set` соответственно. `replay` проверяет хеш каждого тика и выдаёт итоговый отчёт `OPENRTS_REPLAY`.

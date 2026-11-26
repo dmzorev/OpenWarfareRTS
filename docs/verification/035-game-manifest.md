@@ -9,7 +9,7 @@
 - 5 новых Configuration checks: физические/виртуальные директории, рекурсивность и ordinal order, смешанные file/directory sources, дедупликация путей, межфайловое наследование, duplicate IDs, source diagnostics, строгие настройки и применение к миру.
 - Реальные каталоги через манифест совпадают с прежними списками: diagnostic — 12 определений, полный — 40, fingerprints сохранены. Models/Effects загружаются.
 - Временный самостоятельный корень: units перенесён в `content/rules/nested`, buildings — в `content/rules`, манифест подключает директорию. При TickRate=40/SpeedPerTick=64 headless и Godot на fixture-карте за 4 тика дали одинаковый state hash `AFB22957E69C4E0BDEDB7C6F4157D0744BF359BBE69618FAC266F4D126C067C2`.
-- После переименования в `game.yaml`/`diagnostic-game.yaml`: повторная сборка, Configuration checks, default headless, явный `--mod=sandbox/game.yaml` с картой и Godot `--mod=res://game.yaml --verify-match-setup` прошли.
+- После переименования в `game.yaml`/`diagnostic-game.yaml`: повторная сборка, Configuration checks, default headless, явный `--mod=sandbox/content/topdown/game.yaml` с картой и Godot `--mod=topdown --verify-match-setup` прошли.
 - Сквозные проверки до остановки: fog и настроенный hidden match; static/direct movement на 1/10000/10001 объектах, FPS15/120, realtime pacing; navigation1/10000 sequential/parallel/reverse/Godot; управление, представление, RTS controls, aviation и здания.
 - Оставшиеся блоки запускались отдельно: production journal, skirmish UI и 1800-tick worker parity, match setup, все четыре файловые карты с альтернативными стартами, ошибки контента/аргументов — прошли.
 

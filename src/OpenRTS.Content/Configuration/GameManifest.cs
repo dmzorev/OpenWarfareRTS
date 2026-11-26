@@ -26,6 +26,13 @@ public sealed class GameManifest
     public static GameManifest Load(string filename)
     {
         string full = Path.GetFullPath(filename);
+        // A manifest installed under a content root addresses sources from that root, not from its own directory.
+        for (string? directory = Path.GetDirectoryName(full); directory is not null; directory = Path.GetDirectoryName(directory))
+        {
+            if (!File.Exists(Path.Combine(directory, ModCatalog.FileName))) continue;
+            var files = ContentFiles.FromDirectory(directory);
+            return Load(files, Path.GetRelativePath(directory, full).Replace('\\', '/'));
+        }
         return Load(ContentFiles.FromDirectory(Path.GetDirectoryName(full)!), Path.GetFileName(full));
     }
 
@@ -52,7 +59,8 @@ public sealed class GameManifest
             {
                 try
                 {
-                    string path = Path.Combine(Path.GetDirectoryName(filename) ?? "", yaml.Text(item, key));
+                    // Source lists are relative to the content root, not to the manifest file.
+                    string path = yaml.Text(item, key);
                     foreach (var file in files.Expand([path]))
                         if (seen.Add(file.Name)) result.Add(file);
                 }

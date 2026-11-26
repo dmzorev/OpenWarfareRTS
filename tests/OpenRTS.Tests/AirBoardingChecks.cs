@@ -23,7 +23,7 @@ internal static class AirBoardingChecks
     {
         test("Carryall follows its vehicle, turns with the cargo and unloads only at a free point", () =>
         {
-            var catalog = GameManifest.Load("sandbox/isometric-game.yaml").LoadUnits();
+            var catalog = TestContent.Manifest("isometric/game.yaml").LoadUnits();
             int Type(string name) => catalog.Units.ToList().FindIndex(unit => unit.Id == name);
             byte grass = catalog.Locomotion!.TerrainIndex("grass");
             using var w = SimulationWorld.CreateWithMechanics(new GameplayMechanics { FogCellSize = 1024 }, catalog.Units, 32768, 24576,
@@ -181,7 +181,7 @@ internal static class AirBoardingChecks
 
         test("Air boarding: real heavy transport and combat tiltrotor land for a selected passenger", () =>
         {
-            var catalog = GameManifest.Load("sandbox/game.yaml").LoadUnits();
+            var catalog = TestContent.Manifest("topdown/game.yaml").LoadUnits();
             foreach (string name in new[] { "heavy-air-transport", "tiltrotor" })
             {
                 SimulationReport? reference = null;

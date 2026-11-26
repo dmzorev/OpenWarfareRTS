@@ -11,9 +11,9 @@ public sealed class SimulationSettings
 
 public sealed class MatchSettings
 {
-    [MinLength(1)] public string DefaultMap { get; init; } = "content/maps/skirmish.yaml";
-    [MinLength(1)] public string DefaultStartSet { get; init; } = "content/start-sets/supply.yaml";
-    [MinLength(1)] public string AiConfig { get; init; } = "content/skirmish-ai.yaml";
+    [MinLength(1)] public string DefaultMap { get; init; } = "common/maps/skirmish.yaml";
+    [MinLength(1)] public string DefaultStartSet { get; init; } = "common/start-sets/supply.yaml";
+    [MinLength(1)] public string AiConfig { get; init; } = "common/ai/skirmish-ai.yaml";
     [MinLength(1)] public string AiProfile { get; init; } = "infantry-skirmish";
     public MatchChoice[] Maps { get; init; } = [];
     public MatchChoice[] StartingSets { get; init; } = [];

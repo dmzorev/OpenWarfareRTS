@@ -49,7 +49,7 @@ internal static class ConstructionChecks
     {
         test("Teleport gate: an engineer can build a rotated portal and a tank can drive through it", () =>
         {
-            var catalog = GameManifest.Load("sandbox/isometric-game.yaml").LoadUnits();
+            var catalog = TestContent.Manifest("isometric/game.yaml").LoadUnits();
             var units = catalog.Units.ToList();
             int Type(string id) => units.FindIndex(unit => unit.Id == id);
             byte grass = catalog.Locomotion!.TerrainIndex("grass");

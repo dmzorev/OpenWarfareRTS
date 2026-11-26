@@ -7,9 +7,9 @@ internal static class MapChecks
 {
     public static void Run(Action<string, Action> test)
     {
-        static ContentSource Read(string path) => new(path, File.ReadAllText(Path.Combine("sandbox", path)));
-        const string fixturePath = "content/maps/fixture.yaml";
-        var manifest = GameManifest.Load("sandbox/game.yaml");
+        static ContentSource Read(string path) => TestContent.Read(path);
+        const string fixturePath = "common/maps/fixture.yaml";
+        var manifest = TestContent.Manifest("topdown/game.yaml");
         var catalog = manifest.LoadUnits();
         var players = new Dictionary<string, PlayerDefinition> { ["red"] = new(23, "Red"), ["blue"] = new(17, "Blue", 450) };
 
@@ -92,7 +92,7 @@ internal static class MapChecks
         {
             var map = GameMap.Load(Read(MapScenario.DefaultMap), catalog);
             var standard = StartingSet.Load(Read(MapScenario.DefaultStartSet));
-            var alternate = StartingSet.Load(Read("content/start-sets/infantry.yaml"));
+            var alternate = StartingSet.Load(Read(MapScenario.InfantryStartSet));
             using var first = map.Prepare(players, standard).CreateWorld();
             using var second = map.Prepare(players, alternate).CreateWorld(4);
             using var third = map.Prepare(players.Reverse().ToDictionary(), alternate).CreateWorld(1);

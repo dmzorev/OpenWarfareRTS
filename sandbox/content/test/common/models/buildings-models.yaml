@@ -1,0 +1,594 @@
+^building-model:
+  Model:
+    Kind: Sprite
+    DamagedState: damaged
+    DestroyedState: destroyed
+    Parts:
+      body:
+        Resource: res://resources/buildings/power-plant.tres
+        Size: [3.3103, 3.3139]
+        HiddenWhen: [destroyed]
+      ruins:
+        Parent: body
+        Resource: res://resources/buildings/building-ruins.tres
+        Size: [3.3, 3.3]
+        VisibleWhen: [destroyed]
+      workfx:
+        Parent: body
+        Resource: res://resources/buildings/work-strip.tres
+        Size: [1.1, 1.1]
+        Offset: [0.6, 0]
+        Layer: 8
+        VisibleWhen: [working]
+        HiddenWhen: [destroyed]
+        LoopWhen: working
+        LoopAnimation: produce
+    Animations:
+      idle: { Sequence: stand, Parts: [body, ruins, workfx] }
+      construct:
+        { Sequence: stand, Parts: [body], ScaleFrom: 0.92, OpacityFrom: 0.15 }
+      produce: { Sequence: shoot, Parts: [workfx], Flash: 0.12 }
+      door: { Sequence: stand, Parts: [body] }
+    States:
+      constructing: { Tint: [0.8, 0.9, 1.0], Opacity: 0.8 }
+      lowpower: { Tint: [0.45, 0.45, 0.5] }
+      damaged: { Tint: [0.56, 0.42, 0.32] }
+      working: { Pulse: 0.1 }
+      destroyed: { Tint: [0.72, 0.68, 0.62] }
+
+power-plant:
+  Inherits: ^building-model
+
+barracks:
+  Inherits: ^building-model
+  Model:
+    SortOffset: 1.35
+    Parts:
+      body:
+        {
+          Resource: res://resources/buildings/barracks.tres,
+          DrawLayer: Surface,
+          Size: [4.5061, 3.3103],
+        }
+      ruins: { Size: [4.4, 3.3] }
+      door:
+        Parent: body
+        Resource: res://resources/buildings/door-strip.tres
+        Size: [1.3, 0.7]
+        Offset: [0, 1.0]
+        Layer: 12
+        HiddenWhen: [destroyed]
+    Animations:
+      idle: { Sequence: stand, Parts: [body, ruins, workfx, door] }
+      door: { Sequence: shoot, Parts: [door] }
+
+factory:
+  Inherits: barracks
+  Model:
+    Parts:
+      body:
+        {
+          Resource: res://resources/buildings/factory.tres,
+          Size: [5.5292, 4.4138],
+        }
+      ruins: { Size: [5.5, 4.4] }
+      door: { Size: [1.5, 0.7], Offset: [-0.85, 1.15] }
+      workfx: { Offset: [1.15, 0.1] }
+
+supply-center:
+  Inherits: factory
+  Model:
+    SortOffset: 1.8
+    Parts:
+      body:
+        {
+          Resource: res://resources/buildings/construction-yard.tres,
+          Size: [5.5172, 6.4403],
+        }
+      door: { Size: [1.8, 0.8], Offset: [0.95, 1.75] }
+      workfx: { Offset: [0.8, 0.0], Size: [0.9, 0.9] }
+
+headquarters:
+  Inherits: ^building-model
+  Model:
+    Parts:
+      body:
+        {
+          Resource: res://resources/buildings/headquarters.tres,
+          Size: [4.4138, 5.0443],
+        }
+      ruins: { Size: [4.4, 3.3] }
+      radar:
+        Parent: body
+        Resource: res://resources/buildings/radar.tres
+        Size: [1.45, 1.45]
+        Offset: [1.18, -0.55]
+        Layer: 3
+        Spin: 65
+        HiddenWhen: [destroyed]
+    Animations:
+      idle: { Sequence: stand, Parts: [body, ruins, workfx, radar] }
+
+mine:
+  Inherits: ^building-model
+  Model:
+    Parts:
+      body:
+        {
+          Resource: res://resources/buildings/ore-mine.tres,
+          Size: [3.4909, 4.4138],
+          HiddenWhen: [destroyed, owned],
+        }
+      owned-mine:
+        Resource: res://resources/buildings/mine.tres
+        Size: [3.55, 4.45]
+        VisibleWhen: [owned]
+        HiddenWhen: [destroyed]
+      ruins: { Size: [3.3, 4.4] }
+      workfx: { Offset: [0, 0.5] }
+    Animations:
+      idle: { Sequence: stand, Parts: [body, owned-mine, ruins, workfx] }
+    States:
+      owned: {}
+
+oil-derrick:
+  Inherits: ^building-model
+  Model:
+    Parts:
+      body:
+        {
+          Resource: res://resources/buildings/oil-derrick.tres,
+          Size: [3.3247, 3.3103],
+        }
+      workfx: { Offset: [0.6, -0.2] }
+
+^nature-model:
+  Model:
+    Kind: Sprite
+    DestroyedState: destroyed
+    Parts:
+      body:
+        Resource: res://resources/buildings/trees.tres
+        Size: [3.3103, 2.5859]
+        HiddenWhen: [destroyed]
+      ruins:
+        Resource: res://resources/buildings/debris.tres
+        Size: [2.0, 1.5]
+        VisibleWhen: [destroyed]
+    Animations:
+      idle: { Sequence: stand, Parts: [body, ruins] }
+    States:
+      destroyed: { Tint: [0.6, 0.6, 0.6] }
+
+nature-trees:
+  Inherits: ^nature-model
+nature-rocks:
+  Inherits: ^nature-model
+  Model:
+    Parts:
+      body:
+        {
+          Resource: res://resources/buildings/rocks.tres,
+          Size: [2.4468, 2.6667],
+        }
+nature-cliff:
+  Inherits: ^nature-model
+  Model:
+    Parts:
+      body:
+        {
+          Resource: res://resources/buildings/cliff.tres,
+          Size: [3.3103, 4.2372],
+        }
+nature-debris:
+  Inherits: ^nature-model
+  Model:
+    Parts:
+      body:
+        {
+          Resource: res://resources/buildings/debris.tres,
+          Size: [3.3103, 2.8405],
+        }
+
+civilian-house:
+  Model:
+    Kind: Sprite
+    DamagedState: damaged
+    DestroyedState: destroyed
+    Parts:
+      normal:
+        {
+          Resource: res://resources/buildings/civilian-normal.tres,
+          Size: [3.3, 3.3],
+          HiddenWhen: [damaged, garrisoned, nearly-destroyed, destroyed],
+        }
+      garrison:
+        {
+          Resource: res://resources/buildings/civilian-garrisoned.tres,
+          Size: [3.3, 3.3],
+          VisibleWhen: [garrisoned],
+          HiddenWhen: [damaged, nearly-destroyed, destroyed],
+        }
+      damaged:
+        {
+          Resource: res://resources/buildings/civilian-damaged.tres,
+          Size: [3.3, 3.3],
+          VisibleWhen: [damaged],
+          HiddenWhen: [garrisoned, nearly-destroyed, destroyed],
+        }
+      damaged-garrison:
+        {
+          Resource: res://resources/buildings/civilian-damaged-garrisoned.tres,
+          Size: [3.3, 3.3],
+          VisibleWhen: [damaged, garrisoned],
+          HiddenWhen: [nearly-destroyed, destroyed],
+        }
+      nearly:
+        {
+          Resource: res://resources/buildings/civilian-nearly-destroyed.tres,
+          Size: [3.3, 3.3],
+          VisibleWhen: [nearly-destroyed],
+          HiddenWhen: [destroyed],
+        }
+      ruins:
+        {
+          Resource: res://resources/buildings/building-ruins.tres,
+          Size: [3.3, 3.3],
+          VisibleWhen: [destroyed],
+        }
+      flag:
+        {
+          Resource: res://resources/buildings/ownership-flag.tres,
+          Size: [0.85, 0.85],
+          Offset: [0.65, -0.65],
+          Layer: 12,
+          VisibleWhen: [garrisoned],
+          HiddenWhen: [destroyed],
+        }
+    Animations:
+      idle:
+        {
+          Sequence: stand,
+          Parts:
+            [normal, garrison, damaged, damaged-garrison, nearly, ruins, flag],
+        }
+    States:
+      damaged: {}
+      garrisoned: {}
+      nearly-destroyed: {}
+      destroyed: {}
+
+civilian-apartments:
+  Inherits: civilian-house
+  Model:
+    Parts:
+      -flag:
+      normal:
+        {
+          Resource: res://resources/buildings/apartments-normal.tres,
+          Size: [3.3, 4.26],
+        }
+      garrison:
+        {
+          Resource: res://resources/buildings/apartments-garrisoned.tres,
+          Size: [3.3, 4.26],
+        }
+      damaged:
+        {
+          Resource: res://resources/buildings/apartments-damaged.tres,
+          Size: [3.3, 4.26],
+        }
+      damaged-garrison:
+        {
+          Resource: res://resources/buildings/apartments-damaged-garrisoned.tres,
+          Size: [3.3, 4.26],
+        }
+      nearly:
+        {
+          Resource: res://resources/buildings/apartments-nearly-destroyed.tres,
+          Size: [3.3, 4.26],
+        }
+
+    Animations:
+      idle:
+        {
+          Sequence: stand,
+          Parts: [normal, garrison, damaged, damaged-garrison, nearly, ruins],
+        }
+
+civilian-clinic:
+  Inherits: civilian-apartments
+  Model:
+    Parts:
+      normal:
+        {
+          Resource: res://resources/buildings/city-clinic-normal.tres,
+          Size: [2.3, 2.97],
+        }
+      garrison:
+        {
+          Resource: res://resources/buildings/city-clinic-garrisoned.tres,
+          Size: [2.3, 2.97],
+        }
+      damaged:
+        {
+          Resource: res://resources/buildings/city-clinic-damaged.tres,
+          Size: [2.3, 2.97],
+        }
+      damaged-garrison:
+        {
+          Resource: res://resources/buildings/city-clinic-damaged-garrisoned.tres,
+          Size: [2.3, 2.97],
+        }
+      nearly:
+        {
+          Resource: res://resources/buildings/city-clinic-nearly-destroyed.tres,
+          Size: [2.3, 2.97],
+        }
+      ruins: { Size: [2.3, 2.3] }
+
+civilian-market:
+  Inherits: civilian-apartments
+  Model:
+    Parts:
+      normal:
+        {
+          Resource: res://resources/buildings/city-market-normal.tres,
+          Size: [4.5, 3.1],
+        }
+      garrison:
+        {
+          Resource: res://resources/buildings/city-market-garrisoned.tres,
+          Size: [4.5, 3.1],
+        }
+      damaged:
+        {
+          Resource: res://resources/buildings/city-market-damaged.tres,
+          Size: [4.5, 3.1],
+        }
+      damaged-garrison:
+        {
+          Resource: res://resources/buildings/city-market-damaged-garrisoned.tres,
+          Size: [4.5, 3.1],
+        }
+      nearly:
+        {
+          Resource: res://resources/buildings/city-market-nearly-destroyed.tres,
+          Size: [4.5, 3.1],
+        }
+      ruins: { Size: [4.3, 2.3] }
+
+civilian-library:
+  Inherits: civilian-apartments
+  Model:
+    Parts:
+      normal:
+        {
+          Resource: res://resources/buildings/city-library-normal.tres,
+          Size: [3.3, 4.26],
+        }
+      garrison:
+        {
+          Resource: res://resources/buildings/city-library-garrisoned.tres,
+          Size: [3.3, 4.26],
+        }
+      damaged:
+        {
+          Resource: res://resources/buildings/city-library-damaged.tres,
+          Size: [3.3, 4.26],
+        }
+      damaged-garrison:
+        {
+          Resource: res://resources/buildings/city-library-damaged-garrisoned.tres,
+          Size: [3.3, 4.26],
+        }
+      nearly:
+        {
+          Resource: res://resources/buildings/city-library-nearly-destroyed.tres,
+          Size: [3.3, 4.26],
+        }
+      ruins: { Size: [3.3, 3.3] }
+
+civilian-station:
+  Inherits: civilian-apartments
+  Model:
+    Parts:
+      normal:
+        {
+          Resource: res://resources/buildings/city-station-normal.tres,
+          Size: [5.4, 3.2],
+        }
+      garrison:
+        {
+          Resource: res://resources/buildings/city-station-garrisoned.tres,
+          Size: [5.4, 3.2],
+        }
+      damaged:
+        {
+          Resource: res://resources/buildings/city-station-damaged.tres,
+          Size: [5.4, 3.2],
+        }
+      damaged-garrison:
+        {
+          Resource: res://resources/buildings/city-station-damaged-garrisoned.tres,
+          Size: [5.4, 3.2],
+        }
+      nearly:
+        {
+          Resource: res://resources/buildings/city-station-nearly-destroyed.tres,
+          Size: [5.4, 3.2],
+        }
+      ruins: { Size: [5.3, 2.3] }
+
+civilian-community:
+  Inherits: civilian-apartments
+  Model:
+    Parts:
+      normal:
+        {
+          Resource: res://resources/buildings/city-community-normal.tres,
+          Size: [4.4, 5.68],
+        }
+      garrison:
+        {
+          Resource: res://resources/buildings/city-community-garrisoned.tres,
+          Size: [4.4, 5.68],
+        }
+      damaged:
+        {
+          Resource: res://resources/buildings/city-community-damaged.tres,
+          Size: [4.4, 5.68],
+        }
+      damaged-garrison:
+        {
+          Resource: res://resources/buildings/city-community-damaged-garrisoned.tres,
+          Size: [4.4, 5.68],
+        }
+      nearly:
+        {
+          Resource: res://resources/buildings/city-community-nearly-destroyed.tres,
+          Size: [4.4, 5.68],
+        }
+      ruins: { Size: [4.3, 4.3] }
+
+crane:
+  Inherits: ^building-model
+  Model:
+    Parts:
+      body: { Resource: res://resources/buildings/crane.tres, Size: [3.5, 3.7] }
+    Animations:
+      produce: { Sequence: shoot, Parts: [body], Flash: 0.08 }
+
+supply-truck:
+  Inherits: ^sprite
+  Model:
+    States:
+      loaded: {}
+    Parts:
+      empty: {Resource: res://resources/units/supply-truck-empty.tres, Size: [1.12, 2.18], HiddenWhen: [loaded]}
+      loaded: {Resource: res://resources/units/supply-truck.tres, Size: [1.12, 2.18], VisibleWhen: [loaded]}
+    Animations:
+      idle: {Sequence: stand, Parts: [empty, loaded]}
+      move: {Sequence: travel, Parts: [empty, loaded]}
+
+upgradable-factory:
+  Inherits: factory
+  Model:
+    States:
+      heavy: {}
+    Parts:
+      heavy:
+        Parent: body
+        Resource: res://resources/buildings/crane.tres
+        Size: [2.3, 2.35]
+        Offset: [-1.2, -0.65]
+        Layer: 2
+        VisibleWhen: [heavy]
+        HiddenWhen: [destroyed]
+    Animations:
+      idle: {Sequence: stand, Parts: [body, ruins, workfx, door, heavy]}
+      construct: {Sequence: stand, Parts: [body, heavy], ScaleFrom: 0.92, OpacityFrom: 0.25}
+
+bunker-upgradable:
+  Inherits: ^building-model
+  Model:
+    States:
+      expanded: {}
+      cannon: {}
+      mixed: {}
+      garrisoned: {Pulse: 0.08}
+    Parts:
+      body:
+        Resource: res://resources/units/bunker-base.tres
+        Size: [2.6, 2.6]
+        HiddenWhen: [destroyed, expanded]
+      expanded:
+        Resource: res://resources/units/bunker-base.tres
+        Size: [3.4, 3.1]
+        VisibleWhen: [expanded]
+        HiddenWhen: [destroyed]
+      cannon:
+        Facing: Weapon
+        Mount: cannon
+        Muzzle: [0.50, 0.09]
+        Resource: res://resources/units/tank-turret.tres
+        Size: [1.7, 1.7]
+        Pivot: [0.5, 0.73]
+        Layer: 1
+        VisibleWhen: [cannon]
+        HiddenWhen: [destroyed]
+      machinegun:
+        Facing: Weapon
+        Mount: machinegun
+        Muzzle: [0.50, 0.13]
+        Resource: res://resources/units/apc-mg-turret.tres
+        Size: [1.1, 1.1]
+        Offset: [-0.37, 0]
+        Layer: 1
+        VisibleWhen: [mixed]
+        HiddenWhen: [destroyed]
+      missiles:
+        Facing: Weapon
+        Mount: missiles
+        Muzzle: [0.50, 0.20]
+        Resource: res://resources/units/apc-rocket-turret.tres
+        Size: [1.1, 1.1]
+        Offset: [0.37, 0]
+        Layer: 1
+        VisibleWhen: [mixed]
+        HiddenWhen: [destroyed]
+    Animations:
+      idle: {Sequence: stand, Parts: [body, expanded, ruins, workfx, cannon, machinegun, missiles]}
+      construct: {Sequence: stand, Parts: [body, expanded, cannon, machinegun, missiles], ScaleFrom: 0.86, OpacityFrom: 0.28}
+      fire: {Sequence: shoot, Parts: [cannon, machinegun, missiles], Flash: 0.32}
+
+airfield:
+  Inherits: ^building-model
+  Model:
+    DrawLayer: Surface
+    Parts:
+      body:
+        Resource: res://resources/buildings/airfield.tres
+        Size: [11.0, 11.0]
+      ruins: { Size: [8.0, 10.0] }
+
+helipad:
+  Inherits: ^building-model
+  Model:
+    DrawLayer: Surface
+    Parts:
+      body:
+        Resource: res://resources/buildings/helipad.tres
+        Size: [4.4, 4.4]
+      ruins: { Size: [4.0, 4.0] }
+
+shield-generator:
+  Inherits: ^building-model
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/buildings/shield-generator.tres
+        Size: [4.5, 4.5]
+      ruins: { Size: [4.0, 4.0] }
+
+teleport-gate:
+  Inherits: ^building-model
+  Model:
+    Icon: res://assets/icons/isometric-game/iso-teleport-gate.png
+    Parts:
+      body:
+        Resource: res://resources/buildings/teleport-gate-deck-top.tres
+        Size: [4.6, 4.6]
+        DrawLayer: Surface
+      arch:
+        Parent: body
+        Resource: res://resources/buildings/teleport-gate-arch-top.tres
+        Size: [4.6, 4.6]
+        HiddenWhen: [destroyed]
+      ruins: { Size: [4.0, 4.0] }
+      -workfx:
+    Animations:
+      idle: { Parts: [body, arch, ruins] }
+      construct: { Parts: [body, arch] }
+      -produce:
+      -door:

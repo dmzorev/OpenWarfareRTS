@@ -178,11 +178,11 @@ def main():
 
     for file, count, extra in [
         ("fixture.yaml", 3, []),
-        ("skirmish.yaml", 14, ["--start-set=content/start-sets/infantry.yaml"]),
+        ("skirmish.yaml", 14, ["--mod=topdown", "--start-set=topdown/start-sets/infantry.yaml"]),
         ("crossroads.yaml", 31, []),
-        ("riverside-station.yaml", 35, ["--start-set=content/start-sets/infantry.yaml"]),
+        ("riverside-station.yaml", 35, ["--mod=topdown", "--start-set=topdown/start-sets/infantry.yaml"]),
     ]:
-        args = ["--map=content/maps/" + file, "--ticks=3", *extra]
+        args = ["--map=common/maps/" + file, "--ticks=3", *extra]
         direct = report(run(headless + args + ["--workers=1"]).stdout, "OPENRTS_SIMULATION:")
         host = run([godot, "--headless", "--path", str(ROOT / "sandbox"), "--",
                     "--verify-simulation", "--workers=4", *args])

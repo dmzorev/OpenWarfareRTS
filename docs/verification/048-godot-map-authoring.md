@@ -43,13 +43,13 @@
 Headless:
 
 ```sh
-./tools/dev.sh headless --map=artifacts/maps/editor-check.ortmap.json --start-set=content/start-sets/infantry.yaml --ticks=32
+./tools/dev.sh headless --mod=topdown --map=artifacts/maps/editor-check.ortmap.json --start-set=topdown/start-sets/infantry.yaml --ticks=32
 ```
 
 Godot с нынешней Sandbox scene:
 
 ```sh
-../Godot_mono.app/Contents/MacOS/Godot --headless --path sandbox -- --verify-simulation --map=res://artifacts/maps/editor-check.ortmap.json --start-set=content/start-sets/infantry.yaml --ticks=32
+../Godot_mono.app/Contents/MacOS/Godot --headless --path sandbox -- --mod=topdown --verify-simulation --map=res://artifacts/maps/editor-check.ortmap.json --start-set=topdown/start-sets/infantry.yaml --ticks=32
 ```
 
 Оба процесса завершились code 0: tick **32**, entities **9**, hash `AF97B861E70E99ECF32088C9B8C516AB2A0163EE6960D49A090AC225EB50490C`. Это один artifact, созданный editor pipeline, и одинаковый initialization path; entry scene loader произвольной карты не добавлялся.

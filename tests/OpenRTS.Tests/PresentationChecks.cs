@@ -110,7 +110,7 @@ internal static class PresentationChecks
         });
         test("Layered model content validates references, cycles, dimensions and semantics", () =>
         {
-            var manifest = GameManifest.Load("sandbox/game.yaml");
+            var manifest = TestContent.Manifest("topdown/game.yaml");
             var units = manifest.LoadUnits();
             var models = manifest.LoadModels();
             models.ValidateUnits(units);

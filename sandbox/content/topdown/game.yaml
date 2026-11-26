@@ -1,0 +1,15 @@
+Version: 1
+Title: OpenRTS Topdown
+Rules:
+  - common/units
+  - topdown/units
+Terrain: [common/terrain.yaml]
+Weapons: [common/weapons]
+Models: [common/models]
+Effects:
+  - common/effects/effects.yaml
+  - common/effects/indirect-fire-effects.yaml
+  - topdown/effects/rocket-sprite-effects.yaml
+Settings:
+  - common/settings
+  - topdown/settings

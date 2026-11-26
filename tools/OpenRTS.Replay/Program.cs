@@ -12,10 +12,12 @@ try
         else if (arg.StartsWith("--map=", StringComparison.Ordinal) && mapPath is null) mapPath = arg[6..];
         else if (arg.StartsWith("--start-set=", StringComparison.Ordinal) && setPath is null) setPath = arg[12..];
         else if (!arg.StartsWith("--", StringComparison.Ordinal) && journal is null) journal = arg;
-        else throw new ArgumentException("Usage: tools/dev.sh replay journal [--mod=sandbox/game.yaml] [--map=path] [--start-set=path]");
+        else throw new ArgumentException("Usage: tools/dev.sh replay journal [--mod=id|path] [--map=path] [--start-set=path]");
     }
     if (journal is null) throw new ArgumentException("Specify a .journal file to verify.");
-    var manifest = GameManifest.Load(mod ?? "sandbox/game.yaml");
+    if (mod is not null && mod.StartsWith("res://", StringComparison.Ordinal))
+        mod = Path.Combine("sandbox", mod[6..]);
+    var manifest = GameContent.LoadManifest("sandbox/content", mod);
     var catalog = manifest.LoadUnits();
     ContentSource Read(string file) => Path.IsPathRooted(file)
         ? new(file, File.ReadAllText(file))

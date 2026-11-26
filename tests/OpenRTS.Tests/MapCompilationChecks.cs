@@ -7,10 +7,10 @@ internal static class MapCompilationChecks
 {
     public static void Run(Action<string, Action> test)
     {
-        var manifest = GameManifest.Load("sandbox/game.yaml");
+        var manifest = TestContent.Manifest("topdown/game.yaml");
         var catalog = manifest.LoadUnits();
-        static ContentSource Read(string name) => new(name, File.ReadAllText("sandbox/" + name));
-        var source = MapSource.FromM1(Read("content/maps/fixture.yaml"), catalog);
+        static ContentSource Read(string name) => TestContent.Read(name);
+        var source = MapSource.FromM1(Read("common/maps/fixture.yaml"), catalog);
         var players = new Dictionary<string, PlayerDefinition> { ["blue"] = new(1, "Blue"), ["red"] = new(2, "Red") };
         static MapSource Copy(MapSource s, MapLayer? terrain = null, MapLayer? visual = null,
             IReadOnlyList<MapSlotSource>? slots = null, IReadOnlyList<MapObjectSource>? objects = null) =>
@@ -144,7 +144,7 @@ internal static class MapCompilationChecks
         {
             foreach (string path in new[] { "fixture", "skirmish", "crossroads", "riverside-station" })
             {
-                var input = Read($"content/maps/{path}.yaml");
+                var input = Read($"common/maps/{path}.yaml");
                 var legacy = GameMap.Load(input, catalog);
                 var compiled = MapCompiler.Compile(MapSource.Read(new("source.mapsource.json", MapSource.FromM1(input, catalog).Write())), catalog);
                 var loaded = GameMap.Load(new("test.ortmap.json", compiled.Write()), catalog);
@@ -254,7 +254,7 @@ internal static class MapCompilationChecks
 
         test("Maps compiled: tiny independent fixture and rejected start configuration remain separate contracts", () =>
         {
-            var tiny = MapCompiler.Compile(MapSource.Read(Read("content/maps/compilation-fixture.mapsource.json")), catalog);
+            var tiny = MapCompiler.Compile(MapSource.Read(Read("common/maps/compilation-fixture.mapsource.json")), catalog);
             using var world = tiny.Map.Prepare(players).CreateWorld();
             NavigationChecks.Check(world.Count == 2 && world.Width == 4096 && world.Depth == 3072, "Independent fixture was not usable.");
             var skirmish = MapCompiler.Compile(MapSource.FromM1(Read(MapScenario.DefaultMap), catalog), catalog).Map;

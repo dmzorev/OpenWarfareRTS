@@ -1,6 +1,6 @@
 # План подготовки и реализации OpenRTS
 
-**Конфигурация игры:** [манифест и рекурсивные источники](decisions/035-game-manifest.md) реализованы; [план параметров по файлам](research/game-configuration/README.md) отделяет действующие Simulation/Match от будущих World/Presentation/Input и изменений игровых правил.
+**Конфигурация игры:** [манифест и рекурсивные источники](decisions/035-game-manifest.md) реализованы; [режимы контента](decisions/054-content-modes.md) разделены на `common`/`isometric`/`topdown`, изометрия выбрана по умолчанию, `--mod` принимает ID из `mods.yaml`. [Стабильный тестовый контент](decisions/055-test-content-snapshot.md) вынесен в `content/test` и не зависит от изменений игры. [План параметров по файлам](research/game-configuration/README.md) отделяет действующие Simulation/Match от будущих World/Presentation/Input и изменений игровых правил.
 
 Отдельный [`sandbox3d`](../sandbox3d/project.godot) запускает интерактивную 3D-карту с камерой, рамкой выбора и приказами движения. На карте есть плато, рампа и обрывы. Цель определяется пересечением луча с поверхностью карты. [План sandbox3d](research/3d-terrain/plan.md#план-sandbox3d).
 

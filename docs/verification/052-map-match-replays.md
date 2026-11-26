@@ -18,6 +18,6 @@
 ```sh
 ./tools/dev.sh map-build res://examples/maps/InitialPropertiesMapIsometric.tscn --verify
 ./tools/dev.sh verify-replay --map=res://artifacts/maps/initial-properties-isometric.ortmap.json
-./tools/dev.sh verify-replay --map=res://content/scene-maps/initial-properties-sample.scenemap.json
+./tools/dev.sh verify-replay --mod=topdown --map=res://content/scene-maps/initial-properties-sample.scenemap.json
 ./tools/dev.sh verify-replay
 ```

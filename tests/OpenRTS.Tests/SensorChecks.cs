@@ -106,7 +106,7 @@ internal static class SensorChecks
 
         test("Sensors: an HQ built by the crane reveals a distant radar contact until removal", () =>
         {
-            var catalog = GameManifest.Load("sandbox/game.yaml").LoadUnits();
+            var catalog = TestContent.Manifest("topdown/game.yaml").LoadUnits();
             int Type(string id) => catalog.Units.ToList().FindIndex(unit => unit.Id == id);
             using var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024 }, catalog.Units,
                 65536, 32768, navigationGrid: new(64, 32), players: [new(1, "Blue", 10000), new(2, "Red")]);

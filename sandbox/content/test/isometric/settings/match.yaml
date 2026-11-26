@@ -1,0 +1,21 @@
+Match:
+  DefaultMap: test/common/maps/skirmish.yaml
+  DefaultStartSet: test/common/start-sets/supply.yaml
+  AiConfig: test/common/ai/skirmish-ai.yaml
+  AiProfile: combined-arms-skirmish
+  Maps:
+    - Path: test/common/maps/fixture.yaml
+      Title: Fixture
+    - Path: test/common/maps/skirmish.yaml
+      Title: Valley
+    - Path: test/common/maps/crossroads.yaml
+      Title: Crossroads
+    - Path: test/common/maps/riverside-station.yaml
+      Title: Riverside Station
+    - Path: test/common/maps/aviation.yaml
+      Title: Aviation
+  StartingSets:
+    - Path: test/common/start-sets/supply.yaml
+      Title: Supply
+    - Path: test/isometric/start-sets/infantry.yaml
+      Title: Infantry

@@ -1,3 +1,4 @@
+using System;
 using DeclarativeContent;
 using OpenRTS.Content;
 using OpenRTS.Core;
@@ -14,8 +15,31 @@ public static class FogScenario
     public static string AddRadarWeapons(string yaml) =>
         Regex.Replace(yaml, @"(?m)^cannon:\r?\n  Weapon:$", "$0\n    MinimumContact: Contact");
 
-    public static string AddSensorProfiles(string yaml) => Regex.Replace(Regex.Replace(yaml, @"(?m)^(rifleman|tank|fighter|tiltrotor|bunker-cannon|crane|bunker):\r?\n  Sensors:.*\r?\n", "$1:\n"), @"(?m)^(rifleman|tank|fighter|tiltrotor|bunker-cannon|crane|bunker):$", match =>
-        match.Value + "\n  Sensors:\n" + (match.Groups[1].Value switch
+    private static readonly string[] SensorUnits = ["rifleman", "tank", "fighter", "tiltrotor", "bunker-cannon", "crane", "bunker"];
+
+    public static string AddSensorProfiles(string yaml)
+    {
+        foreach (string unit in SensorUnits) yaml = ReplaceSensorBlock(yaml, unit);
+        return yaml;
+    }
+
+    private static string ReplaceSensorBlock(string yaml, string unit)
+    {
+        var lines = new System.Collections.Generic.List<string>(yaml.Replace("\r\n", "\n").Split('\n'));
+        int header = lines.FindIndex(line => line == unit + ":");
+        if (header < 0) return yaml;
+        int end = header + 1;
+        while (end < lines.Count && (lines[end].Length == 0 || lines[end][0] == ' ')) end++;
+        int sensors = lines.FindIndex(header + 1, end - header - 1, line => line == "  Sensors:");
+        if (sensors >= 0)
+        {
+            int blockEnd = sensors + 1;
+            while (blockEnd < end && (lines[blockEnd].Length == 0 || lines[blockEnd].StartsWith("    ", StringComparison.Ordinal) ||
+                lines[blockEnd].StartsWith("  - ", StringComparison.Ordinal) || lines[blockEnd].StartsWith("  #", StringComparison.Ordinal)))
+                blockEnd++;
+            lines.RemoveRange(sensors, blockEnd - sensors);
+        }
+        string block = unit switch
         {
             "rifleman" => """
                 Signatures: [visual, radar.ground]
@@ -35,7 +59,11 @@ public static class FogScenario
                   - {Channel: radar, Signature: radar.ground, Range: 12288, Display: Classified}
                   - {Channel: radar, Signature: radar.ground, Range: 8192, Display: Identified}
             """
-        }) + "\n");
+        };
+        lines.Insert(header + 1, "  Sensors:");
+        lines.InsertRange(header + 2, block.Split('\n'));
+        return string.Join('\n', lines);
+    }
 
     public static SimulationWorld Create(UnitCatalog catalog, int holdTicks = 0, bool sensors = false)
     {

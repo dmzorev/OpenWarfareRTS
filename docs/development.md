@@ -15,7 +15,7 @@
 ```sh
 ./tools/dev.sh build
 ./tools/dev.sh test
-./tools/dev.sh headless --mod=sandbox/game.yaml
+./tools/dev.sh headless --mod=isometric
 ./tools/dev.sh verify
 ./tools/dev.sh editor
 ./tools/dev.sh run
@@ -35,6 +35,18 @@ pwsh -File .\tools\dev.ps1 scene-map-pack 'C:\Temp\openrts.pck'
 - `verify` проверяет импорт библиотеки, контент, движение, навигацию и воспроизводимость в двух хостах. `run` и `verify` импортируют ресурсы Godot после сборки.
 - `headless` запускает симуляцию без Godot. `run` открывает игровой sandbox, а `editor` — его проект в Godot. [Полигоны и сценарии](sandbox.md) · [Проверка сборки карт](map-authoring.md#сборка-локальный-запуск-и-повтор).
 
+## Стабильный тестовый контент
+
+`sandbox/content/test` — замороженный снимок правил, карт и стартовых наборов для unit-тестов и быстрых headless-прогонов. Он не меняется вместе с игровым контентом. Unit-тесты читают его через `TestContent`, а проверки самих игровых манифестов — через `LiveContent`. Пересобрать снимок осознанно:
+
+```sh
+python3 tools/update_test_content.py
+./tools/dev.sh headless --mod=res://content/test/topdown/game.yaml --buildings --ticks=24
+./tools/dev.sh headless --mod=res://content/test/isometric/game.yaml --showcase --ticks=1
+```
+
+[Решение 055](decisions/055-test-content-snapshot.md) · [Проверка](verification/055-test-content.md).
+
 ## Сравнение прогонов и замеры
 
 ```sh
@@ -53,6 +65,6 @@ pwsh -File .\tools\dev.ps1 scene-map-pack 'C:\Temp\openrts.pck'
 
 ## Игровой манифест и ресурсы
 
-Манифест [sandbox/game.yaml](../sandbox/game.yaml) подключает отдельные файлы и рекурсивные YAML-директории. Оба хоста принимают `--mod=path`. Настройки запуска карт и меню матча находятся в [sandbox/content/settings](../sandbox/content/settings/). [Контракт манифеста](decisions/035-game-manifest.md) · [План параметров](research/game-configuration/README.md).
+Режимы объявлены в [sandbox/content/mods.yaml](../sandbox/content/mods.yaml). `Default: isometric` выбирает основной режим; `--mod=isometric` и `--mod=topdown` принимают идентификаторы оттуда, а явный путь остаётся для лабораторий и карт. Манифесты режимов подключают общие файлы из [common](../sandbox/content/common/) и только свои определения из [isometric](../sandbox/content/isometric/) или [topdown](../sandbox/content/topdown/). Источники и пути `Match` разрешаются от корня `sandbox/content`. [Контракт манифеста](decisions/035-game-manifest.md) · [План параметров](research/game-configuration/README.md).
 
-Игровые определения лежат в каталогах [units](../sandbox/content/units/) и [weapons](../sandbox/content/weapons/). Представление настраивается через [models](../sandbox/content/models/) и [effects.yaml](../sandbox/content/effects.yaml). Ресурсы SpriteFrames и Texture2D находятся в [sandbox/resources](../sandbox/resources/). [Семантика представления](decisions/007-presentation.md) · [Источники графики](assets/README.md).
+Игровые определения лежат в каталогах [units](../sandbox/content/common/units/) и [weapons](../sandbox/content/common/weapons/). Представление настраивается через [models](../sandbox/content/common/models/) и [effects.yaml](../sandbox/content/common/effects/effects.yaml). Ресурсы SpriteFrames и Texture2D находятся в [sandbox/resources](../sandbox/resources/). [Семантика представления](decisions/007-presentation.md) · [Источники графики](assets/README.md).

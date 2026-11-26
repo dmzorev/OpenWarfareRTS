@@ -29,7 +29,7 @@ public partial class Sandbox
             bool bundle = SceneMapBundle.IsPath(path);
             string suffix = bundle ? SceneMapBundle.Suffix : ".ortmap.json";
             if (!path.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) continue;
-            string resource = path.StartsWith("res://", StringComparison.Ordinal) ? path : "res://" + path;
+            string resource = path.StartsWith("res://", StringComparison.Ordinal) ? path : ContentRoot + path;
             if (!resource.StartsWith("res://content/", StringComparison.Ordinal) || !SceneMapBundle.ResourcePath(resource, suffix))
                 throw new InvalidDataException($"Install the map under res://content/ before export: {path}.");
             var map = bundle ? LoadSceneMap(path, catalog) : MapCompiler.Read(ReadMapSource(path), catalog).Map;

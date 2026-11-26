@@ -6,14 +6,15 @@ using OpenRTS.Content;
 
 public partial class Sandbox
 {
+    internal const string ContentRoot = "res://content/";
+
     private GameManifest _manifest = null!;
     private UnitCatalog _installedCatalog = null!;
 
-    private static GameManifest LoadManifest(string path)
+    private static ContentFiles ContentFilesAt(string root)
     {
-        if (!path.StartsWith("res://", StringComparison.Ordinal)) return GameManifest.Load(path);
-        string root = path[..(path.LastIndexOf('/') + 1)];
-        var files = new ContentFiles(file =>
+        if (!root.EndsWith("/", StringComparison.Ordinal)) root += "/";
+        return new ContentFiles(file =>
         {
             using var resource = Godot.FileAccess.Open(root + file, Godot.FileAccess.ModeFlags.Read)
                 ?? throw new System.IO.IOException($"Не удалось открыть {root + file}: {Godot.FileAccess.GetOpenError()}.");
@@ -25,7 +26,27 @@ public partial class Sandbox
                 .Where(entry => !dir.IsLink(entry))
                 .Select(entry => directory.Length == 0 ? entry : directory + "/" + entry).ToArray();
         });
-        return GameManifest.Load(files, path[(path.LastIndexOf('/') + 1)..]);
+    }
+
+    private static string ResolveManifestPath(ContentFiles files, string? mod)
+    {
+        if (mod is not null && GameContent.LooksLikePath(mod))
+            return mod.StartsWith("res://", StringComparison.Ordinal) ? mod
+                : mod.StartsWith("content/", StringComparison.Ordinal) ? "res://" + mod : mod;
+        string manifest = GameContent.ResolveManifest(files, mod);
+        return ContentRoot + manifest;
+    }
+
+    private static GameManifest LoadManifest(string path)
+    {
+        if (path.StartsWith(ContentRoot, StringComparison.Ordinal))
+            return GameManifest.Load(ContentFilesAt(ContentRoot), path[ContentRoot.Length..]);
+        if (path.StartsWith("res://", StringComparison.Ordinal))
+        {
+            string root = path[..(path.LastIndexOf('/') + 1)];
+            return GameManifest.Load(ContentFilesAt(root), path[(path.LastIndexOf('/') + 1)..]);
+        }
+        return GameManifest.Load(path);
     }
 
     private ContentSource ReadMapSource(string path)

@@ -10,9 +10,9 @@ public partial class Sandbox
 
     private UnitCatalog LoadRampCatalog()
     {
-        var locomotion = LocomotionCatalog.Load(_manifest.Terrain.Append(ReadFile("res://content/ramp-locomotors.yaml")));
+        var locomotion = LocomotionCatalog.Load(_manifest.Terrain.Append(_manifest.Files.Read("labs/ramp-locomotors.yaml")));
         var weapons = WeaponCatalog.Load(_manifest.Weapons);
-        return UnitCatalog.Load(_manifest.Rules.Append(ReadFile("res://content/ramp-units.yaml")), locomotion, weapons);
+        return UnitCatalog.Load(_manifest.Rules.Append(_manifest.Files.Read("labs/ramp-units.yaml")), locomotion, weapons);
     }
 
     private void AddRampTerrain(NavigationGrid grid, GameMap? map, Func<string, Texture2D> textureFor)

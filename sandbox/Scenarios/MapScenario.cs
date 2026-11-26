@@ -6,11 +6,11 @@ namespace OpenRTS.Samples;
 
 public static class MapScenario
 {
-	public const string DefaultMap = "content/maps/skirmish.yaml";
-	public const string DefaultStartSet = "content/start-sets/supply.yaml";
-	public const string InfantryStartSet = "content/start-sets/infantry.yaml";
-	public const string CrossroadsMap = "content/maps/crossroads.yaml";
-	public const string RiversideMap = "content/maps/riverside-station.yaml";
+	public const string DefaultMap = "common/maps/skirmish.yaml";
+	public const string DefaultStartSet = "common/start-sets/supply.yaml";
+	public const string InfantryStartSet = "topdown/start-sets/infantry.yaml";
+	public const string CrossroadsMap = "common/maps/crossroads.yaml";
+	public const string RiversideMap = "common/maps/riverside-station.yaml";
 	public const int MaximumPlayers = 8;
 
 	private static readonly string[] PlayerNames =

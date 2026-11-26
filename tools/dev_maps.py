@@ -117,7 +117,7 @@ def verify_map_export(godot):
         simulation_marker = 'OPENRTS_SIMULATION:'
         check_map_run(godot, source, menu_marker, '--path', project, '--', '--verify-scene-map-menu')
         compiled_args = ('--', '--map=res://content/scene-maps/rocky-pass.ortmap.json',
-                         '--mod=res://rocky-pass-game.yaml', '--verify-simulation', '--ticks=8')
+                         '--mod=res://content/labs/rocky-pass-game.yaml', '--verify-simulation', '--ticks=8')
         loose_report = check_map_run(godot, source, simulation_marker, '--path', project, *compiled_args)
 
         dependency = project / 'examples/maps/SceneDecoration.gd'
@@ -189,7 +189,7 @@ def main():
                        cwd=ROOT, check=True)
         require_map_build(godot, SANDBOX, ROCKY_PASS, '--format=compiled', '--verify')
         require_map_build(godot, SANDBOX, AUTHORING_MAP, '--format=bundle', '--verify', '--start=west',
-                          '--start-set=content/start-sets/infantry.yaml')
+                          '--start-set=topdown/start-sets/infantry.yaml')
         if build_map(godot, SANDBOX, ROCKY_PASS, '--format=bundle'):
             raise RuntimeError('2D authoring incorrectly published a scene-map bundle.')
 

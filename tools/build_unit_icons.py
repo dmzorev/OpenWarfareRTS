@@ -33,7 +33,7 @@ def find_godot(value: str) -> str | None:
     return None
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("game", type=Path, help="Path to game.yaml or isometric-game.yaml")
+parser.add_argument("game", type=Path, help="Path to a mode manifest under sandbox/content")
 parser.add_argument("--id", action="append", default=[], help="Unit or model ID, repeat for multiple IDs")
 parser.add_argument("--vehicles", action="store_true", help="Only movable light/mechanical units, including aircraft")
 parser.add_argument("--facing", default="0", help="Unit facing: degrees or north/east/south/west (0 = current orientation)")
@@ -43,7 +43,9 @@ parser.add_argument("--install", action="store_true", help="Reference the genera
 parser.add_argument("--godot", default=os.environ.get("OPENRTS_GODOT", "godot"))
 args = parser.parse_args()
 game = args.game.resolve()
-output = (args.output or SANDBOX / "assets" / "icons" / game.stem).resolve()
+content_root = next((parent for parent in [game.parent, *game.parents] if (parent / "mods.yaml").is_file()), game.parent)
+output_name = game.stem if content_root == game.parent else game.parent.name + "-game"
+output = (args.output or SANDBOX / "assets" / "icons" / output_name).resolve()
 try:
     relative = output.relative_to(SANDBOX)
 except ValueError:
@@ -79,12 +81,14 @@ environment.setdefault("DOTNET_NOLOGO", "1")
 environment.setdefault("NUGET_PACKAGES", str(ROOT / ".packages"))
 subprocess.run(["dotnet", "build", str(SANDBOX / "OpenRTS.Sandbox.csproj"), "-m:1",
                 "-p:UseSharedCompilation=false"], cwd=ROOT, check=True, env=environment)
+declaration_path = (game.parent / "icons" / "icons.yaml").resolve() if args.install else (output / "icons.yaml").resolve()
 command = [godot, "--log-file", str(Path(tempfile.gettempdir()) / "openrts-unit-icons-godot.log"),
            "--path", str(SANDBOX), "--rendering-method", "gl_compatibility",
            # Headless Godot only provides the dummy renderer, so keep a tiny window for offscreen captures.
            "--resolution", "1x1", "--position", "0,0",
            "--scene", "res://IconBuilder.tscn", "--",
            "--game=" + str(game), "--output=" + str(output),
+           "--content-root=" + str(content_root), "--declaration=" + str(declaration_path),
            "--resource-dir=res://" + relative.as_posix(), "--size=" + str(args.size),
            "--ids=" + ",".join(args.id), "--facing=" + str(facing)]
 if args.vehicles:
@@ -137,8 +141,8 @@ def install(declaration: str) -> None:
     game.write_text("\n".join(lines) + "\n")
 
 
-declaration = os.path.relpath(output / "icons.yaml", game.parent).replace(os.sep, "/")
-if declaration.startswith("../") or os.path.isabs(declaration):
+declaration = os.path.relpath(declaration_path, game.parent).replace(os.sep, "/")
+if args.install and (declaration.startswith("../") or os.path.isabs(declaration)):
     parser.error("The game manifest must be able to reference " + declaration)
 # Texture loading at runtime requires Godot import metadata for the new PNGs.
 subprocess.run([godot, "--headless", "--editor", "--path", str(SANDBOX), "--import"],

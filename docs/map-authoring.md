@@ -6,12 +6,12 @@ YAML позволяет задать карту непосредственно �
 
 ## Запуск и компиляция YAML-карт
 
-Штатный skirmish читает [YAML-карту](../sandbox/content/maps/skirmish.yaml) и [стартовый набор](../sandbox/content/start-sets/supply.yaml). Карта задаёт грунт, нейтральные объекты и точки старта. Набор задаёт кредиты игроков и состав сил с точными смещениями от стартовой точки. Для карты с готовой расстановкой используйте `kind: fixture` и именованные слоты владельцев.
+Штатный skirmish читает [YAML-карту](../sandbox/content/common/maps/skirmish.yaml) и [стартовый набор](../sandbox/content/common/start-sets/supply.yaml). Карта задаёт грунт, нейтральные объекты и точки старта. Набор задаёт кредиты игроков и состав сил с точными смещениями от стартовой точки. Для карты с готовой расстановкой используйте `kind: fixture` и именованные слоты владельцев.
 
 ```sh
-./tools/dev.sh run --map=content/maps/fixture.yaml
-./tools/dev.sh run --skirmish --start-set=content/start-sets/infantry.yaml
-./tools/dev.sh headless --map=content/maps/skirmish.yaml --start-set=content/start-sets/infantry.yaml --ticks=25
+./tools/dev.sh run --map=common/maps/fixture.yaml
+./tools/dev.sh run --skirmish --start-set=isometric/start-sets/infantry.yaml
+./tools/dev.sh headless --map=common/maps/skirmish.yaml --start-set=isometric/start-sets/infantry.yaml --ticks=25
 ```
 
 Относительные пути к картам и стартовым наборам отсчитываются от `sandbox/`. После редактирования карты запустите её заново. При прямом запуске оба хоста назначают до восьми игроков по порядку имён слотов. Флаги `--skirmish` и `--map` запускают матч сразу. Для конечного прогона в Godot добавьте `--verify-simulation` и `--ticks`. [Формат и правила загрузки](research/game-maps/README.md).
@@ -19,11 +19,11 @@ YAML позволяет задать карту непосредственно �
 Скомпилировать базовую карту и проверить результат можно в headless.
 
 ```sh
-./tools/dev.sh headless --map=content/maps/fixture.yaml --compile-map=/tmp/fixture.ortmap.json
+./tools/dev.sh headless --map=common/maps/fixture.yaml --compile-map=/tmp/fixture.ortmap.json
 ./tools/dev.sh headless --map=/tmp/fixture.ortmap.json --ticks=32
 ```
 
-Карты `.mapsource.json` можно открыть через `--map`, добавить в `Match.Maps` или предварительно скомпилировать. При прямой загрузке оба хоста компилируют их под активный манифест. [Пример MapSource](../sandbox/content/maps/compilation-fixture.mapsource.json) · [Контракт компиляции](decisions/047-map-compilation.md).
+Карты `.mapsource.json` можно открыть через `--map`, добавить в `Match.Maps` или предварительно скомпилировать. При прямой загрузке оба хоста компилируют их под активный манифест. [Пример MapSource](../sandbox/content/common/maps/compilation-fixture.mapsource.json) · [Контракт компиляции](decisions/047-map-compilation.md).
 
 ## Редактор Godot
 
@@ -55,7 +55,7 @@ YAML позволяет задать карту непосредственно �
 
 ```sh
 ./tools/dev.sh map-build res://examples/maps/RockyPass.tscn --format=compiled --verify
-./tools/dev.sh map-build res://examples/maps/AuthoringMap.tscn --format=bundle --verify --start=west --start-set=content/start-sets/infantry.yaml
+./tools/dev.sh map-build res://examples/maps/AuthoringMap.tscn --format=bundle --verify --start=west --start-set=topdown/start-sets/infantry.yaml
 ./tools/dev.sh verify-authoring
 ```
 
@@ -68,8 +68,8 @@ YAML позволяет задать карту непосредственно �
 После **Compile map** ту же карту можно запустить из терминала.
 
 ```sh
-./tools/dev.sh run --map=res://artifacts/maps/rocky-pass.ortmap.json --mod=res://rocky-pass-game.yaml
-./tools/dev.sh headless --map=artifacts/maps/rocky-pass.ortmap.json --mod=sandbox/rocky-pass-game.yaml --ticks=32
+./tools/dev.sh run --map=res://artifacts/maps/rocky-pass.ortmap.json --mod=res://content/labs/rocky-pass-game.yaml
+./tools/dev.sh headless --map=artifacts/maps/rocky-pass.ortmap.json --mod=sandbox/content/labs/rocky-pass-game.yaml --ticks=32
 ```
 
 [Диагностический сценарий и проверка рамп](sandbox.md#диагностические-сценарии).
@@ -82,8 +82,8 @@ YAML позволяет задать карту непосредственно �
 
 ```sh
 ./tools/dev.sh map-build res://examples/maps/DiagonalRamps.tscn --verify
-./tools/dev.sh run --map=res://artifacts/maps/diagonal-ramps.ortmap.json --mod=res://rocky-pass-game.yaml
-./tools/dev.sh run --map=res://artifacts/maps/diagonal-ramps.ortmap.json --mod=res://rocky-pass-game.yaml --verify-ramps
+./tools/dev.sh run --map=res://artifacts/maps/diagonal-ramps.ortmap.json --mod=res://content/labs/rocky-pass-game.yaml
+./tools/dev.sh run --map=res://artifacts/maps/diagonal-ramps.ortmap.json --mod=res://content/labs/rocky-pass-game.yaml --verify-ramps
 ```
 
 В [TileSet полигона](../sandbox/examples/maps/DiagonalRampTiles.tres) есть участки с подъёмом по двум осям, переходы к ровной поверхности и скальная кромка. Атлас использует существующие фактуры травы, рампы, гор и скальной стенки. В игровом sandbox стенки строятся по перепаду высот общей грани.
@@ -96,7 +96,7 @@ YAML позволяет задать карту непосредственно �
 
 ```sh
 ./tools/dev.sh map-build res://examples/maps/DiagonalCliffs.tscn --verify
-./tools/dev.sh run --map=res://artifacts/maps/diagonal-cliffs.ortmap.json --mod=res://rocky-pass-game.yaml
+./tools/dev.sh run --map=res://artifacts/maps/diagonal-cliffs.ortmap.json --mod=res://content/labs/rocky-pass-game.yaml
 ```
 
 ## Разные типы грунта в одной клетке

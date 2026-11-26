@@ -126,8 +126,8 @@ internal static class SupplyChecks
 
         test("Supply: a produced truck travels and pays into its own account on the Valley", () =>
         {
-            static ContentSource Read(string path) => new(path, File.ReadAllText(Path.Combine("sandbox", path)));
-            var catalog = GameManifest.Load("sandbox/game.yaml").LoadUnits();
+            static ContentSource Read(string path) => TestContent.Read(path);
+            var catalog = TestContent.Manifest("topdown/game.yaml").LoadUnits();
             var oil = catalog.Units.Single(u => u.Id == "oil-derrick");
             var depot = catalog.Units.Single(u => u.Supply?.Role == SupplyRole.Depot);
             NavigationChecks.Check(oil.Build is null && oil.Capturable is not null && oil.Economy?.Income > 0 &&

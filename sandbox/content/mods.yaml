@@ -1,0 +1,13 @@
+# Installed game modes. Manifests and their source paths are relative to this content root.
+Version: 1
+Title: OpenRTS Sandbox
+Default: isometric
+Mods:
+  isometric:
+    Title: Изометрия
+    Description: Основной режим с изометрической камерой и моделями.
+    Manifest: isometric/game.yaml
+  topdown:
+    Title: Сверху
+    Description: Прежний режим с видом сверху и спрайтовыми моделями.
+    Manifest: topdown/game.yaml

@@ -1,0 +1,12 @@
+Version: 1
+Title: OpenRTS Indirect Fire
+Rules:
+  - common/units
+  - topdown/units
+Terrain: [common/terrain.yaml]
+Weapons: [common/weapons]
+Models: [common/models]
+Effects:
+  - common/effects
+  - topdown/effects
+Settings: [common/settings]

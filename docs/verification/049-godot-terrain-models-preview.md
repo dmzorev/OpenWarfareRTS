@@ -46,8 +46,8 @@
 Полученный `artifacts/maps/terrain-sample.ortmap.json` запускался 32 тика с infantry starting set:
 
 ```sh
-./tools/dev.sh headless --map=artifacts/maps/terrain-sample.ortmap.json --start-set=content/start-sets/infantry.yaml --ticks=32
-../Godot_mono.app/Contents/MacOS/Godot --headless --path sandbox -- --verify-simulation --map=res://artifacts/maps/terrain-sample.ortmap.json --start-set=content/start-sets/infantry.yaml --ticks=32
+./tools/dev.sh headless --mod=topdown --map=artifacts/maps/terrain-sample.ortmap.json --start-set=topdown/start-sets/infantry.yaml --ticks=32
+../Godot_mono.app/Contents/MacOS/Godot --headless --path sandbox -- --mod=topdown --verify-simulation --map=res://artifacts/maps/terrain-sample.ortmap.json --start-set=topdown/start-sets/infantry.yaml --ticks=32
 ```
 
 Оба хоста: code 0, tick **32**, entities **10**, hash `B69CFE2AE0DAAF9D15D31FC199600EC1A653842481A69B7177C5A56383B24BF9`. Godot использует текущую Sandbox scene с независимой проекцией; нового entry loader здесь нет.

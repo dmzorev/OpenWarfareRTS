@@ -50,7 +50,7 @@ howitzer:
 
 ```sh
 ./tools/dev.sh map-build res://examples/maps/IndirectFire.tscn --verify
-./tools/dev.sh run --map=res://artifacts/maps/indirect-fire.ortmap.json --mod=res://indirect-fire-game.yaml
+./tools/dev.sh run --map=res://artifacts/maps/indirect-fire.ortmap.json --mod=res://content/labs/indirect-fire-game.yaml
 ```
 
 Симуляция публикует физическую точку пуска вместе с положениями снаряда. Godot начинает показ у ствола, направляющей или кисти и постепенно уменьшает разницу между физической и визуальной точками по мере полёта. Игрок, пропустивший пуск из-за тумана войны, получает ту же поправку по высоте без координат и направления установки. Продольная ось спрайта следует направлению между соседними отображаемыми положениями. Размер и время рассеивания дыма задаются в Effects через `SmokeSize` и `SmokeTicks`. При наличии `MountedRocket` тот же спрайт лежит на направляющей, поднимается во время `WindupTicks` и исчезает с установки до конца перезарядки. `LaunchPitch` задаёт угол модели в момент отрыва. Попадания рассчитываются по опубликованной траектории симуляции.

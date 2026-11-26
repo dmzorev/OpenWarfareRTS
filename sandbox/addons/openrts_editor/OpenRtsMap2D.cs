@@ -11,6 +11,6 @@ public partial class OpenRtsMap2D : Node2D
     [Export] public Vector2I Size { get; set; } = new(32, 24);
     [Export] public TileMapLayer? Terrain { get; set; }
     [Export] public global::Godot.Collections.Array<TileMapLayer> VisualLayers { get; set; } = [];
-    [Export(PropertyHint.File, "*.yaml")] public string ContentManifest { get; set; } = "res://game.yaml";
+    [Export(PropertyHint.File, "*.yaml")] public string ContentManifest { get; set; } = "res://content/topdown/game.yaml";
     [Export(PropertyHint.SaveFile, "*.ortmap.json")] public string CompiledPath { get; set; } = "res://artifacts/maps/map-2d.ortmap.json";
 }

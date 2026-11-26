@@ -10,10 +10,10 @@ internal static class SkirmishAiChecks
 {
     public static void Run(Action<string, Action> test)
     {
-        static ContentSource Read(string path) => new(path, File.ReadAllText(Path.Combine("sandbox", path)));
-        var manifest = GameManifest.Load("sandbox/game.yaml");
+        static ContentSource Read(string path) => TestContent.Read(path);
+        var manifest = TestContent.Manifest("topdown/game.yaml");
         var catalog = manifest.LoadUnits();
-        var source = Read("content/ai/skirmish-ai.yaml");
+        var source = Read("common/ai/skirmish-ai.yaml");
         var profile = SkirmishAiCatalog.Load(source, catalog, SkirmishAiScenario.ProfileId);
 
         test("NET3 AI takes control at a completed nonzero tick", () =>
@@ -352,7 +352,7 @@ internal static class SkirmishAiChecks
 
         test("Combined-arms AI produces specialist infantry, heavy vehicles and both kinds of aircraft", () =>
         {
-            foreach (var (game, player, workers) in new[] { (manifest, 2u, 4), (GameManifest.Load("sandbox/isometric-game.yaml"), 1u, 1) })
+            foreach (var (game, player, workers) in new[] { (manifest, 2u, 4), (TestContent.Manifest("isometric/game.yaml"), 1u, 1) })
             {
                 var units = game.LoadUnits();
                 var combined = SkirmishAiCatalog.Load(game.Files.Read(game.Settings.Match.AiConfig), units, game.Settings.Match.AiProfile);

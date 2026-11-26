@@ -17,7 +17,12 @@ public partial class SandboxIconBuilder : Node
         {
             var args = OS.GetCmdlineUserArgs();
             string Option(string key, string fallback) => args.FirstOrDefault(a => a.StartsWith(key + "="))?[(key.Length + 1)..] ?? fallback;
-            var manifest = GameManifest.Load(Option("--game", ""));
+            string game = Option("--game", "");
+            string contentRoot = Option("--content-root", "");
+            var manifest = contentRoot.Length == 0
+                ? GameManifest.Load(game)
+                : GameManifest.Load(ContentFiles.FromDirectory(contentRoot),
+                    Path.GetRelativePath(contentRoot, game).Replace('\\', '/'));
             var units = manifest.LoadUnits();
             var models = manifest.LoadModels();
             if (args.Contains("--verify-icons"))
@@ -96,7 +101,8 @@ public partial class SandboxIconBuilder : Node
             var missing = requested.Except(matched).ToArray();
             if (missing.Length > 0) throw new ArgumentException("Unknown or filtered IDs: " + string.Join(", ", missing));
             // Merge partial rebuilds so earlier icons remain connected.
-            string declarations = Path.Combine(output, "icons.yaml");
+            string declarations = Option("--declaration", Path.Combine(output, "icons.yaml"));
+            Directory.CreateDirectory(Path.GetDirectoryName(declarations)!);
             var entries = new Dictionary<string, string>(StringComparer.Ordinal);
             string index = Path.Combine(output, "index.json");
             if (requested.Count > 0 && File.Exists(index)) entries = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(index))!;

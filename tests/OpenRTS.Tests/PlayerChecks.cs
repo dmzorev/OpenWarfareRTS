@@ -252,8 +252,8 @@ internal static class PlayerChecks
         });
         test("Players: skirmish journal captures distant resources and builds for the correct player", () =>
         {
-            var catalog = GameManifest.Load("sandbox/game.yaml").LoadUnits();
-            var match = MapScenario.Load(catalog, path => new(path, File.ReadAllText(Path.Combine("sandbox", path))), MapScenario.DefaultMap);
+            var catalog = TestContent.Manifest("topdown/game.yaml").LoadUnits();
+            var match = MapScenario.Load(catalog, TestContent.Read, MapScenario.DefaultMap);
             using var a = match.CreateWorld(1); using var b = match.CreateWorld(4);
             long initialCredits = Player(a, 2).Credits;
             var commands = SkirmishScenario.Commands();

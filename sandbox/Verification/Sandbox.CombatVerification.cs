@@ -48,7 +48,7 @@ public partial class Sandbox
                 var poses = new EntityPose[world.Count]; var weapons = new WeaponPose[world.WeaponCount]; var shots = new ProjectilePose[world.ProjectileCount];
                 world.CopyPoses(poses); world.CopyWeaponPoses(weapons); world.CopyProjectilePoses(shots);
                 _sprites!.Apply(poses, 0.5f, tick, world.TickRate, weapons); _combatEffects.Apply(shots, 0.5f, tick);
-                if (tick == 18)
+                if (tick == 18 && _manifest.Settings.Presentation.Camera != OpenRTS.Content.GameCamera.Isometric)
                 {
                     var mount = weapons.First(w => w.Entity.Value == 1 && w.Mount == 0);
                     var turret = _sprites.Node.GetChildren().OfType<MultiMeshInstance3D>().Single(n => n.Name == "Sprite_mixed-turret").Multimesh.Buffer;

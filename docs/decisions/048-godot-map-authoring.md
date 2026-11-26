@@ -62,7 +62,7 @@ Native Duplicate/Paste также доступны, но Godot копирует 
 6. Запустить проекцию независимым host:
 
 ```sh
-./tools/dev.sh headless --map=artifacts/maps/scene-authoring-sample.ortmap.json --start-set=content/start-sets/infantry.yaml --ticks=32
+./tools/dev.sh headless --mod=topdown --map=artifacts/maps/scene-authoring-sample.ortmap.json --start-set=topdown/start-sets/infantry.yaml --ticks=32
 ```
 
 Это headless игра с проекцией, не F6-запуск полной сцены карты. Полноценная Godot entry сцена остаётся целью B4; сцена B2 сохраняет обычные Godot ветки для этой дальнейшей работы. Проверки B2 запускаются через `./tools/dev.sh verify-authoring` при включённом addon; если он выключен, команда сообщает об этом и завершает работу до запуска editor checks.

@@ -51,20 +51,24 @@ public partial class Sandbox
             "The selected map, dimensions or player count did not reach the match.");
         if (_verifyFogMatch)
         {
-            CheckSkirmish(PlayerFog && frame.Viewer == 1 && frame.FogCellSize == 1024 && frame.VisionSources.Length == 3 &&
-                frame.Poses.ToArray().Count(p => p.Presentation.Owner == 1) == 3 && !frame.Poses.ToArray().Any(p => p.Presentation.Owner == 2) && !Controls(3), "Configured fog did not filter game state.");
+            int fogSide = _setupSets["infantry"].Units.Count;
+            CheckSkirmish(PlayerFog && frame.Viewer == 1 && frame.FogCellSize == 1024 && frame.VisionSources.Length == fogSide &&
+                frame.Poses.ToArray().Count(p => p.Presentation.Owner == 1) == fogSide && !frame.Poses.ToArray().Any(p => p.Presentation.Owner == 2) && !Controls(3), "Configured fog did not filter game state.");
             GD.Print("OPENRTS_FOG_MATCH:PASS hidden match, unit vision, filtering, minimap and player control");
             _verificationDone = true; GetTree().Quit(); return;
         }
-        CheckSkirmish(frame.Poses.Length == 32 && (PlayerFog ? !Controls(3) : Controls(3)), "Third side or alternate starting set is missing.");
+        var infantrySet = _setupSets["infantry"];
+        int perSide = infantrySet.Units.Count;
+        CheckSkirmish(frame.Poses.Length == 32 + (perSide - 3) * 3 && (PlayerFog ? !Controls(3) : Controls(3)),
+            "Third side or alternate starting set is missing.");
         var poses = frame.Poses.ToArray();
-        var craneOffset = _setupSets["infantry"].Units.Single(unit => unit.Type == "crane").Offset;
+        var craneOffset = infantrySet.Units.Single(unit => unit.Type == "crane").Offset;
         for (uint owner = 1; owner <= 3; owner++)
         {
             int slot = owner switch { 1 => 1, 2 => 0, _ => 2 };
             var anchor = map.StartPosition(map.Slots[slot]);
             var team = poses.Where(p => p.Presentation.Owner == owner).ToArray();
-            CheckSkirmish(team.Length == 3 && team.Any(p => _catalog!.Units[p.UnitType].Id == "crane" &&
+            CheckSkirmish(team.Length == perSide && team.Any(p => _catalog!.Units[p.UnitType].Id == "crane" &&
                 (p.Current == new WorldPosition(anchor.X + craneOffset.X, anchor.Y + craneOffset.Y) ||
                  p.Current == new WorldPosition(anchor.X - craneOffset.X, anchor.Y - craneOffset.Y))) &&
                 team.Any(p => _catalog!.Units[p.UnitType].Id == "rocketeer"),

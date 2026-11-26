@@ -10,7 +10,7 @@ internal static class MapTerrainChecks
         var root = new OpenRtsMap { Size = new(8, 8), IsSkirmish = false };
         try
         {
-            var catalog = GameManifest.Load(ProjectSettings.GlobalizePath("res://game.yaml")).LoadUnits();
+            var catalog = GameManifest.Load(ProjectSettings.GlobalizePath("res://content/topdown/game.yaml")).LoadUnits();
             var baseline = MapCompiler.Compile(MapSceneExtractor.Extract(root), catalog);
             string Terrain(MapSource s, int x, int y) => s.Terrain.Palette[s.Terrain.Cells[y * s.Width + x]];
             string Visual(MapSource s, int x, int y) => s.Visual.Palette[s.Visual.Cells[y * s.Width + x]];

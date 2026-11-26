@@ -8,6 +8,7 @@ using OpenRTS.Core;
 
 try
 {
+    const string ContentRoot = "sandbox/content";
     var path = "";
     string? mapPath = null, startSetPath = null, aiConfig = null, aiProfile = null, modPath = null, compileMapPath = null;
     LocalMapPlaytest? localPlaytest = null;
@@ -46,7 +47,7 @@ try
         else if (argument.StartsWith("--ticks=", StringComparison.Ordinal) && int.TryParse(argument[8..], out value) && value is >= 1 and <= 1000000) { ticks = value; ticksSpecified = true; }
         else if (argument.StartsWith("--workers=", StringComparison.Ordinal) && int.TryParse(argument[10..], out value) && value is >= 1 and <= 64) workers = value;
         else if (!argument.StartsWith("--", StringComparison.Ordinal) && !hasPath) { path = argument; hasPath = true; }
-        else throw new ArgumentException($"Usage: OpenRTS.Headless [units.yaml] [--mod=game.yaml] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--showcase|--buildings|--production|--bridges] [--navigation] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
+        else throw new ArgumentException($"Usage: OpenRTS.Headless [units.yaml] [--mod=id|path] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--showcase|--buildings|--production|--bridges] [--navigation] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
     }
     if (bridges)
     {
@@ -81,7 +82,9 @@ try
     if (buildings && (showcase || navigation || benchmark)) throw new ArgumentException("Buildings is a separate fixture.");
     if (showcase && (navigation || benchmark)) throw new ArgumentException("Showcase is a presentation fixture; use navigation/benchmark separately.");
     if (hasPath && modPath is not null) throw new ArgumentException("Choose a legacy units file or --mod, not both.");
-    var manifest = hasPath ? null : GameManifest.Load(modPath ?? (buildings || mapRequested ? "sandbox/game.yaml" : "sandbox/diagnostic-game.yaml"));
+    if (modPath is not null && modPath.StartsWith("res://", StringComparison.Ordinal))
+        modPath = Path.Combine("sandbox", modPath[6..]);
+    var manifest = hasPath ? null : GameContent.LoadManifest(ContentRoot, modPath);
     var settings = manifest?.Settings ?? GameSettings.Load([]);
     UnitCatalog catalog;
     if (manifest is not null)
@@ -100,7 +103,8 @@ try
     Console.WriteLine("OPENRTS_CONTENT:" + JsonSerializer.Serialize(catalog.Summary));
     ContentSource ReadMapSource(string file)
     {
-        if (manifest is not null && !Path.IsPathRooted(file)) return manifest.Files.Read(file);
+        if (manifest is not null && !Path.IsPathRooted(file))
+            return manifest.Files.Read(file.StartsWith("content/", StringComparison.Ordinal) ? file["content/".Length..] : file);
         string fullPath = Path.Combine("sandbox", file);
         return new(file, File.ReadAllText(fullPath));
     }

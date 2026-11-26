@@ -1,0 +1,17 @@
+Version: 1
+Title: OpenRTS Isometric
+Rules:
+  - common/units
+  - isometric/units
+Terrain: [common/terrain.yaml]
+Weapons: [common/weapons, isometric/weapons]
+Models: [common/models, isometric/models]
+Effects:
+  - common/effects/effects.yaml
+  - common/effects/indirect-fire-effects.yaml
+  - isometric/effects/rocket-effects.yaml
+Settings:
+  - common/settings
+  - isometric/settings
+Icons:
+  - isometric/icons/icons.yaml

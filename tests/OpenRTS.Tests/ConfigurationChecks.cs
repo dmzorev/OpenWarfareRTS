@@ -90,13 +90,13 @@ internal static class ConfigurationChecks
                 "Explicitly empty policy must prohibit all owners");
             Check(settings.Stealth.Mode == SensorRangeMode.Selected &&
                 settings.Stealth.Owners.SequenceEqual([SensorRangeOwner.Own, SensorRangeOwner.Allies]), "Safe defaults changed");
-            var manifest = GameManifest.Load("sandbox/game.yaml");
+            var manifest = LiveContent.Manifest("topdown/game.yaml");
             Check(manifest.Settings.SensorRanges.Jam.Color == "#ffb840a6" &&
                 manifest.Settings.SensorRanges.Radar.Mode == SensorRangeMode.Selected, "Sandbox YAML defaults not loaded");
         });
         test("Configuration: sandbox manifest loads live catalogs and feeds map world settings", () =>
         {
-            var manifest = GameManifest.Load("sandbox/game.yaml");
+            var manifest = LiveContent.Manifest("topdown/game.yaml");
             var catalog = manifest.LoadUnits();
             var files = manifest.Files;
             manifest.LoadModels().ValidateUnits(catalog);
@@ -110,13 +110,13 @@ internal static class ConfigurationChecks
             using var original = match.CreateWorld();
             Check(world.TickRate == 40 && world.SpeedPerTick == 64 && original.TickRate == 25 && original.SpeedPerTick == 128, "Settings did not reach world");
             Check(world.Report().StateHash != original.Report().StateHash, "World settings are absent from state hash");
-            var fixedMatch = MapScenario.Load(catalog, files.Read, "content/maps/fixture.yaml", defaultStartSetPath: "unused.yaml");
+            var fixedMatch = MapScenario.Load(catalog, files.Read, "common/maps/fixture.yaml", defaultStartSetPath: "unused.yaml");
             Check(fixedMatch.UnitCount > 0, "Default starting set was forced on a fixed map");
         });
         test("Configuration: isometric mod applies its model overrides to its game catalog", () =>
         {
-            var standard = GameManifest.Load("sandbox/game.yaml");
-            var isometric = GameManifest.Load("sandbox/isometric-game.yaml");
+            var standard = LiveContent.Manifest("topdown/game.yaml");
+            var isometric = LiveContent.Manifest("isometric/game.yaml");
             Check(standard.Settings.Presentation is { Renderer: GameRenderer.Godot3D, Camera: GameCamera.Default } &&
                 isometric.Settings.Presentation is { Renderer: GameRenderer.Godot3D, Camera: GameCamera.Isometric }, "Presentation profile was ignored");
             var units = isometric.LoadUnits();
@@ -137,6 +137,74 @@ internal static class ConfigurationChecks
                 models.Models["crane"].Icon == "res://assets/icons/isometric-game/iso-crane.png",
                 "The generated building icons were not attached");
             Check(standard.LoadModels().Models["tank"].Icon is null, "Composed icons leaked into the standard profile");
+        });
+        test("Configuration: mods declare installed modes, the default and isolation", () =>
+        {
+            var files = LiveContent.Files;
+            var mods = ModCatalog.Load(files);
+            Check(mods.Default == "isometric" && mods.Mods.Select(mod => mod.Id).SequenceEqual(["isometric", "topdown"]),
+                "Installed modes or the default changed");
+            Check(mods.Require("isometric").Manifest == "isometric/game.yaml" &&
+                mods.Require("topdown").Manifest == "topdown/game.yaml", "A mod manifest path changed");
+            foreach (var mod in mods.Mods)
+            {
+                var manifest = GameManifest.Load(files, mod.Manifest);
+                var sources = manifest.Rules.Concat(manifest.Terrain).Concat(manifest.Weapons).Concat(manifest.Models)
+                    .Concat(manifest.Icons).Concat(manifest.Effects).Select(source => source.Name);
+                Check(sources.All(name => name.StartsWith("common/", StringComparison.Ordinal) ||
+                    name.StartsWith(mod.Id + "/", StringComparison.Ordinal)),
+                    $"Mod '{mod.Id}' depends on another mode: " + string.Join(", ", sources));
+            }
+            Check(GameManifest.Load(files, mods.Require("isometric").Manifest).Settings.Presentation.Camera == GameCamera.Isometric,
+                "The isometric mode lost its camera");
+            Check(GameManifest.Load(files, mods.Require("topdown").Manifest).Settings.Presentation.Camera == GameCamera.Default,
+                "The topdown mode gained another camera");
+            Check(GameContent.ResolveManifest(files, null) == "isometric/game.yaml", "The launch default is not the default mod");
+            Check(GameContent.ResolveManifest(files, "topdown") == "topdown/game.yaml", "A mod ID did not resolve");
+            Check(GameContent.LoadManifest("sandbox/content", "topdown").Settings.Presentation.Camera == GameCamera.Default,
+                "The filesystem host did not resolve a mod ID");
+        });
+        test("Configuration: test snapshot is self-contained and independent of live content", () =>
+        {
+            foreach (string mode in new[] { "topdown", "isometric" })
+            {
+                var manifest = TestContent.Manifest(mode + "/game.yaml");
+                var sources = manifest.Rules.Concat(manifest.Terrain).Concat(manifest.Weapons).Concat(manifest.Models)
+                    .Concat(manifest.Effects).Select(source => source.Name);
+                Check(sources.All(name => name.StartsWith("test/", StringComparison.Ordinal)),
+                    $"Test mode {mode} still reads live content: " + string.Join(", ", sources));
+                Check(manifest.LoadUnits().Summary.DefinitionCount > 0, "Test catalog is empty: " + mode);
+            }
+            var topdown = TestContent.Manifest("topdown/game.yaml");
+            var units = topdown.LoadUnits();
+            topdown.LoadModels().ValidateUnits(units);
+            var match = MapScenario.Load(units, TestContent.Read, topdown.Settings.Match.DefaultMap,
+                defaultStartSetPath: topdown.Settings.Match.DefaultStartSet);
+            using var world = match.CreateWorld();
+            Check(world.Count == 14, "Test map or start set changed");
+            Check(!ModCatalog.Load(LiveContent.Files).Mods.Any(mod => mod.Id == "test"),
+                "The test snapshot must not appear as a playable mod");
+        });
+        test("Configuration: mods reject malformed declarations and missing manifests", () =>
+        {
+            InDirectory((root, write) =>
+            {
+                write("rules/unit.yaml", "unit: {Health: {HP: 1}}\n");
+                foreach (var text in new[]
+                {
+                    "Version: 1\nTitle: T\nDefault: missing\nMods: {a: {Title: A, Manifest: rules/unit.yaml}}\n",
+                    "Version: 1\nTitle: T\nDefault: a\nMods: {}\n",
+                    "Version: 1\nTitle: T\nDefault: a\nMods: {a: {Title: A, Manifest: rules/missing.yaml}}\n",
+                    "Version: 1\nTitle: T\nDefault: a\nMods: {a: {Title: A, Manifest: ../outside.yaml}}\n",
+                    "Version: 1\nTitle: T\nDefault: a\nMods: {a: {Title: A, Manifest: rules/unit.json}}\n",
+                    "Version: 1\nTitle: T\nDefault: a\nMods: {a: {Title: A, Manifest: rules/unit.yaml, Unknown: 1}}\n",
+                    "Version: 1\nTitle: T\nDefault: a\nMods: {bad/id: {Title: A, Manifest: rules/unit.yaml}}\n"
+                })
+                {
+                    write("mods.yaml", text);
+                    ExpectContent(() => ModCatalog.Load(ContentFiles.FromDirectory(root)), "mods.yaml");
+                }
+            });
         });
         test("Configuration: icon declarations require concrete models and res paths", () =>
         {

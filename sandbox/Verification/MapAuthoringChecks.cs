@@ -39,7 +39,7 @@ public partial class MapAuthoringChecks : Node
 
     private void CheckIsometricGrenade()
     {
-        var manifest = GameManifest.Load(ProjectSettings.GlobalizePath("res://isometric-game.yaml"));
+        var manifest = GameManifest.Load(ProjectSettings.GlobalizePath("res://content/isometric/game.yaml"));
         var catalog = manifest.LoadUnits();
         var models = manifest.LoadModels();
         int unit = catalog.Units.ToList().FindIndex(u => u.Id == "rifleman");
@@ -225,7 +225,7 @@ public partial class MapAuthoringChecks : Node
 
     private void CheckDirectFire()
     {
-        var manifest = GameManifest.Load(ProjectSettings.GlobalizePath("res://isometric-game.yaml"));
+        var manifest = GameManifest.Load(ProjectSettings.GlobalizePath("res://content/isometric/game.yaml"));
         var catalog = manifest.LoadUnits();
         var models = manifest.LoadModels();
         var effects = EffectCatalog.Load(manifest.Effects);
@@ -300,7 +300,7 @@ public partial class MapAuthoringChecks : Node
     {
         var root = GD.Load<PackedScene>("res://examples/maps/IndirectFire.tscn").Instantiate<OpenRtsMap2D>();
         AddChild(root);
-        var manifest = GameManifest.Load(ProjectSettings.GlobalizePath(isometric ? "res://isometric-game.yaml" : root.ContentManifest));
+        var manifest = GameManifest.Load(ProjectSettings.GlobalizePath(isometric ? "res://content/isometric/game.yaml" : root.ContentManifest));
         var catalog = manifest.LoadUnits();
         var compiled = MapCompiler.Compile(MapSceneExtractor2D.Extract(root), catalog);
         var map = MapCompiler.Read(new("indirect-fire", compiled.Write()), catalog).Map;
@@ -714,7 +714,7 @@ public partial class MapAuthoringChecks : Node
 
     private void Run()
     {
-        var catalog = GameManifest.Load(ProjectSettings.GlobalizePath("res://game.yaml")).LoadUnits();
+        var catalog = GameManifest.Load(ProjectSettings.GlobalizePath("res://content/topdown/game.yaml")).LoadUnits();
         var root = GD.Load<PackedScene>(Sample).Instantiate<OpenRtsMap>();
         AddChild(root);
         var source = MapSceneExtractor.Extract(root);
@@ -785,7 +785,7 @@ public partial class MapAuthoringChecks : Node
         RemoveChild(fixture); fixture.Free();
 
         var players = new Dictionary<string, PlayerDefinition> { ["west"] = new(1, "Blue"), ["east"] = new(2, "Red") };
-        var set = StartingSet.Load(new("infantry", File.ReadAllText(ProjectSettings.GlobalizePath("res://content/start-sets/infantry.yaml"))));
+        var set = StartingSet.Load(new("infantry", File.ReadAllText(ProjectSettings.GlobalizePath("res://content/topdown/start-sets/infantry.yaml"))));
         var loaded = MapCompiler.Read(new("sample.ortmap.json", baseline), catalog);
         using var world = compiled.Map.Prepare(players, set).CreateWorld();
         using var roundtrip = loaded.Map.Prepare(players, set).CreateWorld(4);

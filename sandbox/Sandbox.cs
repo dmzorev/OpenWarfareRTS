@@ -136,7 +136,7 @@ public partial class Sandbox : Node3D
                 if (arg.StartsWith("--ticks=", StringComparison.Ordinal) && int.TryParse(arg[8..], out value) && value is >= 1 and <= 1000000) { _ticks = value; continue; }
                 if (arg.StartsWith("--fps=", StringComparison.Ordinal) && int.TryParse(arg[6..], out value) && value is >= 1 and <= 240) { Engine.MaxFps = value; continue; }
                 if (arg.StartsWith("--workers=", StringComparison.Ordinal) && int.TryParse(arg[10..], out value) && value is >= 1 and <= 64) { _workers = value; continue; }
-                throw new ArgumentException("Параметры: --ramps, --verify-ramps, --mod=path, --sensors, --fog, --fog-hold=0..250, --skirmish, --verify-match-setup, --verify-ai-match, --ai-profile=id, --map=path, --start-set=path, --buildings, --verify-buildings, --verify-actions, --verify-production, --showcase, --verify-presentation, --capture=path, --verify, --verify-simulation, --verify-controls, --realtime, --navigation, --workers=1..64, --reverse-jobs, --count=1..1000000 (лимит диагностического стенда), --ticks=1..1000000, --fps=1..240.");
+                throw new ArgumentException("Параметры: --ramps, --verify-ramps, --mod=id|path, --sensors, --fog, --fog-hold=0..250, --skirmish, --verify-match-setup, --verify-ai-match, --ai-profile=id, --map=path, --start-set=path, --buildings, --verify-buildings, --verify-actions, --verify-production, --showcase, --verify-presentation, --capture=path, --verify, --verify-simulation, --verify-controls, --realtime, --navigation, --workers=1..64, --reverse-jobs, --count=1..1000000 (лимит диагностического стенда), --ticks=1..1000000, --fps=1..240.");
             }
             if (_verifyRamps && mapPath is null) _ramps = _showcase = true;
             bool replayRequested = _openReplayPath is not null || _verifyReplayPath is not null;
@@ -175,12 +175,16 @@ public partial class Sandbox : Node3D
             if (_verifyBuildings) { _verifySimulation = true; _ticks = BuildingScenario.VerificationTicks; }
             if (_verifyPresentation) { _verifySimulation = true; _ticks = 12; }
             if ((verify ? 1 : 0) + (_verifySimulation ? 1 : 0) + (_verifyControls ? 1 : 0) > 1) throw new ArgumentException("Выберите один режим проверки.");
+            var contentFiles = ContentFilesAt(ContentRoot);
+            string? manifestPath = modPath is null ? null : ResolveManifestPath(contentFiles, modPath);
             if ((mapPath ?? _replayMapPath) is { } bundleMap && SceneMapBundle.IsPath(bundleMap))
             {
                 string bundlePath = Path.IsPathRooted(bundleMap) || bundleMap.StartsWith("res://", StringComparison.Ordinal) ? bundleMap : "res://" + bundleMap;
-                modPath ??= SceneMapBundle.Read(ReadFile(bundlePath)).Mod;
+                manifestPath ??= SceneMapBundle.Read(ReadFile(bundlePath)).Mod;
             }
-            _activeManifestPath = modPath ?? (_buildings || _ramps || checkBundles ? "res://game.yaml" : "res://diagnostic-game.yaml");
+            bool topdownVerification = checkBundles || _verifySceneMapMenu || _verifyInitialProperties;
+            manifestPath ??= topdownVerification ? ContentRoot + "topdown/game.yaml" : ContentRoot + GameContent.ResolveManifest(contentFiles, null);
+            _activeManifestPath = manifestPath;
             _manifest = LoadManifest(_activeManifestPath);
             LoadRangeDefaults(_manifest.Settings.SensorRanges);
             var unitSources = _manifest.Rules.Select(source =>

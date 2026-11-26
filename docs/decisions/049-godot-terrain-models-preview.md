@@ -65,7 +65,7 @@ Compile в addon теперь дополнительно проверяет **т
 5. Headless читает результат без addon:
 
 ```sh
-./tools/dev.sh headless --map=artifacts/maps/terrain-authoring-sample.ortmap.json --start-set=content/start-sets/infantry.yaml --ticks=32
+./tools/dev.sh headless --mod=topdown --map=artifacts/maps/terrain-authoring-sample.ortmap.json --start-set=topdown/start-sets/infantry.yaml --ticks=32
 ./tools/dev.sh verify-authoring
 ```
 

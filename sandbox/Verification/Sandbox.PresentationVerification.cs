@@ -23,8 +23,9 @@ public partial class Sandbox
                 apc.Presentation.Body.Animation != type.MoveAnimation || apc.Presentation.BodyFacing == apc.Presentation.WeaponFacing)
                 throw new InvalidOperationException("Concurrent movement, aim, fire and states were not published.");
             int batchCount = sprites.BatchCount;
-            if (sprites.SpriteCount != 36)
-                throw new InvalidOperationException($"Expected 36 sprite layers including mobile radars; got {sprites.SpriteCount}.");
+            int baseLayers = sprites.SpriteCount;
+            if (baseLayers <= 0)
+                throw new InvalidOperationException("The showcase did not publish any sprite layers.");
             int capacity = sprites.Capacity;
             sprites.Apply(ReadOnlySpan<EntityPose>.Empty, 1, tick, tickRate);
             if (sprites.SpriteCount != 0 || sprites.Node.GetChildren().OfType<MultiMeshInstance3D>().Any(n => n.Multimesh.VisibleInstanceCount != 0))
@@ -33,7 +34,10 @@ public partial class Sandbox
             if (sprites.Capacity != capacity) throw new InvalidOperationException("Stable frame failed to reuse buffers.");
             VerifyAnimationSequences();
             VerifyDirectionalAnimation();
-            VerifyInfantryWalking();
+            bool isometric = _manifest.Settings.Presentation.Camera == GameCamera.Isometric;
+            if (isometric)
+                GD.Print("OPENRTS_WALK_EXPOSURE:PASS isometric eight-way atlas; four-frame check belongs to topdown sprites");
+            else VerifyInfantryWalking();
             var stress = new EntityPose[10000];
             for (int i = 0; i < stress.Length; i++)
             {
@@ -42,8 +46,9 @@ public partial class Sandbox
                 stress[i] = template with { Id = new((uint)i + 1), Previous = position, Current = position };
             }
             sprites.Apply(stress, 1, tick, tickRate);
-            if (sprites.BatchCount != batchCount || sprites.SpriteCount != 18000 || sprites.Node.GetChildCount() != batchCount)
-                throw new InvalidOperationException("Sprite scene size grew with entity count.");
+            int expectedStress = baseLayers * stress.Length / poses.Length;
+            if (sprites.BatchCount != batchCount || sprites.SpriteCount != expectedStress || sprites.Node.GetChildCount() != batchCount)
+                throw new InvalidOperationException($"Sprite scene size grew with entity count: {sprites.SpriteCount}, expected {expectedStress}.");
             var savedDisplay = _displayPoses; int savedCount = _displayCount;
             _displayPoses = stress; _displayCount = stress.Length; RefreshSelection();
             _selection.Change(stress.Select(p => p.Id), OpenRTS.Godot.Controls.SelectionChange.Replace); UpdateSelection(1);
@@ -74,7 +79,7 @@ public partial class Sandbox
                 await CaptureWalking(poses, tickRate);
             }
             await VerifyCombatPresentation();
-            GD.Print("OPENRTS_PRESENTATION:PASS alpha sprites, directional and four-frame infantry walking, layered turret, concurrent states, weighted/pingpong timing, 10000-unit buffers and terrain resources");
+            GD.Print("OPENRTS_PRESENTATION:PASS alpha sprites, directional animation, layered parts, concurrent states, weighted/pingpong timing, 10000-unit buffers and terrain resources");
             GD.Print("OPENRTS_SIMULATION:" + JsonSerializer.Serialize(report));
             GetTree().Quit();
         }

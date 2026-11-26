@@ -16,7 +16,7 @@
 
 ```sh
 ./tools/dev.sh scene-map res://examples/maps/TerrainAuthoringMap.tscn
-./tools/dev.sh headless --map=content/scene-maps/terrain-authoring-sample.scenemap.json --ticks=32
+./tools/dev.sh headless --mod=topdown --map=scene-maps/terrain-authoring-sample.scenemap.json --ticks=32
 ./tools/dev.sh scene-map-pack /tmp/openrts.pck
 ./tools/dev.sh verify-map-export
 ```
@@ -34,15 +34,15 @@ CLI читает сохранённую `.tscn`, при необходимост
 | Профиль | Сборка с проверкой | Результат |
 |---|---|---|
 | 2D compiled map | `./tools/dev.sh map-build res://examples/maps/RockyPass.tscn --format=compiled --verify` | `res://artifacts/maps/rocky-pass.ortmap.json` |
-| 3D bundle | `./tools/dev.sh map-build res://examples/maps/AuthoringMap.tscn --format=bundle --verify --start=west --start-set=content/start-sets/infantry.yaml` | `res://artifacts/maps/scene-authoring-sample.scenemap.json` и проекция рядом |
+| 3D bundle | `./tools/dev.sh map-build res://examples/maps/AuthoringMap.tscn --format=bundle --verify --start=west --start-set=topdown/start-sets/infantry.yaml` | `res://artifacts/maps/scene-authoring-sample.scenemap.json` и проекция рядом |
 
 При `--verify` без `--start` skirmish использует все старты карты в порядке ID. На картах с более чем четырьмя кандидатами передайте от одного до четырёх `--start=ID`. Порядок аргументов задаёт порядок игроков. Без `--start-set` используется набор из настроек манифеста. Без `--verify` сборка проверяет игровой контент и размещённые объекты.
 
 Проверка читает временный артефакт с диска, проверяет выбранный матч и сравнивает тик, число сущностей и хеш состояния после восьми тиков в Godot и в независимой симуляции. Godot при этом загружает 3D entry-сцену bundle, а для 2D строит карту из проекции. При ошибке, отмене или изменении исходников во время проверки предыдущий опубликованный файл сохраняется. `OPENRTS_MAP_BUILD` в CLI содержит путь, формат, манифест и результат проверки. Для повторения того же матча в отдельном headless-процессе можно передать поле `Playtest` как `--local-playtest` вместе с `--map` и `--mod`.
 
 ```sh
-./tools/dev.sh headless --map=artifacts/maps/rocky-pass.ortmap.json --mod=sandbox/rocky-pass-game.yaml --ticks=8
-./tools/dev.sh headless --map=artifacts/maps/scene-authoring-sample.scenemap.json --mod=sandbox/game.yaml --start-set=content/start-sets/infantry.yaml --ticks=8
+./tools/dev.sh headless --map=artifacts/maps/rocky-pass.ortmap.json --mod=sandbox/content/labs/rocky-pass-game.yaml --ticks=8
+./tools/dev.sh headless --map=artifacts/maps/scene-authoring-sample.scenemap.json --mod=sandbox/content/topdown/game.yaml --start-set=topdown/start-sets/infantry.yaml --ticks=8
 ```
 
 Для установки задайте `CompiledPath` под `res://content/` и добавьте итоговый путь skirmish-карты в `Match.Maps` манифеста этой игры. ID карты должен быть уникальным в меню. Для 2D укажите `.ortmap.json`. Для 3D укажите `.scenemap.json` и сохраните рядом его проекцию. Пресет экспорта проверяет оба типа зарегистрированных артефактов. Fixture запускается напрямую через `--map` или редактор. `./tools/dev.sh verify-authoring` проверяет авторинг и обе CLI-сборки.

@@ -55,7 +55,7 @@ Palettes приводятся к использованным ID в ordinal-по
 ## Использование
 
 ```sh
-./tools/dev.sh headless --map=content/maps/fixture.yaml --compile-map=/tmp/fixture.ortmap.json
+./tools/dev.sh headless --map=common/maps/fixture.yaml --compile-map=/tmp/fixture.ortmap.json
 ./tools/dev.sh headless --map=/tmp/fixture.ortmap.json --ticks=32
 ```
 

@@ -7,7 +7,7 @@ namespace OpenRTS.Samples;
 
 public static class AviationScenario
 {
-    public const string Map = "content/maps/aviation.yaml";
+    public const string Map = "common/maps/aviation.yaml";
     public const int Ticks = 1200;
     public static MapMatch Load(UnitCatalog catalog, Func<string, ContentSource> read)
     {

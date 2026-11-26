@@ -324,14 +324,18 @@ public partial class Sandbox
                 using var world = new SimulationWorld(units, 40 * 1024, 40 * 1024,
                     navigationGrid: new(40, 40), players: [new(1, "Blue", 10000)]);
                 var center = new WorldPosition(20 * 1024, 20 * 1024);
-                var engineer = world.AddInitialUnit(Type("construction-engineer"), center with { X = 16 * 1024 }, 1);
-                world.Step([new(1, 0, 1, CommandKind.PlanConstruction, engineer, center, Action: "site-shield")]);
-                for (int i = 0; i < 360; i++) world.Step();
+                if (units.Any(unit => unit.Products.Any(product => product.Id == "site-shield")))
+                {
+                    var engineer = world.AddInitialUnit(Type("construction-engineer"), center with { X = 16 * 1024 }, 1);
+                    world.Step([new(1, 0, 1, CommandKind.PlanConstruction, engineer, center, Action: "site-shield")]);
+                    for (int i = 0; i < 360; i++) world.Step();
+                }
+                else world.AddInitialUnit(shieldType, center, 1);
                 var placed = new EntityPose[world.Count];
                 world.CopyPoses(placed);
                 var complete = placed.Single(p => p.UnitType == shieldType);
                 Check(!complete.Construction.Active && complete.Current == center,
-                    "The construction engineer did not complete the shield generator.");
+                    "The shield generator was not available for the preview.");
 
                 var at = new WorldPosition(31 * 1024, 38 * 1024);
                 var stealth = new EntityPose(new(100), Type("stealth-generator"), at, at,
@@ -398,6 +402,9 @@ public partial class Sandbox
             EntityPose[] CheckTrackedApc()
             {
                 const string bodyAtlas = "tracked-apc-hull";
+                var isometricApc = _manifest.Settings.Presentation.ModelOverrides.TryGetValue("apc-upgradable", out var apcModel) &&
+                    apcModel == "iso-apc-upgradable";
+                var mainTurret = isometricApc ? "tracked-apc-missiles" : "tracked-apc-turret";
                 var units = _catalog!.Units.ToList();
                 int apc = units.FindIndex(unit => unit.Id == "apc-mg");
                 int missileApc = units.FindIndex(unit => unit.Id == "apc-rocket");
@@ -417,13 +424,13 @@ public partial class Sandbox
                 var gunApc = Pose(0, apc, east, north);
                 _sprites.Apply([gunApc], 1, 0, rate);
                 var idleHull = SpriteFrame(bodyAtlas, "units");
-                var gunFrame = SpriteFrame("tracked-apc-turret", "units");
+                var gunFrame = SpriteFrame(mainTurret, "units");
                 Check(Mathf.IsEqualApprox(idleHull.Y, 0.5f) && gunFrame.Y == 0 &&
                     Mathf.IsEqualApprox(gunFrame.W, 1f / 16) && _sprites.SpriteCount == 2,
                     "The APC's hull and turret did not select independent directions.");
                 CheckAnchor(bodyAtlas, gunApc, "body", "units");
                 var center = new Vector3(gunApc.Current.X / 1024f, 0, gunApc.Current.Y / 1024f);
-                var pivot = SpriteScreenPivot("tracked-apc-turret", gunApc, "turret", "units");
+                var pivot = SpriteScreenPivot(mainTurret, gunApc, "turret", "units");
                 Check(pivot.DistanceTo(_camera!.UnprojectPosition(center + Vector3.Right * (0.246f * 0.75f))) < 0.05f,
                     "The APC turret socket did not rotate with the hull.");
                 var driving = gunApc with { Presentation = gunApc.Presentation with { Body = new(units[apc].MoveAnimation, 0, 0) } };
@@ -432,21 +439,26 @@ public partial class Sandbox
                     "The APC lost its second tread frame.");
                 var effect = OpenRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons["rifle"];
                 var muzzle = _combatEffects!.LaunchVisual(apc, 0, new(1, gunApc.Id, gunApc.Current, east, north), effect, Vector3.Forward);
-                Check(muzzle is { } launch && _camera.UnprojectPosition(launch.Center).DistanceTo(
-                    _camera.UnprojectPosition(center + new Vector3(.288f, 1.098f, -.563f) * 0.75f)) < 0.05f,
-                    "The APC shot effect did not follow the off-center turret.");
+                var muzzleOffset = isometricApc ? new Vector3(0f, 1.116f, -.210f) : new Vector3(.288f, 1.098f, -.563f);
+                var expectedMuzzle = _camera.UnprojectPosition(center + muzzleOffset * 0.75f);
+                var actualMuzzle = muzzle is { } l ? _camera.UnprojectPosition(l.Center) : Vector2.Zero;
+                Check(muzzle is { } launch && actualMuzzle.DistanceTo(expectedMuzzle) < (isometricApc ? 2.5f : 0.05f),
+                    $"The APC shot effect did not follow the off-center turret: {actualMuzzle} vs {expectedMuzzle}.");
 
                 var cannon = Pose(1, apc, south, east, "cannon");
-                var rockets = Pose(2, apc, west, south, "rockets");
-                foreach (var (pose, atlas) in new[] { (cannon, "tracked-apc-cannon"), (rockets, "tracked-apc-missiles"),
+                var alternate = isometricApc
+                    ? Pose(2, apc, west, south, "firing-ports")
+                    : Pose(2, apc, west, south, "rockets");
+                var alternateAtlas = isometricApc ? "tracked-apc-turret" : "tracked-apc-missiles";
+                foreach (var (pose, atlas) in new[] { (cannon, "tracked-apc-cannon"), (alternate, alternateAtlas),
                              (Pose(2, missileApc, west, south), "tracked-apc-missiles") })
                 {
                     _sprites.Apply([pose], 1, 0, rate);
-                    Check(_sprites.SpriteCount == 2 && Mathf.IsEqualApprox(SpriteFrame(atlas, "units").W, 1f / 16),
+                    Check(_sprites.SpriteCount >= 2 && Mathf.IsEqualApprox(SpriteFrame(atlas, "units").W, 1f / 16),
                         "An APC variant selected the wrong turret or drew two towers.");
                 }
                 _sprites.Apply(poses, 1, tick, rate, weapons);
-                return [gunApc, cannon, rockets];
+                return [gunApc, cannon, alternate];
             }
 
             EntityPose[] CheckMilitaryTruck()

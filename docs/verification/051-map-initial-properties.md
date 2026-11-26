@@ -14,13 +14,13 @@
 
 Тест журнала записывает один тик с локальным вариантом, повторно загружает карту из v2 и воспроизводит тик. При изменении только начального HP существующая проверка хеша начального состояния отклоняет воспроизведение до первого тика.
 
-Godot и headless запустили `content/scene-maps/initial-properties-sample.scenemap.json` с infantry starting set. На тике 32 оба хоста выдали 13 сущностей и хеш `27C151582405276F9BF12EBF769191C6AF8B4883C8CD5312D042E89C99524003`.
+Godot и headless запустили `scene-maps/initial-properties-sample.scenemap.json` с infantry starting set. На тике 32 оба хоста выдали 13 сущностей и хеш `27C151582405276F9BF12EBF769191C6AF8B4883C8CD5312D042E89C99524003`.
 
 Для воспроизведения:
 
 ```sh
 ./tools/dev.sh run --verify-initial-properties
-./tools/dev.sh headless --map=content/scene-maps/initial-properties-sample.scenemap.json --start-set=content/start-sets/infantry.yaml --ticks=32
+./tools/dev.sh headless --mod=topdown --map=scene-maps/initial-properties-sample.scenemap.json --start-set=topdown/start-sets/infantry.yaml --ticks=32
 ```
 
 Проверка editor preview проходила автоматически через Godot. Ручной визуальный проход и сборка отдельного приложения в B5 не выполнялись.

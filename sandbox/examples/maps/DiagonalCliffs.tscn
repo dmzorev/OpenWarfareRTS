@@ -12,7 +12,7 @@ IsSkirmish = false
 FixtureSlots = PackedStringArray("blue")
 Size = Vector2i(16, 16)
 Terrain = NodePath("Terrain")
-ContentManifest = "res://rocky-pass-game.yaml"
+ContentManifest = "res://content/labs/rocky-pass-game.yaml"
 CompiledPath = "res://artifacts/maps/diagonal-cliffs.ortmap.json"
 
 [node name="Terrain" type="TileMapLayer" parent="."]
