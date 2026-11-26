@@ -32,6 +32,7 @@ Presentation:
     bunker-upgradable: iso-bunker
     stealth-generator: iso-stealth-generator
     shield-generator: iso-shield-generator
+    teleport-gate: iso-teleport-gate
     supply-center: iso-supply-center
     mine: iso-mine
     oil-derrick: iso-oil-derrick

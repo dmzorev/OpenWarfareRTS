@@ -21,6 +21,7 @@
 | Строительный конвертоплан | `vehicles/construction-tiltrotor.glb` | Ступенчатый корпус с сервисными панелями, четыре мотогондолы с отдельными винтами. Исходник Blender в `GameAssets/vehicles/construction-tiltrotor`. |
 | Бункер | `infrastructure/bunker.glb` | Шестиугольный корпус OpenRTS с одним узлом `TurretMount`. Исходник Blender в `Assets/buildings/infrastructure/bunker`. |
 | Стелс-генератор и генератор щита | `infrastructure/stealth-generator.glb`, `infrastructure/shield-generator.glb` | Модели OpenRTS по концептам инфраструктуры. Исходники Blender в `Assets/buildings/infrastructure`. |
+| Телепорт | `infrastructure/teleport-gate.glb` | Сквозная арка с двухклеточным проездом на фундаменте 4×4. Площадка и арка отрисовываются отдельными слоями. Исходник Blender в `GameAssets/buildings/infrastructure/teleport-gate`. [Концепт](sources/teleport-gate-concept.png) |
 | Нефтепереработка | `kenney/refinery.glb` | `building-c` из [Kenney City Kit (Industrial) 2.0](https://kenney.nl/assets/city-kit-industrial). GLB использует общий `Textures/colormap.png`. |
 | Средний танк | `vehicles/MediumTank.tscn` | Корпус и башня OpenRTS в отдельных GLB. Исходник Blender и рецепт в соседнем репозитории `Assets/vehicles/medium-tank`. |
 | Зенитно-противопехотный танк | `vehicles/MixedTank.tscn` | Шасси среднего танка и новая башня с четырьмя стволами, отдельным ракетным блоком и радаром. Исходник Blender, рецепт и предпросмотр в `GameAssets/vehicles/mixed-tank`. |

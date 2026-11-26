@@ -28,6 +28,7 @@
       site-helipad: { Unit: helipad, OnSite: true }
       site-radar: { Unit: headquarters, OnSite: true }
       site-stealth: { Unit: stealth-generator, OnSite: true }
+      site-teleport: { Unit: teleport-gate, OnSite: true }
       # site-shield: { Unit: shield-generator, OnSite: true }
   ActionPanel:
     Buttons:
@@ -40,6 +41,7 @@
       site-airfield: { Label: Аэродром, Order: 7 }
       site-bunker: { Label: Бункер, Hotkey: B, Order: 8 }
       site-stealth: { Label: Стелс-генератор, Order: 9 }
+      site-teleport: { Label: Телепорт, Order: 10 }
       # site-shield: { Label: Генератор щита, Order: 12 }
 
 crane:

@@ -13,6 +13,8 @@ public sealed partial class SimulationWorld
     {
         int left = position.X - footprint.HalfWidth, top = position.Y - footprint.HalfHeight;
         if (left < 0 || top < 0 || position.X + footprint.HalfWidth > Width || position.Y + footprint.HalfHeight > Depth) return false;
+        foreach (var deck in _bridgeDecks.Values)
+            if (FootprintTouchesDeck(footprint, position, deck.Cells)) return false;
         return _baseGrid is null || left % _baseGrid.CellSize == 0 && top % _baseGrid.CellSize == 0 && footprint.CellSize % _baseGrid.CellSize == 0;
     }
     private bool InitialMapFootprintClear(FootprintDefinition footprint, WorldPosition position)
@@ -31,6 +33,7 @@ public sealed partial class SimulationWorld
     private NavigationGrid ComposeFootprints(NavigationGrid basis, FootprintDefinition? extra = null, WorldPosition position = default, EntityId exclude = default)
     {
         _cellOverrides.Clear();
+        StampBridgeDecks();
         foreach (var id in _footprints)
         {
             if (id == exclude) continue;
@@ -86,7 +89,7 @@ public sealed partial class SimulationWorld
         candidate = ComposeFootprints(_baseGrid, footprint, position);
         return SafeGrid(candidate, out _);
     }
-    private void CommitGrid(NavigationGrid candidate)
+    private void CommitGrid(NavigationGrid candidate, bool bridgeChanged = false, HashSet<EntityId>? collapseVictims = null)
     {
         if (ReferenceEquals(candidate, _navigation!.Grid)) return;
         _navigation.SetGrid(candidate);
@@ -97,6 +100,7 @@ public sealed partial class SimulationWorld
             ref var entity = ref _entityHandles[i];
             ref var entitySpatial = ref entity.Get<SpatialState>();
             var entityIdentity = entity.Get<EntityIdentity>();
+            if (collapseVictims?.Contains(entityIdentity.Id) == true) continue;
             ref var entityNavigation = ref entity.Get<NavigationAgentState>();
             ref var entityMotion = ref entity.Get<MotionState>();
             ref var entityOrders = ref entity.Get<OrderState>();
@@ -110,6 +114,10 @@ public sealed partial class SimulationWorld
                 entityMotion.Moving = false; entityOrders.OrderPhase = OrderPhase.Waiting;
                 if (!wasStranded) EmitEvent(new(Tick, WorldEventKind.TerrainStranded, entityIdentity.Id, entitySpatial.Position, entityIdentity.Type));
             }
+            else if (_bridgeDecks.Count != 0 && entityOrders.HasOrder && entityOrders.CombatTarget == default &&
+                (bridgeChanged && entityMotion.Moving || entityOrders.OrderPhase == OrderPhase.Waiting) &&
+                entityOrders.ActiveOrder.Kind is UnitActionKind.Move or UnitActionKind.AttackMove)
+                ReplanBridgeMove(i, entityOrders.ActiveOrder);
             else if ((wasStranded || entityMotion.Moving) && type.Movable)
             {
                 var goal = entityMotion.Target;
@@ -120,6 +128,11 @@ public sealed partial class SimulationWorld
     }
     private void SetBaseBlocked(int cell, bool blocked)
     {
+        if (IsBridgeCell(cell))
+        {
+            EmitEvent(new(Tick, WorldEventKind.ActionUnavailable, default, _baseGrid!.Center(cell)));
+            return;
+        }
         var candidateBase = _baseGrid!.WithBlocked(cell, blocked);
         if (ReferenceEquals(candidateBase, _baseGrid)) return;
         var candidate = ComposeFootprints(candidateBase);

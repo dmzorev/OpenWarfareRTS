@@ -165,7 +165,7 @@ iso-heavy-air-transport:
       fire: { Sequence: stand, Parts: [body] }
 
 iso-supply-tiltrotor:
-  Inherits: supply-tiltrotor
+  Inherits: supply-carryall
   Model:
     Parts:
       body:
@@ -775,6 +775,21 @@ iso-shield-generator:
         Resource: res://resources/buildings/isometric/shield-generator.tres
         Size: [5.49635, 5.49635]
         Pivot: [0.60558, 0.60558]
+        Facings: 4
+
+iso-teleport-gate:
+  Inherits: teleport-gate
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/buildings/isometric/teleport-gate-deck.tres
+        Size: [4.44526, 4.46715]
+        Pivot: [0.51478, 0.51225]
+        Facings: 4
+      arch:
+        Resource: res://resources/buildings/isometric/teleport-gate-arch.tres
+        Size: [6.43796, 6.41606]
+        Pivot: [0.67517, 0.67747]
         Facings: 4
 
 iso-supply-center:

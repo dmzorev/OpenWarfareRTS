@@ -9,7 +9,7 @@ public sealed partial class SimulationWorld
     private readonly Dictionary<EntityId, long> _damage = new(), _healing = new();
     private readonly List<EntityId> _dead = [], _affected = [], _disabledTransports = [];
     private readonly List<EntityId> _combatCandidates = [];
-    private bool ValidTarget(int index, EntityId id, WeaponDefinition weapon, out int target)
+    private bool ValidTarget(int index, EntityId id, WeaponDefinition weapon, out int target, bool explicitOrder = false)
     {
         target = -1;
         if (!_indices.TryGetValue(id, out target) || index == target || !IsOnMap(_entityHandles[target])) return false;
@@ -23,8 +23,10 @@ public sealed partial class SimulationWorld
         if ((weapon.Damage == 0 || weapon.Modifier(_types[otherIdentity.Type].Armor) == 0) &&
             (weapon.PassengerDamage == 0 || _transport?.HasPassengers(other) != true)) return false;
         return weapon.Effect == WeaponEffect.Repair
-            ? AreAllied(otherOwnership.Owner, owner) && other.Get<HealthState>().Current < _types[otherIdentity.Type].MaxHealth
-            : otherOwnership.Owner != 0 && !AreAllied(otherOwnership.Owner, owner);
+            ? (AreAllied(otherOwnership.Owner, owner) || otherOwnership.Owner == 0 && IsBridge(id)) &&
+                other.Get<HealthState>().Current < _types[otherIdentity.Type].MaxHealth
+            : !_closedBridges.ContainsKey(id) && (otherOwnership.Owner != 0 || explicitOrder && IsBridge(id)) &&
+                !AreAllied(otherOwnership.Owner, owner);
     }
     private WeaponDefinition? OrderWeapon(int index, bool repair = false, EntityId target = default)
     {
@@ -63,7 +65,7 @@ public sealed partial class SimulationWorld
 
         void ConsiderTarget(WeaponDefinition weapon)
         {
-            if (!ValidTarget(index, target, weapon, out int other)) return;
+            if (!ValidTarget(index, target, weapon, out int other, explicitOrder: true)) return;
             if (compatible is null || weapon.Range < compatible.Range) compatible = weapon;
             if ((outsideMinimum is null || weapon.Range < outsideMinimum.Range) && !TargetBelowMinimum(index, other, weapon))
                 outsideMinimum = weapon;
@@ -210,7 +212,9 @@ public sealed partial class SimulationWorld
                     else
                     {
                         var preferred = repairOrder ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget;
-                        if (!ValidTarget(origin, preferred, weapon, out target) || !InWeaponRange(origin, target, weapon.Range, weapon))
+                        bool explicitOrder = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Attack &&
+                            entityOrders.ActiveOrder.Target == preferred;
+                        if (!ValidTarget(origin, preferred, weapon, out target, explicitOrder) || !InWeaponRange(origin, target, weapon.Range, weapon))
                         {
                             target = -1;
                             if (!repairOrder && (weapon.Effect == WeaponEffect.Damage || state.AutoCast))
@@ -289,6 +293,7 @@ public sealed partial class SimulationWorld
         _affected.Clear(); _affected.AddRange(_damage.Keys);
         foreach (var id in _healing.Keys) if (!_damage.ContainsKey(id)) _affected.Add(id);
         _affected.Sort((a, b) => a.Value.CompareTo(b.Value));
+        List<EntityId>? restoredBridges = null;
         foreach (var id in _affected)
         {
             if (!_indices.TryGetValue(id, out int i)) continue;
@@ -298,6 +303,16 @@ public sealed partial class SimulationWorld
             var carrier = _entityHandles[origin];
             ref var entitySpatial = ref carrier.Get<SpatialState>();
             var entityIdentity = entity.Get<EntityIdentity>(); ref var health = ref entity.Get<HealthState>(); int before = health.Current;
+            if (_closedBridges.TryGetValue(id, out long closedAt))
+            {
+                if (closedAt == Tick || !_healing.TryGetValue(id, out long repairWork)) continue;
+                int maximum = _types[entityIdentity.Type].MaxHealth;
+                health.Current = (int)Math.Min(maximum, health.Current + repairWork);
+                if (before != health.Current)
+                    EmitEvent(new(Tick, WorldEventKind.Repaired, id, entitySpatial.Position, entityIdentity.Type, Amount: health.Current - before));
+                if (health.Current == maximum) (restoredBridges ??= []).Add(id);
+                continue;
+            }
             _damage.TryGetValue(id, out long damage); health.Current = (int)Math.Max(0, health.Current - damage);
             if (before != health.Current) EmitEvent(new(Tick, WorldEventKind.Damaged, id, entitySpatial.Position, entityIdentity.Type, Amount: before - health.Current));
             if (health.Current == 0)
@@ -314,6 +329,9 @@ public sealed partial class SimulationWorld
             if (before != health.Current) EmitEvent(new(Tick, WorldEventKind.Repaired, id, entitySpatial.Position, entityIdentity.Type, Amount: health.Current - before));
         }
         foreach (var id in _dead) if (_indices.TryGetValue(id, out int index)) DestroyIndex(index);
+        if (restoredBridges is not null)
+            foreach (var id in restoredBridges)
+                if (TryGetEntity(id, out var bridge)) ReopenBridge(id, bridge);
         foreach (var id in _disabledTransports) _transport!.RemovePassengers(_entityHandles[_indices[id]]);
         if (_dead.Count > 0 || _disabledTransports.Count > 0) RebuildMotionIndex();
     }
@@ -331,7 +349,13 @@ public sealed partial class SimulationWorld
             var entityIdentity = entity.Get<EntityIdentity>();
             ref var entityOwnership = ref entity.Get<OwnershipState>();
             bool repair = weapon.Effect == WeaponEffect.Repair;
-            if (repair ? !AreAllied(entityOwnership.Owner, owner) || id == source : entityOwnership.Owner == 0 || !weapon.FriendlyFire && AreAllied(entityOwnership.Owner, owner)) return;
+            bool allied = AreAllied(entityOwnership.Owner, owner);
+            if (repair)
+            {
+                if (id == source || !allied && !(entityOwnership.Owner == 0 && IsBridge(id))) return;
+            }
+            else if (_closedBridges.ContainsKey(id) || entityOwnership.Owner == 0 && !IsBridge(id) ||
+                !weapon.FriendlyFire && allied) return;
             if (!WeaponAccepts(weapon, entity)) return;
             if ((weapon.SpatialTrajectory) && Math.Abs((long)entity.Get<SpatialState>().Position.Elevation - position.Elevation) >
                 weapon.SplashRadius + (TypeOf(entity).Flight?.HalfHeight ?? 256)) return;

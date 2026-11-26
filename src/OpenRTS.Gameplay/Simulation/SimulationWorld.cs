@@ -352,6 +352,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             }
             WriteTeams(writer);
             WriteMechanics(writer);
+            WriteBridges(writer);
             writer.Write(Tick); writer.Write(Width); writer.Write(Depth);
             writer.Write(TickRate); writer.Write(SpeedPerTick); writer.Write(NextEntityId); writer.Write(_random.State);
             writer.Write(_types.Length);
@@ -539,6 +540,11 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
     {
         var actor = _entityHandles[index];
         var id = actor.Get<EntityIdentity>().Id;
+        if (IsBridge(id))
+        {
+            CollapseBridge(id, actor);
+            return;
+        }
         if (IsAircraft(actor)) ReleaseAirAssignment(id, actor.Get<FlightState>(), true);
         if (_airbases.Contains(id)) DetachAirbase(id);
         _aircraft.Remove(id); _flightOrder = null; _airbases.Remove(id);

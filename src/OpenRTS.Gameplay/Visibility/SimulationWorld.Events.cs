@@ -14,7 +14,8 @@ public sealed partial class SimulationWorld
             bool spatial = value.Kind is WorldEventKind.Spawned or WorldEventKind.Destroyed or WorldEventKind.Removed or
                 WorldEventKind.WeaponFired or WorldEventKind.ProjectileImpact or WorldEventKind.ProjectileExpired or
                 WorldEventKind.Damaged or WorldEventKind.Repaired or WorldEventKind.AnimationPlayed or WorldEventKind.OwnerChanged or
-                WorldEventKind.ActorTransformed or WorldEventKind.TransformationCompleted;
+                WorldEventKind.ActorTransformed or WorldEventKind.TransformationCompleted or
+                WorldEventKind.BridgeCollapsed or WorldEventKind.BridgeRestored;
             uint owner = TryGetGameplayOwner(value.Entity, out uint currentOwner) ? currentOwner : value.Owner;
             for (int i = 0; i < players.Count; i++)
             {

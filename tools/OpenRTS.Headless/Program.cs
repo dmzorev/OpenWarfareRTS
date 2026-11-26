@@ -13,7 +13,7 @@ try
     LocalMapPlaytest? localPlaytest = null;
     bool fogRetentionBenchmark = false, fogGroupsBenchmark = false, fogBenchmark = false, fog = false, skirmishAi = false, ticksSpecified = false, aviation = false;
     uint? aiPlayer = null;
-    bool simulate = false, benchmark = false, hasPath = false, navigation = false, reverseJobs = false, showcase = false, buildings = false, sizeBenchmark = false, production = false, ecsBenchmark = false, skirmish = false;
+    bool simulate = false, benchmark = false, hasPath = false, navigation = false, reverseJobs = false, showcase = false, buildings = false, sizeBenchmark = false, production = false, ecsBenchmark = false, skirmish = false, bridges = false;
     int count = 10000, ticks = DiagnosticScenario.DefaultTicks, workers = 4;
     foreach (string argument in args)
     {
@@ -22,6 +22,7 @@ try
         else if (argument == "--fog-benchmark") fogBenchmark = true;
         else if (argument == "--fog") { fog = simulate = true; }
         else if (argument == "--aviation") { aviation = simulate = true; mapPath = AviationScenario.Map; }
+        else if (argument == "--bridges") bridges = true;
         else if (argument == "--skirmish") { skirmish = simulate = true; }
         else if (argument == "--skirmish-ai") { skirmishAi = simulate = true; }
         else if (argument.StartsWith("--mod=", StringComparison.Ordinal) && argument.Length > 6) modPath = argument[6..];
@@ -45,7 +46,20 @@ try
         else if (argument.StartsWith("--ticks=", StringComparison.Ordinal) && int.TryParse(argument[8..], out value) && value is >= 1 and <= 1000000) { ticks = value; ticksSpecified = true; }
         else if (argument.StartsWith("--workers=", StringComparison.Ordinal) && int.TryParse(argument[10..], out value) && value is >= 1 and <= 64) workers = value;
         else if (!argument.StartsWith("--", StringComparison.Ordinal) && !hasPath) { path = argument; hasPath = true; }
-        else throw new ArgumentException($"Usage: OpenRTS.Headless [units.yaml] [--mod=game.yaml] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--showcase|--buildings|--production] [--navigation] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
+        else throw new ArgumentException($"Usage: OpenRTS.Headless [units.yaml] [--mod=game.yaml] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--showcase|--buildings|--production|--bridges] [--navigation] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
+    }
+    if (bridges)
+    {
+        if (args.Any(arg => arg is not ("--bridges" or "--reverse-jobs") && !arg.StartsWith("--workers=", StringComparison.Ordinal)))
+            throw new ArgumentException("--bridges accepts only --workers and --reverse-jobs.");
+        var detour = BridgeScenario.VerifyDetour(workers, reverseJobs);
+        var collapse = BridgeScenario.VerifyCollapse(workers, reverseJobs);
+        BridgeScenario.VerifyClearance(workers, reverseJobs);
+        var timing = BridgeScenario.VerifyMovementBeforeCombat(workers, reverseJobs);
+        var groupHash = BridgeScenario.VerifyGroup(workers, reverseJobs);
+        Console.WriteLine(JsonSerializer.Serialize(new { detour, collapse, clearance = "passed",
+            timing = new { timing.Fields, timing.Hash }, groupHash }));
+        return 0;
     }
     if (localPlaytest is not null && (mapPath is null || hasPath || startSetPath is not null || compileMapPath is not null ||
         fog || aviation || skirmish || skirmishAi))

@@ -54,6 +54,20 @@ LocomotionChecks.Run(Test);
 OrderChecks.Run(Test);
 WeaponChecks.Run(Test);
 AviationChecks.Run(Test);
+Test("Bridges: collapse, detour, repair and field cache invalidation", () =>
+    Check(BridgeScenario.VerifyDetour(1, false) == BridgeScenario.VerifyDetour(4, true), "Bridge detour differs by worker count."));
+Test("Bridges: grounded and airborne actors, waiting orders and snapshot while repairing", () =>
+{
+    var first = BridgeScenario.VerifyCollapse(1, false);
+    var parallel = BridgeScenario.VerifyCollapse(4, true);
+    Check(first.Hash == parallel.Hash && first.LostOnDeck.SequenceEqual(parallel.LostOnDeck), "Bridge collapse differs by worker count.");
+});
+Test("Bridges: deck clearance and idempotent collapse", () => BridgeScenario.VerifyClearance(4, true));
+Test("Bridges: combat collapse uses positions after movement", () =>
+    Check(BridgeScenario.VerifyMovementBeforeCombat(1, false) == BridgeScenario.VerifyMovementBeforeCombat(4, true),
+        "Bridge collapse during crossing differs by worker count."));
+Test("Bridges: a group resumes its distinct destinations after repair", () =>
+    Check(BridgeScenario.VerifyGroup(1, false) == BridgeScenario.VerifyGroup(4, true), "Bridge group differs by worker count."));
 AirSupportChecks.Run(Test);
 AirBoardingChecks.Run(Test);
 CombatTargetRuleChecks.Run(Test);

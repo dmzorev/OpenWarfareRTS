@@ -81,12 +81,22 @@ public sealed partial class SimulationWorld
             (!TryGetContact(entity.Get<OwnershipState>().Owner, order.ContactId, out var contact) ||
                 !HasContactWeapon(index, contact))) return false;
         var weapon = OrderWeapon(index, repair, order.Target);
+        bool bridgeWaiting = false;
         if (order.Kind is UnitActionKind.Move or UnitActionKind.AttackMove && !_types[entityIdentity.Type].Movable ||
             order.Kind is UnitActionKind.Attack or UnitActionKind.AttackMove or UnitActionKind.Repair && weapon is null ||
-            order.Kind is UnitActionKind.Attack or UnitActionKind.Repair && !ValidTarget(index, order.Target, weapon!, out _))
+            order.Kind is UnitActionKind.Attack or UnitActionKind.Repair && !ValidTarget(index, order.Target, weapon!, out _, explicitOrder: true))
         { EmitEvent(new(Tick, WorldEventKind.InvalidOrder, entityIdentity.Id)); return false; }
         if (order.Kind is UnitActionKind.Move or UnitActionKind.AttackMove)
-        { if (!SetTarget(index, order.Position)) return false; entityNavigation.GroupMember = order.Group; entityNavigation.OrderGroup = order.Cohort; }
+        {
+            bridgeWaiting = ShouldWaitForBridgeMove(index, order.Position);
+            if (bridgeWaiting) WaitForBridgeMove(index, order.Position);
+            else
+            {
+                if (!SetTarget(index, order.Position)) return false;
+                entityNavigation.GroupMember = order.Group;
+                entityNavigation.OrderGroup = order.Cohort;
+            }
+        }
         else if (order.Kind == UnitActionKind.UnloadAt)
         {
             if (!_transport!.PrepareUnloadOrder(entity, order.Position)) return false;
@@ -103,7 +113,8 @@ public sealed partial class SimulationWorld
         entityOrders.SuspendedOrder = null;
         entityOrders.ActiveOrder = order; entityOrders.HasOrder = order.Kind != UnitActionKind.Stop || entityMotion.Moving;
         entityOrders.OrderStarted = Tick;
-        entityOrders.OrderPhase = order.Kind == UnitActionKind.HoldPosition ? OrderPhase.Holding : entityMotion.Moving ? OrderPhase.Moving : OrderPhase.Idle;
+        entityOrders.OrderPhase = bridgeWaiting ? OrderPhase.Waiting :
+            order.Kind == UnitActionKind.HoldPosition ? OrderPhase.Holding : entityMotion.Moving ? OrderPhase.Moving : OrderPhase.Idle;
         return true;
     }
 
@@ -140,6 +151,8 @@ public sealed partial class SimulationWorld
                 entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is (UnitActionKind.Land or UnitActionKind.ReturnToBase)))
             { entityOrders.OrderPhase = OrderPhase.Waiting; continue; }
             if (entityNavigation.TerrainStranded) { entityOrders.OrderPhase = OrderPhase.Waiting; continue; }
+            if (_bridgeDecks.Count != 0 && entityOrders.HasOrder && !entityMotion.Moving && entityOrders.CombatTarget == default &&
+                entityOrders.OrderPhase == OrderPhase.Waiting && entityOrders.ActiveOrder.Kind is UnitActionKind.Move or UnitActionKind.AttackMove) continue;
             if (entityOrders.HasOrder && !entityMotion.Moving && entityOrders.CombatTarget.Value == 0 && entityOrders.ActiveOrder.Kind is UnitActionKind.Move or UnitActionKind.AttackMove or UnitActionKind.Stop)
                 entityOrders.HasOrder = false;
             if (!entityOrders.HasOrder && entityOrders.SuspendedOrder is { } suspended)
@@ -176,7 +189,7 @@ public sealed partial class SimulationWorld
             bool aggressive = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.AttackMove;
             int range = aggressive ? weapon.AcquireRange : weapon.Range;
             if (attack) entityOrders.CombatTarget = entityOrders.ActiveOrder.Target;
-            if (!ValidTarget(i, entityOrders.CombatTarget, weapon, out int target) || !attack && !InWeaponRange(i, target, range, weapon))
+            if (!ValidTarget(i, entityOrders.CombatTarget, weapon, out int target, explicitOrder: attack) || !attack && !InWeaponRange(i, target, range, weapon))
             {
                 if (entityOrders.CombatTarget.Value != 0)
                 {

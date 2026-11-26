@@ -1,3 +1,4 @@
+using OpenRTS.Content;
 using OpenRTS.Core;
 
 internal static class ConstructionChecks
@@ -46,6 +47,44 @@ internal static class ConstructionChecks
 
     public static void Run(Action<string, Action> test)
     {
+        test("Teleport gate: an engineer can build a rotated portal and a tank can drive through it", () =>
+        {
+            var catalog = GameManifest.Load("sandbox/isometric-game.yaml").LoadUnits();
+            var units = catalog.Units.ToList();
+            int Type(string id) => units.FindIndex(unit => unit.Id == id);
+            byte grass = catalog.Locomotion!.TerrainIndex("grass");
+            var center = new WorldPosition(10240, 10240);
+
+            foreach (byte turn in new byte[] { 0, 1 })
+            {
+                using var world = new SimulationWorld(units, 24576, 20480,
+                    navigationGrid: new(24, 20, terrain: Enumerable.Repeat(grass, 24 * 20)),
+                    players: [new(1, "Blue", 5000)]);
+                var engineer = world.AddInitialUnit(Type("construction-engineer"), new(4096, 15360), 1);
+                var start = turn == 0 ? center with { Y = 6144 } : center with { X = 6144 };
+                var finish = turn == 0 ? center with { Y = 14336 } : center with { X = 14336 };
+                var tank = world.AddInitialUnit(Type("tank"), start, 1);
+                world.Step([new WorldCommand(1, 0, 1, CommandKind.PlanConstruction, engineer, center, Action: "site-teleport")
+                    { QuarterTurns = turn }]);
+                var project = Projects(world).Single();
+                for (int i = 0; i < 360; i++) world.Step();
+                var portal = Pose(world, project.Id);
+                NavigationChecks.Check(portal.UnitType == Type("teleport-gate") && portal.Current == center &&
+                    portal.QuarterTurns == turn && !portal.Construction.Active, "The engineer did not finish the portal");
+
+                world.Step([new(world.Tick + 1, 0, 1, CommandKind.Move, tank, finish)]);
+                bool passedUnderArch = false;
+                for (int i = 0; i < 180; i++)
+                {
+                    world.Step();
+                    var position = Pose(world, tank).Current;
+                    passedUnderArch |= Math.Abs(position.X - center.X) < 512 && Math.Abs(position.Y - center.Y) < 512;
+                }
+                NavigationChecks.Check(passedUnderArch && Pose(world, tank).Current == finish,
+                    $"The tank did not cross the portal at rotation {turn}");
+            }
+        });
+
         test("Construction: player frames preserve their own blueprint targets without exposing enemy projects", () =>
         {
             using var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024 }, Types(), 24576, 16384,

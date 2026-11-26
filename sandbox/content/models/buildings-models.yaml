@@ -570,3 +570,25 @@ shield-generator:
         Resource: res://resources/buildings/shield-generator.tres
         Size: [4.5, 4.5]
       ruins: { Size: [4.0, 4.0] }
+
+teleport-gate:
+  Inherits: ^building-model
+  Model:
+    Icon: res://assets/icons/isometric-game/iso-teleport-gate.png
+    Parts:
+      body:
+        Resource: res://resources/buildings/teleport-gate-deck-top.tres
+        Size: [4.6, 4.6]
+        DrawLayer: Surface
+      arch:
+        Parent: body
+        Resource: res://resources/buildings/teleport-gate-arch-top.tres
+        Size: [4.6, 4.6]
+        HiddenWhen: [destroyed]
+      ruins: { Size: [4.0, 4.0] }
+      -workfx:
+    Animations:
+      idle: { Parts: [body, arch, ruins] }
+      construct: { Parts: [body, arch] }
+      -produce:
+      -door:

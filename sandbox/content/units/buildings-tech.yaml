@@ -28,3 +28,16 @@ oil-derrick:
   Economy: { Energy: 0, Income: 50, Interval: 100 }
   Footprint: { Rows: ["###", "###", "###"] }
   Presentation: { Model: oil-derrick, Name: Нефтяная вышка }
+
+teleport-gate:
+  Inherits: ^building
+  -Capturable:
+  -Economy:
+  Vision: { Radius: 0 }
+  Buildable: { Ticks: 225, Cost: 1100 }
+  Footprint: { Rows: ["#++#", "#++#", "#++#", "#++#"] }
+  Presentation:
+    Model: teleport-gate
+    Name: Телепорт
+    Animations: [idle, construct]
+    States: [damaged, destroyed, constructing]
