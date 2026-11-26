@@ -213,17 +213,17 @@ iso-construction-tiltrotor:
       airborne: { Tint: [1, 1, 1] }
     Parts:
       body:
-        Resource: res://resources/units/isometric/tiltrotor.tres
-        Size: [5.47445, 5.51825]
-        Pivot: [0.68000, 0.67857]
+        Resource: res://resources/units/isometric/construction-tiltrotor.tres
+        Size: [5.97810, 5.95620]
+        Pivot: [0.68498, 0.68750]
         Facings: 32
         HiddenWhen: [airborne]
         Mount: main
-        MuzzleLocal: [0, 0.301, -1.834]
+        MuzzleLocal: [0, 0.430, -1.972]
       flight:
-        Resource: res://resources/units/isometric/tiltrotor-airborne.tres
-        Size: [5.49635, 5.51825]
-        Pivot: [0.68127, 0.67857]
+        Resource: res://resources/units/isometric/construction-tiltrotor-airborne.tres
+        Size: [5.95620, 5.97810]
+        Pivot: [0.69118, 0.69231]
         Facings: 32
         VisibleWhen: [airborne]
         LoopAnimation: move

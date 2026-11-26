@@ -222,11 +222,7 @@ helipad:
           Icon: "res://assets/units/tiltrotor.png",
         }
       missile-tiltrotor: { Label: Ракетный конвертоплан }
-      engineer-air:
-        {
-          Label: Воздушный инженер,
-          Icon: "res://assets/units/engineering-tiltrotor.png",
-        }
+      engineer-air: { Label: Воздушный инженер }
       supply-air:
         {
           Label: Воздушное снабжение,

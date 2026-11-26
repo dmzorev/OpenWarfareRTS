@@ -1,4 +1,4 @@
-[gd_scene load_steps=43 format=3]
+[gd_scene load_steps=44 format=3]
 
 [ext_resource type="PackedScene" path="res://assets/production-buildings/factory.glb" id="1"]
 [ext_resource type="PackedScene" path="res://assets/infrastructure/power-plant.glb" id="2"]
@@ -48,6 +48,7 @@
 [ext_resource type="PackedScene" path="res://assets/vehicles/heavy-air-transport.glb" id="37"]
 [ext_resource type="PackedScene" path="res://assets/quaternius/Sniper.tscn" id="38"]
 [ext_resource type="PackedScene" path="res://assets/quaternius/Rocketeer.tscn" id="39"]
+[ext_resource type="PackedScene" path="res://assets/vehicles/construction-tiltrotor.glb" id="40"]
 
 [sub_resource type="StandardMaterial3D" id="GroundMaterial"]
 albedo_color = Color(0.19, 0.23, 0.25, 1)
@@ -495,3 +496,13 @@ position = Vector3(21, 0.3, 18.0)
 billboard = 1
 pixel_size = 0.014
 text = "Тяжёлый транспорт"
+
+[node name="EngineeringTiltrotor" parent="." instance=ExtResource("40")]
+position = Vector3(14.1, 0, -18.2)
+rotation_degrees = Vector3(0, 143, 0)
+
+[node name="EngineeringTiltrotorLabel" type="Label3D" parent="."]
+position = Vector3(14.1, 0.3, -16.0)
+billboard = 1
+pixel_size = 0.014
+text = "Воздушный инженер"

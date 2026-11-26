@@ -16,6 +16,7 @@
 | Конвертоплан поддержки | `vehicles/tiltrotor.glb` | Кольцевые винты, носовой автомат и сквозной десантный отсек на четыре места. Исходник Blender в `GameAssets/vehicles/tiltrotor-family`. |
 | Ракетный конвертоплан | `vehicles/missile-tiltrotor.glb` | Узкая кабина, закрытые борта и два ракетных блока на коротких крыльях. Исходник Blender в `GameAssets/vehicles/tiltrotor-family`. |
 | Тяжёлый воздушный транспорт | `vehicles/heavy-air-transport.glb` | Четыре поворотные мотогондолы с кольцевыми винтами, отдельная кормовая аппарель и трюм под технику. Исходник Blender в `GameAssets/vehicles/heavy-air-transport`. |
+| Строительный конвертоплан | `vehicles/construction-tiltrotor.glb` | Ступенчатый корпус с сервисными панелями, четыре мотогондолы с отдельными винтами. Исходник Blender в `GameAssets/vehicles/construction-tiltrotor`. |
 | Бункер | `infrastructure/bunker.glb` | Шестиугольный корпус OpenRTS с одним узлом `TurretMount`. Исходник Blender в `Assets/buildings/infrastructure/bunker`. |
 | Стелс-генератор и генератор щита | `infrastructure/stealth-generator.glb`, `infrastructure/shield-generator.glb` | Модели OpenRTS по концептам инфраструктуры. Исходники Blender в `Assets/buildings/infrastructure`. |
 | Нефтепереработка | `kenney/refinery.glb` | `building-c` из [Kenney City Kit (Industrial) 2.0](https://kenney.nl/assets/city-kit-industrial). GLB использует общий `Textures/colormap.png`. |
