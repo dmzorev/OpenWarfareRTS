@@ -59,8 +59,10 @@ public partial class Sandbox
         }
         var infantrySet = _setupSets["infantry"];
         int perSide = infantrySet.Units.Count;
-        CheckSkirmish(frame.Poses.Length == 32 + (perSide - 3) * 3 && (PlayerFog ? !Controls(3) : Controls(3)),
+        CheckSkirmish(frame.Poses.Length == 34 + (perSide - 3) * 3 && (PlayerFog ? !Controls(3) : Controls(3)),
             "Third side or alternate starting set is missing.");
+        CheckSkirmish(_mapMatch.Bridges.Count == 2 && _bridgeViews.Count == 2 && _mapMatch.Bridges.All(bridge => IsBridgeOpen(bridge.Actor)),
+            "Riverside Station did not load both open bridges.");
         var poses = frame.Poses.ToArray();
         var craneOffset = infantrySet.Units.Single(unit => unit.Type == "crane").Offset;
         for (uint owner = 1; owner <= 3; owner++)

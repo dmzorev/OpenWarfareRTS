@@ -3,6 +3,17 @@
   "date": "2026-11-04",
   "entries": [
     {
+      "id": "isometric-bridge-sections",
+      "destination": "sandbox/assets/buildings/isometric/bridge/sections.png",
+      "date": "2026-11-27",
+      "prompt": "Precise asset edit for a modular orthographic isometric RTS bridge atlas. Reference is the existing transparent 3\u00d73 atlas: preserve its layout only. Replace the trussed metal bridge with a rigid low slab bridge made of cool pale gray reinforced concrete with a slightly darker rough concrete running surface, smooth heavy continuous side girders and short rectangular concrete piers. Absolutely straight and level deck, long edges parallel rulers, constant cross-section, absolutely no ramps, slope changes, hanging trusses, steel lattice, cables, curved road, sagging railings or dangling parts. The concrete sides are low straight parapets exactly parallel to the road and end flush at each seam. Orthographic 2:1 screen projection with the deck edges slanting down-right and down-left, NEVER perspective taper. 3 columns: shore entry slab with short bank abutment, repeatable straight middle slab with two low dark square piers below it, shore exit slab with short bank abutment. 3 rows: intact, cracked chipped concrete with completely flat and connected drivable top, collapsed with fractured concrete and exposed broken reinforcement below the original deck and a large open central water gap. For intact and chipped rows, each of the nine equal 512\u00d7341 cells shares the SAME exact top outline, angle, proportions, scale and joins across the atlas. Deck length about twice its width. Module edges may be slightly beveled. View from above, road direction descending to the right. Large clear transparent gutters. No labels, text, background, shadows on nonexistent ground, cars, grass or water. True transparent alpha. Preserve all nine complete isolated modules. Format 1536\u00d71024 landscape.",
+      "transparent_background": true,
+      "sha256": "3474eea9395526a5cf59feb808a210bb738c9bf2415133bfe9cc9d58a819de16",
+      "origin_file": "exec-8521d60a-e49d-4791-86e7-83ce33b468f4.png",
+      "width": 1536,
+      "height": 1024
+    },
+    {
       "id": "radar-contacts",
       "destination": "sandbox/resources/ui/radar-contacts.png",
       "date": "2026-11-09",

@@ -1,4 +1,5 @@
 using OpenRTS.Core;
+using OpenRTS.Core.Navigation;
 
 namespace OpenRTS.Content;
 
@@ -56,8 +57,8 @@ public sealed class TerrainLayout
     }
 
     public NavigationGrid CreateGrid() => CreateGrid(null, null);
-    internal NavigationGrid CreateGrid(IReadOnlyList<MapSurfaceCell>? surface, LocomotionCatalog? locomotion) =>
-        new(Width, Height, terrain: _terrain, surface: surface?.Select(cell => cell.Sample), rises: surface?.Select(cell => cell.Rise),
+    internal NavigationGrid CreateGrid(IReadOnlyList<MapSurfaceCell>? surface, LocomotionCatalog? locomotion, IEnumerable<GridCell>? blocked = null) =>
+        new(Width, Height, blocked, terrain: _terrain, surface: surface?.Select(cell => cell.Sample), rises: surface?.Select(cell => cell.Rise),
             cuts: surface?.Select((cell, index) => (cell, index)).Where(pair => pair.cell.Cut != default)
                 .ToDictionary(pair => pair.index, pair => pair.cell.Cut with
                     { UpperTerrain = pair.cell.UpperTerrainId is { } id ? locomotion!.TerrainIndex(id) : null }));

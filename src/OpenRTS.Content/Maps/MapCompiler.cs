@@ -29,11 +29,12 @@ public sealed class CompiledMap
 
 public static class MapCompiler
 {
-    public const int Version = 5;
+    public const int Version = 6;
     public const string Geometry = "ground-plane-v1";
     internal const string SurfaceGeometry = "single-surface-v1";
     internal const string CutSurfaceGeometry = "single-surface-cuts-v1";
     internal const string SplitTerrainGeometry = "single-surface-split-terrain-v1";
+    internal const string BridgeGeometry = "single-surface-bridges-v1";
     public const int MaximumDocumentBytes = 64 * 1024 * 1024;
     public const int MaximumPaletteEntries = 65536;
     public const int MaximumObjects = 1000000;
@@ -143,6 +144,7 @@ public static class MapCompiler
         }
         if (source.IsSkirmish && slots.Count == 0) throw Error("starts", "Skirmish needs at least one start.");
         var ids = new HashSet<string>(StringComparer.Ordinal);
+        var bridgeCells = new HashSet<GridCell>();
         foreach (var obj in source.Objects)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -155,6 +157,23 @@ public static class MapCompiler
             if (obj.Owner != "neutral" && (source.IsSkirmish || !slots.Contains(obj.Owner)))
                 throw Error(path + ".owner", $"Owner '{obj.Owner}' is not allowed on this map.", obj.Origin);
             Position(obj.Position, path + ".position", obj.Origin);
+            if (obj.Bridge is not { } deck) continue;
+            string bridgePath = path + ".bridge";
+            if (obj.Owner != "neutral" || !locomotion.Terrains.Contains("road"))
+                throw Error(bridgePath, "Bridges require a neutral actor and a road terrain type.", obj.Origin);
+            if (deck.X < 0 || deck.Y < 0 || deck.Length < 1 || deck.Width < 1 ||
+                (long)deck.X + deck.Columns > source.Width || (long)deck.Y + deck.Rows > source.Height)
+                throw Error(bridgePath, "Bridge deck is outside the map.", obj.Origin);
+            int first = deck.Y * source.Width + deck.X;
+            int elevation = source.Surface?[first].Elevation ?? 0;
+            foreach (var cell in deck.Cells())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                int index = cell.Y * source.Width + cell.X;
+                if (!bridgeCells.Add(cell) || terrain.Palette[terrain.Cells[index]] != "water" ||
+                    source.Surface is { } deckSurface && deckSurface[index] != new MapSurfaceCell(elevation))
+                    throw Error(bridgePath, "Bridge decks must occupy exclusive, level water cells.", obj.Origin);
+            }
         }
         var normalized = new MapSource(source.Id, source.IsSkirmish, source.Width, source.Height, terrain, visual,
             source.Slots.OrderBy(s => s.Id, StringComparer.Ordinal).ToArray(), source.Objects, source.CellSize, source.Origin, source.Surface);

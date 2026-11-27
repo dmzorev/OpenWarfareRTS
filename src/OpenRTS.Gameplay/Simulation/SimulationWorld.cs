@@ -131,8 +131,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         => AddInitialUnit(unitType, position, owner, states, false, false);
 
     public EntityId AddInitialMapUnit(int unitType, WorldPosition position, uint owner, bool isStart,
-        int quarterTurns = 0, int? initialHealth = null)
-        => AddInitialUnit(unitType, position, owner, 0, true, isStart, quarterTurns, initialHealth);
+        int quarterTurns = 0, int? initialHealth = null, uint states = 0)
+        => AddInitialUnit(unitType, position, owner, states, true, isStart, quarterTurns, initialHealth);
 
     private EntityId AddInitialUnit(int unitType, WorldPosition position, uint owner, uint states, bool strictMapPlacement, bool isStart,
         int quarterTurns = 0, int? initialHealth = null)

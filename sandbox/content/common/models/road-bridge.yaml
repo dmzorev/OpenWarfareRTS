@@ -1,0 +1,11 @@
+road-bridge:
+  Model:
+    Kind: Sprite
+    Parts:
+      body:
+        Resource: res://resources/buildings/power-plant.tres
+        HiddenWhen: [bridge-deck]
+    Animations:
+      idle: {Sequence: stand, Parts: [body]}
+    States:
+      bridge-deck: {}

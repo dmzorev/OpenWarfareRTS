@@ -25,6 +25,20 @@ public sealed class MapLayer
 public sealed record MapSlotSource(string Id, WorldPosition? Position = null, bool Reverse = false);
 public sealed record MapHealthVariant(string Id, int MaxHealth);
 
+public readonly record struct MapBridgeDeck(int X, int Y, int Length, int Width, bool AlongY = false)
+{
+    public int Columns => AlongY ? Width : Length;
+    public int Rows => AlongY ? Length : Width;
+    public bool Contains(int x, int y) => x >= X && x < X + Columns && y >= Y && y < Y + Rows;
+
+    public IEnumerable<GridCell> Cells()
+    {
+        for (int y = Y; y < Y + Rows; y++)
+            for (int x = X; x < X + Columns; x++)
+                yield return new(x, y);
+    }
+}
+
 /// <summary>Height at the center and signed height change across each cell axis.</summary>
 public readonly record struct MapSurfaceCell(int Elevation, int RiseX = 0, int RiseY = 0, SurfaceCut Cut = default,
     string? UpperTerrainId = null, string? UpperVisualId = null)
@@ -34,7 +48,7 @@ public readonly record struct MapSurfaceCell(int Elevation, int RiseX = 0, int R
 }
 
 public sealed record MapObjectSource(string Id, string Type, WorldPosition Position, string Owner, Source? Origin = null,
-    int QuarterTurns = 0, int? InitialHealth = null, MapHealthVariant? HealthVariant = null)
+    int QuarterTurns = 0, int? InitialHealth = null, MapHealthVariant? HealthVariant = null, MapBridgeDeck? Bridge = null)
 {
     internal bool HasInitialProperties => QuarterTurns != 0 || InitialHealth.HasValue || HealthVariant is not null;
 }
@@ -68,7 +82,8 @@ public sealed partial class MapSource
         Terrain = terrain; Visual = visual; Slots = Array.AsReadOnly(slots.ToArray()); Objects = Array.AsReadOnly(objects.ToArray());
         Origin = origin ?? new("<map>", 1, 1);
         Surface = surface is null ? null : Array.AsReadOnly(surface.ToArray());
-        FormatVersion = Surface is null ? (Objects.Any(obj => obj.HasInitialProperties) ? 2 : 1) :
+        FormatVersion = Objects.Any(obj => obj.Bridge.HasValue) ? 6 :
+            Surface is null ? (Objects.Any(obj => obj.HasInitialProperties) ? 2 : 1) :
             Surface.Any(cell => cell.UpperTerrainId is not null || cell.UpperVisualId is not null) ? 5 :
             Surface.Any(cell => cell.Cut != default) ? 4 : 3;
     }

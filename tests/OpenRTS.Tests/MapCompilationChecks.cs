@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using DeclarativeContent;
 using OpenRTS.Content;
 using OpenRTS.Core;
+using OpenRTS.Core.Navigation;
 
 internal static class MapCompilationChecks
 {
@@ -163,6 +164,52 @@ internal static class MapCompilationChecks
                 NavigationChecks.Check(loaded.Grid.Width == legacy.Grid.Width && loaded.VisualIds.SequenceEqual(legacy.VisualIds), "Map layers changed.");
                 for (int y = 0; y < legacy.Grid.Height; y++) for (int x = 0; x < legacy.Grid.Width; x++)
                     NavigationChecks.Check(legacy.TerrainAt(x, y) == loaded.TerrainAt(x, y) && legacy.VisualAt(x, y) == loaded.VisualAt(x, y), "Cell data changed.");
+            }
+        });
+
+        test("Maps compiled: installed bridge decks round-trip, connect their banks and close independently", () =>
+        {
+            var live = LiveContent.Manifest("isometric/game.yaml");
+            var rules = live.LoadUnits();
+            foreach (var (file, count) in new[] { ("riverside-station.yaml", 2), ("lake-escarpment.mapsource.json", 4) })
+            {
+                var input = LiveContent.Read($"common/maps/{file}");
+                var source = file.EndsWith(".yaml", StringComparison.Ordinal) ? MapSource.FromM1(input, rules) : MapSource.Read(input);
+                var compiled = MapCompiler.Compile(MapSource.Read(new("bridge source", source.Write())), rules);
+                var loaded = MapCompiler.Read(new("bridge artifact", compiled.Write()), rules);
+                var assignments = loaded.Map.Slots.Take(2).Select((slot, i) => (slot, player: new PlayerDefinition((uint)i + 1, $"Player {i + 1}")))
+                    .ToDictionary(item => item.slot, item => item.player);
+                var set = StartingSet.Load(LiveContent.Read(live.Settings.Match.DefaultStartSet));
+                var match = loaded.Map.Prepare(assignments, set);
+                using var world = match.CreateWorld(4);
+                NavigationChecks.Check(match.Bridges.Count == count && compiled.Write() == loaded.Write(), $"Bridge data changed in {file}.");
+                var grid = world.NavigationGrid!;
+                var infantry = rules.Units.Single(unit => unit.Id == "rifleman");
+                var resolver = new DestinationResolver(grid, infantry.Locomotor);
+                byte road = rules.Locomotion!.TerrainIndex("road");
+                foreach (var (id, deck) in match.Bridges)
+                {
+                    int x = deck.X * grid.CellSize, y = deck.Y * grid.CellSize;
+                    int offset = deck.Width * grid.CellSize / 2, end = deck.Length * grid.CellSize, half = grid.CellSize / 2;
+                    var start = deck.AlongY ? new WorldPosition(x + offset, y) : new WorldPosition(x, y + offset);
+                    var delta = deck.AlongY ? new WorldPosition(0, half) : new WorldPosition(half, 0);
+                    var finish = deck.AlongY ? start with { Y = y + end } : start with { X = x + end };
+                    var from = new WorldPosition(start.X - delta.X, start.Y - delta.Y);
+                    var to = new WorldPosition(finish.X + delta.X, finish.Y + delta.Y);
+                    int level = grid.SurfaceAt(grid.Index(new(deck.X, deck.Y))).Elevation;
+                    NavigationChecks.Check(world.TryGetBridge(id, out bool open) && open &&
+                        deck.Cells().All(cell => !grid.IsBlocked(grid.Index(cell)) && grid.TerrainAt(grid.Index(cell)) == road) &&
+                        grid.SurfaceElevationAt(grid.CellAt(from), start.X, start.Y) == level &&
+                        grid.SurfaceElevationAt(grid.CellAt(to), finish.X, finish.Y) == level &&
+                        resolver.CanReach(from, to),
+                        $"Bridge {id.Value} did not open a continuous road in {file}.");
+                }
+                var (first, firstDeck) = match.Bridges[0];
+                world.Step([new(1, 0, 1, CommandKind.Destroy, Entity: first)]);
+                NavigationChecks.Check(world.TryGetBridge(first, out bool stillOpen) && !stillOpen &&
+                    firstDeck.Cells().All(cell => world.NavigationGrid!.IsBlocked(grid.Index(cell))) &&
+                    match.Bridges.Skip(1).All(bridge => world.TryGetBridge(bridge.Actor, out bool otherOpen) && otherOpen),
+                    $"Closing one bridge affected another in {file}.");
             }
         });
 

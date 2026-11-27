@@ -222,6 +222,12 @@ public partial class Sandbox
         if (click.ButtonIndex == MouseButton.Right) { _armedCustom = null; return true; }
         if (click.ButtonIndex != MouseButton.Left || ActiveRecipients() is not { Length: > 0 } ids) return true;
         var type = _catalog!.Units[_activeType]; var ability = type.Abilities.First(a => a.Id == action);
+        if (picked is { } bridge && IsBridgeTarget(bridge) && ability.Kind == AbilityKind.Weapon &&
+            type.Weapons.Any(m => m.Id == ability.Mount && m.Weapon.Effect == WeaponEffect.Repair))
+        {
+            if (IssueAction(UnitActionKind.Repair, point, bridge.Id, click.ShiftPressed)) _armedCustom = null;
+            return true;
+        }
         var target = picked is { } p && AbilityTarget(ability, type, p) ? p.Id : default;
         if (ability.Kind == AbilityKind.Build && PickProject(point) is { } project && project.Owner == CommandOwner)
             target = project.Id;

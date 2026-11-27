@@ -6,7 +6,8 @@ namespace OpenRTS.Content;
 public sealed class GameMap
 {
     private const string Neutral = "neutral";
-    private sealed record Placed(string Id, int Type, WorldPosition Position, string Owner, Source Source, int QuarterTurns, int? InitialHealth);
+    private sealed record Placed(string Id, int Type, WorldPosition Position, string Owner, Source Source, int QuarterTurns,
+        int? InitialHealth, MapBridgeDeck? Bridge);
     private sealed record Slot(WorldPosition Position, bool Reverse);
     private readonly UnitCatalog _catalog;
     private readonly Dictionary<string, int> _types;
@@ -33,10 +34,12 @@ public sealed class GameMap
         var terrainIds = data.Terrain.Palette.Select(id => (byte)catalog.Locomotion!.Terrains.IndexOf(id)).ToArray();
         _layout = new(data.Width, data.Height, data.Terrain.Cells.Select(i => terrainIds[i]), data.Visual.Cells.Select(i => data.Visual.Palette[i]));
         _surface = data.Surface;
-        Grid = _layout.CreateGrid(_surface, catalog.Locomotion);
+        Grid = _layout.CreateGrid(_surface, catalog.Locomotion,
+            data.Objects.Where(obj => obj.Bridge.HasValue).SelectMany(obj => obj.Bridge!.Value.Cells()));
         _slots = data.Slots.ToDictionary(s => s.Id, s => new Slot(s.Position is { } point ? OnGround(point) : default, s.Reverse), StringComparer.Ordinal);
         Slots = Array.AsReadOnly(_slots.Keys.Order(StringComparer.Ordinal).ToArray());
-        _objects = data.Objects.Select(o => new Placed(o.Id, _types[UnitCatalog.MapTypeId(data.Id, o)], OnGround(o.Position), o.Owner, o.Origin ?? data.Origin, o.QuarterTurns, o.InitialHealth)).ToArray();
+        _objects = data.Objects.Select(o => new Placed(o.Id, _types[UnitCatalog.MapTypeId(data.Id, o)], OnGround(o.Position),
+            o.Owner, o.Origin ?? data.Origin, o.QuarterTurns, o.InitialHealth, o.Bridge)).ToArray();
         var terrainNames = terrainIds.Order().Select(i => catalog.Locomotion!.Terrains[i]);
         TerrainIds = Array.AsReadOnly((Grid.HasSplitTerrain
             ? terrainNames.Concat(_surface!.Select(cell => cell.UpperTerrainId).OfType<string>()).Distinct(StringComparer.Ordinal)
@@ -107,7 +110,8 @@ public sealed class GameMap
 
         // Starting entities keep their IDs in the default skirmish journal and HUD checks.
         foreach (var obj in _objects)
-            placements.Add(new($"{Id}.objects.{obj.Id}", obj.Type, obj.Position, obj.Owner == Neutral ? 0 : assigned[obj.Owner].Id, obj.Source, QuarterTurns: obj.QuarterTurns, InitialHealth: obj.InitialHealth));
+            placements.Add(new($"{Id}.objects.{obj.Id}", obj.Type, obj.Position, obj.Owner == Neutral ? 0 : assigned[obj.Owner].Id,
+                obj.Source, QuarterTurns: obj.QuarterTurns, InitialHealth: obj.InitialHealth, Bridge: obj.Bridge));
 
         return new(this, _catalog, players.ToArray(), placements.ToArray(), seed);
     }

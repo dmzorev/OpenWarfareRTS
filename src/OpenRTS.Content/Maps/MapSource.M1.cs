@@ -168,15 +168,28 @@ public sealed partial class MapSource
         var objectsNode = yaml.Required(fields, "objects", root, id);
         foreach (var node in yaml.Items(objectsNode, "objects"))
         {
-            var entry = yaml.Fields(node, "objects", "id", "type", "position", "owner");
+            var entry = yaml.Fields(node, "objects", "id", "type", "position", "owner", "bridge");
             string name = yaml.Text(yaml.Required(entry, "id", node, "objects"), "objects.id");
             string path = $"objects.{name}";
             var typeNode = yaml.Required(entry, "type", node, path);
             string type = yaml.Text(typeNode, path + ".type");
             var ownerNode = yaml.Required(entry, "owner", node, path);
             string owner = yaml.Text(ownerNode, path + ".owner");
+            MapBridgeDeck? deck = null;
+            if (entry.TryGetValue("bridge", out var bridge))
+            {
+                string bridgePath = path + ".bridge";
+                var values = yaml.Items(bridge, bridgePath);
+                if (values.Count != 5) throw yaml.Error(bridge, bridgePath, "Expected [x, y, length, width, axis].");
+                bool alongY = yaml.Text(values[4], bridgePath) switch
+                {
+                    "x" => false, "y" => true, _ => throw yaml.Error(values[4], bridgePath, "Expected axis 'x' or 'y'.")
+                };
+                int Cell(int i) => (int)yaml.Integer(values[i], bridgePath, 0, Math.Max(size.X, size.Y));
+                deck = new(Cell(0), Cell(1), Cell(2), Cell(3), alongY);
+            }
             objects.Add(new(name, type, Position(yaml.Required(entry, "position", node, path), path + ".position"),
-                owner, yaml.Location(node)));
+                owner, yaml.Location(node), Bridge: deck));
         }
 
         var terrainCells = new int[size.X * size.Y];

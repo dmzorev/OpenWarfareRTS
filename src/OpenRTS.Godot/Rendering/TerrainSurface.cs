@@ -14,10 +14,14 @@ internal sealed class TerrainSurface
     public ArrayMesh Mesh { get; }
 
     public TerrainSurface(NavigationGrid grid, Func<int, int, Texture2D>? textureAt = null, Texture2D? cliff = null,
-        Func<int, int, Texture2D?>? upperTextureAt = null)
+        Func<int, int, Texture2D?>? upperTextureAt = null, Func<int, int, int?>? visualElevationAt = null)
     {
         _grid = grid;
         int size = grid.CellSize;
+        var visualElevations = visualElevationAt is null ? null : new int?[grid.CellCount];
+        if (visualElevations is not null)
+            for (int i = 0; i < visualElevations.Length; i++)
+                visualElevations[i] = visualElevationAt!(i % grid.Width, i / grid.Width);
         var faces = new List<Face>(2 * grid.CellCount);
         using var untextured = Builder(null);
         using var untexturedCliffs = cliff is null ? Builder(null, doubleSided: true) : null;
@@ -32,7 +36,7 @@ internal sealed class TerrainSurface
                     int cell = grid.Index(new(x, y)), left = x * size, top = y * size, right = left + size, bottom = top + size;
                     var cut = grid.SurfaceCutAt(cell);
                     bool rising = grid.SurfaceRiseAt(cell) != default;
-                    bool raised = grid.SurfaceAt(cell).Elevation > 0;
+                    bool raised = (visualElevations?[cell] ?? grid.SurfaceAt(cell).Elevation) > 0;
                     var texture = textureAt?.Invoke(x, y);
                     var color = texture is null ? rising ? new Color("#64854c") : raised ? new Color("#527256") : new Color("#394950") :
                         raised && !rising ? new Color("#c3cdaf") : Colors.White;
@@ -93,15 +97,17 @@ internal sealed class TerrainSurface
         _faces = faces.ToArray();
         _faceIndex = IndexFaces(0, _faces.Length);
 
-        Vector3 Vertex(int cell, int x, int y) => VertexAt(x, y, grid.SurfaceElevationAt(cell, x, y));
+        Vector3 Vertex(int cell, int x, int y) => VertexAt(x, y, visualElevations?[cell] ?? grid.SurfaceElevationAt(cell, x, y));
         static Vector3 VertexAt(int x, int y, int elevation) => new Vector3(x, elevation, y) / WorldPosition.UnitsPerCell;
+        Vector3 Edge(int cell, int x, int y, int towardX, int towardY) =>
+            VertexAt(x, y, visualElevations?[cell] ?? grid.SurfaceElevationAtEdge(cell, x, y, towardX, towardY));
         void Join(int cell, int neighbor, int x0, int y0, int x1, int y1)
         {
             AddCliff(
-                VertexAt(x0, y0, grid.SurfaceElevationAtEdge(cell, x0, y0, x1, y1)),
-                VertexAt(x1, y1, grid.SurfaceElevationAtEdge(cell, x1, y1, x0, y0)),
-                VertexAt(x0, y0, grid.SurfaceElevationAtEdge(neighbor, x0, y0, x1, y1)),
-                VertexAt(x1, y1, grid.SurfaceElevationAtEdge(neighbor, x1, y1, x0, y0)));
+                Edge(cell, x0, y0, x1, y1),
+                Edge(cell, x1, y1, x0, y0),
+                Edge(neighbor, x0, y0, x1, y1),
+                Edge(neighbor, x1, y1, x0, y0));
         }
 
         SurfaceTool Surface(Texture2D? texture)

@@ -6,7 +6,7 @@ namespace OpenRTS.Content;
 public sealed class MapMatch
 {
     internal sealed record Placement(string Label, int Type, WorldPosition Position, uint Owner, Source Source, bool IsStart = false,
-        int QuarterTurns = 0, int? InitialHealth = null);
+        int QuarterTurns = 0, int? InitialHealth = null, MapBridgeDeck? Bridge = null);
     private readonly UnitCatalog _catalog;
     private readonly PlayerDefinition[] _players;
     private readonly Placement[] _placements;
@@ -14,6 +14,7 @@ public sealed class MapMatch
     public GameMap Map { get; }
     public ulong Seed => _seed;
     public int UnitCount => _placements.Length;
+    public IReadOnlyList<(EntityId Actor, MapBridgeDeck Deck)> Bridges { get; }
 
     internal MapMatch(GameMap map, UnitCatalog catalog, PlayerDefinition[] players, Placement[] placements, ulong seed)
     {
@@ -22,6 +23,8 @@ public sealed class MapMatch
         _players = players;
         _placements = placements;
         _seed = seed;
+        Bridges = Array.AsReadOnly(placements.Select((placement, i) => (placement.Bridge, Id: new EntityId((uint)i + 1)))
+            .Where(item => item.Bridge.HasValue).Select(item => (item.Id, item.Bridge!.Value)).ToArray());
     }
 
     public SimulationWorld CreateWorld(int workers = 1, bool restrictPlayerCommands = false) =>
@@ -40,7 +43,13 @@ public sealed class MapMatch
             {
                 try
                 {
-                    world.AddInitialMapUnit(placement.Type, placement.Position, placement.Owner, placement.IsStart, placement.QuarterTurns, placement.InitialHealth);
+                    var type = _catalog.Units[placement.Type];
+                    uint states = placement.Bridge.HasValue && type.Definition.Presentation!.States.Contains("bridge-deck")
+                        ? type.StateMask("bridge-deck") : 0;
+                    var id = world.AddInitialMapUnit(placement.Type, placement.Position, placement.Owner, placement.IsStart,
+                        placement.QuarterTurns, placement.InitialHealth, states);
+                    if (placement.Bridge is { } deck)
+                        world.AddInitialBridge(id, deck.Cells(), _catalog.Locomotion!.TerrainIndex("road"));
                 }
                 catch (ArgumentException error)
                 {

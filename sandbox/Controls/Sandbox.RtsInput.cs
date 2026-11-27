@@ -175,7 +175,7 @@ public partial class Sandbox
         for (int i = 0; i < _displayCount; i++)
         {
             var pose = _displayPoses[i];
-            if (!_catalog!.Presentations[pose.UnitType].Selectable) continue;
+            if (IsBridgeTarget(pose) || !_catalog!.Presentations[pose.UnitType].Selectable) continue;
             var type = _catalog.Units[pose.UnitType].WithRotation(pose.QuarterTurns); bool footprint = type.Footprint is not null;
             if (type.Flight is not null)
             {
@@ -197,7 +197,7 @@ public partial class Sandbox
             if (selectedFootprint || distance < best || distance == best && selected is { } old && pose.Id.Value < old.Id.Value)
             { best = distance; selected = pose; selectedFootprint = false; }
         }
-        return selected;
+        return selected ?? PickBridge(point);
     }
     private Vector2 Screen(EntityPose pose) => _camera!.UnprojectPosition(_sprites!.DisplayPosition(pose, _displayAlpha));
     private bool OnScreen(EntityPose pose) => Playfield().HasPoint(Screen(pose));
@@ -216,6 +216,9 @@ public partial class Sandbox
         a <= options.Seats.Length && b <= options.Seats.Length && options.Seats[a - 1].Team != 0 && options.Seats[a - 1].Team == options.Seats[b - 1].Team);
     private bool Ally(EntityPose pose) => pose.Presentation.Owner != 0 && pose.Presentation.Owner == CommandOwner;
     private bool Enemy(EntityPose pose) => pose.Presentation.Owner != 0 && !SetupAllied(pose.Presentation.Owner, CommandOwner) && _catalog!.Units[pose.UnitType].Destruction != DestructionPolicy.Invulnerable;
+    private bool ExplicitAttackTarget(EntityPose pose) => Enemy(pose) || IsBridgeTarget(pose) && IsBridgeOpen(pose.Id);
+    private bool RepairTarget(EntityPose pose) => (Ally(pose) || IsBridgeTarget(pose)) &&
+        pose.Health < _catalog!.Units[pose.UnitType].MaxHealth && _catalog.Units[pose.UnitType].Armor != ArmorKind.Living;
     private bool CanDamageSelected(EntityPose victim)
     {
         var target = _catalog!.Units[victim.UnitType];
@@ -230,7 +233,8 @@ public partial class Sandbox
         if (ability.Kind == AbilityKind.Build) return Ally(target) && target.Construction.Active;
         if (ability.Kind == AbilityKind.Harvest) return HarvestTarget(target);
         var weapon = type.Weapons.First(m => m.Id == ability.Mount).Weapon;
-        return weapon.Effect == WeaponEffect.Repair ? Ally(target) && target.Health < _catalog!.Units[target.UnitType].MaxHealth && weapon.Modifier(_catalog.Units[target.UnitType].Armor) > 0 : Enemy(target);
+        return weapon.Effect == WeaponEffect.Repair ? (Ally(target) || IsBridgeTarget(target)) &&
+            target.Health < _catalog!.Units[target.UnitType].MaxHealth && weapon.Modifier(_catalog.Units[target.UnitType].Armor) > 0 : Enemy(target);
     }
     private EntityId[] Controlled() => _selection.Snapshot().Where(id => _selectionPoses.TryGetValue(id, out var pose) && Controls(pose.Presentation.Owner)).ToArray();
     private bool HasAttackMount(EntityPose pose, UnitDefinition type) =>
@@ -308,22 +312,23 @@ public partial class Sandbox
                 UnitActionKind.Land => type.Flight is { NeedsRunway: false }, UnitActionKind.ReturnToBase => type.Flight is not null,
                 UnitActionKind.Repair => type.Weapons.Any(m => m.Weapon.Effect == WeaponEffect.Repair), _ => true };
         });
-        if (kind == UnitActionKind.Attack && (!_selectionPoses.TryGetValue(target, out var attacked) || !Enemy(attacked)))
+        if (kind == UnitActionKind.Attack && (!_selectionPoses.TryGetValue(target, out var attacked) || !ExplicitAttackTarget(attacked)))
         { _notice = "Атака: выберите вражеский юнит."; return false; }
         if (kind == UnitActionKind.Attack && _selectionPoses.TryGetValue(target, out var airTarget) &&
             _catalog!.Units[airTarget.UnitType].Flight is not null && !CanDamageSelected(airTarget))
         { _notice = "Выбранное оружие не поражает эту категорию цели."; return false; }
-        if (kind == UnitActionKind.Repair && (!_selectionPoses.TryGetValue(target, out var repaired) || !Ally(repaired) || repaired.Health >= _catalog!.Units[repaired.UnitType].MaxHealth || _catalog.Units[repaired.UnitType].Armor == ArmorKind.Living))
+        if (kind == UnitActionKind.Repair && (!_selectionPoses.TryGetValue(target, out var repaired) || !RepairTarget(repaired)))
         { _notice = "Ремонт: выберите повреждённую союзную технику или здание."; return false; }
         var recipients = ids.Where(id => target.Value == 0 || !_selectionPoses.TryGetValue(target, out var victim) ||
-            (kind == UnitActionKind.Repair ? _selectionPoses[id].Presentation.Owner == victim.Presentation.Owner : kind == UnitActionKind.Attack ? _selectionPoses[id].Presentation.Owner != victim.Presentation.Owner : true)).ToArray();
+            (kind == UnitActionKind.Repair ? IsBridgeTarget(victim) || _selectionPoses[id].Presentation.Owner == victim.Presentation.Owner :
+                kind != UnitActionKind.Attack || _selectionPoses[id].Presentation.Owner != victim.Presentation.Owner)).ToArray();
         if (recipients.Length == 0) return false;
         _session.Issue(new(kind, new EntitySet(recipients), point, target, queued)); _notice = ""; return true;
     }
     private WorldPosition? CommandPoint(Vector2 pixel)
     {
         if (_terminal is not null && (!Playfield().HasPoint(pixel) || OverRtsPanel(pixel))) return null;
-        if (_rampTerrain is not null) return RampPick(pixel);
+        if (_rampTerrain is not null) return BridgeSurfacePoint(pixel) ?? RampPick(pixel);
         if (GroundPoint(pixel) is not { } ground || ground.X < 0 || ground.Z < 0 || ground.X > _mapWidth || ground.Z > _mapDepth) return null;
         return MousePoint(pixel);
     }
@@ -356,7 +361,7 @@ public partial class Sandbox
                 UpdateRtsCursor();
                 return;
             }
-            var kind = armed == UnitActionKind.AttackMove && picked is { } armedEnemy && Enemy(armedEnemy) ? UnitActionKind.Attack : armed;
+            var kind = armed == UnitActionKind.AttackMove && picked is { } armedTarget && ExplicitAttackTarget(armedTarget) ? UnitActionKind.Attack : armed;
             if (IssueAction(kind, point, kind is UnitActionKind.Attack or UnitActionKind.Repair or UnitActionKind.Enter or UnitActionKind.Pickup ? picked?.Id ?? default : default, click.ShiftPressed || _queueArmed) && !click.ShiftPressed)
                 _armedAction = null;
             UpdateRtsCursor(); return;
@@ -383,8 +388,8 @@ public partial class Sandbox
         if (!click.CtrlPressed && picked is { } supply && (TryContextUpgrade(supply, click.ShiftPressed) || ContextSupply(supply))) return;
         if (picked is { } capturable && CapturableTarget(capturable) && ContextCapture(capturable, click.ShiftPressed)) return;
         bool enemy = picked is { } enemyPose && Enemy(enemyPose);
-        bool repair = !enemy && picked is { } ally && Ally(ally) && ally.Health < _catalog!.Units[ally.UnitType].MaxHealth && _catalog.Units[ally.UnitType].Armor != ArmorKind.Living && CanIssue(UnitActionKind.Repair) && !click.CtrlPressed;
-        if (repair && ContextRepair(picked!.Value)) return;
+        bool repair = !enemy && picked is { } ally && RepairTarget(ally) && CanIssue(UnitActionKind.Repair) && !click.CtrlPressed;
+        if (repair && !IsBridgeTarget(picked!.Value) && ContextRepair(picked.Value)) return;
         IssueAction(repair ? UnitActionKind.Repair : enemy && !click.CtrlPressed ? UnitActionKind.Attack : UnitActionKind.Move, point, picked?.Id ?? default, click.ShiftPressed);
     }
     public override void _Input(InputEvent input)
@@ -496,12 +501,13 @@ public partial class Sandbox
             else if (_armedAction is null && _armedCustom is null && !Input.IsPhysicalKeyPressed(Key.Ctrl) && !Input.IsPhysicalKeyPressed(Key.Alt) && hovered is { } transport &&
                 (CanBoardSelected(transport) || PickupCarrier(transport) != default))
                 cursor = RtsCursor.Enter;
-            else if (_armedAction == UnitActionKind.Repair || _armedAction is null && CanIssue(UnitActionKind.Repair) && hovered is { } candidate && Ally(candidate) && candidate.Health < _catalog!.Units[candidate.UnitType].MaxHealth && _catalog.Units[candidate.UnitType].Armor != ArmorKind.Living)
-            { cursor = hovered is { } ally && Ally(ally) && ally.Health < _catalog!.Units[ally.UnitType].MaxHealth && _catalog.Units[ally.UnitType].Armor != ArmorKind.Living ? RtsCursor.Repair : RtsCursor.Unavailable; }
+            else if (_armedAction == UnitActionKind.Repair || _armedAction is null && CanIssue(UnitActionKind.Repair) &&
+                hovered is { } candidate && RepairTarget(candidate) && !Input.IsPhysicalKeyPressed(Key.Ctrl))
+            { cursor = hovered is { } ally && RepairTarget(ally) ? RtsCursor.Repair : RtsCursor.Unavailable; }
             else if (CanIssue(UnitActionKind.Stop))
             {
                 bool attack = _armedAction is UnitActionKind.AttackMove or UnitActionKind.Attack || _armedAction is null && hovered is { } enemyHover && Enemy(enemyHover) && !Input.IsPhysicalKeyPressed(Key.Ctrl);
-                if (attack) cursor = CanIssue(UnitActionKind.Attack) && (_armedAction != UnitActionKind.Attack || hovered is { } attackHover && Enemy(attackHover)) &&
+                if (attack) cursor = CanIssue(UnitActionKind.Attack) && (_armedAction != UnitActionKind.Attack || hovered is { } attackHover && ExplicitAttackTarget(attackHover)) &&
                     (hovered is not { } air || _catalog!.Units[air.UnitType].Flight is null || CanDamageSelected(air)) ? RtsCursor.Attack : RtsCursor.Unavailable;
                 else if (_armedAction is null && hovered is { } allyHover && Ally(allyHover)) cursor = RtsCursor.Select;
                 else cursor = CanIssue(UnitActionKind.Move) ? RtsCursor.Move : RtsCursor.Unavailable;

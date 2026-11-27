@@ -17,12 +17,16 @@ public partial class Sandbox
 
     private void AddRampTerrain(NavigationGrid grid, GameMap? map, Func<string, Texture2D> textureFor)
     {
-        var covers = (map?.VisualIds ?? ["grass", "rock-ramp"]).ToDictionary(id => id, textureFor, StringComparer.Ordinal);
+        var covers = (map?.VisualIds ?? (_bridges ? ["water", "road", "mud", "grass"] : ["grass", "rock-ramp"]))
+            .ToDictionary(id => id, textureFor, StringComparer.Ordinal);
         var cliff = GD.Load<Texture2D>("res://assets/terrain/cliff-face.png")
             ?? throw new InvalidOperationException("Missing terrain texture: cliff-face");
-        _rampTerrain = new(grid, (x, y) => covers[map?.VisualAt(x, y) ??
+        var overWater = _bridgeViews.Values.Where(view => view.Elevation > 0).Select(view => view.Deck).ToArray();
+        _rampTerrain = new(grid, (x, y) => covers[_bridges ? BridgeTerrainAt(x, y) : map?.VisualAt(x, y) ??
             (grid.SurfaceRiseAt(grid.Index(new(x, y))) == default ? "grass" : "rock-ramp")], cliff,
-            (x, y) => map?.UpperVisualAt(x, y) is { } id ? covers[id] : null);
+            (x, y) => map?.UpperVisualAt(x, y) is { } id ? covers[id] : null,
+            _bridges ? (x, y) => BridgeTerrainAt(x, y) == "water" ? -410 : null :
+            overWater.Length == 0 ? null : (x, y) => overWater.Any(deck => deck.Contains(x, y)) ? 0 : null);
         AddChild(new MeshInstance3D { Name = "RaisedTerrain", Mesh = _rampTerrain.Mesh });
     }
 

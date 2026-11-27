@@ -57,6 +57,7 @@ internal static class MapJson
         3 => MapCompiler.SurfaceGeometry,
         4 => MapCompiler.CutSurfaceGeometry,
         5 => MapCompiler.SplitTerrainGeometry,
+        6 => MapCompiler.BridgeGeometry,
         _ => MapCompiler.Geometry
     };
 
@@ -132,6 +133,14 @@ internal static class MapJson
                 writer.WriteStartObject("healthVariant");
                 writer.WriteString("id", variant.Id); writer.WriteNumber("maxHealth", variant.MaxHealth);
                 writer.WriteEndObject();
+            }
+            if (obj.Bridge is { } deck)
+            {
+                writer.WriteStartArray("bridge");
+                writer.WriteNumberValue(deck.X); writer.WriteNumberValue(deck.Y);
+                writer.WriteNumberValue(deck.Length); writer.WriteNumberValue(deck.Width);
+                writer.WriteStringValue(deck.AlongY ? "y" : "x");
+                writer.WriteEndArray();
             }
             writer.WriteEndObject(); writer.Flush();
         }
@@ -214,7 +223,7 @@ internal static class MapJson
             MapCompiler.ValidateDimensions(size.X, size.Y, cellSize, new(source.Name, 1, 1));
             int count = checked(size.X * size.Y);
             MapSurfaceCell[]? surface = null;
-            if (version >= 3)
+            if (version is >= 3 and <= 5 || map.ContainsKey("surface"))
             {
                 var cells = Array(Required(map, "surface"), "surface", count);
                 if (cells.GetArrayLength() != count) throw Error("surface", "The surface must cover every map cell.");
@@ -254,20 +263,35 @@ internal static class MapJson
             }).ToArray();
             var objects = Array(Required(map, "objects"), "objects", MapCompiler.MaximumObjects).EnumerateArray().Select(node =>
             {
-                var obj = Fields(node, "objects", version >= 2
-                    ? ["id", "type", "position", "owner", "quarterTurns", "initialHealth", "healthVariant"]
-                    : ["id", "type", "position", "owner"]);
+                var obj = Fields(node, "objects", version switch
+                {
+                    1 => ["id", "type", "position", "owner"],
+                    6 => ["id", "type", "position", "owner", "quarterTurns", "initialHealth", "healthVariant", "bridge"],
+                    _ => ["id", "type", "position", "owner", "quarterTurns", "initialHealth", "healthVariant"]
+                });
                 MapHealthVariant? variant = null;
                 if (obj.TryGetValue("healthVariant", out var healthVariant))
                 {
                     var fields = Fields(healthVariant, "objects.healthVariant", "id", "maxHealth");
                     variant = new(Text(Required(fields, "id"), "healthVariant.id"), Number(Required(fields, "maxHealth"), "healthVariant.maxHealth"));
                 }
+                MapBridgeDeck? deck = null;
+                if (obj.TryGetValue("bridge", out var bridge))
+                {
+                    const string path = "objects.bridge";
+                    var values = Array(bridge, path, 5);
+                    if (values.GetArrayLength() != 5) throw Error(path, "Expected [x, y, length, width, axis].");
+                    bool alongY = Text(values[4], path) switch
+                    {
+                        "x" => false, "y" => true, _ => throw Error(path, "Expected axis 'x' or 'y'.")
+                    };
+                    deck = new(Number(values[0], path), Number(values[1], path), Number(values[2], path), Number(values[3], path), alongY);
+                }
                 return new MapObjectSource(Text(Required(obj, "id"), "objects.id"), Text(Required(obj, "type"), "objects.type"),
                     Pair(Required(obj, "position"), "objects.position"), Text(Required(obj, "owner"), "objects.owner"),
                     QuarterTurns: obj.TryGetValue("quarterTurns", out var rotation) ? Number(rotation, "objects.quarterTurns") : 0,
                     InitialHealth: obj.TryGetValue("initialHealth", out var hp) ? Number(hp, "objects.initialHealth") : null,
-                    HealthVariant: variant);
+                    HealthVariant: variant, Bridge: deck);
             }).ToArray();
             var result = new MapSource(Text(Required(map, "id"), "id"), skirmish, size.X, size.Y, Layer("terrain"), Layer("visual"),
                 slots, objects, cellSize, new(source.Name, 1, 1), surface);

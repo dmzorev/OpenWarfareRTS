@@ -25,6 +25,21 @@ public partial class Sandbox
     }
     private string ShowcaseLabel(long tick)
     {
+        if (_bridges)
+        {
+            string picked = Selected() is { } selected
+                ? _selection.Count > 1 ? $"Выбрано: {_selection.Count}" : _catalog!.Presentations[selected.UnitType].Name
+                : "Выберите отряд";
+            return $"{BridgeStatus(BridgeId, "Основной мост")}\n{BridgeStatus(CrossBridgeId, "Поперечный мост")}\n{picked}" +
+                (_notice.Length == 0 ? "" : "\n" + _notice);
+
+            string BridgeStatus(EntityId id, string name)
+            {
+                if (!_selectionPoses.TryGetValue(id, out var bridge)) return name;
+                string state = _bridgeViews[id].Row switch { 2 => "закрыт", 1 => "повреждён", _ => "открыт" };
+                return $"{name} · {bridge.Health}/{_catalog!.Units[bridge.UnitType].MaxHealth} HP · {state}";
+            }
+        }
         string selection = "Выберите юнита";
         if (Selected() is { } pose)
         {
@@ -59,7 +74,8 @@ public partial class Sandbox
             for (int i = 0; i < type.States.Count; i++) if ((pose.Presentation.States & (1u << i)) != 0)
                 selection += type.States[i] switch { "damaged" => " · повреждён", "working" => " · работает", "destroyed" => " · уничтожен", "swimming" => " · в воде", _ => " · " + type.States[i] };
         }
-        return $"OPENRTS  /  {(_rampTerrain is not null ? "РЕЛЬЕФ" : _buildings ? "ПРОИЗВОДСТВО И ЗДАНИЯ" : "ПОЛИГОН")}\n\n{selection}\n{_displayCount} объектов · тик {tick} · ×{_playbackSpeed:0.###}{(_paused ? " · ПАУЗА" : "")}" +
+        string title = _rampTerrain is not null ? "РЕЛЬЕФ" : _buildings ? "ПРОИЗВОДСТВО И ЗДАНИЯ" : "ПОЛИГОН";
+        return $"OPENRTS  /  {title}\n\n{selection}\n{_displayCount} объектов · тик {tick} · ×{_playbackSpeed:0.###}{(_paused ? " · ПАУЗА" : "")}" +
             (_notice.Length == 0 ? "" : "\n" + _notice);
     }
     private static string WeaponName(string id) => id switch { "rifle" => "автомат", "cannon" => "пушка", "missile" => "ракеты", "grenade" => "граната", "repair" => "ремонт", _ => id };
@@ -76,7 +92,9 @@ public partial class Sandbox
         var row = new HBoxContainer(); column.AddChild(row);
         AddOrderButtons(row);
         if (_buildings) AddBuildingTools(column);
-        var label = new Label { Text = "Tab / Shift+Tab — тип · Q–Y — действия · ПКМ по способности — авто · Shift — 5 заказов · ПКМ по заказу — повтор · очередь: ЛКМ −1 / Shift −5 / ПКМ всё" };
+        var label = new Label { Text = _bridges
+            ? "Выделите отряд рамкой и нажмите ПКМ на другом берегу. Танк: A → ЛКМ по мосту. Инженер: ПКМ по повреждённому мосту. R — сброс."
+            : "Tab / Shift+Tab — тип · Q–Y — действия · ПКМ по способности — авто · Shift — 5 заказов · ПКМ по заказу — повтор · очередь: ЛКМ −1 / Shift −5 / ПКМ всё" };
         label.AddThemeFontSizeOverride("font_size", 12); column.AddChild(label);
     }
 
@@ -85,10 +103,13 @@ public partial class Sandbox
         Add(UnitActionKind.Move, "M · Идти", "M → указать место");
         Add(UnitActionKind.AttackMove, _terminal is null ? "A · Атаковать / идти" : "A · В бой", "A → атаковать цель или двигаться с боем");
         if (_terminal is not null) Add(UnitActionKind.Attack, "Цель", "Атаковать указанный объект");
-        Add(UnitActionKind.Enter, "Enter · Войти", "Enter → войти в транспорт или здание");
+        if (!_bridges) Add(UnitActionKind.Enter, "Enter · Войти", "Enter → войти в транспорт или здание");
         Add(UnitActionKind.Stop, "S · Стоп", "S → остановить и очистить очередь");
-        Add(UnitActionKind.ReturnToBase, "J · На базу", "Вернуться на площадку для обслуживания");
-        Add(UnitActionKind.Land, "L · Посадка", "L → выбрать место посадки VTOL");
+        if (!_bridges)
+        {
+            Add(UnitActionKind.ReturnToBase, "J · На базу", "Вернуться на площадку для обслуживания");
+            Add(UnitActionKind.Land, "L · Посадка", "L → выбрать место посадки VTOL");
+        }
         Add(UnitActionKind.HoldPosition, _terminal is null ? "H · Удерживать" : "H · Держать", "H → удерживать позицию");
 
         void Add(UnitActionKind kind, string text, string tooltip)

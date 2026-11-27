@@ -65,6 +65,7 @@ public partial class Sandbox : Node3D
         try
         {
             string? mapPath = null, startSetPath = null, modPath = null;
+            bool bridgeSectionsSpecified = false;
             LocalMapPlaytest? localPlaytest = null;
             foreach (string arg in OS.GetCmdlineUserArgs())
             {
@@ -72,6 +73,15 @@ public partial class Sandbox : Node3D
                 if (arg == "--verify") continue;
                 if (arg == "--ramps") { _ramps = _showcase = true; continue; }
                 if (arg == "--verify-ramps") { _verifyRamps = _paused = true; continue; }
+                if (arg is "--bridges" or "--verify-bridges")
+                {
+                    _bridges = _showcase = true;
+                    if (arg == "--verify-bridges") _verifyBridges = _paused = true;
+                    continue;
+                }
+                if (arg.StartsWith("--bridge-sections=", StringComparison.Ordinal) &&
+                    int.TryParse(arg["--bridge-sections=".Length..], out int sections) && sections is >= 2 and <= 6)
+                { _bridgeSections = sections; bridgeSectionsSpecified = true; continue; }
                 if (arg.StartsWith("--lan-test=", StringComparison.Ordinal)) { _networkVerifyLan = arg[11..]; continue; }
                 if (arg.StartsWith("--directory-test=", StringComparison.Ordinal)) { _networkVerifyDirectoryUrl = arg[17..]; continue; }
                 if (arg.StartsWith("--verify-network=", StringComparison.Ordinal)) { _verifyNetwork = true; _networkVerifyRole = arg[17..]; continue; }
@@ -136,7 +146,7 @@ public partial class Sandbox : Node3D
                 if (arg.StartsWith("--ticks=", StringComparison.Ordinal) && int.TryParse(arg[8..], out value) && value is >= 1 and <= 1000000) { _ticks = value; continue; }
                 if (arg.StartsWith("--fps=", StringComparison.Ordinal) && int.TryParse(arg[6..], out value) && value is >= 1 and <= 240) { Engine.MaxFps = value; continue; }
                 if (arg.StartsWith("--workers=", StringComparison.Ordinal) && int.TryParse(arg[10..], out value) && value is >= 1 and <= 64) { _workers = value; continue; }
-                throw new ArgumentException("Параметры: --ramps, --verify-ramps, --mod=id|path, --sensors, --fog, --fog-hold=0..250, --skirmish, --verify-match-setup, --verify-ai-match, --ai-profile=id, --map=path, --start-set=path, --buildings, --verify-buildings, --verify-actions, --verify-production, --showcase, --verify-presentation, --capture=path, --verify, --verify-simulation, --verify-controls, --realtime, --navigation, --workers=1..64, --reverse-jobs, --count=1..1000000 (лимит диагностического стенда), --ticks=1..1000000, --fps=1..240.");
+                throw new ArgumentException("Параметры: --bridges, --verify-bridges, --bridge-sections=2..6, --ramps, --verify-ramps, --mod=id|path, --sensors, --fog, --fog-hold=0..250, --skirmish, --verify-match-setup, --verify-ai-match, --ai-profile=id, --map=path, --start-set=path, --buildings, --verify-buildings, --verify-actions, --verify-production, --showcase, --verify-presentation, --capture=path, --verify, --verify-simulation, --verify-controls, --realtime, --navigation, --workers=1..64, --reverse-jobs, --count=1..1000000 (лимит диагностического стенда), --ticks=1..1000000, --fps=1..240.");
             }
             if (_verifyRamps && mapPath is null) _ramps = _showcase = true;
             bool replayRequested = _openReplayPath is not null || _verifyReplayPath is not null;
@@ -158,6 +168,11 @@ public partial class Sandbox : Node3D
                 throw new ArgumentException("--map выбирает отдельный сценарий.");
             if (_ramps && (_buildings || _skirmish || _navigation || _fogScenario || _verifySimulation || _verifyControls || verify))
                 throw new ArgumentException("--ramps выбирает отдельный полигон.");
+            if (_bridges && (mapPath is not null || startSetPath is not null || replayRequested || _ramps || _buildings ||
+                _navigation || _fogScenario || _verifySimulation || _verifyControls || verify))
+                throw new ArgumentException("--bridges выбирает отдельный полигон.");
+            if (bridgeSectionsSpecified && !_bridges)
+                throw new ArgumentException("--bridge-sections используется с --bridges или --verify-bridges.");
             if (mapPath is not null) _buildings = _showcase = true;
             bool defaultSkirmish = !_navigation && !_verifySimulation && !_verifyControls && !verify && !_showcase &&
                 !Array.Exists(OS.GetCmdlineUserArgs(), a => a.StartsWith("--count=", StringComparison.Ordinal));
@@ -198,6 +213,7 @@ public partial class Sandbox : Node3D
                 _manifest.Weapons.Select(source => source with { Text = FogScenario.AddRadarWeapons(source.Text) }) : null);
             _installedCatalog = _catalog;
             if (_ramps) _rampScenario = new(_catalog);
+            if (_bridges) _bridgeGrid = BuildBridgeGrid(_catalog.Locomotion!);
             _sensorVisibility = _catalog.Units.Any(unit => unit.Sensors is not null);
             if (_verifySkirmish) _sensorVisibility = false; // This scripted laboratory controls and inspects both players.
             if (checkBundles)
@@ -236,7 +252,7 @@ public partial class Sandbox : Node3D
                 if (_verifyRamps && !_mapMatch.Map.Grid.HasSlopedSurface)
                     throw new ArgumentException("--verify-ramps requires a reference map with ramps.");
             }
-            if (_showcase) _count = _mapMatch?.UnitCount ?? (_ramps ? RampScenario.UnitCount : _buildings ? BuildingScenario.UnitCount : ShowcaseScenario.UnitCount);
+            if (_showcase) _count = _mapMatch?.UnitCount ?? (_bridges ? BridgeUnitCount : _ramps ? RampScenario.UnitCount : _buildings ? BuildingScenario.UnitCount : ShowcaseScenario.UnitCount);
             if (verify)
             {
                 var preview = PreviewRenderer.Create(_catalog.Units[0], _count);
@@ -255,7 +271,7 @@ public partial class Sandbox : Node3D
         catch (Exception error)
         {
             GD.PushError(error.ToString());
-            if (_managedPlaytest || checkBundles || _verifyMenu || _verifyNetwork || _verifyReplayPath is not null || verify || _verifySimulation || _verifyControls || _verifySkirmish || _verifyActions || _verifyMatchSetup || _verifyRamps) GetTree().Quit(1);
+            if (_managedPlaytest || checkBundles || _verifyMenu || _verifyNetwork || _verifyReplayPath is not null || verify || _verifySimulation || _verifyControls || _verifySkirmish || _verifyActions || _verifyMatchSetup || _verifyRamps || _verifyBridges) GetTree().Quit(1);
             else AddOverlay("Ошибка загрузки контента\n" + error.Message);
         }
     }
@@ -285,9 +301,11 @@ public partial class Sandbox : Node3D
             Texture2D TextureFor(string id) => entry is not null && entry.VisualTextures.TryGetValue(id, out var texture) && texture is not null
                 ? texture : GD.Load<Texture2D>("res://resources/terrain/" + id + ".tres");
             var map = _mapMatch?.Map;
-            var grid = _rampScenario?.Grid ?? map?.Grid;
-            if (grid?.HasSurface == true) AddRampTerrain(grid, map, TextureFor);
-            var view = _rampTerrain is not null || entry?.DrawCompiledTerrain == false ? null : map is not null
+            var grid = _bridges ? _bridgeGrid : _rampScenario?.Grid ?? map?.Grid;
+            BuildBridgeArtwork(_bridges ? LabBridges() : _mapMatch?.Bridges ?? [], grid);
+            if (grid?.HasSurface == true || _bridges && _manifest.Settings.Presentation.Camera == GameCamera.Isometric)
+                AddRampTerrain(grid!, map, TextureFor);
+            var view = _rampTerrain is not null || entry?.DrawCompiledTerrain == false ? null : _bridges ? BuildBridgeTerrain(TextureFor) : map is not null
                 ? new TerrainView(map.Grid.Width, map.Grid.Height, 1, map.VisualIds, map.VisualAt, TextureFor)
                 : new TerrainView(_buildings ? BuildingScenario.Width : ShowcaseScenario.Width,
                     _buildings ? BuildingScenario.Height : ShowcaseScenario.Height, _buildings ? 1 : ShowcaseScenario.TileSize,
@@ -312,13 +330,13 @@ public partial class Sandbox : Node3D
         _session?.Dispose();
         _session = null;
         _leftGoal = false; _networkEnded = false;
-        if (_showcase) { _selection.Reset(); _selected = _skirmish ? default : new(1); _armedAction = null; _armedCustom = null; _productionPlacement = null; _placing = false; _panelRevision = -1; _panelTick = -1; _panelDirty = true; _pointerDown = false; }
+        if (_showcase) { _selection.Reset(); _selected = _skirmish || _bridges ? default : new(1); _armedAction = null; _armedCustom = null; _productionPlacement = null; _placing = false; _panelRevision = -1; _panelTick = -1; _panelDirty = true; _pointerDown = false; }
         _notice = "";
         _focusStartingBase = _terminal is not null;
         ResetPlacementRotation();
         _sitePlacement = null; _selectedProject = default; _visibleProjects = []; _visibleProjectsTick = -1; _constructionViewer = _networkMode != 0 ? _fogViewer : 1;
         var catalog = _mapMatch?.Map.Catalog ?? _catalog ?? throw new InvalidOperationException("Контент не загружен.");
-        _combatEffects?.Clear(); _sprites?.ClearWrecks();
+        _combatEffects?.Clear(); _sprites?.ClearWrecks(); ResetBridgeArtwork();
         _rtsOverlay?.RadarContacts.Clear();
         var map = _mapMatch;
         _opponent = null;
@@ -328,8 +346,8 @@ public partial class Sandbox : Node3D
                 .Select(p => SkirmishAiScenario.Create(catalog, _opponentProfile, map.Map, (uint)p.i + 1, _opponentStarts, opponents: configured.Opponents((uint)p.i + 1))).ToArray() : [];
         _opponent = offlineAis.FirstOrDefault();
         var recorder = _recordPlaytest ? CreateLocalRecorder() : null;
-        _session = new SandboxSession(new SimulationSession(() => _rampScenario is { } ramps ? ramps.CreateWorld(_workers) : _jammingScenario ? JammingScenario.Create(catalog) : _fogScenario && (!_sensorScenario || map is null) ? FogScenario.Create(catalog, _fogHoldTicks, _sensorScenario) : map is not null ? _configuredOptions is { } selectedOptions ? CreateConfiguredWorld(map, selectedOptions) : map.CreateWorld(new GameplayMechanics { FogCellSize = _matchFogMode == OpenRTS.Core.Visibility.FogMode.Visible ? null : 1024, FogMode = _matchFogMode, FogVisibilityHoldTicks = _fogHoldTicks }, speedPerTick: _manifest.Settings.Simulation.SpeedPerTick, workers: _workers, restrictPlayerCommands: offlineAis.Length != 0, tickRate: _manifest.Settings.Simulation.TickRate) : _buildings ? BuildingScenario.Create(catalog, _workers) : _showcase ? ShowcaseScenario.Create(catalog) : _navigation ? NavigationScenario.Create(catalog, _count, _workers, _reverseJobs) : DiagnosticScenario.Create(catalog, _count),
-            _verifySensors ? FogScenario.RadarCommands : _verifyFog ? FogScenario.Commands : _verifyAviation ? AviationScenario.Commands.Where(c => c.Tick <= _ticks).ToArray() : map is not null ? [] : _productionScenario ? ProductionScenario.Commands(catalog) : _buildings ? BuildingScenario.Commands(catalog) : _showcase ? (_verifyPresentation ? ShowcaseScenario.VerificationCommands(catalog) : []) : _navigation ? (_verifySimulation ? NavigationScenario.Commands(_count, _ticks) : [])
+        _session = new SandboxSession(new SimulationSession(() => _bridges ? CreateBridgeWorld(catalog) : _rampScenario is { } ramps ? ramps.CreateWorld(_workers) : _jammingScenario ? JammingScenario.Create(catalog) : _fogScenario && (!_sensorScenario || map is null) ? FogScenario.Create(catalog, _fogHoldTicks, _sensorScenario) : map is not null ? _configuredOptions is { } selectedOptions ? CreateConfiguredWorld(map, selectedOptions) : map.CreateWorld(new GameplayMechanics { FogCellSize = _matchFogMode == OpenRTS.Core.Visibility.FogMode.Visible ? null : 1024, FogMode = _matchFogMode, FogVisibilityHoldTicks = _fogHoldTicks }, speedPerTick: _manifest.Settings.Simulation.SpeedPerTick, workers: _workers, restrictPlayerCommands: offlineAis.Length != 0, tickRate: _manifest.Settings.Simulation.TickRate) : _buildings ? BuildingScenario.Create(catalog, _workers) : _showcase ? ShowcaseScenario.Create(catalog) : _navigation ? NavigationScenario.Create(catalog, _count, _workers, _reverseJobs) : DiagnosticScenario.Create(catalog, _count),
+            _verifySensors ? FogScenario.RadarCommands : _verifyFog ? FogScenario.Commands : _verifyAviation ? AviationScenario.Commands.Where(c => c.Tick <= _ticks).ToArray() : _bridges || map is not null ? [] : _productionScenario ? ProductionScenario.Commands(catalog) : _buildings ? BuildingScenario.Commands(catalog) : _showcase ? (_verifyPresentation ? ShowcaseScenario.VerificationCommands(catalog) : []) : _navigation ? (_verifySimulation ? NavigationScenario.Commands(_count, _ticks) : [])
                 : DiagnosticScenario.Commands(_count, _verifySimulation ? _ticks : long.MaxValue),
             _verifySimulation ? _ticks : null, realtime: !_verifySimulation || _pacedVerification,
             maximumEventBacklog: Math.Max(65536, _count + 1024),
@@ -410,7 +428,7 @@ public partial class Sandbox : Node3D
                             _selected = _displayPoses[i].Id;
                             break;
                         }
-                RefreshSelection(); UpdateRadarContacts(frame); UpdateConstructionView(frame); UpdateCommandPanel(frame); UpdateSelection(alpha); UpdateRtsCursor(); if (_buildings) UpdateFootprintPreview();
+                RefreshSelection(); UpdateBridgeArtwork(); UpdateRadarContacts(frame); UpdateConstructionView(frame); UpdateCommandPanel(frame); UpdateSelection(alpha); UpdateRtsCursor(); if (_buildings) UpdateFootprintPreview();
             }
             _obstacles?.Apply(frame.Grid);
             if (_managedPlaytest && !_playtestReady && (!_recordPlaytest || frame.Tick > 0))
@@ -432,6 +450,8 @@ public partial class Sandbox : Node3D
                     WorldEventKind.TaskAdded when _selection.Contains(value.Entity) => "Заказ добавлен в очередь.",
                     WorldEventKind.TaskCancelled when _selection.Contains(value.Entity) => "Задача отменена.",
                     WorldEventKind.InvalidOrder => "Действие недоступно выбранному юниту.",
+                    WorldEventKind.BridgeCollapsed => "Мост разрушен. Инженер может восстановить проезд.",
+                    WorldEventKind.BridgeRestored => "Мост восстановлен. Проезд открыт.",
                     WorldEventKind.CommandDenied when value.Owner == CommandOwner => "Команда отклонена: проверьте владельца юнитов.",
                     WorldEventKind.TransportFull => "В транспорте нет свободных слотов.",
                     WorldEventKind.UnloadBlocked => "Рядом с транспортом нет места для выгрузки.",
@@ -462,13 +482,19 @@ public partial class Sandbox : Node3D
             if (_verifySkirmish) { VerifySkirmish(frame); return; }
             if (_verifyActions) { VerifyActions(frame); return; }
             if (_verifyControls) { if (_verifyRtsControls) VerifyRtsControls(frame.Tick); else VerifyControls(frame.Tick); return; }
-            if (_showcase && DiagnosticsVisible && _label is not null) _label.Text = ShowcaseLabel(frame.Tick) + ConstructionStatus() + "\n" + string.Join("\n", frame.Players.ToArray().Where(p => p.Id != 0).Select(p => $"{p.Name}: кредиты {p.Credits} · энергия {p.EnergyProduced}/{p.EnergyConsumed}{(p.LowPower ? " · LOWPOWER" : "")}")) + (_skirmish ? $"\n{Engine.GetFramesPerSecond()} FPS · P пауза · N шаг · +/− темп · R сброс · F12 скрыть" : "");
+            if (_showcase && DiagnosticsVisible && _label is not null)
+            {
+                _label.Text = ShowcaseLabel(frame.Tick);
+                if (!_bridges)
+                    _label.Text += ConstructionStatus() + "\n" + string.Join("\n", frame.Players.ToArray().Where(p => p.Id != 0).Select(p => $"{p.Name}: кредиты {p.Credits} · энергия {p.EnergyProduced}/{p.EnergyConsumed}{(p.LowPower ? " · LOWPOWER" : "")}")) + (_skirmish ? $"\n{Engine.GetFramesPerSecond()} FPS · P пауза · N шаг · +/− темп · R сброс · F12 скрыть" : "");
+            }
             if (DiagnosticsVisible && _label is not null && _opponent is { } ai) _label.Text += "\nИИ · " + ai.Diagnostics;
             else if (!_showcase && _label is not null)
                 _label.Text = $"OpenRTS · симуляция {frame.TickRate} Гц · ×{_playbackSpeed:0.###}{(_paused ? " · ПАУЗА" : "")}\n\n{frame.Poses.Length:N0} объектов · тик {frame.Tick} · {Engine.GetFramesPerSecond()} FPS\n" +
                     (_navigation ? $"Навигация · до {_workers} потоков поиска\nПриказ выполняют {frame.MovingCount} · ожидают {frame.NavigationWaitingCount} (очередь {frame.NavigationQueueWaitingCount})\nОбходов {frame.NavigationLocalSearches} · уступаний {frame.NavigationYields} за тик\n\nПКМ — компактная область · Пробел — сменить сторону\nB — препятствие под курсором · R — перезапуск\n\nТочные координаты и свободный угол. Локальные обходы ограничены."
                         : "Отдельный поток · целые координаты · MultiMesh\n\nПКМ — приказ всем · Пробел — случайные цели\nR — перезапуск · Esc — выход\n\nПрямое движение без навигации и столкновений.") + "\nКолесо — масштаб · WASD/стрелки/СКМ — камера\n+/− — темп · P — пауза · N — один тик" + (_notice.Length == 0 ? "" : "\nПоследний отказ: " + _notice);
             if (_verifyRamps) { VerifyRamps(frame); return; }
+            if (_verifyBridges) { VerifyBridges(frame); return; }
             if (_productionScenario && completed)
             {
                 var production = _session.Completion.GetAwaiter().GetResult();
@@ -546,7 +572,7 @@ public partial class Sandbox : Node3D
             _session = null;
             bool verifyReconnect = _verifyNetwork && _networkVerifyReconnect && _networkVerifyRole == "join" && !_networkReconnectAttempted &&
                 _networkResume is not null && error is System.IO.IOException;
-            if (_managedPlaytest || (_verifyNetwork && !verifyReconnect) || _verifyReplayPath is not null || _verifySimulation || _verifyControls || _verifySkirmish || _verifyActions || _verifyMatchSetup || _verifyRamps) GetTree().Quit(1);
+            if (_managedPlaytest || (_verifyNetwork && !verifyReconnect) || _verifyReplayPath is not null || _verifySimulation || _verifyControls || _verifySkirmish || _verifyActions || _verifyMatchSetup || _verifyRamps || _verifyBridges) GetTree().Quit(1);
             else if (replayFailed) ShowNetworkFailure(error.Message, "Ошибка повтора");
             else if (_networkMode != 0) ShowNetworkFailure(error.Message);
             else if (_label is not null)
@@ -712,7 +738,7 @@ public partial class Sandbox : Node3D
         Vector2 groundSize = new(side, side);
         if (_navigation || _showcase)
         {
-            var grid = _rampScenario?.Grid ?? _mapMatch?.Map.Grid ?? (_buildings ? BuildingScenario.Grid(catalog.Locomotion!) : _showcase ? ShowcaseScenario.Grid(catalog.Locomotion) : NavigationScenario.Grid(count));
+            var grid = _bridgeGrid ?? _rampScenario?.Grid ?? _mapMatch?.Map.Grid ?? (_buildings ? BuildingScenario.Grid(catalog.Locomotion!) : _showcase ? ShowcaseScenario.Grid(catalog.Locomotion) : NavigationScenario.Grid(count));
             float sample = grid.CellSize / (float)WorldPosition.UnitsPerCell;
             side = Math.Max(grid.Width, grid.Height) * sample;
             center = new(grid.Width * sample / 2f, 0, grid.Height * sample / 2f);
@@ -733,7 +759,7 @@ public partial class Sandbox : Node3D
         var camera = new Camera3D
         {
             Projection = Camera3D.ProjectionType.Orthogonal,
-            Size = _rampTerrain is not null ? side * (26f / 32f) : _skirmish ? 24 : _mapMatch is not null ? side * 1.18f : _buildings ? 64 : _showcase ? 28 : side * 1.18f,
+            Size = _bridges ? 18 + (_bridgeSections - 4) * 0.8f : _rampTerrain is not null ? side * (26f / 32f) : _skirmish ? 24 : _mapMatch is not null ? side * 1.18f : _buildings ? 64 : _showcase ? 28 : side * 1.18f,
             Position = center + new Vector3(0, side, 0),
             Far = side * 4,
             Current = true

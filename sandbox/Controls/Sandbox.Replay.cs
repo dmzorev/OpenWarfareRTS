@@ -123,7 +123,7 @@ public partial class Sandbox
     private void ResetReplayPresentation()
     {
         _selection.Reset(); _panelDirty = true; _panelTick = -1; _visibleProjectsTick = -1;
-        _combatEffects?.Clear(); _sprites?.ClearWrecks(); _rtsOverlay?.RadarContacts.Clear(); _fogView?.ResetTimeline();
+        _combatEffects?.Clear(); _sprites?.ClearWrecks(); ResetBridgeArtwork(); _rtsOverlay?.RadarContacts.Clear(); _fogView?.ResetTimeline();
         _productionPlacement = null; _sitePlacement = null; _armedAction = null; _armedCustom = null;
     }
     private void UpdateReplayControls()
