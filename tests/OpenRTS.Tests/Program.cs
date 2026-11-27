@@ -68,6 +68,10 @@ Test("Bridges: combat collapse uses positions after movement", () =>
         "Bridge collapse during crossing differs by worker count."));
 Test("Bridges: a group resumes its distinct destinations after repair", () =>
     Check(BridgeScenario.VerifyGroup(1, false) == BridgeScenario.VerifyGroup(4, true), "Bridge group differs by worker count."));
+Test("Bridges: attack and repair from either bank under fog", BridgeScenario.VerifyBothBanks);
+Test("Bridges: hold on a bridge and fire between deck and shore", BridgeScenario.VerifyDeckCombat);
+Test("Bridges: simultaneous passage above and below, snapshot and collapse", BridgeScenario.VerifyUnderpass);
+Test("Bridges: the slab blocks cross-level sight, cliff shots and fire paths", BridgeScenario.VerifyUnderpassCombat);
 AirSupportChecks.Run(Test);
 AirBoardingChecks.Run(Test);
 CombatTargetRuleChecks.Run(Test);

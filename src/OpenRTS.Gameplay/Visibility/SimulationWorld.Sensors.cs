@@ -134,7 +134,8 @@ public sealed partial class SimulationWorld
     private LiveObservationFields? OrdinaryObservation(uint viewer, Frent.Entity entity)
     {
         if (!InOpticalCoverage(viewer, entity)) return null;
-        if (_sensors is { } sensors && !SignatureDetected(sensors, entity, sensors.Visual, sensors.Optical, [])) return null;
+        if (_sensors is { } sensors && !IsBridge(entity.Get<EntityIdentity>().Id) &&
+            !SignatureDetected(sensors, entity, sensors.Visual, sensors.Optical, [])) return null;
         return LiveObservationFields.All;
     }
 
@@ -203,6 +204,7 @@ public sealed partial class SimulationWorld
                     var to = target.Get<SpatialState>().Position;
                     long dx = (long)from.X - to.X, dy = (long)from.Y - to.Y;
                     if (dx * dx + dy * dy > rangeSquared ||
+                        BridgeOccludes(from, to) ||
                         detector.Channel == sensors.Optical && !InOpticalCoverage(sensors.Players[player], target) ||
                         !SignatureDetected(sensors, target, detector.Signature, detector.Channel, detector.Counters))
                         continue;

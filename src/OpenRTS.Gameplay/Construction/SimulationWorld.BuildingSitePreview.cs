@@ -14,7 +14,7 @@ public sealed partial class SimulationWorld
         if (_navigation is null || !TryGetEntity(builder, out var actor) || !IsOnMap(actor)) return false;
         var type = TypeOf(actor);
         var target = _types[productType].WithRotation(quarterTurns);
-        if (type.ConstructionRange <= 0 || target.Footprint is not { } footprint) return false;
+        if (type.ConstructionRange <= 0 || target.Footprint is not { } footprint || FootprintOverBridge(footprint, position)) return false;
         if (type.Flight is { Mode: FlightMode.Hover }) return true;
         var from = actor.Get<SpatialState>().Position;
         long range = (long)type.ConstructionRange * type.ConstructionRange;

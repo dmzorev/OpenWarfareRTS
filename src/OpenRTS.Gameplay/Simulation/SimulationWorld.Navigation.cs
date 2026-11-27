@@ -12,18 +12,22 @@ public sealed partial class SimulationWorld
 
     private void UpdateNavigation(CancellationToken token)
     {
-        var grid = _navigation!.Grid;
         if (_navigationGoals.Length < Count) Array.Resize(ref _navigationGoals, _entityHandles.Length);
         EnsureMovementOrder();
         if (_handled.Length < _entityHandles.Length)
         { Array.Resize(ref _handled, _entityHandles.Length); Array.Resize(ref _cohort, _entityHandles.Length); Array.Resize(ref _cohortIds, _entityHandles.Length); }
         Array.Clear(_handled, 0, Count);
         NavigationWaitingCount = NavigationLocalSearches = NavigationYields = NavigationGoalExchanges = NavigationQueueWaitingCount = 0;
-        _navigation.ResetGroupMetrics();
+        _navigation!.ResetGroupMetrics();
         GroupRouteBuildMilliseconds = 0; GroupTranslating = false;
         TryBulkStep();
-        if (_navigation.UsesWeightedRoutes) PrepareWeightedRoutes(token);
+        if (_navigation.UsesWeightedRoutes) PrepareWeightedRoutes(_navigation, token);
         else { PrepareGroupRoutes(token); PreparePointRoutes(token); }
+        if (_underpassNavigation is { } lower)
+        {
+            lower.ResetGroupMetrics();
+            PrepareWeightedRoutes(lower, token);
+        }
         for (int order = 0; order < Count; order++)
         {
             token.ThrowIfCancellationRequested();
@@ -33,6 +37,7 @@ public sealed partial class SimulationWorld
             ref var entityMotion = ref entity.Get<MotionState>();
             ref var entityNavigation = ref entity.Get<NavigationAgentState>();
             if (!entityMotion.Moving || _handled[index]) continue;
+            var grid = RoutePlanner(entity).Grid;
             var entityIdentity = entity.Get<EntityIdentity>();
             var type = _types[entityIdentity.Type];
             WorldPosition waypoint;
@@ -62,10 +67,10 @@ public sealed partial class SimulationWorld
                 if (!TryWaypoint(index, out waypoint)) { NavigationWaitingCount++; continue; }
                 if (entityNavigation.PathCursor < entityNavigation.PathLength) waypoint = Path(index)[entityNavigation.PathCursor];
             }
-            waypoint = GroundPosition(waypoint, entitySpatial.Position.Elevation);
-            var next = TerrainStep(entitySpatial.Position, ref entityMotion, type, waypoint);
+            waypoint = GroundPosition(waypoint, entitySpatial.Position.Elevation, grid);
+            var next = TerrainStep(entitySpatial.Position, ref entityMotion, type, waypoint, grid);
             if (next == entitySpatial.Position) continue;
-            bool terrain = ClearTerrain(type, entitySpatial.Position, next);
+            bool terrain = ClearTerrain(type, entitySpatial.Position, next, grid);
             EntityId blockedBy = default;
             var body = terrain ? _motion!.Resolve(entityIdentity.Id) : default;
             if (terrain && _motion!.ClearMove(body, next, out blockedBy))
@@ -150,19 +155,19 @@ public sealed partial class SimulationWorld
     {
         ref var entity = ref _entityHandles[index];
         ref var entitySpatial = ref entity.Get<SpatialState>();
-        ref var entityNavigation = ref entity.Get<NavigationAgentState>(); var grid = _navigation!.Grid;
+        ref var entityNavigation = ref entity.Get<NavigationAgentState>(); var grid = RoutePlanner(entity).Grid;
         waypoint = default;
         if (entityNavigation.Route is not { } route || route.Revision != grid.Revision) return false;
         if (route.HasWaypoint && entitySpatial.Position != route.Waypoint) { waypoint = route.Waypoint; return true; }
         if (route.HasWaypoint) route.Cursor++;
-        bool weighted = _navigation.UsesWeightedRoutes;
+        bool weighted = _navigation!.UsesWeightedRoutes;
         if (weighted)
         {
             route.CostPrefix ??= new long[route.Points.Length];
             var previous = entitySpatial.Position; long cost = 0;
             for (int p = route.Cursor; p < route.Points.Length; p++)
             {
-                var point = GroundPosition(route.Points[p], entitySpatial.Position.Elevation);
+                var point = GroundPosition(route.Points[p], entitySpatial.Position.Elevation, grid);
                 long segment = TerrainCost.Segment(grid, PhysicalProfile(index)!, previous, point);
                 cost = segment == long.MaxValue || cost > long.MaxValue - segment ? long.MaxValue : cost + segment;
                 route.CostPrefix[p] = cost; previous = point;
@@ -170,13 +175,13 @@ public sealed partial class SimulationWorld
         }
         for (int i = route.Points.Length - 1; i >= route.Cursor; i--)
         {
-            var target = GroundPosition(route.Points[i], entitySpatial.Position.Elevation);
+            var target = GroundPosition(route.Points[i], entitySpatial.Position.Elevation, grid);
             if (!ClearTerrain(index, entitySpatial.Position, target)) continue;
             if (weighted && TerrainCost.Segment(grid, PhysicalProfile(index)!, entitySpatial.Position, target) > route.CostPrefix![i]) continue;
             route.Cursor = i; route.Waypoint = waypoint = target; route.HasWaypoint = true; return true;
         }
         // A conservative start-cell center is also a useful recovery after a local detour.
-        var center = GroundPosition(grid.Center(grid.CellAt(entitySpatial.Position)), entitySpatial.Position.Elevation);
+        var center = GroundPosition(grid.Center(grid.CellAt(entitySpatial.Position)), entitySpatial.Position.Elevation, grid);
         if (entitySpatial.Position != center && ClearTerrain(index, entitySpatial.Position, center))
         { route.Waypoint = waypoint = center; route.HasWaypoint = false; return true; }
         entityNavigation.Route = null;
@@ -217,7 +222,7 @@ public sealed partial class SimulationWorld
             !requesterNavigation.GroupMember && requesterMotion.Target == blockerSpatial.Position) return;
         if (blockerMotion.Moving && blockerIdentity.Id.Value < requesterIdentity.Id.Value) return;
         NavigationLocalSearches++;
-        int length = _localSearch.Find(_navigation!.Grid, _motion!, blocker.Get<EntityIdentity>().Id, blockerSpatial.Position, blockerMotion.Target,
+        int length = _localSearch.Find(RoutePlanner(blocker).Grid, _motion!, blocker.Get<EntityIdentity>().Id, blockerSpatial.Position, blockerMotion.Target,
             Path(blockerIndex), requester.Get<SpatialState>().Position, PhysicalProfile(blockerIndex), _types[requesterIdentity.Type].Body);
         if (length == 0) return;
         blockerNavigation.YieldFor = requesterIdentity.Id; blockerNavigation.YieldDeadline = Tick + 128;

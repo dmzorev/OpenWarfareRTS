@@ -4,6 +4,7 @@ using OpenRTS.Core;
 using OpenRTS.Core.Navigation;
 using OpenRTS.Core.Presentation;
 using OpenRTS.Godot.Rendering;
+using OpenRTS.Samples;
 
 public partial class Sandbox
 {
@@ -33,8 +34,10 @@ public partial class Sandbox
     }
 
     private bool _bridges, _verifyBridges;
+    private bool _underpassScenario, _verifyUnderpass, _pickUnderpassFloor;
     private int _bridgeSections = 4;
     private NavigationGrid? _bridgeGrid;
+    private NavigationGrid? _underpassFloor;
     private readonly Dictionary<EntityId, BridgeVisual> _bridgeViews = new();
 
     private int BridgeEast => BridgeWest + _bridgeSections * SectionLength;
@@ -46,10 +49,15 @@ public partial class Sandbox
     private static WorldPosition BridgePoint(float x, float y) =>
         new(Mathf.RoundToInt(x * WorldPosition.UnitsPerCell), Mathf.RoundToInt(y * WorldPosition.UnitsPerCell));
 
-    private (EntityId Actor, MapBridgeDeck Deck)[] LabBridges() => [(BridgeId, LabDeck), (CrossBridgeId, LabCrossDeck)];
+    private (EntityId Actor, MapBridgeDeck Deck)[] LabBridges() => _underpassScenario
+        ? [(BridgeId, new(UnderpassScenario.West, UnderpassScenario.North,
+            UnderpassScenario.East - UnderpassScenario.West, UnderpassScenario.South - UnderpassScenario.North))]
+        : [(BridgeId, LabDeck), (CrossBridgeId, LabCrossDeck)];
 
     private string BridgeTerrainAt(int x, int y)
     {
+        if (_underpassScenario) return UnderpassScenario.LowLane(x) ||
+            y is >= UnderpassScenario.North and < UnderpassScenario.South ? "road" : "grass";
         var cross = LabCrossDeck;
         if (x >= BridgeWest && x < BridgeEast || x >= BridgeEast && y >= cross.Y && y < cross.Y + cross.Rows) return "water";
         if (y >= BridgeNorth && y < BridgeNorth + BridgeWidth || x >= cross.X && x < cross.X + cross.Columns) return "road";
@@ -58,6 +66,12 @@ public partial class Sandbox
 
     private NavigationGrid BuildBridgeGrid(LocomotionCatalog terrain)
     {
+        if (_underpassScenario)
+        {
+            byte road = terrain.TerrainIndex("road"), grass = terrain.TerrainIndex("grass");
+            _underpassFloor = UnderpassScenario.Grid(lower: true, road, grass);
+            return UnderpassScenario.Grid(lower: false, road, grass);
+        }
         var cells = (from y in Enumerable.Range(0, BridgeMapDepth)
                      from x in Enumerable.Range(0, BridgeMapWidth)
                      select (Cell: new GridCell(x, y), Terrain: BridgeTerrainAt(x, y))).ToArray();
@@ -67,6 +81,7 @@ public partial class Sandbox
 
     private SimulationWorld CreateBridgeWorld(UnitCatalog catalog)
     {
+        if (_underpassScenario) return CreateUnderpassWorld(catalog);
         var grid = _bridgeGrid!;
         var world = SimulationWorld.CreateWithMechanics(new(), catalog.Units,
             grid.Width * grid.CellSize, grid.Height * grid.CellSize, initialCapacity: BridgeUnitCount,
@@ -90,6 +105,38 @@ public partial class Sandbox
         catch { world.Dispose(); throw; }
     }
 
+    private SimulationWorld CreateUnderpassWorld(UnitCatalog catalog)
+    {
+        int Type(string id) => catalog.Units.Select((unit, index) => (unit.Id, index)).Single(unit => unit.Id == id).index;
+        byte road = catalog.Locomotion!.TerrainIndex("road"), grass = catalog.Locomotion.TerrainIndex("grass");
+        var world = UnderpassScenario.Create(catalog.Units.ToArray(), Type(BridgeType), out _, road: road, grass: grass,
+            speed: _manifest.Settings.Simulation.SpeedPerTick, tickRate: _manifest.Settings.Simulation.TickRate, workers: _workers, credits: 5000);
+        try
+        {
+            world.AddInitialUnit(Type("rifleman"), UnderpassScenario.Point(5.5f, 8.5f, UnderpassScenario.DeckLevel), 1);
+            world.AddInitialUnit(Type("rifleman"), UnderpassScenario.Point(10.5f, 4.5f), 1);
+            world.AddInitialUnit(Type("tank"), UnderpassScenario.Point(5.5f, 7.5f, UnderpassScenario.DeckLevel), 1);
+            world.AddInitialUnit(Type("construction-engineer"), UnderpassScenario.Point(6.5f, 10.5f, UnderpassScenario.DeckLevel), 1);
+            world.AddInitialUnit(Type("rifleman"), UnderpassScenario.Point(11.5f, 15.5f), 2);
+            world.AddInitialUnit(Type("tank"), UnderpassScenario.Point(20.5f, 8.5f, UnderpassScenario.CliffLevel), 2);
+            return world;
+        }
+        catch { world.Dispose(); throw; }
+    }
+
+    private bool FootprintOverBridge(FootprintDefinition footprint, WorldPosition position)
+    {
+        int size = _displayGrid?.CellSize ?? WorldPosition.UnitsPerCell;
+        foreach (var view in _bridgeViews.Values)
+        {
+            var deck = view.Deck;
+            var area = new WorldBox(deck.X * size, deck.Y * size,
+                (deck.X + deck.Columns) * size, (deck.Y + deck.Rows) * size);
+            if (footprint.Overlaps(position, area)) return true;
+        }
+        return false;
+    }
+
     private TerrainView BuildBridgeTerrain(Func<string, Texture2D> textureFor) =>
         new(BridgeMapWidth, BridgeMapDepth, 1, ["water", "road", "mud", "grass"], BridgeTerrainAt, textureFor);
 
@@ -99,7 +146,8 @@ public partial class Sandbox
     {
         int x = point.X / WorldPosition.UnitsPerCell, y = point.Y / WorldPosition.UnitsPerCell;
         foreach (var (id, view) in _bridgeViews)
-            if (view.Deck.Contains(x, y) && _selectionPoses.TryGetValue(id, out var pose)) return pose;
+            if (view.Deck.Contains(x, y) && (!_underpassScenario || point.Elevation >= view.Elevation) &&
+                _selectionPoses.TryGetValue(id, out var pose)) return pose;
         return null;
     }
 
@@ -154,7 +202,7 @@ public partial class Sandbox
         foreach (var (id, deck) in bridges)
         {
             int elevation = grid!.SurfaceAt(grid.Index(new(deck.X, deck.Y))).Elevation;
-            var states = renderer.Build(deck, elevation / 1024f);
+            var states = renderer.Build(deck, elevation / 1024f, _underpassScenario);
             foreach (var node in states) AddChild(node);
             _bridgeViews.Add(id, new(deck, elevation, states));
         }

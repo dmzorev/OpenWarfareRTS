@@ -13,8 +13,7 @@ public sealed partial class SimulationWorld
     {
         int left = position.X - footprint.HalfWidth, top = position.Y - footprint.HalfHeight;
         if (left < 0 || top < 0 || position.X + footprint.HalfWidth > Width || position.Y + footprint.HalfHeight > Depth) return false;
-        foreach (var deck in _bridgeDecks.Values)
-            if (FootprintTouchesDeck(footprint, position, deck.Cells)) return false;
+        if (FootprintOverBridge(footprint, position)) return false;
         return _baseGrid is null || left % _baseGrid.CellSize == 0 && top % _baseGrid.CellSize == 0 && footprint.CellSize % _baseGrid.CellSize == 0;
     }
     private bool InitialMapFootprintClear(FootprintDefinition footprint, WorldPosition position)
@@ -30,10 +29,11 @@ public sealed partial class SimulationWorld
         }
         return true;
     }
-    private NavigationGrid ComposeFootprints(NavigationGrid basis, FootprintDefinition? extra = null, WorldPosition position = default, EntityId exclude = default)
+    private NavigationGrid ComposeFootprints(NavigationGrid basis, FootprintDefinition? extra = null, WorldPosition position = default,
+        EntityId exclude = default, bool lower = false)
     {
         _cellOverrides.Clear();
-        StampBridgeDecks();
+        StampBridgeDecks(_cellOverrides, lower ? _underpassBridge : default);
         foreach (var id in _footprints)
         {
             if (id == exclude) continue;
@@ -41,7 +41,7 @@ public sealed partial class SimulationWorld
             Stamp(TypeOf(entity).Footprint!, entity.Get<SpatialState>().Position);
         }
         if (extra is not null) Stamp(extra, position);
-        return basis.Compose(_cellOverrides, _navigation!.Grid);
+        return basis.Compose(_cellOverrides, (lower ? _underpassNavigation : _navigation)!.Grid);
         void Stamp(FootprintDefinition footprint, WorldPosition center)
         {
             foreach (var cell in footprint.Cells)
@@ -56,7 +56,7 @@ public sealed partial class SimulationWorld
             }
         }
     }
-    private bool SafeGrid(NavigationGrid candidate, out EntityId occupant, EntityId exclude = default)
+    private bool SafeGrid(NavigationGrid candidate, out EntityId occupant, EntityId exclude = default, NavigationGrid? lower = null)
     {
         occupant = default;
         for (int i = 0; i < Count; i++)
@@ -66,6 +66,7 @@ public sealed partial class SimulationWorld
             var entityIdentity = entity.Get<EntityIdentity>();
             ref var entityMotion = ref entity.Get<MotionState>();
             var type = _types[entityIdentity.Type]; if (entityIdentity.Id == exclude || type.Footprint is not null || !IsOnMap(entity)) continue;
+            var movementGrid = OnLowerSurface(entitySpatial.Position) ? lower ?? _underpassNavigation!.Grid : candidate;
             if (IsAircraft(entity))
             {
                 if (GroundContact(entity) && !TerrainGeometry.Clear(candidate, entitySpatial.Position, entitySpatial.Position, type.Body, type.Locomotor) &&
@@ -73,9 +74,9 @@ public sealed partial class SimulationWorld
                     (occupant.Value == 0 || entityIdentity.Id.Value < occupant.Value)) occupant = entityIdentity.Id;
                 continue;
             }
-            bool clear = TerrainGeometry.Clear(candidate, entitySpatial.Position, entitySpatial.Position, type.Body, type.Locomotor);
-            bool newNoStop = !TerrainGeometry.CanStop(candidate, entitySpatial.Position, type.Body, type.Locomotor) &&
-                TerrainGeometry.CanStop(_navigation!.Grid, entitySpatial.Position, type.Body, type.Locomotor) && !entityMotion.Moving;
+            bool clear = TerrainGeometry.Clear(movementGrid, entitySpatial.Position, entitySpatial.Position, type.Body, type.Locomotor);
+            bool newNoStop = !TerrainGeometry.CanStop(movementGrid, entitySpatial.Position, type.Body, type.Locomotor) &&
+                TerrainGeometry.CanStop(GroundGrid(entitySpatial.Position), entitySpatial.Position, type.Body, type.Locomotor) && !entityMotion.Moving;
             if ((!clear || newNoStop) && (occupant.Value == 0 || entityIdentity.Id.Value < occupant.Value)) occupant = entityIdentity.Id;
         }
         return occupant.Value == 0;
@@ -87,10 +88,12 @@ public sealed partial class SimulationWorld
         if (!FootprintFits(footprint, position)) return false;
         if (_baseGrid is null) return true;
         candidate = ComposeFootprints(_baseGrid, footprint, position);
-        return SafeGrid(candidate, out _);
+        var lower = _underpassBase is null ? null : ComposeFootprints(_underpassBase, footprint, position, lower: true);
+        return SafeGrid(candidate, out _, lower: lower);
     }
     private void CommitGrid(NavigationGrid candidate, bool bridgeChanged = false, HashSet<EntityId>? collapseVictims = null)
     {
+        RefreshUnderpassGrid();
         if (ReferenceEquals(candidate, _navigation!.Grid)) return;
         _navigation.SetGrid(candidate);
         _bulkAllowed = false;
@@ -108,7 +111,7 @@ public sealed partial class SimulationWorld
             entityNavigation.YieldFor = default; entityNavigation.YieldDeadline = 0;
             var type = _types[entityIdentity.Type]; if (type.Footprint is not null || !IsOnMap(entity) || IsAircraft(entity)) continue;
             bool wasStranded = entityNavigation.TerrainStranded;
-            entityNavigation.TerrainStranded = !TerrainGeometry.Clear(candidate, entitySpatial.Position, entitySpatial.Position, type.Body, type.Locomotor);
+            entityNavigation.TerrainStranded = !TerrainGeometry.Clear(GroundGrid(entitySpatial.Position), entitySpatial.Position, entitySpatial.Position, type.Body, type.Locomotor);
             if (entityNavigation.TerrainStranded)
             {
                 entityMotion.Moving = false; entityOrders.OrderPhase = OrderPhase.Waiting;
@@ -136,9 +139,14 @@ public sealed partial class SimulationWorld
         var candidateBase = _baseGrid!.WithBlocked(cell, blocked);
         if (ReferenceEquals(candidateBase, _baseGrid)) return;
         var candidate = ComposeFootprints(candidateBase);
-        if (!SafeGrid(candidate, out var occupant))
+        var lowerBasis = _underpassBase?.WithBlocked(cell, blocked);
+        var lower = lowerBasis is null ? null : ComposeFootprints(lowerBasis, lower: true);
+        if (!SafeGrid(candidate, out var occupant, lower: lower))
         { EmitEvent(new(Tick, WorldEventKind.CellOccupied, occupant, _navigation!.Grid.Center(cell))); return; }
-        _baseGrid = candidateBase; CommitGrid(candidate);
+        _baseGrid = candidateBase;
+        _underpassBase = lowerBasis;
+        _bridgeCombatTerrain = null;
+        CommitGrid(candidate);
     }
 
 }

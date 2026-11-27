@@ -5,6 +5,7 @@ internal sealed class MotionIndex(int maximumStep)
 {
     internal readonly record struct BodyToken(int Index, int Generation);
     internal const int BodyRadius = 256;
+    internal bool SeparateElevations { get; set; }
     private const int BinSize = 1024;
     private struct Body { internal EntityId Id; internal WorldPosition Start, End; internal BodyShape Shape; internal WorldBox Bins; }
     private readonly record struct Entry(int Body, int Next);
@@ -123,7 +124,8 @@ internal sealed class MotionIndex(int maximumStep)
         int index = token.Index;
         var shape = BodyAt(token).Shape; QuerySlots(from, to, Math.Max(shape.HalfWidth, shape.HalfHeight), _candidates);
         foreach (int other in _candidates)
-            if (other != index && BodyGeometry.Overlap(from, to, shape, _bodies[other].End, _bodies[other].End, _bodies[other].Shape)) return false;
+            if (other != index && HeightsOverlap(from, to, _bodies[other].End, _bodies[other].End) &&
+                BodyGeometry.Overlap(from, to, shape, _bodies[other].End, _bodies[other].End, _bodies[other].Shape)) return false;
         return true;
     }
     internal bool ClearMove(EntityId id, WorldPosition destination, out EntityId blocker, bool ignoreCohort = false)
@@ -136,7 +138,8 @@ internal sealed class MotionIndex(int maximumStep)
         {
             if (other == index || ignoreCohort && _cohort[other]) continue;
             ref var body = ref _bodies[other];
-            if (BodyGeometry.Overlap(actor.Start, destination, actor.Shape, body.Start, body.End, body.Shape) &&
+            if (HeightsOverlap(actor.Start, destination, body.Start, body.End) &&
+                BodyGeometry.Overlap(actor.Start, destination, actor.Shape, body.Start, body.End, body.Shape) &&
                 (blocker.Value == 0 || body.Id.Value < blocker.Value)) blocker = body.Id;
         }
         return blocker.Value == 0;
@@ -147,10 +150,15 @@ internal sealed class MotionIndex(int maximumStep)
         var actor = shape ?? BodyShape.Default;
         QuerySlots(position, position, Math.Max(actor.HalfWidth, actor.HalfHeight), _candidates); blocker = default;
         foreach (int other in _candidates)
-            if (_bodies[other].Id != ignore && BodyGeometry.Overlap(position, position, actor, _bodies[other].End, _bodies[other].End, _bodies[other].Shape) &&
+            if (_bodies[other].Id != ignore && HeightsOverlap(position, position, _bodies[other].End, _bodies[other].End) &&
+                BodyGeometry.Overlap(position, position, actor, _bodies[other].End, _bodies[other].End, _bodies[other].Shape) &&
                 (blocker.Value == 0 || _bodies[other].Id.Value < blocker.Value) && blocks?.Invoke(_bodies[other].Id) != false) blocker = _bodies[other].Id;
         return blocker.Value == 0;
     }
+    private bool HeightsOverlap(WorldPosition a0, WorldPosition a1, WorldPosition b0, WorldPosition b1) =>
+        !SeparateElevations ||
+        Math.Max(a0.Elevation, a1.Elevation) + 512 > Math.Min(b0.Elevation, b1.Elevation) &&
+        Math.Max(b0.Elevation, b1.Elevation) + 512 > Math.Min(a0.Elevation, a1.Elevation);
     private static int Floor(int value) => value >= 0 ? value / BinSize : (value - BinSize + 1) / BinSize;
     private static long Key(int x, int y) => ((long)x << 32) | (uint)y;
 }

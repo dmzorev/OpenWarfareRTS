@@ -44,6 +44,7 @@ public sealed partial class NavigationGrid
     public bool HasSurface => _surface is not null;
     public bool HasSlopedSurface => _rises is not null;
     public bool HasSurfaceCuts => _cuts is not null;
+    public bool SolidCliffs { get; }
     public IReadOnlyList<WorldBox> Obstacles => Array.AsReadOnly(_obstacles);
     public bool HasTerrain => _terrain is not null || HasSplitTerrain;
     public bool HasSplitTerrain { get; }
@@ -57,7 +58,7 @@ public sealed partial class NavigationGrid
 
     public NavigationGrid(int width, int height, IEnumerable<GridCell>? blocked = null, int cellSize = WorldPosition.UnitsPerCell,
         IEnumerable<byte>? terrain = null, IEnumerable<SurfaceSample>? surface = null, IEnumerable<WorldBox>? obstacles = null,
-        IEnumerable<SurfaceRise>? rises = null, IReadOnlyDictionary<int, SurfaceCut>? cuts = null)
+        IEnumerable<SurfaceRise>? rises = null, IReadOnlyDictionary<int, SurfaceCut>? cuts = null, bool solidCliffs = false)
     {
         if (cellSize < 1 || cellSize > WorldPosition.MaximumExtent) throw new ArgumentOutOfRangeException(nameof(cellSize));
         if (width < 1 || width > WorldPosition.MaximumExtent / cellSize) throw new ArgumentOutOfRangeException(nameof(width));
@@ -66,6 +67,7 @@ public sealed partial class NavigationGrid
         Width = width;
         Height = height;
         CellSize = cellSize;
+        SolidCliffs = solidCliffs;
         _blocked = new uint[(CellCount + 31) / 32];
         if (terrain is not null)
         {
@@ -132,6 +134,7 @@ public sealed partial class NavigationGrid
         Width = previous.Width;
         Height = previous.Height;
         CellSize = previous.CellSize;
+        SolidCliffs = previous.SolidCliffs;
         Revision = checked(previous.Revision + 1);
         _terrain = previous._terrain; MaximumTerrain = previous.MaximumTerrain; _noStop = previous._noStop;
         _surface = previous._surface; _rises = previous._rises; _cuts = previous._cuts; _obstacles = previous._obstacles; _obstacleCells = previous._obstacleCells;
@@ -145,6 +148,7 @@ public sealed partial class NavigationGrid
     private NavigationGrid(NavigationGrid basis, uint[] blocked, byte[]? terrain, uint[]? noStop, HashSet<int>? paintedCuts, int revision)
     {
         Width = basis.Width; Height = basis.Height; CellSize = basis.CellSize; Revision = revision;
+        SolidCliffs = basis.SolidCliffs;
         _blocked = blocked; _terrain = terrain; _noStop = noStop; _paintedCuts = paintedCuts;
         HasSplitTerrain = basis.HasSplitTerrain; _maximumUpperTerrain = basis._maximumUpperTerrain;
         MaximumTerrain = Math.Max(terrain?.Max() ?? 0, _maximumUpperTerrain);
@@ -286,7 +290,7 @@ public sealed partial class NavigationGrid
         if (_terrain is not null) writer.Write(_terrain);
         writer.Write(_noStop is not null); if (_noStop is not null) foreach (uint bits in _noStop) writer.Write(bits);
         int surfaceFormat = _surface is null ? 0 : _rises is null ? 1 : 2;
-        writer.Write((byte)(surfaceFormat | (_cuts is null ? 0 : 4) | (HasSplitTerrain ? 8 : 0)));
+        writer.Write((byte)(surfaceFormat | (_cuts is null ? 0 : 4) | (HasSplitTerrain ? 8 : 0) | (SolidCliffs ? 16 : 0)));
         if (_surface is not null) foreach (var sample in _surface) { writer.Write(sample.Elevation); writer.Write(sample.Slope); writer.Write(sample.Depth); }
         if (_rises is not null) foreach (var rise in _rises) { writer.Write(rise.X); writer.Write(rise.Y); }
         if (_cuts is not null)

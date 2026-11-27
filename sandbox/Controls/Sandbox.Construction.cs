@@ -87,6 +87,7 @@ public partial class Sandbox
     private bool CanPlanSite(int type, WorldPosition point)
     {
         var target = _catalog!.Units[type].WithRotation(_placementTurns);
+        if (FootprintOverBridge(target.Footprint!, point)) return false;
         if (_displayBaseGrid is { } grid && !target.Footprint!.AllowsConstruction(grid, point, target.Locomotor)) return false;
         for (int i = 0; i < _displayCount; i++)
         {
@@ -127,7 +128,9 @@ public partial class Sandbox
             var position = PlacementPoint(point, placement.Type);
             if (!CanPlanSite(placement.Type, position))
             {
-                _notice = "Для проекта нужна подходящая площадка в радиусе строительства.";
+                var footprint = _catalog!.Units[placement.Type].WithRotation(_placementTurns).Footprint!;
+                _notice = FootprintOverBridge(footprint, position) ? "На мосту и под ним строить нельзя." :
+                    "Для проекта нужна подходящая площадка в радиусе строительства.";
                 return true;
             }
             uint owner = Selected()?.Presentation.Owner ?? _constructionViewer;

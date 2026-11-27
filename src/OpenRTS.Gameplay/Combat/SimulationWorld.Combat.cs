@@ -19,6 +19,8 @@ public sealed partial class SimulationWorld
         ref var other = ref _entityHandles[target];
         var otherIdentity = other.Get<EntityIdentity>();
         ref var otherOwnership = ref other.Get<OwnershipState>();
+        if (_underpassNavigation is not null && !IsBridge(id) &&
+            BridgeOccludes(_entityHandles[index].Get<SpatialState>().Position, other.Get<SpatialState>().Position)) return false;
         if (_types[otherIdentity.Type].Destruction == DestructionPolicy.Invulnerable) return false;
         if ((weapon.Damage == 0 || weapon.Modifier(_types[otherIdentity.Type].Armor) == 0) &&
             (weapon.PassengerDamage == 0 || _transport?.HasPassengers(other) != true)) return false;
@@ -78,9 +80,9 @@ public sealed partial class SimulationWorld
     {
         long distance = WeaponDistance(index, target, weapon, out var from, out var to, out bool spatial, out distanceSquared, sourcePosition);
         return !weapon.BelowMinimum(distance) && distance <= (long)range * range &&
-            (weapon.HasFlightProfile || _baseGrid is null || (spatial
+            (!BridgeOccludes(from, to) && (weapon.HasFlightProfile || CombatTerrain() is not { } grid || (spatial || _underpassNavigation is not null
                 ? SpatialTerrainClear(WeaponPoint(from, weapon, Airborne(_entityHandles[index])), WeaponPoint(to, weapon, Airborne(_entityHandles[target])))
-                : TerrainGeometry.Clear(_baseGrid, from, to, 0)));
+                : TerrainGeometry.Clear(grid, from, to, 0))));
     }
 
     private bool TargetBelowMinimum(int index, int target, WeaponDefinition weapon) => weapon.MinRange > 0 &&
@@ -91,15 +93,41 @@ public sealed partial class SimulationWorld
     {
         ref var source = ref _entityHandles[index];
         ref var other = ref _entityHandles[target];
-        horizontalSquared = ObjectGeometry.DistanceSquared(TypeOf(source), sourcePosition ?? source.Get<SpatialState>().Position,
-            TypeOf(other), other.Get<SpatialState>().Position, out from, out to);
+        horizontalSquared = WeaponContacts(TypeOf(source), sourcePosition ?? source.Get<SpatialState>().Position,
+            target, out from, out to);
         spatial = !weapon.HasFlightProfile && (_mechanics.SpatialMovement && weapon.SpatialTrajectory ||
             TracesCliffRelief(weapon) || (IsAircraft(source) || IsAircraft(other)) &&
             !(weapon.Effect == WeaponEffect.Repair && TypeOf(source).Flight is { Mode: FlightMode.Hover }));
         long dz = spatial ? (long)from.Elevation - to.Elevation : 0;
         return horizontalSquared + dz * dz;
     }
-    private WorldPosition AimPoint(int source, int target) => ObjectGeometry.ClosestPoint(TypeOf(_entityHandles[target]), _entityHandles[target].Get<SpatialState>().Position, _entityHandles[source].Get<SpatialState>().Position);
+    private long WeaponContacts(UnitDefinition sourceType, WorldPosition origin, int target, out WorldPosition from, out WorldPosition to)
+    {
+        var actor = _entityHandles[target];
+        var anchor = actor.Get<SpatialState>().Position;
+        var type = TypeOf(actor);
+        if (!_bridgeDecks.TryGetValue(actor.Get<EntityIdentity>().Id.Value, out var bridge))
+            return ObjectGeometry.DistanceSquared(sourceType, origin, type, anchor, out from, out to);
+        to = BridgeAimPoint(origin, anchor, type, bridge.Approaches);
+        from = ObjectGeometry.ClosestPoint(sourceType, origin, to) with { Elevation = origin.Elevation };
+        return DistanceSquared(from, to);
+    }
+
+    private WorldPosition AimPoint(int source, int target) => TargetContact(target, _entityHandles[source].Get<SpatialState>().Position);
+
+    private WorldPosition TargetContact(int target, WorldPosition source)
+    {
+        var actor = _entityHandles[target];
+        var anchor = actor.Get<SpatialState>().Position;
+        var type = TypeOf(actor);
+        return _bridgeDecks.TryGetValue(actor.Get<EntityIdentity>().Id.Value, out var bridge)
+            ? BridgeAimPoint(source, anchor, type, bridge.Approaches)
+            : ObjectGeometry.ClosestPoint(type, anchor, source);
+    }
+
+    private WorldPosition DisplayAimPoint(int target, WorldPosition source) =>
+        IsBridge(_entityHandles[target].Get<EntityIdentity>().Id) ? TargetContact(target, source) :
+            _entityHandles[target].Get<SpatialState>().Position;
 
     private int AcquireWeaponTarget(int index, WeaponDefinition weapon, int range = -1)
     {
@@ -252,7 +280,7 @@ public sealed partial class SimulationWorld
                                 impactPoint = point;
                                 muzzle = ObjectGeometry.ClosestPoint(sourceType, entitySpatial.Position, point) with { Elevation = entitySpatial.Position.Elevation };
                             }
-                            else ObjectGeometry.DistanceSquared(sourceType, entitySpatial.Position, TypeOf(_entityHandles[target]), _entityHandles[target].Get<SpatialState>().Position, out muzzle, out impactPoint);
+                            else WeaponContacts(sourceType, entitySpatial.Position, target, out muzzle, out impactPoint);
                             muzzle = WeaponPoint(muzzle, weapon, Airborne(_entityHandles[origin]));
                             if (!ground) impactPoint = WeaponPoint(impactPoint, weapon, Airborne(_entityHandles[target]));
                             var hover = sourceType.Flight?.Mode == FlightMode.Hover ? HoverEndpoints.Source : HoverEndpoints.None;
@@ -260,7 +288,7 @@ public sealed partial class SimulationWorld
                             var departure = stored ? default : CaptureDeparture(origin, state.Facing);
                             var fan = FanDirection(weapon, state.BurstRemaining, state.Facing);
                             if (weapon.ScatterRadius > 0)
-                                impactPoint = ScatterImpact(ground ? impactPoint : WeaponPoint(
+                                impactPoint = ScatterImpact(ground || IsBridge(state.Target) ? impactPoint : WeaponPoint(
                                     _entityHandles[target].Get<SpatialState>().Position, weapon, Airborne(_entityHandles[target])),
                                     weapon.ScatterRadius, _nextProjectileId, entityIdentity.Id);
                             EmitEvent(new(Tick, WorldEventKind.WeaponFired, entityIdentity.Id, impactPoint, entityIdentity.Type,
@@ -337,11 +365,16 @@ public sealed partial class SimulationWorld
     }
     private void Impact(WeaponDefinition weapon, uint owner, EntityId target, WorldPosition position, EntityId source, int unitType, int mount)
     {
+        bool directBridge = IsBridge(target);
         if (weapon.SplashRadius == 0) { ApplyEffect(target); return; }
+        if (directBridge) ApplyEffect(target);
         // shortcut: uniform splash ignores cover; add falloff/occlusion when a weapon requires them.
         (_combatIndex ?? _motion)!.Query(position, position, weapon.SplashRadius, _combatCandidates);
         foreach (var id in _combatCandidates)
-            if (_indices.TryGetValue(id, out int i) && ObjectGeometry.WithinRadius(TypeOf(_entityHandles[i]), _entityHandles[i].Get<SpatialState>().Position, position, weapon.SplashRadius)) ApplyEffect(_entityHandles[i].Get<EntityIdentity>().Id);
+            if ((!directBridge || id != target) && _indices.TryGetValue(id, out int i) &&
+                ObjectGeometry.WithinRadius(TypeOf(_entityHandles[i]), _entityHandles[i].Get<SpatialState>().Position, position, weapon.SplashRadius) &&
+                (_underpassNavigation is null || !BridgeOccludes(position with { Elevation = position.Elevation - 128 },
+                    _entityHandles[i].Get<SpatialState>().Position))) ApplyEffect(id);
         void ApplyEffect(EntityId id)
         {
             if (!_indices.TryGetValue(id, out int i)) return;
@@ -357,7 +390,8 @@ public sealed partial class SimulationWorld
             else if (_closedBridges.ContainsKey(id) || entityOwnership.Owner == 0 && !IsBridge(id) ||
                 !weapon.FriendlyFire && allied) return;
             if (!WeaponAccepts(weapon, entity)) return;
-            if ((weapon.SpatialTrajectory) && Math.Abs((long)entity.Get<SpatialState>().Position.Elevation - position.Elevation) >
+            if ((weapon.SpatialTrajectory || _underpassNavigation is not null) && (!directBridge || id != target) &&
+                Math.Abs((long)entity.Get<SpatialState>().Position.Elevation - position.Elevation) >
                 weapon.SplashRadius + (TypeOf(entity).Flight?.HalfHeight ?? 256)) return;
             if (_types[_entityHandles[i].Get<EntityIdentity>().Type].Destruction == DestructionPolicy.Invulnerable) return;
             long value = (long)weapon.Damage * weapon.Modifier(_types[entityIdentity.Type].Armor) / 100;

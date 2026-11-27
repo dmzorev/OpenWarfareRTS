@@ -307,6 +307,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             if (transformation.Phase is TransformationPhase.Preparing or TransformationPhase.Finishing &&
                 type.States.Contains("constructing")) states |= type.StateMask("constructing");
             var rally = ProductionSystem.Project(entity, type, ref states);
+            bool underBridge = !externalCargo && carrier == default && UnderBridge(entity);
+            if (underBridge && type.States.Contains("under-bridge")) states |= type.StateMask("under-bridge");
             var upgrade = ReadUpgrade(entity, type, ref states);
             var supply = ReadSupply(entity, type, ref states);
             var capture = _capture?.GetProgress(entity, entityOrders) ?? default;
@@ -316,7 +318,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                     externalCargo ? facing.PreviousBodyFacing : facing.PreviousWeaponFacing, externalCargo ? facing.BodyFacing : facing.WeaponFacing,
                     entityPresentation.BodyAnimation, entityPresentation.WeaponAnimation, states),
                 new(entityOrders.ActiveOrder.Kind, entityOrders.OrderPhase, entityMotion.Target, entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Build or UnitActionKind.UpgradeSupport or UnitActionKind.Capture or UnitActionKind.Pickup ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget, entityOrders.PendingOrders?.Count ?? 0, entityCombat.WeaponReadyTick, capture.Progress, capture.Duration), health, weaponOffset, entityCombat.Weapons.Length, entityNavigation.TerrainStranded, rally.HasRally, rally.Rally, carrier, construction, entityOrders.AutoBuild, supply, upgrade, captureTarget)
-                { Cloaked = IsOpticallyConcealed(entity), Emitter = ReadEmitterVisual(entity), QuarterTurns = type.Footprint is not null ? RotationOf(entity) : 0, Transformation = transformation,
+                { Cloaked = IsOpticallyConcealed(entity), UnderBridge = underBridge, Emitter = ReadEmitterVisual(entity), QuarterTurns = type.Footprint is not null ? RotationOf(entity) : 0, Transformation = transformation,
                     ExternalCargo = externalCargo,
                     CargoDrop = drop,
                     Flight = IsAircraft(entity) ? new(entity.Get<FlightState>().Phase, entity.Get<FlightState>().Ammo, type.Flight!.Ammo, entity.Get<FlightState>().Base, entity.Get<FlightState>().Slot, Airborne(entity)) : default };
@@ -561,6 +563,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         _conditionGrants?.RemoveEntity(id);
         if (!replacing) _sensors?.Grants.Remove(id);
         _fieldDeployment.Remove(id);
+        if (_underpassNavigation is not null) _lowerRoutes.Remove(id);
         DeleteEntity(index);
         _orderDirty = true;
         if (!replacing && stamped && _baseGrid is not null) CommitGrid(ComposeFootprints(_baseGrid));
@@ -585,10 +588,23 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         }
         if (_navigation is not null)
         {
-            if (!Resolver(entityIdentity.Type).Resolve(entitySpatial.Position, position, out var resolved, StepCancellation))
+            var planner = SelectRoutePlanner(entityIdentity.Type, entitySpatial.Position, position);
+            if (IsUnderpassCell(position) && OnLowerSurface(position) != (planner == _underpassNavigation))
+            {
+                EmitEvent(new(Tick, WorldEventKind.NoRoute, entityIdentity.Id, position, entityIdentity.Type));
+                return false;
+            }
+            if (!planner.Resolver(entityIdentity.Type, _types[entityIdentity.Type].Locomotor)
+                .Resolve(entitySpatial.Position, position, out var resolved, StepCancellation))
             { EmitEvent(new(Tick, WorldEventKind.NoRoute, entityIdentity.Id, position, entityIdentity.Type)); return false; }
             if (resolved != position) EmitEvent(new(Tick, WorldEventKind.DestinationAdjusted, entityIdentity.Id, resolved, entityIdentity.Type));
             position = resolved;
+            if (_underpassNavigation is not null)
+            {
+                if (planner == _underpassNavigation) _lowerRoutes.Add(entityIdentity.Id);
+                else _lowerRoutes.Remove(entityIdentity.Id);
+                position = position with { Elevation = planner.Grid.SurfaceElevationAt(position) };
+            }
         }
         else if (!StopAllowed(entityIdentity.Type, position))
         { EmitEvent(new(Tick, WorldEventKind.NoRoute, entityIdentity.Id, position, entityIdentity.Type)); return false; }
@@ -596,7 +612,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         entityNavigation.WaitTicks = entityNavigation.PathLength = entityNavigation.PathCursor = 0;
         entityNavigation.YieldFor = default; entityNavigation.YieldDeadline = 0; entityNavigation.LocalTarget = default;
         entityNavigation.Route = null;
-        entityMotion.Target = _mechanics.SpatialMovement ? position : GroundPosition(position, entitySpatial.Position.Elevation);
+        entityMotion.Target = _mechanics.SpatialMovement || _underpassNavigation is not null ? position : GroundPosition(position, entitySpatial.Position.Elevation);
         if (_navigation is not null)
         {
             entityNavigation.GoalCell = _navigation.Grid.CellAt(position);

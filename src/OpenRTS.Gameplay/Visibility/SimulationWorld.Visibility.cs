@@ -52,20 +52,43 @@ public sealed partial class SimulationWorld
     {
         if (_fog is null) return true;
         var p = e.Get<SpatialState>().Position;
+        if (_bridgeDecks.TryGetValue(e.Get<EntityIdentity>().Id.Value, out var bridge))
+        {
+            if (_fog.At(viewer, p) == CellVisibility.Visible) return true;
+            foreach (int cell in bridge.Cells)
+                if (VisibleBounds(BridgeCellBounds(cell))) return true;
+            return false;
+        }
+        if (_underpassNavigation is not null && !HasBridgeSight(viewer, p)) return false;
         var footprint = TypeOf(e).Footprint;
         if (footprint is not null && footprint.TargetBounds.Count > 0)
         {
             foreach (var bounds in footprint.TargetBounds)
-            {
-                var b = bounds.Translate(p);
-                int left = Math.Max(0, b.MinX) / _fog.CellSize, top = Math.Max(0, b.MinY) / _fog.CellSize;
-                int right = (Math.Min(Width, b.MaxX) - 1) / _fog.CellSize, bottom = (Math.Min(Depth, b.MaxY) - 1) / _fog.CellSize;
-                for (int y = top; y <= bottom; y++) for (int x = left; x <= right; x++)
-                    if (_fog.At(viewer, y * _fog.Columns + x) == CellVisibility.Visible) return true;
-            }
+                if (VisibleBounds(bounds.Translate(p))) return true;
             return false;
         }
         return _fog.At(viewer, p) == CellVisibility.Visible;
+
+        bool VisibleBounds(WorldBox b)
+        {
+            int left = Math.Max(0, b.MinX) / _fog.CellSize, top = Math.Max(0, b.MinY) / _fog.CellSize;
+            int right = (Math.Min(Width, b.MaxX) - 1) / _fog.CellSize, bottom = (Math.Min(Depth, b.MaxY) - 1) / _fog.CellSize;
+            for (int y = top; y <= bottom; y++) for (int x = left; x <= right; x++)
+                if (_fog.At(viewer, y * _fog.Columns + x) == CellVisibility.Visible) return true;
+            return false;
+        }
+    }
+
+    private bool HasBridgeSight(uint viewer, WorldPosition target)
+    {
+        foreach (var source in _visionSources)
+            if (source.Owner == viewer && TryGetEntity(source.Id, out var actor))
+            {
+                var from = actor.Get<SpatialState>().Position;
+                if (DistanceSquared(from, target) <= (long)source.Radius * source.Radius && !BridgeOccludes(from, target))
+                    return true;
+            }
+        return false;
     }
     internal bool WasVisible(uint viewer, EntityId id) => _commandVision.TryGetValue(viewer, out var ids) && ids.Contains(id);
 

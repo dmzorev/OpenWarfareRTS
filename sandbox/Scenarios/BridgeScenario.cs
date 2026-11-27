@@ -3,6 +3,7 @@ using OpenRTS.Core.Combat;
 using OpenRTS.Core.Navigation;
 using OpenRTS.Core.Orders;
 using OpenRTS.Core.Presentation;
+using OpenRTS.Core.Visibility;
 
 namespace OpenRTS.Samples;
 
@@ -183,6 +184,168 @@ internal static class BridgeScenario
         return world.Report().StateHash;
     }
 
+    internal static void VerifyBothBanks()
+    {
+        foreach (var projectile in new[] { ProjectileKind.Hitscan, ProjectileKind.Cannon, ProjectileKind.Missile, ProjectileKind.Grenade })
+            foreach (bool farBank in new[] { false, true })
+            {
+                var weapon = new WeaponDefinition(2048, 2048, 100, 1000, 0, projectile: projectile,
+                    splashRadius: projectile == ProjectileKind.Grenade ? 256 : 0, spatialTrajectory: projectile == ProjectileKind.Missile);
+                using var world = CreateCombatCrossing(weapon, out var bridge);
+                var attacker = world.AddInitialUnit(1, Cell(farBank ? 18 : 3, 3, 1024), 1);
+                var engineer = world.AddInitialUnit(2, Cell(farBank ? 18 : 3, 4, 1024), 1);
+                world.SynchronizeVisibility();
+                Check(world.IsVisible(1, bridge), "The bridge was hidden on the visible bank.");
+                if (farBank)
+                    Check(world.Fog!.At(1, Pose(world, bridge).Current) != CellVisibility.Visible, "The far-bank test revealed the original anchor.");
+                Step(world, CommandKind.AttackTarget, attacker, target: bridge);
+                Until(world, () => world.TryGetBridge(bridge, out bool open) && !open, $"{projectile} failed to collapse the bridge from the chosen bank.");
+                Check(OnBank(Pose(world, attacker)), "The attacker crossed the bridge to reach the other bank.");
+                Step(world, CommandKind.RepairTarget, engineer, target: bridge);
+                Until(world, () => world.TryGetBridge(bridge, out bool open) && open, "The engineer failed to repair the bridge from the chosen bank.");
+                Check(OnBank(Pose(world, engineer)), "The engineer switched banks before completing the repair.");
+
+                bool OnBank(EntityPose pose) => farBank ? pose.Current.X >= 16 * Size : pose.Current.X < 6 * Size;
+            }
+    }
+
+    internal static void VerifyDeckCombat()
+    {
+        foreach (var projectile in new[] { ProjectileKind.Hitscan, ProjectileKind.Cannon, ProjectileKind.Missile })
+        {
+            var weapon = new WeaponDefinition(3072, 3072, 20, 20, 0, projectile: projectile,
+                spatialTrajectory: projectile == ProjectileKind.Missile);
+            using var world = CreateCombatCrossing(weapon, out var bridge);
+            var deck = world.AddInitialUnit(1, Cell(16, 4, 1024), 1);
+            var shore = world.AddInitialUnit(1, Cell(17, 3, 1024), 2);
+            Step(world, CommandKind.Move, deck, position: Cell(12, 4, 1024));
+            Until(world, () => Pose(world, deck).Current.X < 16 * Size, "The unit did not start crossing the deck.");
+            var stopped = Pose(world, deck).Current;
+            Step(world, CommandKind.Stop, deck);
+            Check(Pose(world, deck).Current == stopped && world.BridgeSupportOf(deck) == bridge, "Stop moved the unit off the deck.");
+            var goal = Cell(15, 4, 1024);
+            Step(world, CommandKind.Move, deck, position: goal);
+            Until(world, () => Pose(world, deck).Current == goal && world.MovingCount == 0, "Move did not stop on the deck.");
+            Check(world.BridgeSupportOf(deck) == bridge, "The stopping point was moved off the deck.");
+            world.Step([new(world.Tick + 1, 0, 1, CommandKind.HoldPosition, deck),
+                new(world.Tick + 1, 0, 2, CommandKind.AttackTarget, shore, TargetEntity: deck)]);
+            Until(world, () => Pose(world, deck).Health < 100 && Pose(world, shore).Health < 100,
+                $"{projectile} did not hit in both directions between the deck and bank.");
+            Check(Pose(world, deck).Current == goal && Pose(world, deck).Order.Kind == UnitActionKind.HoldPosition &&
+                world.TryGetBridge(bridge, out bool open) && open && Pose(world, bridge).Health == 100,
+                "Combat displaced the holding unit or damaged its supporting bridge.");
+        }
+    }
+
+    internal static void VerifyUnderpass()
+    {
+        using var world = CreateCrossing(out var bridge, out var above, out var below);
+        var top = UnderpassScenario.Point(10.5f, 8.5f, UnderpassScenario.DeckLevel);
+        var floor = top with { Elevation = 0 };
+        world.Step([new(1, 0, 1, CommandKind.Move, above, top), new(1, 0, 2, CommandKind.Move, below, floor)]);
+        using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), () => CreateCrossing(out _, out _, out _));
+        for (int i = 0; i < 50 && (Pose(world, above).Current != top || Pose(world, below).Current != floor); i++)
+        {
+            world.Step(); restored.Step();
+            Check(world.Report() == restored.Report(), "Restoring a lower route changed its simulation.");
+        }
+        Check(Pose(world, above).Current == top && Pose(world, below).Current == floor &&
+            Pose(world, below).UnderBridge && !Pose(world, above).UnderBridge &&
+            world.TryGetConditions(below, out var conditions) && conditions.HasFlag(GameplayConditions.UnderBridge) &&
+            world.BridgeSupportOf(above) == bridge && world.BridgeSupportOf(below) == default,
+            "The two units did not stop independently at the same ground coordinates.");
+        var upperExit = UnderpassScenario.Point(15.5f, 8.5f, UnderpassScenario.DeckLevel);
+        var exit = UnderpassScenario.Point(10.5f, 12.5f);
+        restored.Step([new(restored.Tick + 1, 0, 1, CommandKind.Move, above, upperExit),
+            new(restored.Tick + 1, 0, 2, CommandKind.Move, below, exit)]);
+        Until(restored, () => Pose(restored, above).Current == upperExit && Pose(restored, below).Current == exit,
+            "The two crossings did not reach their respective exits.");
+        Check(!Pose(restored, below).UnderBridge, "The covered state survived exit from an intact underpass.");
+        Step(world, CommandKind.Destroy, bridge);
+        Check(HasEvent(world, WorldEventKind.Destroyed, above) && Pose(world, below).Current == floor && !Pose(world, below).UnderBridge,
+            "Collapsing the upper deck affected the lower route or left its visual condition enabled.");
+        Step(world, CommandKind.Move, below, position: exit);
+        Until(world, () => Pose(world, below).Current == exit, "The lower route failed after collapse.");
+        Step(world, CommandKind.RepairTarget, new(4), target: bridge);
+        Until(world, () => world.TryGetBridge(bridge, out bool open) && open, "The upper deck failed to reopen.");
+        Step(world, CommandKind.Move, below, position: floor);
+        Until(world, () => Pose(world, below).Current == floor && Pose(world, below).UnderBridge,
+            "Repair interfered with reentry into the lower crossing.");
+
+        static SimulationWorld CreateCrossing(out EntityId bridge, out EntityId above, out EntityId below)
+        {
+            var world = UnderpassScenario.Create([Types[1], Types[0], Types[4]], 0, out bridge, fog: false);
+            above = world.AddInitialUnit(1, UnderpassScenario.Point(5.5f, 8.5f, UnderpassScenario.DeckLevel), 1);
+            below = world.AddInitialUnit(1, UnderpassScenario.Point(10.5f, 4.5f), 1);
+            world.AddInitialUnit(2, UnderpassScenario.Point(6.5f, 9.5f, UnderpassScenario.DeckLevel), 1);
+            return world;
+        }
+    }
+
+    internal static void VerifyUnderpassCombat()
+    {
+        var top = UnderpassScenario.Point(10.5f, 8.5f, UnderpassScenario.DeckLevel);
+        var lower = top with { Elevation = 0 };
+        var beneath = UnderpassScenario.Point(12.5f, 8.5f);
+        var outside = UnderpassScenario.Point(10.5f, 4.5f);
+        var cliff = UnderpassScenario.Point(16.375f, 8.5f, UnderpassScenario.CliffLevel);
+        var openCliff = cliff with { Y = outside.Y };
+        foreach (var projectile in new[] { ProjectileKind.Hitscan, ProjectileKind.Cannon })
+        {
+            CheckCombat(top, lower, expected: false, projectile, fog: true);
+            CheckCombat(cliff, lower, expected: false, projectile, fog: true);
+            CheckCombat(top, lower, expected: false, projectile, fog: false);
+            CheckCombat(lower, beneath, expected: true, projectile, fog: true);
+            CheckCombat(lower, outside, expected: true, projectile, fog: true);
+            CheckCombat(openCliff, outside, expected: true, projectile, fog: true);
+            CheckCombat(openCliff, lower, expected: true, projectile, fog: true);
+        }
+
+        static void CheckCombat(WorldPosition from, WorldPosition to, bool expected, ProjectileKind projectile, bool fog)
+        {
+            var weapon = new WeaponDefinition(8192, 8192, 20, 12, 0, projectile: projectile, projectileSpeed: 1024);
+            var defender = new UnitDefinition("ranger", 100, ["idle", "fire"], weapon: weapon, movable: false, visionRadius: 8192);
+            using var world = UnderpassScenario.Create([Types[1], defender], 0, out _, fog);
+            var first = world.AddInitialUnit(1, from, 1);
+            var second = world.AddInitialUnit(1, to, 2);
+            world.SynchronizeVisibility();
+            if (fog) Check(world.IsVisible(1, second) == expected && world.IsVisible(2, first) == expected,
+                $"Bridge visibility did not match the segment {from} → {to}.");
+            world.Step([new(1, 0, 1, CommandKind.AttackTarget, first, TargetEntity: second),
+                new(1, 0, 2, CommandKind.AttackTarget, second, TargetEntity: first)]);
+            for (int i = 0; i < 16; i++) world.Step();
+            Check((Pose(world, first).Health < 100) == expected && (Pose(world, second).Health < 100) == expected,
+                $"{projectile} did not respect the slab in combat {from} ↔ {to}.");
+        }
+    }
+
+    private static SimulationWorld CreateCombatCrossing(WeaponDefinition weapon, out EntityId bridge)
+    {
+        const int width = 22, depth = 8, level = 1024;
+        var river = from x in Enumerable.Range(6, 10)
+                    from y in Enumerable.Range(0, depth)
+                    select new GridCell(x, y);
+        var deck = from x in Enumerable.Range(6, 10)
+                   from y in Enumerable.Range(3, 2)
+                   select new GridCell(x, y);
+        UnitDefinition[] types =
+        [
+            Types[1],
+            new("attacker", 100, ["idle", "move", "fire"], weapon: weapon, visionRadius: 4096, sensors: new()),
+            new("engineer", 100, ["idle", "move", "fire"], weapon: Types[4].Weapon, visionRadius: 4096, sensors: new())
+        ];
+        var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = Size, FogMode = FogMode.Hidden },
+            types, width * Size, depth * Size, speedPerTick: 512, players: [new(1, "Blue"), new(2, "Red")],
+            navigationGrid: new(width, depth, river, surface: Enumerable.Repeat(new SurfaceSample(level), width * depth)));
+        try
+        {
+            bridge = world.AddInitialUnit(0, Cell(4, 2, level));
+            world.AddInitialBridge(bridge, deck);
+            return world;
+        }
+        catch { world.Dispose(); throw; }
+    }
+
     private static SimulationWorld Create(bool detour, int workers, bool reverseJobs, out EntityId bridge)
     {
         var river = from x in Enumerable.Range(RiverStart, RiverEnd - RiverStart)
@@ -263,5 +426,49 @@ internal static class BridgeScenario
     private static void Check(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
+    }
+}
+
+internal static class UnderpassScenario
+{
+    internal const int Width = 22, Depth = 17;
+    internal const int West = 8, East = 14, North = 7, South = 10;
+    internal const int DeckLevel = 2048, CliffLevel = 4096;
+
+    internal static IEnumerable<GridCell> Deck =>
+        from y in Enumerable.Range(North, South - North)
+        from x in Enumerable.Range(West, East - West)
+        select new GridCell(x, y);
+
+    internal static WorldPosition Point(float x, float y, int elevation = 0) => new((int)(x * 1024), (int)(y * 1024), elevation);
+
+    internal static bool LowLane(int x) => x is >= West and < East;
+    internal static bool OnDeck(int x, int y) => LowLane(x) && y is >= North and < South;
+
+    internal static NavigationGrid Grid(bool lower, byte road = 0, byte grass = 0)
+    {
+        var cells = from y in Enumerable.Range(0, Depth) from x in Enumerable.Range(0, Width) select (x, y);
+        return new(Width, Depth, lower ? null : Deck, terrain: cells.Select(p => LowLane(p.x) || p.y is >= North and < South ? road : grass),
+            surface: cells.Select(p => new SurfaceSample(LowLane(p.x) ?
+                !lower && OnDeck(p.x, p.y) ? DeckLevel : 0 : p.x >= 16 ? CliffLevel : DeckLevel)),
+            solidCliffs: true);
+    }
+
+    internal static SimulationWorld Create(UnitDefinition[] types, int anchorType, out EntityId bridge, bool fog = true,
+        byte road = 0, byte grass = 0, int speed = 512, int tickRate = 25, int workers = 1, int credits = 0)
+    {
+        var upper = Grid(lower: false, road, grass);
+        var lower = Grid(lower: true, road, grass);
+        var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = fog ? 1024 : null },
+            types, Width * 1024, Depth * 1024, speedPerTick: speed, tickRate: tickRate, navigationGrid: upper,
+            navigationWorkers: workers, players: [new(1, "Синий", credits), new(2, "Красный")]);
+        try
+        {
+            bridge = world.AddInitialUnit(anchorType, Point(7.5f, 6.5f, DeckLevel),
+                states: types[anchorType].States.Contains("bridge-deck") ? types[anchorType].StateMask("bridge-deck") : 0);
+            world.AddInitialBridgeWithUnderpass(bridge, Deck, lower, road, workers);
+            return world;
+        }
+        catch { world.Dispose(); throw; }
     }
 }

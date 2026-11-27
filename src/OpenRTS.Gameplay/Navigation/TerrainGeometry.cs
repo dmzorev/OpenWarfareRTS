@@ -13,7 +13,8 @@ internal static class TerrainGeometry
         if (minX < body.HalfWidth || minY < body.HalfHeight ||
             maxX > width - body.HalfWidth || maxY > height - body.HalfHeight) return false;
         int size = grid.CellSize;
-        bool graded = (grid.HasSlopedSurface || grid.HasSurfaceCuts) && locomotor is not null;
+        bool graded = (grid.HasSlopedSurface || grid.HasSurfaceCuts || grid.SolidCliffs) && locomotor is not null;
+        int maximumStep = grid.SolidCliffs ? Math.Min(256, locomotor?.MaximumStep ?? 256) : locomotor?.MaximumStep ?? int.MaxValue;
         var sweep = new WorldBox(minX - body.HalfWidth, minY - body.HalfHeight, maxX + body.HalfWidth, maxY + body.HalfHeight);
         // Include edges owned by the cell just beyond a tangent on a grid line.
         int reachX = (body.HalfWidth + size - (graded ? 0 : 1)) / size;
@@ -44,7 +45,7 @@ internal static class TerrainGeometry
                     // A tangent still touches the cliff, including edges owned by neighboring cells.
                     if (graded && sweep.MinX <= bounds.MaxX && sweep.MaxX >= bounds.MinX &&
                         sweep.MinY <= bounds.MaxY && sweep.MaxY >= bounds.MinY &&
-                        TouchesCliff(grid, cx, cy, cell, bounds, sweep, locomotor!.MaximumStep, from, to, body)) return false;
+                        TouchesCliff(grid, cx, cy, cell, bounds, sweep, maximumStep, from, to, body)) return false;
                     foreach (int obstacle in grid.ObstaclesAt(cell)) if (BodyGeometry.SweptBox(from, to, grid.Obstacle(obstacle), body)) return false;
                 }
             if (x == endX && y == endY) return true;

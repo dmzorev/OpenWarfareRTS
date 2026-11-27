@@ -47,6 +47,53 @@ internal static class ConstructionChecks
 
     public static void Run(Action<string, Action> test)
     {
+        test("Construction: bridge decks reserve both heights for their full footprint", () =>
+        {
+            UnitDefinition[] types =
+            [
+                new("anchor", 100, movable: false),
+                new("yard", 100, movable: false, constructionRange: 8192, taskQueues: [new("buildings")],
+                    products: [new("plan", "plant", "", OnSite: true), new("permit", "plant", "buildings")]),
+                new("plant", 100, movable: false, footprint: Stamp,
+                    build: new(1, 25, ProductionKind.PlaceBuilding, placementRadius: 8192))
+            ];
+            using var world = UnderpassScenario.Create(types, 0, out var bridge, fog: false, credits: 200);
+            var yard = world.AddInitialUnit(1, UnderpassScenario.Point(6.5f, 8.5f, UnderpassScenario.DeckLevel), 1);
+            var below = UnderpassScenario.Point(10, 8);
+            var above = below with { Elevation = UnderpassScenario.DeckLevel };
+            var edge = UnderpassScenario.Point(8, 8, UnderpassScenario.DeckLevel);
+            var clear = UnderpassScenario.Point(10, 6);
+            foreach (var position in new[] { above, below, edge })
+                NavigationChecks.Reject<ArgumentException>(() => world.AddInitialUnit(2, position, 1));
+
+            Send(CommandKind.EnqueueTask, "permit");
+            var tasks = new TaskPose[world.TaskCount];
+            world.CopyTaskPoses(tasks);
+            var task = tasks.Single();
+            NavigationChecks.Check(task.Ready, "Missing placement permit.");
+            foreach (bool open in new[] { true, false })
+            {
+                if (!open) world.Step([new(world.Tick + 1, 0, 1, CommandKind.Destroy, bridge)]);
+                long credits = Player(world, 1).Credits;
+                foreach (var position in new[] { above, below, edge })
+                {
+                    NavigationChecks.Check(!world.CanAccessBuildingSite(yard, 2, position, 0), "Static preview accepted the bridge.");
+                    Send(CommandKind.PlanConstruction, "plan", position);
+                    NavigationChecks.Check(world.ConstructionProjectCount == 0, "An invalid blueprint reserved the bridge.");
+                    Send(CommandKind.PlaceProduced, "permit", position, task.Id);
+                    NavigationChecks.Check(world.TaskCount == 1, "Rejected placement consumed the permit.");
+                    world.Step([new(world.Tick + 1, 0, 1, CommandKind.Spawn, Position: position, UnitType: 2, Owner: 1)]);
+                    NavigationChecks.Check(world.Count == 2 && Player(world, 1).Credits == credits, "The bridge placement spawned or charged for a building.");
+                }
+            }
+            NavigationChecks.Check(world.CanAccessBuildingSite(yard, 2, clear, 0), "A neighbouring site was rejected.");
+            Send(CommandKind.PlaceProduced, "permit", clear, task.Id);
+            NavigationChecks.Check(world.Count == 3 && world.TaskCount == 0, "The adjacent site did not accept the retained permit.");
+
+            void Send(CommandKind kind, string action, WorldPosition position = default, long taskId = 0) =>
+                world.Step([new(world.Tick + 1, 0, 1, kind, yard, position, Action: action, TaskId: taskId)]);
+        });
+
         test("Teleport gate: an engineer can build a rotated portal and a tank can drive through it", () =>
         {
             var catalog = TestContent.Manifest("isometric/game.yaml").LoadUnits();

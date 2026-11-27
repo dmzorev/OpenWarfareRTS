@@ -205,7 +205,7 @@ public sealed partial class SimulationWorld
                 entityOrders.CombatTarget = _entityHandles[target].Get<EntityIdentity>().Id;
             }
             entityPresentation.HasAim = true; entityPresentation.AimEntity = entityOrders.CombatTarget;
-            if (repair && !PrepareAirWork(entity, _entityHandles[target].Get<SpatialState>().Position))
+            if (repair && !PrepareAirWork(entity, DisplayAimPoint(target, entity.Get<SpatialState>().Position)))
             { entityOrders.OrderPhase = OrderPhase.Approaching; continue; }
             if (InWeaponRange(i, target, weapon.Range, weapon) && (_types[entityIdentity.Type].Footprint is not null || StopAllowed(entityIdentity.Type, entity.Get<SpatialState>().Position))) { Halt(i); entityOrders.OrderPhase = OrderPhase.Engaging; }
             else if (TargetBelowMinimum(i, target, weapon) || entityOrders.OrderPhase == OrderPhase.Withdrawing && entityMotion.Moving)

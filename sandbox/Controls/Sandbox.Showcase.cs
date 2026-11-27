@@ -30,7 +30,10 @@ public partial class Sandbox
             string picked = Selected() is { } selected
                 ? _selection.Count > 1 ? $"Выбрано: {_selection.Count}" : _catalog!.Presentations[selected.UnitType].Name
                 : "Выберите отряд";
-            return $"{BridgeStatus(BridgeId, "Основной мост")}\n{BridgeStatus(CrossBridgeId, "Поперечный мост")}\n{picked}" +
+            string crossing = _underpassScenario ? (_pickUnderpassFloor ? "Клики по низине" : "Клики по полотну") :
+                BridgeStatus(CrossBridgeId, "Поперечный мост");
+            if (Selected() is { UnderBridge: true }) picked += " · под мостом";
+            return $"{BridgeStatus(BridgeId, "Основной мост")}\n{crossing}\n{picked}" +
                 (_notice.Length == 0 ? "" : "\n" + _notice);
 
             string BridgeStatus(EntityId id, string name)
@@ -92,8 +95,11 @@ public partial class Sandbox
         var row = new HBoxContainer(); column.AddChild(row);
         AddOrderButtons(row);
         if (_buildings) AddBuildingTools(column);
-        var label = new Label { Text = _bridges
-            ? "Выделите отряд рамкой и нажмите ПКМ на другом берегу. Танк: A → ЛКМ по мосту. Инженер: ПКМ по повреждённому мосту. R — сброс."
+        else if (_underpassScenario) AddFootprintView();
+        var label = new Label { Text = _underpassScenario
+            ? "U — выбрать полотно или низину. ПКМ — идти. H — удерживать позицию. F8 — сменить сторону. R — сброс."
+            : _bridges
+            ? "ПКМ — идти, в том числе на мост. H — удерживать позицию. A + ЛКМ по мосту — атака. ПКМ инженером по руинам — ремонт. R — сброс."
             : "Tab / Shift+Tab — тип · Q–Y — действия · ПКМ по способности — авто · Shift — 5 заказов · ПКМ по заказу — повтор · очередь: ЛКМ −1 / Shift −5 / ПКМ всё" };
         label.AddThemeFontSizeOverride("font_size", 12); column.AddChild(label);
     }

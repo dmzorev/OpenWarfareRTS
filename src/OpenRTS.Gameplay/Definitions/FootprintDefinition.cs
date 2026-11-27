@@ -35,6 +35,15 @@ public sealed class FootprintDefinition
     }
     public WorldBox Bounds(FootprintCell cell, WorldPosition position) => new(position.X - HalfWidth + cell.X * CellSize, position.Y - HalfHeight + cell.Y * CellSize,
         position.X - HalfWidth + (cell.X + 1) * CellSize, position.Y - HalfHeight + (cell.Y + 1) * CellSize);
+    public bool Overlaps(WorldPosition position, WorldBox area)
+    {
+        foreach (var cell in Cells)
+        {
+            var box = Bounds(cell, position);
+            if (box.MinX < area.MaxX && area.MinX < box.MaxX && box.MinY < area.MaxY && area.MinY < box.MaxY) return true;
+        }
+        return false;
+    }
     public bool Overlaps(WorldPosition position, FootprintDefinition other, WorldPosition otherPosition)
     {
         if (Math.Abs(position.X - otherPosition.X) >= HalfWidth + other.HalfWidth ||

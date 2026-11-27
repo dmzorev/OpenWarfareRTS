@@ -95,20 +95,20 @@ public sealed partial class SimulationWorld
                 // shortcut: steering is instantaneous; add turn limits when missiles need inertia.
                 if (!_indices.TryGetValue(shot.Target, out int target) || !IsOnMap(_entityHandles[target])) { Expire(shot); continue; }
                 var entity = _entityHandles[target];
-                var position = entity.Get<SpatialState>().Position;
-                shot.Destination = WeaponPoint(ObjectGeometry.ClosestPoint(TypeOf(entity), position, shot.Position) with { Elevation = position.Elevation },
-                    weapon, Airborne(entity));
+                var aim = TargetContact(target, shot.Position);
+                if (!IsBridge(shot.Target)) aim = aim with { Elevation = entity.Get<SpatialState>().Position.Elevation };
+                shot.Destination = WeaponPoint(aim, weapon, Airborne(entity));
             }
             int budget = Math.Min(shot.Remaining, weapon.ProjectileSpeed);
-            bool spatial = weapon.SpatialTrajectory;
+            bool spatial = weapon.SpatialTrajectory || _underpassNavigation is not null;
             var next = weapon.HasFlightProfile ? ProfileStep(shot, shot.Remaining) :
                 spatial ? SpatialStep(shot.Position, shot.Destination, budget) : StepTowards(shot.Position, shot.Destination, budget);
             // Round distance upwards so rounding cannot extend a missile's fuel budget.
             shot.Remaining -= Math.Max(1, ProjectileTravel(shot.Position, next, spatial));
             // shortcut: wall effects use the segment start; calculate exact entry when impact placement matters.
-            bool traceTerrain = weapon.HasFlightProfile || TracesCliffRelief(weapon);
-            if (!traceTerrain && _baseGrid is not null &&
-                !(spatial ? SpatialTerrainClear(shot.Position, next) : TerrainGeometry.Clear(_baseGrid, shot.Position, next, 0)))
+            bool traceTerrain = weapon.HasFlightProfile || TracesCliffRelief(weapon) || _underpassNavigation is not null;
+            if (!traceTerrain && CombatTerrain() is { } grid &&
+                !(spatial ? SpatialTerrainClear(shot.Position, next) : TerrainGeometry.Clear(grid, shot.Position, next, 0)))
             { Hit(shot, default, shot.Position); continue; }
             int fraction = 65537;
             var hit = weapon.Projectile == ProjectileKind.Grenade ? default :
@@ -119,7 +119,14 @@ public sealed partial class SimulationWorld
             if (hit.Value != 0 && fraction <= 65536)
             { Hit(shot, hit, spatial ? SpatialInterpolate(shot.Position, next, fraction) : Interpolate(shot.Position, next, fraction)); continue; }
             shot.Position = next;
-            if (shot.Position == shot.Destination) { Hit(shot, default, shot.Position); continue; }
+            if (shot.Position == shot.Destination)
+            {
+                EntityId bridge = IsBridge(shot.Target) && (weapon.ScatterRadius == 0 ||
+                    DistanceSquared(shot.Position, TargetContact(_indices[shot.Target], shot.Position)) <= (long)weapon.SplashRadius * weapon.SplashRadius)
+                    ? shot.Target : default;
+                Hit(shot, bridge, shot.Position);
+                continue;
+            }
             if (shot.Remaining <= 0) { Expire(shot); continue; }
             _projectiles[write++] = shot;
         }
@@ -144,13 +151,13 @@ public sealed partial class SimulationWorld
         {
             if (!_indices.TryGetValue(id, out int i)) continue;
             var actor = _entityHandles[i];
-            if (!WeaponAccepts(weapon, actor) || id == source || !weapon.FriendlyFire && AreAllied(actor.Get<OwnershipState>().Owner, owner))
+            if (!WeaponAccepts(weapon, actor) || id == source || IsBridge(id) || !weapon.FriendlyFire && AreAllied(actor.Get<OwnershipState>().Owner, owner))
                 continue;
             var spatial = actor.Get<SpatialState>();
             var previous = swept ? spatial.Previous : spatial.Position;
             var type = TypeOf(actor);
             int t;
-            if (weapon.SpatialTrajectory)
+            if (weapon.SpatialTrajectory || _underpassNavigation is not null)
                 t = SpatialHitFraction(from, to, previous, spatial.Position, type);
             else if (type.Footprint is { } footprint)
             {

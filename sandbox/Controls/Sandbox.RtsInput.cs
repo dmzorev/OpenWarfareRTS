@@ -177,9 +177,10 @@ public partial class Sandbox
             var pose = _displayPoses[i];
             if (IsBridgeTarget(pose) || !_catalog!.Presentations[pose.UnitType].Selectable) continue;
             var type = _catalog.Units[pose.UnitType].WithRotation(pose.QuarterTurns); bool footprint = type.Footprint is not null;
+            if (_underpassScenario && type.Flight is null && Math.Abs(pose.Current.Elevation - point.Elevation) > 512) continue;
             if (type.Flight is not null)
             {
-                var click = _camera!.UnprojectPosition(new(point.X / 1024f, 0, point.Y / 1024f));
+                var click = _camera!.UnprojectPosition(new(point.X / 1024f, point.Elevation / 1024f, point.Y / 1024f));
                 float pixels = Screen(pose).DistanceSquaredTo(click);
                 float radius = _sprites!.PickRadius(pose, _camera, _displayAlpha);
                 if (pixels <= radius * radius && (selected is null || !selectedAircraft || pixels < best))
@@ -313,12 +314,12 @@ public partial class Sandbox
                 UnitActionKind.Repair => type.Weapons.Any(m => m.Weapon.Effect == WeaponEffect.Repair), _ => true };
         });
         if (kind == UnitActionKind.Attack && (!_selectionPoses.TryGetValue(target, out var attacked) || !ExplicitAttackTarget(attacked)))
-        { _notice = "Атака: выберите вражеский юнит."; return false; }
+        { _notice = "Выберите вражеский юнит или открытый мост для атаки."; return false; }
         if (kind == UnitActionKind.Attack && _selectionPoses.TryGetValue(target, out var airTarget) &&
             _catalog!.Units[airTarget.UnitType].Flight is not null && !CanDamageSelected(airTarget))
         { _notice = "Выбранное оружие не поражает эту категорию цели."; return false; }
         if (kind == UnitActionKind.Repair && (!_selectionPoses.TryGetValue(target, out var repaired) || !RepairTarget(repaired)))
-        { _notice = "Ремонт: выберите повреждённую союзную технику или здание."; return false; }
+        { _notice = "Выберите повреждённую союзную технику, здание или мост для ремонта."; return false; }
         var recipients = ids.Where(id => target.Value == 0 || !_selectionPoses.TryGetValue(target, out var victim) ||
             (kind == UnitActionKind.Repair ? IsBridgeTarget(victim) || _selectionPoses[id].Presentation.Owner == victim.Presentation.Owner :
                 kind != UnitActionKind.Attack || _selectionPoses[id].Presentation.Owner != victim.Presentation.Owner)).ToArray();
@@ -328,7 +329,7 @@ public partial class Sandbox
     private WorldPosition? CommandPoint(Vector2 pixel)
     {
         if (_terminal is not null && (!Playfield().HasPoint(pixel) || OverRtsPanel(pixel))) return null;
-        if (_rampTerrain is not null) return BridgeSurfacePoint(pixel) ?? RampPick(pixel);
+        if (_rampTerrain is not null) return _pickUnderpassFloor ? RampPick(pixel) : BridgeSurfacePoint(pixel) ?? RampPick(pixel);
         if (GroundPoint(pixel) is not { } ground || ground.X < 0 || ground.Z < 0 || ground.X > _mapWidth || ground.Z > _mapDepth) return null;
         return MousePoint(pixel);
     }
@@ -390,7 +391,8 @@ public partial class Sandbox
         bool enemy = picked is { } enemyPose && Enemy(enemyPose);
         bool repair = !enemy && picked is { } ally && RepairTarget(ally) && CanIssue(UnitActionKind.Repair) && !click.CtrlPressed;
         if (repair && !IsBridgeTarget(picked!.Value) && ContextRepair(picked.Value)) return;
-        IssueAction(repair ? UnitActionKind.Repair : enemy && !click.CtrlPressed ? UnitActionKind.Attack : UnitActionKind.Move, point, picked?.Id ?? default, click.ShiftPressed);
+        var context = repair ? UnitActionKind.Repair : enemy && !click.CtrlPressed ? UnitActionKind.Attack : UnitActionKind.Move;
+        IssueAction(context, point, context == UnitActionKind.Move ? default : picked!.Value.Id, click.ShiftPressed);
     }
     public override void _Input(InputEvent input)
     {
@@ -446,6 +448,12 @@ public partial class Sandbox
 
     private bool HandleRtsKey(InputEventKey key, Key code)
     {
+        if (_underpassScenario && code == Key.U)
+        {
+            _pickUnderpassFloor = !_pickUnderpassFloor;
+            UpdateRtsCursor();
+            return true;
+        }
         if (RotatePlacement(code)) return true;
         if (code is Key.Delete or Key.Backspace && _selectedProject.Value != 0) { CancelProject(); return true; }
         if (code == Key.Escape && _sitePlacement is not null) { ResetPlacementRotation(); _sitePlacement = null; _panelDirty = true; return true; }
@@ -511,7 +519,8 @@ public partial class Sandbox
                     (hovered is not { } air || _catalog!.Units[air.UnitType].Flight is null || CanDamageSelected(air)) ? RtsCursor.Attack : RtsCursor.Unavailable;
                 else if (_armedAction is null && hovered is { } allyHover && Ally(allyHover)) cursor = RtsCursor.Select;
                 else cursor = CanIssue(UnitActionKind.Move) ? RtsCursor.Move : RtsCursor.Unavailable;
-                if (cursor is RtsCursor.Move or RtsCursor.Attack && _displayGrid is { } grid && Selected() is { } primary)
+                if (cursor is RtsCursor.Move or RtsCursor.Attack &&
+                    (_pickUnderpassFloor ? _underpassFloor : _displayGrid) is { } grid && Selected() is { } primary)
                 {
                     if (!ReferenceEquals(grid, _cursorGrid)) { _cursorResolvers.Clear(); _cursorGrid = grid; }
                     if (hovered is null || cursor == RtsCursor.Move)

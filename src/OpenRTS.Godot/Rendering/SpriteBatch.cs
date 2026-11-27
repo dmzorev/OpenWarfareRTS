@@ -12,21 +12,47 @@ internal sealed class SpriteBatch
     private readonly Texture2D _texture;
     private readonly Rect2 _region;
     private readonly bool _teamPaint;
-    private static Shader? _translucentShader;
-    internal SpriteBatch Translucent() => new(_texture, _region, _teamPaint, true);
-    internal SpriteBatch(Texture2D texture, Rect2 region, bool teamPaint, bool translucent = false)
+    private const string AlphaCutout = "ALPHA_SCISSOR_THRESHOLD = 0.08;";
+    private static Shader? _translucentShader, _occludedShader, _visibleSpriteShader;
+    internal SpriteBatch Translucent() => new(_texture, _region, _teamPaint, translucent: true);
+    internal SpriteBatch Occluded() => new(_texture, _region, _teamPaint, translucent: true, occluded: true);
+    internal SpriteBatch(Texture2D texture, Rect2 region, bool teamPaint, bool translucent = false, bool occluded = false)
     {
         _texture = texture; _region = region; _teamPaint = teamPaint;
-        var shader = GD.Load<Shader>("res://shaders/team_sprite.gdshader");
+        var opaque = GD.Load<Shader>("res://shaders/team_sprite.gdshader");
+        var shader = opaque;
         // Cutout sprites stay in the opaque pass; fading sprites need alpha blending.
         if (translucent) shader = _translucentShader ??= new Shader { Code = shader.Code.Replace(
-            "ALPHA_SCISSOR_THRESHOLD = 0.08;", "if (sample_color.a < 0.08) discard;") };
-        var material = new ShaderMaterial { Shader = shader };
-        material.SetShaderParameter("sprite_texture", texture);
-        material.SetShaderParameter("uv_rect", new Vector4(region.Position.X, region.Position.Y, region.Size.X, region.Size.Y));
-        material.SetShaderParameter("team_paint", teamPaint);
+            AlphaCutout, "if (sample_color.a < 0.08) discard;") };
+        if (occluded) shader = _occludedShader ??= new Shader
+        {
+            Code = shader.Code.Replace("cull_disabled;", "cull_disabled, depth_test_inverted, depth_draw_never;")
+                .Replace("* COLOR.rgb;", "* COLOR.rgb * vec3(0.57, 0.62, 0.69);")
+                .Replace("sample_color.a * COLOR.a;", "sample_color.a * COLOR.a * 0.58;")
+        };
+        var material = MakeMaterial(shader);
+        if (occluded)
+        {
+            // Restore visible opaque parts over the silhouette, including a turret covering its own hull.
+            material.RenderPriority = -2;
+            material.NextPass = MakeMaterial(_visibleSpriteShader ??= new Shader
+            {
+                Code = opaque.Code.Replace("cull_disabled;", "cull_disabled, depth_draw_never;")
+                    .Replace("team = INSTANCE_CUSTOM;", "team = INSTANCE_CUSTOM;\n    POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);\n    POSITION.z += 0.000001 * POSITION.w;")
+                    .Replace(AlphaCutout, "if (ALPHA < 0.08 || COLOR.a < 0.999) discard;\n    ALPHA = 1.0;")
+            }, -1);
+        }
         Node = new() { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
             UseColors = true, UseCustomData = true, Mesh = new PlaneMesh { Size = Vector2.One, Material = material } } };
+
+        ShaderMaterial MakeMaterial(Shader source, int priority = 0)
+        {
+            var result = new ShaderMaterial { Shader = source, RenderPriority = priority };
+            result.SetShaderParameter("sprite_texture", texture);
+            result.SetShaderParameter("uv_rect", new Vector4(region.Position.X, region.Position.Y, region.Size.X, region.Size.Y));
+            result.SetShaderParameter("team_paint", teamPaint);
+            return result;
+        }
     }
     internal void Clear() => Count = 0;
     internal void Add(Vector3 position, float angle, Vector2 size, Color tint, Color team)

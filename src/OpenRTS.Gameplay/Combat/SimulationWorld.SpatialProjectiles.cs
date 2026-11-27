@@ -56,14 +56,14 @@ public sealed partial class SimulationWorld
 
     // Ground poses give the support height. Fire from inside the existing ground hit volume.
     private WorldPosition WeaponPoint(WorldPosition point, WeaponDefinition weapon, bool airborne = false) =>
-        !airborne && (weapon.HasFlightProfile || TracesCliffRelief(weapon))
+        !airborne && (weapon.HasFlightProfile || TracesCliffRelief(weapon) || _underpassNavigation is not null)
         ? point with { Elevation = point.Elevation + 128 } : point;
 
     private bool SpatialTerrainClear(WorldPosition from, WorldPosition to) => SpatialTerrainHit(from, to) == 65537;
 
     private int SpatialTerrainHit(WorldPosition from, WorldPosition to, bool profile = false)
     {
-        if (_baseGrid is not { } grid) return 65537;
+        if (CombatTerrain() is not { } grid) return 65537;
         int size = grid.CellSize;
         if (Math.Min(from.X, to.X) < 0 || Math.Min(from.Y, to.Y) < 0 || Math.Max(from.X, to.X) >= Width || Math.Max(from.Y, to.Y) >= Depth) return 0;
         int x = from.X / size, y = from.Y / size, ex = to.X / size, ey = to.Y / size;
@@ -72,8 +72,8 @@ public sealed partial class SimulationWorld
         long ax = Math.Abs(dx), ay = Math.Abs(dy);
         long tx = sx > 0 ? (long)(x + 1) * size - from.X : from.X - (long)x * size;
         long ty = sy > 0 ? (long)(y + 1) * size - from.Y : from.Y - (long)y * size;
-        bool relief = grid.HasSurfaceCuts || profile;
-        int first = 65537;
+        bool relief = grid.HasSurfaceCuts || profile || _underpassNavigation is not null;
+        int first = BridgeSlabHit(from, to);
         while (true)
         {
             Visit(x, y);
@@ -94,7 +94,7 @@ public sealed partial class SimulationWorld
             // shortcut: binary terrain blockers have a 512-unit height; author obstacle heights when a game needs tall air obstacles.
             int extra = grid.IsBlocked(cell) ? 512 : -1;
             var cut = grid.SurfaceCutAt(cell);
-            var rise = profile ? grid.SurfaceRiseAt(cell) : default;
+            var rise = profile || _underpassNavigation is not null ? grid.SurfaceRiseAt(cell) : default;
             if (rise == default)
                 first = Math.Min(first, SpatialBoxHit(from, to, bounds, -WorldPosition.MaximumExtent, surface + extra));
             else

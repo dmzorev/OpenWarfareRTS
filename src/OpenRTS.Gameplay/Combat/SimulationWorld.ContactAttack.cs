@@ -50,16 +50,17 @@ public sealed partial class SimulationWorld
         var from = actor.Get<SpatialState>().Position;
         var muzzle = WeaponPoint(ObjectGeometry.ClosestPoint(TypeOf(actor), from, point) with { Elevation = from.Elevation },
             weapon, Airborne(actor));
+        if (BridgeOccludes(from, point)) { tooClose = false; return false; }
         if (!weapon.HasFlightProfile) point = ContactWeaponPoint(point, weapon);
-        bool spatial = !weapon.HasFlightProfile && (weapon.SpatialTrajectory || IsAircraft(actor));
+        bool spatial = !weapon.HasFlightProfile && (weapon.SpatialTrajectory || IsAircraft(actor) || _underpassNavigation is not null);
         long distance = ProjectileDistanceSquared(muzzle, point, spatial);
         tooClose = weapon.BelowMinimum(distance);
         return !tooClose && distance <= (long)weapon.Range * weapon.Range &&
-            (weapon.HasFlightProfile || _baseGrid is null || (spatial ? SpatialTerrainClear(muzzle, point) : TerrainGeometry.Clear(_baseGrid, muzzle, point, 0)));
+            (weapon.HasFlightProfile || CombatTerrain() is not { } grid || (spatial ? SpatialTerrainClear(muzzle, point) : TerrainGeometry.Clear(grid, muzzle, point, 0)));
     }
 
     private WorldPosition ContactWeaponPoint(WorldPosition point, WeaponDefinition weapon) =>
-        (weapon.HasFlightProfile || TracesCliffRelief(weapon)) && (uint)point.X <= Width && (uint)point.Y <= Depth
+        (weapon.HasFlightProfile || TracesCliffRelief(weapon) || _underpassNavigation is not null) && (uint)point.X <= Width && (uint)point.Y <= Depth
             ? WeaponPoint(point, weapon, point.Elevation > GroundHeight(point) + 256) : point;
 
     private void UpdateContactOrder(int index)

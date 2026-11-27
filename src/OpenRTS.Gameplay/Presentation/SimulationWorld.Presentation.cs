@@ -64,7 +64,7 @@ public sealed partial class SimulationWorld
                 {
                     if (entityPresentation.AimEntity.Value != 0)
                     {
-                        if (_indices.TryGetValue(entityPresentation.AimEntity, out int target)) aim = _entityHandles[target].Get<SpatialState>().Position;
+                        if (_indices.TryGetValue(entityPresentation.AimEntity, out int target)) aim = DisplayAimPoint(target, spatial.Position);
                         else { entityPresentation.HasAim = false; entityPresentation.AimEntity = default; entityPresentation.AimPoint = default; }
                     }
                     else aim = entityPresentation.AimPoint;

@@ -18,7 +18,7 @@ internal sealed class BridgeArtwork(Texture2D atlas)
     private readonly StandardMaterial3D _rubble = Material(atlas, cutout: true);
     private readonly Vector2 _atlasSize = atlas.GetSize();
 
-    public Node3D[] Build(MapBridgeDeck deck, float level)
+    public Node3D[] Build(MapBridgeDeck deck, float level, bool underpass = false)
     {
         Node3D[] states =
         [
@@ -71,8 +71,11 @@ internal sealed class BridgeArtwork(Texture2D atlas)
                 float pierStart = first ? start : start - 0.22f;
                 float pierEnd = first ? start + 0.72f : start + 0.22f;
                 float inset = first ? rail : deck.Width * 0.19f;
-                Sides(concrete, pierStart, pierEnd, inset, deck.Width - inset, pierBase, top - slab, cement.Darkened(0.16f));
-                if (last) Sides(concrete, end - 0.72f, end, rail, deck.Width - rail, pierBase, top - slab, cement.Darkened(0.16f));
+                if (!underpass)
+                {
+                    Sides(concrete, pierStart, pierEnd, inset, deck.Width - inset, pierBase, top - slab, cement.Darkened(0.16f));
+                    if (last) Sides(concrete, end - 0.72f, end, rail, deck.Width - rail, pierBase, top - slab, cement.Darkened(0.16f));
+                }
                 concrete.Commit(mesh);
             }
             return Instance(mesh);

@@ -18,7 +18,7 @@ public partial class Sandbox
         var footprint = _catalog!.Units[unitType ?? PlaceableType].WithRotation(_placementTurns).Footprint!; int step = _displayGrid?.CellSize ?? 1024;
         int x = (int)Math.Round((point.X - footprint.HalfWidth) / (double)step, MidpointRounding.AwayFromZero) * step + footprint.HalfWidth;
         int y = (int)Math.Round((point.Y - footprint.HalfHeight) / (double)step, MidpointRounding.AwayFromZero) * step + footprint.HalfHeight;
-        return new(Math.Clamp(x, 0, (int)_mapWidth * 1024), Math.Clamp(y, 0, (int)_mapDepth * 1024));
+        return new(Math.Clamp(x, 0, (int)_mapWidth * 1024), Math.Clamp(y, 0, (int)_mapDepth * 1024), point.Elevation);
     }
     private void ResetPlacementRotation()
     {
@@ -73,7 +73,7 @@ public partial class Sandbox
 
     private void AddBuildingTools(VBoxContainer column)
     {
-        _footprintView = new(); AddChild(_footprintView.Node);
+        AddFootprintView();
         if (_skirmish) return;
         var row = new HBoxContainer(); column.AddChild(row);
         _placeablePicker = new() { FocusMode = Control.FocusModeEnum.None };
@@ -85,6 +85,11 @@ public partial class Sandbox
         Button("B · Разместить", () => { ResetPlacementRotation(); _placing = true; _sitePlacement = null; _productionPlacement = null; _armedCustom = null; _armedAction = null; });
         Button("Del · Убрать", () => RemoveBuilding(false)); Button("Backspace · Разрушить", () => RemoveBuilding(true));
         Button("Обломки: очистить", () => _sprites!.ClearWrecks());
+    }
+    private void AddFootprintView()
+    {
+        _footprintView = new();
+        AddChild(_footprintView.Node);
     }
     private void RemoveBuilding(bool wreck)
     {
@@ -114,6 +119,12 @@ public partial class Sandbox
         if (input.ButtonIndex == MouseButton.Right) { _placing = false; _productionPlacement = null; return true; }
         if (input.ButtonIndex != MouseButton.Left) return true;
         var position = PlacementPoint(point); uint owner = _placeableId.StartsWith("nature-", StringComparison.Ordinal) ? 0u : 1u;
+        var footprint = _catalog!.Units[PlaceableType].WithRotation(_placementTurns).Footprint!;
+        if (FootprintOverBridge(footprint, position))
+        {
+            _notice = "На мосту и под ним строить нельзя.";
+            return true;
+        }
         if (_productionPlacement is { } task)
         { var producer = _catalog!.Units[_selectionPoses[task.Producer].UnitType];
             _session!.Submit(CommandKind.PlaceProduced, position, entity: task.Producer, action: producer.Products[task.Product].Id, taskId: task.Id, quarterTurns: _placementTurns); return true; }
@@ -132,7 +143,8 @@ public partial class Sandbox
             preview = _catalog!.Units[building.UnitType].WithRotation(building.QuarterTurns).Footprint;
             valid = _sitePlacement is not null ? CanPlanSite(building.UnitType, point) :
                 point.X >= preview!.HalfWidth && point.Y >= preview.HalfHeight &&
-                point.X + preview.HalfWidth <= _mapWidth * 1024 && point.Y + preview.HalfHeight <= _mapDepth * 1024;
+                point.X + preview.HalfWidth <= _mapWidth * 1024 && point.Y + preview.HalfHeight <= _mapDepth * 1024 &&
+                !FootprintOverBridge(preview, point);
         }
         var project = _visibleProjects.FirstOrDefault(p => p.Id == _selectedProject);
         if (project.Id.Value != 0) definition = _catalog!.Units[project.UnitType].WithRotation(project.QuarterTurns).Footprint;

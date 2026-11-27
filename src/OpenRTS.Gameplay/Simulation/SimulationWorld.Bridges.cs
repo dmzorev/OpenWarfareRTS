@@ -5,8 +5,10 @@ namespace OpenRTS.Core;
 
 public sealed partial class SimulationWorld
 {
-    private readonly SortedDictionary<uint, (int[] Cells, byte Terrain)> _bridgeDecks = new();
+    private readonly record struct BridgeApproach(int Cell, WorldBox Edge, int OffsetX, int OffsetY);
+    private readonly SortedDictionary<uint, (int[] Cells, byte Terrain, BridgeApproach[] Approaches)> _bridgeDecks = new();
     private Dictionary<EntityId, long> _closedBridges = new();
+    private NavigationGrid? _bridgeCombatTerrain;
 
     /// <summary>Attaches a bridge at the map surface to a destructible bank actor. Register before placing units on the deck.</summary>
     public void AddInitialBridge(EntityId actor, IEnumerable<GridCell> deck, byte terrain = 0)
@@ -34,8 +36,53 @@ public sealed partial class SimulationWorld
             if (FootprintTouchesDeck(TypeOf(structure).Footprint!, structure.Get<SpatialState>().Position, cells))
                 throw new ArgumentException("A bridge deck cannot overlap a building footprint.", nameof(deck));
         }
-        _bridgeDecks.Add(actor.Value, (cells, terrain));
+        _bridgeDecks.Add(actor.Value, (cells, terrain, BridgeApproaches(grid, cells)));
+        _bridgeCombatTerrain = null;
         CommitGrid(ComposeFootprints(grid));
+    }
+
+    private BridgeApproach[] BridgeApproaches(NavigationGrid grid, int[] cells)
+    {
+        var approaches = new List<BridgeApproach>();
+        int inset = grid.CellSize > 2 ? 1 : 0;
+        int forward = grid.CellSize > 1 ? 1 : 0;
+        foreach (int cell in cells)
+        {
+            var edges = BridgeCellBounds(cell);
+            int x = cell % grid.Width, y = cell / grid.Width;
+            Add(x - 1, y, edges with { MaxX = edges.MinX, MinY = edges.MinY + inset, MaxY = edges.MaxY - 1 }, -1, 0);
+            Add(x + 1, y, edges with { MinX = edges.MaxX, MinY = edges.MinY + inset, MaxY = edges.MaxY - 1 }, forward, 0);
+            Add(x, y - 1, edges with { MaxY = edges.MinY, MinX = edges.MinX + inset, MaxX = edges.MaxX - 1 }, 0, -1);
+            Add(x, y + 1, edges with { MinY = edges.MaxY, MinX = edges.MinX + inset, MaxX = edges.MaxX - 1 }, 0, forward);
+
+            void Add(int bx, int by, WorldBox edge, int dx, int dy)
+            {
+                if ((uint)bx >= grid.Width || (uint)by >= grid.Height) return;
+                int bank = by * grid.Width + bx;
+                if (Array.BinarySearch(cells, bank) < 0) approaches.Add(new(cell, edge, dx, dy));
+            }
+        }
+        return approaches.ToArray();
+    }
+
+    private WorldPosition BridgeAimPoint(WorldPosition source, WorldPosition anchor, UnitDefinition type, BridgeApproach[] approaches)
+    {
+        var grid = _baseGrid!;
+        var best = ObjectGeometry.ClosestPoint(type, anchor, source);
+        long distance = ProjectileDistanceSquared(source, best, spatial: true);
+        foreach (var approach in approaches)
+        {
+            var edge = approach.Edge.Closest(source);
+            // Place contact just outside the deck so a destroyed crossing can still be repaired.
+            var point = new WorldPosition(edge.X + approach.OffsetX, edge.Y + approach.OffsetY);
+            int bank = grid.CellAt(point);
+            if (!type.Locomotor.At(grid, point).CanStop ||
+                grid.SurfaceElevationAt(bank, edge.X, edge.Y) != grid.SurfaceElevationAt(approach.Cell, edge.X, edge.Y)) continue;
+            point = point with { Elevation = grid.SurfaceElevationAt(bank, point.X, point.Y) };
+            long next = ProjectileDistanceSquared(source, point, spatial: true);
+            if (next < distance) { best = point; distance = next; }
+        }
+        return best;
     }
 
     public bool TryGetBridge(EntityId id, out bool open)
@@ -51,7 +98,8 @@ public sealed partial class SimulationWorld
         ThrowIfDisposed();
         if (!TryGetEntity(actor, out var entity) || !IsOnMap(entity) || !UsesDeckSupport(entity)) return default;
         foreach (var (id, deck) in _bridgeDecks)
-            if (!_closedBridges.ContainsKey(new(id)) && DependsOnDeck(entity, deck.Cells)) return new(id);
+            if (!_closedBridges.ContainsKey(new(id)) && (id != _underpassBridge.Value || !OnLowerSurface(entity.Get<SpatialState>().Position)) &&
+                DependsOnDeck(entity, deck.Cells)) return new(id);
         return default;
     }
 
@@ -79,26 +127,35 @@ public sealed partial class SimulationWorld
         return cells.Any(cell => BodyGeometry.SweptBox(position, position, BridgeCellBounds(cell), body));
     }
 
-    private bool FootprintTouchesDeck(FootprintDefinition footprint, WorldPosition position, int[] cells)
+    private bool FootprintOverBridge(FootprintDefinition footprint, WorldPosition position)
     {
-        foreach (var cell in footprint.Cells)
-        {
-            var bounds = footprint.Bounds(cell, position);
-            foreach (int index in cells)
-            {
-                var deck = BridgeCellBounds(index);
-                if (bounds.MinX < deck.MaxX && bounds.MaxX > deck.MinX &&
-                    bounds.MinY < deck.MaxY && bounds.MaxY > deck.MinY) return true;
-            }
-        }
+        foreach (var deck in _bridgeDecks.Values)
+            if (FootprintTouchesDeck(footprint, position, deck.Cells)) return true;
         return false;
     }
 
-    private void StampBridgeDecks()
+    private bool FootprintTouchesDeck(FootprintDefinition footprint, WorldPosition position, int[] cells)
+    {
+        foreach (int cell in cells)
+            if (footprint.Overlaps(position, BridgeCellBounds(cell))) return true;
+        return false;
+    }
+
+    private NavigationGrid? CombatTerrain()
+    {
+        if ((_underpassBase ?? _baseGrid) is not { } grid || _bridgeDecks.Count == 0) return _baseGrid;
+        if (_bridgeCombatTerrain is not null) return _bridgeCombatTerrain;
+        // Buildings intercept projectiles as entities. Only open bridges modify terrain cover.
+        var patches = new Dictionary<int, CellOverride>();
+        StampBridgeDecks(patches, _underpassBridge);
+        return _bridgeCombatTerrain = patches.Count == 0 ? grid : grid.Compose(patches, grid);
+    }
+
+    private void StampBridgeDecks(Dictionary<int, CellOverride> patches, EntityId exclude = default)
     {
         foreach (var (id, deck) in _bridgeDecks)
-            if (!_closedBridges.ContainsKey(new(id)))
-                foreach (int cell in deck.Cells) _cellOverrides.Add(cell, new(true, true, deck.Terrain));
+            if (id != exclude.Value && !_closedBridges.ContainsKey(new(id)))
+                foreach (int cell in deck.Cells) patches.Add(cell, new(true, true, deck.Terrain));
     }
 
     private void CollapseBridge(EntityId id, Entity bridge)
@@ -115,8 +172,10 @@ public sealed partial class SimulationWorld
         var cells = _bridgeDecks[id.Value].Cells;
         // Snapshot IDs before removals can relocate ECS rows.
         var occupants = _entityHandles.AsSpan(0, Count).ToArray()
-            .Where(e => IsOnMap(e) && UsesDeckSupport(e) && DependsOnDeck(e, cells))
+            .Where(e => IsOnMap(e) && UsesDeckSupport(e) &&
+                (id != _underpassBridge || e.Get<SpatialState>().Position.Elevation >= _underpassDeckElevation) && DependsOnDeck(e, cells))
             .Select(e => e.Get<EntityIdentity>().Id).OrderBy(e => e.Value).ToArray();
+        _bridgeCombatTerrain = null;
         CommitGrid(ComposeFootprints(_baseGrid!), bridgeChanged: true, collapseVictims: occupants.ToHashSet());
         EmitEvent(new(Tick, WorldEventKind.BridgeCollapsed, id, point, type));
         foreach (var occupant in occupants)
@@ -126,6 +185,7 @@ public sealed partial class SimulationWorld
     private void ReopenBridge(EntityId id, Entity bridge)
     {
         if (!_closedBridges.Remove(id)) return;
+        _bridgeCombatTerrain = null;
         CommitGrid(ComposeFootprints(_baseGrid!), bridgeChanged: true);
         EmitEvent(new(Tick, WorldEventKind.BridgeRestored, id, bridge.Get<SpatialState>().Position, bridge.Get<EntityIdentity>().Type));
     }
@@ -142,8 +202,11 @@ public sealed partial class SimulationWorld
         if (_closedBridges.Count == 0 || IsAircraft(_entityHandles[index])) return false;
         var actor = _entityHandles[index];
         int type = actor.Get<EntityIdentity>().Type;
-        var resolver = Resolver(type);
-        if (resolver.CanStop(goal)) return !resolver.CanReach(actor.Get<SpatialState>().Position, goal, StepCancellation);
+        var from = actor.Get<SpatialState>().Position;
+        var planner = SelectRoutePlanner(type, from, goal);
+        var resolver = planner.Resolver(type, _types[type].Locomotor);
+        if (resolver.CanStop(goal)) return !resolver.CanReach(from, goal, StepCancellation);
+        if (planner == _underpassNavigation && OnLowerSurface(goal)) return false;
         int cell = _navigation!.Grid.CellAt(goal);
         return _closedBridges.Keys.Any(id => Array.BinarySearch(_bridgeDecks[id.Value].Cells, cell) >= 0);
     }
@@ -152,7 +215,8 @@ public sealed partial class SimulationWorld
     {
         var actor = _entityHandles[index];
         int type = actor.Get<EntityIdentity>().Type;
-        var resolver = Resolver(type);
+        var planner = SelectRoutePlanner(type, actor.Get<SpatialState>().Position, order.Position);
+        var resolver = planner.Resolver(type, _types[type].Locomotor);
         ref var orders = ref actor.Get<OrderState>();
         if (!resolver.CanStop(order.Position) ||
             !resolver.CanReach(actor.Get<SpatialState>().Position, order.Position, StepCancellation))
@@ -181,11 +245,13 @@ public sealed partial class SimulationWorld
             writer.Write(closed);
             if (closed) writer.Write(tick);
         }
+        WriteUnderpass(writer);
     }
 
     private void SnapshotBridges(RuntimeArchive archive)
     {
         archive.Fields(this, nameof(_closedBridges));
+        if (archive.Reading) _bridgeCombatTerrain = null;
         if (_closedBridges is null || _closedBridges.Any(p => !IsBridge(p.Key) || p.Value < 1 || p.Value > Tick) ||
             _bridgeDecks.Keys.Any(id => !_indices.ContainsKey(new(id))))
             throw new InvalidDataException("Invalid bridge state in the runtime snapshot.");

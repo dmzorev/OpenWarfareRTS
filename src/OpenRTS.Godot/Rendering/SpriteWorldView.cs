@@ -62,6 +62,7 @@ public sealed class SpriteWorldView
     }
     private readonly List<SpriteBatch> _batches = [];
     private readonly Dictionary<SpriteBatch, SpriteBatch> _translucentBatches = [];
+    private readonly Dictionary<SpriteBatch, SpriteBatch> _occludedBatches = [];
     private readonly Dictionary<(ulong, Rect2), SpriteBatch> _textures = new();
     public Node3D Node { get; } = new() { Name = "SpriteUnits" };
     public int BatchCount => _batches.Count;
@@ -232,10 +233,19 @@ public sealed class SpriteWorldView
         return batch;
     }
 
+    private SpriteBatch OccludedBatch(SpriteBatch frame)
+    {
+        if (_occludedBatches.TryGetValue(frame, out var batch)) return batch;
+        batch = frame.Occluded();
+        _occludedBatches.Add(frame, batch); _batches.Add(batch); Node.AddChild(batch.Node);
+        return batch;
+    }
+
     private readonly HashSet<EntityId> _ghostIds = new();
 
     public void Apply(ReadOnlySpan<EntityPose> poses, float alpha, long tick, int tickRate, ReadOnlySpan<WeaponPose> weapons = default, ReadOnlySpan<ConstructionProjectPose> projects = default, ConstructionProjectPose? preview = null,
-        ReadOnlySpan<ContactPose> contacts = default, ContactDisplayStyle contactStyle = ContactDisplayStyle.BuildingModels)
+        ReadOnlySpan<ContactPose> contacts = default, ContactDisplayStyle contactStyle = ContactDisplayStyle.BuildingModels,
+        uint silhouetteOwner = 0)
     {
         alpha = Math.Clamp(alpha, 0, 1); double time = tick == 0 ? 0 : tick + alpha; SpriteCount = 0;
         _workTime = time;
@@ -382,6 +392,8 @@ public sealed class SpriteWorldView
                 pose.Order is { Kind: UnitActionKind.Move or UnitActionKind.AttackMove,
                     Phase: OrderPhase.Moving or OrderPhase.Approaching or OrderPhase.Waiting or OrderPhase.Withdrawing };
             Color tint = ghost ? new(0.7f, 0.9f, 1, 0.42f) : pose.Cloaked ? new(0.62f, 0.7f, 0.76f, 0.42f) : Colors.White;
+            bool silhouette = silhouetteOwner != 0 && view.Owner == silhouetteOwner && !ghost && pose.Health > 0 &&
+                model.Unit.Movable && model.Unit.Footprint is null;
             float scale = model.Scale, stateFlash = 0;
             for (int state = 0; state < model.States.Length; state++) if ((view.States & (1u << state)) != 0)
             {
@@ -534,6 +546,9 @@ public sealed class SpriteWorldView
                 var position = new Vector3(center.X, elevation, center.Y) + _depthAxis * (depth + partLayer * (stride / model.PartLayerCount));
                 position += _partHeightProjection * (runtime.Height * scale + cargoOffset.Y);
                 TintedBatch(frame, partTint).Add(position, drawAngle, size, partTint, team);
+                // The inverted depth test draws the silhouette only where the normal sprite is covered.
+                if (silhouette)
+                    OccludedBatch(frame).Add(position, drawAngle, size, partTint, team);
                 SpriteCount++;
             }
         }

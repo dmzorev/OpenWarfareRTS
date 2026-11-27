@@ -9,7 +9,8 @@ public enum GameplayConditions : byte
     None = 0,
     LowPower = 1,
     Constructing = 2,
-    WeaponsDisabled = 4
+    WeaponsDisabled = 4,
+    UnderBridge = 8
 }
 
 public sealed partial class SimulationWorld
@@ -58,6 +59,7 @@ public sealed partial class SimulationWorld
         if ((conditions & GameplayConditions.Constructing) == 0)
             conditions |= ReadConditions(TypeOf(entity), entity.Get<OwnershipState>().Owner);
         if (WeaponsDisabled(id)) conditions |= GameplayConditions.WeaponsDisabled;
+        if (UnderBridge(entity)) conditions |= GameplayConditions.UnderBridge;
         return true;
     }
 }

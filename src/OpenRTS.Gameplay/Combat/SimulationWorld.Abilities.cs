@@ -65,12 +65,12 @@ public sealed partial class SimulationWorld
         var e = _entityHandles[index];
         var closest = ObjectGeometry.ClosestPoint(TypeOf(e), e.Get<SpatialState>().Position, order.Position);
         var muzzle = WeaponPoint(closest, weapon, Airborne(e));
-        bool relief = TracesCliffRelief(weapon);
+        bool relief = TracesCliffRelief(weapon) || _underpassNavigation is not null;
         long distance = ProjectileDistanceSquared(muzzle, order.Position, relief && !weapon.HasFlightProfile);
         tooClose = weapon.BelowMinimum(distance);
-        return !tooClose && distance <= (long)weapon.Range * weapon.Range &&
-            (weapon.HasFlightProfile || _baseGrid is null || (relief ? SpatialTerrainClear(muzzle, order.Position)
-                : TerrainGeometry.Clear(_baseGrid, closest, order.Position, 0)));
+        return !tooClose && distance <= (long)weapon.Range * weapon.Range && !BridgeOccludes(closest, order.Position) &&
+            (weapon.HasFlightProfile || CombatTerrain() is not { } grid || (relief ? SpatialTerrainClear(muzzle, order.Position)
+                : TerrainGeometry.Clear(grid, closest, order.Position, 0)));
     }
     private void UpdateAbilityOrder(int i)
     {
@@ -81,7 +81,7 @@ public sealed partial class SimulationWorld
         ref var eMotion = ref e.Get<MotionState>();
         var order = eOrders.ActiveOrder; int mount = AbilityMount(eIdentity.Type, order.Ability); var weapon = _types[eIdentity.Type].Weapons[mount].Weapon;
         if (order.Target.Value != 0 && !ValidTarget(i, order.Target, weapon, out _)) { eOrders.HasOrder = false; Halt(i); return; }
-        var aim = order.Target.Value != 0 ? _entityHandles[_indices[order.Target]].Get<SpatialState>().Position : order.Position;
+        var aim = order.Target.Value != 0 ? DisplayAimPoint(_indices[order.Target], e.Get<SpatialState>().Position) : order.Position;
         if (weapon.Effect == WeaponEffect.Repair && !PrepareAirWork(e, aim)) { eOrders.OrderPhase = OrderPhase.Approaching; return; }
         ePresentation.HasAim = true; ePresentation.AimEntity = order.Target; ePresentation.AimPoint = aim;
         if (AbilityInRange(i, order, weapon, out bool tooClose)) { Halt(i); eOrders.OrderPhase = OrderPhase.Engaging; }
