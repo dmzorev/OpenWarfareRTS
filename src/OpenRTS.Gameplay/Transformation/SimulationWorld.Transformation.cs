@@ -63,7 +63,7 @@ public sealed partial class SimulationWorld
         if (string.IsNullOrWhiteSpace(action) || action.Length > 128 || (uint)turns > 3 ||
             requested is { } point && (point.X < 0 || point.X > Width || point.Y < 0 || point.Y > Depth ||
                 Math.Abs((long)point.Elevation) > WorldPosition.MaximumExtent) ||
-            IsBridge(id) || !TryGetEntity(id, out var actor) || !IsOnMap(actor) || IsConstructing(actor) || !CanLeaveForm(actor))
+            IsRepairableCrossing(id) || !TryGetEntity(id, out var actor) || !IsOnMap(actor) || IsConstructing(actor) || !CanLeaveForm(actor))
             return false;
 
         var identity = actor.Get<EntityIdentity>();

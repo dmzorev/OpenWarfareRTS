@@ -31,6 +31,7 @@ oil-derrick:
 
 teleport-gate:
   Inherits: ^building
+  Transit: { Network: portals, Kind: Portal, SpeedMode: Fixed, Speed: 8192 }
   -Capturable:
   -Economy:
   Vision: { Radius: 0 }
@@ -41,3 +42,9 @@ teleport-gate:
     Name: Телепорт
     Animations: [idle, construct]
     States: [damaged, destroyed, constructing]
+
+tunnel-entrance:
+  Inherits: teleport-gate
+  -Buildable:
+  Transit: { Network: tunnels, Kind: Tunnel, SpeedMode: Normal, Speed: 0 }
+  Presentation: { Name: Вход в туннель }

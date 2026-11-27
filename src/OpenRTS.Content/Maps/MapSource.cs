@@ -48,7 +48,7 @@ public readonly record struct MapSurfaceCell(int Elevation, int RiseX = 0, int R
 }
 
 public sealed record MapObjectSource(string Id, string Type, WorldPosition Position, string Owner, Source? Origin = null,
-    int QuarterTurns = 0, int? InitialHealth = null, MapHealthVariant? HealthVariant = null, MapBridgeDeck? Bridge = null)
+    int QuarterTurns = 0, int? InitialHealth = null, MapHealthVariant? HealthVariant = null, MapBridgeDeck? Bridge = null, string? TransitNetwork = null)
 {
     internal bool HasInitialProperties => QuarterTurns != 0 || InitialHealth.HasValue || HealthVariant is not null;
 }
@@ -82,7 +82,7 @@ public sealed partial class MapSource
         Terrain = terrain; Visual = visual; Slots = Array.AsReadOnly(slots.ToArray()); Objects = Array.AsReadOnly(objects.ToArray());
         Origin = origin ?? new("<map>", 1, 1);
         Surface = surface is null ? null : Array.AsReadOnly(surface.ToArray());
-        FormatVersion = Objects.Any(obj => obj.Bridge.HasValue) ? 6 :
+        FormatVersion = Objects.Any(obj => obj.TransitNetwork is not null) ? 7 : Objects.Any(obj => obj.Bridge.HasValue) ? 6 :
             Surface is null ? (Objects.Any(obj => obj.HasInitialProperties) ? 2 : 1) :
             Surface.Any(cell => cell.UpperTerrainId is not null || cell.UpperVisualId is not null) ? 5 :
             Surface.Any(cell => cell.Cut != default) ? 4 : 3;

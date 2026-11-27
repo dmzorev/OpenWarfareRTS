@@ -260,7 +260,7 @@ public sealed class SpriteWorldView
         _cargoCarriers.Clear();
         foreach (var pose in poses)
         {
-            if (pose.Carrier == default || pose.ExternalCargo) _ordered[at++] = pose;
+            if (!pose.Transit.Active && (pose.Carrier == default || pose.ExternalCargo)) _ordered[at++] = pose;
             if (pose.ExternalCargo) _cargoCarriers.TryAdd(pose.Carrier, -1);
         }
         if (_wrecks.Count > 0)

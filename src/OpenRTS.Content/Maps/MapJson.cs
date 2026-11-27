@@ -58,6 +58,7 @@ internal static class MapJson
         4 => MapCompiler.CutSurfaceGeometry,
         5 => MapCompiler.SplitTerrainGeometry,
         6 => MapCompiler.BridgeGeometry,
+        7 => MapCompiler.TransitGeometry,
         _ => MapCompiler.Geometry
     };
 
@@ -134,6 +135,7 @@ internal static class MapJson
                 writer.WriteString("id", variant.Id); writer.WriteNumber("maxHealth", variant.MaxHealth);
                 writer.WriteEndObject();
             }
+            if (obj.TransitNetwork is { } network) writer.WriteString("transitNetwork", network);
             if (obj.Bridge is { } deck)
             {
                 writer.WriteStartArray("bridge");
@@ -267,6 +269,7 @@ internal static class MapJson
                 {
                     1 => ["id", "type", "position", "owner"],
                     6 => ["id", "type", "position", "owner", "quarterTurns", "initialHealth", "healthVariant", "bridge"],
+                    7 => ["id", "type", "position", "owner", "quarterTurns", "initialHealth", "healthVariant", "bridge", "transitNetwork"],
                     _ => ["id", "type", "position", "owner", "quarterTurns", "initialHealth", "healthVariant"]
                 });
                 MapHealthVariant? variant = null;
@@ -291,7 +294,8 @@ internal static class MapJson
                     Pair(Required(obj, "position"), "objects.position"), Text(Required(obj, "owner"), "objects.owner"),
                     QuarterTurns: obj.TryGetValue("quarterTurns", out var rotation) ? Number(rotation, "objects.quarterTurns") : 0,
                     InitialHealth: obj.TryGetValue("initialHealth", out var hp) ? Number(hp, "objects.initialHealth") : null,
-                    HealthVariant: variant, Bridge: deck);
+                    HealthVariant: variant, Bridge: deck,
+                    TransitNetwork: obj.TryGetValue("transitNetwork", out var network) ? Text(network, "objects.transitNetwork") : null);
             }).ToArray();
             var result = new MapSource(Text(Required(map, "id"), "id"), skirmish, size.X, size.Y, Layer("terrain"), Layer("visual"),
                 slots, objects, cellSize, new(source.Name, 1, 1), surface);

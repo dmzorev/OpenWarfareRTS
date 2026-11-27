@@ -88,13 +88,17 @@ public sealed partial class SimulationWorld
         { EmitEvent(new(Tick, WorldEventKind.InvalidOrder, entityIdentity.Id)); return false; }
         if (order.Kind is UnitActionKind.Move or UnitActionKind.AttackMove)
         {
-            bridgeWaiting = ShouldWaitForBridgeMove(index, order.Position);
-            if (bridgeWaiting) WaitForBridgeMove(index, order.Position);
-            else
+            if (!TransitMove(index, order.Position, out bridgeWaiting))
             {
-                if (!SetTarget(index, order.Position)) return false;
-                entityNavigation.GroupMember = order.Group;
-                entityNavigation.OrderGroup = order.Cohort;
+                bridgeWaiting = ShouldWaitForBridgeMove(index, order.Position);
+                if (bridgeWaiting) WaitForBridgeMove(index, order.Position);
+                else
+                {
+                    if (!SetTarget(index, order.Position)) return false;
+                    entityNavigation.GroupMember = order.Group;
+                    entityNavigation.OrderGroup = order.Cohort;
+                }
+                _journeys.Remove(entityIdentity.Id.Value);
             }
         }
         else if (order.Kind == UnitActionKind.UnloadAt)
@@ -104,6 +108,7 @@ public sealed partial class SimulationWorld
         else if (order.Kind is UnitActionKind.Stop or UnitActionKind.HoldPosition)
         { if (!_types[entityIdentity.Type].Movable) Halt(index); else if (!SetTarget(index, entity.Get<SpatialState>().Position)) return false; }
         else Halt(index);
+        if (order.Kind is not (UnitActionKind.Move or UnitActionKind.AttackMove)) _journeys.Remove(entityIdentity.Id.Value);
         BeforeFlightOrder(entity);
         CancelTransformation(entityIdentity.Id, stop: false);
         if (entityOrders.CombatTarget.Value != 0 || order.Kind is UnitActionKind.Stop or UnitActionKind.HoldPosition)
@@ -151,6 +156,8 @@ public sealed partial class SimulationWorld
                 entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is (UnitActionKind.Land or UnitActionKind.ReturnToBase)))
             { entityOrders.OrderPhase = OrderPhase.Waiting; continue; }
             if (entityNavigation.TerrainStranded) { entityOrders.OrderPhase = OrderPhase.Waiting; continue; }
+            if (!entityMotion.Moving && entityOrders.CombatTarget == default &&
+                _journeys.ContainsKey(entityIdentity.Id.Value)) continue;
             if (_bridgeDecks.Count != 0 && entityOrders.HasOrder && !entityMotion.Moving && entityOrders.CombatTarget == default &&
                 entityOrders.OrderPhase == OrderPhase.Waiting && entityOrders.ActiveOrder.Kind is UnitActionKind.Move or UnitActionKind.AttackMove) continue;
             if (entityOrders.HasOrder && !entityMotion.Moving && entityOrders.CombatTarget.Value == 0 && entityOrders.ActiveOrder.Kind is UnitActionKind.Move or UnitActionKind.AttackMove or UnitActionKind.Stop)
@@ -196,7 +203,16 @@ public sealed partial class SimulationWorld
                     entityOrders.CombatTarget = default; entityPresentation.HasAim = false; entityPresentation.AimEntity = default;
                     if (attack) { entityOrders.HasOrder = false; Halt(i); entityOrders.OrderPhase = OrderPhase.Idle; continue; }
                     if (aggressive)
-                    { SetTarget(i, entityOrders.ActiveOrder.Position); entityNavigation.GroupMember = entityOrders.ActiveOrder.Group; entityNavigation.OrderGroup = entityOrders.ActiveOrder.Cohort; entityOrders.OrderPhase = entityMotion.Moving ? OrderPhase.Moving : OrderPhase.Idle; }
+                    {
+                        if (_journeys.ContainsKey(entityIdentity.Id.Value)) ResumeTransitMove(i);
+                        else
+                        {
+                            SetTarget(i, entityOrders.ActiveOrder.Position);
+                            entityNavigation.GroupMember = entityOrders.ActiveOrder.Group;
+                            entityNavigation.OrderGroup = entityOrders.ActiveOrder.Cohort;
+                            entityOrders.OrderPhase = entityMotion.Moving ? OrderPhase.Moving : OrderPhase.Idle;
+                        }
+                    }
                     else entityOrders.OrderPhase = entityOrders.HasOrder ? OrderPhase.Holding : OrderPhase.Idle;
                 }
                 if ((Tick + entityIdentity.Id.Value) % 4 != 0 && entityOrders.OrderStarted != Tick) continue;

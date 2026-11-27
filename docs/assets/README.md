@@ -22,6 +22,7 @@
 | Бункер | `infrastructure/bunker.glb` | Шестиугольный корпус OpenRTS с одним узлом `TurretMount`. Исходник Blender в `Assets/buildings/infrastructure/bunker`. |
 | Стелс-генератор и генератор щита | `infrastructure/stealth-generator.glb`, `infrastructure/shield-generator.glb` | Модели OpenRTS по концептам инфраструктуры. Исходники Blender в `Assets/buildings/infrastructure`. |
 | Телепорт | `infrastructure/teleport-gate.glb` | Сквозная арка с двухклеточным проездом на фундаменте 4×4. Площадка и арка отрисовываются отдельными слоями. Исходник Blender в `GameAssets/buildings/infrastructure/teleport-gate`. [Концепт](sources/teleport-gate-concept.png) |
+| Туннели | `infrastructure/tunnel-{cliff,shallow,flat}[-destroyed].glb` | Модуль для отвесной стены, низкий портал с коротким спуском и утопленный въезд. Оба состояния каждого входа показаны на [полигоне туннелей](../../sandbox3d/TunnelShowcase.tscn). Исходники Blender в `GameAssets/buildings/infrastructure/tunnels`. |
 | Нефтепереработка | `kenney/refinery.glb` | `building-c` из [Kenney City Kit (Industrial) 2.0](https://kenney.nl/assets/city-kit-industrial). GLB использует общий `Textures/colormap.png`. |
 | Средний танк | `vehicles/MediumTank.tscn` | Корпус и башня OpenRTS в отдельных GLB. Исходник Blender и рецепт в соседнем репозитории `Assets/vehicles/medium-tank`. |
 | Зенитно-противопехотный танк | `vehicles/MixedTank.tscn` | Шасси среднего танка и новая башня с четырьмя стволами, отдельным ракетным блоком и радаром. Исходник Blender, рецепт и предпросмотр в `GameAssets/vehicles/mixed-tank`. |
@@ -35,6 +36,16 @@
 | Тяжёлый гранатомётчик | `quaternius/Rocketeer.tscn`, `quaternius/rocketeer.glb` | Стойка, бег на месте и выстрел. Труба закреплена на грудной кости и движется вместе с плечом и кистями. [Происхождение и контрольные суммы](rocketeer-infantry.json) |
 
 Модели Kenney и Quaternius распространяются по CC0-1.0. Уведомления авторов лежат рядом с GLB в [каталоге Kenney](../../sandbox3d/assets/kenney/LICENSE.txt) и [каталоге Quaternius](../../sandbox3d/assets/quaternius/LICENSE.txt). Для инженерной машины проверена геометрия с однотонными материалами. В исходном кузове и гусеницах есть раздельные вершины на швах и скрытые пары граней, UV-развёрток нет.
+
+### Изометрические спрайты туннелей
+
+Каждый [ресурс SpriteFrames](../../sandbox/resources/buildings/isometric/tunnels/) содержит `stand-0…3` и `destroyed-0…3` с четырьмя поворотами по 90°. Общая точка привязки лежит на уровне прилегающего грунта. Спрайт утопленного входа показывает внутренние стенки и спуск. Для 3D на карте нужен вырез в поверхности над спуском.
+
+| Концепт | Ресурс | Size | Pivot |
+| --- | --- | --- | --- |
+| [Вход в скале](sources/tunnel-cliff-concept.png) | `tunnel-cliff.tres` | `[7.02920, 7.05109]` | `[0.64486, 0.64286]` |
+| [Низкий портал](sources/tunnel-shallow-concept.png) | `tunnel-shallow.tres` | `[6.48175, 6.45985]` | `[0.63514, 0.63390]` |
+| [Утопленный вход](sources/tunnel-flat-concept.png) | `tunnel-flat.tres` | `[5.36496, 5.38686]` | `[0.51429, 0.51626]` |
 
 ### SHA-256 исходников
 

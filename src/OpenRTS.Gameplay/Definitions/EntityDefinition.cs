@@ -6,6 +6,7 @@ public sealed record EntityDefinition
 {
     public string Id { get; }
     public int VisionRadius { get; }
+    public TransitDefinition? Transit { get; }
     public SensorDefinition? Sensors { get; }
     public TargetCategories TargetCategories { get; }
     public FlightDefinition? Flight { get; }
@@ -30,16 +31,19 @@ public sealed record EntityDefinition
         var health = Health ?? throw new InvalidOperationException("A health variant requires a Health capability.");
         return new(id, new(maxHealth, health.Armor, health.Destruction), Spatial, Presentation, Armament,
             Production, Build, Economy, Capturable, Passenger, Transport, ConstructionRange, Supply, Upgrades,
-            TargetCategories, Flight, Airbase, VisionRadius, Sensors, WorkInterval);
+            TargetCategories, Flight, Airbase, VisionRadius, Sensors, WorkInterval, Transit);
     }
 
     public EntityDefinition(string id, HealthDefinition? health = null, SpatialDefinition? spatial = null,
         PresentationDefinition? presentation = null, ArmamentDefinition? armament = null,
-        ProducerDefinition? production = null, BuildDefinition? build = null, EconomyDefinition? economy = null, CapturableDefinition? capturable = null, PassengerDefinition? passenger = null, TransportDefinition? transport = null, int constructionRange = 0, SupplyDefinition? supply = null, IEnumerable<UpgradeDefinition>? upgrades = null, TargetCategories? targetCategories = null, FlightDefinition? flight = null, AirbaseDefinition? airbase = null, int visionRadius = 0, SensorDefinition? sensors = null, int workInterval = 1)
+        ProducerDefinition? production = null, BuildDefinition? build = null, EconomyDefinition? economy = null, CapturableDefinition? capturable = null, PassengerDefinition? passenger = null, TransportDefinition? transport = null, int constructionRange = 0, SupplyDefinition? supply = null, IEnumerable<UpgradeDefinition>? upgrades = null, TargetCategories? targetCategories = null, FlightDefinition? flight = null, AirbaseDefinition? airbase = null, int visionRadius = 0, SensorDefinition? sensors = null, int workInterval = 1, TransitDefinition? transit = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         if (visionRadius < 0 || visionRadius > WorldPosition.MaximumExtent || visionRadius > 0 && spatial is null) throw new ArgumentOutOfRangeException(nameof(visionRadius));
         VisionRadius = visionRadius;
+        if (transit is not null && (spatial?.Movable != false || health?.Destruction != DestructionPolicy.Destroy || capturable is not null))
+            throw new ArgumentException("Transit requires an immobile destructible endpoint with fixed ownership.", nameof(transit));
+        Transit = transit;
         if (sensors is not null && spatial is null) throw new ArgumentException("Sensors require spatial capability.", nameof(sensors));
         Sensors = sensors;
         TargetCategories = targetCategories ?? TargetCategories.Ground; Flight = flight; Airbase = airbase;

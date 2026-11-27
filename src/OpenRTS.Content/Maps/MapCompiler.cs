@@ -29,11 +29,12 @@ public sealed class CompiledMap
 
 public static class MapCompiler
 {
-    public const int Version = 6;
+    public const int Version = 7;
     public const string Geometry = "ground-plane-v1";
     internal const string SurfaceGeometry = "single-surface-v1";
     internal const string CutSurfaceGeometry = "single-surface-cuts-v1";
     internal const string SplitTerrainGeometry = "single-surface-split-terrain-v1";
+    internal const string TransitGeometry = "transit-networks-v1";
     internal const string BridgeGeometry = "single-surface-bridges-v1";
     public const int MaximumDocumentBytes = 64 * 1024 * 1024;
     public const int MaximumPaletteEntries = 65536;
@@ -145,6 +146,8 @@ public static class MapCompiler
         if (source.IsSkirmish && slots.Count == 0) throw Error("starts", "Skirmish needs at least one start.");
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var bridgeCells = new HashSet<GridCell>();
+        var unitTypes = catalog.Units.ToDictionary(unit => unit.Id, StringComparer.Ordinal);
+        var networks = new Dictionary<(TransitKind Kind, string Name, string Owner), (TransitSpeedMode Mode, int Speed)>();
         foreach (var obj in source.Objects)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -157,6 +160,18 @@ public static class MapCompiler
             if (obj.Owner != "neutral" && (source.IsSkirmish || !slots.Contains(obj.Owner)))
                 throw Error(path + ".owner", $"Owner '{obj.Owner}' is not allowed on this map.", obj.Origin);
             Position(obj.Position, path + ".position", obj.Origin);
+            var transit = unitTypes.GetValueOrDefault(obj.Type)?.Transit;
+            if (obj.TransitNetwork is { } network && (transit is null || !TransitDefinition.ValidNetwork(network)))
+                throw Error(path + ".transitNetwork", "Provide a valid network ID on a tunnel or portal endpoint.", obj.Origin);
+            if (transit is not null)
+            {
+                if ((transit.Kind == TransitKind.Tunnel) != (obj.Owner == "neutral"))
+                    throw Error(path + ".owner", "Tunnel endpoints are neutral and portals require a player owner.", obj.Origin);
+                var key = (transit.Kind, obj.TransitNetwork ?? transit.Network, obj.Owner);
+                var speed = (transit.SpeedMode, transit.Speed);
+                if (!networks.TryAdd(key, speed) && networks[key] != speed)
+                    throw Error(path + ".transitNetwork", "Endpoints of a network must use the same speed.", obj.Origin);
+            }
             if (obj.Bridge is not { } deck) continue;
             string bridgePath = path + ".bridge";
             if (obj.Owner != "neutral" || !locomotion.Terrains.Contains("road"))

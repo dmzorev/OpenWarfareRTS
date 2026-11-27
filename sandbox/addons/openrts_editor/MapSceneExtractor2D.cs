@@ -244,7 +244,8 @@ internal static class MapSceneExtractor2D
                     if (!objectIds.Add(objectId)) throw Error(obj, "ObjectId", "Duplicate composed object ID. Use Repair IDs and order.");
                     objects.Add((Order(obj, obj.Order, context), new(objectId,
                         obj.TypeId, Position(obj, translation), obj.OwnerSlot, Origin(obj), obj.QuarterTurns,
-                        obj.InitialHealth == 0 ? null : obj.InitialHealth, variant is null ? null : new(variant.VariantId, variant.MaxHealth))));
+                        obj.InitialHealth == 0 ? null : obj.InitialHealth, variant is null ? null : new(variant.VariantId, variant.MaxHealth),
+                        TransitNetwork: string.IsNullOrEmpty(obj.TransitNetwork) ? null : obj.TransitNetwork)));
                     break;
             }
             foreach (Node child in node.GetChildren()) Visit(child, translation, context, invalid, depth + 1);

@@ -188,6 +188,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         PrepareUpgrades();
         SynchronizeVisibility(cancellationToken);
         ForgetHiddenTargets();
+        RefreshTransitPlans();
         UpdateOrders();
         _capture?.EndOrders(Tick);
         EnsureMotionIndex();
@@ -195,6 +196,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         if (_navigation is not null) UpdateNavigation(cancellationToken);
         else UpdateDirectMovement();
         UpdateFlights();
+        AdvanceTransit();
         SynchronizeVisibility(cancellationToken);
         ForgetHiddenTargets();
         UpdateWeapons();
@@ -319,7 +321,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                     entityPresentation.BodyAnimation, entityPresentation.WeaponAnimation, states),
                 new(entityOrders.ActiveOrder.Kind, entityOrders.OrderPhase, entityMotion.Target, entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Build or UnitActionKind.UpgradeSupport or UnitActionKind.Capture or UnitActionKind.Pickup ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget, entityOrders.PendingOrders?.Count ?? 0, entityCombat.WeaponReadyTick, capture.Progress, capture.Duration), health, weaponOffset, entityCombat.Weapons.Length, entityNavigation.TerrainStranded, rally.HasRally, rally.Rally, carrier, construction, entityOrders.AutoBuild, supply, upgrade, captureTarget)
                 { Cloaked = IsOpticallyConcealed(entity), UnderBridge = underBridge, Emitter = ReadEmitterVisual(entity), QuarterTurns = type.Footprint is not null ? RotationOf(entity) : 0, Transformation = transformation,
-                    ExternalCargo = externalCargo,
+                    ExternalCargo = externalCargo, Transit = ReadTransitPose(entityIdentity.Id),
+                    TransitEndpoint = ReadTransitEndpointPose(entityIdentity.Id, type),
                     CargoDrop = drop,
                     Flight = IsAircraft(entity) ? new(entity.Get<FlightState>().Phase, entity.Get<FlightState>().Ammo, type.Flight!.Ammo, entity.Get<FlightState>().Base, entity.Get<FlightState>().Slot, Airborne(entity)) : default };
             weaponOffset += entityCombat.Weapons.Length;
@@ -355,6 +358,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             WriteTeams(writer);
             WriteMechanics(writer);
             WriteBridges(writer);
+            WriteTransit(writer);
             writer.Write(Tick); writer.Write(Width); writer.Write(Depth);
             writer.Write(TickRate); writer.Write(SpeedPerTick); writer.Write(NextEntityId); writer.Write(_random.State);
             writer.Write(_types.Length);
@@ -450,6 +454,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         }
         if (command.Kind is CommandKind.Move or CommandKind.MoveGroup or CommandKind.MoveSelected or CommandKind.AttackMove or CommandKind.AttackTarget or CommandKind.RepairTarget or CommandKind.CaptureTarget or CommandKind.Stop or CommandKind.HoldPosition or CommandKind.Land or CommandKind.ReturnToBase)
         {
+            if (command.Kind == CommandKind.Stop) StopTransit(command);
             var members = Recipients(command);
             if (command.Kind is CommandKind.Move or CommandKind.MoveSelected or CommandKind.MoveGroup)
                 members = Array.FindAll(members, index => !_production.TryHandleMoveAsRally(_entityHandles[index], command.Position));
@@ -547,6 +552,16 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             CollapseBridge(id, actor);
             return;
         }
+        if (IsTransitEndpoint(id) && !IsConstructing(actor))
+        {
+            CollapseTransit(id, actor);
+            return;
+        }
+        if (_transitEndpoints.Remove(id.Value))
+        {
+            _transitOverrides.Remove(id); _closedTransit.Remove(id); _transitTopology++;
+        }
+        _journeys.Remove(id.Value);
         if (IsAircraft(actor)) ReleaseAirAssignment(id, actor.Get<FlightState>(), true);
         if (_airbases.Contains(id)) DetachAirbase(id);
         _aircraft.Remove(id); _flightOrder = null; _airbases.Remove(id);
@@ -675,6 +690,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         if (_motion is not null && _combatIndex is not null || !GroundContact(state)) _combatIndex?.Add(id, position, type.Body, type.Footprint?.HalfWidth ?? type.Body.HalfWidth, type.Footprint?.HalfHeight ?? type.Body.HalfHeight);
         if (type.Footprint is not null) _footprints.Add(id);
         TrackEntity(state);
+        if (type.Transit is not null) { _transitEndpoints.Add(id.Value); _transitTopology++; }
         if (producer is not null) _production.InvalidateProducerOrder();
         for (int a = 0; a < type.Abilities.Count; a++) if (type.Abilities[a].Kind == AbilityKind.Weapon) _entityHandles[_indices[id]].Get<CombatState>().Weapons[AbilityMount(unitType, a)].AutoCast = type.Abilities[a].AutoCast;
         _orderDirty = true;

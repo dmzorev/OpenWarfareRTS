@@ -74,7 +74,8 @@ public static class MapSceneExtractor
                     objects.Add((Order(node, obj.Order, context), new(Id(node, obj.ObjectId, context), obj.TypeId,
                         Position(node, transform, topLevel), obj.OwnerSlot, Origin(node), obj.QuarterTurns,
                         obj.InitialHealth == 0 ? null : obj.InitialHealth,
-                        obj.HealthVariant is { } variant ? new(variant.VariantId, variant.MaxHealth) : null)));
+                        obj.HealthVariant is { } variant ? new(variant.VariantId, variant.MaxHealth) : null,
+                        TransitNetwork: string.IsNullOrEmpty(obj.TransitNetwork) ? null : obj.TransitNetwork)));
                     break;
                 case OpenRtsMapStart start:
                     if (!root.IsSkirmish) throw Error(node, "Start", "Fixture maps use FixtureSlots, not start markers.");

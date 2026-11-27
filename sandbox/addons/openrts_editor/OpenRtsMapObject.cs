@@ -14,5 +14,6 @@ public partial class OpenRtsMapObject : Node3D
     [Export(PropertyHint.Enum, "North,East,South,West")] public int QuarterTurns { get; set; }
     // Zero is the Inspector's "full health" sentinel.
     [Export(PropertyHint.Range, "0,1000000,1,or_greater,suffix:HP (0 = full)")] public int InitialHealth { get; set; }
+    [Export] public string TransitNetwork { get; set; } = "";
     [Export] public OpenRtsHealthVariant? HealthVariant { get; set; }
 }

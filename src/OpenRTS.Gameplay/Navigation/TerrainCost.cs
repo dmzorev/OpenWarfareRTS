@@ -3,8 +3,16 @@ namespace OpenRTS.Core.Navigation;
 internal static class TerrainCost
 {
     // Doubled integral of the centerline's price. Q32 intersections avoid floating-point route decisions.
-    internal static long Segment(NavigationGrid grid, Locomotor profile, WorldPosition a, WorldPosition b)
+    internal static long Segment(NavigationGrid grid, Locomotor profile, WorldPosition a, WorldPosition b) =>
+        Integrate(grid, profile, a, b, travelTime: false);
+
+    // Distance normalized to ordinary speed, before division by the world's movement step.
+    internal static long Travel(NavigationGrid grid, Locomotor profile, WorldPosition a, WorldPosition b) =>
+        Integrate(grid, profile, a, b, travelTime: true);
+
+    private static long Integrate(NavigationGrid grid, Locomotor profile, WorldPosition a, WorldPosition b, bool travelTime)
     {
+        int Weight(TerrainRule rule) => travelTime ? 524288 / Math.Max(1, rule.Speed) : rule.Cost;
         if (grid.HasSplitTerrain && (a.Y > b.Y || a.Y == b.Y && a.X > b.X)) (a, b) = (b, a);
         long dx = (long)b.X - a.X, dy = (long)b.Y - a.Y;
         if (dx == 0 && dy == 0) return 0;
@@ -36,19 +44,20 @@ internal static class TerrainCost
                 long lowerTime = next - t - upperTime;
                 var upper = profile.At(grid, cell, upper: true);
                 if (lowerTime > 0 && !rule.Traverse || upperTime > 0 && !upper.Traverse) return long.MaxValue;
-                sum += ((Int128)lowerTime * rule.Cost + (Int128)upperTime * upper.Cost) * length * 2;
+                sum += ((Int128)lowerTime * Weight(rule) + (Int128)upperTime * Weight(upper)) * length * 2;
             }
             else
             {
                 if (!rule.Traverse) return long.MaxValue;
-                sum += (Int128)(next - t) * length * rule.Cost * 2;
+                sum += (Int128)(next - t) * length * Weight(rule) * 2;
             }
             if (next == one) break;
             if (tx == next) x += sx;
             if (ty == next) y += sy;
             t = next;
         }
-        return checked((long)((sum + one - 1) / one));
+        long scale = travelTime ? 1024L * one : one;
+        return checked((long)((sum + scale - 1) / scale));
     }
 
     internal static long Edge(NavigationGrid grid, Locomotor profile, int a, int b)

@@ -6,7 +6,7 @@ namespace OpenRTS.Content;
 public sealed class MapMatch
 {
     internal sealed record Placement(string Label, int Type, WorldPosition Position, uint Owner, Source Source, bool IsStart = false,
-        int QuarterTurns = 0, int? InitialHealth = null, MapBridgeDeck? Bridge = null);
+        int QuarterTurns = 0, int? InitialHealth = null, MapBridgeDeck? Bridge = null, string? TransitNetwork = null);
     private readonly UnitCatalog _catalog;
     private readonly PlayerDefinition[] _players;
     private readonly Placement[] _placements;
@@ -50,6 +50,7 @@ public sealed class MapMatch
                         placement.QuarterTurns, placement.InitialHealth, states);
                     if (placement.Bridge is { } deck)
                         world.AddInitialBridge(id, deck.Cells(), _catalog.Locomotion!.TerrainIndex("road"));
+                    if (placement.TransitNetwork is { } network) world.SetInitialTransitNetwork(id, network);
                 }
                 catch (ArgumentException error)
                 {

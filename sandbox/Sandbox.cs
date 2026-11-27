@@ -425,6 +425,7 @@ public partial class Sandbox : Node3D
                 _loadedTransports.Clear();
                 foreach (var pose in frame.Poses)
                 {
+                    if (pose.Transit.Active) continue;
                     if (pose.Carrier.Value == 0) _displayPoses[_displayCount++] = pose;
                     else { _storedPoses.Add(pose); _loadedTransports.Add(pose.Carrier); }
                 }

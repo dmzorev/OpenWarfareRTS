@@ -8,7 +8,8 @@ namespace OpenRTS.Core;
 public sealed partial class SimulationWorld
 {
     // Orders, spatial indexing and ordinary targeting share this presence check.
-    private bool IsOnMap(Entity entity) => _transport?.IsStored(entity) != true;
+    private bool IsOnMap(Entity entity) => _transport?.IsStored(entity) != true &&
+        (_journeys.Count == 0 || !InTransit(entity.Get<EntityIdentity>().Id));
 
     IEnumerable<Entity> ITransportWorld.Recipients(WorldCommand command) => Recipients(command).Select(index => _entityHandles[index]);
     bool ITransportWorld.TryGetEntity(EntityId id, out Entity entity) => TryGetEntity(id, out entity);
@@ -17,7 +18,7 @@ public sealed partial class SimulationWorld
     TransportDefinition? ITransportWorld.TransportOf(Entity entity) => TypeOf(entity).TransportFor(CompletedUpgrade(entity));
     bool ITransportWorld.IsUnderConstruction(Entity entity) => (ReadLocalConditions(entity) & GameplayConditions.Constructing) != 0;
     bool ITransportWorld.CanBePickedUp(Entity entity) =>
-        ReadTransformation(entity.Get<EntityIdentity>().Id).Phase == TransformationPhase.None && !UpgradeImmobilizes(entity);
+        IsOnMap(entity) && ReadTransformation(entity.Get<EntityIdentity>().Id).Phase == TransformationPhase.None && !UpgradeImmobilizes(entity);
     CargoApproach ITransportWorld.PrepareCargoTransfer(Entity carrier, WorldPosition ground, BodyShape cargoBody, CargoTransferPlan plan)
     {
         var type = TypeOf(carrier);

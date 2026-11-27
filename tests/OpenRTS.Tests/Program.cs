@@ -95,6 +95,12 @@ SkirmishAiChecks.Run(Test);
 BaseConstructionPlannerChecks.Run(Test);
 CaptureMechanicChecks.Run(Test);
 TransportConstructionMechanicChecks.Run(Test);
+Test("Transit: speed, route choice, ownership, chained group moves, destruction and snapshot", () =>
+{
+    Check(OpenRTS.Samples.TransitScenario.Verify(1, false) == OpenRTS.Samples.TransitScenario.Verify(4, true),
+        "Transit outcomes depend on navigation workers or completion order.");
+});
+Test("Transit: installed endpoint defaults and map network overrides round-trip", TransitMapChecks.Verify);
 ConstructionChecks.Run(Test);
 ConstructionWorkflowChecks.Run(Test);
 TransformationChecks.Run(Test);

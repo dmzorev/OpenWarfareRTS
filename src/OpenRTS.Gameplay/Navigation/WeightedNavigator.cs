@@ -139,7 +139,7 @@ public sealed partial class WeightedNavigator
 
     internal static int Build(NavigationGrid grid, Locomotor profile, int goal, long[] costs, CancellationToken token)
     => Build(new RouteGeometry(grid, profile), goal, costs, token);
-    private static int Build(RouteGeometry graph, int goal, long[] costs, CancellationToken token)
+    internal static int Build(RouteGeometry graph, int goal, long[] costs, CancellationToken token, bool travelTime = false)
     {
         Array.Fill(costs, long.MaxValue); token.ThrowIfCancellationRequested();
         if (!graph.Open(goal, token)) return 0;
@@ -154,7 +154,9 @@ public sealed partial class WeightedNavigator
             {
                 int next = graph.Neighbor(cell, d);
                 if (next < 0 || !graph.Edge(cell, next, token)) continue;
-                long cost = priority.Cost + graph.Cost(cell, next);
+                long edge = travelTime ? TerrainCost.Travel(graph.Terrain, graph.Profile, graph.Point(cell), graph.Point(next)) : graph.Cost(cell, next);
+                if (edge == long.MaxValue) continue;
+                long cost = priority.Cost + edge;
                 if (cost >= costs[next]) continue;
                 costs[next] = cost; queue.Enqueue(next, (cost, next));
             }

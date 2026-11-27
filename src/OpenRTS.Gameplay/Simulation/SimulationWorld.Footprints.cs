@@ -117,7 +117,7 @@ public sealed partial class SimulationWorld
                 entityMotion.Moving = false; entityOrders.OrderPhase = OrderPhase.Waiting;
                 if (!wasStranded) EmitEvent(new(Tick, WorldEventKind.TerrainStranded, entityIdentity.Id, entitySpatial.Position, entityIdentity.Type));
             }
-            else if (_bridgeDecks.Count != 0 && entityOrders.HasOrder && entityOrders.CombatTarget == default &&
+            else if (_bridgeDecks.Count != 0 && !_journeys.ContainsKey(entityIdentity.Id.Value) && entityOrders.HasOrder && entityOrders.CombatTarget == default &&
                 (bridgeChanged && entityMotion.Moving || entityOrders.OrderPhase == OrderPhase.Waiting) &&
                 entityOrders.ActiveOrder.Kind is UnitActionKind.Move or UnitActionKind.AttackMove)
                 ReplanBridgeMove(i, entityOrders.ActiveOrder);

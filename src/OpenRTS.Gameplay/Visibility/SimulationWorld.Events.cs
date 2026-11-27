@@ -7,6 +7,7 @@ public sealed partial class SimulationWorld
 {
     private void EmitEvent(WorldEvent value)
     {
+        if (value.Kind == WorldEventKind.ConstructionCompleted && IsTransitEndpoint(value.Entity)) _transitTopology++;
         var players = ObservationPlayers;
         if (players.Count != 0)
         {
@@ -15,7 +16,7 @@ public sealed partial class SimulationWorld
                 WorldEventKind.WeaponFired or WorldEventKind.ProjectileImpact or WorldEventKind.ProjectileExpired or
                 WorldEventKind.Damaged or WorldEventKind.Repaired or WorldEventKind.AnimationPlayed or WorldEventKind.OwnerChanged or
                 WorldEventKind.ActorTransformed or WorldEventKind.TransformationCompleted or
-                WorldEventKind.BridgeCollapsed or WorldEventKind.BridgeRestored;
+                WorldEventKind.BridgeCollapsed or WorldEventKind.BridgeRestored or WorldEventKind.TransitClosed or WorldEventKind.TransitRestored;
             uint owner = TryGetGameplayOwner(value.Entity, out uint currentOwner) ? currentOwner : value.Owner;
             for (int i = 0; i < players.Count; i++)
             {

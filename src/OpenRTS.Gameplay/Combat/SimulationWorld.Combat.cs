@@ -25,9 +25,9 @@ public sealed partial class SimulationWorld
         if ((weapon.Damage == 0 || weapon.Modifier(_types[otherIdentity.Type].Armor) == 0) &&
             (weapon.PassengerDamage == 0 || _transport?.HasPassengers(other) != true)) return false;
         return weapon.Effect == WeaponEffect.Repair
-            ? (AreAllied(otherOwnership.Owner, owner) || otherOwnership.Owner == 0 && IsBridge(id)) &&
+            ? (AreAllied(otherOwnership.Owner, owner) || otherOwnership.Owner == 0 && IsRepairableCrossing(id)) &&
                 other.Get<HealthState>().Current < _types[otherIdentity.Type].MaxHealth
-            : !_closedBridges.ContainsKey(id) && (otherOwnership.Owner != 0 || explicitOrder && IsBridge(id)) &&
+            : !IsClosedCrossing(id) && (otherOwnership.Owner != 0 || explicitOrder && IsRepairableCrossing(id)) &&
                 !AreAllied(otherOwnership.Owner, owner);
     }
     private WeaponDefinition? OrderWeapon(int index, bool repair = false, EntityId target = default)
@@ -190,7 +190,7 @@ public sealed partial class SimulationWorld
             var carrier = _entityHandles[origin];
             bool stored = origin != i;
             var sourceType = stored ? TypeOf(carrier) : type;
-            if (UpgradeImmobilizes(carrier) || stored && !_transport!.AllowsPassengerFire(carrier)) continue;
+            if (InTransit(carrier.Get<EntityIdentity>().Id) || UpgradeImmobilizes(carrier) || stored && !_transport!.AllowsPassengerFire(carrier)) continue;
             int enabled = type.EnabledMounts(CompletedUpgrade(entity));
             ref var entitySpatial = ref carrier.Get<SpatialState>();
             ref var entityCombat = ref entity.Get<CombatState>();
@@ -321,7 +321,7 @@ public sealed partial class SimulationWorld
         _affected.Clear(); _affected.AddRange(_damage.Keys);
         foreach (var id in _healing.Keys) if (!_damage.ContainsKey(id)) _affected.Add(id);
         _affected.Sort((a, b) => a.Value.CompareTo(b.Value));
-        List<EntityId>? restoredBridges = null;
+        List<EntityId>? restoredCrossings = null;
         foreach (var id in _affected)
         {
             if (!_indices.TryGetValue(id, out int i)) continue;
@@ -331,14 +331,14 @@ public sealed partial class SimulationWorld
             var carrier = _entityHandles[origin];
             ref var entitySpatial = ref carrier.Get<SpatialState>();
             var entityIdentity = entity.Get<EntityIdentity>(); ref var health = ref entity.Get<HealthState>(); int before = health.Current;
-            if (_closedBridges.TryGetValue(id, out long closedAt))
+            if (_closedBridges.TryGetValue(id, out long closedAt) || _closedTransit.TryGetValue(id, out closedAt))
             {
                 if (closedAt == Tick || !_healing.TryGetValue(id, out long repairWork)) continue;
                 int maximum = _types[entityIdentity.Type].MaxHealth;
                 health.Current = (int)Math.Min(maximum, health.Current + repairWork);
                 if (before != health.Current)
                     EmitEvent(new(Tick, WorldEventKind.Repaired, id, entitySpatial.Position, entityIdentity.Type, Amount: health.Current - before));
-                if (health.Current == maximum) (restoredBridges ??= []).Add(id);
+                if (health.Current == maximum) (restoredCrossings ??= []).Add(id);
                 continue;
             }
             _damage.TryGetValue(id, out long damage); health.Current = (int)Math.Max(0, health.Current - damage);
@@ -357,9 +357,13 @@ public sealed partial class SimulationWorld
             if (before != health.Current) EmitEvent(new(Tick, WorldEventKind.Repaired, id, entitySpatial.Position, entityIdentity.Type, Amount: health.Current - before));
         }
         foreach (var id in _dead) if (_indices.TryGetValue(id, out int index)) DestroyIndex(index);
-        if (restoredBridges is not null)
-            foreach (var id in restoredBridges)
-                if (TryGetEntity(id, out var bridge)) ReopenBridge(id, bridge);
+        if (restoredCrossings is not null)
+            foreach (var id in restoredCrossings)
+                if (TryGetEntity(id, out var crossing))
+                {
+                    if (IsBridge(id)) ReopenBridge(id, crossing);
+                    else ReopenTransit(id, crossing);
+                }
         foreach (var id in _disabledTransports) _transport!.RemovePassengers(_entityHandles[_indices[id]]);
         if (_dead.Count > 0 || _disabledTransports.Count > 0) RebuildMotionIndex();
     }
@@ -377,7 +381,7 @@ public sealed partial class SimulationWorld
                     _entityHandles[i].Get<SpatialState>().Position))) ApplyEffect(id);
         void ApplyEffect(EntityId id)
         {
-            if (!_indices.TryGetValue(id, out int i)) return;
+            if (!_indices.TryGetValue(id, out int i) || InTransit(id)) return;
             ref var entity = ref _entityHandles[i];
             var entityIdentity = entity.Get<EntityIdentity>();
             ref var entityOwnership = ref entity.Get<OwnershipState>();
@@ -385,9 +389,9 @@ public sealed partial class SimulationWorld
             bool allied = AreAllied(entityOwnership.Owner, owner);
             if (repair)
             {
-                if (id == source || !allied && !(entityOwnership.Owner == 0 && IsBridge(id))) return;
+                if (id == source || !allied && !(entityOwnership.Owner == 0 && IsRepairableCrossing(id))) return;
             }
-            else if (_closedBridges.ContainsKey(id) || entityOwnership.Owner == 0 && !IsBridge(id) ||
+            else if (IsClosedCrossing(id) || entityOwnership.Owner == 0 && !IsRepairableCrossing(id) ||
                 !weapon.FriendlyFire && allied) return;
             if (!WeaponAccepts(weapon, entity)) return;
             if ((weapon.SpatialTrajectory || _underpassNavigation is not null) && (!directBridge || id != target) &&

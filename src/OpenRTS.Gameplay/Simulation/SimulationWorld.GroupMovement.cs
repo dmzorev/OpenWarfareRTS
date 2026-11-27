@@ -25,6 +25,7 @@ public sealed partial class SimulationWorld
         foreach (int i in members) if (!Eligible(i)) EmitEvent(new(Tick, WorldEventKind.InvalidOrder, _entityHandles[i].Get<EntityIdentity>().Id));
         members = members.Where(Eligible).ToArray();
         if (members.Length == 0) return;
+        if (planner is null && _transitEndpoints.Count >= 2 && SetTransitGroupTarget(position, members, action, queued)) return;
         if (_underpassNavigation is not null && planner is null)
         {
             foreach (var part in members.GroupBy(i =>
