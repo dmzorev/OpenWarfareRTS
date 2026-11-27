@@ -1,7 +1,7 @@
 namespace OpenRTS.Core;
 
 public enum TransitKind { Tunnel, Portal }
-public enum TransitSpeedMode { Normal, Multiplier, Fixed }
+public enum TransitSpeedMode { Normal, Multiplier, Fixed, FixedTicks }
 
 public sealed record TransitDefinition
 {
@@ -15,8 +15,8 @@ public sealed record TransitDefinition
         if (!ValidNetwork(network)) throw new ArgumentException("Use an identifier of 1 to 64 ASCII letters, digits, hyphens or underscores.", nameof(network));
         if (!Enum.IsDefined(kind) || !Enum.IsDefined(speedMode) ||
             (speedMode == TransitSpeedMode.Normal ? speed != 0 : speed is < 1 or > 65536) ||
-            kind == TransitKind.Portal && speedMode != TransitSpeedMode.Fixed)
-            throw new ArgumentException("Invalid transit speed. Portals require a fixed speed.", nameof(speed));
+            kind == TransitKind.Portal && speedMode is not (TransitSpeedMode.Fixed or TransitSpeedMode.FixedTicks))
+            throw new ArgumentException("Invalid transit speed. Portals require a fixed speed or tick count.", nameof(speed));
         Network = network; Kind = kind; SpeedMode = speedMode; Speed = speed;
     }
 

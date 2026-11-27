@@ -56,7 +56,7 @@ try
             throw new ArgumentException("--transit accepts only --workers and --reverse-jobs.");
         var result = TransitScenario.Verify(workers, reverseJobs);
         Console.WriteLine(JsonSerializer.Serialize(new { normalTicks = result.Normal, boostedTicks = result.Boosted,
-            fixedTicks = result.Fixed, portalTicks = result.Portal, result.Hash }));
+            fixedTicks = result.Fixed, portalTicks = result.Portal, tickPassTicks = result.TickPass, result.Hash }));
         return 0;
     }
     if (bridges)

@@ -13,6 +13,10 @@ internal static class TransitMapChecks
         NavigationChecks.Check(tunnel is { Kind: TransitKind.Tunnel, SpeedMode: TransitSpeedMode.Normal } &&
             portal is { Kind: TransitKind.Portal, SpeedMode: TransitSpeedMode.Fixed, Speed: 8192 },
             "The installed types did not compile their default networks.");
+        var timed = new TransitDefinition("timed", TransitKind.Portal, TransitSpeedMode.FixedTicks, 6);
+        NavigationChecks.Check(timed is { SpeedMode: TransitSpeedMode.FixedTicks, Speed: 6 },
+            "A fixed-tick portal did not keep its distance-independent duration.");
+        NavigationChecks.Reject<ArgumentException>(() => new TransitDefinition("timed", TransitKind.Portal, TransitSpeedMode.FixedTicks, 0));
         const int width = 26, depth = 20;
         var ground = new MapLayer(["road"], new int[width * depth]);
         var objects = new MapObjectSource[]

@@ -12,7 +12,7 @@ internal static class TransitScenario
     private const int Speed = 256;
     private static WorldPosition Point(int x, int y) => new(x * Size + Size / 2, y * Size + Size / 2);
 
-    internal static (long Normal, long Boosted, long Fixed, long Portal, string Hash) Verify(int workers, bool reverseJobs)
+    internal static (long Normal, long Boosted, long Fixed, long Portal, long TickPass, string Hash) Verify(int workers, bool reverseJobs)
     {
         long normal = VerifySpeed(TransitKind.Tunnel, TransitSpeedMode.Normal, 0);
         long boosted = VerifySpeed(TransitKind.Tunnel, TransitSpeedMode.Multiplier, 400);
@@ -20,8 +20,9 @@ internal static class TransitScenario
         long portal = VerifySpeed(TransitKind.Portal, TransitSpeedMode.Fixed, 8192);
         Check(normal == 52 && boosted == 13 && fixedTime == 13 && portal == 2, "Transit speed did not match its network.");
         VerifyRouteChoice();
+        long tickPass = VerifyTickPass();
         VerifyNetworkChain();
-        return (normal, boosted, fixedTime, portal, VerifyClosure());
+        return (normal, boosted, fixedTime, portal, tickPass, VerifyClosure());
 
         SimulationWorld Create(TransitKind kind, TransitSpeedMode mode, int speed, bool detour = false)
         {
@@ -100,6 +101,28 @@ internal static class TransitScenario
                     Check(!Pose(world, red).Transit.Active, "An enemy used a player's portal.");
                     return Pose(world, red).Current == Point(23, 10);
                 }, "Enemy did not continue over the surface.", 320);
+            }
+        }
+
+        long VerifyTickPass()
+        {
+            long near = Run(12);
+            long far = Run(24);
+            Check(near == 5 && far == 5, "A fixed-tick portal depended on the distance between its ends.");
+            return near;
+
+            long Run(int exitX)
+            {
+                using var world = Create(TransitKind.Portal, TransitSpeedMode.FixedTicks, 5, detour: true);
+                var entry = world.AddInitialUnit(1, Point(10, 4), 1);
+                var exit = world.AddInitialUnit(1, Point(exitX, 4), 1);
+                var scout = world.AddInitialUnit(0, Point(10, 8), 1);
+                Send(world, CommandKind.Move, scout, Point(exitX + 2, 8));
+                Until(world, () => Pose(world, scout).Transit.Active, "A fixed-tick portal was ignored.");
+                long enter = world.Tick;
+                Check(Pose(world, scout).Transit.Exit == exit, "A fixed-tick passage chose another exit.");
+                Check(world.TransitLinks(entry).Select(link => link.Endpoint).SequenceEqual([exit]), "The fixed-tick network did not link.");
+                return Pose(world, scout).Transit.ArrivalTick - enter;
             }
         }
 

@@ -6,8 +6,9 @@
 | --- | --- |
 | Сборка | `./tools/dev.sh build` — без ошибок и предупреждений |
 | Транзитные unit-тесты | `dotnet run --project tests/OpenRTS.Tests -- --filter=Transit` — 8 проверок пройдено |
-| Сеть по умолчанию и карта | `TransitMapChecks` проверяет `tunnels`/`portals`, `SpeedMode`, независимые сети, round-trip формата 7 и отказ неверной сети |
+| Сеть по умолчанию и карта | `TransitMapChecks` проверяет `tunnels`/`portals`, все `SpeedMode`, независимые сети, round-trip формата 7 и отказ неверной сети |
 | Скорость и маршрут | `Transit: speed, route choice, ownership, chained group moves, destruction and snapshot` — 52/13/13/2 тика, цепочка двух сетей на группе |
+| Фиксированные тики | Портал `FixedTicks` с `Speed: 5` проходит за 5 тиков при расстоянии 2 и 14 клеток; `tickPassTicks = 5` |
 | Headless | `./tools/dev.sh headless --transit --workers=1` и `--workers=4 --reverse-jobs` дают одинаковые `Hash` |
 | Снимок | В сценарии снимок восстанавливает скрытую поездку, оба разрушенных конца и продолжение после ремонта |
 | Godot статический | `./tools/dev.sh run --verify` — `OPENRTS_PREVIEW:10000`, content fingerprint `0F1167CB240C5B6DAC0946B1CF69F522372DD19CDBFFD0CBD4158EB6611A9711` |
@@ -26,7 +27,13 @@ dotnet run --project tests/OpenRTS.Tests --no-build --no-launch-profile -- --fil
 Headless-вывод:
 
 ```text
-{"normalTicks":52,"boostedTicks":13,"fixedTicks":13,"portalTicks":2,"Hash":"1B8F9C42B008A66440033135365E3760C2E6EF7866917E4F25FC1E9FB2063119"}
+{"normalTicks":52,"boostedTicks":13,"fixedTicks":13,"portalTicks":2,"tickPassTicks":5,"Hash":"1B8F9C42B008A66440033135365E3760C2E6EF7866917E4F25FC1E9FB2063119"}
+```
+
+Для фиксированного прохода на существующем портале достаточно задать в YAML:
+
+```yaml
+Transit: { Network: portals, Kind: Portal, SpeedMode: FixedTicks, Speed: 5 }
 ```
 
 Godot при первом запуске может писать ошибки сохранения `editor_settings`/лога в пользовательский каталог при ограниченном доступе к `~/Library`; движок, загрузка контента и проверка при этом завершаются успешно.

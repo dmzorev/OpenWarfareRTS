@@ -119,6 +119,8 @@ public sealed partial class SimulationWorld
 
     private long TravelTicks(TransitEndpoint a, TransitEndpoint b, int normalSpeed)
     {
+        // FixedTicks is a distance-independent passage: the same number of ticks for every pair in the network.
+        if (a.Rules.SpeedMode == TransitSpeedMode.FixedTicks) return a.Rules.Speed;
         long distance = TransitDistance(a.Center, b.Center);
         long speed = a.Rules.SpeedMode switch
         {
