@@ -74,5 +74,20 @@ internal static class ZoneGraphChecks
                 $"Capped zone route missing: zones={first.ZoneCount} portals={first.PortalCount} startZone={first.ZoneAt(start)} goalZone={first.ZoneAt(goal)} exact={first.ExactCost(start, goal)}");
             NavigationChecks.Check(cost >= first.ExactCost(start, goal), "Capped zone route undercuts exact cost");
         });
+
+        test("L1.5 zones: chokepoints split walls without losing the exact route", () =>
+        {
+            var wall = NavigationBaselineScenario.Wall(64, 48, 32, 22, 3);
+            int start = wall.Index(new(4, 24)), goal = wall.Index(new(58, 24));
+            var graph = ZoneGraph.Build(wall, NavigationBaselineScenario.Vehicle.Locomotor,
+                NavigationSizeClass.Cell, chokepointClearance: 2);
+            NavigationChecks.Check(graph.ZoneCount > 1 && graph.Zones.Any(z => z.IsGate), "Chokepoint split produced no gate zone");
+            NavigationChecks.Check(graph.TryRoute(start, goal, out long cost, out _, out _), "Chokepoint route missing");
+            NavigationChecks.Check(cost >= graph.ExactCost(start, goal), "Chokepoint route undercuts exact cost");
+            var open = NavigationBaselineScenario.Open(32, 24);
+            var flat = ZoneGraph.Build(open, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
+                chokepointClearance: 2);
+            NavigationChecks.Check(flat.ZoneCount == 1 && !flat.Zones[0].IsGate, "Chokepoints split an open map");
+        });
     }
 }

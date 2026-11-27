@@ -7,7 +7,7 @@ using OpenRTS.Samples;
 internal static class ZoneGraphBenchmark
 {
     private sealed record Case(string Name, NavigationGrid Grid, Locomotor Profile, NavigationSizeClass Size,
-        int Start, int Goal, int[]? ExtraGoals = null, int MaxZoneCells = 0);
+        int Start, int Goal, int[]? ExtraGoals = null, int MaxZoneCells = 0, int ChokepointClearance = 0);
 
     internal static void Run(int workers, bool reverse, TextWriter output)
     {
@@ -24,6 +24,8 @@ internal static class ZoneGraphBenchmark
         var wall = NavigationBaselineScenario.Wall(64, 48, 32, 22, 3);
         yield return new("open-cap64", open, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
             open.Index(new(4, 24)), open.Index(new(58, 24)), MaxZoneCells: 64);
+        yield return new("open-choke2", open, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
+            open.Index(new(4, 24)), open.Index(new(58, 24)), ChokepointClearance: 2);
         yield return new("wall-S", wall, NavigationBaselineScenario.Infantry.Locomotor, NavigationSizeClass.HalfCell,
             wall.Index(new(4, 24)), wall.Index(new(58, 24)));
         yield return new("wall-M", wall, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
@@ -32,6 +34,8 @@ internal static class ZoneGraphBenchmark
             wall.Index(new(4, 24)), wall.Index(new(58, 24)));
         yield return new("wall-cap64", wall, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
             wall.Index(new(4, 24)), wall.Index(new(58, 24)), MaxZoneCells: 64);
+        yield return new("wall-choke2", wall, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
+            wall.Index(new(4, 24)), wall.Index(new(58, 24)), ChokepointClearance: 2);
         var narrow = NavigationBaselineScenario.Wall(64, 48, 32, 22, 1);
         yield return new("narrow-S", narrow, NavigationBaselineScenario.Infantry.Locomotor, NavigationSizeClass.HalfCell,
             narrow.Index(new(4, 24)), narrow.Index(new(58, 24)));
@@ -40,6 +44,8 @@ internal static class ZoneGraphBenchmark
         var maze = NavigationBaselineScenario.Maze(48, 32);
         yield return new("maze-M", maze, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
             maze.Index(new(1, 24)), maze.Index(new(46, 16)));
+        yield return new("maze-choke2", maze, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
+            maze.Index(new(1, 24)), maze.Index(new(46, 16)), ChokepointClearance: 2);
         var water = NavigationBaselineScenario.WaterBridge(64, 48, 28, 38, 20, 5);
         yield return new("water-tracked", water, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
             water.Index(new(4, 24)), water.Index(new(58, 24)));
@@ -53,6 +59,8 @@ internal static class ZoneGraphBenchmark
             many.Index(new(4, 8)), targets[0], targets, MaxZoneCells: 64);
         yield return new("many-cap256", many, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
             many.Index(new(4, 8)), targets[0], targets, MaxZoneCells: 256);
+        yield return new("many-choke2", many, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
+            many.Index(new(4, 8)), targets[0], targets, ChokepointClearance: 2);
         foreach (int cap in new[] { 16, 64, 256 })
             yield return new($"maze-cap{cap}", maze, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
                 maze.Index(new(1, 24)), maze.Index(new(46, 16)), MaxZoneCells: cap);
@@ -61,7 +69,7 @@ internal static class ZoneGraphBenchmark
     private static void Measure(Case item, TextWriter output)
     {
         long started = Stopwatch.GetTimestamp();
-        var graph = ZoneGraph.Build(item.Grid, item.Profile, item.Size, item.MaxZoneCells);
+        var graph = ZoneGraph.Build(item.Grid, item.Profile, item.Size, item.MaxZoneCells, item.ChokepointClearance);
         double buildMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         long queryAllocated = GC.GetAllocatedBytesForCurrentThread();
         long exactStarted = Stopwatch.GetTimestamp();
@@ -86,7 +94,7 @@ internal static class ZoneGraphBenchmark
         queryAllocated = GC.GetAllocatedBytesForCurrentThread() - queryAllocated;
         output.WriteLine("OPENRTS_NAVIGATION_ZONES:" + JsonSerializer.Serialize(new
         {
-            Case = item.Name, Size = item.Size.ToString(), MaxZoneCells = item.MaxZoneCells,
+            Case = item.Name, Size = item.Size.ToString(), MaxZoneCells = item.MaxZoneCells, ChokepointClearance = item.ChokepointClearance,
             OpenCells = graph.OpenCells, Zones = graph.ZoneCount, Portals = graph.PortalCount,
             BuildMilliseconds = buildMs, BuildAllocatedBytes = graph.BuildAllocatedBytes,
             ExactReachable = exactReach, ExactCost = exact == long.MaxValue ? -1 : exact, ExactMilliseconds = exactMs,

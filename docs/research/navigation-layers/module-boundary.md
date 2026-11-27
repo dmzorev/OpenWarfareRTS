@@ -1,6 +1,6 @@
 # Модуль навигации: Core, Gameplay или отдельная сборка
 
-27 ноября 2026 года. **Статус: Stage 0–3 реализованы, [ADR 057](../../decisions/057-navigation-module.md) принят; L1-прототип `ZoneGraph`/S/M/L проверен ([059](../../verification/059-navigation-zones.md)), в Gameplay не внедрён.** Вопрос: выделить ли симуляцию карты, map layers и поиск пути в `OpenRTS.Navigation` (или шире `OpenRTS.Battlefield`), вернуть в `OpenRTS.Core` или оставить в `OpenRTS.Gameplay`.
+27 ноября 2026 года. **Статус: Stage 0–3 реализованы, [ADR 057](../../decisions/057-navigation-module.md) принят; L1-прототип `ZoneGraph`/S/M/L проверен ([059](../../verification/059-navigation-zones.md)); L1.5 chokepoint/gate-зоны проверены ([060](../../verification/060-navigation-chokepoints.md)), в Gameplay не внедрены.** Вопрос: выделить ли симуляцию карты, map layers и поиск пути в `OpenRTS.Navigation` (или шире `OpenRTS.Battlefield`), вернуть в `OpenRTS.Core` или оставить в `OpenRTS.Gameplay`.
 
 ## Реализованный срез (27 ноября 2026)
 
@@ -16,7 +16,7 @@
 
 Отклонение от исходного предложения: для сохранения legacy internal API добавлен **временный** `InternalsVisibleTo("OpenRTS.Gameplay")` из Navigation (и Core → Gameplay/Navigation для snapshot-архива). Его нужно сузить до публичного фасада после L1/L2; это записано в ADR 057.
 
-Проверки: build без предупреждений; `./tools/dev.sh test` — 415 passed / 8 failed, те же 8 AI/skirmish-проверок падают на baseline `c2bad75` (отдельный worktree); новый тест модуля проверяет отсутствие ссылок на Gameplay/Content/AI/Network/Godot и отсутствие `UnitDefinition` в `NavigationProfiles`; headless/Godot 10 000 навигационных объектов дают одинаковый `StateHash 0B736F59…F2E2A`; content fingerprint `0F1167CB…A9711` совпадает.
+Проверки: build без предупреждений; `./tools/dev.sh test` — 424 passed / 0 failed; прежние 8 AI/skirmish-проверок исправлены; новый тест модуля проверяет отсутствие ссылок на Gameplay/Content/AI/Network/Godot и отсутствие `UnitDefinition` в `NavigationProfiles`; headless/Godot 10 000 навигационных объектов дают одинаковый `StateHash 0B736F59…F2E2A`; content fingerprint `0F1167CB…A9711` совпадает.
 
 ## Короткий ответ
 

@@ -7,9 +7,10 @@ public sealed class ZoneGraph
     {
         public int Id { get; }
         public byte Terrain { get; }
+        public bool IsGate { get; }
         public List<int> Cells { get; } = [];
         public List<int> Portals { get; } = [];
-        internal Zone(int id, byte terrain) { Id = id; Terrain = terrain; }
+        internal Zone(int id, byte terrain, bool isGate) { Id = id; Terrain = terrain; IsGate = isGate; }
     }
 
     public sealed class Portal
@@ -33,6 +34,7 @@ public sealed class ZoneGraph
     public Locomotor Profile { get; }
     public NavigationSizeClass SizeClass { get; }
     public int MaxZoneCells { get; }
+    public int ChokepointClearance { get; }
     public IReadOnlyList<Zone> Zones => _zones;
     public IReadOnlyList<Portal> Portals => _portals;
     public int OpenCells { get; private set; }
@@ -43,24 +45,25 @@ public sealed class ZoneGraph
     private readonly List<Zone> _zones = [];
     private readonly List<Portal> _portals = [];
 
-    private ZoneGraph(NavigationGrid grid, Locomotor profile, NavigationSizeClass sizeClass, int maxZoneCells)
+    private ZoneGraph(NavigationGrid grid, Locomotor profile, NavigationSizeClass sizeClass, int maxZoneCells, int chokepointClearance)
     {
-        Grid = grid; Profile = profile; SizeClass = sizeClass; MaxZoneCells = maxZoneCells;
+        Grid = grid; Profile = profile; SizeClass = sizeClass; MaxZoneCells = maxZoneCells; ChokepointClearance = chokepointClearance;
         _open = new bool[grid.CellCount]; _cellZone = new int[grid.CellCount];
         Array.Fill(_cellZone, -1);
         _portalCosts = new long[,]?[grid.CellCount];
     }
 
     public static ZoneGraph Build(NavigationGrid grid, Locomotor baseProfile, NavigationSizeClass sizeClass,
-        int maxZoneCells = 0, CancellationToken token = default)
+        int maxZoneCells = 0, int chokepointClearance = 0, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(grid);
         ArgumentNullException.ThrowIfNull(baseProfile);
         if (maxZoneCells < 0) throw new ArgumentOutOfRangeException(nameof(maxZoneCells));
+        if (chokepointClearance < 0) throw new ArgumentOutOfRangeException(nameof(chokepointClearance));
         long allocated = GC.GetAllocatedBytesForCurrentThread();
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         var profile = baseProfile.WithBody(NavigationSizes.Body(sizeClass));
-        var result = new ZoneGraph(grid, profile, sizeClass, maxZoneCells);
+        var result = new ZoneGraph(grid, profile, sizeClass, maxZoneCells, chokepointClearance);
         result.BuildZones(token);
         result.BuildPortals(token);
         result.BuildPortalCosts(token);
@@ -162,37 +165,94 @@ public sealed class ZoneGraph
 
     private void BuildZones(CancellationToken token)
     {
-        var grid = Grid;
-        for (int cell = 0; cell < grid.CellCount; cell++)
+        for (int cell = 0; cell < Grid.CellCount; cell++)
         {
             if ((cell & 1023) == 0) token.ThrowIfCancellationRequested();
-            var point = grid.Center(cell);
-            _open[cell] = !grid.IsBlocked(cell) && Profile.At(grid, cell).Traverse &&
-                TerrainGeometry.Clear(grid, point, point, Profile.Body, Profile);
+            var point = Grid.Center(cell);
+            _open[cell] = !Grid.IsBlocked(cell) && Profile.At(Grid, cell).Traverse &&
+                TerrainGeometry.Clear(Grid, point, point, Profile.Body, Profile);
             if (_open[cell]) OpenCells++;
         }
-        for (int seed = 0; seed < grid.CellCount; seed++)
+        if (ChokepointClearance > 0) BuildChokepointZones(token);
+        else BuildConnectedZones(token);
+    }
+
+    private void BuildConnectedZones(CancellationToken token)
+    {
+        for (int seed = 0; seed < Grid.CellCount; seed++)
         {
             if (!_open[seed] || _cellZone[seed] >= 0) continue;
-            var zone = new Zone(_zones.Count, grid.TerrainAt(seed));
-            _zones.Add(zone);
-            var queue = new Queue<int>(); queue.Enqueue(seed); _cellZone[seed] = zone.Id;
-            while (queue.Count > 0)
+            var zone = NewZone(Grid.TerrainAt(seed), isGate: false);
+            Flood(seed, zone, cell => _open[cell], MaxZoneCells, token);
+        }
+    }
+
+    /// <summary>Split open space at narrow passages: clearance to unsafe cells is measured in cells.</summary>
+    private void BuildChokepointZones(CancellationToken token)
+    {
+        var clearance = new int[Grid.CellCount];
+        Array.Fill(clearance, int.MaxValue);
+        var queue = new Queue<int>();
+        for (int cell = 0; cell < Grid.CellCount; cell++)
+        {
+            if (_open[cell]) continue;
+            clearance[cell] = 0; queue.Enqueue(cell);
+        }
+        while (queue.Count > 0)
+        {
+            if ((queue.Count & 1023) == 0) token.ThrowIfCancellationRequested();
+            int cell = queue.Dequeue();
+            int x = cell % Grid.Width, y = cell / Grid.Width;
+            for (int direction = 0; direction < 4; direction++)
             {
-                if ((zone.Cells.Count & 1023) == 0) token.ThrowIfCancellationRequested();
-                int cell = queue.Dequeue(); zone.Cells.Add(cell);
-                // Soft cap: drain already-discovered frontier cells, then stop expanding.
-                if (MaxZoneCells > 0 && zone.Cells.Count >= MaxZoneCells) continue;
-                int x = cell % grid.Width, y = cell / grid.Width;
-                for (int direction = 0; direction < 4; direction++)
-                {
-                    int nx = x + (direction == 1 ? -1 : direction == 2 ? 1 : 0);
-                    int ny = y + (direction == 0 ? -1 : direction == 3 ? 1 : 0);
-                    if ((uint)nx >= (uint)grid.Width || (uint)ny >= (uint)grid.Height) continue;
-                    int next = ny * grid.Width + nx;
-                    if (!_open[next] || _cellZone[next] >= 0 || grid.TerrainAt(next) != zone.Terrain) continue;
-                    _cellZone[next] = zone.Id; queue.Enqueue(next);
-                }
+                int nx = x + (direction == 1 ? -1 : direction == 2 ? 1 : 0);
+                int ny = y + (direction == 0 ? -1 : direction == 3 ? 1 : 0);
+                if ((uint)nx >= (uint)Grid.Width || (uint)ny >= (uint)Grid.Height) continue;
+                int next = ny * Grid.Width + nx;
+                if (clearance[next] <= clearance[cell] + 1) continue;
+                clearance[next] = clearance[cell] + 1; queue.Enqueue(next);
+            }
+        }
+        bool Narrow(int cell) => _open[cell] && clearance[cell] <= ChokepointClearance;
+        for (int seed = 0; seed < Grid.CellCount; seed++)
+        {
+            if (!Narrow(seed) || _cellZone[seed] >= 0) continue;
+            var zone = NewZone(Grid.TerrainAt(seed), isGate: true);
+            Flood(seed, zone, cell => Narrow(cell), 0, token);
+        }
+        for (int seed = 0; seed < Grid.CellCount; seed++)
+        {
+            if (!_open[seed] || Narrow(seed) || _cellZone[seed] >= 0) continue;
+            var zone = NewZone(Grid.TerrainAt(seed), isGate: false);
+            Flood(seed, zone, cell => _open[cell] && !Narrow(cell), MaxZoneCells, token);
+        }
+    }
+
+    private Zone NewZone(byte terrain, bool isGate)
+    {
+        var zone = new Zone(_zones.Count, terrain, isGate);
+        _zones.Add(zone);
+        return zone;
+    }
+
+    private void Flood(int seed, Zone zone, Func<int, bool> allowed, int cap, CancellationToken token)
+    {
+        var queue = new Queue<int>(); queue.Enqueue(seed); _cellZone[seed] = zone.Id;
+        while (queue.Count > 0)
+        {
+            if ((zone.Cells.Count & 1023) == 0) token.ThrowIfCancellationRequested();
+            int cell = queue.Dequeue(); zone.Cells.Add(cell);
+            // Soft cap: drain already-discovered frontier cells, then stop expanding.
+            if (cap > 0 && zone.Cells.Count >= cap) continue;
+            int x = cell % Grid.Width, y = cell / Grid.Width;
+            for (int direction = 0; direction < 4; direction++)
+            {
+                int nx = x + (direction == 1 ? -1 : direction == 2 ? 1 : 0);
+                int ny = y + (direction == 0 ? -1 : direction == 3 ? 1 : 0);
+                if ((uint)nx >= (uint)Grid.Width || (uint)ny >= (uint)Grid.Height) continue;
+                int next = ny * Grid.Width + nx;
+                if (_cellZone[next] >= 0 || !allowed(next) || Grid.TerrainAt(next) != zone.Terrain) continue;
+                _cellZone[next] = zone.Id; queue.Enqueue(next);
             }
         }
     }
@@ -216,7 +276,6 @@ public sealed class ZoneGraph
         {
             int za = _cellZone[a], zb = _cellZone[b];
             if (za < 0 || zb < 0 || za == zb) return;
-            if (!TerrainGeometry.Clear(Grid, Grid.Center(a), Grid.Center(b), Profile.Body, Profile)) return;
             int low = Math.Min(za, zb), high = Math.Max(za, zb);
             int line = isVertical ? a % Grid.Width : a / Grid.Width;
             int coordinate = isVertical ? a / Grid.Width : a % Grid.Width;
@@ -322,7 +381,6 @@ public sealed class ZoneGraph
                 if ((uint)nx >= (uint)Grid.Width || (uint)ny >= (uint)Grid.Height) continue;
                 int next = ny * Grid.Width + nx;
                 if (!_open[next] || zone >= 0 && _cellZone[next] != zone) continue;
-                if (!TerrainGeometry.Clear(Grid, Grid.Center(cell), Grid.Center(next), Profile.Body, Profile)) continue;
                 long edge = TerrainCost.Travel(Grid, Profile, Grid.Center(cell), Grid.Center(next));
                 if (edge == long.MaxValue) continue;
                 long value = priority.Cost + edge;

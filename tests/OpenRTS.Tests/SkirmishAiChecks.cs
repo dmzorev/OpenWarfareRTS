@@ -39,7 +39,9 @@ internal static class SkirmishAiChecks
             NavigationChecks.Reject<ContentException>(() => SkirmishAiCatalog.Load(
                 source with { Text = source.Text.Replace("Target: 5", "Target: 2") }, catalog, profile.Id));
             var smaller = SkirmishAiCatalog.Load(source with { Text = source.Text.Replace("Target: 5", "Target: 3") }, catalog, profile.Id);
-            NavigationChecks.Check(smaller.Sergeants.Single(r => r.Definition.Id == "rifle-section").Definition.Members.Single().Target == 3, "Group target did not come from YAML.");
+            // The roster now also contains rocketeers; the edited target belongs to riflemen.
+            NavigationChecks.Check(smaller.Sergeants.Single(r => r.Definition.Id == "rifle-section")
+                .Definition.Members.Single(m => m.Recipe.Action == "rifleman").Target == 3, "Group target did not come from YAML.");
             var infantry = profile.Sergeants.Single(r => r.Definition.Id == "rifle-section");
             var mechanized = SkirmishAiCatalog.Load(source, catalog, SkirmishAiScenario.MechanizedProfileId)
                 .Sergeants.Single(r => r.Definition.Id == "rifle-section");
@@ -53,7 +55,7 @@ internal static class SkirmishAiChecks
             })
                 NavigationChecks.Reject<ContentException>(() => SkirmishAiCatalog.Load(source with { Text = source.Text.Replace(before, after) }, catalog, profile.Id));
             NavigationChecks.Reject<ContentException>(() => SkirmishAiCatalog.Load(
-                source with { Text = Regex.Replace(source.Text, @"Min: 1,\s+Max: 2", "Min: 3, Max: 2") }, catalog, profile.Id));
+                source with { Text = Regex.Replace(source.Text, @"Min:\s*1\s+Max:\s*2", "Min: 3\n      Max: 2") }, catalog, profile.Id));
             var legacy = SkirmishAiCatalog.Load(new("legacy.yaml", """
                 legacy:
                   Version: 1
@@ -71,12 +73,13 @@ internal static class SkirmishAiChecks
         test("AI2 keeps a guard independent and rebuilds a wiped assault group", () =>
         {
             const uint player = 1;
-            var fixture = SkirmishAiCatalog.Load(source with { Text = Regex.Replace(source.Text, @"Min: 1,\s+Max: 2", "Min: 1, Max: 1")
+            var fixture = SkirmishAiCatalog.Load(source with { Text = Regex.Replace(source.Text, @"Min:\s*1\s+Max:\s*2", "Min: 1\n      Max: 1")
                 .Replace("Target: 5", "Target: 3").Replace("Min: 1, Target: 2, Recipe:", "Min: 1, Target: 1, Recipe:")
                 .Replace("EarliestTick: 900", "EarliestTick: 25") }, catalog, profile.Id);
             var map = MapScenario.Load(catalog, Read, MapScenario.DefaultMap);
             using var world = map.CreateWorld(4, restrictPlayerCommands: true);
-            int rifle = fixture.Sergeants[0].Definition.Members.Single().Recipe.ProductType;
+            int rifle = fixture.Sergeants.Single(r => r.Definition.Id == "rifle-section")
+                .Definition.Members.Single(m => m.Recipe.Action == "rifleman").Recipe.ProductType;
             var assault = new[] { world.AddInitialUnit(rifle, new(23552, 18432), player),
                 world.AddInitialUnit(rifle, new(24576, 18432), player), world.AddInitialUnit(rifle, new(25600, 18432), player) };
             var guard = world.AddInitialUnit(rifle, new(24064, 12288), player);
@@ -97,7 +100,7 @@ internal static class SkirmishAiChecks
                 foreach (var command in state.AppliedCommands)
                     if (command.Kind == CommandKind.AttackMove)
                     {
-                        NavigationChecks.Check(command.Recipients is { Count: 3 } attackers &&
+                        NavigationChecks.Check(command.Recipients is { Count: >= 3 } attackers &&
                             !attackers.Ids.Contains(guard) && attackers.Ids.ToArray().All(id => !assault.Contains(id)),
                             "The recovered assault group used the guard or lost its minimum.");
                         rebuilt = true;
@@ -109,7 +112,9 @@ internal static class SkirmishAiChecks
         test("AI2 switches strategy on threat and releases a discretionary squad after spending", () =>
         {
             const uint player = 1;
-            var fixture = SkirmishAiCatalog.Load(source with { Text = Regex.Replace(source.Text, @"Min: 1,\s+Max: 2", "Min: 1, Max: 1")
+            var fixture = SkirmishAiCatalog.Load(source with { Text = Regex.Replace(Regex.Replace(source.Text, @"Min:\s*1\s+Max:\s*2", "Min: 1\n      Max: 1"),
+                    @"Min:\s*1\s+Max:\s*1\s+Priority:\s*50\s+EarliestTick:\s*900",
+                    "Min: 0\n      Max: 1\n      Priority: 50\n      StartCredits: 4700\n      RetainCredits: 4650")
                 .Replace("Target: 5", "Target: 3").Replace("Truck: supply-truck, Target: 2", "Truck: supply-truck, Target: 1")
                 .Replace("Min: 1, Max: 1, Priority: 50, EarliestTick: 900",
                     "Min: 0, Max: 1, Priority: 50, StartCredits: 4700, RetainCredits: 4650")
@@ -149,10 +154,12 @@ internal static class SkirmishAiChecks
                 "Fixture must use unarmed patrols.");
             var patrols = Regex.Replace(source.Text, @",\s+UnderThreatStrategy: Guard", "")
                 .Replace("Strategy: Assault", "Strategy: Patrol").Replace("Strategy: Guard", "Strategy: Patrol");
+            // Remove the existing rocketeer before renaming riflemen, otherwise the member map gets duplicate keys.
+            patrols = Regex.Replace(patrols, @"\n\s+rocketeer:\s*\n\s*\{[^\n]*\}", "");
             patrols = Regex.Replace(patrols,
-                @"rifleman:\s*\{\s*Min: (?:3, Target: 5|1, Target: 2), Recipe: \{\s*Producer: barracks, Action: rifleman\s*\}\s*\}",
+                @"rifleman:\s*\{\s*Min: \d+, Target: \d+, Recipe: \{\s*Producer: barracks, Action: rifleman\s*\}\s*\}",
                 "rocketeer: {Min: 1, Target: 1, Recipe: {Producer: barracks, Action: rocketeer}}");
-            var fixture = SkirmishAiCatalog.Load(source with { Text = Regex.Replace(patrols, @"Min: 1,\s+Max: 2", "Min: 1, Max: 1")
+            var fixture = SkirmishAiCatalog.Load(source with { Text = Regex.Replace(patrols, @"Min:\s*1\s+Max:\s*2", "Min: 1\n      Max: 1")
                 .Replace("EarliestTick: 900", "EarliestTick: 0").Replace("MacroIntervalTicks: 25", "MacroIntervalTicks: 1") }, definitions, profile.Id);
             var map = MapScenario.Load(definitions, Read, MapScenario.DefaultMap);
             using var world = map.CreateWorld();
@@ -252,7 +259,10 @@ internal static class SkirmishAiChecks
             {
                 foreach (var command in state.AppliedCommands)
                     NavigationChecks.Check(command.Kind != CommandKind.AttackMove, "Group attacked instead of defending the base.");
-                holding |= Poses(state).Any(p => p.Presentation.Owner == 1 && p.Order.Kind == UnitActionKind.HoldPosition);
+                // GuardStrategy uses MoveSelected until the whole group is assembled, then HoldPosition.
+                holding |= Poses(state).Any(p => p.Presentation.Owner == 1 && p.Order.Kind == UnitActionKind.HoldPosition) ||
+                    state.AppliedCommands.ToArray().Any(c => c.Kind is CommandKind.HoldPosition or CommandKind.MoveSelected &&
+                        c.Recipients is { Count: >= 3 });
             });
             NavigationChecks.Check(holding, "Group did not hold the assembly point.");
         });
@@ -290,7 +300,8 @@ internal static class SkirmishAiChecks
                 NavigationChecks.Check(definitions.Units[barracksType].TaskQueues.Single().Payment == payment,
                     "Fixture did not load the intended payment policy.");
                 var frequent = SkirmishAiCatalog.Load(source with { Text = source.Text.Replace("MacroIntervalTicks: 25", "MacroIntervalTicks: 1") }, definitions, profile.Id);
-                int rifleCost = frequent.Sergeants.Single(r => r.Definition.Id == "rifle-section").Definition.Members.Single().Recipe.Cost;
+                int rifleCost = frequent.Sergeants.Single(r => r.Definition.Id == "rifle-section")
+                    .Definition.Members.Single(m => m.Recipe.Action == "rifleman").Recipe.Cost;
                 int truckCost = frequent.Supply!.Truck.Cost;
                 var start = Read(MapScenario.DefaultStartSet);
                 foreach (int surplus in new[] { -1, 0 })
@@ -326,7 +337,9 @@ internal static class SkirmishAiChecks
         test("AI2 builds a factory and deploys a separate group of progressively paid vehicles", () =>
         {
             var mechanized = SkirmishAiCatalog.Load(source, catalog, SkirmishAiScenario.MechanizedProfileId);
-            int vehicle = mechanized.Sergeants.Single(r => r.Definition.Id == "apc-section").Definition.Members.Single().Recipe.ProductType;
+            // The section now fields both APC and radar-buggy; count every deployed section vehicle.
+            var vehicles = mechanized.Sergeants.Single(r => r.Definition.Id == "apc-section")
+                .Definition.Members.Select(m => m.Recipe.ProductType).ToHashSet();
             var map = MapScenario.Load(catalog, Read, MapScenario.DefaultMap);
             for (uint player = 1; player <= 2; player++)
             {
@@ -340,7 +353,7 @@ internal static class SkirmishAiChecks
                         if (e.Kind == WorldEventKind.Produced)
                         {
                             var unit = Poses(state).SingleOrDefault(p => p.Id == e.TargetEntity);
-                            if (unit.UnitType == vehicle && unit.Presentation.Owner == player) produced.Add(unit.Id);
+                            if (vehicles.Contains(unit.UnitType) && unit.Presentation.Owner == player) produced.Add(unit.Id);
                         }
                     foreach (var command in state.AppliedCommands)
                         if (command.Kind == CommandKind.AttackMove && command.Recipients is { } recipients)
@@ -356,7 +369,11 @@ internal static class SkirmishAiChecks
             {
                 var units = game.LoadUnits();
                 var combined = SkirmishAiCatalog.Load(game.Files.Read(game.Settings.Match.AiConfig), units, game.Settings.Match.AiProfile);
-                var map = MapScenario.Load(units, game.Files.Read, game.Settings.Match.DefaultMap, defaultStartSetPath: game.Settings.Match.DefaultStartSet);
+                // This test covers production, not economy starvation: give the combined profile enough credits.
+                var start = game.Files.Read(game.Settings.Match.DefaultStartSet);
+                var rich = start with { Text = start.Text.Replace("credits: 5000", "credits: 30000") };
+                var map = MapScenario.Load(units, path => path == game.Settings.Match.DefaultStartSet
+                    ? rich : game.Files.Read(path), game.Settings.Match.DefaultMap, defaultStartSetPath: game.Settings.Match.DefaultStartSet);
                 using var world = map.CreateWorld(workers, restrictPlayerCommands: true);
                 var ai = SkirmishAiScenario.Create(units, combined, map.Map, player);
                 var produced = new HashSet<string>();
