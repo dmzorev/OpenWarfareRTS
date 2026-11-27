@@ -12,6 +12,12 @@
         "dependencies": {
           "Frent": "[0.9.1-beta, 0.9.1-beta]"
         }
+      },
+      "openrts.navigation": {
+        "type": "Project",
+        "dependencies": {
+          "OpenRTS.Core": "[0.1.0, )"
+        }
       }
     }
   }

@@ -9,7 +9,7 @@ internal static class FogBenchmark
         foreach (int size in new[] { 0, 512, 1024, 2048 }) foreach (int players in new[] { 1, 2, 8 }) foreach (bool moving in new[] { false, true })
         {
             using var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = size == 0 ? null : size },
-                [new("scout", 100, body: OpenRTS.Core.Navigation.BodyShape.None, visionRadius: 6144)], 256*1024, 256*1024,
+                [new("scout", 100, body: OpenRTS.Core.Geometry.BodyShape.None, visionRadius: 6144)], 256*1024, 256*1024,
                 players: Enumerable.Range(1,players).Select(p=>new PlayerDefinition((uint)p,"P"+p)), initialCapacity:count);
             for(int i=0;i<count;i++) world.AddInitialUnit(0,new((i%128)*2048+512,(i/128%128)*2048+512),(uint)(i%players+1));
             if(moving) world.Step([new(1,0,1,CommandKind.MoveAll,Position:new(128*1024,128*1024))]);

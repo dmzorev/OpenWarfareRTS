@@ -106,6 +106,7 @@ ConstructionWorkflowChecks.Run(Test);
 TransformationChecks.Run(Test);
 SimulationChecks.Run(Test);
 ExactMovementChecks.Run(Test);
+NavigationModuleChecks.Run(Test);
 NavigationChecks.Run(Test);
 NavigationMechanicChecks.Run(Test);
 GroupNavigationChecks.Run(Test);

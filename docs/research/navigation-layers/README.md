@@ -11,9 +11,9 @@
 | [hierarchy-references.md](hierarchy-references.md) | Generals, SupCom 2, OpenRA, Spring, 0 A.D., AoE2, Warzone и др.: что подтверждено, что миф |
 | [godot-navigation.md](godot-navigation.md) | Что Godot может и не может делегировать; авторская разметка против runtime-поиска |
 | [libraries-and-components.md](libraries-and-components.md) | Обзор готовых библиотек: что применить, что не подходит, что делать самим |
-| [module-boundary.md](module-boundary.md) | Core, Gameplay или отдельный `OpenRTS.Navigation`/`Battlefield`: зависимости, варианты, поэтапное выделение |
+| [module-boundary.md](module-boundary.md) | Core, Gameplay или отдельный `OpenRTS.Navigation`/`Battlefield`: варианты и реализованный Stage 0–3 (ADR 057) |
 
-Новые документы **не являются ADR** и не отменяют N0–N7. Они уточняют N4 (иерархия) и связывают его с [MC4/MC5](../map-compilation/plan.md) и [метриками](../map-compilation/validation.md).
+Документы по навигационной модели **не являются отдельным ADR** и не отменяют N0–N7; модуль выделен по [ADR 057](../../decisions/057-navigation-module.md). Они уточняют N4 (иерархия) и связывают его с [MC4/MC5](../map-compilation/plan.md) и [метриками](../map-compilation/validation.md).
 
 ## Вывод и ближайший шаг
 

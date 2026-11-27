@@ -28,7 +28,7 @@ B6 выделен из этапа редактора. Он использует 
 
 **Compiled map** задаёт неизменный игровой вход и возможные расстановки/старты. **Bootstrap/recipe** задаёт, как начать конкретный матч с этой картой и установленным контентом. **Runtime snapshot** сохраняет уже идущий мир на K. **Replay** задаёт историю принятых команд/controls и контрольных хешей. Авторская сцена находится ещё до этой цепочки.
 
-Snapshot требует той же tick-zero фабрики: definitions, callbacks и статическая surface/obstacle геометрия берутся из совместимого сценария, а не загружаются как CLR-объекты из файла. Stateful механика обязана иметь schema; внешняя память AI policy не становится частью World автоматически. Следовательно, замена карты снимком не решает ни независимую поставку статических данных, ни авторскую расстановку. [IRuntimeSnapshotMechanic](../../../src/OpenRTS.Gameplay/Recovery/IRuntimeSnapshotMechanic.cs), [ADR043](../../decisions/043-net4-runtime-snapshot-rejoin.md).
+Snapshot требует той же tick-zero фабрики: definitions, callbacks и статическая surface/obstacle геометрия берутся из совместимого сценария, а не загружаются как CLR-объекты из файла. Stateful механика обязана иметь schema; внешняя память AI policy не становится частью World автоматически. Следовательно, замена карты снимком не решает ни независимую поставку статических данных, ни авторскую расстановку. [IRuntimeSnapshotMechanic](../../../src/OpenRTS.Core/IRuntimeSnapshotMechanic.cs), [ADR043](../../decisions/043-net4-runtime-snapshot-rejoin.md).
 
 ## Существенное ограничение текущей идентификации
 

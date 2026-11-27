@@ -24,3 +24,5 @@
 Границы Transport и Construction, вычисляемая готовность и сменные исполнители описаны в решениях 026 и 027. [Границы](026-transport-construction-boundaries.md) · [Регистрация](027-registered-transport-and-construction.md)
 
 Граница расчёта и исполнения маршрутов и регистрация полей расстояний описаны в [решении 028](028-navigation-route-planner.md).
+
+**Обновление 27 ноября 2026:** навигационные алгоритмы, профили, локальное движение и snapshot-части вынесены в отдельный `OpenRTS.Navigation` (Core → Navigation → Gameplay), `BodyShape/BodyGeometry` — в `OpenRTS.Core.Geometry`, `NavigationGrid`/`IGridPathfinder` остаются в Core. Правила карты, footprint, мосты/тоннели и приказы остаются в Gameplay. [Решение 057](057-navigation-module.md).

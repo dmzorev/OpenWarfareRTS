@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="../OpenRTS.AI/OpenRTS.AI.csproj" />
     <ProjectReference Include="../OpenRTS.Gameplay/OpenRTS.Gameplay.csproj" />
+    <ProjectReference Include="../OpenRTS.Navigation/OpenRTS.Navigation.csproj" />
     <ProjectReference Include="../../libs/DeclarativeContent/DeclarativeContent.csproj" />
   </ItemGroup>
 </Project>

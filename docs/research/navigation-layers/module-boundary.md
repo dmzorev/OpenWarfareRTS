@@ -1,11 +1,26 @@
 # Модуль навигации: Core, Gameplay или отдельная сборка
 
-27 ноября 2026 года. **Статус: исследование и предложение, ADR не принят, код не изменялся.** Вопрос: выделить ли симуляцию карты, map layers и поиск пути в `OpenRTS.Navigation` (или шире `OpenRTS.Battlefield`), вернуть в `OpenRTS.Core` или оставить в `OpenRTS.Gameplay`.
+27 ноября 2026 года. **Статус: Stage 0–3 реализованы, [ADR 057](../../decisions/057-navigation-module.md) принят.** Вопрос: выделить ли симуляцию карты, map layers и поиск пути в `OpenRTS.Navigation` (или шире `OpenRTS.Battlefield`), вернуть в `OpenRTS.Core` или оставить в `OpenRTS.Gameplay`.
+
+## Реализованный срез (27 ноября 2026)
+
+Сделано:
+
+- создан `src/OpenRTS.Navigation` (Core → Navigation), в него перенесены алгоритмы, профили, локальное движение, `MotionIndex`, поверхностная геометрия и snapshot-части навигации;
+- `BodyShape`/`BodyGeometry` перенесены в `OpenRTS.Core.Geometry`; `SegmentGeometry` и `IntegerMath` выделены в Core; `BodyGeometry` больше не зависит от `TerrainGeometry`, `TerrainCost` — от `SimulationWorld`;
+- `TerrainRoutePlanner` больше не принимает `UnitDefinition[]`: Gameplay строит `NavigationProfiles` (профили + индексы по типам) и передаёт необязательную фабрику `IGridPathfinder`;
+- `RuntimeArchive`, `SnapshotBuffer`, `IRuntimeSnapshotMechanic` перенесены в Core как общий snapshot-механизм; snapshot-части `GridNavigator`/`WeightedNavigator`/`TerrainRoutePlanner` — в Navigation;
+- Gameplay ссылается на Navigation; Content — на Navigation для `Locomotor`; AI/Network/Godot не меняли направление зависимостей;
+- namespace-имена сохранены (`OpenRTS.Core.Navigation`), чтобы не ломать исходники; имя сборки — `OpenRTS.Navigation`.
+
+Отклонение от исходного предложения: для сохранения legacy internal API добавлен **временный** `InternalsVisibleTo("OpenRTS.Gameplay")` из Navigation (и Core → Gameplay/Navigation для snapshot-архива). Его нужно сузить до публичного фасада после L1/L2; это записано в ADR 057.
+
+Проверки: build без предупреждений; `./tools/dev.sh test` — 404 passed / 8 failed, те же 8 AI/skirmish-проверок падают на baseline `c2bad75` (отдельный worktree); новый тест модуля проверяет отсутствие ссылок на Gameplay/Content/AI/Network/Godot и отсутствие `UnitDefinition` в `NavigationProfiles`; headless/Godot 10 000 навигационных объектов дают одинаковый `StateHash 0B736F59…F2E2A`; content fingerprint `0F1167CB…A9711` совпадает.
 
 ## Короткий ответ
 
-- **В Core — нет.** Core намеренно мал (сейчас 11 исходных файлов, ~970 строк) и по контракту зависит только от .NET и Frent. Полноценная навигация принесёт туда `Locomotor`, геометрию тел, профили, локальное движение и политику маршрутов; часть кода уже сейчас завязана на `UnitDefinition`, `Footprint`/`Flight` и `SimulationWorld`. Вернуть это в Core можно только раздув ядро или протащив в него игровые определения — то есть нарушив [границу 023](../../decisions/023-core-and-gameplay.md).
-- **В Gameplay — допустимо как временное состояние, но это не лучшая целевая граница.** Сейчас Gameplay — 136 файлов и ~14,5 тыс. строк; навигация ~2,1–2,9 тыс. строк плюс `BodyShape/BodyGeometry` и части `SimulationWorld`. Она уже смешана с приказами, боем, стройкой и транзитом. AI/Content, которым нужны навигационные запросы, вынуждены зависеть от всего Gameplay.
+- **В Core — нет.** Core намеренно мал (до выделения — 11 исходных файлов, ~970 строк) и по контракту зависит только от .NET и Frent. Полноценная навигация принесёт туда `Locomotor`, геометрию тел, профили, локальное движение и политику маршрутов; часть кода уже сейчас завязана на `UnitDefinition`, `Footprint`/`Flight` и `SimulationWorld`. Вернуть это в Core можно только раздув ядро или протащив в него игровые определения — то есть нарушив [границу 023](../../decisions/023-core-and-gameplay.md).
+- **В Gameplay — допустимо как временное состояние, но это не лучшая целевая граница.** До выделения Gameplay — 136 файлов и ~14,5 тыс. строк; навигация ~1,5–2 тыс. строк плюс `BodyShape/BodyGeometry` и части `SimulationWorld`. Она уже смешана с приказами, боем, стройкой и транзитом. AI/Content, которым нужны навигационные запросы, вынуждены зависеть от всего Gameplay.
 - **Целевая архитектура — `OpenRTS.Navigation` над Core:** `Core <- Navigation <- Gameplay`. Это отдельная сборка с чистой навигационной предметной областью; она может использовать Core, но не Gameplay/Content/Godot, и не владеет игровым состоянием.
 - **`OpenRTS.Battlefield` — не сейчас.** «Шире» означает карту, слои, видимость, сенсоры и, возможно, владение runtime-состоянием карты. Это легко превращается во второй Gameplay и перекладывает игровые правила (разрушение, владение, ремонт) в «поле боя». `Battlefield` имеет смысл только при конкретном общем потребителе, а не как более общее имя для навигации.
 - **Практический порядок:** сначала убрать скрытые зависимости навигации от Gameplay (sqrt, `UnitDefinition`, `BodyShape`), затем создать `OpenRTS.Navigation` перед L1, когда появится граф зон. Большой одномоментный перенос не нужен.

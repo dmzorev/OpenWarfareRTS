@@ -16,7 +16,7 @@ internal static class TerrainCost
         if (grid.HasSplitTerrain && (a.Y > b.Y || a.Y == b.Y && a.X > b.X)) (a, b) = (b, a);
         long dx = (long)b.X - a.X, dy = (long)b.Y - a.Y;
         if (dx == 0 && dy == 0) return 0;
-        long length = (long)SimulationWorld.SquareRoot((ulong)(dx * dx + dy * dy));
+        long length = (long)IntegerMath.SquareRoot((ulong)(dx * dx + dy * dy));
         if (length * length < dx * dx + dy * dy) length++;
         const long one = 1L << 32;
         int size = grid.CellSize, x = Math.Min(a.X / size, grid.Width - 1), y = Math.Min(a.Y / size, grid.Height - 1);

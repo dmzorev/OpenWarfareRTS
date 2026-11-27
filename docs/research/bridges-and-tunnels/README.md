@@ -122,4 +122,4 @@
 ./tools/dev.sh headless --transit --workers=4 --reverse-jobs
 ```
 
-[Решение о транзитных сетях](../decisions/056-tunnels-and-portals.md) · [Проверки](../verification/056-tunnels-and-portals.md).
+[Решение о транзитных сетях](../../decisions/056-tunnels-and-portals.md) · [Проверки](../../verification/056-tunnels-and-portals.md).

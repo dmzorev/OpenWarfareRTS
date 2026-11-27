@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../OpenRTS.Core/OpenRTS.Core.csproj" />
+    <ProjectReference Include="../OpenRTS.Navigation/OpenRTS.Navigation.csproj" />
   </ItemGroup>
 </Project>

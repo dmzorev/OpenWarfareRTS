@@ -112,7 +112,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             if (width != (long)navigationGrid.Width * navigationGrid.CellSize || depth != (long)navigationGrid.Height * navigationGrid.CellSize)
                 throw new ArgumentException("World bounds must match the navigation grid.", nameof(navigationGrid));
             _baseGrid = navigationGrid;
-            _navigation = new(navigationGrid, _types, navigationWorkers, fieldsPerTick, cachedFields, reverseNavigationJobs, mechanics.GridPathfinder);
+            _navigation = new(navigationGrid, GameplayNavigation.Build(navigationGrid, _types), navigationWorkers, fieldsPerTick, cachedFields, reverseNavigationJobs, GameplayNavigation.CreatePathfinder(mechanics.GridPathfinder));
             _motion = new(speedPerTick);
             _motion.Clear(initialCapacity);
         }
@@ -736,16 +736,5 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         if ((uint)type >= (uint)_types.Length) throw new ArgumentOutOfRangeException(nameof(type));
     }
 
-    internal static ulong SquareRoot(ulong value)
-    {
-        ulong result = 0, bit = 1UL << 62;
-        while (bit > value) bit >>= 2;
-        while (bit != 0)
-        {
-            if (value >= result + bit) { value -= result + bit; result = (result >> 1) + bit; }
-            else result >>= 1;
-            bit >>= 2;
-        }
-        return result;
-    }
+    internal static ulong SquareRoot(ulong value) => IntegerMath.SquareRoot(value);
 }

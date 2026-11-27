@@ -13,13 +13,13 @@
 - [GameMap](../../../src/OpenRTS.Content/Maps/GameMap.cs): `Load` и `Prepare`, схема terrain/brushes, slots, исходные IDs и порядок placements.
 - [TerrainLayout](../../../src/OpenRTS.Content/Maps/TerrainLayout.cs): независимые terrain/visual и `CreateGrid`.
 - [MapMatch](../../../src/OpenRTS.Content/Maps/MapMatch.cs): `CreateWorld`, строки 25–57; обычное создание размещений, диагностика и Dispose при ошибке.
-- [RouteGeometry](../../../src/OpenRTS.Gameplay/Navigation/RouteGeometry.cs): `Prepare`, строка 37; ленивые допустимость узлов/рёбер точного графа.
-- [DestinationResolver](../../../src/OpenRTS.Gameplay/Navigation/DestinationResolver.cs): `Component`, строка 23; первый запрос размечает граф; `CanReach` сохраняет прямую проверку.
-- [WeightedNavigator](../../../src/OpenRTS.Gameplay/Navigation/WeightedNavigator.cs): `SetGrid` 49, `Prepare` 73, `Build` 141, `WriteState` 167. Поля по профилю/цели, полный сброс, FIFO и метаданные в записываемом состоянии. Таймер начинается после подготовки geometry, около строки 96.
-- [TerrainRoutePlanner](../../../src/OpenRTS.Gameplay/Navigation/TerrainRoutePlanner.cs): выбор режима, `WeightedGroupRoute` 146, `WriteState` 177; разделяемые деревья и включение runtime-состояния навигации.
+- [RouteGeometry](../../../src/OpenRTS.Navigation/RouteGeometry.cs): `Prepare`, строка 37; ленивые допустимость узлов/рёбер точного графа.
+- [DestinationResolver](../../../src/OpenRTS.Navigation/DestinationResolver.cs): `Component`, строка 23; первый запрос размечает граф; `CanReach` сохраняет прямую проверку.
+- [WeightedNavigator](../../../src/OpenRTS.Navigation/WeightedNavigator.cs): `SetGrid` 49, `Prepare` 73, `Build` 141, `WriteState` 167. Поля по профилю/цели, полный сброс, FIFO и метаданные в записываемом состоянии. Таймер начинается после подготовки geometry, около строки 96.
+- [TerrainRoutePlanner](../../../src/OpenRTS.Navigation/TerrainRoutePlanner.cs): выбор режима, `WeightedGroupRoute` 146, `WriteState` 177; разделяемые деревья и включение runtime-состояния навигации.
 - [SimulationWorld.Locomotion](../../../src/OpenRTS.Gameplay/Simulation/SimulationWorld.Locomotion.cs): `PrepareWeightedRoutes` 36; прямой путь, проверка связности, группа/личные поля.
 - [SimulationWorld.Footprints](../../../src/OpenRTS.Gameplay/Simulation/SimulationWorld.Footprints.cs): `ComposeFootprints` 31 и `CommitGrid` 89; композиция по ID и инвалидация агентов.
-- [Locomotor](../../../src/OpenRTS.Gameplay/Navigation/Locomotor.cs): независимые Speed/Cost, тело и ограничения поверхности. Текущий `NavigationKey` не следует автоматически считать полным внешним ключом постоянного файла: он используется внутри уже согласованных definitions.
+- [Locomotor](../../../src/OpenRTS.Navigation/Locomotor.cs): независимые Speed/Cost, тело и ограничения поверхности. Текущий `NavigationKey` не следует автоматически считать полным внешним ключом постоянного файла: он используется внутри уже согласованных definitions.
 
 Номера строк — ориентиры этой ревизии, не обещание неизменности ссылок после будущих изменений. Текущие данные не содержат готового постоянного кэша карты, секторного стратегического атласа или реализованных этапов MC1–MC9.
 
