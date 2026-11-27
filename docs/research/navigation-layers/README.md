@@ -13,7 +13,7 @@
 | [libraries-and-components.md](libraries-and-components.md) | Обзор готовых библиотек: что применить, что не подходит, что делать самим |
 | [module-boundary.md](module-boundary.md) | Core, Gameplay или отдельный `OpenRTS.Navigation`/`Battlefield`: варианты и реализованный Stage 0–3 (ADR 057) |
 
-Документы по навигационной модели **не являются отдельным ADR** и не отменяют N0–N7; модуль выделен по [ADR 057](../../decisions/057-navigation-module.md). Они уточняют N4 (иерархия) и связывают его с [MC4/MC5](../map-compilation/plan.md) и [метриками](../map-compilation/validation.md).
+L0/L1-замеры: [baseline](../../verification/058-navigation-baseline.md), [зоны/порталы/S-M-L](../../verification/059-navigation-zones.md). Документы по навигационной модели **не являются отдельным ADR** и не отменяют N0–N7; модуль выделен по [ADR 057](../../decisions/057-navigation-module.md). Они уточняют N4 (иерархия) и связывают его с [MC4/MC5](../map-compilation/plan.md) и [метриками](../map-compilation/validation.md).
 
 ## Вывод и ближайший шаг
 

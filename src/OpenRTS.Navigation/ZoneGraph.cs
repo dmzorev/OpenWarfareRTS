@@ -1,0 +1,334 @@
+namespace OpenRTS.Core.Navigation;
+
+/// <summary>L1 prototype: terrain zones, portals and exact intra-zone portal costs for one profile/size class.</summary>
+public sealed class ZoneGraph
+{
+    public sealed class Zone
+    {
+        public int Id { get; }
+        public byte Terrain { get; }
+        public List<int> Cells { get; } = [];
+        public List<int> Portals { get; } = [];
+        internal Zone(int id, byte terrain) { Id = id; Terrain = terrain; }
+    }
+
+    public sealed class Portal
+    {
+        public int Id { get; }
+        public int ZoneA { get; }
+        public int ZoneB { get; }
+        public int CellA { get; }
+        public int CellB { get; }
+        public int Width { get; }
+        public bool Vertical { get; }
+        internal Portal(int id, int zoneA, int zoneB, int cellA, int cellB, int width, bool vertical)
+        { Id = id; ZoneA = zoneA; ZoneB = zoneB; CellA = cellA; CellB = cellB; Width = width; Vertical = vertical; }
+    }
+
+    private readonly bool[] _open;
+    private readonly int[] _cellZone;
+    private readonly long[,]?[] _portalCosts;
+    private readonly Dictionary<(int Zone, int Portal), int> _portalIndex = [];
+    public NavigationGrid Grid { get; }
+    public Locomotor Profile { get; }
+    public NavigationSizeClass SizeClass { get; }
+    public int MaxZoneCells { get; }
+    public IReadOnlyList<Zone> Zones => _zones;
+    public IReadOnlyList<Portal> Portals => _portals;
+    public int OpenCells { get; private set; }
+    public int ZoneCount => _zones.Count;
+    public int PortalCount => _portals.Count;
+    public double BuildMilliseconds { get; private set; }
+    public long BuildAllocatedBytes { get; private set; }
+    private readonly List<Zone> _zones = [];
+    private readonly List<Portal> _portals = [];
+
+    private ZoneGraph(NavigationGrid grid, Locomotor profile, NavigationSizeClass sizeClass, int maxZoneCells)
+    {
+        Grid = grid; Profile = profile; SizeClass = sizeClass; MaxZoneCells = maxZoneCells;
+        _open = new bool[grid.CellCount]; _cellZone = new int[grid.CellCount];
+        Array.Fill(_cellZone, -1);
+        _portalCosts = new long[,]?[grid.CellCount];
+    }
+
+    public static ZoneGraph Build(NavigationGrid grid, Locomotor baseProfile, NavigationSizeClass sizeClass,
+        int maxZoneCells = 0, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        ArgumentNullException.ThrowIfNull(baseProfile);
+        if (maxZoneCells < 0) throw new ArgumentOutOfRangeException(nameof(maxZoneCells));
+        long allocated = GC.GetAllocatedBytesForCurrentThread();
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var profile = baseProfile.WithBody(NavigationSizes.Body(sizeClass));
+        var result = new ZoneGraph(grid, profile, sizeClass, maxZoneCells);
+        result.BuildZones(token);
+        result.BuildPortals(token);
+        result.BuildPortalCosts(token);
+        result.BuildMilliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        result.BuildAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        return result;
+    }
+
+    public int ZoneAt(int cell) => (uint)cell < (uint)_cellZone.Length ? _cellZone[cell] : -1;
+    public bool IsOpen(int cell) => (uint)cell < (uint)_open.Length && _open[cell];
+
+    /// <summary>Exact cell-center cost for the same profile/size class; used as the L1 oracle.</summary>
+    public long ExactCost(int start, int goal)
+    {
+        if (!IsOpen(start) || !IsOpen(goal)) return long.MaxValue;
+        var distances = DijkstraCells(start, -1);
+        return distances[goal];
+    }
+
+    public bool TryRoute(int start, int goal, out long cost, out int[] zones, out int[] portals)
+    {
+        cost = long.MaxValue; zones = []; portals = [];
+        if (!IsOpen(start) || !IsOpen(goal)) return false;
+        int zoneS = _cellZone[start], zoneG = _cellZone[goal];
+        if (zoneS < 0 || zoneG < 0) return false;
+        if (zoneS == zoneG)
+        {
+            var same = DijkstraCells(start, zoneS);
+            cost = same[goal];
+            if (cost == long.MaxValue) return false;
+            zones = [zoneS]; portals = [];
+            return true;
+        }
+        var startDist = DistanceToPortals(zoneS, start);
+        var goalDist = DistanceToPortals(zoneG, goal);
+        int count = _portals.Count;
+        if (count == 0) return false;
+        int source = count * 2, target = source + 1;
+        var distances = new long[target + 1];
+        Array.Fill(distances, long.MaxValue);
+        var parent = new int[target + 1]; Array.Fill(parent, -1);
+        var queue = new PriorityQueue<int, (long Cost, int Node)>();
+        distances[source] = 0;
+        for (int p = 0; p < count; p++)
+        {
+            if (startDist[p] == long.MaxValue) continue;
+            int node = SideNode(p, zoneS);
+            if (startDist[p] < distances[node]) { distances[node] = startDist[p]; parent[node] = source; queue.Enqueue(node, (startDist[p], node)); }
+        }
+        while (queue.TryDequeue(out int node, out var priority))
+        {
+            if (priority.Cost != distances[node]) continue;
+            if (node == target) break;
+            int portal = node >> 1, side = node & 1;
+            var info = _portals[portal];
+            int zone = side == 0 ? info.ZoneA : info.ZoneB;
+            // Cross the portal to its other side; the boundary itself has a cost.
+            int other = portal * 2 + (side ^ 1);
+            long crossing = TerrainCost.Travel(Grid, Profile, Grid.Center(info.CellA), Grid.Center(info.CellB));
+            if (crossing == long.MaxValue) continue;
+            long crossed = distances[node] + crossing;
+            if (crossed < distances[other]) { distances[other] = crossed; parent[other] = node; queue.Enqueue(other, (crossed, other)); }
+            // Walk between portals of this zone.
+            if (_portalCosts[zone] is { } matrix && _portalIndex.TryGetValue((zone, portal), out int from))
+            {
+                foreach (int otherPortal in _zones[zone].Portals)
+                {
+                    int to = _portalIndex[(zone, otherPortal)];
+                    long edge = matrix[from, to];
+                    if (edge == long.MaxValue) continue;
+                    int next = SideNode(otherPortal, zone);
+                    long value = distances[node] + edge;
+                    if (value < distances[next]) { distances[next] = value; parent[next] = node; queue.Enqueue(next, (value, next)); }
+                }
+            }
+            if (zone == zoneG && goalDist[portal] != long.MaxValue)
+            {
+                long value = distances[node] + goalDist[portal];
+                if (value < distances[target]) { distances[target] = value; parent[target] = node; queue.Enqueue(target, (value, target)); }
+            }
+        }
+        if (distances[target] == long.MaxValue) return false;
+        cost = distances[target];
+        var portalPath = new List<int>();
+        for (int node = parent[target]; node >= 0 && node != source; node = parent[node]) portalPath.Add(node >> 1);
+        portalPath.Reverse();
+        portals = portalPath.ToArray();
+        var zonePath = new List<int> { zoneS };
+        int current = zoneS;
+        foreach (int p in portals)
+        {
+            var info = _portals[p];
+            current = current == info.ZoneA ? info.ZoneB : info.ZoneA;
+            zonePath.Add(current);
+        }
+        zones = zonePath.ToArray();
+        return true;
+    }
+
+    private void BuildZones(CancellationToken token)
+    {
+        var grid = Grid;
+        for (int cell = 0; cell < grid.CellCount; cell++)
+        {
+            if ((cell & 1023) == 0) token.ThrowIfCancellationRequested();
+            var point = grid.Center(cell);
+            _open[cell] = !grid.IsBlocked(cell) && Profile.At(grid, cell).Traverse &&
+                TerrainGeometry.Clear(grid, point, point, Profile.Body, Profile);
+            if (_open[cell]) OpenCells++;
+        }
+        for (int seed = 0; seed < grid.CellCount; seed++)
+        {
+            if (!_open[seed] || _cellZone[seed] >= 0) continue;
+            var zone = new Zone(_zones.Count, grid.TerrainAt(seed));
+            _zones.Add(zone);
+            var queue = new Queue<int>(); queue.Enqueue(seed); _cellZone[seed] = zone.Id;
+            while (queue.Count > 0)
+            {
+                if ((zone.Cells.Count & 1023) == 0) token.ThrowIfCancellationRequested();
+                int cell = queue.Dequeue(); zone.Cells.Add(cell);
+                // Soft cap: drain already-discovered frontier cells, then stop expanding.
+                if (MaxZoneCells > 0 && zone.Cells.Count >= MaxZoneCells) continue;
+                int x = cell % grid.Width, y = cell / grid.Width;
+                for (int direction = 0; direction < 4; direction++)
+                {
+                    int nx = x + (direction == 1 ? -1 : direction == 2 ? 1 : 0);
+                    int ny = y + (direction == 0 ? -1 : direction == 3 ? 1 : 0);
+                    if ((uint)nx >= (uint)grid.Width || (uint)ny >= (uint)grid.Height) continue;
+                    int next = ny * grid.Width + nx;
+                    if (!_open[next] || _cellZone[next] >= 0 || grid.TerrainAt(next) != zone.Terrain) continue;
+                    _cellZone[next] = zone.Id; queue.Enqueue(next);
+                }
+            }
+        }
+    }
+
+    private void BuildPortals(CancellationToken token)
+    {
+        var vertical = new SortedDictionary<(int A, int B, int X), List<(int Y, int CellA, int CellB)>>();
+        var horizontal = new SortedDictionary<(int A, int B, int Y), List<(int X, int CellA, int CellB)>>();
+        for (int cell = 0; cell < Grid.CellCount; cell++)
+        {
+            if ((cell & 1023) == 0) token.ThrowIfCancellationRequested();
+            int zone = _cellZone[cell]; if (zone < 0) continue;
+            int x = cell % Grid.Width, y = cell / Grid.Width;
+            if (x + 1 < Grid.Width) AddEdge(cell, cell + 1, isVertical: true);
+            if (y + 1 < Grid.Height) AddEdge(cell, cell + Grid.Width, isVertical: false);
+        }
+        foreach (var (key, edges) in vertical) AddPortals(key.A, key.B, edges.Select(e => (e.CellA, e.CellB, e.Y)).ToArray(), true, token);
+        foreach (var (key, edges) in horizontal) AddPortals(key.A, key.B, edges.Select(e => (e.CellA, e.CellB, e.X)).ToArray(), false, token);
+
+        void AddEdge(int a, int b, bool isVertical)
+        {
+            int za = _cellZone[a], zb = _cellZone[b];
+            if (za < 0 || zb < 0 || za == zb) return;
+            if (!TerrainGeometry.Clear(Grid, Grid.Center(a), Grid.Center(b), Profile.Body, Profile)) return;
+            int low = Math.Min(za, zb), high = Math.Max(za, zb);
+            int line = isVertical ? a % Grid.Width : a / Grid.Width;
+            int coordinate = isVertical ? a / Grid.Width : a % Grid.Width;
+            if (za == low)
+            {
+                if (isVertical) vertical.TryAdd((low, high, line), []);
+                else horizontal.TryAdd((low, high, line), []);
+                var list = isVertical ? vertical[(low, high, line)] : horizontal[(low, high, line)];
+                list.Add((coordinate, a, b));
+            }
+            else
+            {
+                if (isVertical) vertical.TryAdd((low, high, line), []);
+                else horizontal.TryAdd((low, high, line), []);
+                var list = isVertical ? vertical[(low, high, line)] : horizontal[(low, high, line)];
+                list.Add((coordinate, b, a));
+            }
+        }
+    }
+
+    private void AddPortals(int zoneA, int zoneB, (int CellA, int CellB, int Coordinate)[] edges, bool vertical, CancellationToken token)
+    {
+        Array.Sort(edges, (a, b) => a.Coordinate.CompareTo(b.Coordinate));
+        int start = 0;
+        for (int i = 1; i <= edges.Length; i++)
+        {
+            if (i < edges.Length && edges[i].Coordinate == edges[i - 1].Coordinate + 1) continue;
+            var first = edges[start];
+            var portal = new Portal(_portals.Count, zoneA, zoneB, first.CellA, first.CellB,
+                (i - start) * Grid.CellSize, vertical);
+            _portals.Add(portal); _zones[zoneA].Portals.Add(portal.Id); _zones[zoneB].Portals.Add(portal.Id);
+            start = i;
+            if ((i & 1023) == 0) token.ThrowIfCancellationRequested();
+        }
+    }
+
+    private void BuildPortalCosts(CancellationToken token)
+    {
+        for (int id = 0; id < _zones.Count; id++)
+        {
+            var zone = _zones[id];
+            if (zone.Portals.Count == 0) continue;
+            int count = zone.Portals.Count;
+            var matrix = new long[count, count];
+            for (int a = 0; a < count; a++)
+                for (int b = 0; b < count; b++) matrix[a, b] = long.MaxValue;
+            var distances = new long[Grid.CellCount];
+            for (int a = 0; a < count; a++)
+            {
+                int portal = zone.Portals[a];
+                var info = _portals[portal];
+                int start = info.ZoneA == id ? info.CellA : info.CellB;
+                FillDistances(start, id, distances);
+                for (int b = 0; b < count; b++)
+                {
+                    var other = _portals[zone.Portals[b]];
+                    int goal = other.ZoneA == id ? other.CellA : other.CellB;
+                    matrix[a, b] = distances[goal];
+                }
+                _portalIndex[(id, portal)] = a;
+                if ((a & 255) == 0) token.ThrowIfCancellationRequested();
+            }
+            _portalCosts[id] = matrix;
+        }
+    }
+
+    private long[] DistanceToPortals(int zone, int start)
+    {
+        var result = new long[_portals.Count]; Array.Fill(result, long.MaxValue);
+        if (_zones[zone].Portals.Count == 0) return result;
+        var distances = DijkstraCells(start, zone);
+        foreach (int portal in _zones[zone].Portals)
+        {
+            var info = _portals[portal];
+            int cell = info.ZoneA == zone ? info.CellA : info.CellB;
+            result[portal] = distances[cell];
+        }
+        return result;
+    }
+
+    private int SideNode(int portal, int zone) => portal * 2 + (_portals[portal].ZoneA == zone ? 0 : 1);
+
+    private long[] DijkstraCells(int start, int zone)
+    {
+        var distances = new long[Grid.CellCount];
+        FillDistances(start, zone, distances);
+        return distances;
+    }
+
+    private void FillDistances(int start, int zone, long[] distances)
+    {
+        Array.Fill(distances, long.MaxValue);
+        var queue = new PriorityQueue<int, (long Cost, int Cell)>();
+        distances[start] = 0; queue.Enqueue(start, (0, start));
+        while (queue.TryDequeue(out int cell, out var priority))
+        {
+            if (priority.Cost != distances[cell]) continue;
+            int x = cell % Grid.Width, y = cell / Grid.Width;
+            for (int direction = 0; direction < 4; direction++)
+            {
+                int nx = x + (direction == 1 ? -1 : direction == 2 ? 1 : 0);
+                int ny = y + (direction == 0 ? -1 : direction == 3 ? 1 : 0);
+                if ((uint)nx >= (uint)Grid.Width || (uint)ny >= (uint)Grid.Height) continue;
+                int next = ny * Grid.Width + nx;
+                if (!_open[next] || zone >= 0 && _cellZone[next] != zone) continue;
+                if (!TerrainGeometry.Clear(Grid, Grid.Center(cell), Grid.Center(next), Profile.Body, Profile)) continue;
+                long edge = TerrainCost.Travel(Grid, Profile, Grid.Center(cell), Grid.Center(next));
+                if (edge == long.MaxValue) continue;
+                long value = priority.Cost + edge;
+                if (value >= distances[next]) continue;
+                distances[next] = value; queue.Enqueue(next, (value, next));
+            }
+        }
+    }
+}

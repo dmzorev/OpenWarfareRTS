@@ -12,7 +12,7 @@ try
     var path = "";
     string? mapPath = null, startSetPath = null, aiConfig = null, aiProfile = null, modPath = null, compileMapPath = null;
     LocalMapPlaytest? localPlaytest = null;
-    bool fogRetentionBenchmark = false, fogGroupsBenchmark = false, fogBenchmark = false, fog = false, skirmishAi = false, ticksSpecified = false, aviation = false, navigationBaseline = false;
+    bool fogRetentionBenchmark = false, fogGroupsBenchmark = false, fogBenchmark = false, fog = false, skirmishAi = false, ticksSpecified = false, aviation = false, navigationBaseline = false, navigationZones = false;
     uint? aiPlayer = null;
     bool simulate = false, benchmark = false, hasPath = false, navigation = false, reverseJobs = false, showcase = false, buildings = false, sizeBenchmark = false, production = false, ecsBenchmark = false, skirmish = false, bridges = false, transit = false;
     int count = 10000, ticks = DiagnosticScenario.DefaultTicks, workers = 4;
@@ -37,6 +37,7 @@ try
         else if (argument.StartsWith("--start-set=", StringComparison.Ordinal) && argument.Length > 12) { startSetPath = argument[12..]; simulate = true; }
         else if (argument == "--ecs-benchmark") ecsBenchmark = true;
         else if (argument == "--navigation-baseline") navigationBaseline = true;
+        else if (argument == "--navigation-zones") navigationZones = true;
         else if (argument == "--size-benchmark") sizeBenchmark = true;
         else if (argument == "--simulate") simulate = true;
         else if (argument == "--benchmark") { simulate = true; benchmark = true; }
@@ -49,7 +50,7 @@ try
         else if (argument.StartsWith("--ticks=", StringComparison.Ordinal) && int.TryParse(argument[8..], out value) && value is >= 1 and <= 1000000) { ticks = value; ticksSpecified = true; }
         else if (argument.StartsWith("--workers=", StringComparison.Ordinal) && int.TryParse(argument[10..], out value) && value is >= 1 and <= 64) workers = value;
         else if (!argument.StartsWith("--", StringComparison.Ordinal) && !hasPath) { path = argument; hasPath = true; }
-        else throw new ArgumentException($"Usage: OpenRTS.Headless [units.yaml] [--mod=id|path] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--navigation-baseline|--showcase|--buildings|--production|--bridges|--transit] [--navigation] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
+        else throw new ArgumentException($"Usage: OpenRTS.Headless [units.yaml] [--mod=id|path] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--navigation-baseline|--navigation-zones|--showcase|--buildings|--production|--bridges|--transit] [--navigation] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
     }
     if (transit)
     {
@@ -94,6 +95,7 @@ try
     if (fogBenchmark) { FogBenchmark.Run(count, ticks); return 0; }
     if (ecsBenchmark) { EcsBenchmark.Run(count, ticks); return 0; }
     if (navigationBaseline) { NavigationBaselineBenchmark.Run(workers, reverseJobs, ticks, Console.Out); return 0; }
+    if (navigationZones) { ZoneGraphBenchmark.Run(workers, reverseJobs, Console.Out); return 0; }
     if (sizeBenchmark) { SizeBenchmark.Run(count, ticks, workers, reverseJobs); return 0; }
     if (buildings && (showcase || navigation || benchmark)) throw new ArgumentException("Buildings is a separate fixture.");
     if (showcase && (navigation || benchmark)) throw new ArgumentException("Showcase is a presentation fixture; use navigation/benchmark separately.");

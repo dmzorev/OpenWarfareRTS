@@ -108,6 +108,7 @@ SimulationChecks.Run(Test);
 ExactMovementChecks.Run(Test);
 NavigationModuleChecks.Run(Test);
 NavigationBaselineChecks.Run(Test);
+ZoneGraphChecks.Run(Test);
 NavigationChecks.Run(Test);
 NavigationMechanicChecks.Run(Test);
 GroupNavigationChecks.Run(Test);

@@ -7,7 +7,7 @@
 | Проверка | Результат |
 | --- | --- |
 | `./tools/dev.sh build` | Успех, 0 предупреждений, 0 ошибок |
-| `./tools/dev.sh test` | **410 OpenRTS passed, 8 failed**; 88 network, 20 DeclarativeContent |
+| `./tools/dev.sh test` | **415 OpenRTS passed, 8 failed**; 88 network, 20 DeclarativeContent |
 | `./tools/dev.sh test --filter='Navigation'` | 19/19 navigation-проверок, включая новые module checks |
 | Baseline `c2bad75` в отдельном worktree | **402 passed, 8 failed**; те же 8 AI/skirmish-проверок |
 | `tools/verify.py` | Остановлен на тех же 8 pre-existing тестах и ошибке записи `user://logs`; не регрессия модуля |

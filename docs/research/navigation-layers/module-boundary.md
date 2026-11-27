@@ -1,6 +1,6 @@
 # Модуль навигации: Core, Gameplay или отдельная сборка
 
-27 ноября 2026 года. **Статус: Stage 0–3 реализованы, [ADR 057](../../decisions/057-navigation-module.md) принят.** Вопрос: выделить ли симуляцию карты, map layers и поиск пути в `OpenRTS.Navigation` (или шире `OpenRTS.Battlefield`), вернуть в `OpenRTS.Core` или оставить в `OpenRTS.Gameplay`.
+27 ноября 2026 года. **Статус: Stage 0–3 реализованы, [ADR 057](../../decisions/057-navigation-module.md) принят; L1-прототип `ZoneGraph`/S/M/L проверен ([059](../../verification/059-navigation-zones.md)), в Gameplay не внедрён.** Вопрос: выделить ли симуляцию карты, map layers и поиск пути в `OpenRTS.Navigation` (или шире `OpenRTS.Battlefield`), вернуть в `OpenRTS.Core` или оставить в `OpenRTS.Gameplay`.
 
 ## Реализованный срез (27 ноября 2026)
 
@@ -11,11 +11,12 @@
 - `TerrainRoutePlanner` больше не принимает `UnitDefinition[]`: Gameplay строит `NavigationProfiles` (профили + индексы по типам) и передаёт необязательную фабрику `IGridPathfinder`;
 - `RuntimeArchive`, `SnapshotBuffer`, `IRuntimeSnapshotMechanic` перенесены в Core как общий snapshot-механизм; snapshot-части `GridNavigator`/`WeightedNavigator`/`TerrainRoutePlanner` — в Navigation;
 - Gameplay ссылается на Navigation; Content — на Navigation для `Locomotor`; AI/Network/Godot не меняли направление зависимостей;
+- в Navigation добавлен L1-прототип `ZoneGraph`/`NavigationSizeClass` (зоны, порталы, intra-zone costs); публичный API пока не фасад Gameplay;
 - namespace-имена сохранены (`OpenRTS.Core.Navigation`), чтобы не ломать исходники; имя сборки — `OpenRTS.Navigation`.
 
 Отклонение от исходного предложения: для сохранения legacy internal API добавлен **временный** `InternalsVisibleTo("OpenRTS.Gameplay")` из Navigation (и Core → Gameplay/Navigation для snapshot-архива). Его нужно сузить до публичного фасада после L1/L2; это записано в ADR 057.
 
-Проверки: build без предупреждений; `./tools/dev.sh test` — 404 passed / 8 failed, те же 8 AI/skirmish-проверок падают на baseline `c2bad75` (отдельный worktree); новый тест модуля проверяет отсутствие ссылок на Gameplay/Content/AI/Network/Godot и отсутствие `UnitDefinition` в `NavigationProfiles`; headless/Godot 10 000 навигационных объектов дают одинаковый `StateHash 0B736F59…F2E2A`; content fingerprint `0F1167CB…A9711` совпадает.
+Проверки: build без предупреждений; `./tools/dev.sh test` — 415 passed / 8 failed, те же 8 AI/skirmish-проверок падают на baseline `c2bad75` (отдельный worktree); новый тест модуля проверяет отсутствие ссылок на Gameplay/Content/AI/Network/Godot и отсутствие `UnitDefinition` в `NavigationProfiles`; headless/Godot 10 000 навигационных объектов дают одинаковый `StateHash 0B736F59…F2E2A`; content fingerprint `0F1167CB…A9711` совпадает.
 
 ## Короткий ответ
 
