@@ -40,7 +40,7 @@ Core <- Navigation <- Gameplay <- AI / Content / Network / Godot / Headless
 ## Проверки
 
 - Сборка `./tools/dev.sh build` — без предупреждений и ошибок.
-- `./tools/dev.sh test`: **435 OpenRTS checks passed, 0 failed**; 8 AI/skirmish-проверок исправлены (устаревшие ожидания тестов и экономика combined-arms), baseline `c2bad75` имел 8 падений. Навигационные проверки, snapshot/replay, 1/4 workers и 10 000 объектов проходят.
+- `./tools/dev.sh test`: **440 OpenRTS checks passed, 0 failed**; 8 AI/skirmish-проверок исправлены (устаревшие ожидания тестов и экономика combined-arms), baseline `c2bad75` имел 8 падений. Навигационные проверки, snapshot/replay, 1/4 workers и 10 000 объектов проходят.
 - Новые проверки модуля: `Navigation` ссылается только на Core/рантайм; `NavigationProfiles` не принимает `UnitDefinition`.
 - Headless/Godot parity: `--navigation --count=10000 --ticks=256` при 1/4 workers и `--reverse-jobs` даёт одинаковый `StateHash 0B736F59…F2E2A`; Godot `--verify-simulation --fps=120 --workers=4` — тот же хеш.
 - Content fingerprint совпадает с baseline: `0F1167CB…A9711`.

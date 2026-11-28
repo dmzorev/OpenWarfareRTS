@@ -32,6 +32,7 @@ public sealed class ZoneGraph
     private readonly Dictionary<(int Zone, int Portal), int> _portalIndex = [];
     private readonly Dictionary<(int Entry, int Exit), (long Cost, int[] Portals)> _middleRoutes = [];
     private readonly Dictionary<(int Start, int Goal), (int Entry, int Exit)> _zoneMiddles = [];
+    private readonly List<TransitPortalLink> _transitPortals = [];
     public NavigationGrid Grid { get; }
     public Locomotor Profile { get; }
     public NavigationSizeClass SizeClass { get; }
@@ -45,6 +46,11 @@ public sealed class ZoneGraph
     public int MiddleHits { get; private set; }
     public int MiddleMisses { get; private set; }
     public int MiddleRouteHits { get; private set; }
+    public int TransitHits { get; private set; }
+    public int TransitAttempts { get; private set; }
+    public long LastTransitCost { get; private set; } = long.MaxValue;
+    public int LastTransitUsed { get; private set; }
+    public IReadOnlyList<TransitPortalLink> TransitPortals => _transitPortals;
     public double BuildMilliseconds { get; private set; }
     public long BuildAllocatedBytes { get; private set; }
     private readonly List<Zone> _zones = [];
@@ -59,7 +65,8 @@ public sealed class ZoneGraph
     }
 
     public static ZoneGraph Build(NavigationGrid grid, Locomotor baseProfile, NavigationSizeClass sizeClass,
-        int maxZoneCells = 0, int chokepointClearance = 0, CancellationToken token = default)
+        int maxZoneCells = 0, int chokepointClearance = 0, IEnumerable<TransitPortalLink>? transitPortals = null,
+        uint owner = 0, uint allyMask = 0, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(grid);
         ArgumentNullException.ThrowIfNull(baseProfile);
@@ -69,6 +76,17 @@ public sealed class ZoneGraph
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         var profile = baseProfile.WithBody(NavigationSizes.Body(sizeClass));
         var result = new ZoneGraph(grid, profile, sizeClass, maxZoneCells, chokepointClearance);
+        if (transitPortals is not null)
+            foreach (var link in transitPortals)
+            {
+                bool allowed = link.Owner == 0 || owner == 0 && allyMask == 0 ||
+                    allyMask != 0 && link.Owner <= 32 && (allyMask & (1u << (int)(link.Owner - 1))) != 0 ||
+                    allyMask == 0 && link.Owner == owner;
+                if (!link.Open || !allowed) continue;
+                if ((uint)link.EntryCell >= (uint)grid.CellCount || (uint)link.ExitCell >= (uint)grid.CellCount ||
+                    link.Cost <= 0) continue;
+                result._transitPortals.Add(link with { Network = link.Network ?? "" });
+            }
         result.BuildZones(token);
         result.BuildPortals(token);
         result.BuildPortalCosts(token);
@@ -89,6 +107,61 @@ public sealed class ZoneGraph
     }
 
     public bool TryRoute(int start, int goal, out long cost, out int[] zones, out int[] portals)
+    {
+        bool found = TryRouteBase(start, goal, out cost, out zones, out portals);
+        if (_transitPortals.Count == 0) return found;
+        TransitAttempts++;
+        if (!TryTransitRoute(start, goal, out long transitCost, out int used)) { LastTransitCost = long.MaxValue; LastTransitUsed = 0; return found; }
+        LastTransitCost = transitCost; LastTransitUsed = used;
+        if (found && transitCost >= cost) return true;
+        cost = transitCost; zones = []; portals = []; TransitHits += used;
+        return true;
+    }
+
+    /// <summary>Dijkstra over ground segments and directed transit links; supports chained portals.</summary>
+    private bool TryTransitRoute(int start, int goal, out long cost, out int used)
+    {
+        cost = long.MaxValue; used = 0;
+        var cells = new List<int> { start, goal };
+        foreach (var link in _transitPortals) { if (!cells.Contains(link.EntryCell)) cells.Add(link.EntryCell); if (!cells.Contains(link.ExitCell)) cells.Add(link.ExitCell); }
+        int count = cells.Count, source = cells.IndexOf(start), target = cells.IndexOf(goal);
+        var distances = new long[count]; Array.Fill(distances, long.MaxValue);
+        var links = new int[count]; Array.Fill(links, -1);
+        var parent = new int[count]; Array.Fill(parent, -1);
+        var queue = new PriorityQueue<int, (long Cost, int Node)>();
+        distances[source] = 0; queue.Enqueue(source, (0, source));
+        while (queue.TryDequeue(out int node, out var priority))
+        {
+            if (priority.Cost != distances[node]) continue;
+            for (int next = 0; next < count; next++)
+            {
+                if (next == node || !TryRouteBase(cells[node], cells[next], out long baseCost, out _, out _)) continue;
+                Relax(node, next, baseCost, -1);
+            }
+            for (int i = 0; i < _transitPortals.Count; i++)
+            {
+                var link = _transitPortals[i];
+                if (cells[node] != link.EntryCell) continue;
+                int next = cells.IndexOf(link.ExitCell);
+                if (next >= 0) Relax(node, next, link.Cost, i);
+            }
+        }
+        if (distances[target] == long.MaxValue) return false;
+        cost = distances[target];
+        for (int node = target; node != source; node = parent[node]) if (links[node] >= 0) used++;
+        return true;
+
+        void Relax(int from, int next, long edge, int link)
+        {
+            long value = distances[from] + edge;
+            if (value >= distances[next]) return;
+            distances[next] = value; parent[next] = from;
+            if (link >= 0) links[next] = link;
+            queue.Enqueue(next, (value, next));
+        }
+    }
+
+    private bool TryRouteBase(int start, int goal, out long cost, out int[] zones, out int[] portals)
     {
         cost = long.MaxValue; zones = []; portals = [];
         if (!IsOpen(start) || !IsOpen(goal)) return false;
@@ -191,6 +264,25 @@ public sealed class ZoneGraph
             path.Add(current);
         }
         return path.ToArray();
+    }
+
+    /// <summary>L2 handoff points: start, intermediate zone-gate cells and exact goal.</summary>
+    public WorldPosition[] Waypoints(int start, int goal, int[] portals)
+    {
+        var points = new List<WorldPosition> { Grid.Center(start) };
+        int zone = _cellZone[start];
+        foreach (int portal in portals)
+        {
+            if ((uint)portal >= (uint)_portals.Count) continue;
+            var info = _portals[portal];
+            int cell = info.ZoneA == zone ? info.CellA : info.CellB;
+            var point = Grid.Center(cell);
+            if (points[^1] != point) points.Add(point);
+            zone = info.ZoneA == zone ? info.ZoneB : info.ZoneA;
+        }
+        var target = Grid.Center(goal);
+        if (points[^1] != target) points.Add(target);
+        return points.ToArray();
     }
 
     /// <summary>Middle cache: portal-to-portal path independent of the concrete start/goal cells.</summary>

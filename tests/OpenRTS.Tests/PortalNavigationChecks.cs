@@ -36,6 +36,18 @@ internal static class PortalNavigationChecks
             var exit = Poses(world).Single(p => p.UnitType == 1 && p.Presentation.Owner == 1 && p.Id != entry).Id;
             NavigationChecks.Check(world.TransitLinks(entry).Select(link => link.Endpoint).Contains(exit),
                 "A dynamically created portal did not join the player's network");
+            var globalLinks = world.GlobalTransitLinks(1, 0);
+            NavigationChecks.Check(globalLinks.Length == 2 && globalLinks.All(link => link.Owner == 1) &&
+                globalLinks.Any(link => link.EntryCell != link.ExitCell),
+                "The live transit network did not produce global owner links");
+            NavigationChecks.Check(world.GlobalTransitLinks(2).Length == 0, "Enemy global link view was not filtered");
+            var global = ZoneGraph.Build(world.NavigationGrid!, NavigationBaselineScenario.Infantry.Locomotor,
+                NavigationSizeClass.HalfCell, transitPortals: globalLinks.Select(link => link with { Cost = 1 }).ToArray(), owner: 1);
+            var startCell = world.NavigationGrid!.CellAt(new(5 * size, 8 * size));
+            var goalCell = world.NavigationGrid.CellAt(new(23 * size, 8 * size));
+            bool globalFound = global.TryRoute(startCell, goalCell, out long globalCost, out _, out _);
+            NavigationChecks.Check(globalFound && global.TransitHits > 0,
+                "Live transit links were not usable in the global graph: " + globalCost);
             world.Step([new(world.Tick + 1, 0, 2, CommandKind.Stop, scout), Move(world.Tick + 1, 3, scout, goal)]);
             for (int i = 0; i < 30 && !Pose(world, scout).Transit.Active; i++) world.Step();
             NavigationChecks.Check(Pose(world, scout).Transit.Active,

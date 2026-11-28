@@ -1,3 +1,4 @@
+using OpenRTS.Core;
 using OpenRTS.Core.Navigation;
 using OpenRTS.Samples;
 using static NavigationChecks;
@@ -94,6 +95,27 @@ internal static class GlobalNavigationCacheChecks
         });
 
 
+
+        test("GLOBAL cache: transit links are owner/state scoped and reused", () =>
+        {
+            var grid = NavigationBaselineScenario.Open(64, 48);
+            int start = grid.Index(new(4, 24)), goal = grid.Index(new(58, 24));
+            int entry = grid.Index(new(8, 24)), exit = grid.Index(new(54, 24));
+            var link = new TransitPortalLink(1, "blue", entry, exit, 256);
+            var options = new GlobalGraphOptions(Owner: 1, Network: "blue", PortalState: "open");
+            var cache = new GlobalNavigationCache();
+            var first = cache.Query(grid, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
+                start, goal, options, transitPortals: [link]);
+            var second = cache.Query(grid, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
+                start, goal, options, transitPortals: [link]);
+            NavigationChecks.Check(first.Found && second.Cost == first.Cost && cache.RouteHits == 1,
+                "Owner-scoped transit route was not cached");
+            var enemy = cache.Query(grid, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
+                start, goal, options with { Owner = 2 }, transitPortals: [link]);
+            NavigationChecks.Check(enemy.Found && enemy.Cost > first.Cost && cache.GraphBuilds == 2,
+                "Foreign transit link was not isolated in the global cache");
+        });
+
         test("GLOBAL cache: owner, network and portal state are part of the key", () =>
         {
             var grid = NavigationBaselineScenario.Open(32, 24);
@@ -109,6 +131,17 @@ internal static class GlobalNavigationCacheChecks
             int start = grid.Index(new(3, 3)), goal = grid.Index(new(28, 20));
             var route = cache.QueryState(state, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell, start, goal);
             NavigationChecks.Check(route.Route.Found && route.Current, "Owner-aware global state did not route");
+        });
+
+
+        test("GLOBAL cache: Gameplay prewarm builds profiles before first query", () =>
+        {
+            var grid = NavigationBaselineScenario.Open(32, 24);
+            using var world = new SimulationWorld(NavigationBaselineScenario.Types, grid.Width * grid.CellSize,
+                grid.Height * grid.CellSize, navigationGrid: grid, navigationWorkers: 1);
+            int built = world.PrewarmGlobalNavigation();
+            NavigationChecks.Check(built >= 3 && world.GlobalNavigation.GraphCount == built && world.GlobalNavigation.GraphBuilds == built,
+                "Gameplay prewarm did not build the global profile/class graphs");
         });
 
         test("GLOBAL cache: LRU keeps current pinned and evicts old potential states", () =>

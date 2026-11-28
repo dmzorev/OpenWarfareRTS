@@ -11,7 +11,7 @@
   - `Prewarm` для загрузки карты и `QueryStates` для ИИ: current + potential состояния;
   - старые revision/состояния не удаляются при изменении карты.
 - `GlobalRouteState` — именованное состояние (`current`, `broken`, `repaired`), `Current` для игрока.
-- Тесты: `GlobalNavigationCacheChecks` — 8/8; LRU проверен: pinned current сохраняется, старый potential-граф и старейшая route-пара вытесняются; owner/network/portal state входят в ключ. Middle-cache проверен в `GlobalNavigationChecks` на разных endpoints с общим портальным middle. Глобальные и локальные наборы разделены:
+- Тесты: `GlobalNavigationCacheChecks` — 10/10; LRU проверен: pinned current сохраняется, старый potential-граф и старейшая route-пара вытесняются; owner/network/portal state входят в ключ. Middle-cache проверен в `GlobalNavigationChecks` на разных endpoints с общим портальным middle. Глобальные и локальные наборы разделены:
   - `GlobalNavigationChecks` — зоны/порталы/S-M-L/chokepoints;
   - `GlobalNavigationCacheChecks` — кэш;
   - `LocalNavigationChecks` — группы, уступание, обход, коллизии.
@@ -46,7 +46,7 @@
 - Нет реальных мостов/зданий из Gameplay; состояния синтетические, через `NavigationGrid.WithBlocked`.
 - Первый route всё ещё 5–6 мс на 64×48; для загрузки карты это надо amortize/precompute, для динамического здания — разрешить один всплеск.
 - Тесты не проверяют сетевую/многопоточную гонку кэша; `lock` есть, но конкурентная сборка одного ключа может дублироваться (лишний build, не ошибка).
-- Полный `./tools/dev.sh test`: **435 passed, 0 failed**; AI/skirmish-падения устранены отдельно.
+- Полный `./tools/dev.sh test`: **440 passed, 0 failed**; AI/skirmish-падения устранены отдельно.
 
 ## Middle-cache
 

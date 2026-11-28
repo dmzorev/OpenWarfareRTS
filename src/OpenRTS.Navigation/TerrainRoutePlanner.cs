@@ -15,6 +15,7 @@ internal sealed partial class TerrainRoutePlanner
 
     internal NavigationGrid Grid { get; private set; }
     internal bool UsesWeightedRoutes => _weighted is not null;
+    internal NavigationProfiles Profiles { get; }
     internal int BuiltFields => _weighted?.Builds ?? _pointPaths.LastBuildCount;
     internal int VisitedCells => _weighted?.Visited ?? _pointPaths.LastVisitedCells;
     internal double BuildMilliseconds => _weighted?.Milliseconds ?? _pointPaths.LastBuildMilliseconds;
@@ -25,6 +26,7 @@ internal sealed partial class TerrainRoutePlanner
         Func<IGridPathfinder>? customPathfinder)
     {
         Grid = grid;
+        Profiles = profiles;
         _profileIndices = profiles.ProfileByType;
         if (profiles.UseWeighted)
             _weighted = new(grid, profiles.Profiles, workers, budget, cache, reverse, profiles.UseClearance);

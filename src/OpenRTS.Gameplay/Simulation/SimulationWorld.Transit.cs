@@ -1,5 +1,6 @@
 using Frent;
 using OpenRTS.Core.Simulation;
+using OpenRTS.Core.Navigation;
 
 namespace OpenRTS.Core;
 
@@ -30,6 +31,36 @@ public sealed partial class SimulationWorld
             throw new ArgumentException("A transit override requires an initial endpoint and a valid network.");
         _transitOverrides[endpoint] = network;
         _transitTopology++;
+    }
+
+    /// <summary>Global route links derived from the live transit endpoints, not zone gates.</summary>
+    public TransitPortalLink[] GlobalTransitLinks(uint viewer = 0, int unitType = -1)
+    {
+        ThrowIfDisposed();
+        if (_navigation is null) return [];
+        var result = new List<TransitPortalLink>();
+        var endpoints = new List<TransitEndpoint>();
+        foreach (uint value in _transitEndpoints)
+        {
+            var id = new EntityId(value);
+            if (!TransitEndpointOpen(id)) continue;
+            var endpoint = ReadTransitEndpoint(id);
+            if (viewer != 0 && !TransitAccess(endpoint, viewer)) continue;
+            if (unitType >= 0 && TryTransitApproach(unitType, endpoint, out var approach)) endpoint = endpoint with { Approach = approach };
+            endpoints.Add(endpoint);
+        }
+        for (int a = 0; a < endpoints.Count; a++)
+            for (int b = 0; b < endpoints.Count; b++)
+            {
+                if (a == b || !SameTransitNetwork(endpoints[a], endpoints[b])) continue;
+                var from = endpoints[a]; var to = endpoints[b];
+                int entry = _navigation.Grid.CellAt(from.Approach == default ? from.Center : from.Approach);
+                int exit = _navigation.Grid.CellAt(to.Approach == default ? to.Center : to.Approach);
+                int type = _entityHandles[_indices[from.Id]].Get<EntityIdentity>().Type;
+                long duration = TravelTicks(from, to, TransitUnitSpeed(type));
+                result.Add(new(from.Owner, from.Network, entry, exit, Math.Max(1, duration) * TransitTimeScale));
+            }
+        return result.ToArray();
     }
 
     /// <summary>Visible active connections of an endpoint. Viewer zero gives the full diagnostic view.</summary>

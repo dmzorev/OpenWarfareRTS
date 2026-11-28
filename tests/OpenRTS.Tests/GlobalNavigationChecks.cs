@@ -76,6 +76,62 @@ internal static class GlobalNavigationChecks
         });
 
 
+
+        test("GLOBAL transit portals: owner/state links join the global route, not zone gates", () =>
+        {
+            var grid = NavigationBaselineScenario.Open(64, 48);
+            int start = grid.Index(new(4, 24)), goal = grid.Index(new(58, 24));
+            int entry = grid.Index(new(8, 24)), exit = grid.Index(new(54, 24));
+            var baseline = ZoneGraph.Build(grid, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell);
+            NavigationChecks.Check(baseline.TryRoute(start, goal, out long groundCost, out _, out _), "Ground route missing");
+            var link = new TransitPortalLink(1, "blue", entry, exit, 256);
+            var blue = ZoneGraph.Build(grid, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
+                transitPortals: [link], owner: 1);
+            NavigationChecks.Check(blue.TryRoute(start, goal, out long portalCost, out _, out _) && portalCost < groundCost && blue.TransitHits == 1,
+                "Player transit portal did not improve the global route");
+            var red = ZoneGraph.Build(grid, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
+                transitPortals: [link], owner: 2);
+            NavigationChecks.Check(red.TryRoute(start, goal, out long enemyCost, out _, out _) && enemyCost == groundCost && red.TransitHits == 0,
+                "Enemy/foreign transit portal entered the global route");
+            var closed = ZoneGraph.Build(grid, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
+                transitPortals: [link with { Open = false }], owner: 1);
+            NavigationChecks.Check(closed.TryRoute(start, goal, out long closedCost, out _, out _) && closedCost == groundCost && closed.TransitHits == 0,
+                "Closed transit portal stayed in the global route");
+        });
+
+
+        test("GLOBAL transit portals: chained links are considered together", () =>
+        {
+            var grid = NavigationBaselineScenario.Open(64, 48);
+            int start = grid.Index(new(4, 24)), goal = grid.Index(new(58, 24));
+            int first = grid.Index(new(20, 24)), second = grid.Index(new(40, 24));
+            var graph = ZoneGraph.Build(grid, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
+                transitPortals:
+                [
+                    new TransitPortalLink(1, "chain", start, first, 64),
+                    new TransitPortalLink(1, "chain", first, goal, 64)
+                ], owner: 1);
+            NavigationChecks.Check(graph.TryRoute(start, goal, out long cost, out _, out _) && cost < 1024 && graph.TransitHits >= 2,
+                "Chained transit links were not composed");
+        });
+
+
+        test("GLOBAL transit portals: ally mask admits allied portal links", () =>
+        {
+            var grid = NavigationBaselineScenario.Open(64, 48);
+            int start = grid.Index(new(4, 24)), goal = grid.Index(new(58, 24));
+            int entry = grid.Index(new(8, 24)), exit = grid.Index(new(54, 24));
+            var link = new TransitPortalLink(2, "ally", entry, exit, 256);
+            var own = ZoneGraph.Build(grid, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
+                transitPortals: [link], owner: 1);
+            NavigationChecks.Check(own.TryRoute(start, goal, out long ownCost, out _, out _) && own.TransitHits == 0,
+                "Unowned ally portal entered without a mask");
+            var ally = ZoneGraph.Build(grid, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell,
+                transitPortals: [link], owner: 1, allyMask: 1u << 1);
+            NavigationChecks.Check(ally.TryRoute(start, goal, out long allyCost, out _, out _) && allyCost < ownCost && ally.TransitHits == 1,
+                "Ally mask did not admit the allied portal");
+        });
+
         test("GLOBAL middle cache: portal middle is reused for different endpoints", () =>
         {
             var grid = NavigationBaselineScenario.WaterBridge(64, 48, 28, 38, 20, 5);
@@ -83,6 +139,9 @@ internal static class GlobalNavigationChecks
             int start = grid.Index(new(4, 24)), goal = grid.Index(new(33, 10));
             NavigationChecks.Check(graph.TryRoute(start, goal, out _, out _, out int[] routePortals) && routePortals.Length >= 2,
                 "Terrain route did not expose a middle portal pair");
+            var points = graph.Waypoints(start, goal, routePortals);
+            NavigationChecks.Check(points.Length >= 3 && points[0] == grid.Center(start) && points[^1] == grid.Center(goal),
+                "L2 handoff did not produce start/gate/goal waypoints");
             int start2 = grid.Index(new(5, 24)), goal2 = grid.Index(new(33, 11));
             NavigationChecks.Check(graph.TryRoute(start2, goal2, out long secondCost, out _, out _),
                 "TryRoute failed for different endpoints with a shared middle");

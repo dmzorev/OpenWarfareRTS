@@ -1,21 +1,22 @@
 namespace OpenRTS.Core.Navigation;
 
 public readonly record struct GlobalGraphOptions(int MaxZoneCells = 0, int ChokepointClearance = 0,
-    uint Owner = 0, string Network = "", string PortalState = "")
+    uint Owner = 0, string Network = "", string PortalState = "", uint AllyMask = 0)
 {
     public static GlobalGraphOptions None => new();
 }
 
 /// <summary>Logical global state, including player/network and portal state (not a buildable zone portal).</summary>
 public sealed record GlobalRouteState(string Name, NavigationGrid Grid, bool Current = false,
-    uint Owner = 0, string Network = "", string PortalState = "");
+    uint Owner = 0, string Network = "", string PortalState = "", uint AllyMask = 0);
 
-public readonly record struct GlobalRoute(bool Found, long Cost, int[] Zones, int[] Portals);
+public readonly record struct GlobalRoute(bool Found, long Cost, int[] Zones, int[] Portals, WorldPosition[] Waypoints);
 
 public readonly record struct GlobalRouteStateResult(string Name, bool Current, GlobalRoute Route);
 
 public readonly record struct GlobalGraphKey(NavigationGrid Grid, int Revision, string Profile,
-    NavigationSizeClass Size, int MaxZoneCells, int ChokepointClearance, uint Owner, string Network, string PortalState);
+    NavigationSizeClass Size, int MaxZoneCells, int ChokepointClearance, uint Owner, string Network, string PortalState,
+    uint AllyMask);
 
 public readonly record struct GlobalRouteKey(GlobalGraphKey Graph, int Start, int Goal);
 
@@ -55,7 +56,8 @@ public sealed class GlobalNavigationCache
     public int PinnedGraphCount { get { lock (_gate) return _pinned.Count; } }
 
     public ZoneGraph Get(NavigationGrid grid, Locomotor profile, NavigationSizeClass size,
-        GlobalGraphOptions options = default, bool current = false)
+        GlobalGraphOptions options = default, bool current = false,
+        IEnumerable<TransitPortalLink>? transitPortals = null)
     {
         var key = Key(grid, profile, size, options);
         lock (_gate)
@@ -68,7 +70,8 @@ public sealed class GlobalNavigationCache
                 return cached.Value.Graph;
             }
         }
-        var built = ZoneGraph.Build(grid, profile, size, options.MaxZoneCells, options.ChokepointClearance);
+        var built = ZoneGraph.Build(grid, profile, size, options.MaxZoneCells, options.ChokepointClearance,
+            transitPortals, options.Owner, options.AllyMask);
         lock (_gate)
         {
             if (_graphs.TryGetValue(key, out var cached))
@@ -88,9 +91,10 @@ public sealed class GlobalNavigationCache
     }
 
     public GlobalRoute Query(NavigationGrid grid, Locomotor profile, NavigationSizeClass size, int start, int goal,
-        GlobalGraphOptions options = default, bool current = false)
+        GlobalGraphOptions options = default, bool current = false,
+        IEnumerable<TransitPortalLink>? transitPortals = null)
     {
-        var graph = Get(grid, profile, size, options, current);
+        var graph = Get(grid, profile, size, options, current, transitPortals);
         var graphKey = Key(grid, profile, size, options);
         var key = new GlobalRouteKey(graphKey, start, goal);
         lock (_gate)
@@ -103,7 +107,8 @@ public sealed class GlobalNavigationCache
             }
         }
         bool found = graph.TryRoute(start, goal, out long cost, out int[] zones, out int[] portals);
-        var route = new GlobalRoute(found, found ? cost : long.MaxValue, zones, portals);
+        var route = new GlobalRoute(found, found ? cost : long.MaxValue, zones, portals,
+            found ? graph.Waypoints(start, goal, portals) : []);
         lock (_gate)
         {
             if (_routes.TryGetValue(key, out var cached))
@@ -121,10 +126,11 @@ public sealed class GlobalNavigationCache
     }
 
     public GlobalRouteStateResult QueryState(GlobalRouteState state, Locomotor profile, NavigationSizeClass size,
-        int start, int goal, GlobalGraphOptions options = default)
+        int start, int goal, GlobalGraphOptions options = default,
+        IEnumerable<TransitPortalLink>? transitPortals = null)
     {
-        var stateOptions = options with { Owner = state.Owner, Network = state.Network, PortalState = state.PortalState };
-        return new(state.Name, state.Current, Query(state.Grid, profile, size, start, goal, stateOptions, state.Current));
+        var stateOptions = options with { Owner = state.Owner, Network = state.Network, PortalState = state.PortalState, AllyMask = state.AllyMask };
+        return new(state.Name, state.Current, Query(state.Grid, profile, size, start, goal, stateOptions, state.Current, transitPortals));
     }
 
     /// <summary>AI can evaluate current and potential states together; the player path uses only Current.</summary>
@@ -195,7 +201,7 @@ public sealed class GlobalNavigationCache
     private static GlobalGraphKey Key(NavigationGrid grid, Locomotor profile, NavigationSizeClass size,
         GlobalGraphOptions options) =>
         new(grid, grid.Revision, ProfileKey(profile), size, options.MaxZoneCells, options.ChokepointClearance,
-            options.Owner, options.Network ?? "", options.PortalState ?? "");
+            options.Owner, options.Network ?? "", options.PortalState ?? "", options.AllyMask);
 
     private static string ProfileKey(Locomotor profile) =>
         $"{profile.NavigationKey}:{profile.MaximumSlope}:{profile.MaximumStep}:{profile.MaximumDepth}:" +
