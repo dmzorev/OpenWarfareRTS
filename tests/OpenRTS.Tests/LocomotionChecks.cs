@@ -18,8 +18,11 @@ internal static class LocomotionChecks
         test("Terrain catalog validates complete profiles and canonical gameplay fingerprints", () =>
         {
             var catalog = Catalog(); var units = Units();
-            NavigationChecks.Check(catalog.Terrains.Count == 7 && catalog.Terrains[0] == "road" && catalog.Profiles.Count == 3, "Missing N1 definitions");
+            NavigationChecks.Check(catalog.Terrains.Count == 7 && catalog.Terrains[0] == "road" && catalog.Profiles.Count == 4, "Missing N1 definitions");
             NavigationChecks.Check(units.Units.Single(u => u.Id == "tank").Locomotor.Id == "tracked", "Movement binding lost");
+            NavigationChecks.Check(catalog.Profiles["air"].Pathfinding == PathfindingStrategy.AirDirect &&
+                units.Units.Single(u => u.Id == "fighter").Locomotor.Id == "air" &&
+                units.Units.Single(u => u.Id == "tiltrotor").Locomotor.Id == "air", "Air pathfinding strategy binding lost");
             var terrain = Fixture("terrain.yaml");
             var changed = LocomotionCatalog.Load([terrain with { Text = terrain.Text.Replace("Speed: 384", "Speed: 383", StringComparison.Ordinal) }]);
             NavigationChecks.Check(units.Summary != Units(changed).Summary, "Speed change did not enter content fingerprint");
@@ -28,6 +31,13 @@ internal static class LocomotionChecks
             NavigationChecks.Reject<ArgumentException>(() => new Locomotor("p", [new(true, true, 0, 1024)]));
             NavigationChecks.Reject<ArgumentException>(() => new Locomotor("p", [new(false, true, 0, 0)]));
             NavigationChecks.Reject<ArgumentException>(() => new NavigationGrid(2, 2, terrain: [0]));
+        });
+        test("Air pathfinding: YAML selects AirDirect for fighters and tiltrotors", () =>
+        {
+            var units = TestContent.Manifest("topdown/game.yaml").LoadUnits();
+            foreach (string id in new[] { "fighter", "tiltrotor", "missile-tiltrotor", "engineering-tiltrotor", "supply-tiltrotor" })
+                NavigationChecks.Check(units.Units.Single(u => u.Id == id).Locomotor.Pathfinding == PathfindingStrategy.AirDirect,
+                    "Aircraft did not use the declared air strategy: " + id);
         });
         test("Profile components distinguish water, forest, swamp and static edits", () =>
         {

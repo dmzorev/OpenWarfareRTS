@@ -30,6 +30,8 @@ public sealed class ZoneGraph
     private readonly int[] _cellZone;
     private readonly long[,]?[] _portalCosts;
     private readonly Dictionary<(int Zone, int Portal), int> _portalIndex = [];
+    private readonly Dictionary<(int Entry, int Exit), (long Cost, int[] Portals)> _middleRoutes = [];
+    private readonly Dictionary<(int Start, int Goal), (int Entry, int Exit)> _zoneMiddles = [];
     public NavigationGrid Grid { get; }
     public Locomotor Profile { get; }
     public NavigationSizeClass SizeClass { get; }
@@ -40,6 +42,9 @@ public sealed class ZoneGraph
     public int OpenCells { get; private set; }
     public int ZoneCount => _zones.Count;
     public int PortalCount => _portals.Count;
+    public int MiddleHits { get; private set; }
+    public int MiddleMisses { get; private set; }
+    public int MiddleRouteHits { get; private set; }
     public double BuildMilliseconds { get; private set; }
     public long BuildAllocatedBytes { get; private set; }
     private readonly List<Zone> _zones = [];
@@ -95,6 +100,13 @@ public sealed class ZoneGraph
             cost = same[goal];
             if (cost == long.MaxValue) return false;
             zones = [zoneS]; portals = [];
+            return true;
+        }
+        if (_zoneMiddles.TryGetValue((zoneS, zoneG), out var planned) &&
+            TryRouteViaPortals(start, goal, planned.Entry, planned.Exit, out cost, out portals))
+        {
+            MiddleRouteHits++;
+            zones = ZonePath(zoneS, portals);
             return true;
         }
         var startDist = DistanceToPortals(zoneS, start);
@@ -160,6 +172,105 @@ public sealed class ZoneGraph
             zonePath.Add(current);
         }
         zones = zonePath.ToArray();
+        if (portals.Length >= 2)
+        {
+            _zoneMiddles[(zoneS, zoneG)] = (portals[0], portals[^1]);
+            TryPortalRoute(portals[0], portals[^1], out _, out _);
+        }
+        return true;
+    }
+
+    private int[] ZonePath(int startZone, int[] portalPath)
+    {
+        var path = new List<int> { startZone };
+        int current = startZone;
+        foreach (int portal in portalPath)
+        {
+            var info = _portals[portal];
+            current = current == info.ZoneA ? info.ZoneB : info.ZoneA;
+            path.Add(current);
+        }
+        return path.ToArray();
+    }
+
+    /// <summary>Middle cache: portal-to-portal path independent of the concrete start/goal cells.</summary>
+    public bool TryPortalRoute(int entry, int exit, out long cost, out int[] portals)
+    {
+        cost = long.MaxValue; portals = [];
+        if ((uint)entry >= (uint)_portals.Count || (uint)exit >= (uint)_portals.Count) return false;
+        if (_middleRoutes.TryGetValue((entry, exit), out var cached))
+        {
+            MiddleHits++; cost = cached.Cost; portals = cached.Portals; return cost != long.MaxValue;
+        }
+        MiddleMisses++;
+        int count = _portals.Count;
+        int nodes = count * 2;
+        var distances = new long[nodes]; Array.Fill(distances, long.MaxValue);
+        var parent = new int[nodes]; Array.Fill(parent, -1);
+        var queue = new PriorityQueue<int, (long Cost, int Node)>();
+        for (int side = 0; side < 2; side++)
+        {
+            int start = entry * 2 + side;
+            distances[start] = 0; parent[start] = -1; queue.Enqueue(start, (0, start));
+        }
+        while (queue.TryDequeue(out int node, out var priority))
+        {
+            if (priority.Cost != distances[node]) continue;
+            int portal = node >> 1, side = node & 1;
+            if (portal == exit) break;
+            var info = _portals[portal];
+            int zone = side == 0 ? info.ZoneA : info.ZoneB;
+            int other = portal * 2 + (side ^ 1);
+            long crossing = TerrainCost.Travel(Grid, Profile, Grid.Center(info.CellA), Grid.Center(info.CellB));
+            if (crossing != long.MaxValue)
+            {
+                long crossed = distances[node] + crossing;
+                if (crossed < distances[other]) { distances[other] = crossed; parent[other] = node; queue.Enqueue(other, (crossed, other)); }
+            }
+            if (_portalCosts[zone] is { } matrix && _portalIndex.TryGetValue((zone, portal), out int from))
+            {
+                foreach (int otherPortal in _zones[zone].Portals)
+                {
+                    int to = _portalIndex[(zone, otherPortal)];
+                    long edge = matrix[from, to];
+                    if (edge == long.MaxValue) continue;
+                    int next = otherPortal * 2 + (_portals[otherPortal].ZoneA == zone ? 0 : 1);
+                    long value = distances[node] + edge;
+                    if (value < distances[next]) { distances[next] = value; parent[next] = node; queue.Enqueue(next, (value, next)); }
+                }
+            }
+        }
+        int target = distances[exit * 2] <= distances[exit * 2 + 1] ? exit * 2 : exit * 2 + 1;
+        cost = distances[target];
+        if (cost != long.MaxValue)
+        {
+            var path = new List<int>();
+            for (int node = target; node >= 0; node = parent[node])
+            {
+                int portal = node >> 1;
+                if (path.Count == 0 || path[^1] != portal) path.Add(portal);
+            }
+            path.Reverse(); portals = path.ToArray();
+        }
+        _middleRoutes[(entry, exit)] = (cost, portals);
+        return cost != long.MaxValue;
+    }
+
+    /// <summary>Composes start→entry, cached middle and exit→goal. Endpoints remain caller-selected.</summary>
+    public bool TryRouteViaPortals(int start, int goal, int entry, int exit, out long cost, out int[] portals)
+    {
+        cost = long.MaxValue; portals = [];
+        if (!IsOpen(start) || !IsOpen(goal) || (uint)entry >= (uint)_portals.Count || (uint)exit >= (uint)_portals.Count) return false;
+        int zoneStart = _cellZone[start], zoneGoal = _cellZone[goal];
+        var startInfo = _portals[entry]; var goalInfo = _portals[exit];
+        if (startInfo.ZoneA != zoneStart && startInfo.ZoneB != zoneStart) return false;
+        if (goalInfo.ZoneA != zoneGoal && goalInfo.ZoneB != zoneGoal) return false;
+        var startDist = DistanceToPortals(zoneStart, start);
+        var goalDist = DistanceToPortals(zoneGoal, goal);
+        if (startDist[entry] == long.MaxValue || goalDist[exit] == long.MaxValue) return false;
+        if (!TryPortalRoute(entry, exit, out long middle, out int[] middlePortals)) return false;
+        cost = startDist[entry] + middle + goalDist[exit];
+        portals = middlePortals;
         return true;
     }
 

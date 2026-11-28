@@ -1,6 +1,6 @@
 fighter:
   Inherits: ^unit
-  Movement: { Locomotor: tracked }
+  Movement: { Locomotor: air }
   Health: { HP: 280, Armor: Light }
   Body: { Radius: 320 }
   Buildable: { Ticks: 450, Cost: 1200 }
@@ -25,7 +25,7 @@ fighter:
 
 tiltrotor:
   Inherits: ^unit
-  Movement: { Locomotor: tracked }
+  Movement: { Locomotor: air }
   Health: { HP: 250, Armor: Light }
   Body: { Radius: 320 }
   Buildable: { Ticks: 325, Cost: 1000 }
@@ -57,6 +57,7 @@ missile-tiltrotor:
 
 engineering-tiltrotor:
   Inherits: construction-engineer
+  Movement: { Locomotor: air }
   -Passenger:
   Builder: { Range: 1536, WorkInterval: 2 }
   Body: { Radius: 320 }
@@ -76,6 +77,7 @@ engineering-tiltrotor:
 
 supply-tiltrotor:
   Inherits: supply-truck
+  Movement: { Locomotor: air }
   -Passenger:
   Body: { Radius: 320 }
   Buildable: { Ticks: 425, Cost: 1100 }

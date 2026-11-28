@@ -37,3 +37,15 @@ tracked:
       forest: {Traverse: false}
       swamp: {Traverse: false}
       mountains: {Traverse: false}
+
+air:
+  Locomotor:
+    Pathfinding: AirDirect
+    Terrain:
+      road: {Speed: 1024, Cost: 1024}
+      grass: {Speed: 1024, Cost: 1024}
+      mud: {Speed: 640, Cost: 1639}
+      water: {Traverse: false}
+      forest: {Traverse: false}
+      swamp: {Traverse: false}
+      mountains: {Traverse: false}

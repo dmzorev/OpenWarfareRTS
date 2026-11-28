@@ -7,7 +7,7 @@
 | Проверка | Результат |
 | --- | --- |
 | `./tools/dev.sh build` | Успех, 0 предупреждений, 0 ошибок |
-| `./tools/dev.sh test` | **424 OpenRTS passed, 0 failed**; 88 network, 20 DeclarativeContent |
+| `./tools/dev.sh test` | **435 OpenRTS passed, 0 failed**; 88 network, 20 DeclarativeContent |
 | `./tools/dev.sh test --filter='Navigation'` | 19/19 navigation-проверок, включая новые module checks |
 | Baseline `c2bad75` в отдельном worktree | **402 passed, 8 failed**; те же 8 AI/skirmish-проверок |
 | `tools/verify.py` | Остановлен на тех же 8 pre-existing тестах и ошибке записи `user://logs`; не регрессия модуля |
@@ -27,7 +27,7 @@
 
 | Проверка | Результат |
 | --- | --- |
-| Content fingerprint | `0F1167CB240C5B6DAC0946B1CF69F522372DD19CDBFFD0CBD4158EB6611A9711` — совпадает с baseline |
+| Content fingerprint | `F1808D19126ECD920B02C05D35B3CA3A77CC2DCBA49688ED339BFD20C4090047` — текущий после `Pathfinding: AirDirect`; baseline до air-профиля — `0F1167CB…A9711` |
 | Headless navigation 10 000 / 256 ticks, 1 worker | `StateHash 0B736F5930BDFF36B9C7008BC180A6B7CE9178948B6D3709AA39D532E05F2E2A` |
 | То же, 4 workers + `--reverse-jobs` | Тот же хеш |
 | Godot `--verify-simulation --fps=120 --workers=4` | Тот же хеш |

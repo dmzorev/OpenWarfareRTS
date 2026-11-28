@@ -2,11 +2,11 @@ using OpenRTS.Core.Navigation;
 using OpenRTS.Samples;
 using static NavigationChecks;
 
-internal static class ZoneGraphChecks
+internal static class GlobalNavigationChecks
 {
     public static void Run(Action<string, Action> test)
     {
-        test("L1 zones: open map has one zone and exact same-zone cost", () =>
+        test("GLOBAL zones: open map has one zone and exact same-zone cost", () =>
         {
             var grid = NavigationBaselineScenario.Open(32, 24);
             var graph = ZoneGraph.Build(grid, NavigationBaselineScenario.Vehicle.Locomotor, NavigationSizeClass.Cell);
@@ -16,7 +16,7 @@ internal static class ZoneGraphChecks
             NavigationChecks.Check(cost == graph.ExactCost(start, goal), "Same-zone cost differs from exact");
         });
 
-        test("L1 zones: wall routes match exact reachability for S/M/L", () =>
+        test("GLOBAL zones: wall routes match exact reachability for S/M/L", () =>
         {
             var grid = NavigationBaselineScenario.Wall(64, 48, 32, 22, 3);
             int start = grid.Index(new(4, 24)), goal = grid.Index(new(58, 24));
@@ -35,7 +35,7 @@ internal static class ZoneGraphChecks
             }
         });
 
-        test("L1 zones: one-cell gap separates S from L like the exact graph", () =>
+        test("GLOBAL zones: one-cell gap separates S from L like the exact graph", () =>
         {
             var grid = NavigationBaselineScenario.Wall(64, 48, 32, 22, 1);
             int start = grid.Index(new(4, 24)), goal = grid.Index(new(58, 24));
@@ -46,7 +46,7 @@ internal static class ZoneGraphChecks
             NavigationChecks.Check(!large.TryRoute(start, goal, out _, out _, out _), "Zone graph falsely connected 2x2 through the narrow gap");
         });
 
-        test("L1 zones: water bridge keeps tracked and amphibious routes", () =>
+        test("GLOBAL zones: water bridge keeps tracked and amphibious routes", () =>
         {
             var grid = NavigationBaselineScenario.WaterBridge(64, 48, 28, 38, 20, 5);
             int start = grid.Index(new(4, 24)), goal = grid.Index(new(58, 24));
@@ -56,7 +56,7 @@ internal static class ZoneGraphChecks
             NavigationChecks.Check(amphibious.ExactCost(start, goal) != long.MaxValue && amphibious.TryRoute(start, goal, out _, out _, out _), "Amphibious graph lost water");
         });
 
-        test("L1 zones: zone cap keeps the route and remains deterministic", () =>
+        test("GLOBAL zones: zone cap keeps the route and remains deterministic", () =>
         {
             var grid = NavigationBaselineScenario.Maze(48, 32);
             int start = grid.Index(new(1, 24)), goal = grid.Index(new(46, 16));
@@ -75,7 +75,23 @@ internal static class ZoneGraphChecks
             NavigationChecks.Check(cost >= first.ExactCost(start, goal), "Capped zone route undercuts exact cost");
         });
 
-        test("L1.5 zones: chokepoints split walls without losing the exact route", () =>
+
+        test("GLOBAL middle cache: portal middle is reused for different endpoints", () =>
+        {
+            var grid = NavigationBaselineScenario.WaterBridge(64, 48, 28, 38, 20, 5);
+            var graph = ZoneGraph.Build(grid, NavigationBaselineScenario.Amphibious.Locomotor, NavigationSizeClass.Cell);
+            int start = grid.Index(new(4, 24)), goal = grid.Index(new(33, 10));
+            NavigationChecks.Check(graph.TryRoute(start, goal, out _, out _, out int[] routePortals) && routePortals.Length >= 2,
+                "Terrain route did not expose a middle portal pair");
+            int start2 = grid.Index(new(5, 24)), goal2 = grid.Index(new(33, 11));
+            NavigationChecks.Check(graph.TryRoute(start2, goal2, out long secondCost, out _, out _),
+                "TryRoute failed for different endpoints with a shared middle");
+            NavigationChecks.Check(graph.MiddleRouteHits == 1 && graph.MiddleHits >= 1,
+                $"TryRoute did not use the portal middle cache: routeHits={graph.MiddleRouteHits} middleHits={graph.MiddleHits}");
+            NavigationChecks.Check(secondCost > 0, "Portal middle composition returned an invalid cost");
+        });
+
+        test("GLOBAL chokepoints: chokepoints split walls without losing the exact route", () =>
         {
             var wall = NavigationBaselineScenario.Wall(64, 48, 32, 22, 3);
             int start = wall.Index(new(4, 24)), goal = wall.Index(new(58, 24));

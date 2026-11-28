@@ -19,8 +19,9 @@ public sealed class Locomotor
     public int MaximumSlope { get; }
     public int MaximumStep { get; }
     public int MaximumDepth { get; }
-    internal string NavigationKey => $"{Id}:{(int)Body.Kind}:{Body.HalfWidth}:{Body.HalfHeight}";
-    public Locomotor(string id, IEnumerable<TerrainRule> rules, BodyShape? body = null, int maximumSlope = int.MaxValue, int maximumStep = int.MaxValue, int maximumDepth = int.MaxValue)
+    public PathfindingStrategy Pathfinding { get; }
+    internal string NavigationKey => $"{Id}:{(int)Body.Kind}:{Body.HalfWidth}:{Body.HalfHeight}:{Pathfinding}";
+    public Locomotor(string id, IEnumerable<TerrainRule> rules, BodyShape? body = null, int maximumSlope = int.MaxValue, int maximumStep = int.MaxValue, int maximumDepth = int.MaxValue, PathfindingStrategy pathfinding = PathfindingStrategy.Default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         var values = rules.ToArray();
@@ -32,10 +33,10 @@ public sealed class Locomotor
         if (!values.Any(r => r.Traverse)) throw new ArgumentException("A locomotor needs traversable ground.", nameof(rules));
         MinimumCost = values.Where(r => r.Traverse).Min(r => r.Cost);
         if (maximumSlope < 0 || maximumStep < 0 || maximumDepth < 0) throw new ArgumentOutOfRangeException(nameof(maximumSlope));
-        Body = body ?? BodyShape.Default; MaximumSlope = maximumSlope; MaximumStep = maximumStep; MaximumDepth = maximumDepth;
+        Body = body ?? BodyShape.Default; MaximumSlope = maximumSlope; MaximumStep = maximumStep; MaximumDepth = maximumDepth; Pathfinding = pathfinding;
         Id = id; Rules = Array.AsReadOnly(values);
     }
-    internal Locomotor WithBody(BodyShape body) => body == Body ? this : new(Id, Rules, body, MaximumSlope, MaximumStep, MaximumDepth);
+    internal Locomotor WithBody(BodyShape body) => body == Body ? this : new(Id, Rules, body, MaximumSlope, MaximumStep, MaximumDepth, Pathfinding);
     internal TerrainRule At(NavigationGrid grid, int cell, bool upper = false) =>
         At(grid, cell, grid.TerrainAt(cell, upper));
 

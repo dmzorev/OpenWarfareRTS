@@ -20,3 +20,6 @@ engineer:
   Armaments:
     Mounts:
       main: { Weapon: repair }
+
+fighter: { Health: { HP: 100 }, Movement: { Locomotor: air } }
+tiltrotor: { Health: { HP: 100 }, Movement: { Locomotor: air } }
