@@ -36,6 +36,8 @@ public sealed class GameplayMechanics
 {
     /// <summary>Use signed elevation for direct movement, spatial weapon range, docking and production exits in worlds without a navigation grid.</summary>
     public bool SpatialMovement { get; init; }
+    /// <summary>Use experimental addressed clearance and coarse corridors for long, individual ground routes.</summary>
+    public bool UseCoarseCorridors { get; init; }
     public ConstructionPaymentPolicy ConstructionPayment { get; init; } = ConstructionPaymentPolicy.Blueprint;
     /// <summary>Null disables fog; positive size enables circular vision on an independent grid.</summary>
     public int? FogCellSize { get; init; }
@@ -92,6 +94,11 @@ public sealed partial class SimulationWorld
 {
     private void WriteMechanics(BinaryWriter writer)
     {
+        if (_mechanics.UseCoarseCorridors && _navigation is not null)
+        {
+            writer.Write(38);
+            writer.Write(2); // Corridors and fields use the same request scheduler.
+        }
         if (_mechanics.CargoTransfers.Count > 0)
         {
             writer.Write(37);

@@ -2,6 +2,11 @@ using OpenRTS.Core.Simulation;
 
 namespace OpenRTS.Core;
 
+internal enum LocalNavigationEventKind { WaypointWait, TerrainBlocked, BodyBlocked, YieldStarted }
+
+internal readonly record struct LocalNavigationEvent(LocalNavigationEventKind Kind, EntityId Actor,
+    EntityId Other = default, bool OtherMoving = false);
+
 public sealed partial class SimulationWorld
 {
     private const int LocalSearchBudget = 64;
@@ -9,6 +14,8 @@ public sealed partial class SimulationWorld
     private Span<WorldPosition> Path(int index) => _entityHandles[index].Get<NavigationAgentState>().LocalPath.AsSpan();
     public int NavigationLocalSearches { get; private set; }
     public int NavigationYields { get; private set; }
+    internal long NavigationMovementTicks { get; private set; }
+    internal Action<LocalNavigationEvent>? ObserveLocalNavigation { get; set; }
 
     private void UpdateNavigation(CancellationToken token)
     {
@@ -28,6 +35,7 @@ public sealed partial class SimulationWorld
             lower.ResetGroupMetrics();
             PrepareWeightedRoutes(lower, token);
         }
+        long movementStarted = _navigation.ObserveWeightedRoute is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
         for (int order = 0; order < Count; order++)
         {
             token.ThrowIfCancellationRequested();
@@ -64,7 +72,12 @@ public sealed partial class SimulationWorld
             else
             {
                 if (entitySpatial.Position == entityMotion.Target) { entityMotion.Moving = false; entityNavigation.WaitTicks = 0; continue; }
-                if (!TryWaypoint(index, out waypoint)) { NavigationWaitingCount++; continue; }
+                if (!TryWaypoint(index, out waypoint))
+                {
+                    ObserveLocalNavigation?.Invoke(new(LocalNavigationEventKind.WaypointWait, entityIdentity.Id));
+                    NavigationWaitingCount++;
+                    continue;
+                }
                 if (entityNavigation.PathCursor < entityNavigation.PathLength) waypoint = Path(index)[entityNavigation.PathCursor];
             }
             waypoint = GroundPosition(waypoint, entitySpatial.Position.Elevation, grid);
@@ -84,6 +97,8 @@ public sealed partial class SimulationWorld
                 continue;
             }
             int blocker = blockedBy.Value != 0 && _indices.TryGetValue(blockedBy, out int blockedIndex) ? blockedIndex : -1;
+            ObserveLocalNavigation?.Invoke(new(terrain ? LocalNavigationEventKind.BodyBlocked : LocalNavigationEventKind.TerrainBlocked,
+                entityIdentity.Id, blockedBy, blocker >= 0 && _entityHandles[blocker].Get<MotionState>().Moving));
             entityNavigation.WaitTicks = Math.Min(1024, entityNavigation.WaitTicks + 1);
             if (entityNavigation.YieldFor.Value == 0 && entityNavigation.WaitTicks >= 4 && entityNavigation.PathCursor == entityNavigation.PathLength &&
                 entityNavigation.Route is { } blockedRoute)
@@ -116,6 +131,7 @@ public sealed partial class SimulationWorld
             }
             NavigationWaitingCount++;
         }
+        if (movementStarted != 0) NavigationMovementTicks = System.Diagnostics.Stopwatch.GetTimestamp() - movementStarted;
     }
 
     private void PreparePointRoutes(CancellationToken token)
@@ -225,6 +241,7 @@ public sealed partial class SimulationWorld
         int length = _localSearch.Find(RoutePlanner(blocker).Grid, _motion!, blocker.Get<EntityIdentity>().Id, blockerSpatial.Position, blockerMotion.Target,
             Path(blockerIndex), requester.Get<SpatialState>().Position, PhysicalProfile(blockerIndex), _types[requesterIdentity.Type].Body);
         if (length == 0) return;
+        ObserveLocalNavigation?.Invoke(new(LocalNavigationEventKind.YieldStarted, requesterIdentity.Id, blockerIdentity.Id, blockerMotion.Moving));
         blockerNavigation.YieldFor = requesterIdentity.Id; blockerNavigation.YieldDeadline = Tick + 128;
         blockerNavigation.PathLength = length; blockerNavigation.PathCursor = 0; blockerNavigation.LocalTarget = Path(blockerIndex)[length - 1];
         blockerMotion.Moving = true; blockerNavigation.WaitTicks = 0;

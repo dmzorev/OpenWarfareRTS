@@ -1,6 +1,7 @@
 using OpenRTS.Core;
 using OpenRTS.Core.Navigation;
 using OpenRTS.Core.Orders;
+using OpenRTS.Samples;
 using static NavigationChecks;
 
 internal static class NavigationMechanicChecks
@@ -62,6 +63,74 @@ internal static class NavigationMechanicChecks
             NavigationChecks.Check(calls == 0, "An incompatible world invoked the pathfinder factory");
             NavigationChecks.Reject<ArgumentException>(() => { using var _ = Create(grid, Mechanics(() => new GridNavigator(new(8, 8))), start); });
         });
+
+        test("Navigation corridors: pending work, terrain revision and retarget survive snapshot across workers", () =>
+        {
+            var grid = NavigationBaselineScenario.Wall(64, 48, 32, 22, 5);
+            var first = grid.Center(grid.Index(new(58, 8)));
+            var second = grid.Center(grid.Index(new(56, 17)));
+            var changed = grid.Center(grid.Index(new(58, 32)));
+            var starts = new[] { grid.Center(grid.Index(new(4, 8))), grid.Center(grid.Index(new(7, 17))) };
+            SimulationWorld CreateWorld(int workers, bool corridors = true) => CorridorWorld(grid, starts, workers, corridors);
+            using var world = CreateWorld(1);
+            world.Step([new(1, 0, 1, CommandKind.Move, new(1), first), new(1, 0, 2, CommandKind.Move, new(2), second)]);
+            var firstTick = Poses(world).OrderBy(pose => pose.Id.Value).ToArray();
+            NavigationChecks.Check(world.NavigationBuiltFields == 0 && world.NavigationWaitingCount == 1 &&
+                firstTick[0].Current != starts[0] && firstTick[1].Current == starts[1],
+                "The corridor budget must release the first field key and leave the second pending.");
+            var snapshot = world.CaptureSnapshot();
+            NavigationChecks.Reject<InvalidDataException>(() => { using var _ = SimulationWorld.RestoreSnapshot(snapshot, () => CreateWorld(1, corridors: false)); });
+            using var restored = SimulationWorld.RestoreSnapshot(snapshot, () => CreateWorld(4));
+            for (int tick = 2; tick <= 160; tick++)
+            {
+                WorldCommand[] commands = tick switch
+                {
+                    2 => [new(2, 0, 1, CommandKind.BlockCell, Position: grid.Center(grid.Index(new(32, 22))))],
+                    7 => [new(7, 0, 1, CommandKind.Move, new(1), changed)],
+                    _ => []
+                };
+                world.Step(commands);
+                restored.Step(commands);
+                NavigationChecks.Check(restored.Report() == world.Report() && restored.Events.SequenceEqual(world.Events), "Corridor snapshot diverged.");
+            }
+            var end = Poses(world).OrderBy(pose => pose.Id.Value).ToArray();
+            NavigationChecks.Check(world.MovingCount == 0 && end[0].Current == changed && end[1].Current == second, "Exact destinations did not arrive.");
+        });
+
+        test("Navigation corridors: simultaneous and staggered shared targets retain a distance field", () =>
+        {
+            var grid = NavigationBaselineScenario.Wall(64, 48, 32, 22, 5);
+            var target = grid.Center(grid.Index(new(58, 8)));
+            var starts = new[] { grid.Center(grid.Index(new(4, 8))), grid.Center(grid.Index(new(7, 17))) };
+            using var simultaneous = CorridorWorld(grid, starts, 1);
+            simultaneous.Step([new(1, 0, 1, CommandKind.Move, new(1), target), new(1, 0, 2, CommandKind.Move, new(2), target)]);
+            NavigationChecks.Check(simultaneous.NavigationBuiltFields == 1, "A shared target did not build one field.");
+            using var staggered = CorridorWorld(grid, starts, 1);
+            staggered.Step([new(1, 0, 1, CommandKind.Move, new(1), target)]);
+            NavigationChecks.Check(staggered.NavigationBuiltFields == 0, "The first distant target should use a corridor.");
+            staggered.Step([new(2, 0, 1, CommandKind.Move, new(2), target)]);
+            NavigationChecks.Check(staggered.NavigationBuiltFields == 1, "A target already in use should select a field.");
+
+            var thirdStart = grid.Center(grid.Index(new(13, 6)));
+            var thirdTarget = grid.Center(grid.Index(new(56, 17)));
+            using var mixed = CorridorWorld(grid, [.. starts, thirdStart], 1);
+            mixed.Step([new(1, 0, 1, CommandKind.Move, new(1), target), new(1, 0, 2, CommandKind.Move, new(2), target),
+                new(1, 0, 3, CommandKind.Move, new(3), thirdTarget)]);
+            NavigationChecks.Check(mixed.NavigationBuiltFields == 1 && Poses(mixed).Single(pose => pose.Id.Value == 3).Current == thirdStart,
+                "The shared field and individual corridor must compete for the same budget.");
+            mixed.Step();
+            NavigationChecks.Check(mixed.NavigationBuiltFields == 0 && Poses(mixed).Single(pose => pose.Id.Value == 3).Current != thirdStart,
+                "The pending corridor did not start after the shared field.");
+        });
+    }
+
+    private static SimulationWorld CorridorWorld(NavigationGrid grid, WorldPosition[] starts, int workers, bool corridors = true)
+    {
+        var world = SimulationWorld.CreateWithMechanics(new() { UseCoarseCorridors = corridors }, NavigationBaselineScenario.Types,
+            grid.Width * grid.CellSize, grid.Height * grid.CellSize, speedPerTick: 1024, navigationGrid: grid,
+            navigationWorkers: workers, reverseNavigationJobs: workers > 1, fieldsPerTick: 1);
+        foreach (var position in starts) world.AddInitialUnit(1, position);
+        return world;
     }
 
     private static GameplayMechanics Mechanics(Func<IGridPathfinder> create, int version = 1) =>

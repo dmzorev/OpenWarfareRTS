@@ -6,7 +6,7 @@ using OpenRTS.Core.Orders;
 using OpenRTS.Samples;
 
 /// <summary>L0 baseline: current exact-body navigation on three size classes, two profiles and three terrain complexities.</summary>
-internal static class NavigationBaselineBenchmark
+internal static partial class NavigationBaselineBenchmark
 {
     private sealed record Case(string Name, int Ticks, Func<SimulationWorld> Create, Func<SimulationWorld, WorldCommand[]> Commands,
         Func<SimulationWorld, int, WorldCommand[]>? PerTick = null);
@@ -19,70 +19,70 @@ internal static class NavigationBaselineBenchmark
             Measure(item, workers, reverse, output);
     }
 
-    private static IEnumerable<Case> Cases(int workers, bool reverse, int requestedTicks)
+    private static IEnumerable<Case> Cases(int workers, bool reverse, int requestedTicks, bool coarseCorridors = false)
     {
         int ticks = Math.Max(32, requestedTicks);
-        yield return Single("open-S", "infantry", 64, 48, 4, 40, 58, 40, ticks, workers, reverse);
-        yield return Single("open-M", "vehicle", 64, 48, 4, 40, 58, 40, ticks, workers, reverse);
-        yield return Single("open-L", "heavy", 64, 48, 4, 40, 56, 40, ticks, workers, reverse);
-        yield return Wall("wall-S", "infantry", 1, ticks, workers, reverse);
-        yield return Wall("wall-M", "vehicle", 3, ticks, workers, reverse);
-        yield return Wall("wall-L", "heavy", 3, ticks, workers, reverse);
-        yield return Wall("narrow-L", "heavy", 1, ticks, workers, reverse);
-        yield return MazeCase(ticks, workers, reverse);
-        yield return TerrainCase("terrain-tracked", "vehicle", ticks, workers, reverse);
-        yield return TerrainCase("terrain-amphibious", "amphibious", ticks, workers, reverse);
-        yield return ManyGoals(ticks, workers, reverse);
-        yield return GroupCase(ticks, workers, reverse);
-        yield return RevisionCase(ticks, workers, reverse);
+        yield return Single("open-S", "infantry", 64, 48, 4, 40, 58, 40, ticks, workers, reverse, coarseCorridors);
+        yield return Single("open-M", "vehicle", 64, 48, 4, 40, 58, 40, ticks, workers, reverse, coarseCorridors);
+        yield return Single("open-L", "heavy", 64, 48, 4, 40, 56, 40, ticks, workers, reverse, coarseCorridors);
+        yield return Wall("wall-S", "infantry", 1, ticks, workers, reverse, coarseCorridors);
+        yield return Wall("wall-M", "vehicle", 3, ticks, workers, reverse, coarseCorridors);
+        yield return Wall("wall-L", "heavy", 3, ticks, workers, reverse, coarseCorridors);
+        yield return Wall("narrow-L", "heavy", 1, ticks, workers, reverse, coarseCorridors);
+        yield return MazeCase(ticks, workers, reverse, coarseCorridors);
+        yield return TerrainCase("terrain-tracked", "vehicle", ticks, workers, reverse, coarseCorridors);
+        yield return TerrainCase("terrain-amphibious", "amphibious", ticks, workers, reverse, coarseCorridors);
+        yield return ManyGoals(ticks, workers, reverse, coarseCorridors);
+        yield return GroupCase(ticks, workers, reverse, coarseCorridors);
+        yield return RevisionCase(ticks, workers, reverse, coarseCorridors);
     }
 
     private static Case Single(string name, string typeId, int width, int height, int fromX, int fromY, int toX, int toY,
-        int ticks, int workers, bool reverse) => new(name, ticks,
+        int ticks, int workers, bool reverse, bool coarseCorridors = false) => new(name, ticks,
         () =>
         {
             var grid = NavigationBaselineScenario.Open(width, height);
-            var world = World(grid, workers, reverse, initial: 1);
+            var world = World(grid, workers, reverse, initial: 1, coarseCorridors: coarseCorridors);
             world.AddInitialUnit(Type(typeId), grid.Center(grid.Index(new(fromX, fromY))));
             return world;
         },
         world => [Move(1, 1, Target(world, toX, toY))]);
 
-    private static Case Wall(string name, string typeId, int gapHeight, int ticks, int workers, bool reverse) => new(name, ticks,
+    private static Case Wall(string name, string typeId, int gapHeight, int ticks, int workers, bool reverse, bool coarseCorridors = false) => new(name, ticks,
         () =>
         {
             var grid = NavigationBaselineScenario.Wall(64, 48, 32, 22, gapHeight);
-            var world = World(grid, workers, reverse, initial: 1);
+            var world = World(grid, workers, reverse, initial: 1, coarseCorridors: coarseCorridors);
             world.AddInitialUnit(Type(typeId), grid.Center(grid.Index(new(4, 24))));
             return world;
         },
         world => [Move(1, 1, Target(world, 58, 24))]);
 
-    private static Case MazeCase(int ticks, int workers, bool reverse) => new("maze-M", ticks,
+    private static Case MazeCase(int ticks, int workers, bool reverse, bool coarseCorridors = false) => new("maze-M", ticks,
         () =>
         {
             var grid = NavigationBaselineScenario.Maze(48, 32);
-            var world = World(grid, workers, reverse, initial: 1);
+            var world = World(grid, workers, reverse, initial: 1, coarseCorridors: coarseCorridors);
             world.AddInitialUnit(Type("vehicle"), grid.Center(grid.Index(new(1, 24))));
             return world;
         },
         world => [Move(1, 1, Target(world, 44, 16))]);
 
-    private static Case TerrainCase(string name, string typeId, int ticks, int workers, bool reverse) => new(name, ticks,
+    private static Case TerrainCase(string name, string typeId, int ticks, int workers, bool reverse, bool coarseCorridors = false) => new(name, ticks,
         () =>
         {
             var grid = NavigationBaselineScenario.WaterBridge(64, 48, 28, 38, 20, 5);
-            var world = World(grid, workers, reverse, initial: 1);
+            var world = World(grid, workers, reverse, initial: 1, coarseCorridors: coarseCorridors);
             world.AddInitialUnit(Type(typeId), grid.Center(grid.Index(new(4, 24))));
             return world;
         },
         world => [Move(1, 1, Target(world, 58, 24))]);
 
-    private static Case ManyGoals(int ticks, int workers, bool reverse) => new("many-goals", ticks,
+    private static Case ManyGoals(int ticks, int workers, bool reverse, bool coarseCorridors = false) => new("many-goals", ticks,
         () =>
         {
             var grid = NavigationBaselineScenario.Wall(64, 64, 32, 28, 8);
-            var world = World(grid, workers, reverse, initial: 32);
+            var world = World(grid, workers, reverse, initial: 32, coarseCorridors: coarseCorridors);
             for (int i = 0; i < 32; i++)
                 world.AddInitialUnit(Type("vehicle"), grid.Center(grid.Index(new(4 + i % 8 * 2, 4 + i / 8 * 2))));
             return world;
@@ -94,22 +94,22 @@ internal static class NavigationBaselineBenchmark
                 grid.Center(grid.Index(new(32 + i % 8 * 3, 48 + i / 8 * 3))))).ToArray();
         });
 
-    private static Case GroupCase(int ticks, int workers, bool reverse) => new("group-M", ticks,
+    private static Case GroupCase(int ticks, int workers, bool reverse, bool coarseCorridors = false) => new("group-M", ticks,
         () =>
         {
             var grid = NavigationBaselineScenario.Wall(80, 64, 40, 30, 4);
-            var world = World(grid, workers, reverse, initial: 64);
+            var world = World(grid, workers, reverse, initial: 64, coarseCorridors: coarseCorridors);
             for (int i = 0; i < 64; i++)
                 world.AddInitialUnit(Type("vehicle"), grid.Center(grid.Index(new(4 + i % 8 * 2, 4 + i / 8 * 2))));
             return world;
         },
         world => [new WorldCommand(1, 0, 1, CommandKind.MoveGroup, Position: Target(world, 76, 32))]);
 
-    private static Case RevisionCase(int ticks, int workers, bool reverse) => new("revision-M", ticks,
+    private static Case RevisionCase(int ticks, int workers, bool reverse, bool coarseCorridors = false) => new("revision-M", ticks,
         () =>
         {
             var grid = NavigationBaselineScenario.Open(64, 48);
-            var world = World(grid, workers, reverse, initial: 16);
+            var world = World(grid, workers, reverse, initial: 16, coarseCorridors: coarseCorridors);
             for (int i = 0; i < 16; i++)
                 world.AddInitialUnit(Type("vehicle"), grid.Center(grid.Index(new(4 + i % 4 * 2, 20 + i / 4 * 2))));
             return world;
@@ -124,8 +124,9 @@ internal static class NavigationBaselineBenchmark
             ? [new WorldCommand(20, 0, 1, CommandKind.Spawn, Position: Target(world, 32, 24), UnitType: 4)]
             : []);
 
-    private static SimulationWorld World(NavigationGrid grid, int workers, bool reverse, int initial) =>
-        new(NavigationBaselineScenario.Types, grid.Width * grid.CellSize, grid.Height * grid.CellSize,
+    private static SimulationWorld World(NavigationGrid grid, int workers, bool reverse, int initial, bool coarseCorridors = false) =>
+        SimulationWorld.CreateWithMechanics(new() { UseCoarseCorridors = coarseCorridors },
+            NavigationBaselineScenario.Types, grid.Width * grid.CellSize, grid.Height * grid.CellSize,
             initialCapacity: initial + 1, navigationGrid: grid, navigationWorkers: workers,
             speedPerTick: 1024, fieldsPerTick: 4, cachedFields: 8, reverseNavigationJobs: reverse);
 

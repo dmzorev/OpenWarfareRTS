@@ -8,10 +8,18 @@ internal sealed class RouteGeometry
     internal NavigationGrid Nodes { get; }
     internal Locomotor Profile { get; }
     internal bool Exact { get; }
+    internal long ClearanceBuildTicks => _clearanceBuildTicks + (_addressed?.Ticks ?? 0);
+    internal int ClearanceBytes => _clearance?.Length ?? _addressed?.Bytes ?? 0;
+    internal int AddressedSweeps => _addressed?.Sweeps ?? 0;
+    internal int AddressedTileChecks => _addressed?.TileChecks ?? 0;
+    private long _clearanceBuildTicks;
+    private readonly bool _useAddressed;
+    private AddressedClearance? _addressed;
     private byte[]? _clearance;
-    internal RouteGeometry(NavigationGrid terrain, Locomotor profile, bool exact = false)
+    internal RouteGeometry(NavigationGrid terrain, Locomotor profile, bool exact = false, bool addressed = false)
     {
         Terrain = terrain; Profile = profile; Exact = exact;
+        _useAddressed = addressed;
         if (!exact) { Nodes = terrain; return; }
         int width = terrain.Width * terrain.CellSize, height = terrain.Height * terrain.CellSize;
         // A fixed lattice is a bounded planner, not a complete continuous visibility graph.
@@ -23,12 +31,14 @@ internal sealed class RouteGeometry
     internal bool Open(int cell, CancellationToken token = default)
     {
         if (!Exact) return !Terrain.IsBlocked(cell) && Profile.At(Terrain, cell).Traverse;
-        Prepare(token); return (_clearance![cell] & 1) != 0;
+        Prepare(token);
+        return _addressed?.Open(this, cell, token) ?? ((_clearance![cell] & 1) != 0);
     }
     internal bool Edge(int a, int b, CancellationToken token = default)
     {
         if (b < 0 || !Open(a, token) || !Open(b, token)) return false;
         if (!Exact) return true;
+        if (_addressed is { } addressed) return addressed.Edge(this, a, b, token);
         int d = b - a; int direction = d == -Nodes.Width ? 0 : d == -1 ? 1 : d == 1 ? 2 : 3;
         return (_clearance![a] & (2 << direction)) != 0;
     }
@@ -36,7 +46,14 @@ internal sealed class RouteGeometry
     internal bool Stop(int cell) => Open(cell) && (Exact ? TerrainGeometry.CanStop(Terrain, Point(cell), Profile.Body, Profile) : Profile.At(Terrain, cell).CanStop);
     internal void Prepare(CancellationToken token)
     {
-        if (!Exact || _clearance is not null) return;
+        if (!Exact || _clearance is not null || _addressed is not null) return;
+        if (_useAddressed)
+        {
+            token.ThrowIfCancellationRequested();
+            _addressed = new(Terrain, Profile, Nodes.CellCount);
+            return;
+        }
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
         var cells = new byte[Nodes.CellCount];
         for (int i = 0; i < cells.Length; i++)
         {
@@ -55,6 +72,7 @@ internal sealed class RouteGeometry
             }
         }
         _clearance = cells;
+        _clearanceBuildTicks = System.Diagnostics.Stopwatch.GetTimestamp() - started;
     }
     internal int Anchor(WorldPosition point, CancellationToken token = default)
     {

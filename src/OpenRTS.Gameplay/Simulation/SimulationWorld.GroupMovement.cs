@@ -14,6 +14,7 @@ public sealed partial class SimulationWorld
     public int GroupRouteBuilds => _navigation?.GroupBuilds ?? 0;
     public int GroupRouteVisitedCells => _navigation?.GroupVisitedCells ?? 0;
     public double GroupRouteBuildMilliseconds { get; private set; }
+    internal long GroupSlotSearchTicks { get; private set; }
     public int NavigationGoalExchanges { get; private set; }
     public int NavigationQueueWaitingCount { get; private set; }
     public int GroupSlotCount => _groupSlots.Length;
@@ -69,10 +70,12 @@ public sealed partial class SimulationWorld
             if (component == 0 || components.TryGetValue(profile, out var prior) && prior.Component != component) { SplitOrReject(); return; }
             components[profile] = (resolver, component);
         }
-        bool Valid(WorldPosition p) => components.Values.All(c => c.Resolver.CanStop(p) && c.Resolver.ComponentAt(p, StepCancellation) == c.Component);
+        bool Valid(WorldPosition p) => components.Values.All(c => c.Resolver.CanStop(p) && c.Resolver.InComponent(p, c.Component, StepCancellation));
         var anchor = Valid(position) ? position : DestinationResolver.Nearest(grid, position, Valid, StepCancellation);
         if (anchor is not { } destination) { SplitOrReject(); return; }
+        long slotsStarted = planner.ObserveWeightedRoute is null ? 0 : Stopwatch.GetTimestamp();
         slots = GroupDestinations.Slots(grid, destination, members.Length, components.Keys.ToArray(), Valid);
+        if (slotsStarted != 0) GroupSlotSearchTicks += Stopwatch.GetTimestamp() - slotsStarted;
         if (slots is null) { Reject(); return; }
         if (destination != position) EmitEvent(new(Tick, WorldEventKind.DestinationAdjusted, default, destination));
         _bulkAllowed = !planner.UsesWeightedRoutes;
@@ -94,8 +97,8 @@ public sealed partial class SimulationWorld
                 var profile = _types[type].Locomotor;
                 var resolver = planner.Resolver(type, profile);
                 var point = actor.Get<SpatialState>().Position;
-                return (Id: profile.Id, Component: _underpassNavigation is null ? resolver.Component(grid.CellAt(point), StepCancellation) :
-                    resolver.ComponentAt(point, StepCancellation));
+                int node = _underpassNavigation is null ? grid.CellAt(point) : resolver.NodeAt(point, StepCancellation);
+                return (Id: profile.Id, Component: resolver.ComponentForPartition(node, StepCancellation));
             })
                 .OrderBy(g => g.Key.Id, StringComparer.Ordinal).ThenBy(g => g.Key.Component).Select(g => g.ToArray()).ToArray();
             if (parts.Length == 1) { Reject(); return; }

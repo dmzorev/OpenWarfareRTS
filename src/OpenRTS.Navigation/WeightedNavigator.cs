@@ -10,8 +10,11 @@ public sealed partial class WeightedNavigator
     private sealed class Field { internal RouteRequest Key = new(-1, -1); internal long[] Costs = []; public int Visited; }
     private readonly Locomotor[] _profiles;
     private readonly bool _exact;
+    private bool _addressedPreparation;
     internal Locomotor ProfileAt(int index) => _profiles[index];
     internal RouteGeometry Geometry(int profile) => Resolver(profile).Geometry;
+    internal IEnumerable<DestinationResolver> Resolvers => _components.Values;
+    internal long RetainedFieldBytes => _fields.Sum(slot => (long)slot.Costs.Length * sizeof(long));
     internal WorldPosition Point(int cell) => _exact ? new WorldPosition(cell % _routeWidth * RouteGeometry.ExactStep + RouteGeometry.ExactStep / 2, cell / _routeWidth * RouteGeometry.ExactStep + RouteGeometry.ExactStep / 2) : Grid.Center(cell);
     private readonly int _routeCount, _routeWidth;
     private readonly Field[] _fields;
@@ -61,17 +64,26 @@ public sealed partial class WeightedNavigator
     {
         if ((uint)profile >= (uint)_profiles.Length) throw new ArgumentOutOfRangeException(nameof(profile));
         if (!_components.TryGetValue(profile, out var resolver))
-        { resolver = new(Grid, _profiles[profile], _exact); _components.Add(profile, resolver); }
+        { resolver = new(Grid, _profiles[profile], _exact, _addressedPreparation); _components.Add(profile, resolver); }
         return resolver;
     }
+
+    internal void UseAddressedPreparation()
+    {
+        if (_components.Count != 0) throw new InvalidOperationException("Choose preparation mode before using the planner.");
+        _addressedPreparation = true;
+    }
+
     public bool CanReach(int profile, int a, int b, CancellationToken token = default)
     {
         Validate(new(profile, b)); ValidateCell(a);
         var resolver = Resolver(profile); int component = resolver.Component(a, token);
-        return component > 0 && resolver.Component(b, token) == component;
+        return component > 0 && resolver.InComponent(b, component, token);
     }
 
-    public void Prepare(ReadOnlySpan<RouteRequest> requests, CancellationToken token = default)
+    public void Prepare(ReadOnlySpan<RouteRequest> requests, CancellationToken token = default) => Prepare(requests, token, null);
+
+    internal void Prepare(ReadOnlySpan<RouteRequest> requests, CancellationToken token, Func<RouteRequest, bool>? tryCorridor)
     {
         token.ThrowIfCancellationRequested(); _requests.Clear(); _unique.Clear();
         foreach (var request in requests) { Validate(request); if (_unique.Add(request)) _requests.Add(request); }
@@ -86,6 +98,15 @@ public sealed partial class WeightedNavigator
         }
         if (Builds == 0) return;
         _cursor = (_requests.IndexOf(_jobs[Builds - 1]) + 1) % _requests.Count;
+        if (tryCorridor is not null)
+        {
+            // Both solvers share the same release order and work budget.
+            int scheduled = Builds;
+            Builds = 0;
+            for (int j = 0; j < scheduled; j++)
+                if (!tryCorridor(_jobs[j])) _jobs[Builds++] = _jobs[j];
+            if (Builds == 0) return;
+        }
         for (int j = 0; j < Builds; j++)
         {
             _slots[j] = _replacement; _replacement = (_replacement + 1) % _fields.Length;

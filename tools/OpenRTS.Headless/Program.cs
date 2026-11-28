@@ -12,7 +12,10 @@ try
     var path = "";
     string? mapPath = null, startSetPath = null, aiConfig = null, aiProfile = null, modPath = null, compileMapPath = null;
     LocalMapPlaytest? localPlaytest = null;
-    bool fogRetentionBenchmark = false, fogGroupsBenchmark = false, fogBenchmark = false, fog = false, skirmishAi = false, ticksSpecified = false, aviation = false, navigationBaseline = false, navigationZones = false, navigationCache = false;
+    bool fogRetentionBenchmark = false, fogGroupsBenchmark = false, fogBenchmark = false, fog = false, skirmishAi = false, ticksSpecified = false, aviation = false, navigationBaseline = false, navigationCompare = false, navigationZones = false, navigationCache = false;
+    bool navigationPreparation = false;
+    bool navigationLiveCompare = false, coarseCorridors = false;
+    string? navigationLocal = null;
     uint? aiPlayer = null;
     bool simulate = false, benchmark = false, hasPath = false, navigation = false, reverseJobs = false, showcase = false, buildings = false, sizeBenchmark = false, production = false, ecsBenchmark = false, skirmish = false, bridges = false, transit = false;
     int count = 10000, ticks = DiagnosticScenario.DefaultTicks, workers = 4;
@@ -37,6 +40,12 @@ try
         else if (argument.StartsWith("--start-set=", StringComparison.Ordinal) && argument.Length > 12) { startSetPath = argument[12..]; simulate = true; }
         else if (argument == "--ecs-benchmark") ecsBenchmark = true;
         else if (argument == "--navigation-baseline") navigationBaseline = true;
+        else if (argument == "--navigation-compare") navigationCompare = true;
+        else if (argument == "--navigation-preparation") navigationPreparation = true;
+        else if (argument == "--navigation-live-compare") navigationLiveCompare = true;
+        else if (argument == "--navigation-local") navigationLocal = "";
+        else if (argument.StartsWith("--navigation-local=", StringComparison.Ordinal)) navigationLocal = argument[19..];
+        else if (argument == "--navigation-corridors") coarseCorridors = true;
         else if (argument == "--navigation-zones") navigationZones = true;
         else if (argument == "--navigation-cache") navigationCache = true;
         else if (argument == "--size-benchmark") sizeBenchmark = true;
@@ -51,7 +60,16 @@ try
         else if (argument.StartsWith("--ticks=", StringComparison.Ordinal) && int.TryParse(argument[8..], out value) && value is >= 1 and <= 1000000) { ticks = value; ticksSpecified = true; }
         else if (argument.StartsWith("--workers=", StringComparison.Ordinal) && int.TryParse(argument[10..], out value) && value is >= 1 and <= 64) workers = value;
         else if (!argument.StartsWith("--", StringComparison.Ordinal) && !hasPath) { path = argument; hasPath = true; }
-        else throw new ArgumentException($"Usage: OpenRTS.Headless [units.yaml] [--mod=id|path] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--navigation-baseline|--navigation-zones|--navigation-cache|--showcase|--buildings|--production|--bridges|--transit] [--navigation] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
+        else throw new ArgumentException($"Usage: OpenRTS.Headless [units.yaml] [--mod=id|path] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--navigation-baseline|--navigation-compare|--navigation-preparation|--navigation-live-compare|--navigation-local[=case]|--navigation-zones|--navigation-cache|--showcase|--buildings|--production|--bridges|--transit] [--navigation] [--navigation-corridors] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
+    }
+    if (navigationLocal is not null)
+    {
+        if (args.Any(arg => arg is not ("--navigation-local" or "--benchmark" or "--reverse-jobs") &&
+            !arg.StartsWith("--navigation-local=", StringComparison.Ordinal) &&
+            !arg.StartsWith("--ticks=", StringComparison.Ordinal) && !arg.StartsWith("--workers=", StringComparison.Ordinal)))
+            throw new ArgumentException("--navigation-local accepts only --ticks, --workers and --reverse-jobs.");
+        LocalNavigationBenchmark.Run(navigationLocal, ticksSpecified ? ticks : null, workers, reverseJobs);
+        return 0;
     }
     if (transit)
     {
@@ -96,12 +114,17 @@ try
     if (fogBenchmark) { FogBenchmark.Run(count, ticks); return 0; }
     if (ecsBenchmark) { EcsBenchmark.Run(count, ticks); return 0; }
     if (navigationBaseline) { NavigationBaselineBenchmark.Run(workers, reverseJobs, ticks, Console.Out); return 0; }
+    if (navigationCompare) { NavigationBaselineBenchmark.Compare(ContentRoot, workers, reverseJobs, ticksSpecified ? ticks : 1024, Console.Out); return 0; }
+    if (navigationPreparation) { NavigationBaselineBenchmark.ComparePreparation(ContentRoot, workers, reverseJobs, ticksSpecified ? ticks : 1024, Console.Out); return 0; }
+    if (navigationLiveCompare) { NavigationBaselineBenchmark.CompareLiveRoutes(ContentRoot, workers, reverseJobs, ticksSpecified ? ticks : 1024, Console.Out); return 0; }
     if (navigationZones) { ZoneGraphBenchmark.Run(workers, reverseJobs, Console.Out); return 0; }
     if (navigationCache) { NavigationCacheBenchmark.Run(Console.Out); return 0; }
     if (sizeBenchmark) { SizeBenchmark.Run(count, ticks, workers, reverseJobs); return 0; }
     if (buildings && (showcase || navigation || benchmark)) throw new ArgumentException("Buildings is a separate fixture.");
     if (showcase && (navigation || benchmark)) throw new ArgumentException("Showcase is a presentation fixture; use navigation/benchmark separately.");
     if (hasPath && modPath is not null) throw new ArgumentException("Choose a legacy units file or --mod, not both.");
+    if (coarseCorridors && (!simulate || fog || !navigation && !mapRequested))
+        throw new ArgumentException("--navigation-corridors requires --navigation or a map simulation.");
     if (modPath is not null && modPath.StartsWith("res://", StringComparison.Ordinal))
         modPath = Path.Combine("sandbox", modPath[6..]);
     var manifest = hasPath ? null : GameContent.LoadManifest(ContentRoot, modPath);
@@ -150,7 +173,10 @@ try
             : aviation ? AviationScenario.Load(catalog, ReadMapSource)
             : mapRequested ? MapScenario.Load(catalog, ReadMapSource, mapPath ?? settings.Match.DefaultMap, startSetPath, settings.Match.DefaultStartSet)
             : null;
-        SimulationWorld Create() => fog ? FogScenario.Create(catalog) : map is not null ? map.CreateWorld(new(), speedPerTick: settings.Simulation.SpeedPerTick, workers: workers, tickRate: settings.Simulation.TickRate) : buildings ? BuildingScenario.Create(catalog, workers) : showcase ? ShowcaseScenario.Create(catalog) : navigation ? NavigationScenario.Create(catalog, count, workers, reverseJobs) : DiagnosticScenario.Create(catalog, count);
+        SimulationWorld Create() => fog ? FogScenario.Create(catalog) : map is not null
+            ? map.CreateWorld(new() { UseCoarseCorridors = coarseCorridors }, speedPerTick: settings.Simulation.SpeedPerTick, workers: workers, tickRate: settings.Simulation.TickRate)
+            : buildings ? BuildingScenario.Create(catalog, workers) : showcase ? ShowcaseScenario.Create(catalog)
+            : navigation ? NavigationScenario.Create(catalog, count, workers, reverseJobs, coarseCorridors) : DiagnosticScenario.Create(catalog, count);
         using var world = Create();
         var commands = fog ? [] : skirmish && startSetPath is null ? SkirmishScenario.Commands() : aviation ? AviationScenario.Commands : map is not null ? [] : production ? ProductionScenario.Commands(catalog) : buildings ? BuildingScenario.Commands(catalog) : showcase ? ShowcaseScenario.VerificationCommands(catalog) : navigation ? NavigationScenario.Commands(count, ticks) : benchmark
             ? new WorldCommand[] { new(1, 0, 1, CommandKind.MoveAll, Position: new(world.Width, world.Depth)) }

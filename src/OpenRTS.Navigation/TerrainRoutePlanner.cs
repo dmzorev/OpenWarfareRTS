@@ -2,11 +2,15 @@ using System.Runtime.InteropServices;
 
 namespace OpenRTS.Core.Navigation;
 
+internal readonly record struct WeightedRouteSample(RouteGeometry Geometry, int Start, int Goal,
+    WorldPosition Origin, WorldPosition Target, long FieldCost, long PathTicks);
+
 // Global terrain routes. The world owns targets, route cursors and physical movement.
 internal sealed partial class TerrainRoutePlanner
 {
     private readonly IGridPathfinder _pointPaths;
     private readonly WeightedNavigator? _weighted;
+    private CoarseCorridorSearch? _corridorSearch;
     private readonly int[] _profileIndices = [];
     private DestinationResolver? _plainResolver;
     private SharedRouteTree? _groupTree;
@@ -19,17 +23,31 @@ internal sealed partial class TerrainRoutePlanner
     internal int BuiltFields => _weighted?.Builds ?? _pointPaths.LastBuildCount;
     internal int VisitedCells => _weighted?.Visited ?? _pointPaths.LastVisitedCells;
     internal double BuildMilliseconds => _weighted?.Milliseconds ?? _pointPaths.LastBuildMilliseconds;
+    internal IEnumerable<DestinationResolver> Resolvers => _weighted?.Resolvers ?? [];
+    internal long RetainedFieldBytes => _weighted?.RetainedFieldBytes ?? 0;
+    internal Action<WeightedRouteSample>? ObserveWeightedRoute { get; set; }
+    internal bool UsesCoarseCorridors { get; }
+    internal int CorridorRoutes { get; private set; }
+    internal int CorridorFieldFallbacks { get; private set; }
+    internal int CorridorWaits { get; set; }
     internal int GroupBuilds { get; private set; }
     internal int GroupVisitedCells { get; private set; }
 
     internal TerrainRoutePlanner(NavigationGrid grid, NavigationProfiles profiles, int workers, int budget, int cache, bool reverse,
-        Func<IGridPathfinder>? customPathfinder)
+        Func<IGridPathfinder>? customPathfinder, bool coarseCorridors = false)
     {
         Grid = grid;
         Profiles = profiles;
         _profileIndices = profiles.ProfileByType;
         if (profiles.UseWeighted)
+        {
             _weighted = new(grid, profiles.Profiles, workers, budget, cache, reverse, profiles.UseClearance);
+            if (coarseCorridors && profiles.UseClearance)
+            {
+                _weighted.UseAddressedPreparation();
+                UsesCoarseCorridors = grid.CellSize > RouteGeometry.ExactStep;
+            }
+        }
         if (_weighted is not null && customPathfinder is not null)
             throw new ArgumentException("A registered grid pathfinder requires unweighted point navigation.", nameof(customPathfinder));
         _pointPaths = customPathfinder?.Invoke() ?? new GridNavigator(grid, workers, budget, cache, reverse);
@@ -49,6 +67,7 @@ internal sealed partial class TerrainRoutePlanner
     }
 
     internal int Profile(int unitType) => _profileIndices[unitType];
+    internal void UseAddressedPreparation() => _weighted!.UseAddressedPreparation();
 
     internal DestinationResolver Resolver(int unitType, Locomotor locomotor) => _weighted is not null
         ? _weighted.Resolver(Profile(unitType))
@@ -88,15 +107,35 @@ internal sealed partial class TerrainRoutePlanner
         return true;
     }
 
-    internal void PrepareWeighted(ReadOnlySpan<RouteRequest> requests, CancellationToken token) => _weighted!.Prepare(requests, token);
+    internal void PrepareWeighted(ReadOnlySpan<RouteRequest> requests, CancellationToken token, Func<RouteRequest, bool>? tryCorridor = null) =>
+        _weighted!.Prepare(requests, token, tryCorridor);
 
     internal bool CanReach(int profile, int start, int goal, CancellationToken token) => _weighted!.CanReach(profile, start, goal, token);
 
-    internal bool TryWeightedRoute(RouteRequest request, int start, WorldPosition target, out WorldPosition[]? points, CancellationToken token)
+    internal bool HasWeightedField(RouteRequest request, int start) => _weighted!.TryCost(request, start, out _);
+
+    internal WorldPosition[]? TryCorridor(RouteRequest request, int start, WorldPosition origin, WorldPosition target,
+        CancellationToken token)
+    {
+        var geometry = _weighted!.Geometry(request.Profile);
+        _corridorSearch ??= new(geometry.Nodes.CellCount, Grid.CellCount);
+        var points = _corridorSearch.Find(geometry, start, request.Goal, origin, target, token);
+        if (points is null) CorridorFieldFallbacks++;
+        else CorridorRoutes++;
+        return points;
+    }
+
+    internal bool TryWeightedRoute(RouteRequest request, int start, WorldPosition origin, WorldPosition target,
+        out WorldPosition[]? points, CancellationToken token)
     {
         points = null;
         if (!_weighted!.TryCost(request, start, out long cost)) return false;
+        var observe = ObserveWeightedRoute;
+        long started = observe is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
         if (cost != long.MaxValue) points = WeightedRoute(_weighted.Path(request, start, token), target);
+        if (observe is not null)
+            observe(new(_weighted.Geometry(request.Profile), start, request.Goal, origin, target, cost,
+                System.Diagnostics.Stopwatch.GetTimestamp() - started));
         return true;
     }
 

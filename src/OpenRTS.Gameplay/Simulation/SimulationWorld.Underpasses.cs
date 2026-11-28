@@ -47,7 +47,8 @@ public sealed partial class SimulationWorld
         if (!hasFloor || !upper.Obstacles.SequenceEqual(lower.Obstacles) || cells.Any(cell => upper.ObstaclesAt(cell).Length != 0))
             throw new ArgumentException("The underpass requires an open floor and shared obstacles outside the deck.", nameof(lower));
 
-        var planner = new TerrainRoutePlanner(lower, GameplayNavigation.Build(lower, _types), workers, 2, 8, reverseJobs, null);
+        var planner = new TerrainRoutePlanner(lower, GameplayNavigation.Build(lower, _types), workers, 2, 8, reverseJobs, null,
+            _mechanics.UseCoarseCorridors);
         AddInitialBridge(actor, cells.Select(cell => new GridCell(cell % upper.Width, cell / upper.Width)), terrain);
         _underpassBase = lower;
         _underpassBridge = actor;

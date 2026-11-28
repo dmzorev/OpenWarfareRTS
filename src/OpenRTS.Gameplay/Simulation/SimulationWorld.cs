@@ -112,7 +112,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             if (width != (long)navigationGrid.Width * navigationGrid.CellSize || depth != (long)navigationGrid.Height * navigationGrid.CellSize)
                 throw new ArgumentException("World bounds must match the navigation grid.", nameof(navigationGrid));
             _baseGrid = navigationGrid;
-            _navigation = new(navigationGrid, GameplayNavigation.Build(navigationGrid, _types), navigationWorkers, fieldsPerTick, cachedFields, reverseNavigationJobs, GameplayNavigation.CreatePathfinder(mechanics.GridPathfinder));
+            _navigation = new(navigationGrid, GameplayNavigation.Build(navigationGrid, _types), navigationWorkers, fieldsPerTick,
+                cachedFields, reverseNavigationJobs, GameplayNavigation.CreatePathfinder(mechanics.GridPathfinder), mechanics.UseCoarseCorridors);
             _motion = new(speedPerTick);
             _motion.Clear(initialCapacity);
         }
