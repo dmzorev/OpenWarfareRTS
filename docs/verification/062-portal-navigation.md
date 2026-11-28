@@ -37,4 +37,4 @@
 - ИИ видит current/potential, игрок — current;
 - тест расширяется до cache-hit/state-variant и союзников.
 
-Полный `./tools/dev.sh test`: **440 passed, 0 failed** (после добавления теста).
+Полный `./tools/dev.sh test`: **442 passed, 0 failed** (после добавления теста).

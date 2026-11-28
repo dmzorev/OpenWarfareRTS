@@ -16,7 +16,7 @@
 
 Отклонение от исходного предложения: для сохранения legacy internal API добавлен **временный** `InternalsVisibleTo("OpenRTS.Gameplay")` из Navigation (и Core → Gameplay/Navigation для snapshot-архива). Его нужно сузить до публичного фасада после L1/L2; это записано в ADR 057.
 
-Проверки: build без предупреждений; `./tools/dev.sh test` — 440 passed / 0 failed; прежние 8 AI/skirmish-проверок исправлены; новый тест модуля проверяет отсутствие ссылок на Gameplay/Content/AI/Network/Godot и отсутствие `UnitDefinition` в `NavigationProfiles`; headless/Godot 10 000 навигационных объектов дают одинаковый `StateHash 0B736F59…F2E2A`; content fingerprint `0F1167CB…A9711` совпадает.
+Проверки: build без предупреждений; `./tools/dev.sh test` — 442 passed / 0 failed; прежние 8 AI/skirmish-проверок исправлены; новый тест модуля проверяет отсутствие ссылок на Gameplay/Content/AI/Network/Godot и отсутствие `UnitDefinition` в `NavigationProfiles`; headless/Godot 10 000 навигационных объектов дают одинаковый `StateHash 0B736F59…F2E2A`; content fingerprint `0F1167CB…A9711` совпадает.
 
 ## Короткий ответ
 

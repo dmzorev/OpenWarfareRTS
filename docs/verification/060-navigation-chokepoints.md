@@ -49,6 +49,6 @@ Chokepoint-направление подтверждено, но **недост�
 
 ## Проверки и ограничения
 
-- Полный `./tools/dev.sh test`: **440 passed, 0 failed**; L1/L1.5 — 6/6.
+- Полный `./tools/dev.sh test`: **442 passed, 0 failed**; L1/L1.5 — 6/6.
 - AI/skirmish-падения устранены отдельно: устаревшие `.Single()` по составу отрядов, YAML-фикстура с duplicate rocketeer, ожидание HoldPosition вместо MoveSelected, подсчёт только APC вместо всей apc-section, экономика combined-arms.
 - Ограничения: клеточный oracle без swept-clearance; один поток; малые карты; нет кэша/инвалидации/интеграции в Gameplay; порог clearance не адаптивный.

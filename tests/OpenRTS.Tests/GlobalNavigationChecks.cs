@@ -1,3 +1,4 @@
+using OpenRTS.Core;
 using OpenRTS.Core.Navigation;
 using OpenRTS.Samples;
 using static NavigationChecks;
@@ -130,6 +131,51 @@ internal static class GlobalNavigationChecks
                 transitPortals: [link], owner: 1, allyMask: 1u << 1);
             NavigationChecks.Check(ally.TryRoute(start, goal, out long allyCost, out _, out _) && allyCost < ownCost && ally.TransitHits == 1,
                 "Ally mask did not admit the allied portal");
+        });
+
+
+        test("GLOBAL L2: cached global waypoints become local group orders", () =>
+        {
+            var grid = NavigationBaselineScenario.Wall(64, 48, 32, 22, 3);
+            using var world = new SimulationWorld(NavigationBaselineScenario.Types, grid.Width * grid.CellSize,
+                grid.Height * grid.CellSize, speedPerTick: 1024, navigationGrid: grid, navigationWorkers: 4);
+            var members = new[]
+            {
+                world.AddInitialUnit(1, grid.Center(grid.Index(new(4, 24)))),
+                world.AddInitialUnit(1, grid.Center(grid.Index(new(6, 24)))),
+                world.AddInitialUnit(1, grid.Center(grid.Index(new(8, 24))))
+            };
+            world.PrewarmGlobalNavigation();
+            var target = grid.Center(grid.Index(new(58, 24)));
+            NavigationChecks.Check(world.IssueGlobalRoute(members, target), "Global route was not handed to local orders");
+            for (int i = 0; i < 180 && world.MovingCount > 0; i++) { Separated(world); world.Step(); }
+            var end = Poses(world);
+            NavigationChecks.Check(world.MovingCount == 0 && end.All(p => p.Current.X > 32 * 1024),
+                $"Local group did not finish the global corridor: moving={world.MovingCount} poses=[{string.Join(";", end.Select(p => p.Current))}]");
+            NavigationChecks.Check(world.Events.ToArray().All(e => e.Kind != WorldEventKind.NoRoute), "Global handoff produced NoRoute");
+        });
+
+
+        test("GLOBAL L2: a new global command interrupts and retargets the group", () =>
+        {
+            var grid = NavigationBaselineScenario.Open(64, 48);
+            using var world = new SimulationWorld(NavigationBaselineScenario.Types, grid.Width * grid.CellSize,
+                grid.Height * grid.CellSize, speedPerTick: 1024, navigationGrid: grid, navigationWorkers: 4);
+            var members = new[]
+            {
+                world.AddInitialUnit(1, grid.Center(grid.Index(new(30, 20)))),
+                world.AddInitialUnit(1, grid.Center(grid.Index(new(32, 22)))),
+                world.AddInitialUnit(1, grid.Center(grid.Index(new(34, 24))))
+            };
+            world.PrewarmGlobalNavigation();
+            NavigationChecks.Check(world.IssueGlobalRoute(members, grid.Center(grid.Index(new(58, 24)))), "First global route failed");
+            for (int i = 0; i < 12; i++) world.Step();
+            var changed = grid.Center(grid.Index(new(58, 10)));
+            NavigationChecks.Check(world.IssueGlobalRoute(members, changed), "Retarget global route failed");
+            for (int i = 0; i < 200 && world.MovingCount > 0; i++) { Separated(world); world.Step(); }
+            var end = Poses(world);
+            NavigationChecks.Check(world.MovingCount == 0 && end.All(p => p.Current.X > 32 * 1024 && Math.Abs(p.Current.Y - changed.Y) < 6 * 1024),
+                $"Group did not follow the retargeted global corridor: moving={world.MovingCount} target={changed} poses=[{string.Join(";", end.Select(p => p.Current))}]");
         });
 
         test("GLOBAL middle cache: portal middle is reused for different endpoints", () =>
