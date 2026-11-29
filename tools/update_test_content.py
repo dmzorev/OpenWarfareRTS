@@ -87,7 +87,7 @@ def main() -> None:
     copy_tree(CONTENT / "isometric" / "weapons", TEST / "isometric" / "weapons")
 
     write(TEST / "topdown" / "game.yaml", """Version: 1
-Title: OpenRTS Test Topdown
+Title: OpenWarfare RTS Test Topdown
 Rules:
   - test/common/units
   - test/topdown/units
@@ -99,7 +99,7 @@ Settings:
   - test/topdown/settings
 """)
     write(TEST / "isometric" / "game.yaml", """Version: 1
-Title: OpenRTS Test Isometric
+Title: OpenWarfare RTS Test Isometric
 Rules:
   - test/common/units
   - test/isometric/units

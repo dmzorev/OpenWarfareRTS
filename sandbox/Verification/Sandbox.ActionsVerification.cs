@@ -3,8 +3,8 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
-using OpenRTS.Core;
-using OpenRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Content;
 using DeclarativeContent;
 
 public partial class Sandbox
@@ -109,7 +109,7 @@ public partial class Sandbox
                     var passenger = poses.Single(p => p.Current.X == site.X - 768 && p.Current.Y == site.Y);
                     SelectTypes(passenger.Id.Value);
                     _pointer = Pixel(site); UpdateRtsCursor();
-                    Check(_rtsOverlay!.Cursor == OpenRTS.Godot.Controls.RtsCursor.Enter, $"Transport cursor {_rtsOverlay.Cursor}; eligible={CanBoard(passenger.Id, carrier)}, armed={_armedAction}/{_armedCustom}, picked={Pick(site)?.Id}, pixel={_pointer}, panel={_rtsPanels.Any(p => p.GetGlobalRect().HasPoint(_pointer))}");
+                    Check(_rtsOverlay!.Cursor == OpenWarfareRTS.Godot.Controls.RtsCursor.Enter, $"Transport cursor {_rtsOverlay.Cursor}; eligible={CanBoard(passenger.Id, carrier)}, armed={_armedAction}/{_armedCustom}, picked={Pick(site)?.Id}, pixel={_pointer}, panel={_rtsPanels.Any(p => p.GetGlobalRect().HasPoint(_pointer))}");
                     HandleShowcaseClick(new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Left, Position = _pointer });
                 }
                 _actionsCheck = 8; Steps(1); return;
@@ -177,7 +177,7 @@ public partial class Sandbox
                 _session.Submit(CommandKind.Spawn, site with { X = site.X - 768 }, unitType: infantry, owner: 1);
             }
         }
-        void SelectTypes(params uint[] ids) { _selection.Change(ids.Select(id => new EntityId(id)), OpenRTS.Godot.Controls.SelectionChange.Replace); RefreshSelection(); }
+        void SelectTypes(params uint[] ids) { _selection.Change(ids.Select(id => new EntityId(id)), OpenWarfareRTS.Godot.Controls.SelectionChange.Replace); RefreshSelection(); }
         void ClickAction(string action, bool right = false, bool shift = false) => _customButtons[action].EmitSignal(Control.SignalName.GuiInput,
             new InputEventMouseButton { Pressed = true, ButtonIndex = right ? MouseButton.Right : MouseButton.Left, ShiftPressed = shift });
         void ClickStack(string action, bool right, bool shift) => _taskButtons.First(p => p.Key.Contains(":" + action + ":", StringComparison.Ordinal)).Value.Button.EmitSignal(Control.SignalName.GuiInput,

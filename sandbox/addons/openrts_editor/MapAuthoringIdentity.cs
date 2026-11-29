@@ -1,6 +1,6 @@
 using Godot;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 /// <summary>Explicit editor edits, never a repair performed during extraction/compilation.</summary>
 public static class MapAuthoringIdentity

@@ -1,10 +1,10 @@
-using OpenRTS.Core;
+using OpenWarfareRTS.Core;
 
-using OpenRTS.Content;
-using OpenRTS.Core.Navigation;
-using OpenRTS.Core.Orders;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core.Navigation;
+using OpenWarfareRTS.Core.Orders;
 
-namespace OpenRTS.Samples;
+namespace OpenWarfareRTS.Samples;
 
 /// <summary>Presentation fixture; terrain types are visual here, not locomotor rules.</summary>
 public static class ShowcaseScenario

@@ -9,7 +9,7 @@
 | Тестовая карта | `test/common/maps/skirmish.yaml` + `test/common/start-sets/supply.yaml` дают 14 сущностей |
 | Моды | `test` отсутствует в `mods.yaml`; playable-режимы остаются `isometric` и `topdown` |
 | Headless | `--mod=res://content/test/topdown/game.yaml --buildings --ticks=2` и изометрический `--showcase` проходят |
-| Unit tests | `tools/dev.sh test`: 394 OpenRTS, 88 Network, 20 DeclarativeContent; 8 AI-проверок падали и до изменения |
+| Unit tests | `tools/dev.sh test`: 394 OpenWarfare RTS, 88 Network, 20 DeclarativeContent; 8 AI-проверок падали и до изменения |
 
 Команды:
 

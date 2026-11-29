@@ -1,8 +1,8 @@
-using OpenRTS.Content;
-using OpenRTS.Core;
-using OpenRTS.Core.Orders;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Orders;
 
-namespace OpenRTS.Samples;
+namespace OpenWarfareRTS.Samples;
 
 /// <summary>Same build/ability journal for headless and Godot, including on-site construction.</summary>
 public static class ProductionScenario

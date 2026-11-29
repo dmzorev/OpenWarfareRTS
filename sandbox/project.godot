@@ -10,7 +10,10 @@ config_version=5
 
 [application]
 
-config/name="OpenRTS Sandbox"
+config/name="OpenWarfare RTS Sandbox"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/OpenRTS Sandbox"
+config/custom_user_dir_name.linux="godot/app_userdata/OpenRTS Sandbox"
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
 
@@ -22,7 +25,7 @@ window/stretch/mode="canvas_items"
 
 [dotnet]
 
-project/assembly_name="OpenRTS.Sandbox"
+project/assembly_name="OpenWarfareRTS.Sandbox"
 
 [editor_plugins]
 

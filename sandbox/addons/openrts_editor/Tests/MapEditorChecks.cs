@@ -1,8 +1,8 @@
 #if TOOLS
 using Godot;
-using OpenRTS.Content;
-using OpenRTS.Core;
-using OpenRTS.Godot.Authoring;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Godot.Authoring;
 
 internal static class MapEditorChecks
 {
@@ -48,7 +48,7 @@ internal static class MapEditorChecks
             manager.CreateAction("Inspector position check", customContext: root);
             manager.AddDoProperty(obj, Node3D.PropertyName.Position, new Vector3(7.25f, 0, 8.5f));
             manager.AddUndoProperty(obj, Node3D.PropertyName.Position, obj.Position); manager.CommitAction();
-            Check(MapSceneExtractor.Extract(root).Objects.Single(o => o.Id == id).Position == new OpenRTS.Core.WorldPosition(7424, 8704), "Inspector position was not extracted exactly.");
+            Check(MapSceneExtractor.Extract(root).Objects.Single(o => o.Id == id).Position == new OpenWarfareRTS.Core.WorldPosition(7424, 8704), "Inspector position was not extracted exactly.");
             undo.Undo();
             editor.GetSelection().Clear(); editor.GetSelection().AddNode(obj);
             plugin.DuplicateSelected();
@@ -521,7 +521,7 @@ internal static class MapEditorChecks
 
         var catalog = GameManifest.Load(ProjectSettings.GlobalizePath(map.ContentManifest)).LoadUnits();
         var original = MapSceneExtractor2D.Extract(map);
-        var expected = new OpenRTS.Samples.RampScenario(catalog);
+        var expected = new OpenWarfareRTS.Samples.RampScenario(catalog);
         var compiled = MapCompiler.Compile(original, catalog);
         var grid = compiled.Map.Grid;
         check(grid.Width == expected.Grid.Width && grid.Height == expected.Grid.Height && grid.HasSlopedSurface &&

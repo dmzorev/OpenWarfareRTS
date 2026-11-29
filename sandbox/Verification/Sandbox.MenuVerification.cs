@@ -32,7 +32,7 @@ public partial class Sandbox
             Click("MainMultiplayer"); await CaptureMenu("multiplayer"); Back("browser"); Click("MainSkirmish");
             Click("Launch");
             for (int i = 0; i < 120 && _matchSetup is not null; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            CheckSkirmish(_matchSetup is null && _session is not null && _configuredOptions!.Seats[2].Controller == OpenRTS.Network.SlotController.Ai, "Shell did not launch the selected setup.");
+            CheckSkirmish(_matchSetup is null && _session is not null && _configuredOptions!.Seats[2].Controller == OpenWarfareRTS.Network.SlotController.Ai, "Shell did not launch the selected setup.");
             using var frame = _session!.Frames.AcquireLatest();
             CheckSkirmish(frame is not null && !frame.Poses.ToArray().Any(p => p.Presentation.Owner == 4) && frame.Poses.ToArray().Any(p => p.Presentation.Owner == 3), "Closed slot spawned units or the third AI was lost.");
             GD.Print("OPENRTS_MENU_PASS: main, skirmish, multiplayer, map catalog, advanced/settings, start exchange, AI and closed slots");

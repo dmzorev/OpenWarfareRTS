@@ -10,16 +10,16 @@
 - **A*.** По той же решётке, точному телу, swept-рёбрам и функции стоимости, что и поле. Эвристика — Манхэттенское расстояние в узлах, умноженное на нижнюю границу стоимости ребра. Порядок разрешения равенств детерминирован.
 - **Грубый коридор.** Первый A* проходит по клеткам террейна с проходимостью профиля. Второй использует точную геометрию в клетках грубого пути и в полосе шириной в одну соседнюю клетку по обе стороны. При отсутствии пути в коридоре или исчерпании его лимита в 131 072 раскрытия запускается свободный точный поиск в остатке общего бюджета 1 048 576 раскрытий. В таблице учтены грубый поиск, подготовка коридора и fallback. Грубый граф использует существующую сетку террейна.
 
-Стенд сверяет стоимость обычного A* с полем, проверяет swept-геометрией каждый отрезок обоих кандидатов и отдельно проверяет остановку в точной цели. `coarse-fallback` содержит ложный просвет шириной в одну клетку и пригодный обход шириной в пять клеток. Стенд требует, чтобы поиск вышел из коридора и нашёл обход. [Стенд](../../tools/OpenRTS.Headless/NavigationBaselineBenchmark.Compare.cs) · [Общий A*](../../src/OpenRTS.Navigation/RouteAStar.cs)
+Стенд сверяет стоимость обычного A* с полем, проверяет swept-геометрией каждый отрезок обоих кандидатов и отдельно проверяет остановку в точной цели. `coarse-fallback` содержит ложный просвет шириной в одну клетку и пригодный обход шириной в пять клеток. Стенд требует, чтобы поиск вышел из коридора и нашёл обход. [Стенд](../../tools/OpenWarfareRTS.Headless/NavigationBaselineBenchmark.Compare.cs) · [Общий A*](../../src/OpenWarfareRTS.Navigation/RouteAStar.cs)
 
 Clearance измеряется в вызове `RouteGeometry.Prepare`, который действительно построил маску для профиля и ревизии карты. Время маркировки компонент учитывается отдельно. Кандидаты получают уже подготовленную геометрию. Их поиск измерен последовательно, с первой аллокацией рабочих массивов и восстановлением пути. Проверка пути проходит за пределами таймера.
 
 ## Воспроизведение
 
 ```sh
-dotnet build tools/OpenRTS.Headless -c Release
-DOTNET_TieredCompilation=0 dotnet run --project tools/OpenRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-compare --ticks=1024 --workers=1
-DOTNET_TieredCompilation=0 dotnet run --project tools/OpenRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-compare --ticks=1024 --workers=4 --reverse-jobs
+dotnet build tools/OpenWarfareRTS.Headless -c Release
+DOTNET_TieredCompilation=0 dotnet run --project tools/OpenWarfareRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-compare --ticks=1024 --workers=1
+DOTNET_TieredCompilation=0 dotnet run --project tools/OpenWarfareRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-compare --ticks=1024 --workers=4 --reverse-jobs
 ```
 
 Данные выдаются в строках `OPENRTS_NAVIGATION_COMPARE`. Замеры ниже — медианы трёх последовательных запусков на конфигурацию, macOS arm64, .NET 10.0.105, Release. Каждый процесс прогревал код на отдельном мире. В сравнение вошли 12 сценариев. Карта `old-quarry` использует штатную карту и профиль танка с диагностическими стартом и целью. `10k-32-moving` содержит 9 968 стоящих объектов и 32 получателя приказов на карте 256×256, окно замера 384 тика. Остальные случаи работают 1 024 тика.

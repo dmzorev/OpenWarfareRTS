@@ -8,7 +8,7 @@
 
 Компоненты authoritative состояния — данные; игровые системы явно вызываются координатором SimulationWorld. Default Frent.World.Update и per-component EC callbacks не определяют игровой тик, порядок фаз, смерть или выпуск юнитов.
 
-Actor означает игровую Entity с набором возможностей. Дополнительные superclass, огромный ActorComponent и ActorId не создаются. Existing OpenRTS EntityId сохраняется как стабильная внешняя идентичность; Frent handles с recycling остаются внутренними. Compiled immutable definitions отделяются от актуальных компонентов; Player при появлении его механики может быть непространственной entity.
+Actor означает игровую Entity с набором возможностей. Дополнительные superclass, огромный ActorComponent и ActorId не создаются. Existing OpenWarfare RTS EntityId сохраняется как стабильная внешняя идентичность; Frent handles с recycling остаются внутренними. Compiled immutable definitions отделяются от актуальных компонентов; Player при появлении его механики может быть непространственной entity.
 
 Queries не выполняют игровые structural changes. Сначала формируют результаты, затем координатор применяет их за пределами enumeration в заданном доменном порядке. Смерти видны до production, каждый выпуск — следующему производителю. Automatic deferred buffer библиотеки не используется как FIFO gameplay journal. Ref на компонент не переживает structural commit.
 

@@ -25,7 +25,7 @@ E0–E2 — выполненный первый пакет реализации.
 - Frent.World — хранилище: одна игра может использовать несколько ECS Worlds и обычные структуры. Пока создан только unit storage; Players и Projectiles не обязаны быть ECS entities.
 - Прямые потребители освобождают SimulationWorld через using/Dispose; SimulationSession освобождает свой мир сама.
 - Actor = domain entity; отдельный суперкласс/мегакомпонент не создаётся.
-- OpenRTS EntityId остаётся внешним ID; Frent handles только внутри симуляции.
+- OpenWarfare RTS EntityId остаётся внешним ID; Frent handles только внутри симуляции.
 - Fixed tick, fixed-point, координатор фаз, канонические конфликты и публикация копий сохраняются.
 - Структурные изменения в domain commit за пределами queries; не полагаемся на автоматический Frent buffer для порядка.
 - Частые состояния — значения/флаги; обычные archetype компоненты как начальный вариант.

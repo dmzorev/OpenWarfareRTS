@@ -13,7 +13,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 SANDBOX = ROOT / 'sandbox'
-PROJECT = 'sandbox/OpenRTS.Sandbox.csproj'
+PROJECT = 'sandbox/OpenWarfareRTS.Sandbox.csproj'
 AUTHORING_PLUGIN = '"res://addons/openrts_editor/plugin.cfg"'
 ROCKY_PASS = 'res://examples/maps/RockyPass.tscn'
 AUTHORING_MAP = 'res://examples/maps/AuthoringMap.tscn'
@@ -161,7 +161,7 @@ def main():
         output = Path(options[0]) if len(options) == 1 else Path()
         if not output.is_absolute() or output.suffix != '.pck':
             parser.error('Usage: scene-map-pack <absolute output.pck path>')
-        build('OpenRTS.sln')
+        build('OpenWarfareRTS.sln')
         import_assets(godot, SANDBOX)
         with tempfile.TemporaryDirectory(prefix='.scene-map-pack.', dir=output.parent) as temp:
             staged = Path(temp) / 'maps.pck'
@@ -177,7 +177,7 @@ def main():
                     parser.error('Usage: scene-map res://path/to/map.tscn')
                 options.append('--format=bundle')
         if not authoring_enabled(SANDBOX):
-            raise RuntimeError('Enable OpenRTS Map Authoring in Sandbox Project Settings > Plugins.')
+            raise RuntimeError('Enable OpenWarfare RTS Map Authoring in Sandbox Project Settings > Plugins.')
         build(PROJECT)
         import_assets(godot, SANDBOX)
         if action != 'verify-authoring':

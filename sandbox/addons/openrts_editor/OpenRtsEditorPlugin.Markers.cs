@@ -1,7 +1,7 @@
 #if TOOLS
 using Godot;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 public partial class OpenRtsEditorPlugin
 {
@@ -79,7 +79,7 @@ public partial class OpenRtsEditorPlugin
         if (MapAuthoringIdentity.HasOrder(marker)) marker.Set("Order", MapAuthoringIdentity.NextOrder(parent));
         marker.Name = marker is OpenRtsMapObject2D unit ? unit.TypeId : marker is OpenRtsMapStart2D ? "Start" : "Group";
         if (parent == root) marker.Position = layer.MapToLocal(root.Size / 2);
-        AttachUndo(root, parent, [marker], "Add OpenRTS marker");
+        AttachUndo(root, parent, [marker], "Add OpenWarfare RTS marker");
     }
 }
 #endif

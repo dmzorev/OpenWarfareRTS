@@ -1,6 +1,6 @@
 using Godot;
-using OpenRTS.Content;
-using OpenRTS.Godot.Authoring;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Godot.Authoring;
 
 public partial class Sandbox
 {

@@ -28,7 +28,7 @@ processes = []
 logs = []
 try:
     log = (output / 'directory.log').open('w'); logs.append(log)
-    processes.append(subprocess.Popen(['dotnet', str(root / 'tools/OpenRTS.MatchDirectory/bin/Debug/net10.0/OpenRTS.MatchDirectory.dll'),
+    processes.append(subprocess.Popen(['dotnet', str(root / 'tools/OpenWarfareRTS.MatchDirectory/bin/Debug/net10.0/OpenWarfareRTS.MatchDirectory.dll'),
                                        '--urls=' + url, '--signing-key=' + str(output / 'key.pem')], cwd=root, stdout=log, stderr=subprocess.STDOUT))
     deadline = time.monotonic() + 10
     while True:

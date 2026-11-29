@@ -1,10 +1,10 @@
 #if TOOLS
 using Godot;
-using OpenRTS.Core;
-using OpenRTS.Core.Navigation;
-using OpenRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Navigation;
+using OpenWarfareRTS.Content;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 [Tool]
 public partial class OpenRtsMapGizmos : EditorNode3DGizmoPlugin
@@ -21,7 +21,7 @@ public partial class OpenRtsMapGizmos : EditorNode3DGizmoPlugin
         CreateMaterial("passable", new Color(0.3f, 1, 0.4f), onTop: true);
         CreateMaterial("untargetable", new Color(1, 0.3f, 0.8f), onTop: true);
     }
-    public override string _GetGizmoName() => "OpenRTS map markers";
+    public override string _GetGizmoName() => "OpenWarfare RTS map markers";
     public override bool _HasGizmo(Node3D node) => node is OpenRtsMap or OpenRtsMapObject or OpenRtsMapStart or OpenRtsMapGroup;
     public override void _Redraw(EditorNode3DGizmo gizmo)
     {

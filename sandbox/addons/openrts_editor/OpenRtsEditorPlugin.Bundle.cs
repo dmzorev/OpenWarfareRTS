@@ -2,10 +2,10 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Godot;
-using OpenRTS.Content;
-using OpenRTS.Core;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 public partial class OpenRtsEditorPlugin
 {

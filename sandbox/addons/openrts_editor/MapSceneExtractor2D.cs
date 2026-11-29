@@ -1,10 +1,10 @@
 using DeclarativeContent;
 using Godot;
-using OpenRTS.Content;
-using OpenRTS.Core;
-using OpenRTS.Core.Navigation;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Navigation;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 internal static class MapSceneExtractor2D
 {

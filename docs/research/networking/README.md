@@ -1,8 +1,8 @@
-# Сетевой слой OpenRTS
+# Сетевой слой OpenWarfare RTS
 
 **Дата:** 16 ноября 2026. **Статус:** NET1 реализован как конечный headless lockstep двух клиентов; [контракт037](../../decisions/037-net1-direct-lockstep.md), [проверки](../../verification/037-net1.md). NET2 с pinned TLS, UI и WAN pipeline реализован: [контракт038](../../decisions/038-net2-live-direct-matches.md). Защищённый сервер по-прежнему отложен.
 
-Поручение и уточнение пользователя от 16 ноября 2026: основная версия — прямой обмен командами и полная симуляция на клиентах, ближе к OpenRA/0 A.D./Recoil. Сервер необязателен: помогает искать игры и может участвовать зрителем для статистики, анализа партий, корректировки баланса и поиска читеров. Безопасный режим с доверенным сервером — последняя дополнительная возможность, включаемая при создании игры; по умолчанию выключена. Основная реализация ведётся в [OpenRTS.Network](../../../src/OpenRTS.Network/README.md).
+Поручение и уточнение пользователя от 16 ноября 2026: основная версия — прямой обмен командами и полная симуляция на клиентах, ближе к OpenRA/0 A.D./Recoil. Сервер необязателен: помогает искать игры и может участвовать зрителем для статистики, анализа партий, корректировки баланса и поиска читеров. Безопасный режим с доверенным сервером — последняя дополнительная возможность, включаемая при создании игры; по умолчанию выключена. Основная реализация ведётся в [OpenWarfareRTS.Network](../../../src/OpenWarfareRTS.Network/README.md).
 
 ## Режимы и приоритеты
 
@@ -12,25 +12,25 @@
 
 Каталог игр, relay, сервер-зритель и доверенный сервер симуляции имеют разные обязанности. Они могут размещаться вместе, но наличие сервиса поиска/аналитики не превращает обычный матч в авторитетный. [Референсы](references.md) · [контракты](design.md) · [обновлённые приоритеты NET0–NET9](roadmap.md).
 
-## Текущее основание OpenRTS
+## Текущее основание OpenWarfare RTS
 
 Изучен checkout на основе `f0b88b37c871ea451672203c4f819d1b1fbbf1d9`, включая существующие локальные изменения авиации/посадки и представления. Они не принадлежат этой работе и не пересматривались. Проверены относящиеся к сети пути по исходникам; референсные игры не запускались.
 
 | Существующий механизм | Подтверждение | Следствие для сети |
 | --- | --- | --- |
-| Фиксированный тик, один владелец мира, сначала валидация batch | [Simulation.Step](../../../src/OpenRTS.Core/Simulation/Simulation.cs) | Сеть должна разрешать следующий тик до вызова Step; сетевой поток не меняет ECS |
-| Сортировка по Issuer/Sequence, положительный Sequence, точный следующий Tick; duplicate отклоняется внутри batch | [CommandBatch.Replace](../../../src/OpenRTS.Core/CommandBatch.cs) | Межтиковая дедупликация и привязка к соединению ещё нужны |
-| Live Submit переписывает Issuer=1, затем Tick=world.Tick+1; scripted issuer=0 | [общая SimulationSession](../../../src/OpenRTS.Core/Hosting/SimulationSession.cs) | Нельзя просто пересылать пришедший WorldCommand через текущий Submit |
-| Есть opt-in RestrictCommandsToPlayers; для ненулевого issuer проверяются владельцы и whitelist приказов | [PlayerCommands](../../../src/OpenRTS.Gameplay/Orders/SimulationWorld.PlayerCommands.cs) | Повторно использовать игровую policy, но identity назначать на сетевой границе; issuer0 никогда не принимать из сети |
-| Есть отдельная проверка доступности цели, затем CommandDenied | [ApplyCommand](../../../src/OpenRTS.Gameplay/Simulation/SimulationWorld.cs), [видимость](../../../src/OpenRTS.Gameplay/Visibility/SimulationWorld.Visibility.cs) | В сетевых отказах исключить oracle для скрытых целей; порядок игровых проверок сохранить |
-| Report строит SHA-256 сериализуемого состояния; есть журнал применённых команд | [SimulationWorld](../../../src/OpenRTS.Gameplay/Simulation/SimulationWorld.cs), [Session](../../../src/OpenRTS.Core/Hosting/SimulationSession.cs) | Основа desync-диагностики; ни хеш, ни графический кадр не являются save/restore |
-| Viewer-кадры, контакты и фильтрация событий уже существуют | [FrameExchange](../../../src/OpenRTS.Gameplay/Hosting/FrameExchange.cs), [Filter](../../../src/OpenRTS.Gameplay/Visibility/FrameExchange.Visibility.cs), [FogEventVisibility](../../../src/OpenRTS.Gameplay/Visibility/FogEventVisibility.cs) | Источник семантики будущей выдачи; не готовый безопасный wire DTO |
+| Фиксированный тик, один владелец мира, сначала валидация batch | [Simulation.Step](../../../src/OpenWarfareRTS.Core/Simulation/Simulation.cs) | Сеть должна разрешать следующий тик до вызова Step; сетевой поток не меняет ECS |
+| Сортировка по Issuer/Sequence, положительный Sequence, точный следующий Tick; duplicate отклоняется внутри batch | [CommandBatch.Replace](../../../src/OpenWarfareRTS.Core/CommandBatch.cs) | Межтиковая дедупликация и привязка к соединению ещё нужны |
+| Live Submit переписывает Issuer=1, затем Tick=world.Tick+1; scripted issuer=0 | [общая SimulationSession](../../../src/OpenWarfareRTS.Core/Hosting/SimulationSession.cs) | Нельзя просто пересылать пришедший WorldCommand через текущий Submit |
+| Есть opt-in RestrictCommandsToPlayers; для ненулевого issuer проверяются владельцы и whitelist приказов | [PlayerCommands](../../../src/OpenWarfareRTS.Gameplay/Orders/SimulationWorld.PlayerCommands.cs) | Повторно использовать игровую policy, но identity назначать на сетевой границе; issuer0 никогда не принимать из сети |
+| Есть отдельная проверка доступности цели, затем CommandDenied | [ApplyCommand](../../../src/OpenWarfareRTS.Gameplay/Simulation/SimulationWorld.cs), [видимость](../../../src/OpenWarfareRTS.Gameplay/Visibility/SimulationWorld.Visibility.cs) | В сетевых отказах исключить oracle для скрытых целей; порядок игровых проверок сохранить |
+| Report строит SHA-256 сериализуемого состояния; есть журнал применённых команд | [SimulationWorld](../../../src/OpenWarfareRTS.Gameplay/Simulation/SimulationWorld.cs), [Session](../../../src/OpenWarfareRTS.Core/Hosting/SimulationSession.cs) | Основа desync-диагностики; ни хеш, ни графический кадр не являются save/restore |
+| Viewer-кадры, контакты и фильтрация событий уже существуют | [FrameExchange](../../../src/OpenWarfareRTS.Gameplay/Hosting/FrameExchange.cs), [Filter](../../../src/OpenWarfareRTS.Gameplay/Visibility/FrameExchange.Visibility.cs), [FogEventVisibility](../../../src/OpenWarfareRTS.Gameplay/Visibility/FogEventVisibility.cs) | Источник семантики будущей выдачи; не готовый безопасный wire DTO |
 
 В `Filter` сохраняются `Grid`/`BaseGrid` истинного мира. `AcquireLatest(0)` даёт общий кадр, а при отсутствии списка FogPlayers фильтрация не выполняется. Поэтому сериализация существующего lease целиком не является безопасным серверным протоколом. Полный snapshot/restore пока отсутствует по текущей архитектуре; rejoin с контрольной точки зависит от отдельной работы над сохранением.
 
 ## Что сравнивалось
 
-OpenRA выбран за C#, разделение графического/сетевого тика и близкий домен; 0 A.D. — за барьеры команд и восстановление подключения; Recoil — за массовую RTS, dedicated relay и воспроизведение потока; Mindustry — как RTS-гибрид с передачей состояния по видимости. Последний отличается наличием управляемого игроком персонажа, поэтому его модель доверия к координатам не переносится в OpenRTS.
+OpenRA выбран за C#, разделение графического/сетевого тика и близкий домен; 0 A.D. — за барьеры команд и восстановление подключения; Recoil — за массовую RTS, dedicated relay и воспроизведение потока; Mindustry — как RTS-гибрид с передачей состояния по видимости. Последний отличается наличием управляемого игроком персонажа, поэтому его модель доверия к координатам не переносится в OpenWarfare RTS.
 
 Метод: статические трассы выбранных функций, проверка вызываемых ветвей, официальная документация Recoil. Это направленное сравнительное исследование, не аудит безопасности этих проектов. Версии, ссылки и пределы чтения находятся в [реестре источников](references.md). Никакой GPL код, переводы функций или сторонние зависимости в MIT модуль не перенесены.
 
@@ -46,4 +46,4 @@ NET3 реализует несколько участников, согласо�
 
 ## Проверка каркаса
 
-16 ноября 2026 выполнен `./tools/dev.sh test`: решение, включая OpenRTS.Network, собрано без ошибок и предупреждений; прошли20проверок DeclarativeContent и353проверки OpenRTS,0ошибок. Проверены29локальных ссылок новых документов, направление ProjectReference и отсутствие новых PackageReference; `git diff --check` без замечаний. Это регрессионная проверка текущего checkout с ранее существовавшими локальными изменениями, а не сетевой тест. Godot UI/полный `verify` и референсные игры в этой работе не запускались.
+16 ноября 2026 выполнен `./tools/dev.sh test`: решение, включая OpenWarfareRTS.Network, собрано без ошибок и предупреждений; прошли20проверок DeclarativeContent и353проверки OpenWarfare RTS,0ошибок. Проверены29локальных ссылок новых документов, направление ProjectReference и отсутствие новых PackageReference; `git diff --check` без замечаний. Это регрессионная проверка текущего checkout с ранее существовавшими локальными изменениями, а не сетевой тест. Godot UI/полный `verify` и референсные игры в этой работе не запускались.

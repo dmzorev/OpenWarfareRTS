@@ -2,7 +2,7 @@
 
 Актуальные работы ведутся в [глобальном плане](global-roadmap.md) и [локальном плане](local-roadmap.md). Общий [статус и зависимости](roadmap.md) связывают этапы.
 
-4 ноября 2026 года. Исследование для самостоятельного MIT ядра OpenRTS. Цель: отделить решение «куда можно добраться» от точного движения и определить последовательность развития без преждевременного универсального API.
+4 ноября 2026 года. Исследование для самостоятельного MIT ядра OpenWarfare RTS. Цель: отделить решение «куда можно добраться» от точного движения и определить последовательность развития без преждевременного универсального API.
 
 **Обновление 27 ноября 2026.** Текст ниже — исторический контекст (написан на этапе N0–N2); код с тех пор ушёл вперёд (N1/N2, ECS, [маршрутный планировщик 028](../../decisions/028-navigation-route-planner.md), [мосты и тоннели 056](../../decisions/056-tunnels-and-portals.md)). Пользователь выбрал двухуровневую рабочую основу: глобальные зоны по террейну + локальная динамика; срединный слой условен. Новое исследование:
 
@@ -13,7 +13,7 @@
 | [hierarchy-references.md](hierarchy-references.md) | Generals, SupCom 2, OpenRA, Spring, 0 A.D., AoE2, Warzone и др.: что подтверждено, что миф |
 | [godot-navigation.md](godot-navigation.md) | Что Godot может и не может делегировать; авторская разметка против runtime-поиска |
 | [libraries-and-components.md](libraries-and-components.md) | Обзор готовых библиотек: что применить, что не подходит, что делать самим |
-| [module-boundary.md](module-boundary.md) | Core, Gameplay или отдельный `OpenRTS.Navigation`/`Battlefield`: варианты и реализованный Stage 0–3 (ADR 057) |
+| [module-boundary.md](module-boundary.md) | Core, Gameplay или отдельный `OpenWarfareRTS.Navigation`/`Battlefield`: варианты и реализованный Stage 0–3 (ADR 057) |
 
 L0/L1-замеры: [baseline](../../verification/058-navigation-baseline.md), [зоны/порталы/S-M-L](../../verification/059-navigation-zones.md), [L1.5 chokepoints](../../verification/060-navigation-chokepoints.md), [stable graph/cache](stable-graph-and-cache.md), [cache measurements](../../verification/061-navigation-cache.md), [portal test](../../verification/062-portal-navigation.md), [L1.5b](../../verification/063-l15b.md), [L2 handoff](../../verification/064-l2-handoff.md). Документы по навигационной модели **не являются отдельным ADR** и не отменяют N0–N7; модуль выделен по [ADR 057](../../decisions/057-navigation-module.md). Они уточняют N4 (иерархия) и связывают его с [MC4/MC5](../map-compilation/plan.md) и [метриками](../map-compilation/validation.md).
 

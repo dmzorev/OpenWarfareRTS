@@ -4,11 +4,11 @@
 
 ## Что реализовано
 
-- `ZoneGraph` в `OpenRTS.Navigation`: детерминированные зоны по `TerrainAt`/проходимости, необязательный лимит клеток, порталы по границам зон, точные внутризонные расстояния между порталами, портальный Dijkstra-маршрут и клеточный exact-маршрут внутри зоны (без автоматического fallback для разных зон).
+- `ZoneGraph` в `OpenWarfareRTS.Navigation`: детерминированные зоны по `TerrainAt`/проходимости, необязательный лимит клеток, порталы по границам зон, точные внутризонные расстояния между порталами, портальный Dijkstra-маршрут и клеточный exact-маршрут внутри зоны (без автоматического fallback для разных зон).
 - `NavigationSizeClass` S/M/L: 0,5 клетки (`Circle(256)`), 1 клетка (`Circle(512)`), 2×2 (`Box(1024,1024)`). Граф строится для тела класса; точный `BodyShape` остаётся локальному слою.
 - 5 проверок L1 + 1 проверка L1.5: open/same-zone, S/M/L на стене, узкий gap, мост/вода, cap + детерминизм, chokepoint split.
 - Headless: `--navigation-zones`; сырые данные — [navigation-zones.json](navigation-zones.json).
-- Команда: `dotnet run --project tools/OpenRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-zones`.
+- Команда: `dotnet run --project tools/OpenWarfareRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-zones`.
 
 ## Результаты
 

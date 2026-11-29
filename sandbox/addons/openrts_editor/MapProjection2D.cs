@@ -1,7 +1,7 @@
 using Godot;
-using OpenRTS.Core;
+using OpenWarfareRTS.Core;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 internal readonly record struct MapProjection2D(Vector2 Origin, Vector2 Column, Vector2 Row)
 {

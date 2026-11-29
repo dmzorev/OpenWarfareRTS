@@ -1,7 +1,7 @@
-using OpenRTS.Content;
-using OpenRTS.Core;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
 
-namespace OpenRTS.Samples;
+namespace OpenWarfareRTS.Samples;
 
 public static class JammingScenario
 {

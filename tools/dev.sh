@@ -34,7 +34,7 @@ resolve_godot() {
 }
 
 build() {
-  local target="${1:-OpenRTS.sln}"
+  local target="${1:-OpenWarfareRTS.sln}"
   local configuration="${2:-Debug}"
   if [[ -n "${OPENRTS_NUGET_SOURCE:-}" ]]; then
     dotnet restore "$target" --disable-build-servers -m:1 --source "$OPENRTS_NUGET_SOURCE"
@@ -50,9 +50,9 @@ import_assets() {
 
 run_tests() {
   build
-  dotnet run --project tests/OpenRTS.Network.Tests --no-build --no-launch-profile
+  dotnet run --project tests/OpenWarfareRTS.Network.Tests --no-build --no-launch-profile
   dotnet run --project tests/DeclarativeContent.Tests --no-build --no-launch-profile
-  dotnet run --project tests/OpenRTS.Tests --no-build --no-launch-profile -- "$@"
+  dotnet run --project tests/OpenWarfareRTS.Tests --no-build --no-launch-profile -- "$@"
 }
 
 action="${1:-build}"
@@ -65,17 +65,17 @@ esac
 case "$action" in
   build) build ;;
   test) run_tests "$@" ;;
-  match-directory) build tools/OpenRTS.MatchDirectory/OpenRTS.MatchDirectory.csproj; exec dotnet run --project tools/OpenRTS.MatchDirectory --no-build --no-launch-profile -- "$@" ;;
-  headless) build; dotnet run --project tools/OpenRTS.Headless --no-build --no-launch-profile -- "$@" ;;
-  replay) build tools/OpenRTS.Replay/OpenRTS.Replay.csproj; exec dotnet run --project tools/OpenRTS.Replay --no-build --no-launch-profile -- "$@" ;;
+  match-directory) build tools/OpenWarfareRTS.MatchDirectory/OpenWarfareRTS.MatchDirectory.csproj; exec dotnet run --project tools/OpenWarfareRTS.MatchDirectory --no-build --no-launch-profile -- "$@" ;;
+  headless) build; dotnet run --project tools/OpenWarfareRTS.Headless --no-build --no-launch-profile -- "$@" ;;
+  replay) build tools/OpenWarfareRTS.Replay/OpenWarfareRTS.Replay.csproj; exec dotnet run --project tools/OpenWarfareRTS.Replay --no-build --no-launch-profile -- "$@" ;;
   benchmark)
-    build tools/OpenRTS.Headless/OpenRTS.Headless.csproj Release
-    DOTNET_TieredCompilation=0 dotnet run --project tools/OpenRTS.Headless --configuration Release --no-build --no-launch-profile -- --benchmark "$@"
+    build tools/OpenWarfareRTS.Headless/OpenWarfareRTS.Headless.csproj Release
+    DOTNET_TieredCompilation=0 dotnet run --project tools/OpenWarfareRTS.Headless --configuration Release --no-build --no-launch-profile -- --benchmark "$@"
     ;;
   run) build; import_assets; exec "$godot_bin" --path "$PWD/sandbox" -- "$@" ;;
   editor) build; exec "$godot_bin" --path "$PWD/sandbox" --editor ;;
   run3d|editor3d|verify3d)
-    build sandbox3d/OpenRTS.Sandbox3D.csproj
+    build sandbox3d/OpenWarfareRTS.Sandbox3D.csproj
     if [[ "$action" == editor3d ]]; then
       exec "$godot_bin" --path "$PWD/sandbox3d" --editor "$@"
     fi
@@ -101,7 +101,7 @@ case "$action" in
       docker build -t openrts-netem:net2 -f tools/network/Dockerfile tools/network
       python3 tools/verify_wan_netem.py "$@"
     else
-      dotnet run --project tests/OpenRTS.Network.Tests --no-build --no-launch-profile -- --wan "$@"
+      dotnet run --project tests/OpenWarfareRTS.Network.Tests --no-build --no-launch-profile -- --wan "$@"
     fi
     ;;
   verify-directory) build; import_assets; python3 tools/verify_directory.py "$godot_bin" "$@" ;;

@@ -1,10 +1,10 @@
 using Godot;
-using OpenRTS.Content;
-using OpenRTS.Core;
-using OpenRTS.Core.Navigation;
-using OpenRTS.Core.Presentation;
-using OpenRTS.Godot.Rendering;
-using OpenRTS.Samples;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Navigation;
+using OpenWarfareRTS.Core.Presentation;
+using OpenWarfareRTS.Godot.Rendering;
+using OpenWarfareRTS.Samples;
 
 public partial class Sandbox
 {

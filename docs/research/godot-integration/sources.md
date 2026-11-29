@@ -4,7 +4,7 @@
 
 ## Дополнение 17 ноября 2026 года
 
-Направление пользователя — B → C → опциональный частичный D — зафиксировано в [новом плане](roadmap.md), [проекте B](stage-b-design.md) и [разборе переиспользования Network](network-reuse.md). Основа нового чтения — чистый OpenRTS `afb7aef5a46bb937b39c8b63269e935c2a5b91da`. Изучены исследования [компиляции карт](../map-compilation/README.md) с MC1/MC8 и [3D terrain](../3d-terrain/README.md) с требованиями эволюции геометрии; их продвинутые этапы по поручению пользователя отложены до завершения C.
+Направление пользователя — B → C → опциональный частичный D — зафиксировано в [новом плане](roadmap.md), [проекте B](stage-b-design.md) и [разборе переиспользования Network](network-reuse.md). Основа нового чтения — чистый OpenWarfare RTS `afb7aef5a46bb937b39c8b63269e935c2a5b91da`. Изучены исследования [компиляции карт](../map-compilation/README.md) с MC1/MC8 и [3D terrain](../3d-terrain/README.md) с требованиями эволюции геометрии; их продвинутые этапы по поручению пользователя отложены до завершения C.
 
 Повторно прочитаны GameMap/MapMatch/TerrainLayout, GameplayMechanics/IGridPathfinder, ModelCatalog, session/frame boundary и новые исходники Network/recovery. Ключевые source locators и отделение действующих APIs от нужных дополнений находятся в [network-reuse.md](network-reuse.md). Это статическое чтение и ручные трассы, не новый запуск проверок или измерений. Исходные выводы ниже сохраняют свою дату; результаты исторических probes не объявляются новыми.
 
@@ -16,9 +16,9 @@
 
 Поиск был направленным, не исчерпывающим обзором всех Godot addons. Для существенных технических выводов использованы официальная документация и исходные репозитории. Форумные обсуждения и сторонние каталоги не служат доказательством свойств библиотек. Внешние файлы читались через web и GitHub connector; commit IDs уточнялись через GitHub API, затем существенные ECS-файлы читались по закреплённым refs.
 
-OpenRTS исследовался с HEAD `30195380a42424014f10bd5a413517d7b43a0738`. При начале чтения рабочее дерево было чистым. К моменту завершающей проверки появились параллельные изменения вне папки исследования: sensor/radar display, sandbox и проверки. Связанные diff `SimulationWorld`, `Sandbox` и `SpriteWorldView` просмотрены; они не меняют описанные map/content/session/authoring границы. Эти изменения не выполнены и не исправлялись в данной работе. Дальнейшее состояние изменяемого дерева не является закреплённым снимком исследования.
+OpenWarfare RTS исследовался с HEAD `30195380a42424014f10bd5a413517d7b43a0738`. При начале чтения рабочее дерево было чистым. К моменту завершающей проверки появились параллельные изменения вне папки исследования: sensor/radar display, sandbox и проверки. Связанные diff `SimulationWorld`, `Sandbox` и `SpriteWorldView` просмотрены; они не меняют описанные map/content/session/authoring границы. Эти изменения не выполнены и не исправлялись в данной работе. Дальнейшее состояние изменяемого дерева не является закреплённым снимком исследования.
 
-Внешний OpenRTS.CnC читался на `6076917e5b85162ba9eed5040723079374f6e3d8`, без изменений его файлов. Локальная конфигурация OpenRTS задаёт Godot .NET SDK `4.7.2`, `net10.0`, Frent `[0.9.1-beta]`. Фактический запуск этих версий в данном исследовании не выполнялся. Предыдущие probes отмечены как исторические результаты их авторского отчёта.
+Внешний OpenRTS.CnC читался на `6076917e5b85162ba9eed5040723079374f6e3d8`, без изменений его файлов. Локальная конфигурация OpenWarfare RTS задаёт Godot .NET SDK `4.7.2`, `net10.0`, Frent `[0.9.1-beta]`. Фактический запуск этих версий в данном исследовании не выполнялся. Предыдущие probes отмечены как исторические результаты их авторского отчёта.
 
 Страницы Godot `/en/stable/` — изменяемая документация, а не закреплённый patch SDK. Одна из performance how-to страниц предупреждала о неполном обновлении к 4.7; существенное ограничение MultiMesh дополнительно проверено по class reference. Поддержка перечисленного API в конкретном plugin build и экспортированных binaries ещё требует пилота.
 
@@ -26,12 +26,12 @@ OpenRTS исследовался с HEAD `30195380a42424014f10bd5a413517d7b43a07
 
 | ID | Материалы | Что проверено |
 | --- | --- | --- |
-| L001 | [Архитектура](../../architecture.md), [план](../../plan.md), [граница сборок 023](../../decisions/023-core-and-gameplay.md), [Core project](../../../src/OpenRTS.Core/OpenRTS.Core.csproj) | Независимый Core, встроенный Gameplay, ограничение зависимостей и цели проекта |
-| L002 | [GameMap](../../../src/OpenRTS.Content/Maps/GameMap.cs), [MapMatch](../../../src/OpenRTS.Content/Maps/MapMatch.cs), [TerrainLayout](../../../src/OpenRTS.Content/Maps/TerrainLayout.cs) | Поля файловой карты, кисти/visual, порядок размещений, создание и освобождение временного мира |
-| L003 | [UnitCatalog](../../../src/OpenRTS.Content/Catalogs/UnitCatalog.cs), [EntityDefinition](../../../src/OpenRTS.Gameplay/Definitions/EntityDefinition.cs), [UnitDefinition](../../../src/OpenRTS.Gameplay/Definitions/UnitDefinition.cs) | Подготовка definitions, зависимости capabilities, immutable recipe и повороты |
-| L004 | [SimulationWorld](../../../src/OpenRTS.Gameplay/Simulation/SimulationWorld.cs), [session](../../../src/OpenRTS.Core/Hosting/SimulationSession.cs), [RTS session](../../../src/OpenRTS.Gameplay/Hosting/SimulationSession.cs), [frames](../../../src/OpenRTS.Gameplay/Hosting/FrameExchange.cs) | Начальное размещение, команды, tick ownership и публикация |
-| L005 | [Sandbox project](../../../sandbox/OpenRTS.Sandbox.csproj), [сцена](../../../sandbox/Main.tscn), [Sandbox](../../../sandbox/Sandbox.cs), [sprite view](../../../src/OpenRTS.Godot/Rendering/SpriteWorldView.cs), [batches](../../../src/OpenRTS.Godot/Rendering/SpriteBatch.cs), [terrain view](../../../src/OpenRTS.Godot/Rendering/TerrainView.cs) | Source inclusion, построение сцены и применение опубликованных данных |
-| L006 | [NavigationGrid](../../../src/OpenRTS.Core/Navigation/NavigationGrid.cs), [численные типы](../../../src/OpenRTS.Core/SimulationTypes.cs), [решение 028](../../decisions/028-navigation-route-planner.md) | SurfaceSample/obstacles, размеры и граница сеточного pathfinder |
+| L001 | [Архитектура](../../architecture.md), [план](../../plan.md), [граница сборок 023](../../decisions/023-core-and-gameplay.md), [Core project](../../../src/OpenWarfareRTS.Core/OpenWarfareRTS.Core.csproj) | Независимый Core, встроенный Gameplay, ограничение зависимостей и цели проекта |
+| L002 | [GameMap](../../../src/OpenWarfareRTS.Content/Maps/GameMap.cs), [MapMatch](../../../src/OpenWarfareRTS.Content/Maps/MapMatch.cs), [TerrainLayout](../../../src/OpenWarfareRTS.Content/Maps/TerrainLayout.cs) | Поля файловой карты, кисти/visual, порядок размещений, создание и освобождение временного мира |
+| L003 | [UnitCatalog](../../../src/OpenWarfareRTS.Content/Catalogs/UnitCatalog.cs), [EntityDefinition](../../../src/OpenWarfareRTS.Gameplay/Definitions/EntityDefinition.cs), [UnitDefinition](../../../src/OpenWarfareRTS.Gameplay/Definitions/UnitDefinition.cs) | Подготовка definitions, зависимости capabilities, immutable recipe и повороты |
+| L004 | [SimulationWorld](../../../src/OpenWarfareRTS.Gameplay/Simulation/SimulationWorld.cs), [session](../../../src/OpenWarfareRTS.Core/Hosting/SimulationSession.cs), [RTS session](../../../src/OpenWarfareRTS.Gameplay/Hosting/SimulationSession.cs), [frames](../../../src/OpenWarfareRTS.Gameplay/Hosting/FrameExchange.cs) | Начальное размещение, команды, tick ownership и публикация |
+| L005 | [Sandbox project](../../../sandbox/OpenWarfareRTS.Sandbox.csproj), [сцена](../../../sandbox/Main.tscn), [Sandbox](../../../sandbox/Sandbox.cs), [sprite view](../../../src/OpenWarfareRTS.Godot/Rendering/SpriteWorldView.cs), [batches](../../../src/OpenWarfareRTS.Godot/Rendering/SpriteBatch.cs), [terrain view](../../../src/OpenWarfareRTS.Godot/Rendering/TerrainView.cs) | Source inclusion, построение сцены и применение опубликованных данных |
+| L006 | [NavigationGrid](../../../src/OpenWarfareRTS.Core/Navigation/NavigationGrid.cs), [численные типы](../../../src/OpenWarfareRTS.Core/SimulationTypes.cs), [решение 028](../../decisions/028-navigation-route-planner.md) | SurfaceSample/obstacles, размеры и граница сеточного pathfinder |
 | L007 | [Выбор ECS](../ecs-selection/README.md), [probe report](../ecs-selection/probe/README.md), [завершение миграции](../../decisions/019-ecs-integration.md) | Предыдущее обоснование Frent; probe не запускался повторно |
 | L008 | [Карты](../game-maps/README.md), [декорации](../large-map-decorations/README.md), [presentation](../../decisions/007-presentation.md) | Исторический контекст и различие игровых/визуальных данных; текущая реализация сверена отдельно |
 | L009 | [CnC project](../../../../OpenRTS.CnC/game/OpenRTS.CnC.csproj), [CnC README](../../../../OpenRTS.CnC/README.md) | Внешний потребитель source-linked Godot adapter; иные runtime не тестировались |
@@ -72,7 +72,7 @@ OpenRTS исследовался с HEAD `30195380a42424014f10bd5a413517d7b43a07
 
 ### S009
 
-[Using TileMaps](https://docs.godotengine.org/en/stable/tutorials/2d/using_tilemaps.html), [Using TileSets](https://docs.godotengine.org/en/stable/tutorials/2d/using_tilesets.html): покраска, patterns, custom data, terrain connections. Подтверждены shared tile metadata и накладные расходы scene tiles. Godot terrain connections не определяют правила OpenRTS.
+[Using TileMaps](https://docs.godotengine.org/en/stable/tutorials/2d/using_tilemaps.html), [Using TileSets](https://docs.godotengine.org/en/stable/tutorials/2d/using_tilesets.html): покраска, patterns, custom data, terrain connections. Подтверждены shared tile metadata и накладные расходы scene tiles. Godot terrain connections не определяют правила OpenWarfare RTS.
 
 ### S010
 
@@ -108,7 +108,7 @@ Terrain3D, `185145cedadc93251934aba6f60625050ef155ce`, 10 ноября 2026 го
 
 ### S018
 
-GECS, `8d2d2b2ddc21b2825712e17419192cedca3d4dd3`, 18 сентября 2026: [README](https://github.com/csprance/gecs/blob/8d2d2b2ddc21b2825712e17419192cedca3d4dd3/README.md), [plugin version](https://github.com/csprance/gecs/blob/8d2d2b2ddc21b2825712e17419192cedca3d4dd3/addons/gecs/plugin.cfg), [Entity](https://github.com/csprance/gecs/blob/8d2d2b2ddc21b2825712e17419192cedca3d4dd3/addons/gecs/ecs/entity.gd), [Component](https://github.com/csprance/gecs/blob/8d2d2b2ddc21b2825712e17419192cedca3d4dd3/addons/gecs/ecs/component.gd), [LICENSE](https://github.com/csprance/gecs/blob/8d2d2b2ddc21b2825712e17419192cedca3d4dd3/LICENSE). `9.3.4`, требование `4.6+`, Nodes/Resources. README MIT расходится с CC0-1.0 в LICENSE. Заявления README о скорости/готовности не приняты как измерения OpenRTS.
+GECS, `8d2d2b2ddc21b2825712e17419192cedca3d4dd3`, 18 сентября 2026: [README](https://github.com/csprance/gecs/blob/8d2d2b2ddc21b2825712e17419192cedca3d4dd3/README.md), [plugin version](https://github.com/csprance/gecs/blob/8d2d2b2ddc21b2825712e17419192cedca3d4dd3/addons/gecs/plugin.cfg), [Entity](https://github.com/csprance/gecs/blob/8d2d2b2ddc21b2825712e17419192cedca3d4dd3/addons/gecs/ecs/entity.gd), [Component](https://github.com/csprance/gecs/blob/8d2d2b2ddc21b2825712e17419192cedca3d4dd3/addons/gecs/ecs/component.gd), [LICENSE](https://github.com/csprance/gecs/blob/8d2d2b2ddc21b2825712e17419192cedca3d4dd3/LICENSE). `9.3.4`, требование `4.6+`, Nodes/Resources. README MIT расходится с CC0-1.0 в LICENSE. Заявления README о скорости/готовности не приняты как измерения OpenWarfare RTS.
 
 ### S019
 
@@ -140,6 +140,6 @@ Stagehand, `c5ecc3b254d30a828fb67d6eb55c07fd15e9dd98`, 21 сентября 2026:
 3. Цена round-trip YAML с наследованием/комментариями против `.tscn` compiler; особенности duplicate/reparent/subscene overrides нужно проверять в редакторе.
 4. Детали packaging C# editor addon, reload/unload и export binaries на целевых desktop платформах. Новая поставка не создавалась.
 5. Семантика initial HP/facing/variants/regions и их участие в hash/save: это новые контракты, а не имеющиеся поля файловой карты.
-6. Поведение Godot physics/navigation в требуемом детерминированном runtime и цена адаптации. Никакая гарантия паритета с OpenRTS не заявляется.
+6. Поведение Godot physics/navigation в требуемом детерминированном runtime и цена адаптации. Никакая гарантия паритета с OpenWarfare RTS не заявляется.
 
 Проверки и условия пересмотра выбора перечислены в [плане пилотов](experiments.md). В этой работе выполнены чтение и ручная трасса исходников, проверка primary sources и ссылок документов. Build/test/playtest, benchmarks, установка plugins и изменение рабочих проектов не выполнялись. Отчёт не является ADR и не меняет прежние архитектурные решения.

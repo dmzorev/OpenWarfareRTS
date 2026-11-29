@@ -1,11 +1,11 @@
 #if TOOLS
 using Godot;
-using OpenRTS.Content;
-using OpenRTS.Core;
-using OpenRTS.Core.Presentation;
-using OpenRTS.Godot.Rendering;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Presentation;
+using OpenWarfareRTS.Godot.Rendering;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 /// <summary>Transient batches, never authored Nodes, ECS state or a second simulation.</summary>
 public sealed class MapEditorPreview : IDisposable

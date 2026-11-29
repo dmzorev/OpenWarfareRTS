@@ -18,7 +18,7 @@
 
 ## Что проверено
 
-`./tools/dev.sh verify` завершился успешно: **20 проверок DeclarativeContent + 129 OpenRTS**, сборка без предупреждений/ошибок. В Core добавлено 17 боевых сценариев (`--filter=Weapons:`):
+`./tools/dev.sh verify` завершился успешно: **20 проверок DeclarativeContent + 129 OpenWarfare RTS**, сборка без предупреждений/ошибок. В Core добавлено 17 боевых сценариев (`--filter=Weapons:`):
 
 1. Валидность YAML, именованных ссылок и изменение fingerprint при изменении burst.
 2. Точные интервалы серии/перезарядки; прерывание не пополняет магазин.
@@ -51,7 +51,7 @@ Apple M3 Max, .NET 10, Release, `DOTNET_TieredCompilation=0`. В каждом с
 
 В hitscan-сценарии range=2048, cooldown=3, windup=0, damage=1. В ракетном — cooldown=1000, speed=16, расстояние между противниками 1024: одна долгоживущая волна, без массовых попаданий в измеряемом окне. Разреженное расположение намеренно отделяет эту стоимость от толпы и pathfinding. Это **не** результат для 10000 движущихся бойцов в тесном проходе, 10000 одновременных взрывов или Godot с 10000 визуальных эффектов. Прежний пик первого массового приказа N1 остаётся отдельной проблемой.
 
-Воспроизведение замера после `dotnet build tests/OpenRTS.Tests -c Release`: `DOTNET_TieredCompilation=0 dotnet run --project tests/OpenRTS.Tests -c Release --no-build -- '--filter=Weapons: 10000'`. Для рабочей среды проекта применяются те же DOTNET_CLI_HOME/NUGET_PACKAGES, что в tools/dev.sh. Сырые значения и параметры записаны в JSON отчёте.
+Воспроизведение замера после `dotnet build tests/OpenWarfareRTS.Tests -c Release`: `DOTNET_TieredCompilation=0 dotnet run --project tests/OpenWarfareRTS.Tests -c Release --no-build -- '--filter=Weapons: 10000'`. Для рабочей среды проекта применяются те же DOTNET_CLI_HOME/NUGET_PACKAGES, что в tools/dev.sh. Сырые значения и параметры записаны в JSON отчёте.
 
 ## Кадры из Godot
 

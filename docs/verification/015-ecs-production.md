@@ -6,7 +6,7 @@
 
 - Core закрепляет Frent0.9.1-beta точным диапазоном, с packages.lock.json. MIT notice копируется в выходные каталоги/пакет; происхождение и hashes — [vendor manifest](../vendor/frent.json).
 - SimulationWorld владеет unit storage. В нём UnitIdentity для каждого юнита/здания, ProducerState только у производителей. Frent.World не считается единственным миром всей игры; другие домены могут иметь свои stores либо обычные структуры.
-- SortedDictionary производителей удалён. Единственный экземпляр очередей/rally живёт в ProducerState. Закрытая ECS query формирует cached ID order, порядок обработки/публикации/хеша остаётся по стабильному OpenRTS EntityId.
+- SortedDictionary производителей удалён. Единственный экземпляр очередей/rally живёт в ProducerState. Закрытая ECS query формирует cached ID order, порядок обработки/публикации/хеша остаётся по стабильному OpenWarfare RTS EntityId.
 - Spawn выполняется вне открытой query: новая строка/занятость выхода видна следующему производителю. Новый производитель попадает в следующий production-проход. Смерти удаляют ECS membership до производства.
 - SimulationWorld теперь IDisposable. Session освобождает мир на owner thread до Completion при успехе, ошибке и выходе через отмену. Прямые потребители используют using; публичные фабрики сценариев освобождают частично созданный мир при ошибке. Published leases продолжают владеть копиями.
 - Горячие позиции/движение/бой пока в EntityState[]. Там временно хранится внутренний Frent handle; HP/позиции не дублируются в двух mutable хранилищах. Этот мост удаляется при E4. Definitions/UI Actions остаются E3.
@@ -70,4 +70,4 @@ Report/CopyPoses остаются отдельными затратами: чт�
 ./tools/dev.sh verify
 ```
 
-Для измерений повторять benchmark последовательно, сохранять JSON и сравнивать одинаковые workload/count/ticks. Restore Core можно отдельно проверить через `dotnet restore src/OpenRTS.Core/OpenRTS.Core.csproj --locked-mode`; остальные Godot SDK/content зависимости сохраняют прежний способ восстановления.
+Для измерений повторять benchmark последовательно, сохранять JSON и сравнивать одинаковые workload/count/ticks. Restore Core можно отдельно проверить через `dotnet restore src/OpenWarfareRTS.Core/OpenWarfareRTS.Core.csproj --locked-mode`; остальные Godot SDK/content зависимости сохраняют прежний способ восстановления.

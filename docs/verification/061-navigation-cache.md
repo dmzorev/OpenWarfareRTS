@@ -4,7 +4,7 @@
 
 ## Что реализовано
 
-- `GlobalNavigationCache` в `OpenRTS.Navigation`:
+- `GlobalNavigationCache` в `OpenWarfareRTS.Navigation`:
   - стабильные `ZoneGraph` по ключу `(grid revision, Locomotor rules/body, size class, maxZoneCells, chokepointClearance)`;
   - кэш маршрутов `(graph, startCell, goalCell)`;
   - счётчики `GraphBuilds/GraphHits/RouteMisses/RouteHits`;
@@ -16,7 +16,7 @@
   - `GlobalNavigationCacheChecks` — кэш;
   - `LocalNavigationChecks` — группы, уступание, обход, коллизии.
 - Headless: `--navigation-cache`; сырые данные — [navigation-cache.json](navigation-cache.json).
-- Команда: `dotnet run --project tools/OpenRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-cache`.
+- Команда: `dotnet run --project tools/OpenWarfareRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-cache`.
 
 ## Результаты (Apple M3 Max, Release, TieredCompilation=0, прогрев перед серией)
 
@@ -40,7 +40,7 @@
 
 ## Ограничения
 
-- Кэш живёт в `OpenRTS.Navigation` и не подключён к `SimulationWorld`/AI; это прототип.
+- Кэш живёт в `OpenWarfareRTS.Navigation` и не подключён к `SimulationWorld`/AI; это прототип.
 - LRU реализован для potential/revision и route-пар; текущий граф pinned и должен явно `Unpin` при замене current. Полный бюджет памяти и автоматическая смена current ещё не подключены.
 - Нет инвалидации по рёбрам: новый revision строит весь граф заново.
 - Нет реальных мостов/зданий из Gameplay; состояния синтетические, через `NavigationGrid.WithBlocked`.

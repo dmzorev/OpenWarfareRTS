@@ -2,9 +2,9 @@ using System;
 using System.Linq;
 using System.IO;
 using Godot;
-using OpenRTS.Core;
-using OpenRTS.Core.Orders;
-using OpenRTS.Godot.Controls;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Orders;
+using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox
 {
@@ -21,7 +21,7 @@ public partial class Sandbox
             _skirmishBlueCredits = players.Single(p => p.Id == 1).Credits;
             _skirmishRedCredits = players.Single(p => p.Id == 2).Credits;
             VerifyRallyProjection();
-            string emptyTruck = _manifest.Settings.Presentation.Camera == OpenRTS.Content.GameCamera.Isometric
+            string emptyTruck = _manifest.Settings.Presentation.Camera == OpenWarfareRTS.Content.GameCamera.Isometric
                 ? "Sprite_military-truck-cargo-empty" : "Sprite_supply-truck-empty";
             var empty = _sprites!.Node.GetNode<MultiMeshInstance3D>(emptyTruck).Multimesh;
             CheckSkirmish(empty.VisibleInstanceCount == 2, "Starting trucks did not use the empty sprite");

@@ -1,6 +1,6 @@
 using Godot;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 /// <summary>Namespace and ordering for a reusable 2D placement group.</summary>
 [Tool, GlobalClass]

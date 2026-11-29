@@ -1,5 +1,5 @@
 using Godot;
-using OpenRTS.Core.Combat;
+using OpenWarfareRTS.Core.Combat;
 
 public partial class Sandbox3D
 {

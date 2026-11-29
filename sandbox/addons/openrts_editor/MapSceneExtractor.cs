@@ -1,9 +1,9 @@
 using DeclarativeContent;
 using Godot;
-using OpenRTS.Content;
-using OpenRTS.Core;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 /// <summary>Call on the Godot owner thread. The returned snapshot contains no Godot references.</summary>
 public static class MapSceneExtractor

@@ -53,7 +53,7 @@ HUD и настройки игрока — локальное представл
 | Нижняя | [A](concepts/bottom-a.png) | [B](concepts/bottom-b.png) | [C](concepts/bottom-c.png) |
 | Правая | [A](concepts/right-a.png) | [B](concepts/right-b.png) | [C](concepts/right-c.png) |
 
-Общая часть промптов: `Use case: ui-mockup. Create one complete 16:9 in-game screenshot concept for OpenRTS, a desktop 2.5D top-down sci-fi RTS with grounded sprite-based tanks, infantry, industrial buildings, green terrain and readable battlefield. Professional practical game UI, no logos, no watermark, no fake debug panels. Show health bars over selected units, resource strip, selected units, action grid and minimap. Keep battlefield dominant and unobscured. UI text minimal and legible.`
+Общая часть промптов: `Use case: ui-mockup. Create one complete 16:9 in-game screenshot concept for OpenWarfare RTS, a desktop 2.5D top-down sci-fi RTS with grounded sprite-based tanks, infantry, industrial buildings, green terrain and readable battlefield. Professional practical game UI, no logos, no watermark, no fake debug panels. Show health bars over selected units, resource strip, selected units, action grid and minimap. Keep battlefield dominant and unobscured. UI text minimal and legible.`
 
 Дополнения для отдельных изображений:
 

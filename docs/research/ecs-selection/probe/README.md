@@ -13,7 +13,7 @@
 | Frent: nonspatial player, managed producer state, отсутствие удалённого producer в query,1/4 external workers, обратный creation order | PASS, hash4946d6de00077ad4 |
 | Godot4.7.2/net10 + Frent0.9.1-beta, выполнение query из C# сцены | PASS, process exit0 |
 
-Слово workers означает настройку MaxDegreeOfParallelism внешнего Parallel.For, а не доказанное число одновременно работавших CPU. Workers не трогают ECS, получают скопированные строки и возвращают результаты; owner сортирует по собственному ID и применяет. Совпадение hash проверяет этот конкретный протокол на простой целочисленной арифметике за4итерации. Полный бой, RNG, маршруты, разные ОС и journal OpenRTS здесь не моделируются.
+Слово workers означает настройку MaxDegreeOfParallelism внешнего Parallel.For, а не доказанное число одновременно работавших CPU. Workers не трогают ECS, получают скопированные строки и возвращают результаты; owner сортирует по собственному ID и применяет. Совпадение hash проверяет этот конкретный протокол на простой целочисленной арифметике за4итерации. Полный бой, RNG, маршруты, разные ОС и journal OpenWarfare RTS здесь не моделируются.
 
 Идентичные hashes Friflo/Frent относятся только к одинаковым Identity/X/Y probes, не к взаимозаменяемости библиотек. Friflo устанавливает LGPL runtime packages; это исследовательская ветка, не выбранная зависимость Core. Package lock отражает фактический restore на net10, а не все возможные TFM библиотеки.
 

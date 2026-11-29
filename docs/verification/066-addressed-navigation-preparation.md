@@ -6,14 +6,14 @@
 
 - Clearance узлов и рёбер вычисляется по первому обращению к точной решётке. На плоских картах клетка сертифицируется, если вся область, которую может занять тело с центром внутри клетки, свободна. Для внутреннего участка такого размера достаточно проверки клеток террейна. На краях и рядом с ограничениями, на частичных препятствиях, поверхностях и мелкой сетке использованы штатные swept-предикаты. Кэш рёбер проверяет пару в том же направлении, что и полная маска.
 - Компонента заполняется целиком от первого запрошенного узла. У полностью помеченной компоненты можно проверить принадлежность цели без обхода её отдельной области. Идентификатор компоненты происходит от её минимального узла. Для разбиения смешанной группы лениво восстанавливаются прежние порядковые номера, которые могут сравниваться между телами с одним ID Locomotor.
-- Кэш принадлежит паре профиль/ревизия. После правки карты действует штатная инвалидация. Рабочие потоки могут повторно вычислить один ещё не опубликованный ответ. Публикуемое значение предиката от этого не меняется. [Clearance](../../src/OpenRTS.Navigation/AddressedClearance.cs) · [Компоненты](../../src/OpenRTS.Navigation/DestinationResolver.cs)
+- Кэш принадлежит паре профиль/ревизия. После правки карты действует штатная инвалидация. Рабочие потоки могут повторно вычислить один ещё не опубликованный ответ. Публикуемое значение предиката от этого не меняется. [Clearance](../../src/OpenWarfareRTS.Navigation/AddressedClearance.cs) · [Компоненты](../../src/OpenWarfareRTS.Navigation/DestinationResolver.cs)
 
 ## Проверка
 
 ```sh
-dotnet build tools/OpenRTS.Headless -c Release
-DOTNET_TieredCompilation=0 dotnet run --project tools/OpenRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-preparation --ticks=1024 --workers=1
-DOTNET_TieredCompilation=0 dotnet run --project tools/OpenRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-preparation --ticks=1024 --workers=4 --reverse-jobs
+dotnet build tools/OpenWarfareRTS.Headless -c Release
+DOTNET_TieredCompilation=0 dotnet run --project tools/OpenWarfareRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-preparation --ticks=1024 --workers=1
+DOTNET_TieredCompilation=0 dotnet run --project tools/OpenWarfareRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-preparation --ticks=1024 --workers=4 --reverse-jobs
 ```
 
 В каждом запуске сравниваются полная и адресная подготовка на 13 исходных сценариях L0, девяти дополнительных сценариях из [сравнения поиска](065-navigation-search-comparison.md) и отдельной карте с изолированной полосой. Полоса шириной 40 клеток отделена от остальной карты 512×512, а внутреннее препятствие требует обхода. Сценарии используют одинаковые журналы команд. Каждый режим начинает со свежего мира, порядок режимов чередуется, код предварительно прогревается на отдельных мирах. Строки `OPENRTS_NAVIGATION_PREPARATION` содержат время первого тика, активный p95, стоимость правок карты, подготовку, поиск, память и статистику узлов.

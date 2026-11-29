@@ -1,7 +1,7 @@
 config_version=5
 
 [application]
-config/name="OpenRTS ECS compatibility probe"
+config/name="OpenWarfare RTS ECS compatibility probe"
 run/main_scene="res://Smoke.tscn"
 
 [dotnet]

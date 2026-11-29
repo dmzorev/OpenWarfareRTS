@@ -1,6 +1,6 @@
 # Installed game modes. Manifests and their source paths are relative to this content root.
 Version: 1
-Title: OpenRTS Sandbox
+Title: OpenWarfare RTS Sandbox
 Default: isometric
 Mods:
   isometric:

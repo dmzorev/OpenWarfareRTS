@@ -1,7 +1,7 @@
-using OpenRTS.Core;
-using OpenRTS.Core.Navigation;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Navigation;
 
-namespace OpenRTS.Samples;
+namespace OpenWarfareRTS.Samples;
 
 /// <summary>Deterministic L0 fixtures: three body classes, two movement profiles and three terrain complexities.</summary>
 public static class NavigationBaselineScenario

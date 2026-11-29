@@ -27,11 +27,11 @@ YAML позволяет задать карту непосредственно �
 
 ## Редактор Godot
 
-Запустите `./tools/dev.sh editor`. В sandbox опциональный addon OpenRTS Map Authoring включён по умолчанию. Для обзора возможностей откройте [AuthoringMap](../sandbox/examples/maps/AuthoringMap.tscn) или [TerrainAuthoringMap](../sandbox/examples/maps/TerrainAuthoringMap.tscn). В редакторе доступны повторно используемые группы, предпросмотр Models, тел и footprint. [Узлы и Inspector](decisions/048-godot-map-authoring.md) · [Кисти и предпросмотр](decisions/049-godot-terrain-models-preview.md) · [Стартовые свойства](decisions/051-map-initial-properties.md).
+Запустите `./tools/dev.sh editor`. В sandbox опциональный addon OpenWarfare RTS Map Authoring включён по умолчанию. Для обзора возможностей откройте [AuthoringMap](../sandbox/examples/maps/AuthoringMap.tscn) или [TerrainAuthoringMap](../sandbox/examples/maps/TerrainAuthoringMap.tscn). В редакторе доступны повторно используемые группы, предпросмотр Models, тел и footprint. [Узлы и Inspector](decisions/048-godot-map-authoring.md) · [Кисти и предпросмотр](decisions/049-godot-terrain-models-preview.md) · [Стартовые свойства](decisions/051-map-initial-properties.md).
 
 ### Нативное 2D-редактирование
 
-Чтобы начать 2D-карту, откройте пустую сцену и выберите **New top-down map** или **New isometric map** в панели OpenRTS. Рисуйте на `Terrain` обычными инструментами TileMapLayer. В панели можно выбрать тип и владельца нового объекта, добавить старт и дублировать маркеры. Положения и свойства маркеров редактируются в Inspector. Для skirmish доступны нейтральные объекты, для fixture также доступны владельцы из `FixtureSlots`.
+Чтобы начать 2D-карту, откройте пустую сцену и выберите **New top-down map** или **New isometric map** в панели OpenWarfare RTS. Рисуйте на `Terrain` обычными инструментами TileMapLayer. В панели можно выбрать тип и владельца нового объекта, добавить старт и дублировать маркеры. Положения и свойства маркеров редактируются в Inspector. Для skirmish доступны нейтральные объекты, для fixture также доступны владельцы из `FixtureSlots`.
 
 **Add reusable group** создаёт `OpenRtsMapGroup2D`. Добавляйте объекты, старты и вложенные группы в выбранную группу. Сохраните группу как отдельную сцену и добавляйте её как `PackedScene`. У каждого экземпляра должны быть свой `InstanceId` и свой `Order` в родительском контексте. Компилятор собирает ID по цепочке контекстов, например `squad/section/rifle`, и размещает объекты в порядке групп и локальных `Order`. Имена узлов можно менять. Применяйте к маркерам и их предкам только смещение, а поворот игрового footprint задавайте через `QuarterTurns`. **Editable Children** позволяет настроить свойства отдельного экземпляра в Inspector. **Duplicate selected** назначает копии новый внешний ID и сохраняет локальные ID и переопределения. Для повторов после обычного копирования есть **Repair IDs and order**. [Пример группы для изометрии](../sandbox/examples/maps/AuthoringSquad2D.tscn)
 
@@ -63,7 +63,7 @@ YAML позволяет задать карту непосредственно �
 
 ## Пример с высотой и рампами
 
-Для редактирования «Скалистого перевала» откройте сцену, выберите `Terrain` и используйте обычную кисть TileMap. В палитре слева направо идут низина, плато и восемь участков рампы сверху вниз. Маркеры размещаются на базовой XY-сетке. Высоту старта или объекта компилятор вычисляет по выбранному тайлу. В панели OpenRTS нажмите **Build and play map**, чтобы запустить результат в обычном sandbox. [Сцена RockyPass](../sandbox/examples/maps/RockyPass.tscn) · [Контракт рельефной карты](decisions/047-map-compilation.md#версия-3--одна-поверхность).
+Для редактирования «Скалистого перевала» откройте сцену, выберите `Terrain` и используйте обычную кисть TileMap. В палитре слева направо идут низина, плато и восемь участков рампы сверху вниз. Маркеры размещаются на базовой XY-сетке. Высоту старта или объекта компилятор вычисляет по выбранному тайлу. В панели OpenWarfare RTS нажмите **Build and play map**, чтобы запустить результат в обычном sandbox. [Сцена RockyPass](../sandbox/examples/maps/RockyPass.tscn) · [Контракт рельефной карты](decisions/047-map-compilation.md#версия-3--одна-поверхность).
 
 После **Compile map** ту же карту можно запустить из терминала.
 

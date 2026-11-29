@@ -59,7 +59,7 @@ Compile в addon теперь дополнительно проверяет **т
 ## Как проверить
 
 1. `./tools/dev.sh editor`; открыть [TerrainAuthoringMap.tscn](../../sandbox/examples/maps/TerrainAuthoringMap.tscn).
-2. Открыть OpenRTS dock через Project → Tools → OpenRTS map authoring. Models и terrain preview включены по умолчанию; при необходимости нажать **Load type catalog** или **Reload Models and textures**.
+2. Открыть OpenWarfare RTS dock через Project → Tools → OpenWarfare RTS map authoring. Models и terrain preview включены по умолчанию; при необходимости нажать **Load type catalog** или **Reload Models and textures**.
 3. Включить **Paint terrain**, выбрать IDs/слой/размер и рисовать left drag. Для shaped brush загрузить RoadBrush.tres в picker; выбрать quarter-turn.
 4. Выделить Factory или `patrol/tank`, посмотреть физические gizmos/Inspector. Изменить Transform, проверить undo. Сохранить сцену и **Compile map**.
 5. Headless читает результат без addon:

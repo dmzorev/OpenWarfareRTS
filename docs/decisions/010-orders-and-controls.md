@@ -9,8 +9,8 @@
 В Core нет экранных координат, состояния клавиш или курсора. Выбор/рамка/контрольные группы не входят в хеш мира. Пример вызова:
 
 ```csharp
-using OpenRTS.Core;
-using OpenRTS.Core.Orders;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Orders;
 
 session.Issue(new UnitAction(UnitActionKind.AttackMove,
     new EntitySet([new EntityId(1), new EntityId(2)]),
@@ -61,16 +61,16 @@ RtsOverlay рисует анимированные векторные курсо
 
 | Каталог | Назначение / namespace |
 | --- | --- |
-| Core/Simulation | Мир и его partial-фазы; фасад OpenRTS.Core |
-| Core/Navigation | Грунт, resolver, поля, геометрия, broad phase; OpenRTS.Core.Navigation |
-| Core/Orders | UnitAction, команды, очередь и обработка; OpenRTS.Core.Orders |
-| Core/Combat | WeaponDefinition и исполнение выстрелов; OpenRTS.Core.Combat |
-| Core/Presentation | Публикуемые позы/анимации; OpenRTS.Core.Presentation |
-| Core/Hosting | Session/FrameExchange; фасад OpenRTS.Core |
-| Content/Catalogs, Scenarios | Загрузчики отдельно от сценариев; сценарии OpenRTS.Content.Scenarios |
+| Core/Simulation | Мир и его partial-фазы; фасад OpenWarfareRTS.Core |
+| Core/Navigation | Грунт, resolver, поля, геометрия, broad phase; OpenWarfareRTS.Core.Navigation |
+| Core/Orders | UnitAction, команды, очередь и обработка; OpenWarfareRTS.Core.Orders |
+| Core/Combat | WeaponDefinition и исполнение выстрелов; OpenWarfareRTS.Core.Combat |
+| Core/Presentation | Публикуемые позы/анимации; OpenWarfareRTS.Core.Presentation |
+| Core/Hosting | Session/FrameExchange; фасад OpenWarfareRTS.Core |
+| Content/Catalogs, Scenarios | Загрузчики отдельно от сценариев; сценарии OpenWarfareRTS.Content.Scenarios |
 | Godot/Rendering, Controls | Пакетное отображение отдельно от локального ввода |
 | sandbox/Controls, Verification | Управление полигона и проверки; Sandbox.cs остаётся точкой входа сцены |
 
-Partial-файлы SimulationWorld остаются одним типом OpenRTS.Core, независимо от каталога. GlobalUsings проектов явно связывают подпространства. Локальные потребители обновлены; импорт MIT-библиотеки DeclarativeContent не менялся. Версии: direct hash 4, navigation hash 8, UnitCatalog fingerprint 4.
+Partial-файлы SimulationWorld остаются одним типом OpenWarfareRTS.Core, независимо от каталога. GlobalUsings проектов явно связывают подпространства. Локальные потребители обновлены; импорт MIT-библиотеки DeclarativeContent не менялся. Версии: direct hash 4, navigation hash 8, UnitCatalog fingerprint 4.
 
-Дополнение этапа 011: сценарии перенесены в sandbox/Scenarios (OpenRTS.Samples); минимальный hitscan заменён [системой оружия и снарядов](011-weapons-and-projectiles.md). Форматы и численные отчёты этого документа исторические.
+Дополнение этапа 011: сценарии перенесены в sandbox/Scenarios (OpenWarfareRTS.Samples); минимальный hitscan заменён [системой оружия и снарядов](011-weapons-and-projectiles.md). Форматы и численные отчёты этого документа исторические.

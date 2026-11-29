@@ -1,8 +1,8 @@
-using OpenRTS.Content;
-using OpenRTS.Core;
-using OpenRTS.Core.Navigation;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Navigation;
 
-namespace OpenRTS.Samples;
+namespace OpenWarfareRTS.Samples;
 
 internal sealed class RampScenario(UnitCatalog catalog)
 {

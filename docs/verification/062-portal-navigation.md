@@ -4,7 +4,7 @@
 
 ## Сценарий
 
-[PortalNavigationChecks.cs](../../tests/OpenRTS.Tests/PortalNavigationChecks.cs):
+[PortalNavigationChecks.cs](../../tests/OpenWarfareRTS.Tests/PortalNavigationChecks.cs):
 
 - карта 28×18, стена с проходом; старт слева, цель справа;
 - один `Portal`-гейт у старта, второй создаётся **динамически** командой `Spawn`;

@@ -1,9 +1,9 @@
 #if TOOLS
 using Godot;
-using OpenRTS.Core;
-using OpenRTS.Core.Navigation;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Navigation;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 public static class MapPreviewGeometry
 {

@@ -1,6 +1,6 @@
-using OpenRTS.Content;
-using OpenRTS.Core;
-using OpenRTS.Core.Navigation;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Navigation;
 
 internal sealed class TerrainScenario(UnitCatalog catalog)
 {

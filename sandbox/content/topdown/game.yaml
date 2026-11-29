@@ -1,5 +1,5 @@
 Version: 1
-Title: OpenRTS Topdown
+Title: OpenWarfare RTS Topdown
 Rules:
   - common/units
   - topdown/units

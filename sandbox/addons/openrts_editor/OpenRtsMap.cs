@@ -1,6 +1,6 @@
 using Godot;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 [Tool, GlobalClass]
 public partial class OpenRtsMap : Node3D
@@ -24,7 +24,7 @@ public partial class OpenRtsMap : Node3D
     public override void _Ready()
     {
         if (Engine.IsEditorHint() || GetParent() != GetTree().Root) return;
-        GD.PushError("Run this map using OpenRTS → Build and play map, or select its published bundle in the game.");
+        GD.PushError("Run this map using OpenWarfare RTS → Build and play map, or select its published bundle in the game.");
         GetTree().Quit(1);
     }
 }

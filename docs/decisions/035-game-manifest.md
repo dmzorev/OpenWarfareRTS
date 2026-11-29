@@ -2,7 +2,7 @@
 
 Дата: 15 ноября 2026 года. Статус: формат манифеста действует; корень путей и выбор модов уточнены в [054](054-content-modes.md).
 
-`OpenRTS.Content.GameManifest` загружает `game.yaml` версии 1. Манифест содержит `Title`, обязательный список `Rules` и необязательные `Terrain`, `Weapons`, `Models`, `Icons`, `Effects`, `Settings`. Каждый элемент — файл или директория. Это обычный YAML, совместимость с MiniYaml не требуется.
+`OpenWarfareRTS.Content.GameManifest` загружает `game.yaml` версии 1. Манифест содержит `Title`, обязательный список `Rules` и необязательные `Terrain`, `Weapons`, `Models`, `Icons`, `Effects`, `Settings`. Каждый элемент — файл или директория. Это обычный YAML, совместимость с MiniYaml не требуется.
 
 ```yaml
 Version: 1

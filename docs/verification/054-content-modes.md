@@ -11,7 +11,7 @@
 | `--mod` | `--mod=topdown`, `--mod=isometric`, `res://content/labs/...` и отсутствие `--mod` разрешаются корректно |
 | Sandbox `--verify` | без `--mod` печатает изометрический fingerprint; с `--mod=topdown` — прежний |
 | Scene maps | bundles и обе compiled-карты «Базальтовых террас» переизданы; `--check-scene-maps` проходит полностью |
-| Tests | `tools/dev.sh test`: 394 OpenRTS, 88 Network, 20 DeclarativeContent; 8 AI-проверок падали и до изменения |
+| Tests | `tools/dev.sh test`: 394 OpenWarfare RTS, 88 Network, 20 DeclarativeContent; 8 AI-проверок падали и до изменения |
 | Godot-проверки | `--verify-buildings`, `--verify-presentation`, `--verify-sensors`, `--verify-fog`, `--verify-fog-match`, `--verify-skirmish`, `--verify-rts-controls`, `--verify-ramps`, `--verify-aviation`, `--verify-match-setup`, scene-map и authoring-проверки проходят в изометрии; top-down повторно проверен для buildings/presentation/skirmish/fog/sensors |
 | Известный долг | `--verify-actions` и AI-проверки падали до изменения контента; они не относятся к раскладке режимов |
 

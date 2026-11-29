@@ -1,10 +1,10 @@
 using DeclarativeContent;
 using Godot;
-using OpenRTS.Content;
-using OpenRTS.Core;
-using OpenRTS.Core.Combat;
-using OpenRTS.Godot.Authoring;
-using OpenRTS.Godot.Rendering;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Combat;
+using OpenWarfareRTS.Godot.Authoring;
+using OpenWarfareRTS.Godot.Rendering;
 
 /// <summary>Executed by Godot itself: tests scene serialization, transforms and headless independent output.</summary>
 public partial class MapAuthoringChecks : Node
@@ -562,7 +562,7 @@ public partial class MapAuthoringChecks : Node
             var compiled = MapCompiler.Compile(MapSceneExtractor2D.Extract(map), catalog);
             var grid = MapCompiler.Read(new("diagonal relief", compiled.Write()), catalog).Map.Grid;
             int index = grid.Index(new(cell.X, cell.Y));
-            Check(grid.SurfaceRiseAt(index) == new OpenRTS.Core.Navigation.SurfaceRise(128, -256) &&
+            Check(grid.SurfaceRiseAt(index) == new OpenWarfareRTS.Core.Navigation.SurfaceRise(128, -256) &&
                 grid.SurfaceAt(index).Slope == 287, "The TileMapLayer diagonal relief was lost in compilation.");
 
             var terrain = new TerrainSurface(grid);
@@ -618,7 +618,7 @@ public partial class MapAuthoringChecks : Node
         var shore = new WorldPosition(size + 256, size + 768);
         var water = new WorldPosition(size + 768, size + 256);
         var infantry = catalog.Units.Single(type => type.Id == "ramp-rifleman");
-        var resolver = new OpenRTS.Core.Navigation.DestinationResolver(grid, infantry.Locomotor);
+        var resolver = new OpenWarfareRTS.Core.Navigation.DestinationResolver(grid, infantry.Locomotor);
         Check(grid.TerrainAt(low) == catalog.Locomotion!.TerrainIndex("grass") &&
             grid.TerrainAt(high) == catalog.Locomotion.TerrainIndex("mud") && game.UpperVisualAt(6, 5) == "mud" &&
             grid.SurfaceElevationAt(shore) == grid.SurfaceElevationAt(water) && resolver.CanStop(shore) &&
@@ -657,7 +657,7 @@ public partial class MapAuthoringChecks : Node
             camera.UnprojectPosition(new Vector3(position.X, position.Elevation, position.Y) / size));
     }
 
-    private void CheckDiagonalCliffCombat(NavigationGrid grid, OpenRTS.Core.Navigation.Locomotor locomotor)
+    private void CheckDiagonalCliffCombat(NavigationGrid grid, OpenWarfareRTS.Core.Navigation.Locomotor locomotor)
     {
         var low = new WorldPosition(4608, 4608);
         var highNearEdge = new WorldPosition(6710, 5686);

@@ -1,7 +1,7 @@
 using Godot;
-using OpenRTS.Content;
-using OpenRTS.Core;
-using OpenRTS.Godot.Rendering;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Godot.Rendering;
 using System;
 using System.IO;
 using System.Linq;

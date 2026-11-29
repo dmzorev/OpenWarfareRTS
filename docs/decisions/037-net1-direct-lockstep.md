@@ -4,7 +4,7 @@
 
 ## Граница
 
-OpenRTS.Network → Gameplay → Core; новых зависимостей и обратных ссылок нет. DirectMatch.Run — синхронный owner-loop: он владеет переданным TcpClient и созданным фабрикой миром, освобождает оба при успехе/ошибке/отмене. Вызывать на выделенном потоке; async I/O не исполняет Step и не получает ECS refs. Потребитель передаёт immutable MatchDescriptor, фабрику tick-zero мира, callback будущего ввода и свой выходной stream журнала. После успешной проверки хеша callback afterTick может копировать данные мира для публикации. Stream журнала остаётся собственностью потребителя.
+OpenWarfareRTS.Network → Gameplay → Core; новых зависимостей и обратных ссылок нет. DirectMatch.Run — синхронный owner-loop: он владеет переданным TcpClient и созданным фабрикой миром, освобождает оба при успехе/ошибке/отмене. Вызывать на выделенном потоке; async I/O не исполняет Step и не получает ECS refs. Потребитель передаёт immutable MatchDescriptor, фабрику tick-zero мира, callback будущего ввода и свой выходной stream журнала. После успешной проверки хеша callback afterTick может копировать данные мира для публикации. Stream журнала остаётся собственностью потребителя.
 
 NET1 — конечный диагностический матч с EndTick, без realtime pacing/UI. Сетевые команды не проходят через offline Session.Submit, поэтому не получают локальные issuer1/next-tick stamps. Движок Gameplay не изменён.
 

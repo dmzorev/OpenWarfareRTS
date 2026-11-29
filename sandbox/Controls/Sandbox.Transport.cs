@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using OpenRTS.Core;
-using OpenRTS.Core.Orders;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Orders;
 
 public partial class Sandbox
 {

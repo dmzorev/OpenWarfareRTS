@@ -6,7 +6,7 @@
 
 ### S001
 
-[Dave Pottinger, Implementing Coordinated Movement, 1999](https://www.gamedeveloper.com/programming/implementing-coordinated-movement). Прочитан авторский материал: общий темп/путь/прибытие, относительные места, изменение формы и высокоуровневый/локальный поиск. Это инженерное описание AoE, не измерение OpenRTS и не доказательство для 10000 участников.
+[Dave Pottinger, Implementing Coordinated Movement, 1999](https://www.gamedeveloper.com/programming/implementing-coordinated-movement). Прочитан авторский материал: общий темп/путь/прибытие, относительные места, изменение формы и высокоуровневый/локальный поиск. Это инженерное описание AoE, не измерение OpenWarfare RTS и не доказательство для 10000 участников.
 
 ### S002
 
@@ -50,7 +50,7 @@ Permafrost, commit `083a99cace3eb047e7a3ccb7dc6b22eb78e3967f`: [formation.c](htt
 
 ### S012
 
-Собственные реализации и эксперименты OpenRTS: [GroupDestinations.cs](../../../src/OpenRTS.Navigation/GroupDestinations.cs), [групповое движение](../../../src/OpenRTS.Gameplay/Simulation/SimulationWorld.GroupMovement.cs), [проверки](../../../tests/OpenRTS.Tests/LocalNavigationChecks.cs), [сырые измерения](measurements.json), [верификация](../../verification/006-compact-group-navigation.md). Именно эти сценарии подтверждают свойства нашего кода; источники S001–S011 сами их не доказывают.
+Собственные реализации и эксперименты OpenWarfare RTS: [GroupDestinations.cs](../../../src/OpenWarfareRTS.Navigation/GroupDestinations.cs), [групповое движение](../../../src/OpenWarfareRTS.Gameplay/Simulation/SimulationWorld.GroupMovement.cs), [проверки](../../../tests/OpenWarfareRTS.Tests/LocalNavigationChecks.cs), [сырые измерения](measurements.json), [верификация](../../verification/006-compact-group-navigation.md). Именно эти сценарии подтверждают свойства нашего кода; источники S001–S011 сами их не доказывают.
 
 ## Связь выводов с доказательствами
 

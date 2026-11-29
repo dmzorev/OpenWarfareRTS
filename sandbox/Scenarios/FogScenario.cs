@@ -1,16 +1,16 @@
 using System;
 using DeclarativeContent;
-using OpenRTS.Content;
-using OpenRTS.Core;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
 using System.Text.RegularExpressions;
 
-namespace OpenRTS.Samples;
+namespace OpenWarfareRTS.Samples;
 
 public static class FogScenario
 {
-    public static OpenRTS.Core.Orders.WorldCommand[] Commands => [new(1, 0, 1, OpenRTS.Core.Orders.CommandKind.Move, new(1), new(30 * 1024, 12 * 1024))];
-    public static OpenRTS.Core.Orders.WorldCommand[] RadarCommands =>
-        [new OpenRTS.Core.Orders.WorldCommand(1, 0, 1, OpenRTS.Core.Orders.CommandKind.AttackContact, new(2), Owner: 1) { ContactId = 1 }];
+    public static OpenWarfareRTS.Core.Orders.WorldCommand[] Commands => [new(1, 0, 1, OpenWarfareRTS.Core.Orders.CommandKind.Move, new(1), new(30 * 1024, 12 * 1024))];
+    public static OpenWarfareRTS.Core.Orders.WorldCommand[] RadarCommands =>
+        [new OpenWarfareRTS.Core.Orders.WorldCommand(1, 0, 1, OpenWarfareRTS.Core.Orders.CommandKind.AttackContact, new(2), Owner: 1) { ContactId = 1 }];
     public static string AddVision(string yaml) => Regex.Replace(Regex.Replace(yaml, @"(?m)^  Vision:.*\r?\n", ""), @"(?m)^([\w-]+):\s*$", "$0\n  Vision: {Radius: 6144}");
     public static string AddRadarWeapons(string yaml) =>
         Regex.Replace(yaml, @"(?m)^cannon:\r?\n  Weapon:$", "$0\n    MinimumContact: Contact");

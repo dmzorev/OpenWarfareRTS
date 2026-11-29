@@ -9,17 +9,17 @@
 - Прямой путь и общие групповые деревья обрабатываются штатно. Флаг включает адресную подготовку точной геометрии для взвешенного планировщика, в том числе перед построением общего поля.
 - Коридор рассматривается для отдельного наземного запроса, если расстояние по прямой до разрешённой цели не меньше 32 мировых клеток по 1 024 единицы, а terrain sample крупнее точного шага 512. Поле выбирается при нескольких подробных запросах к одному узлу одного профиля, при совпадении с целью другого активного индивидуального приказа того же профиля или при наличии готового поля.
 - A* по terrain samples задаёт полосу в одну клетку вокруг своего пути, затем A* на точной решётке ищет внутри неё. Если полоса не даёт маршрута, оставшийся бюджет идёт на поиск по всей точной решётке. Лимит одного запроса — 131 072 раскрытия суммарно. При отсутствии результата используется штатное поле. Число попыток коридора за тик равно бюджету новых полей в настройках планировщика. Остальные уникальные запросы ожидают следующего тика.
-- Точные повороты и конечная позиция попадают в существующий `NavigationRoute`. Локальный обход, swept-коллизии, смещение занятых групповых целей и смена ревизии используют штатные правила. Кэш рабочих массивов поиска производный и переиспользуется между профилями планировщика. [Выбор запроса](../../src/OpenRTS.Gameplay/Simulation/SimulationWorld.Locomotion.cs) · [Поиск](../../src/OpenRTS.Navigation/CoarseCorridorSearch.cs)
+- Точные повороты и конечная позиция попадают в существующий `NavigationRoute`. Локальный обход, swept-коллизии, смещение занятых групповых целей и смена ревизии используют штатные правила. Кэш рабочих массивов поиска производный и переиспользуется между профилями планировщика. [Выбор запроса](../../src/OpenWarfareRTS.Gameplay/Simulation/SimulationWorld.Locomotion.cs) · [Поиск](../../src/OpenWarfareRTS.Navigation/CoarseCorridorSearch.cs)
 
 ## Воспроизведение
 
 ```sh
-dotnet build tools/OpenRTS.Headless -c Release
-DOTNET_TieredCompilation=0 dotnet run --project tools/OpenRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-live-compare --ticks=1024 --workers=1
-DOTNET_TieredCompilation=0 dotnet run --project tools/OpenRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-live-compare --ticks=1024 --workers=4 --reverse-jobs
+dotnet build tools/OpenWarfareRTS.Headless -c Release
+DOTNET_TieredCompilation=0 dotnet run --project tools/OpenWarfareRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-live-compare --ticks=1024 --workers=1
+DOTNET_TieredCompilation=0 dotnet run --project tools/OpenWarfareRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-live-compare --ticks=1024 --workers=4 --reverse-jobs
 ```
 
-`--navigation-live-compare` повторяет 23 сценария [предыдущего прогона L0](066-addressed-navigation-preparation.md). В обоих режимах команды поступают в `World.Step`. Позиции считываются после каждого тика. Первый шаг — первое фактическое изменение позиции. Прибытие засчитывается при остановке в фактической цели движения, включая корректировки и групповые слоты. Отдельно считается прибытие в исходную точку команды. Поля `FirstStep`, `LastFirstStep`, `FirstArrival` и `LastArrival` содержат тик и суммарную длительность `World.Step` до конца этого тика. Последнее прибытие относится только к завершившим движение. Стенд работает без ожидания таймера и изолирует измерение от рендера и чтения позиций. Сценарий с 10 000 объектов наблюдается 384 тика, остальные — 1 024. [Стенд](../../tools/OpenRTS.Headless/NavigationBaselineBenchmark.Live.cs)
+`--navigation-live-compare` повторяет 23 сценария [предыдущего прогона L0](066-addressed-navigation-preparation.md). В обоих режимах команды поступают в `World.Step`. Позиции считываются после каждого тика. Первый шаг — первое фактическое изменение позиции. Прибытие засчитывается при остановке в фактической цели движения, включая корректировки и групповые слоты. Отдельно считается прибытие в исходную точку команды. Поля `FirstStep`, `LastFirstStep`, `FirstArrival` и `LastArrival` содержат тик и суммарную длительность `World.Step` до конца этого тика. Последнее прибытие относится только к завершившим движение. Стенд работает без ожидания таймера и изолирует измерение от рендера и чтения позиций. Сценарий с 10 000 объектов наблюдается 384 тика, остальные — 1 024. [Стенд](../../tools/OpenWarfareRTS.Headless/NavigationBaselineBenchmark.Live.cs)
 
 ## Результаты
 

@@ -1,6 +1,6 @@
 using Friflo.Engine.ECS;
 
-// Feasibility probe, not a benchmark or an OpenRTS implementation.
+// Feasibility probe, not a benchmark or an OpenWarfare RTS implementation.
 CheckMembershipAndBarriers();
 CheckHandles();
 var serial = Run(1, false);

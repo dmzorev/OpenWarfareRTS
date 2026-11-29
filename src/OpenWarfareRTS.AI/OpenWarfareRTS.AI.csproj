@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><IsPackable>false</IsPackable></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../OpenWarfareRTS.Gameplay/OpenWarfareRTS.Gameplay.csproj" /></ItemGroup>
+</Project>

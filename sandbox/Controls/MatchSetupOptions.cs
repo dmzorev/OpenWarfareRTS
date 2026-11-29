@@ -2,11 +2,11 @@ using System;
 using System.Text.Json;
 using System.Security.Cryptography;
 using System.Text;
-using OpenRTS.Content;
-using OpenRTS.Core;
-using OpenRTS.Core.Visibility;
-using OpenRTS.Network;
-using OpenRTS.Samples;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Visibility;
+using OpenWarfareRTS.Network;
+using OpenWarfareRTS.Samples;
 
 public sealed record MatchSeat(SlotController Controller, int Start, uint Team = 0);
 public sealed record MatchSetupOptions(string Map, string Mode, int Fog, int Delay, int TickRate, MatchSeat[] Seats,

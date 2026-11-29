@@ -1,9 +1,9 @@
 using System;
 using DeclarativeContent;
 using Godot;
-using OpenRTS.AI;
-using OpenRTS.Content;
-using OpenRTS.Core;
+using OpenWarfareRTS.AI;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
 
 public partial class Sandbox
 {
@@ -62,7 +62,7 @@ public partial class Sandbox
         var modes = setChoices.Select(choice => (choice.Title, Set(choice.Path))).ToArray();
         _setupMaps = maps.ToDictionary(m => m.Item3.Id, m => m.Item3);
         _setupSets = modes.ToDictionary(m => m.Item2.Id, m => m.Item2);
-        try { _networkAdvertiser ??= new OpenRTS.Network.LanGames(() => System.Threading.Volatile.Read(ref _advertisement)?.Invoke()); }
+        try { _networkAdvertiser ??= new OpenWarfareRTS.Network.LanGames(() => System.Threading.Volatile.Read(ref _advertisement)?.Invoke()); }
         catch (System.Net.Sockets.SocketException error) { GD.PushWarning("LAN discovery: " + error.Message); }
         ListenForGameLists();
         _matchSetup = new() { LocalRegistry = _lanRegistry };
@@ -107,7 +107,7 @@ public partial class Sandbox
             _matchSetup!.SetLaunching(true, "Подготовка поля боя…");
             StartSession();
         }
-        catch (Exception error) when (error is ContentException or ArgumentException or InvalidDataException or IOException or System.Security.Cryptography.CryptographicException or OpenRTS.Network.MatchDirectoryException)
+        catch (Exception error) when (error is ContentException or ArgumentException or InvalidDataException or IOException or System.Security.Cryptography.CryptographicException or OpenWarfareRTS.Network.MatchDirectoryException)
         {
             MatchSetupFailed(error, canRetry: true);
         }
@@ -136,11 +136,11 @@ public partial class Sandbox
             if (_publications.Count != 0) _matchSetup!.ShowDirectoryPublication(string.Join("\n", _publications.Select(p => p.Publication.Status).Distinct()));
             _matchSetup!.SetNetworkStatus(NetworkStatusText(network), network.Fingerprint);
             _matchSetup.UpdateNetworkLobby(network);
-            if (_verifyNetwork && network.State.Match != Guid.Empty && network.State.Phase == OpenRTS.Network.MatchPhase.Lobby)
+            if (_verifyNetwork && network.State.Match != Guid.Empty && network.State.Phase == OpenWarfareRTS.Network.MatchPhase.Lobby)
             {
                 VerifyDirectoryCapacities(network);
                 if (network.Player != 0 && _networkReadyRevision != network.State.Revision) { network.Ready(network.State.Revision); _networkReadyRevision = network.State.Revision; }
-                if (network.IsHost && network.State.Spectators == _networkVerifySpectators && network.State.Slots.All(p => p.Controller != OpenRTS.Network.SlotController.Human || p.Connected && p.Ready)) network.Start();
+                if (network.IsHost && network.State.Spectators == _networkVerifySpectators && network.State.Slots.All(p => p.Controller != OpenWarfareRTS.Network.SlotController.Human || p.Connected && p.Ready)) network.Start();
             }
         }
         using var frame = _session.Frames.AcquireLatest();
@@ -150,7 +150,7 @@ public partial class Sandbox
             if (_session.Network is { } joined)
             {
                 _configuredOptions = MatchSetupOptions.Parse(joined.LobbySettings);
-                _mapMatch = PrepareMap(_configuredOptions); _matchFogMode = (OpenRTS.Core.Visibility.FogMode)_configuredOptions.Fog;
+                _mapMatch = PrepareMap(_configuredOptions); _matchFogMode = (OpenWarfareRTS.Core.Visibility.FogMode)_configuredOptions.Fog;
                 _fogViewer = joined.Player; _networkPlayer = joined.Player;
                 _opponentStarts = _configuredOptions.PlayerSlots(_mapMatch.Map);
             }
@@ -179,7 +179,7 @@ public partial class Sandbox
     }
     private SimulationWorld CreateConfiguredWorld(MapMatch map, MatchSetupOptions options)
     {
-        return options.CreateWorld(map, _workers, _networkMode != 0 || options.Local || options.Seats.Any(s => s.Controller == OpenRTS.Network.SlotController.Ai));
+        return options.CreateWorld(map, _workers, _networkMode != 0 || options.Local || options.Seats.Any(s => s.Controller == OpenWarfareRTS.Network.SlotController.Ai));
     }
 
     private void MatchSetupFailed(Exception error, bool canRetry)

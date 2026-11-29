@@ -2,9 +2,9 @@ using System;
 using System.Linq;
 using System.Text.Json;
 using Godot;
-using OpenRTS.Core;
-using OpenRTS.Core.Orders;
-using OpenRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Orders;
+using OpenWarfareRTS.Content;
 
 public partial class Sandbox
 {
@@ -51,7 +51,7 @@ public partial class Sandbox
                 throw new InvalidOperationException($"Sprite scene size grew with entity count: {sprites.SpriteCount}, expected {expectedStress}.");
             var savedDisplay = _displayPoses; int savedCount = _displayCount;
             _displayPoses = stress; _displayCount = stress.Length; RefreshSelection();
-            _selection.Change(stress.Select(p => p.Id), OpenRTS.Godot.Controls.SelectionChange.Replace); UpdateSelection(1);
+            _selection.Change(stress.Select(p => p.Id), OpenWarfareRTS.Godot.Controls.SelectionChange.Replace); UpdateSelection(1);
             if (_selectionRing!.Multimesh.VisibleInstanceCount != 10000 || _selectionRing.GetChildCount() != 0)
                 throw new InvalidOperationException("Selection rings created per-entity nodes or lost selected IDs.");
             _displayPoses = savedDisplay; _displayCount = savedCount;
@@ -100,7 +100,7 @@ public partial class Sandbox
             if (spread > 0.07) throw new InvalidOperationException($"Rocketeer walking exposure flickers: torso spread={spread:P2}.");
             GD.Print($"OPENRTS_WALK_EXPOSURE:PASS torso luminance spread={spread:P2}");
         }
-        var probe = new OpenRTS.Godot.Rendering.SpriteWorldView(_catalog!, _modelCatalog!); AddChild(probe.Node);
+        var probe = new OpenWarfareRTS.Godot.Rendering.SpriteWorldView(_catalog!, _modelCatalog!); AddChild(probe.Node);
         foreach (string id in new[] { "rifleman", "rocketeer" })
         {
             int unit = _catalog!.Units.ToList().FindIndex(u => u.Id == id); var type = _catalog.Units[unit];
@@ -135,7 +135,7 @@ public partial class Sandbox
         }
         _camera!.Size = 4; _camera.Position = new(17, 40, 15.8f);
         _selectionRing!.Visible = false;
-        _label!.Text = "OPENRTS / WALK CYCLE\n\n4 frames · 8 FPS · simulation time";
+        _label!.Text = "OPENWARFARE RTS / WALK CYCLE\n\n4 frames · 8 FPS · simulation time";
         string path = Path.GetFullPath(_capturePath!);
         for (int i = 0; i < 4; i++)
         {
@@ -164,7 +164,7 @@ public partial class Sandbox
         if (ResourceSaver.Save(frames, resource) != Error.Ok) throw new IOException("Failed to create sequence verification fixture.");
         var units = UnitCatalog.Load([new("sequence-test", "u: {Health: {HP: 1}, Presentation: {Model: m, Animations: [idle, move, fire]}}")]);
         var models = ModelCatalog.Load([new("sequence-model", $"m: {{Model: {{Parts: {{body: {{Resource: '{resource}'}}}}, Animations: {{idle: {{Sequence: stand, Parts: [body]}}, move: {{Sequence: travel, Parts: [body]}}, fire: {{Sequence: shoot, Parts: [body]}}}}}}}}")]);
-        var probe = new OpenRTS.Godot.Rendering.SpriteWorldView(units, models); AddChild(probe.Node);
+        var probe = new OpenWarfareRTS.Godot.Rendering.SpriteWorldView(units, models); AddChild(probe.Node);
         var type = units.Units[0];
         foreach (var sample in new[] { (0, "frame0"), (3, "frame1"), (8, "frame2"), (11, "frame1"), (15, "frame0") })
             Check(type.MoveAnimation, 0, sample.Item1, sample.Item2);

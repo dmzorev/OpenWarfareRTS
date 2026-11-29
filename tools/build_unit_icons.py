@@ -79,7 +79,7 @@ environment.setdefault("DOTNET_CLI_HOME", str(ROOT / ".dotnet-home"))
 environment.setdefault("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
 environment.setdefault("DOTNET_NOLOGO", "1")
 environment.setdefault("NUGET_PACKAGES", str(ROOT / ".packages"))
-subprocess.run(["dotnet", "build", str(SANDBOX / "OpenRTS.Sandbox.csproj"), "-m:1",
+subprocess.run(["dotnet", "build", str(SANDBOX / "OpenWarfareRTS.Sandbox.csproj"), "-m:1",
                 "-p:UseSharedCompilation=false"], cwd=ROOT, check=True, env=environment)
 declaration_path = (game.parent / "icons" / "icons.yaml").resolve() if args.install else (output / "icons.yaml").resolve()
 command = [godot, "--log-file", str(Path(tempfile.gettempdir()) / "openrts-unit-icons-godot.log"),

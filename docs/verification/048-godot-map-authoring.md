@@ -10,7 +10,7 @@
 - Scene extraction — **25 checks**, code 0.
 - Editor operations — **24 checks**, code 0.
 - Регрессии независимых Maps: **14/14**, code 0 (текущие Debug binaries, `--filter=Maps`).
-- Дополнительно `dotnet build sandbox/OpenRTS.Sandbox.csproj --configuration ExportRelease --no-restore`: **0 warnings / 0 errors**. Это проверка компиляции без TOOLS/editor API, не полный export игры.
+- Дополнительно `dotnet build sandbox/OpenWarfareRTS.Sandbox.csproj --configuration ExportRelease --no-restore`: **0 warnings / 0 errors**. Это проверка компиляции без TOOLS/editor API, не полный export игры.
 
 Существующий полный Gameplay набор в B2 не повторялся: Core/Gameplay/Content/Network и M1 loader не менялись. Восемь известных сбоев полного набора из [047](047-map-compilation.md) этим результатом не объявляются исправленными.
 

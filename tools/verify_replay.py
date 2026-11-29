@@ -44,7 +44,7 @@ if result.returncode or 'OPENRTS_REPLAY_PASS:' not in text:
 expected = next(line.split(':', 1)[1] for line in host.splitlines() if line.startswith('OPENRTS_NETWORK_PASS:'))
 if f'OPENRTS_REPLAY_PASS:{expected}' not in text:
     raise RuntimeError('Godot final replay hash differs from the network match')
-headless = ['dotnet', 'run', '--project', 'tools/OpenRTS.Replay', '--no-build', '--no-launch-profile', '--', paths[0]]
+headless = ['dotnet', 'run', '--project', 'tools/OpenWarfareRTS.Replay', '--no-build', '--no-launch-profile', '--', paths[0]]
 if args.map:
     headless += ['--map=' + args.map]
 result = subprocess.run(headless, cwd=root, capture_output=True, text=True, check=True, timeout=30)

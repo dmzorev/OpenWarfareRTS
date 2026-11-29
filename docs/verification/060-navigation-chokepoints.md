@@ -10,7 +10,7 @@
 - Для скорости убрана swept-проверка `TerrainGeometry.Clear` на каждом ребре портала/Dijkstra; oracle стал клеточным (тело проверяется в центрах клеток, не на каждом swept-ребре). Это осознанное приближение L1.5, не финальная семантика.
 - 6 проверок L1/L1.5: open/same-zone, S/M/L на стене, узкий gap, мост/вода, cap+детерминизм, chokepoint split.
 - Сырые данные: [navigation-chokepoints.json](navigation-chokepoints.json); полный набор — [navigation-zones.json](navigation-zones.json).
-- Команда: `dotnet run --project tools/OpenRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-zones`.
+- Команда: `dotnet run --project tools/OpenWarfareRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-zones`.
 
 ## Результаты (Apple M3 Max, Release, TieredCompilation=0)
 

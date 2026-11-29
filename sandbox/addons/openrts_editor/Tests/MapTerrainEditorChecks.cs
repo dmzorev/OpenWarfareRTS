@@ -1,8 +1,8 @@
 #if TOOLS
 using Godot;
-using OpenRTS.Content;
-using OpenRTS.Core.Navigation;
-using OpenRTS.Godot.Authoring;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core.Navigation;
+using OpenWarfareRTS.Godot.Authoring;
 
 internal static class MapTerrainEditorChecks
 {
@@ -34,7 +34,7 @@ internal static class MapTerrainEditorChecks
         try
         {
             var models = GameManifest.Load(ProjectSettings.GlobalizePath(root.ContentManifest)).LoadModels();
-            _ = new OpenRTS.Godot.Rendering.SpriteWorldView(catalog, models, framesFor: _ => throw new ArgumentException("Missing test frames"));
+            _ = new OpenWarfareRTS.Godot.Rendering.SpriteWorldView(catalog, models, framesFor: _ => throw new ArgumentException("Missing test frames"));
         }
         catch (ArgumentException) { loaderFailed = true; }
         check(loaderFailed && Performance.GetMonitor(Performance.Monitor.ObjectNodeCount) == nodes, "Failed Models loader leaked its native preview node.");

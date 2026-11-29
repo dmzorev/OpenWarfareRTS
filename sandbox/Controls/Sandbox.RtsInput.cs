@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using OpenRTS.Content;
-using OpenRTS.Core;
-using OpenRTS.Core.Orders;
-using OpenRTS.Core.Visibility;
-using OpenRTS.Godot.Controls;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Orders;
+using OpenWarfareRTS.Core.Visibility;
+using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox
 {
@@ -208,8 +208,8 @@ public partial class Sandbox
         if (_recordPlaytest) return owner == 1 && _session?.Completion.IsCompleted == false;
         if (_networkMode != 0)
             return _session?.Network is { Player: > 0 } n && !n.Completion.IsCompleted &&
-                n.State.Phase is OpenRTS.Network.MatchPhase.Playing or OpenRTS.Network.MatchPhase.Paused &&
-                n.State.Slots[(int)n.Player - 1].Controller == OpenRTS.Network.SlotController.Human && owner == _fogViewer;
+                n.State.Phase is OpenWarfareRTS.Network.MatchPhase.Playing or OpenWarfareRTS.Network.MatchPhase.Paused &&
+                n.State.Slots[(int)n.Player - 1].Controller == OpenWarfareRTS.Network.SlotController.Human && owner == _fogViewer;
         return PlayerFog ? owner == _fogViewer : owner == 1 || _opponentProfile is null && _mapMatch is not null && owner is >= 2 and <= MapScenario.MaximumPlayers;
     }
     private uint CommandOwner => _recordPlaytest ? 1 : _networkMode != 0 ? _fogViewer : PlayerFog ? _fogViewer : _opponentProfile is null ? Selected()?.Presentation.Owner ?? 1 : 1;

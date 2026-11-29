@@ -65,6 +65,6 @@ Step allocations units1000:5992→7640байт, units10000:41992→43640за256�
 ./tools/dev.sh verify
 ```
 
-Release combat samples: build `tests/OpenRTS.Tests/OpenRTS.Tests.csproj -c Release`, затем запуск executable с `--filter=10000 active shooters` или `--filter=10000 live projectiles` (значение фильтра передаётся одним аргументом). Для чисел этого отчёта установлен `DOTNET_TieredCompilation=0`. При сравнении прежнего Core public API должен оставаться совместимым; новая test assembly здесь побайтово одинакова для обеих сторон.
+Release combat samples: build `tests/OpenWarfareRTS.Tests/OpenWarfareRTS.Tests.csproj -c Release`, затем запуск executable с `--filter=10000 active shooters` или `--filter=10000 live projectiles` (значение фильтра передаётся одним аргументом). Для чисел этого отчёта установлен `DOTNET_TieredCompilation=0`. При сравнении прежнего Core public API должен оставаться совместимым; новая test assembly здесь побайтово одинакова для обеих сторон.
 
 Следующий этап — замена legacy mapping/live views, MotionIndex и per-ID group routes. ECS не устраняет cold navigation spikes и заторы автоматически; результаты разнесённых stationary пар не обещают такую же скорость плотной движущейся армии, массовых взрывов или Godot с10000эффектов.

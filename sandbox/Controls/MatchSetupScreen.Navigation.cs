@@ -1,12 +1,12 @@
 using System;
 using Godot;
-using OpenRTS.Network;
+using OpenWarfareRTS.Network;
 
 public sealed partial class MatchSetupScreen
 {
     private readonly OptionButton _joinRole = new() { Name = "JoinRole" };
-    private readonly LineEdit _gameName = new() { Text = "Игра OpenRTS", MaxLength = 64, PlaceholderText = "Название игры", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-    public string NetworkGameName => _gameName.Text.Trim().Length == 0 ? "Игра OpenRTS" : _gameName.Text.Trim();
+    private readonly LineEdit _gameName = new() { Text = "Игра OpenWarfare RTS", MaxLength = 64, PlaceholderText = "Название игры", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+    public string NetworkGameName => _gameName.Text.Trim().Length == 0 ? "Игра OpenWarfare RTS" : _gameName.Text.Trim();
     private LanGames? _browser;
     private VBoxContainer _gameRows = null!;
     private Label _gameStatus = null!;
@@ -30,7 +30,7 @@ public sealed partial class MatchSetupScreen
         var top = new HBoxContainer(); box.AddChild(top);
         top.AddChild(Button("‹ Назад", () => Back(key)));
         var label = new Label { Text = heading, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; label.AddThemeFontSizeOverride("font_size", 25); top.AddChild(label);
-        top.AddChild(new Label { Text = "OPENRTS", Modulate = new("#b5bc93") });
+        top.AddChild(new Label { Text = "OPENWARFARE RTS", Modulate = new("#b5bc93") });
         box.AddChild(new HSeparator()); _pages[key] = scroll; return box;
     }
     private static Button Button(string text, Action pressed, string? name = null)
@@ -65,7 +65,7 @@ public sealed partial class MatchSetupScreen
         var body = new HBoxContainer(); layer.AddChild(body);
         var column = new VBoxContainer { CustomMinimumSize = new(300, 0), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter }; body.AddChild(column);
         column.AddChild(new Label { Text = "СТРАТЕГИЧЕСКОЕ КОМАНДОВАНИЕ", Modulate = new("#c9bb8b") });
-        var title = new Label { Text = "OPENRTS" }; title.AddThemeFontSizeOverride("font_size", 58); column.AddChild(title);
+        var title = new Label { Text = "OPENWARFARE RTS" }; title.AddThemeFontSizeOverride("font_size", 58); column.AddChild(title);
         column.AddChild(new Label { Text = "Выберите поле боя", Modulate = new("#b8c2aa") }); column.AddChild(new HSeparator());
         column.AddChild(Button("Skirmish", OpenSkirmish, "MainSkirmish"));
         column.AddChild(Button("Multiplayer", () => ShowPage("browser"), "MainMultiplayer"));
@@ -87,7 +87,7 @@ public sealed partial class MatchSetupScreen
         _playerCountRow.AddChild(_count);
         left.AddChild(_players);
         var fill = new Control { CustomMinimumSize = new(0, 150), SizeFlagsVertical = Control.SizeFlags.ExpandFill }; left.AddChild(fill);
-        left.AddChild(new Label { Text = "Одинаковый альянс — союзники. Фракция пока одна: OpenRTS.", Modulate = new("#9ba98e") });
+        left.AddChild(new Label { Text = "Одинаковый альянс — союзники. Фракция пока одна: OpenWarfare RTS.", Modulate = new("#9ba98e") });
         left.AddChild(_status);
         var right = new VBoxContainer { CustomMinimumSize = new(260, 0) }; body.AddChild(right);
         right.AddChild(_preview); _preview.GuiInput += input => { if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && Editable) ShowPage("maps"); };

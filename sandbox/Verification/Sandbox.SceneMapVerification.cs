@@ -1,5 +1,5 @@
 using Godot;
-using OpenRTS.Core;
+using OpenWarfareRTS.Core;
 
 public partial class Sandbox
 {
@@ -17,7 +17,7 @@ public partial class Sandbox
         players.Select(1);
         players.EmitSignal(OptionButton.SignalName.ItemSelected, 1);
         var fog = (OptionButton)_matchSetup.FindChild("Fog", owned: false);
-        fog.Select((int)OpenRTS.Core.Visibility.FogMode.Visible);
+        fog.Select((int)OpenWarfareRTS.Core.Visibility.FogMode.Visible);
         fog.EmitSignal(OptionButton.SignalName.ItemSelected, fog.Selected);
         modes.Select(1);
         modes.EmitSignal(OptionButton.SignalName.ItemSelected, 1);

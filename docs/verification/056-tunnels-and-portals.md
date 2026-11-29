@@ -5,7 +5,7 @@
 | Проверка | Результат |
 | --- | --- |
 | Сборка | `./tools/dev.sh build` — без ошибок и предупреждений |
-| Транзитные unit-тесты | `dotnet run --project tests/OpenRTS.Tests -- --filter=Transit` — 8 проверок пройдено |
+| Транзитные unit-тесты | `dotnet run --project tests/OpenWarfareRTS.Tests -- --filter=Transit` — 8 проверок пройдено |
 | Сеть по умолчанию и карта | `TransitMapChecks` проверяет `tunnels`/`portals`, все `SpeedMode`, независимые сети, round-trip формата 7 и отказ неверной сети |
 | Скорость и маршрут | `Transit: speed, route choice, ownership, chained group moves, destruction and snapshot` — 52/13/13/2 тика, цепочка двух сетей на группе |
 | Фиксированные тики | Портал `FixedTicks` с `Speed: 5` проходит за 5 тиков при расстоянии 2 и 14 клеток; `tickPassTicks = 5` |
@@ -21,7 +21,7 @@
 ```sh
 ./tools/dev.sh headless --transit --workers=1
 ./tools/dev.sh headless --transit --workers=4 --reverse-jobs
-dotnet run --project tests/OpenRTS.Tests --no-build --no-launch-profile -- --filter=Transit
+dotnet run --project tests/OpenWarfareRTS.Tests --no-build --no-launch-profile -- --filter=Transit
 ```
 
 Headless-вывод:

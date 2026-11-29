@@ -3,7 +3,7 @@
 16 ноября 2026, Godot 4.7.2 .NET / Compatibility, macOS Apple M3 Max.
 
 - Сборка решения: без предупреждений и ошибок.
-- Исполняемые проверки OpenRTS: 334 passed / 0 failed.
+- Исполняемые проверки OpenWarfare RTS: 334 passed / 0 failed.
 - DeclarativeContent: 20 passed.
 - Godot `--jamming --verify-simulation --ticks=100`: PASS. Проверены отсутствие кругов без выделения, основной радар HQ без вторичных кругов, режим Always, маска владельцев, два круга выбранного генератора, непрозрачность 42% в alpha-blended пакете и порядок CanvasLayer меню.
 - Godot `--verify-presentation`: PASS, включая 10000 объектов и повторное использование буферов; отдельная проверка боевых слоёв также PASS.

@@ -6,20 +6,20 @@
 
 ### S001
 
-**OpenRTS:** `b6ffbf0551beeffaf2d2f30d6822e45ec982f86b`; рабочее дерево было чистым при начале этого дополнения. Предыдущая часть обсуждения читала `9d7dafd239ca4bc9737ce4f62dc61ad7439beccf` с локальными изменениями; существенное навигационное поведение перепроверено на новой основе.
+**OpenWarfare RTS:** `b6ffbf0551beeffaf2d2f30d6822e45ec982f86b`; рабочее дерево было чистым при начале этого дополнения. Предыдущая часть обсуждения читала `9d7dafd239ca4bc9737ce4f62dc61ad7439beccf` с локальными изменениями; существенное навигационное поведение перепроверено на новой основе.
 
 Изучены:
 
-- [GameMap](../../../src/OpenRTS.Content/Maps/GameMap.cs): `Load` и `Prepare`, схема terrain/brushes, slots, исходные IDs и порядок placements.
-- [TerrainLayout](../../../src/OpenRTS.Content/Maps/TerrainLayout.cs): независимые terrain/visual и `CreateGrid`.
-- [MapMatch](../../../src/OpenRTS.Content/Maps/MapMatch.cs): `CreateWorld`, строки 25–57; обычное создание размещений, диагностика и Dispose при ошибке.
-- [RouteGeometry](../../../src/OpenRTS.Navigation/RouteGeometry.cs): `Prepare`, строка 37; ленивые допустимость узлов/рёбер точного графа.
-- [DestinationResolver](../../../src/OpenRTS.Navigation/DestinationResolver.cs): `Component`, строка 23; первый запрос размечает граф; `CanReach` сохраняет прямую проверку.
-- [WeightedNavigator](../../../src/OpenRTS.Navigation/WeightedNavigator.cs): `SetGrid` 49, `Prepare` 73, `Build` 141, `WriteState` 167. Поля по профилю/цели, полный сброс, FIFO и метаданные в записываемом состоянии. Таймер начинается после подготовки geometry, около строки 96.
-- [TerrainRoutePlanner](../../../src/OpenRTS.Navigation/TerrainRoutePlanner.cs): выбор режима, `WeightedGroupRoute` 146, `WriteState` 177; разделяемые деревья и включение runtime-состояния навигации.
-- [SimulationWorld.Locomotion](../../../src/OpenRTS.Gameplay/Simulation/SimulationWorld.Locomotion.cs): `PrepareWeightedRoutes` 36; прямой путь, проверка связности, группа/личные поля.
-- [SimulationWorld.Footprints](../../../src/OpenRTS.Gameplay/Simulation/SimulationWorld.Footprints.cs): `ComposeFootprints` 31 и `CommitGrid` 89; композиция по ID и инвалидация агентов.
-- [Locomotor](../../../src/OpenRTS.Navigation/Locomotor.cs): независимые Speed/Cost, тело и ограничения поверхности. Текущий `NavigationKey` не следует автоматически считать полным внешним ключом постоянного файла: он используется внутри уже согласованных definitions.
+- [GameMap](../../../src/OpenWarfareRTS.Content/Maps/GameMap.cs): `Load` и `Prepare`, схема terrain/brushes, slots, исходные IDs и порядок placements.
+- [TerrainLayout](../../../src/OpenWarfareRTS.Content/Maps/TerrainLayout.cs): независимые terrain/visual и `CreateGrid`.
+- [MapMatch](../../../src/OpenWarfareRTS.Content/Maps/MapMatch.cs): `CreateWorld`, строки 25–57; обычное создание размещений, диагностика и Dispose при ошибке.
+- [RouteGeometry](../../../src/OpenWarfareRTS.Navigation/RouteGeometry.cs): `Prepare`, строка 37; ленивые допустимость узлов/рёбер точного графа.
+- [DestinationResolver](../../../src/OpenWarfareRTS.Navigation/DestinationResolver.cs): `Component`, строка 23; первый запрос размечает граф; `CanReach` сохраняет прямую проверку.
+- [WeightedNavigator](../../../src/OpenWarfareRTS.Navigation/WeightedNavigator.cs): `SetGrid` 49, `Prepare` 73, `Build` 141, `WriteState` 167. Поля по профилю/цели, полный сброс, FIFO и метаданные в записываемом состоянии. Таймер начинается после подготовки geometry, около строки 96.
+- [TerrainRoutePlanner](../../../src/OpenWarfareRTS.Navigation/TerrainRoutePlanner.cs): выбор режима, `WeightedGroupRoute` 146, `WriteState` 177; разделяемые деревья и включение runtime-состояния навигации.
+- [SimulationWorld.Locomotion](../../../src/OpenWarfareRTS.Gameplay/Simulation/SimulationWorld.Locomotion.cs): `PrepareWeightedRoutes` 36; прямой путь, проверка связности, группа/личные поля.
+- [SimulationWorld.Footprints](../../../src/OpenWarfareRTS.Gameplay/Simulation/SimulationWorld.Footprints.cs): `ComposeFootprints` 31 и `CommitGrid` 89; композиция по ID и инвалидация агентов.
+- [Locomotor](../../../src/OpenWarfareRTS.Navigation/Locomotor.cs): независимые Speed/Cost, тело и ограничения поверхности. Текущий `NavigationKey` не следует автоматически считать полным внешним ключом постоянного файла: он используется внутри уже согласованных definitions.
 
 Номера строк — ориентиры этой ревизии, не обещание неизменности ссылок после будущих изменений. Текущие данные не содержат готового постоянного кэша карты, секторного стратегического атласа или реализованных этапов MC1–MC9.
 
@@ -39,10 +39,10 @@
 
 Текущий ИИ и предшествующий план:
 
-- [BaseConstructionPlanner](../../../src/OpenRTS.AI/BaseConstructionPlanner.cs): `SearchBudget = 256` (13), `FindSite` (126), terrain/occupancy/access/range checks (149–154), `SiteOccupancy` (187).
-- [BuildingSiteSearch](../../../src/OpenRTS.AI/BuildingSiteSearch.cs): `IBuildingSiteSearch` и кольца `CompactBuildingSiteSearch`, четыре поворота.
-- [SkirmishAi](../../../src/OpenRTS.AI/SkirmishAi.cs): `Plan` (55), копирование и фильтрация poses (64–65), `PlanCapture` (178), `PlanMineUpgrade` (220), сортировка по квадрату прямого расстояния (209/255). Полный world остаётся доступен планировщику; наличие фильтра poses не доказывает полной защиты от скрытой информации.
-- [ArmyPlanner](../../../src/OpenRTS.AI/ArmyPlanner.cs): переданные rally/objective и вычисление `RallyPoint`; стратегический атлас карты здесь пока не реализован.
+- [BaseConstructionPlanner](../../../src/OpenWarfareRTS.AI/BaseConstructionPlanner.cs): `SearchBudget = 256` (13), `FindSite` (126), terrain/occupancy/access/range checks (149–154), `SiteOccupancy` (187).
+- [BuildingSiteSearch](../../../src/OpenWarfareRTS.AI/BuildingSiteSearch.cs): `IBuildingSiteSearch` и кольца `CompactBuildingSiteSearch`, четыре поворота.
+- [SkirmishAi](../../../src/OpenWarfareRTS.AI/SkirmishAi.cs): `Plan` (55), копирование и фильтрация poses (64–65), `PlanCapture` (178), `PlanMineUpgrade` (220), сортировка по квадрату прямого расстояния (209/255). Полный world остаётся доступен планировщику; наличие фильтра poses не доказывает полной защиты от скрытой информации.
+- [ArmyPlanner](../../../src/OpenWarfareRTS.AI/ArmyPlanner.cs): переданные rally/objective и вычисление `RallyPoint`; стратегический атлас карты здесь пока не реализован.
 - [План баз](../rts-ai-architecture/base-management.md) и [общий проект ИИ](../rts-ai-architecture/README.md): статусы отдельных срезов сохранены; предложения этой папки уточняют географический вход.
 
 Это статическое чтение, не игровой аудит силы или полная проверка всех каналов knowledge leak.
@@ -51,7 +51,7 @@
 
 [ADR033](../../decisions/033-fog-of-war.md) и [ADR034](../../decisions/034-sensor-observations.md): круговой обзор без terrain/height occlusion, режимы/история/контакты, фильтрация по viewer; полный grid не равен knowledge-aware навигации. Более поздние дополнения ADR033 о режимах учтены: историческая фраза о выключенном fog в skirmish не принята за текущее состояние.
 
-Следствие для предложения: запечённые высотные преимущества зрения и полная статическая видимость не являются действующими правилами OpenRTS.
+Следствие для предложения: запечённые высотные преимущества зрения и полная статическая видимость не являются действующими правилами OpenWarfare RTS.
 
 ### S006
 
@@ -69,7 +69,7 @@
 
 ### S102
 
-[Alex Kring, Alex J. Champandard, Nick Samarin. DHPA* and SHPA*: Efficient Hierarchical Pathfinding in Dynamic and Static Game Worlds, AIIDE 2010](https://cdn.aaai.org/ojs/12397/12397-52-15925-1-2-20201228.pdf). Прочитаны введение и описание построения/поиска, включая локальное обновление кластеров и компромиссы памяти/качества. Оригинальная статья HPA* 2004 в прежней части не загрузилась; здесь не выдаётся за непосредственно прочитанную. Чужие коэффициенты ускорения не используются как прогноз OpenRTS.
+[Alex Kring, Alex J. Champandard, Nick Samarin. DHPA* and SHPA*: Efficient Hierarchical Pathfinding in Dynamic and Static Game Worlds, AIIDE 2010](https://cdn.aaai.org/ojs/12397/12397-52-15925-1-2-20201228.pdf). Прочитаны введение и описание построения/поиска, включая локальное обновление кластеров и компромиссы памяти/качества. Оригинальная статья HPA* 2004 в прежней части не загрузилась; здесь не выдаётся за непосредственно прочитанную. Чужие коэффициенты ускорения не используются как прогноз OpenWarfare RTS.
 
 ### S103
 
@@ -91,7 +91,7 @@
 
 ### S107
 
-[Alberto Uriarte, Santiago Ontañón. Improving Terrain Analysis and Applications to RTS Game AI, AIIDE Workshop 2016](https://cdn.aaai.org/ojs/12889/12889-52-16406-1-2-20201228.pdf). Прочитаны описание регионов/chokepoints и «Extra cache operations for AI queries»: компоненты, resource clustering, места баз, расстояния и nearest points. Пример относится к StarCraft. Его DBSCAN-параметры, игровые предпосылки и опубликованные ускорения не объявлены подходящими OpenRTS. Не доказывает рост силы произвольного ИИ только от наличия анализа.
+[Alberto Uriarte, Santiago Ontañón. Improving Terrain Analysis and Applications to RTS Game AI, AIIDE Workshop 2016](https://cdn.aaai.org/ojs/12889/12889-52-16406-1-2-20201228.pdf). Прочитаны описание регионов/chokepoints и «Extra cache operations for AI queries»: компоненты, resource clustering, места баз, расстояния и nearest points. Пример относится к StarCraft. Его DBSCAN-параметры, игровые предпосылки и опубликованные ускорения не объявлены подходящими OpenWarfare RTS. Не доказывает рост силы произвольного ИИ только от наличия анализа.
 
 ### S108
 
@@ -99,7 +99,7 @@
 
 ### S109
 
-[BWEB README](https://github.com/Cmccrave/BWEB). Изучены Walls/Blocks/Stations, сохранение выхода, кандидаты обороны и размещения производства. Это документированный набор возможностей, не проверка полноты/оптимальности алгоритма на OpenRTS. Код не заимствован, addon не запускался.
+[BWEB README](https://github.com/Cmccrave/BWEB). Изучены Walls/Blocks/Stations, сохранение выхода, кандидаты обороны и размещения производства. Это документированный набор возможностей, не проверка полноты/оптимальности алгоритма на OpenWarfare RTS. Код не заимствован, addon не запускался.
 
 ### S110
 
@@ -107,17 +107,17 @@
 
 ### S111
 
-[0 A.D. Petra headquarters.js, master](https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/simulation/ai/petra/headquarters.js). Прочитаны `findEconomicCCLocation` (593 и далее), `findStrategicCCLocation` (777 и далее), `findDefensiveLocation` (1024 и далее): текущие карты ресурсов, территории/доступа, текущие центры, препятствия и угрозы. Это контрпример идее целиком запечь выбор экономики/обороны. Морская логистика и территория Petra не являются механиками OpenRTS по умолчанию. Код GPL изучен только как референс.
+[0 A.D. Petra headquarters.js, master](https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/simulation/ai/petra/headquarters.js). Прочитаны `findEconomicCCLocation` (593 и далее), `findStrategicCCLocation` (777 и далее), `findDefensiveLocation` (1024 и далее): текущие карты ресурсов, территории/доступа, текущие центры, препятствия и угрозы. Это контрпример идее целиком запечь выбор экономики/обороны. Морская логистика и территория Petra не являются механиками OpenWarfare RTS по умолчанию. Код GPL изучен только как референс.
 
 ## Матрица существенных выводов
 
 | ID | Вывод | Основание | Статус и границы |
 | --- | --- | --- | --- |
 | C001 | Постоянная подготовка навигации применяется в RTS | S101 | Факт о Spring Default, не любой RTS |
-| C002 | Иерархия и файл дают разные виды экономии | S001, S101–S104 | Вывод по устройству; величина эффекта OpenRTS не измерена |
+| C002 | Иерархия и файл дают разные виды экономии | S001, S101–S104 | Вывод по устройству; величина эффекта OpenWarfare RTS не измерена |
 | C003 | Terrain может быть постоянен при изменяемой глобальной связности | S001, S108 | Факт о механизмах; стратегия обновления MC5 — предложение |
 | C004 | Нынешняя холодная цена шире имеющегося таймера полей | S001, S002 | Факт по расположению измерения; новый baseline отсутствует |
-| C005 | Географические данные полезно готовить для ИИ | S107–S110 | Подтверждены механизмы референсов; польза OpenRTS — гипотеза MC3/MC6 |
+| C005 | Географические данные полезно готовить для ИИ | S107–S110 | Подтверждены механизмы референсов; польза OpenWarfare RTS — гипотеза MC3/MC6 |
 | C006 | Выгодность расширения и оборона зависят от матча | S003, S111 | Подтверждённая зависимость; предложенные оценки требуют проверки |
 | C007 | Площадки имеют непосредственного потребителя в текущем ИИ | S004 | Факт о точке расширения; ускорение/качество не измерены |
 | C008 | «Тыл» и независимость захода нельзя заменить постоянным направлением карты | Геометрические контрпримеры в ai-analysis.md | Проектное рассуждение; метод классификации пока гипотеза |

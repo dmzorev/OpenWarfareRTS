@@ -1,8 +1,8 @@
 using DeclarativeContent;
 using Godot;
-using OpenRTS.Content;
+using OpenWarfareRTS.Content;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 public static class MapTerrain
 {
@@ -46,7 +46,7 @@ public static class MapTerrain
             }
             if (cells.Count == 0) throw Error(path + ".Brush", "Brush has no painted cells.");
             work += (long)cells.Count * stroke.Cells.Count;
-            if (work > OpenRTS.Core.Navigation.NavigationGrid.MaximumCells) throw Error(path, "Brush composition exceeds the 16 Mi painted-cell budget.");
+            if (work > OpenWarfareRTS.Core.Navigation.NavigationGrid.MaximumCells) throw Error(path, "Brush composition exceeds the 16 Mi painted-cell budget.");
             foreach (var cell in stroke.Cells)
                 try { layout.Apply(cell.X, cell.Y, brush.Size.X, brush.Size.Y, cells, stroke.QuarterTurns); }
                 catch (ArgumentException error) { throw Error(path + ".Cells", error.Message); }

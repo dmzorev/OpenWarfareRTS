@@ -3,11 +3,11 @@ using System.Diagnostics;
 using System.Text.Json;
 using DeclarativeContent;
 using Godot;
-using OpenRTS.Content;
-using OpenRTS.Godot;
-using OpenRTS.Core;
-using OpenRTS.Core.Orders;
-using OpenRTS.Godot.Controls;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Godot;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Orders;
+using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox : Node3D
 {
@@ -23,10 +23,10 @@ public partial class Sandbox : Node3D
     private ContactDisplayStyle _radarStyle = ContactDisplayStyle.BuildingModels;
     private bool _verifySensors;
     private int _fogHoldTicks;
-    private OpenRTS.Core.Visibility.FogMode _matchFogMode = OpenRTS.Core.Visibility.FogMode.Visible;
+    private OpenWarfareRTS.Core.Visibility.FogMode _matchFogMode = OpenWarfareRTS.Core.Visibility.FogMode.Visible;
     private FogDisplayStyle _fogStyle = FogDisplayStyle.Circles;
     private bool PlayerFog => _underpassScenario || _fogScenario || _mapMatch is not null &&
-        (_sensorVisibility || _matchFogMode != OpenRTS.Core.Visibility.FogMode.Visible);
+        (_sensorVisibility || _matchFogMode != OpenWarfareRTS.Core.Visibility.FogMode.Visible);
     private uint _fogViewer = 1;
     private FogWorldView? _fogView;
     private UnitCatalog? _catalog;
@@ -252,7 +252,7 @@ public partial class Sandbox : Node3D
                 else _mapMatch = SceneMapBundle.IsPath(selectedPath)
                     ? MapScenario.PrepareDefault(LoadSceneMap(selectedPath, _catalog), ReadMapSource, startSetPath, _manifest.Settings.Match.DefaultStartSet)
                     : mapPath == AviationScenario.Map ? AviationScenario.Load(_catalog, ReadMapSource) : MapScenario.Load(_catalog, ReadMapSource, mapPath ?? _manifest.Settings.Match.DefaultMap, startSetPath, _manifest.Settings.Match.DefaultStartSet);
-                if (_sensorScenario) _matchFogMode = OpenRTS.Core.Visibility.FogMode.Hidden;
+                if (_sensorScenario) _matchFogMode = OpenWarfareRTS.Core.Visibility.FogMode.Hidden;
                 if (_recordPlaytest) BindLocalRecording(localPlaytest!);
                 _skirmish = _mapMatch.Map.IsSkirmish || mapPath == AviationScenario.Map;
                 if (_mapMatch.Map.Grid.HasSurface && !_skirmish) _buildings = false;
@@ -349,11 +349,11 @@ public partial class Sandbox : Node3D
         _opponent = null;
         if (_networkMode != 0) { StartNetworkSession(map!); return; }
         var offlineAis = _configuredOptions is { } configured && map is not null && _opponentProfile is not null
-            ? configured.Seats.Select((seat, i) => (seat, i)).Where(p => p.seat.Controller == OpenRTS.Network.SlotController.Ai)
+            ? configured.Seats.Select((seat, i) => (seat, i)).Where(p => p.seat.Controller == OpenWarfareRTS.Network.SlotController.Ai)
                 .Select(p => SkirmishAiScenario.Create(catalog, _opponentProfile, map.Map, (uint)p.i + 1, _opponentStarts, opponents: configured.Opponents((uint)p.i + 1))).ToArray() : [];
         _opponent = offlineAis.FirstOrDefault();
         var recorder = _recordPlaytest ? CreateLocalRecorder() : null;
-        _session = new SandboxSession(new SimulationSession(() => _bridges ? CreateBridgeWorld(catalog) : _rampScenario is { } ramps ? ramps.CreateWorld(_workers) : _jammingScenario ? JammingScenario.Create(catalog) : _fogScenario && (!_sensorScenario || map is null) ? FogScenario.Create(catalog, _fogHoldTicks, _sensorScenario) : map is not null ? _configuredOptions is { } selectedOptions ? CreateConfiguredWorld(map, selectedOptions) : map.CreateWorld(new GameplayMechanics { FogCellSize = _matchFogMode == OpenRTS.Core.Visibility.FogMode.Visible ? null : 1024, FogMode = _matchFogMode, FogVisibilityHoldTicks = _fogHoldTicks }, speedPerTick: _manifest.Settings.Simulation.SpeedPerTick, workers: _workers, restrictPlayerCommands: offlineAis.Length != 0, tickRate: _manifest.Settings.Simulation.TickRate) : _buildings ? BuildingScenario.Create(catalog, _workers) : _showcase ? ShowcaseScenario.Create(catalog) : _navigation ? NavigationScenario.Create(catalog, _count, _workers, _reverseJobs) : DiagnosticScenario.Create(catalog, _count),
+        _session = new SandboxSession(new SimulationSession(() => _bridges ? CreateBridgeWorld(catalog) : _rampScenario is { } ramps ? ramps.CreateWorld(_workers) : _jammingScenario ? JammingScenario.Create(catalog) : _fogScenario && (!_sensorScenario || map is null) ? FogScenario.Create(catalog, _fogHoldTicks, _sensorScenario) : map is not null ? _configuredOptions is { } selectedOptions ? CreateConfiguredWorld(map, selectedOptions) : map.CreateWorld(new GameplayMechanics { FogCellSize = _matchFogMode == OpenWarfareRTS.Core.Visibility.FogMode.Visible ? null : 1024, FogMode = _matchFogMode, FogVisibilityHoldTicks = _fogHoldTicks }, speedPerTick: _manifest.Settings.Simulation.SpeedPerTick, workers: _workers, restrictPlayerCommands: offlineAis.Length != 0, tickRate: _manifest.Settings.Simulation.TickRate) : _buildings ? BuildingScenario.Create(catalog, _workers) : _showcase ? ShowcaseScenario.Create(catalog) : _navigation ? NavigationScenario.Create(catalog, _count, _workers, _reverseJobs) : DiagnosticScenario.Create(catalog, _count),
             _verifySensors ? FogScenario.RadarCommands : _verifyFog ? FogScenario.Commands : _verifyAviation ? AviationScenario.Commands.Where(c => c.Tick <= _ticks).ToArray() : _bridges || map is not null ? [] : _productionScenario ? ProductionScenario.Commands(catalog) : _buildings ? BuildingScenario.Commands(catalog) : _showcase ? (_verifyPresentation ? ShowcaseScenario.VerificationCommands(catalog) : []) : _navigation ? (_verifySimulation ? NavigationScenario.Commands(_count, _ticks) : [])
                 : DiagnosticScenario.Commands(_count, _verifySimulation ? _ticks : long.MaxValue),
             _verifySimulation ? _ticks : null, realtime: !_verifySimulation || _pacedVerification,
@@ -502,7 +502,7 @@ public partial class Sandbox : Node3D
             }
             if (DiagnosticsVisible && _label is not null && _opponent is { } ai) _label.Text += "\nИИ · " + ai.Diagnostics;
             else if (!_showcase && _label is not null)
-                _label.Text = $"OpenRTS · симуляция {frame.TickRate} Гц · ×{_playbackSpeed:0.###}{(_paused ? " · ПАУЗА" : "")}\n\n{frame.Poses.Length:N0} объектов · тик {frame.Tick} · {Engine.GetFramesPerSecond()} FPS\n" +
+                _label.Text = $"OpenWarfare RTS · симуляция {frame.TickRate} Гц · ×{_playbackSpeed:0.###}{(_paused ? " · ПАУЗА" : "")}\n\n{frame.Poses.Length:N0} объектов · тик {frame.Tick} · {Engine.GetFramesPerSecond()} FPS\n" +
                     (_navigation ? $"Навигация · до {_workers} потоков поиска\nПриказ выполняют {frame.MovingCount} · ожидают {frame.NavigationWaitingCount} (очередь {frame.NavigationQueueWaitingCount})\nОбходов {frame.NavigationLocalSearches} · уступаний {frame.NavigationYields} за тик\n\nПКМ — компактная область · Пробел — сменить сторону\nB — препятствие под курсором · R — перезапуск\n\nТочные координаты и свободный угол. Локальные обходы ограничены."
                         : "Отдельный поток · целые координаты · MultiMesh\n\nПКМ — приказ всем · Пробел — случайные цели\nR — перезапуск · Esc — выход\n\nПрямое движение без навигации и столкновений.") + "\nКолесо — масштаб · WASD/стрелки/СКМ — камера\n+/− — темп · P — пауза · N — один тик" + (_notice.Length == 0 ? "" : "\nПоследний отказ: " + _notice);
             if (_verifyRamps) { VerifyRamps(frame); return; }
@@ -803,7 +803,7 @@ public partial class Sandbox : Node3D
         _camera = camera;
         _baseCameraSize = camera.Size;
         _mapWidth = groundSize.X; _mapDepth = groundSize.Y;
-        _label = AddOverlay("OpenRTS · запуск симуляции…");
+        _label = AddOverlay("OpenWarfare RTS · запуск симуляции…");
         if (_skirmish || _fogScenario) AddTerminalHud();
         else if (_showcase) AddShowcaseFooter();
     }

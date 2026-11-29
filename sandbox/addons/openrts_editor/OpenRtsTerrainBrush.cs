@@ -1,6 +1,6 @@
 using Godot;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 /// <summary>Row-major symbolic cells. Empty strings retain the corresponding previous layer.</summary>
 [Tool, GlobalClass]

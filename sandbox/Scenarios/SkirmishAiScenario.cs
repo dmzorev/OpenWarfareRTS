@@ -1,8 +1,8 @@
-using OpenRTS.AI;
-using OpenRTS.Content;
-using OpenRTS.Core;
+using OpenWarfareRTS.AI;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
 
-namespace OpenRTS.Samples;
+namespace OpenWarfareRTS.Samples;
 
 internal static class SkirmishAiScenario
 {

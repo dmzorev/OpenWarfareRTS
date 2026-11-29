@@ -1,7 +1,7 @@
 using Godot;
-using OpenRTS.Core;
-using OpenRTS.Core.Orders;
-using OpenRTS.Samples;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Orders;
+using OpenWarfareRTS.Samples;
 
 public partial class Sandbox
 {
@@ -205,7 +205,7 @@ public partial class Sandbox
 
     private void VerifyUnitOcclusion(FrameExchange.FrameLease frame, EntityPose infantry)
     {
-        if (DisplayServer.GetName() == "headless" || _manifest.Settings.Presentation.Camera != OpenRTS.Content.GameCamera.Isometric) return;
+        if (DisplayServer.GetName() == "headless" || _manifest.Settings.Presentation.Camera != OpenWarfareRTS.Content.GameCamera.Isometric) return;
         int plantType = _catalog!.Units.ToList().FindIndex(unit => unit.Id == "power-plant");
         int idle = _catalog.Units[plantType].AnimationIndex("idle");
         var plantPoint = UnderpassScenario.Point(10.25f, 4.75f);

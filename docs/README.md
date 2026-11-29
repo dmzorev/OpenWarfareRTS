@@ -1,4 +1,4 @@
-# Документация OpenRTS
+# Документация OpenWarfare RTS
 
 ## Как пользоваться движком и полигонами
 
@@ -8,7 +8,7 @@
 - [Режимы контента](decisions/054-content-modes.md) — `common`/`isometric`/`topdown`, зависимости и запуск по ID.
 - [Стабильный тестовый контент](decisions/055-test-content-snapshot.md) — `content/test`, генератор снимка и разделение live/unit-проверок.
 - [Генератор переходов рельефа](../tools/prepare_terrain_transitions.md) — команды и параметры атласов.
-- [Сеть и повторы](../src/OpenRTS.Network/README.md) — lockstep, лобби, WAN, переподключение и поиск матчей.
+- [Сеть и повторы](../src/OpenWarfareRTS.Network/README.md) — lockstep, лобби, WAN, переподключение и поиск матчей.
 - [Графика](assets/README.md) — происхождение ассетов, лицензии и подготовка ресурсов.
 
 ## Устройство и развитие
@@ -24,7 +24,7 @@
 
 ## Зависимости и лицензии
 
-OpenRTS — самостоятельная реализация под [MIT](../LICENSE). Совместимость с API, модами, форматами и реплеями OpenRA вне области проекта. OpenRTSv1 служит исследовательским референсом. GPL-код референсов в ядре OpenRTS отсутствует.
+OpenWarfare RTS — самостоятельная реализация под [MIT](../LICENSE). Совместимость с API, модами, форматами и реплеями OpenRA вне области проекта. OpenRTSv1 служит исследовательским референсом. GPL-код референсов в ядре OpenWarfare RTS отсутствует.
 
 ECS использует Frent 0.9.1-beta. [Лицензия Frent](vendor/frent-license.txt) · [Решение о внедрении ECS](decisions/014-ecs-foundation.md).
 

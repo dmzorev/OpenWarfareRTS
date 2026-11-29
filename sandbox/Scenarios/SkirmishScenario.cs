@@ -1,7 +1,7 @@
-using OpenRTS.Core;
-using OpenRTS.Core.Orders;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Orders;
 
-namespace OpenRTS.Samples;
+namespace OpenWarfareRTS.Samples;
 
 public static class SkirmishScenario
 {

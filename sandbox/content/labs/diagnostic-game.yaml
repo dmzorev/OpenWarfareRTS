@@ -1,6 +1,6 @@
 # Sandbox catalogs for the movement, combat and presentation laboratories.
 Version: 1
-Title: OpenRTS Diagnostics
+Title: OpenWarfare RTS Diagnostics
 Rules:
   - common/units
   - topdown/units

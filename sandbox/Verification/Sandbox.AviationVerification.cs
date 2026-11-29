@@ -3,10 +3,10 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Godot;
-using OpenRTS.Core;
-using OpenRTS.Core.Combat;
-using OpenRTS.Core.Orders;
-using OpenRTS.Godot.Rendering;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Combat;
+using OpenWarfareRTS.Core.Orders;
+using OpenWarfareRTS.Godot.Rendering;
 
 public partial class Sandbox
 {
@@ -90,7 +90,7 @@ public partial class Sandbox
                 throw new InvalidOperationException("Fighter gear or heading did not match the rendering pose.");
         }
 
-        var effects = OpenRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons;
+        var effects = OpenWarfareRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons;
         var effect = _combatEffects!.LaunchVisual(type, 0, new(1, flying.Id, air, east, north),
             effects[unit.Weapons[0].Weapon.Id], Vector3.Right);
         var socket = new Vector3(32, air.Elevation / 1024f, 32) + new Vector3(.51f, .173f, 0) * 0.75f;
@@ -450,7 +450,7 @@ public partial class Sandbox
             var at = original.Current with { Elevation = 3584 };
             var flying = original with { Previous = at, Current = at, Flight = original.Flight with { Phase = FlightPhase.Hovering, Airborne = true } };
             _displayPoses[index] = flying;
-            _selection.Change([new(passengerId)], OpenRTS.Godot.Controls.SelectionChange.Replace);
+            _selection.Change([new(passengerId)], OpenWarfareRTS.Godot.Controls.SelectionChange.Replace);
             RefreshSelection();
             foreach (float zoom in new[] { 24f, 48f })
             {
@@ -463,12 +463,12 @@ public partial class Sandbox
                 if (point is null || Pick(point.Value)?.Id != flying.Id || !CanBoardSelected(flying))
                     throw new InvalidOperationException("Aircraft model bounds or airborne boarding selection failed at this zoom.");
                 UpdateRtsCursor();
-                if (_rtsOverlay!.Cursor != OpenRTS.Godot.Controls.RtsCursor.Enter)
+                if (_rtsOverlay!.Cursor != OpenWarfareRTS.Godot.Controls.RtsCursor.Enter)
                     throw new InvalidOperationException("Hovering transport did not offer its Enter cursor.");
             }
             _displayPoses[index] = original;
         }
-        _selection.Change(savedSelection, OpenRTS.Godot.Controls.SelectionChange.Replace);
+        _selection.Change(savedSelection, OpenWarfareRTS.Godot.Controls.SelectionChange.Replace);
         _pointer = savedPointer; _camera.Size = savedSize; _camera.Position = savedPosition;
         RefreshSelection();
     }

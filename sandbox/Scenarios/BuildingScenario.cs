@@ -1,9 +1,9 @@
-using OpenRTS.Content;
-using OpenRTS.Core;
-using OpenRTS.Core.Navigation;
-using OpenRTS.Core.Orders;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Navigation;
+using OpenWarfareRTS.Core.Orders;
 
-namespace OpenRTS.Samples;
+namespace OpenWarfareRTS.Samples;
 
 /// <summary>Footprint/size and presentation laboratory; no economy or real production.</summary>
 public static class BuildingScenario
@@ -48,7 +48,7 @@ public static class BuildingScenario
     {
         int Type(string id) => catalog.Units.ToList().FindIndex(u => u.Id == id);
         return [new(1, 0, 1, CommandKind.Destroy, new(21)),
-            new(1, 0, 2, CommandKind.PlayAnimation, new(5), Animation: catalog.Units[Type("supply-center")].AnimationIndex("construct"), DurationTicks: 35, Track: OpenRTS.Core.Presentation.AnimationTrack.Body),
+            new(1, 0, 2, CommandKind.PlayAnimation, new(5), Animation: catalog.Units[Type("supply-center")].AnimationIndex("construct"), DurationTicks: 35, Track: OpenWarfareRTS.Core.Presentation.AnimationTrack.Body),
             new(1, 0, 3, CommandKind.PlayAnimation, new(2), Animation: catalog.Units[Type("barracks")].AnimationIndex("door"), DurationTicks: 40),
             new(1, 0, 4, CommandKind.Move, new(12), new(42 * 1024, 12544))];
     }

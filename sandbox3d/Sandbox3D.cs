@@ -1,11 +1,11 @@
-using OpenRTS.Godot.Rendering;
+using OpenWarfareRTS.Godot.Rendering;
 using Godot;
 using DeclarativeContent;
-using OpenRTS.Content;
-using OpenRTS.Core;
-using OpenRTS.Core.Combat;
-using OpenRTS.Core.Presentation;
-using OpenRTS.Godot.Controls;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Combat;
+using OpenWarfareRTS.Core.Presentation;
+using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox3D : Node3D
 {

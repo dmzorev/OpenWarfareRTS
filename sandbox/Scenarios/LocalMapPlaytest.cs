@@ -2,10 +2,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DeclarativeContent;
-using OpenRTS.Content;
-using OpenRTS.Core;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
 
-namespace OpenRTS.Samples;
+namespace OpenWarfareRTS.Samples;
 
 /// <summary>Local editor-to-sandbox launch arguments. All referenced inputs must still match the validated match.</summary>
 internal sealed record LocalMapPlaytest(string MapFingerprint, string CatalogFingerprint, string[] Slots,

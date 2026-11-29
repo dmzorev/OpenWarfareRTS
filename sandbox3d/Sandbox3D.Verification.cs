@@ -1,8 +1,8 @@
 using Godot;
-using OpenRTS.Core;
-using OpenRTS.Core.Orders;
-using OpenRTS.Core.Presentation;
-using OpenRTS.Godot.Controls;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Orders;
+using OpenWarfareRTS.Core.Presentation;
+using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox3D
 {

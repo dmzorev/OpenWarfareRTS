@@ -1,11 +1,11 @@
 using System;
 using System.IO;
 using Godot;
-using OpenRTS.Content;
-using OpenRTS.Core;
-using OpenRTS.Network;
-using OpenRTS.AI;
-using OpenRTS.Core.Orders;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Network;
+using OpenWarfareRTS.AI;
+using OpenWarfareRTS.Core.Orders;
 
 public partial class Sandbox
 {

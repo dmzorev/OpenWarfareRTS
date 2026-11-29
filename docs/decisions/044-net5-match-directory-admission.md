@@ -6,7 +6,7 @@
 
 ## Границы и зависимости
 
-Добавлен самостоятельный `tools/OpenRTS.MatchDirectory`, ASP.NET Core10 из shared framework .NET, без новых NuGet-пакетов. Логика bounded каталога, клиент HTTP и проверка билета находятся в `OpenRTS.Network/Directory`. Core/Gameplay не получают ссылок на HTTP, аккаунты или каталог. В сервисе нет SimulationWorld, тиков, карт-контента или endpoint записи «доверенного результата».
+Добавлен самостоятельный `tools/OpenWarfareRTS.MatchDirectory`, ASP.NET Core10 из shared framework .NET, без новых NuGet-пакетов. Логика bounded каталога, клиент HTTP и проверка билета находятся в `OpenWarfareRTS.Network/Directory`. Core/Gameplay не получают ссылок на HTTP, аккаунты или каталог. В сервисе нет SimulationWorld, тиков, карт-контента или endpoint записи «доверенного результата».
 
 Каталог опционален. Обычные direct/LAN игры работают с прежним внешним SHA-256 pin и без учётной сессии. Host явно выбирает публикацию и обязательный ticket admission для этого матча. Опубликованный матч не объявляется как обычная LAN-игра: обхода допуска/приватности через LAN нет. Уже принятые участники продолжают расчёт при отказе сервиса; NET4 resume token также проверяется локально. Защищённый сервер остаётся последней optional NET8/NET9.
 

@@ -1,10 +1,10 @@
 #if TOOLS
 using Godot;
-using OpenRTS.Content;
-using OpenRTS.Core;
-using OpenRTS.Core.Navigation;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Navigation;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 public partial class OpenRtsEditorPlugin
 {
@@ -173,7 +173,7 @@ public partial class OpenRtsEditorPlugin
         // Validate before touching scene data; a malformed preset cannot create a partial undo action.
         MapTerrain.Compose(root, stroke);
         var after = new global::Godot.Collections.Array<OpenRtsTerrainStroke>(root.TerrainStrokes) { stroke };
-        var undo = GetUndoRedo(); undo.CreateAction("Paint OpenRTS terrain", customContext: root);
+        var undo = GetUndoRedo(); undo.CreateAction("Paint OpenWarfare RTS terrain", customContext: root);
         undo.AddDoProperty(root, nameof(OpenRtsMap.TerrainStrokes), after);
         undo.AddUndoProperty(root, nameof(OpenRtsMap.TerrainStrokes), root.TerrainStrokes);
         undo.CommitAction();

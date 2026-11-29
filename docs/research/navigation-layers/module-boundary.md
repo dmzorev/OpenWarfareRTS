@@ -1,20 +1,20 @@
 # Модуль навигации: Core, Gameplay или отдельная сборка
 
-27 ноября 2026 года. **Статус: Stage 0–3 реализованы, [ADR 057](../../decisions/057-navigation-module.md) принят; L1-прототип `ZoneGraph`/S/M/L проверен ([059](../../verification/059-navigation-zones.md)); L1.5 chokepoint/gate-зоны проверены ([060](../../verification/060-navigation-chokepoints.md)); стабильный кэш графов/маршрутов и multi-state проверены ([061](../../verification/061-navigation-cache.md)), в Gameplay не внедрены.** Вопрос: выделить ли симуляцию карты, map layers и поиск пути в `OpenRTS.Navigation` (или шире `OpenRTS.Battlefield`), вернуть в `OpenRTS.Core` или оставить в `OpenRTS.Gameplay`.
+27 ноября 2026 года. **Статус: Stage 0–3 реализованы, [ADR 057](../../decisions/057-navigation-module.md) принят; L1-прототип `ZoneGraph`/S/M/L проверен ([059](../../verification/059-navigation-zones.md)); L1.5 chokepoint/gate-зоны проверены ([060](../../verification/060-navigation-chokepoints.md)); стабильный кэш графов/маршрутов и multi-state проверены ([061](../../verification/061-navigation-cache.md)), в Gameplay не внедрены.** Вопрос: выделить ли симуляцию карты, map layers и поиск пути в `OpenWarfareRTS.Navigation` (или шире `OpenWarfareRTS.Battlefield`), вернуть в `OpenWarfareRTS.Core` или оставить в `OpenWarfareRTS.Gameplay`.
 
 ## Реализованный срез (27 ноября 2026)
 
 Сделано:
 
-- создан `src/OpenRTS.Navigation` (Core → Navigation), в него перенесены алгоритмы, профили, локальное движение, `MotionIndex`, поверхностная геометрия и snapshot-части навигации;
-- `BodyShape`/`BodyGeometry` перенесены в `OpenRTS.Core.Geometry`; `SegmentGeometry` и `IntegerMath` выделены в Core; `BodyGeometry` больше не зависит от `TerrainGeometry`, `TerrainCost` — от `SimulationWorld`;
+- создан `src/OpenWarfareRTS.Navigation` (Core → Navigation), в него перенесены алгоритмы, профили, локальное движение, `MotionIndex`, поверхностная геометрия и snapshot-части навигации;
+- `BodyShape`/`BodyGeometry` перенесены в `OpenWarfareRTS.Core.Geometry`; `SegmentGeometry` и `IntegerMath` выделены в Core; `BodyGeometry` больше не зависит от `TerrainGeometry`, `TerrainCost` — от `SimulationWorld`;
 - `TerrainRoutePlanner` больше не принимает `UnitDefinition[]`: Gameplay строит `NavigationProfiles` (профили + индексы по типам) и передаёт необязательную фабрику `IGridPathfinder`;
 - `RuntimeArchive`, `SnapshotBuffer`, `IRuntimeSnapshotMechanic` перенесены в Core как общий snapshot-механизм; snapshot-части `GridNavigator`/`WeightedNavigator`/`TerrainRoutePlanner` — в Navigation;
 - Gameplay ссылается на Navigation; Content — на Navigation для `Locomotor`; AI/Network/Godot не меняли направление зависимостей;
 - в Navigation добавлен L1-прототип `ZoneGraph`/`NavigationSizeClass` (зоны, порталы, intra-zone costs); публичный API пока не фасад Gameplay;
-- namespace-имена сохранены (`OpenRTS.Core.Navigation`), чтобы не ломать исходники; имя сборки — `OpenRTS.Navigation`.
+- namespace-имена сохранены (`OpenWarfareRTS.Core.Navigation`), чтобы не ломать исходники; имя сборки — `OpenWarfareRTS.Navigation`.
 
-Отклонение от исходного предложения: для сохранения legacy internal API добавлен **временный** `InternalsVisibleTo("OpenRTS.Gameplay")` из Navigation (и Core → Gameplay/Navigation для snapshot-архива). Его нужно сузить до публичного фасада после L1/L2; это записано в ADR 057.
+Отклонение от исходного предложения: для сохранения legacy internal API добавлен **временный** `InternalsVisibleTo("OpenWarfareRTS.Gameplay")` из Navigation (и Core → Gameplay/Navigation для snapshot-архива). Его нужно сузить до публичного фасада после L1/L2; это записано в ADR 057.
 
 Проверки: build без предупреждений; `./tools/dev.sh test` — 442 passed / 0 failed; прежние 8 AI/skirmish-проверок исправлены; новый тест модуля проверяет отсутствие ссылок на Gameplay/Content/AI/Network/Godot и отсутствие `UnitDefinition` в `NavigationProfiles`; headless/Godot 10 000 навигационных объектов дают одинаковый `StateHash 0B736F59…F2E2A`; content fingerprint `0F1167CB…A9711` совпадает.
 
@@ -22,9 +22,9 @@
 
 - **В Core — нет.** Core намеренно мал (до выделения — 11 исходных файлов, ~970 строк) и по контракту зависит только от .NET и Frent. Полноценная навигация принесёт туда `Locomotor`, геометрию тел, профили, локальное движение и политику маршрутов; часть кода уже сейчас завязана на `UnitDefinition`, `Footprint`/`Flight` и `SimulationWorld`. Вернуть это в Core можно только раздув ядро или протащив в него игровые определения — то есть нарушив [границу 023](../../decisions/023-core-and-gameplay.md).
 - **В Gameplay — допустимо как временное состояние, но это не лучшая целевая граница.** До выделения Gameplay — 136 файлов и ~14,5 тыс. строк; навигация ~1,5–2 тыс. строк плюс `BodyShape/BodyGeometry` и части `SimulationWorld`. Она уже смешана с приказами, боем, стройкой и транзитом. AI/Content, которым нужны навигационные запросы, вынуждены зависеть от всего Gameplay.
-- **Целевая архитектура — `OpenRTS.Navigation` над Core:** `Core <- Navigation <- Gameplay`. Это отдельная сборка с чистой навигационной предметной областью; она может использовать Core, но не Gameplay/Content/Godot, и не владеет игровым состоянием.
-- **`OpenRTS.Battlefield` — не сейчас.** «Шире» означает карту, слои, видимость, сенсоры и, возможно, владение runtime-состоянием карты. Это легко превращается во второй Gameplay и перекладывает игровые правила (разрушение, владение, ремонт) в «поле боя». `Battlefield` имеет смысл только при конкретном общем потребителе, а не как более общее имя для навигации.
-- **Практический порядок:** сначала убрать скрытые зависимости навигации от Gameplay (sqrt, `UnitDefinition`, `BodyShape`), затем создать `OpenRTS.Navigation` перед L1, когда появится граф зон. Большой одномоментный перенос не нужен.
+- **Целевая архитектура — `OpenWarfareRTS.Navigation` над Core:** `Core <- Navigation <- Gameplay`. Это отдельная сборка с чистой навигационной предметной областью; она может использовать Core, но не Gameplay/Content/Godot, и не владеет игровым состоянием.
+- **`OpenWarfareRTS.Battlefield` — не сейчас.** «Шире» означает карту, слои, видимость, сенсоры и, возможно, владение runtime-состоянием карты. Это легко превращается во второй Gameplay и перекладывает игровые правила (разрушение, владение, ремонт) в «поле боя». `Battlefield` имеет смысл только при конкретном общем потребителе, а не как более общее имя для навигации.
+- **Практический порядок:** сначала убрать скрытые зависимости навигации от Gameplay (sqrt, `UnitDefinition`, `BodyShape`), затем создать `OpenWarfareRTS.Navigation` перед L1, когда появится граф зон. Большой одномоментный перенос не нужен.
 
 Главное техническое уточнение: **настоящей «взаимозависимости» Core и Navigation в C# быть не может** — граф сборок ацикличен. Нужно выбрать направление: Navigation над Core (навигация использует ядро) или Navigation под Core (ядро использует примитивы карты/геометрии). Второй вариант требует вынести в Navigation `WorldPosition`, `BodyShape`, `NavigationGrid` и лишить навигацию `EntityId`/`SpatialState`; это отдельный, более дорогой слой. Для pathfinding естественен первый.
 
@@ -42,7 +42,7 @@
 
 1. `TerrainCost` использует `SimulationWorld.SquareRoot` — игровой статический метод.
 2. `TerrainRoutePlanner` принимает `UnitDefinition[]` и различает `Footprint`/`Flight` — игровые определения.
-3. `BodyShape`/`BodyGeometry` лежат в Gameplay, но в namespace `OpenRTS.Core.Navigation`; их использует не только навигация, но и бой, стройка, транспорт, трансформация (94 упоминания).
+3. `BodyShape`/`BodyGeometry` лежат в Gameplay, но в namespace `OpenWarfareRTS.Core.Navigation`; их использует не только навигация, но и бой, стройка, транспорт, трансформация (94 упоминания).
 4. `NavigationAgentState` — ECS-компонент Frent; он живёт в Gameplay, хотя описывает навигационное состояние.
 5. `TerrainGeometry` и `BodyGeometry` вызывают друг друга (`IntersectsBox`), поэтому их нельзя механически разнести по разным сборкам без выноса общей геометрии.
 6. `MotionIndex` использует `EntityId` (Core) и `BodyShape`; это нормально для Navigation над Core, но не для Navigation под Core.
@@ -88,7 +88,7 @@
 
 **Вердикт:** допустимо как временное состояние, особенно пока L1 — прототип. Но целевая граница должна быть явной.
 
-### C. Отдельный `OpenRTS.Navigation` над Core
+### C. Отдельный `OpenWarfareRTS.Navigation` над Core
 
 ```
 Core (Frent, EntityId, SpatialState, WorldPosition/WorldBox, NavigationGrid, IGridPathfinder)
@@ -116,7 +116,7 @@ Core (Frent, EntityId, SpatialState, WorldPosition/WorldBox, NavigationGrid, IGr
 
 **Вердикт:** рекомендуемая целевая архитектура, но поэтапно.
 
-### D. `OpenRTS.Battlefield` над Core
+### D. `OpenWarfareRTS.Battlefield` над Core
 
 **Что могло бы войти:** terrain runtime, слои/поверхности, мосты/тоннели, навигация, возможно видимость/сенсоры и общая геометрия.
 
@@ -167,7 +167,7 @@ Navigation/Battlefield (WorldPosition, BodyShape, NavigationGrid, geometry)
 
 **Stage 0. Инвентаризация и защита границы (без изменения поведения).**
 - Список типов/файлов и их зависимостей; отметить `UnitDefinition`, `SimulationWorld`, `BodyShape`, `TerrainGeometry` циклы.
-- Architecture test/скрипт: навигационные файлы не используют `OpenRTS.Core.Orders`, `Combat`, `Economy`, `Construction`, `Godot`, `SimulationWorld`.
+- Architecture test/скрипт: навигационные файлы не используют `OpenWarfareRTS.Core.Orders`, `Combat`, `Economy`, `Construction`, `Godot`, `SimulationWorld`.
 - Parity: сохранить текущие хеши/traces; перенос не должен менять поведение.
 
 **Stage 1. Убрать скрытые зависимости и определить API.**
@@ -177,10 +177,10 @@ Navigation/Battlefield (WorldPosition, BodyShape, NavigationGrid, geometry)
 - `NavigationAgentState`: решить, остаётся ли в Gameplay; если в Navigation — проверить Frent-компонентную совместимость и сериализацию.
 - Определить узкий публичный API Navigation (planner, profile, grid queries) и не расширять его без потребителя; не использовать `InternalsVisibleTo` на весь Gameplay.
 
-**Stage 2. Создать `OpenRTS.Navigation`.**
+**Stage 2. Создать `OpenWarfareRTS.Navigation`.**
 - Новый csproj `net10.0`, reference только Core; solution; тесты; export pack.
 - Перенести чистые файлы: `Locomotor`, `TerrainCost`, `RouteGeometry`, `GridNeighbors`, `GridNavigator`, `WeightedNavigator`, `SharedRouteTree`, `DestinationResolver`, `GroupDestinations`, `MotionIndex`, `LocalMotionSearch`, `TerrainGeometry`, `TerrainRoutePlanner` (после Stage 1).
-- На первом шаге сохранить namespace `OpenRTS.Core.Navigation` для source-совместимости; имя сборки — `OpenRTS.Navigation`. Позже можно переименовать namespace отдельным решением.
+- На первом шаге сохранить namespace `OpenWarfareRTS.Core.Navigation` для source-совместимости; имя сборки — `OpenWarfareRTS.Navigation`. Позже можно переименовать namespace отдельным решением.
 - Gameplay: `ProjectReference` на Navigation; `SimulationWorld` — адаптер; Content/AI — ссылки по необходимости.
 
 **Stage 3. Проверки.**
@@ -209,8 +209,8 @@ Navigation/Battlefield (WorldPosition, BodyShape, NavigationGrid, geometry)
 
 1. **Зафиксировать целевую границу:** `Core <- Navigation <- Gameplay`; `Battlefield` — отложенная опция.
 2. **Сделать Stage 0/1 сейчас:** убрать `SimulationWorld`/`UnitDefinition` из навигационного ядра, решить судьбу `BodyShape`; это полезно даже без нового проекта.
-3. **Создать `OpenRTS.Navigation` перед L1** (или в начале L1), когда появится код зон; переносить только чистые алгоритмы, Gameplay оставить владельцем состояния/правил.
-4. **Не менять namespace в первом переносе** (`OpenRTS.Core.Navigation`), чтобы не ломать исходники; переименование — отдельным решением после стабилизации.
+3. **Создать `OpenWarfareRTS.Navigation` перед L1** (или в начале L1), когда появится код зон; переносить только чистые алгоритмы, Gameplay оставить владельцем состояния/правил.
+4. **Не менять namespace в первом переносе** (`OpenWarfareRTS.Core.Navigation`), чтобы не ломать исходники; переименование — отдельным решением после стабилизации.
 5. **Проверять parity** на каждом этапе; новый модуль не должен менять хеши/поведение.
 
 ## Открытые вопросы
@@ -218,7 +218,7 @@ Navigation/Battlefield (WorldPosition, BodyShape, NavigationGrid, geometry)
 1. `BodyShape/BodyGeometry` — Core или Navigation? От этого зависит, станет ли Navigation также модулем коллизий.
 2. `NavigationAgentState` — оставить ECS-компонентом в Gameplay или перенести в Navigation?
 3. Нужен ли `IGridPathfinder` в Core после выделения, или контракт переезжает в Navigation?
-4. Сохранять ли namespace `OpenRTS.Core.Navigation` навсегда или переименовать в `OpenRTS.Navigation` (ломает исходники)?
+4. Сохранять ли namespace `OpenWarfareRTS.Core.Navigation` навсегда или переименовать в `OpenWarfareRTS.Navigation` (ломает исходники)?
 5. Нужен ли отдельный пакет/сборка для внешней игры, или достаточно project reference?
 6. Есть ли реальный второй потребитель, оправдывающий `Battlefield`? Пока нет.
 7. Кто владеет map runtime (terrain/footprints/bridges) — Gameplay или будущий Battlefield? Сейчас Gameplay.

@@ -20,7 +20,7 @@ sandbox/content/
 
 ```yaml
 Version: 1
-Title: OpenRTS Sandbox
+Title: OpenWarfare RTS Sandbox
 Default: isometric
 Mods:
   isometric:
@@ -65,4 +65,4 @@ Scene-map bundles пересобраны под новый путь top-down м�
 - Configuration checks: объявления режимов, default, отсутствие перекрёстных зависимостей, диагностические ошибки `mods.yaml`.
 - Headless: `--mod=isometric`, `--mod=topdown`, отсутствие `--mod`, совпадение fingerprint и state hash с прежними значениями.
 - Sandbox: `--verify` без `--mod` загружает изометрию; `--mod=topdown` — прежний каталог; `--check-scene-maps` проходит после пересборки bundles.
-- `tools/dev.sh test`: 394 OpenRTS check, 88 Network checks и 20 DeclarativeContent checks; восемь AI2/AI0 проверок падали до задачи и остаются историческим долгом.
+- `tools/dev.sh test`: 394 OpenWarfare RTS check, 88 Network checks и 20 DeclarativeContent checks; восемь AI2/AI0 проверок падали до задачи и остаются историческим долгом.

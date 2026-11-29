@@ -1,5 +1,5 @@
 using Godot;
-using OpenRTS.Content;
+using OpenWarfareRTS.Content;
 
 internal sealed class BridgeArtwork(Texture2D atlas)
 {

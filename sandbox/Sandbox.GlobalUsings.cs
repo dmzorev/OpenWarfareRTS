@@ -1,7 +1,7 @@
-global using OpenRTS.Core.Geometry;
-global using OpenRTS.Core.Navigation;
-global using OpenRTS.Core.Orders;
-global using OpenRTS.Core.Combat;
-global using OpenRTS.Core.Presentation;
-global using OpenRTS.Samples;
-global using OpenRTS.Godot.Rendering;
+global using OpenWarfareRTS.Core.Geometry;
+global using OpenWarfareRTS.Core.Navigation;
+global using OpenWarfareRTS.Core.Orders;
+global using OpenWarfareRTS.Core.Combat;
+global using OpenWarfareRTS.Core.Presentation;
+global using OpenWarfareRTS.Samples;
+global using OpenWarfareRTS.Godot.Rendering;

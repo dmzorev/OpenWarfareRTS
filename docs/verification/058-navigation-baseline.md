@@ -12,7 +12,7 @@
 - Только `World.Step`; создание мира, snapshot и хеширование измеряются отдельно.
 - 13 случаев: open (S/M/L), wall с gap 1/3, narrow-L, maze, water+bridge для tracked/amphibious, 32 уникальные цели, группа 64 машин, изменение карты зданием.
 - Точные тела: infantry `Circle(256)`, vehicle `Circle(512)`, heavy `Box(1024,1024)`; amphibious `Circle(512)`. Классы размера S/M/L — предложение для L1, в baseline ещё не используются.
-- Команда: `dotnet run --project tools/OpenRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-baseline --ticks=256` (плюс `--workers=4 --reverse-jobs`).
+- Команда: `dotnet run --project tools/OpenWarfareRTS.Headless -c Release --no-build --no-launch-profile -- --navigation-baseline --ticks=256` (плюс `--workers=4 --reverse-jobs`).
 - Сырые строки: [navigation-baseline.json](navigation-baseline.json).
 
 ## Результаты

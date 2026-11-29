@@ -1,7 +1,7 @@
 #if TOOLS
 using System.Diagnostics;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 internal sealed class PlaytestProcess
 {

@@ -1,6 +1,6 @@
 using Godot;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 /// <summary>A saved instance namespace; names and NodePaths never become gameplay IDs.</summary>
 [Tool, GlobalClass]

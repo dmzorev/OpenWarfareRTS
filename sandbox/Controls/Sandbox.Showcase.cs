@@ -1,8 +1,8 @@
 using System;
 using Godot;
 using System.Linq;
-using OpenRTS.Core;
-using OpenRTS.Core.Orders;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Orders;
 
 public partial class Sandbox
 {
@@ -60,9 +60,9 @@ public partial class Sandbox
                 int terrain = grid.TerrainAt(pose.Current);
                 string ground = locomotion.Terrains[terrain] switch
                 { "road" => "бетон", "grass" => "трава", "mud" => "грязь", "water" => "вода", "forest" => "лес", "swamp" => "болото", _ => "горы" };
-                string phase = pose.Order.Phase switch { OpenRTS.Core.Orders.OrderPhase.Moving => "идёт", OpenRTS.Core.Orders.OrderPhase.Approaching => "сближается",
-                    OpenRTS.Core.Orders.OrderPhase.Withdrawing => "отходит",
-                    OpenRTS.Core.Orders.OrderPhase.Engaging => "бой", OpenRTS.Core.Orders.OrderPhase.Holding => "держит позицию", _ => "ожидает" };
+                string phase = pose.Order.Phase switch { OpenWarfareRTS.Core.Orders.OrderPhase.Moving => "идёт", OpenWarfareRTS.Core.Orders.OrderPhase.Approaching => "сближается",
+                    OpenWarfareRTS.Core.Orders.OrderPhase.Withdrawing => "отходит",
+                    OpenWarfareRTS.Core.Orders.OrderPhase.Engaging => "бой", OpenWarfareRTS.Core.Orders.OrderPhase.Holding => "держит позицию", _ => "ожидает" };
                 string armor = type.Armor switch { ArmorKind.Living => "живой", ArmorKind.Light => "лёгкая броня", ArmorKind.Mechanical => "техника", _ => "здание" };
                 string movement = type.Movable ? $"скорость {type.Locomotor.Rules[terrain].Speed * 100.0 / 1024:0.#}%" : "неподвижный";
                 selection += $"\nHP {pose.Health}/{type.MaxHealth} · {armor} · {phase} · приказы в очереди {pose.Order.QueuedCount}\nГрунт: {ground} · {movement}";
@@ -78,7 +78,7 @@ public partial class Sandbox
                 selection += type.States[i] switch { "damaged" => " · повреждён", "working" => " · работает", "destroyed" => " · уничтожен", "swimming" => " · в воде", _ => " · " + type.States[i] };
         }
         string title = _rampTerrain is not null ? "РЕЛЬЕФ" : _buildings ? "ПРОИЗВОДСТВО И ЗДАНИЯ" : "ПОЛИГОН";
-        return $"OPENRTS  /  {title}\n\n{selection}\n{_displayCount} объектов · тик {tick} · ×{_playbackSpeed:0.###}{(_paused ? " · ПАУЗА" : "")}" +
+        return $"OPENWARFARE RTS  /  {title}\n\n{selection}\n{_displayCount} объектов · тик {tick} · ×{_playbackSpeed:0.###}{(_paused ? " · ПАУЗА" : "")}" +
             (_notice.Length == 0 ? "" : "\n" + _notice);
     }
     private static string WeaponName(string id) => id switch { "rifle" => "автомат", "cannon" => "пушка", "missile" => "ракеты", "grenade" => "граната", "repair" => "ремонт", _ => id };

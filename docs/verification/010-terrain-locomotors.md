@@ -4,7 +4,7 @@
 
 4 ноября 2026 года. .NET SDK 10.0.105, Godot 4.7.2 .NET, Apple M3 Max. [Архитектурное решение](../decisions/009-terrain-locomotors.md).
 
-Полный `tools/dev.sh verify` прошёл: **116 проверок** (20 DeclarativeContent + 96 OpenRTS), Godot/headless parity, последовательные/параллельные/reverse jobs, прежняя навигация на 10000 объектах, частоты отображения 15/120 FPS и управление.
+Полный `tools/dev.sh verify` прошёл: **116 проверок** (20 DeclarativeContent + 96 OpenWarfare RTS), Godot/headless parity, последовательные/параллельные/reverse jobs, прежняя навигация на 10000 объектах, частоты отображения 15/120 FPS и управление.
 
 Двенадцать сценариев N1 проверяют полный YAML-профиль и fingerprint; расширение `Pathfinding: AirDirect` для fighter/tiltrotor проверяется в LocomotionChecks/Aviation; связность по четырём специальным покрытиям и её инвалидацию; обратный Dijkstra против независимого O(V²) oracle на случайных картах; цену выше Int32; ключи разных профилей, бюджет и FIFO; фактический объезд дорогого грунта без опасного сглаживания; дробную скорость; transit-only проход, запрет целей и Spawn; геометрию тела у воды; смешанные группы; хеши weighted point orders при 1/4 workers и reverse jobs; отклонение остановки прямо на текущем transit-only sample; общий поиск для 10000 участников. Старые сценарии тиков/packed removal/движения/отмены сохранены.
 

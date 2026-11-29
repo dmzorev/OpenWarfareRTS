@@ -1,11 +1,11 @@
-using OpenRTS.Core;
-using OpenRTS.Core.Combat;
-using OpenRTS.Core.Navigation;
-using OpenRTS.Core.Orders;
-using OpenRTS.Core.Presentation;
-using OpenRTS.Core.Visibility;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Combat;
+using OpenWarfareRTS.Core.Navigation;
+using OpenWarfareRTS.Core.Orders;
+using OpenWarfareRTS.Core.Presentation;
+using OpenWarfareRTS.Core.Visibility;
 
-namespace OpenRTS.Samples;
+namespace OpenWarfareRTS.Samples;
 
 internal static class BridgeScenario
 {

@@ -1,10 +1,10 @@
 #if TOOLS
 using System.Text.RegularExpressions;
 using Godot;
-using OpenRTS.Content;
-using OpenRTS.Core;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 public partial class OpenRtsEditorPlugin
 {

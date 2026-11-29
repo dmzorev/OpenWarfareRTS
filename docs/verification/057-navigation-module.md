@@ -7,7 +7,7 @@
 | Проверка | Результат |
 | --- | --- |
 | `./tools/dev.sh build` | Успех, 0 предупреждений, 0 ошибок |
-| `./tools/dev.sh test` | **442 OpenRTS passed, 0 failed**; 88 network, 20 DeclarativeContent |
+| `./tools/dev.sh test` | **442 OpenWarfare RTS passed, 0 failed**; 88 network, 20 DeclarativeContent |
 | `./tools/dev.sh test --filter='Navigation'` | 19/19 navigation-проверок, включая новые module checks |
 | Baseline `c2bad75` в отдельном worktree | **402 passed, 8 failed**; те же 8 AI/skirmish-проверок |
 | `tools/verify.py` | Остановлен на тех же 8 pre-existing тестах и ошибке записи `user://logs`; не регрессия модуля |
@@ -18,10 +18,10 @@
 
 Новые проверки `NavigationModuleChecks`:
 
-- сборка `OpenRTS.Navigation` ссылается только на `OpenRTS.Core` и рантайм, не на Gameplay/Content/AI/Network/Godot;
+- сборка `OpenWarfareRTS.Navigation` ссылается только на `OpenWarfareRTS.Core` и рантайм, не на Gameplay/Content/AI/Network/Godot;
 - `NavigationProfiles` не принимает `UnitDefinition`.
 
-`OpenRTS.Navigation` не содержит `using`/типов Gameplay, Content, Godot или AI. Временный `InternalsVisibleTo("OpenRTS.Gameplay")` описан в ADR как мост для legacy internal API; его сужение — после L1/L2.
+`OpenWarfareRTS.Navigation` не содержит `using`/типов Gameplay, Content, Godot или AI. Временный `InternalsVisibleTo("OpenWarfareRTS.Gameplay")` описан в ADR как мост для legacy internal API; его сужение — после L1/L2.
 
 ## Поведение и форматы
 

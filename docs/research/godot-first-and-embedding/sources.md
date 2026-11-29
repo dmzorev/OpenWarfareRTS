@@ -6,15 +6,15 @@
 
 ### S001
 
-**OpenRTS. Граница сборок и host.** Ревизия `4887a49fe19bac3dd332c80a3ff83e32a4ef32e3`, рабочее дерево на старте чистое. Прочитаны `Compile`/`ProjectReference`/framework, `SimulationSession.Run`, `Submit`, `SetPlayback`, `Dispose`, `FrameExchange.TryPublish`/`AcquireLatest`, `Sandbox._Process`/`_ExitTree`, ввод и ресурсный loader. [Sandbox project](../../../sandbox/OpenRTS.Sandbox.csproj), [Headless project](../../../tools/OpenRTS.Headless/OpenRTS.Headless.csproj), [Core session](../../../src/OpenRTS.Core/Hosting/SimulationSession.cs), [Gameplay frames](../../../src/OpenRTS.Gameplay/Hosting/FrameExchange.cs), [Sandbox](../../../sandbox/Sandbox.cs), [решение 023](../../decisions/023-core-and-gameplay.md).
+**OpenWarfare RTS. Граница сборок и host.** Ревизия `4887a49fe19bac3dd332c80a3ff83e32a4ef32e3`, рабочее дерево на старте чистое. Прочитаны `Compile`/`ProjectReference`/framework, `SimulationSession.Run`, `Submit`, `SetPlayback`, `Dispose`, `FrameExchange.TryPublish`/`AcquireLatest`, `Sandbox._Process`/`_ExitTree`, ввод и ресурсный loader. [Sandbox project](../../../sandbox/OpenWarfareRTS.Sandbox.csproj), [Headless project](../../../tools/OpenWarfareRTS.Headless/OpenWarfareRTS.Headless.csproj), [Core session](../../../src/OpenWarfareRTS.Core/Hosting/SimulationSession.cs), [Gameplay frames](../../../src/OpenWarfareRTS.Gameplay/Hosting/FrameExchange.cs), [Sandbox](../../../sandbox/Sandbox.cs), [решение 023](../../decisions/023-core-and-gameplay.md).
 
 ### S002
 
-**OpenRTS. Scene-map и компилятор.** Чтение контрактов `MapSceneExtractor.Extract`, `MapCompiler.Compile/Read`, `MapMatch.CreateWorld`, stage B4 и отчётов 047–049. Отчёты описывают ранее выполненные проверки. К концу исследования также прочитаны появившиеся изменения B4 в рабочем дереве: `SceneMapBundle.LoadMap`, `Sandbox.InstantiateMapScene`, проверочный сценарий и export preset. [Проект B](../godot-integration/stage-b-design.md), [компилятор](../../../src/OpenRTS.Content/Maps/MapCompiler.cs), [MapMatch](../../../src/OpenRTS.Content/Maps/MapMatch.cs), [проверки 047](../../verification/047-map-compilation.md), [048](../../verification/048-godot-map-authoring.md), [049](../../verification/049-godot-terrain-models-preview.md), [loader B4 в рабочем дереве](../../../sandbox/Sandbox.SceneMaps.cs).
+**OpenWarfare RTS. Scene-map и компилятор.** Чтение контрактов `MapSceneExtractor.Extract`, `MapCompiler.Compile/Read`, `MapMatch.CreateWorld`, stage B4 и отчётов 047–049. Отчёты описывают ранее выполненные проверки. К концу исследования также прочитаны появившиеся изменения B4 в рабочем дереве: `SceneMapBundle.LoadMap`, `Sandbox.InstantiateMapScene`, проверочный сценарий и export preset. [Проект B](../godot-integration/stage-b-design.md), [компилятор](../../../src/OpenWarfareRTS.Content/Maps/MapCompiler.cs), [MapMatch](../../../src/OpenWarfareRTS.Content/Maps/MapMatch.cs), [проверки 047](../../verification/047-map-compilation.md), [048](../../verification/048-godot-map-authoring.md), [049](../../verification/049-godot-terrain-models-preview.md), [loader B4 в рабочем дереве](../../../sandbox/Sandbox.SceneMaps.cs).
 
 ### S003
 
-**OpenRTS. Правила, пакетный рендер и сеть.** Документация версионированных решений и публичные APIs `StarSession`/`ReplaySession`, в том числе `Completion`, `Dispose` и `StarSession.Pause`. Буфер `SpriteBatch` подтверждает использование MultiMesh. [Навигация](../../decisions/009-terrain-locomotors.md), [геометрия](../../decisions/012-buildings-and-geometry.md), [SpriteBatch](../../../src/OpenRTS.Godot/Rendering/SpriteBatch.cs), [Network README](../../../src/OpenRTS.Network/README.md), [StarSession](../../../src/OpenRTS.Network/StarSession.cs), [ReplaySession](../../../src/OpenRTS.Network/ReplaySession.cs), [rejoin](../../decisions/043-net4-runtime-snapshot-rejoin.md).
+**OpenWarfare RTS. Правила, пакетный рендер и сеть.** Документация версионированных решений и публичные APIs `StarSession`/`ReplaySession`, в том числе `Completion`, `Dispose` и `StarSession.Pause`. Буфер `SpriteBatch` подтверждает использование MultiMesh. [Навигация](../../decisions/009-terrain-locomotors.md), [геометрия](../../decisions/012-buildings-and-geometry.md), [SpriteBatch](../../../src/OpenWarfareRTS.Godot/Rendering/SpriteBatch.cs), [Network README](../../../src/OpenWarfareRTS.Network/README.md), [StarSession](../../../src/OpenWarfareRTS.Network/StarSession.cs), [ReplaySession](../../../src/OpenWarfareRTS.Network/ReplaySession.cs), [rejoin](../../decisions/043-net4-runtime-snapshot-rejoin.md).
 
 ### S004
 
@@ -56,11 +56,11 @@
 
 ### S013
 
-**Godot Engine. High-level multiplayer.** Проверены peers/RPC, привязка `MultiplayerAPI` к ветке и привязка RPC к NodePath. Эквивалентность протоколу OpenRTS устанавливается только сравнением с S003. [High-level multiplayer](https://docs.godotengine.org/en/4.7/tutorials/networking/high_level_multiplayer.html).
+**Godot Engine. High-level multiplayer.** Проверены peers/RPC, привязка `MultiplayerAPI` к ветке и привязка RPC к NodePath. Эквивалентность протоколу OpenWarfare RTS устанавливается только сравнением с S003. [High-level multiplayer](https://docs.godotengine.org/en/4.7/tutorials/networking/high_level_multiplayer.html).
 
 ### S014
 
-**Godot Engine. Dedicated server и лицензии.** Проверены `--headless`, dedicated server presets, Strip Visuals/Remove и Godot MIT attribution. Данные о цене запуска, RAM и размере конкретного экспорта OpenRTS отсутствуют. При поставке применяется лицензирование Godot и зависимостей игры и отдельно учитываются лицензии арта и сторонних addons. [Exporting for dedicated servers](https://docs.godotengine.org/en/4.7/tutorials/export/exporting_for_dedicated_servers.html), [Complying with licenses](https://docs.godotengine.org/en/4.7/about/complying_with_licenses.html).
+**Godot Engine. Dedicated server и лицензии.** Проверены `--headless`, dedicated server presets, Strip Visuals/Remove и Godot MIT attribution. Данные о цене запуска, RAM и размере конкретного экспорта OpenWarfare RTS отсутствуют. При поставке применяется лицензирование Godot и зависимостей игры и отдельно учитываются лицензии арта и сторонних addons. [Exporting for dedicated servers](https://docs.godotengine.org/en/4.7/tutorials/export/exporting_for_dedicated_servers.html), [Complying with licenses](https://docs.godotengine.org/en/4.7/about/complying_with_licenses.html).
 
 ### S015
 

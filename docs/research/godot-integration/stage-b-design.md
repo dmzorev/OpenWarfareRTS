@@ -2,7 +2,7 @@
 
 **План:** 17 ноября 2026 года; уточнён 18 ноября. **Статус:** B0–B1 реализованы: [контракт 047](../../decisions/047-map-compilation.md), [проверки](../../verification/047-map-compilation.md). B2 добавил [опциональный scene authoring addon и извлечение 048](../../decisions/048-godot-map-authoring.md). B3 добавил [terrain brushes и Models/physical preview 049](../../decisions/049-godot-terrain-models-preview.md). B4 добавил [scene-map bundle и запуск 050](../../decisions/050-godot-scene-map-bundle.md). B5 добавил [начальные свойства 051](../../decisions/051-map-initial-properties.md). После B5 добавлены нативный 2D authoring и одна поверхность v3. Текущие задачи редактора определены [аудитом](authoring-audit.md).
 
-[Общий план B/C/D](roadmap.md) · [Network/replay и переиспользование](network-reuse.md). Основа исходного проектирования — OpenRTS `afb7aef5a46bb937b39c8b63269e935c2a5b91da`; рабочее дерево при чтении чистое. Ссылки на код приведены рядом с соответствующими ограничениями.
+[Общий план B/C/D](roadmap.md) · [Network/replay и переиспользование](network-reuse.md). Основа исходного проектирования — OpenWarfare RTS `afb7aef5a46bb937b39c8b63269e935c2a5b91da`; рабочее дерево при чтении чистое. Ссылки на код приведены рядом с соответствующими ограничениями.
 
 ## Пользовательский результат
 
@@ -25,12 +25,12 @@
 | Часть | Обязанности и владелец | Зависимости |
 | --- | --- | --- |
 | Godot authoring addon | Палитра, markers, Inspector, gizmos, undo, сохранение сцены, извлечение снимка | Godot .NET, Content; runtime preview через адаптер |
-| Независимая подготовка карты | DTO документа, нормализация, каталоги, проверка, compiler/reader, gameplay identity, diagnostics | `OpenRTS.Content` → Gameplay → Core; без Godot/Network |
+| Независимая подготовка карты | DTO документа, нормализация, каталоги, проверка, compiler/reader, gameplay identity, diagnostics | `OpenWarfareRTS.Content` → Gameplay → Core; без Godot/Network |
 | Инициализация Gameplay | Обычный lifecycle и строгая проверка размещений, начальные параметры, receipt соответствия IDs | Существующие Gameplay/Core |
 | Минимальный Godot runtime карты | Загрузка manifest, полноценной entry сцены карты, terrain bindings и нынешних Models; команды/кадры | Godot + Content/Gameplay, без включённого editor plugin |
 | Локальный playtest | Пауза, шаг, stop/restart | SimulationSession. Работа с журналом относится к B6 |
 
-Начать C# addon в стандартном `addons/openrts_editor` существующего Godot-проекта. Source inclusion нынешнего `OpenRTS.Godot` можно сохранить на первом срезе; второй проверяемый game project определит минимальную общую поставку. Не нужны обязательные NuGet-пакеты, общий DI-контейнер и новые пустые сборки. Editor API и его compile/export configuration должны быть отделены от runtime использования: исключение markers из сцены ещё не доказывает отсутствие editor-зависимостей в экспортированной сборке.
+Начать C# addon в стандартном `addons/openrts_editor` существующего Godot-проекта. Source inclusion нынешнего `OpenWarfareRTS.Godot` можно сохранить на первом срезе; второй проверяемый game project определит минимальную общую поставку. Не нужны обязательные NuGet-пакеты, общий DI-контейнер и новые пустые сборки. Editor API и его compile/export configuration должны быть отделены от runtime использования: исключение markers из сцены ещё не доказывает отсутствие editor-зависимостей в экспортированной сборке.
 
 Godot поддерживает C# plugins, требующие сборки до включения, и `[Export]` для Variant-compatible полей. Поэтому авторские Node/Resource wrappers принадлежат addon, а immutable `EntityDefinition` не изменяется ради Godot-атрибутов. [Making plugins](https://docs.godotengine.org/en/stable/tutorials/plugins/editor/making_plugins.html), [C# exports](https://docs.godotengine.org/en/stable/tutorials/scripting/c_sharp/c_sharp_exports.html).
 
@@ -43,7 +43,7 @@ Godot поддерживает C# plugins, требующие сборки до 
 | **Авторская сцена** `.tscn` / `.tres` | Размещения, стабильные IDs, порядок, исходные свойства, terrain brushes, starts, ссылки на оформление | Редактор Godot; первичный источник этой карты |
 | **Независимый исходный документ карты** | Числа/IDs/упорядоченные записи, нормализованные transforms, локальные overrides, версия; без Nodes/Resources | Результат извлечения, вход общего компилятора. Можно сохранить для review и .NET CI, но он производный от сцены |
 | **Скомпилированные игровые данные** | Проверенные terrain, starts/slots, ordered placements, подготовленные варианты/initializers, версии/отпечатки | Compiler Content; достаточны для игры с установленным совместимым контентом |
-| **Игровая сцена карты** | Полноценная runtime `.tscn`: сохранённые Nodes/scripts/groups, Models, окружение, камера, брифинг и Godot resources | Godot build/export; игровые решения идут через OpenRTS, косметические байты не часть игрового hash |
+| **Игровая сцена карты** | Полноценная runtime `.tscn`: сохранённые Nodes/scripts/groups, Models, окружение, камера, брифинг и Godot resources | Godot build/export; игровые решения идут через OpenWarfare RTS, косметические байты не часть игрового hash |
 | **Manifest поставки и source map** | Связь игровых/визуальных результатов одной сборки, provenance, диагностика ID → source | Build pipeline; source map может поставляться отдельно от игры |
 | **Настройки запуска** | Выбранная карта по digest, starting set, назначения игроков, seed, tick/settings, механики | Хост; не зашиваются в общий compiled terrain |
 | **Snapshot / replay** | Runtime state K либо команды/хеши истории | Существующие recovery/replay APIs, не compiler карты |
@@ -80,19 +80,19 @@ Godot поддерживает C# plugins, требующие сборки до 
 
 Варианты включаются в подготовленный игровой набор и его content fingerprint; индексы типов и все references разрешаются заново согласованно. Их добавление не должно случайно оставлять старые indices в production/action references. Неизменённая карта без variants сохраняет порядок каталога и сценарные traces. Общая модель map-local definitions создаётся только в B5 вместе с этим одним потребителем.
 
-Initial HP — состояние экземпляра, не изменение MaxHealth и не скрытая команда Damage на первом тике. После проверки геометрии initializer выполняется на owner до завершения tick-zero подготовки и публикации. Поворот также обязан использовать реальную ориентацию footprint/gameplay; поворот картинки отдельно не считается поддержкой. Нынешний map parser этих полей **не имеет**: потребуется ограниченное расширение типизированного входа и инициализации, а не молчаливое добавление YAML-ключей. [GameMap](../../../src/OpenRTS.Content/Maps/GameMap.cs), [MapMatch](../../../src/OpenRTS.Content/Maps/MapMatch.cs), [UnitDefinition](../../../src/OpenRTS.Gameplay/Definitions/UnitDefinition.cs).
+Initial HP — состояние экземпляра, не изменение MaxHealth и не скрытая команда Damage на первом тике. После проверки геометрии initializer выполняется на owner до завершения tick-zero подготовки и публикации. Поворот также обязан использовать реальную ориентацию footprint/gameplay; поворот картинки отдельно не считается поддержкой. Нынешний map parser этих полей **не имеет**: потребуется ограниченное расширение типизированного входа и инициализации, а не молчаливое добавление YAML-ключей. [GameMap](../../../src/OpenWarfareRTS.Content/Maps/GameMap.cs), [MapMatch](../../../src/OpenWarfareRTS.Content/Maps/MapMatch.cs), [UnitDefinition](../../../src/OpenWarfareRTS.Gameplay/Definitions/UnitDefinition.cs).
 
 ## Координаты, IDs и порядок
 
 Игровая плоскость — X/Y, Godot X/Z; `(godot.x, godot.y, godot.z)=(X,Elevation,Y)/1024`. Первая capability карты — явно `ground-plane` данной версии, Elevation игровых размещений равна нулю. У mesh, обозначенного gameplay-геометрией, высоты/перекрытия вне этого режима отклоняются. Декоративные объекты могут иметь произвольные 3D transforms, если не претендуют на игровую опору.
 
-Map root задаёт систему координат без scale/rotation. Parent transforms размещений разрешаются относительно этого root, затем проверяются: конечные значения, допустимые bounds, scale/mirror/pitch/roll и поддержанная ориентация. Произвольное округление angle к ближайшему допустимому не выполняется. Позиция преобразуется в целую один раз по фиксированному правилу округления версии; редактор показывает итог. Привязка brush к cell не округляет точные unit placements. Для повторных открытий сохраняется целочисленное значение, а не накапливается float error. [Численная основа](../../../src/OpenRTS.Core/SimulationTypes.cs).
+Map root задаёт систему координат без scale/rotation. Parent transforms размещений разрешаются относительно этого root, затем проверяются: конечные значения, допустимые bounds, scale/mirror/pitch/roll и поддержанная ориентация. Произвольное округление angle к ближайшему допустимому не выполняется. Позиция преобразуется в целую один раз по фиксированному правилу округления версии; редактор показывает итог. Привязка brush к cell не округляет точные unit placements. Для повторных открытий сохраняется целочисленное значение, а не накапливается float error. [Численная основа](../../../src/OpenWarfareRTS.Core/SimulationTypes.cs).
 
 Каждый placement/start/именованный brush instance имеет постоянный authoring ID. Instance prefab получает свой контекст; конечный ID составляется из instance ID и локального ID, а не из пути узла. В B2 команда Duplicate addon создаёт новые IDs в одной undo-транзакции; после native Duplicate/Paste конфликты чинятся явной Repair action с undo. Reload/reparent внутри контекста/rename сохраняют IDs. Compiler выявляет дубли, но не исправляет их случайными GUID во время сборки.
 
 Порядок размещений — отдельная сохранённая последовательность. Можно реализовать её через уникальный order key и явную команду перестановки; равные/неопределённые keys требуют ошибки или детерминированного editor repair с undo **до** компиляции. SceneTree не задаёт этот порядок. При YAML-импорте исходная последовательность сохраняется. Порядок brush stamps также семантически значим.
 
-При запуске сохраняется нынешнее правило: стартовые силы по ordinal slot IDs и порядку записей набора, затем объекты карты. Не сортировать placements по ID ради красивого файла. Создание выдаёт receipt `authoring ID → EntityId`; ссылки разрешаются после полного успешного размещения. Это производная диагностика, не замена allocator. Построенные в матче объекты могут не иметь authoring ID. [Текущий Prepare](../../../src/OpenRTS.Content/Maps/GameMap.cs).
+При запуске сохраняется нынешнее правило: стартовые силы по ordinal slot IDs и порядку записей набора, затем объекты карты. Не сортировать placements по ID ради красивого файла. Создание выдаёт receipt `authoring ID → EntityId`; ссылки разрешаются после полного успешного размещения. Это производная диагностика, не замена allocator. Построенные в матче объекты могут не иметь authoring ID. [Текущий Prepare](../../../src/OpenWarfareRTS.Content/Maps/GameMap.cs).
 
 ## Алгоритм извлечения и компиляции
 

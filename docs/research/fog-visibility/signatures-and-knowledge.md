@@ -15,21 +15,21 @@
 
 В первые этапы входят произвольные имена сигнатур, базовая визуальная детекция, camouflage от окружения/способности, простой радар и jammer, компактная память, фильтрованные контакты и полигон. Knowledge-aware навигация, полная дипломатия, настоящие сетевые сообщения и 3D LoS сохраняются отдельными задачами. Сонар/мосты требуют устойчивой модели поверхностей; в текущем этапе их не имитируем одним XY-полем.
 
-## От чего отталкиваемся в OpenRTS
+## От чего отталкиваемся в OpenWarfare RTS
 
 **Проверенные факты о рабочем дереве.** База Git — `24296ad5cf9282f9c34527dd255631a8450e65db`; при исследовании присутствуют изменения эксперимента временного удержания F1. Поэтому SHA один не воспроизводит весь просмотренный F1; см. его [протокол035](../../verification/035-fog-retention.md). Ниже описан код рабочего дерева, не гипотетический будущий API.
 
 | Текущий участок | Фактическое поведение | Что потребуется изменить |
 | --- | --- | --- |
-| [FogOfWar](../../../src/OpenRTS.Gameplay/Visibility/FogOfWar.cs) | На игрока: coverage, explored и опциональные сроки удержания клеток | Оставить как terrain/optical coverage; radar не делает terrain разведанным автоматически |
-| [SimulationWorld.Visibility](../../../src/OpenRTS.Gameplay/Visibility/SimulationWorld.Visibility.cs) | `IsVisible` совмещает своё владение, обзор клетки/footprint и право видеть объект; при `_fog == null` возвращает true | Разделить область обзора, текущее обнаружение, сведения и право адресного действия; старый фасад оставить с однозначной семантикой |
-| [Бой](../../../src/OpenRTS.Gameplay/Combat/SimulationWorld.Combat.cs) | `ValidTarget` требует `IsVisible`; далее использует истинные геометрию/параметры цели | Сохранить обычную оптическую стрельбу; явно добавить разрешённые radar targeting/point fire, не расширять bool вслепую |
-| [FrameExchange.Visibility](../../../src/OpenRTS.Gameplay/Visibility/FrameExchange.Visibility.cs) | Viewer-кадр оставляет наблюдаемые живые poses; ghosts/контактов нет, есть маски наблюдателей | Публиковать отдельно живые разрешённые poses и записи контактов/памяти; не создавать blip из полного enemy pose |
-| [Events](../../../src/OpenRTS.Gameplay/Visibility/SimulationWorld.Events.cs) | Аудитория/поля события фиксируются при emission; смерть не требует живой entity в следующем кадре | Radar-only уведомлениям дать отдельное ограниченное содержимое; не открывать весь WorldEvent по одному факту контакта |
-| [ConditionGrants](../../../src/OpenRTS.Gameplay/Conditions/ConditionGrants.cs) | Tokens независимых причин и сроки, пока только WeaponsDisabled | Использовать принцип владения причиной; не помещать все произвольные сигнатуры в существующий byte-enum GameplayConditions |
-| [GameplayMechanics](../../../src/OpenRTS.Gameplay/Simulation/GameplayMechanics.cs) | Есть versioned registrations конкретных механик | Согласовать расширение детекторов с этим подходом, без универсального scripting framework заранее |
+| [FogOfWar](../../../src/OpenWarfareRTS.Gameplay/Visibility/FogOfWar.cs) | На игрока: coverage, explored и опциональные сроки удержания клеток | Оставить как terrain/optical coverage; radar не делает terrain разведанным автоматически |
+| [SimulationWorld.Visibility](../../../src/OpenWarfareRTS.Gameplay/Visibility/SimulationWorld.Visibility.cs) | `IsVisible` совмещает своё владение, обзор клетки/footprint и право видеть объект; при `_fog == null` возвращает true | Разделить область обзора, текущее обнаружение, сведения и право адресного действия; старый фасад оставить с однозначной семантикой |
+| [Бой](../../../src/OpenWarfareRTS.Gameplay/Combat/SimulationWorld.Combat.cs) | `ValidTarget` требует `IsVisible`; далее использует истинные геометрию/параметры цели | Сохранить обычную оптическую стрельбу; явно добавить разрешённые radar targeting/point fire, не расширять bool вслепую |
+| [FrameExchange.Visibility](../../../src/OpenWarfareRTS.Gameplay/Visibility/FrameExchange.Visibility.cs) | Viewer-кадр оставляет наблюдаемые живые poses; ghosts/контактов нет, есть маски наблюдателей | Публиковать отдельно живые разрешённые poses и записи контактов/памяти; не создавать blip из полного enemy pose |
+| [Events](../../../src/OpenWarfareRTS.Gameplay/Visibility/SimulationWorld.Events.cs) | Аудитория/поля события фиксируются при emission; смерть не требует живой entity в следующем кадре | Radar-only уведомлениям дать отдельное ограниченное содержимое; не открывать весь WorldEvent по одному факту контакта |
+| [ConditionGrants](../../../src/OpenWarfareRTS.Gameplay/Conditions/ConditionGrants.cs) | Tokens независимых причин и сроки, пока только WeaponsDisabled | Использовать принцип владения причиной; не помещать все произвольные сигнатуры в существующий byte-enum GameplayConditions |
+| [GameplayMechanics](../../../src/OpenWarfareRTS.Gameplay/Simulation/GameplayMechanics.cs) | Есть versioned registrations конкретных механик | Согласовать расширение детекторов с этим подходом, без универсального scripting framework заранее |
 
-Симуляция владеет знаниями и результатами сенсоров. Они относятся к `OpenRTS.Gameplay`; `OpenRTS.Core` продолжает собираться отдельно. Content компилирует определения, Godot выбирает графические ресурсы и читает опубликованные копии. Имена ниже описывают возможные контракты, не уже существующие классы.
+Симуляция владеет знаниями и результатами сенсоров. Они относятся к `OpenWarfareRTS.Gameplay`; `OpenWarfareRTS.Core` продолжает собираться отдельно. Content компилирует определения, Godot выбирает графические ресурсы и читает опубликованные копии. Имена ниже описывают возможные контракты, не уже существующие классы.
 
 ## Термины и контракт
 

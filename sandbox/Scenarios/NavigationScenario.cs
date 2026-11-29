@@ -1,10 +1,10 @@
-using OpenRTS.Core;
+using OpenWarfareRTS.Core;
 
-using OpenRTS.Content;
-using OpenRTS.Core.Navigation;
-using OpenRTS.Core.Orders;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core.Navigation;
+using OpenWarfareRTS.Core.Orders;
 
-namespace OpenRTS.Samples;
+namespace OpenWarfareRTS.Samples;
 
 /// <summary>Mass orders on a fully allocated navigation layer, with a wall and a four-cell opening.</summary>
 public static class NavigationScenario

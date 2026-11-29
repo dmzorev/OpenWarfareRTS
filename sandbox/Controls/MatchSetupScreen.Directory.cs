@@ -3,7 +3,7 @@ using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using Godot;
-using OpenRTS.Network;
+using OpenWarfareRTS.Network;
 using YamlDotNet.Serialization;
 
 public sealed partial class MatchSetupScreen
@@ -162,7 +162,7 @@ public sealed partial class MatchSetupScreen
                 }
             }
             _nearby = results.ToArray();
-            _directoryStatus.Text = addresses.Length == 0 ? "Клиенты OpenRTS пока не ответили" : $"Клиенты OpenRTS на связи: {addresses.Length}";
+            _directoryStatus.Text = addresses.Length == 0 ? "Клиенты OpenWarfare RTS пока не ответили" : $"Клиенты OpenWarfare RTS на связи: {addresses.Length}";
             RefreshGames();
         });
     }

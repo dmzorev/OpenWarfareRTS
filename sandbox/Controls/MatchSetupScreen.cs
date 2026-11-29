@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using Godot;
-using OpenRTS.Content;
-using OpenRTS.Core;
-using OpenRTS.Network;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Network;
 
 public sealed partial class MatchSetupScreen : CanvasLayer
 {
@@ -54,9 +54,9 @@ public sealed partial class MatchSetupScreen : CanvasLayer
     public uint[] NetworkAiPlayers => _seats.Select((s, i) => (s, i)).Where(p => p.s.Controller == SlotController.Ai).Select(p => (uint)p.i + 1).ToArray();
     public uint[] ClosedPlayers => _seats.Select((s, i) => (s, i)).Where(p => p.s.Controller == SlotController.None).Select(p => (uint)p.i + 1).ToArray();
     public SlotController[] Controllers => _seats.Select(s => s.Controller).ToArray();
-    public OpenRTS.Core.Visibility.FogMode SelectedFog => (OpenRTS.Core.Visibility.FogMode)_fog.Selected;
-    public OpenRTS.Godot.Rendering.FogDisplayStyle SelectedFogStyle => (OpenRTS.Godot.Rendering.FogDisplayStyle)_fogStyle.Selected;
-    public OpenRTS.Godot.Rendering.ContactDisplayStyle SelectedRadarStyle => (OpenRTS.Godot.Rendering.ContactDisplayStyle)_radarStyle.Selected;
+    public OpenWarfareRTS.Core.Visibility.FogMode SelectedFog => (OpenWarfareRTS.Core.Visibility.FogMode)_fog.Selected;
+    public OpenWarfareRTS.Godot.Rendering.FogDisplayStyle SelectedFogStyle => (OpenWarfareRTS.Godot.Rendering.FogDisplayStyle)_fogStyle.Selected;
+    public OpenWarfareRTS.Godot.Rendering.ContactDisplayStyle SelectedRadarStyle => (OpenWarfareRTS.Godot.Rendering.ContactDisplayStyle)_radarStyle.Selected;
     public MatchSetupOptions Options => new MatchSetupOptions(CurrentMap.Id, _modeChoices[_modes.Selected].Set.Id, _fog.Selected, (int)_delay.Value,
         new[] { 15, 25, 40 }[_speed.Selected], _seats.Take(RecipeSeatCount).ToArray(), _simulationSpeed, _retentionTicks).Bind(CurrentMap, _modeChoices[_modes.Selected].Set);
     private GameMap CurrentMap => _mapChoices[_maps.Selected].Map;
@@ -143,7 +143,7 @@ public sealed partial class MatchSetupScreen : CanvasLayer
             role.AddItem(i == 0 ? "Игрок · Host" : NetworkMode == 0 || _networkSession?.State.Slots[i].Connected == true ? "Игрок " + (i + 1) : "Открыто", (int)SlotController.Human);
             role.AddItem("ИИ · Skirmish", (int)SlotController.Ai); role.AddItem("Закрыто", (int)SlotController.None);
             role.Select((int)_seats[i].Controller); _players.AddChild(role); _roles.Add(role);
-            var faction = new OptionButton { CustomMinimumSize = new(78, 36), Disabled = true }; faction.AddItem("OpenRTS"); _players.AddChild(faction);
+            var faction = new OptionButton { CustomMinimumSize = new(78, 36), Disabled = true }; faction.AddItem("OpenWarfare RTS"); _players.AddChild(faction);
             var team = new OptionButton { Name = "Team" + (i + 1), CustomMinimumSize = new(64, 36), TooltipText = "Одинаковый альянс: без атак друг на друга. Обзор и управление раздельные." };
             team.AddItem("Нет"); for (int t = 1; t <= MapScenario.MaximumPlayers; t++) team.AddItem(t.ToString()); team.Select((int)_seats[i].Team); _players.AddChild(team); _teams.Add(team);
             var start = new OptionButton { Name = "Start" + (i + 1), CustomMinimumSize = new(58, 36) };

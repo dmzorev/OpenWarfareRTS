@@ -1,8 +1,8 @@
-# Сборка и проверки OpenRTS
+# Сборка и проверки OpenWarfare RTS
 
 ## Окружение
 
-Установите .NET SDK 10.0.105 или более новый patch той же feature band и Godot 4.7.2 .NET. Скрипт для macOS и Linux использует Bash, для Windows нужен PowerShell 7.3 или новее (`pwsh`). Для сквозных проверок и команд сборки карт нужен Python 3.9+. Для `verify-wan --netem` нужен Docker с Linux-контейнерами. Первый запуск восстанавливает зависимости из NuGet. [Версия SDK](../global.json) · [Версия Godot SDK](../sandbox/OpenRTS.Sandbox.csproj).
+Установите .NET SDK 10.0.105 или более новый patch той же feature band и Godot 4.7.2 .NET. Скрипт для macOS и Linux использует Bash, для Windows нужен PowerShell 7.3 или новее (`pwsh`). Для сквозных проверок и команд сборки карт нужен Python 3.9+. Для `verify-wan --netem` нужен Docker с Linux-контейнерами. Первый запуск восстанавливает зависимости из NuGet. [Версия SDK](../global.json) · [Версия Godot SDK](../sandbox/OpenWarfareRTS.Sandbox.csproj).
 
 На Windows для запуска игры, редактора и проверок с Godot задайте `OPENRTS_GODOT` полным путём к исполняемому файлу Godot .NET из распакованного архива. Сохраните оригинальные имена файлов. Скрипт использует соседний `*_console.exe`, если он есть. Команды `build` и `test` запускаются без этой переменной.
 

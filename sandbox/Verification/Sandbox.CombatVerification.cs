@@ -3,7 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
-using OpenRTS.Core;
+using OpenWarfareRTS.Core;
 
 public partial class Sandbox
 {
@@ -48,7 +48,7 @@ public partial class Sandbox
                 var poses = new EntityPose[world.Count]; var weapons = new WeaponPose[world.WeaponCount]; var shots = new ProjectilePose[world.ProjectileCount];
                 world.CopyPoses(poses); world.CopyWeaponPoses(weapons); world.CopyProjectilePoses(shots);
                 _sprites!.Apply(poses, 0.5f, tick, world.TickRate, weapons); _combatEffects.Apply(shots, 0.5f, tick);
-                if (tick == 18 && _manifest.Settings.Presentation.Camera != OpenRTS.Content.GameCamera.Isometric)
+                if (tick == 18 && _manifest.Settings.Presentation.Camera != OpenWarfareRTS.Content.GameCamera.Isometric)
                 {
                     var mount = weapons.First(w => w.Entity.Value == 1 && w.Mount == 0);
                     var turret = _sprites.Node.GetChildren().OfType<MultiMeshInstance3D>().Single(n => n.Name == "Sprite_mixed-turret").Multimesh.Buffer;
@@ -73,16 +73,16 @@ public partial class Sandbox
                             horizontalRepair |= MathF.Abs(MathF.Abs(buffer[n + 2]) - expectedLength) < 0.001f && MathF.Abs(buffer[n + 10]) < 0.001f;
                     }
                     if (!horizontalRepair) throw new InvalidOperationException("Repair beam does not follow the source-to-target segment.");
-                    _displayPoses = poses; _displayCount = poses.Length; RefreshSelection(); _selection.Change([new(3)], OpenRTS.Godot.Controls.SelectionChange.Replace);
+                    _displayPoses = poses; _displayCount = poses.Length; RefreshSelection(); _selection.Change([new(3)], OpenWarfareRTS.Godot.Controls.SelectionChange.Replace);
                     if (!ActivateAction(UnitActionKind.Repair) || _armedAction != UnitActionKind.Repair) throw new InvalidOperationException("Repair action mode unavailable.");
                     _pointer = Screen(poses.Single(p => p.Id.Value == 4)); UpdateRtsCursor();
-                    if (_rtsOverlay!.Cursor != OpenRTS.Godot.Controls.RtsCursor.Repair) throw new InvalidOperationException("Repair cursor missing on a damaged ally.");
+                    if (_rtsOverlay!.Cursor != OpenWarfareRTS.Godot.Controls.RtsCursor.Repair) throw new InvalidOperationException("Repair cursor missing on a damaged ally.");
                     _armedAction = null;
                 }
                 if (tick is 18 or 24 or 36 && _capturePath is not null && DisplayServer.GetName() != "headless")
                 {
-                    _selection.Change([], OpenRTS.Godot.Controls.SelectionChange.Replace); UpdateSelection(1);
-                    if (_label is not null) _label.Text = $"OpenRTS · оружие · тик {tick}\nПулемёт + ракета на ходу · граната · ремонт союзника";
+                    _selection.Change([], OpenWarfareRTS.Godot.Controls.SelectionChange.Replace); UpdateSelection(1);
+                    if (_label is not null) _label.Text = $"OpenWarfare RTS · оружие · тик {tick}\nПулемёт + ракета на ходу · граната · ремонт союзника";
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     using var screenshot = GetViewport().GetTexture().GetImage();
                     string path = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_capturePath))!, $"combat-{tick}.png");
@@ -96,7 +96,7 @@ public partial class Sandbox
         {
             _combatEffects.Clear(); _combatEffects.Apply([], 1, 40);
             _camera.Position = cameraPosition; _camera.Size = cameraSize;
-            _displayPoses = saved; _displayCount = savedCount; RefreshSelection(); _selection.Change(selected, OpenRTS.Godot.Controls.SelectionChange.Replace); _armedAction = null;
+            _displayPoses = saved; _displayCount = savedCount; RefreshSelection(); _selection.Change(selected, OpenWarfareRTS.Godot.Controls.SelectionChange.Replace); _armedAction = null;
         }
     }
 }

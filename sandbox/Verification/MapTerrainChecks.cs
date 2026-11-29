@@ -1,7 +1,7 @@
 using DeclarativeContent;
 using Godot;
-using OpenRTS.Content;
-using OpenRTS.Godot.Authoring;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Godot.Authoring;
 
 internal static class MapTerrainChecks
 {

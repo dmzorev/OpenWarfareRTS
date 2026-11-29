@@ -18,7 +18,7 @@ a = p.parse_args()
 root = Path(__file__).resolve().parent.parent
 out = (a.output or Path(tempfile.mkdtemp(prefix='openrts-netem-'))).resolve()
 out.mkdir(parents=True, exist_ok=True)
-dll = root / 'tests/OpenRTS.Network.Tests/bin/Debug/net10.0/OpenRTS.Network.Tests.dll'
+dll = root / 'tests/OpenWarfareRTS.Network.Tests/bin/Debug/net10.0/OpenWarfareRTS.Network.Tests.dll'
 if not dll.exists():
     raise RuntimeError('Build the solution first')
 subprocess.run(['docker', 'info'], stdout=subprocess.DEVNULL, check=True)

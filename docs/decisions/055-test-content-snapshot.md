@@ -33,8 +33,8 @@ python3 tools/update_test_content.py
 
 ## Разделение тестов
 
-- `tests/OpenRTS.Tests/TestContent.cs` и `tests/OpenRTS.Network.Tests/TestContent.cs` читают `sandbox/content/test/...`.
-- `tests/OpenRTS.Tests/LiveContent.cs` читает живой `sandbox/content` и используется только проверками самих игровых манифестов: `ConfigurationChecks` про mods, Presentation/ModelOverrides, live-каталоги и эффекты.
+- `tests/OpenWarfareRTS.Tests/TestContent.cs` и `tests/OpenWarfareRTS.Network.Tests/TestContent.cs` читают `sandbox/content/test/...`.
+- `tests/OpenWarfareRTS.Tests/LiveContent.cs` читает живой `sandbox/content` и используется только проверками самих игровых манифестов: `ConfigurationChecks` про mods, Presentation/ModelOverrides, live-каталоги и эффекты.
 - Остальные тесты, которым нужен полный каталог, карты или AI, используют `TestContent`.
 
 Configuration check проверяет, что все источники тестовых манифестов начинаются с `test/`, snapshot-каталоги загружаются, тестовая карта со стартовым набором даёт прежние 14 сущностей, а `test` отсутствует среди playable-модов.

@@ -1,8 +1,8 @@
 #if TOOLS
 using Godot;
-using OpenRTS.Content;
+using OpenWarfareRTS.Content;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 public partial class OpenRtsEditorPlugin
 {

@@ -1,6 +1,6 @@
 # Сенсоры и память игрока: разбор референсов
 
-**Статус:** исследование исходников, 9 ноября 2026. Дополняет [первый обзор fog](README.md); выводы для OpenRTS и этапы находятся в [проекте F2+F3](signatures-and-knowledge.md). Игры здесь не запускались, производительность референсов не измерялась.
+**Статус:** исследование исходников, 9 ноября 2026. Дополняет [первый обзор fog](README.md); выводы для OpenWarfare RTS и этапы находятся в [проекте F2+F3](signatures-and-knowledge.md). Игры здесь не запускались, производительность референсов не измерялась.
 
 ## Версии и область проверки
 
@@ -26,7 +26,7 @@
 
 **Ограничение сравнения.** Стандартный radar здесь означает прежде всего minimap: `RadarWidget` отбрасывает `FogObscures(actor)` до чтения `IRadarSignature`. Это не BAR-подобное независимое поле обнаружения. Targeting реального/frozen actor имеет собственные проверки, а не общий API знания. [RadarWidget.cs:423–439](https://github.com/OpenRA/OpenRA/blob/9636b63eaee62fcb60ef2e896e7985bdf2f1ee68/OpenRA.Mods.Common/Widgets/RadarWidget.cs#L423-L439), [Target.cs:110–120](https://github.com/OpenRA/OpenRA/blob/9636b63eaee62fcb60ef2e896e7985bdf2f1ee68/OpenRA.Game/Traits/Target.cs#L110-L120), [AutoTarget.cs:365–409](https://github.com/OpenRA/OpenRA/blob/9636b63eaee62fcb60ef2e896e7985bdf2f1ee68/OpenRA.Mods.Common/Traits/AutoTarget.cs#L365-L409).
 
-**Вывод для OpenRTS.** Полезны tokens причин, AND/OR-семантика скрытности и отдельная память. Полный scan всех detector для каждого скрытого actor не принимаем за доказанное решение для 10000 объектов. Объединение требований разных физических детекторов — отдельная игровая policy, а не естественное следствие набора строк.
+**Вывод для OpenWarfare RTS.** Полезны tokens причин, AND/OR-семантика скрытности и отдельная память. Полный scan всех detector для каждого скрытого actor не принимаем за доказанное решение для 10000 объектов. Объединение требований разных физических детекторов — отдельная игровая policy, а не естественное следствие набора строк.
 
 ## Recoil/BAR: контакт, опознание и наведение — разные права
 
@@ -40,7 +40,7 @@
 
 **Граница движок/игра.** Lua `SetUnitSensorRadius` перечисляет семь встроенных имён; произвольная строка не создаёт новый native канал. BAR отдельно задаёт правила jammer/sonar/cloak; его `armspy` явно сочетает cloak, radar stealth и sonar stealth. Поэтому общую невидимость конкретного юнита нельзя приписывать одному cloak или одному только движку. [LuaSyncedCtrl.cpp:3908–3947](https://github.com/beyond-all-reason/RecoilEngine/blob/bb35233187fe7c25a1f45034c66ece77d7e8989f/rts/Lua/LuaSyncedCtrl.cpp#L3908-L3947), [BAR modrules.lua:52–56](https://github.com/beyond-all-reason/Beyond-All-Reason/blob/964408d7e04d0da90fe2035c325ddefd775363d5/gamedata/modrules.lua#L52-L56), [armspy.lua:13–41](https://github.com/beyond-all-reason/Beyond-All-Reason/blob/964408d7e04d0da90fe2035c325ddefd775363d5/units/ArmBots/T2/armspy.lua#L13-L41).
 
-**Вывод для OpenRTS.** Стоит заимствовать разделение прав и явную policy сохранения идентификации. Произвольные сигнатуры и общую память нужно проектировать отдельно. Нельзя автоматически унаследовать Recoil-право стрелять по radar EntityId: сначала нужно определить допустимую точку наведения и скрываемые поля.
+**Вывод для OpenWarfare RTS.** Стоит заимствовать разделение прав и явную policy сохранения идентификации. Произвольные сигнатуры и общую память нужно проектировать отдельно. Нельзя автоматически унаследовать Recoil-право стрелять по radar EntityId: сначала нужно определить допустимую точку наведения и скрываемые поля.
 
 ## Generals Zero Hour: периодические проверки и удержание обнаружения
 
@@ -48,17 +48,17 @@
 
 `markAsDetected` продлевает `m_detectionExpiresFrame`; периодический stealth-update меняет `OBJECT_STATUS_DETECTED`. В этом пути срок — поле объекта, не отдельная запись знания каждого наблюдателя. Нельзя переносить его как готовую per-player сенсорную модель. [StealthUpdate.cpp:779–807](https://github.com/electronicarts/CnC_Generals_Zero_Hour/blob/0a05454d8574207440a5fb15241b98ad0b435590/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/StealthUpdate.cpp#L779-L807), [870–914](https://github.com/electronicarts/CnC_Generals_Zero_Hour/blob/0a05454d8574207440a5fb15241b98ad0b435590/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/StealthUpdate.cpp#L870-L914).
 
-**Вывод для OpenRTS.** Период и сглаживающий срок — полезная опция радара, но меняют игровую задержку обнаружения. Начать с каждого тика, затем сравнить периоды и детерминированные фазы. Удерживать следует разрешённое измерение/сопровождение; обновлять истинную позицию под видом старого измерения нельзя.
+**Вывод для OpenWarfare RTS.** Период и сглаживающий срок — полезная опция радара, но меняют игровую задержку обнаружения. Начать с каждого тика, затем сравнить периоды и детерминированные фазы. Удерживать следует разрешённое измерение/сопровождение; обновлять истинную позицию под видом старого измерения нельзя.
 
 ## 0 A.D.: память копирует разрешённые компоненты
 
 **Факт.** `Fogging.LoadMirage(player)` создаёт игроку mirage, копирует owner/позицию/поворот/визуальные параметры и вызывает `CopyComponent` для выбранных компонентов, включая Health/Identity. `Mirage.CopyComponent` получает специальное представление компонента, а не обычную живую ссылку на него. При уничтожении исходной сущности fogged mirage может сохранить память с невалидным parent; после возвращения видимости он удаляется. [Fogging.js:63–131](https://github.com/0ad/0ad/blob/61a3b9507d974084e6badb88a0826bd89a6d5b8b/binaries/data/mods/public/simulation/components/Fogging.js#L63-L131), [172–214](https://github.com/0ad/0ad/blob/61a3b9507d974084e6badb88a0826bd89a6d5b8b/binaries/data/mods/public/simulation/components/Fogging.js#L172-L214), [Mirage.js:50–76](https://github.com/0ad/0ad/blob/61a3b9507d974084e6badb88a0826bd89a6d5b8b/binaries/data/mods/public/simulation/components/Mirage.js#L50-L76).
 
-**Вывод для OpenRTS.** Память должна содержать копии наблюдавшихся данных и переживать удаление backing entity. Но отдельные полноценные ECS-сущности на каждую пару объект×игрок не обязательны: для нашей пакетной графики сначала достаточно компактных записей знания и опубликованных poses.
+**Вывод для OpenWarfare RTS.** Память должна содержать копии наблюдавшихся данных и переживать удаление backing entity. Но отдельные полноценные ECS-сущности на каждую пару объект×игрок не обязательны: для нашей пакетной графики сначала достаточно компактных записей знания и опубликованных poses.
 
 ## Что сравнение установило, а что остаётся гипотезой
 
-| Вопрос | Установлено чтением | Предложение для OpenRTS |
+| Вопрос | Установлено чтением | Предложение для OpenWarfare RTS |
 | --- | --- | --- |
 | Cloak против radar | Recoil разделяет optical cloak и radar stealth | Независимые каналы и ограничивающие их причины |
 | Несколько camouflage | OpenRA AND-ит cloak modifiers, OR-ит типы внутри одного | Явные правила композиции, без случайного раскрытия через один tag |

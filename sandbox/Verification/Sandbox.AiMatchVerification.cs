@@ -1,6 +1,6 @@
 using Godot;
-using OpenRTS.Core;
-using OpenRTS.Godot.Controls;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox
 {

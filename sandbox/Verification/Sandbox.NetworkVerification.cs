@@ -1,8 +1,8 @@
 using System;
 using System.IO;
 using Godot;
-using OpenRTS.Core;
-using OpenRTS.Core.Orders;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Orders;
 
 public partial class Sandbox
 {
@@ -18,16 +18,16 @@ public partial class Sandbox
     private bool _verifyNetwork;
     private string? _networkVerifyDirectoryUrl, _networkVerifyLan;
     private System.Threading.Tasks.Task? _directoryCapacityFixtures;
-    private void VerifyDirectoryCapacities(OpenRTS.Network.StarSession network)
+    private void VerifyDirectoryCapacities(OpenWarfareRTS.Network.StarSession network)
     {
         if (_networkVerifyDirectoryUrl is null || !network.IsHost || _publications.FirstOrDefault().Publication?.Status.StartsWith("Игра опубликована", StringComparison.Ordinal) != true) return;
         _directoryCapacityFixtures ??= Publish();
         if (_directoryCapacityFixtures.IsFaulted) { GD.PushError(_directoryCapacityFixtures.Exception!.ToString()); GetTree().Quit(1); }
         async System.Threading.Tasks.Task Publish()
         {
-            await _publications[0].Client.RegisterAsync(new(Guid.NewGuid(), 1, OpenRTS.Network.StarSession.ProtocolVersion, 2,
+            await _publications[0].Client.RegisterAsync(new(Guid.NewGuid(), 1, OpenWarfareRTS.Network.StarSession.ProtocolVersion, 2,
                 network.Descriptor.Rules, network.Descriptor.ContentHash, "Capacity fixture 2", MatchSetupOptions.Parse(network.LobbySettings).Map,
-                network.Fingerprint, OpenRTS.Network.MatchPhase.Lobby, [2], 1, 0, [new(OpenRTS.Network.MatchEndpointKind.Direct, "127.0.0.1", _networkPort)]));
+                network.Fingerprint, OpenWarfareRTS.Network.MatchPhase.Lobby, [2], 1, 0, [new(OpenWarfareRTS.Network.MatchEndpointKind.Direct, "127.0.0.1", _networkPort)]));
         }
     }
     private bool _networkVerifyNet3, _networkVerifyPaused, _networkPauseRequested;
@@ -194,7 +194,7 @@ public partial class Sandbox
         if (_networkVerifyNet3 && _networkVerifyMenuClosed)
         {
             if (network.IsHost && !_networkPauseRequested && _networkMenuSeen.Count == 3 + _networkVerifySpectators) { network.Pause(true); _networkPauseRequested = true; }
-            if (network.State.Phase == OpenRTS.Network.MatchPhase.Paused)
+            if (network.State.Phase == OpenWarfareRTS.Network.MatchPhase.Paused)
             {
                 if (frame.Tick != network.State.Tick) throw new InvalidOperationException("Paused frame/control tick differs.");
                 if (!_networkVerifyPaused)
@@ -210,9 +210,9 @@ public partial class Sandbox
         {
             if (!network.IsHost && !_networkBreakRequested && frame.Tick >= _networkInputTick + 12)
             { _networkBreakRequested = true; GD.Print("OPENRTS_NETWORK_BREAK:requested"); }
-            if (network.IsHost && network.State.Phase == OpenRTS.Network.MatchPhase.Paused && network.State.Slots[1].Connected) network.Pause(false);
+            if (network.IsHost && network.State.Phase == OpenWarfareRTS.Network.MatchPhase.Paused && network.State.Slots[1].Connected) network.Pause(false);
             if (!network.IsHost && _networkReconnectAttempted && !_networkReconnectConfirmed && network.ResumeCredential?.Epoch > 1 &&
-                network.State.Phase == OpenRTS.Network.MatchPhase.Playing && frame.Tick > network.State.Tick)
+                network.State.Phase == OpenWarfareRTS.Network.MatchPhase.Playing && frame.Tick > network.State.Tick)
             {
                 _networkReconnectConfirmed = true; network.SendChat("verify-rejoined");
                 GD.Print("OPENRTS_NETWORK_REJOIN:" + network.ResumeCredential.Epoch);
@@ -220,7 +220,7 @@ public partial class Sandbox
             if (_networkReconnectConfirmed && _networkRejoinedTick < 0) _networkRejoinedTick = frame.Tick;
         }
         if (!_networkVerifyLeaving && _networkVerifyMenuClosed && _networkMenuSeen.Count == (_networkVerifyNet3 ? 3 : 2) + _networkVerifySpectators && (!_networkVerifyReconnect || _networkRejoinedTick >= 0 && frame.Tick >= _networkRejoinedTick + 8) && (!_networkVerifyNet3 || _networkVerifyPaused &&
-            network.State.Phase == OpenRTS.Network.MatchPhase.Playing && frame.Tick >= _networkPauseTick + 4) &&
+            network.State.Phase == OpenWarfareRTS.Network.MatchPhase.Playing && frame.Tick >= _networkPauseTick + 4) &&
             frame.Tick >= _networkInputTick + (_networkVerifyNet3 ? 30 : 16))
         {
             _networkVerifyLeaving = true;
@@ -233,7 +233,7 @@ public partial class Sandbox
             if (network.Latencies.Count == 0 || _networkLabel?.Text.Contains("RTT", StringComparison.Ordinal) != true)
                 throw new InvalidOperationException("Measured RTT did not reach the native status label.");
             using var log = File.OpenRead(network.JournalPath);
-            var replay = OpenRTS.Network.StarJournal.Replay(log, network.Descriptor, () => CreateNetworkWorld(_mapMatch!));
+            var replay = OpenWarfareRTS.Network.StarJournal.Replay(log, network.Descriptor, () => CreateNetworkWorld(_mapMatch!));
             if (replay != network.Completion.Result) throw new InvalidOperationException("Godot match replay differs.");
             GD.Print("OPENRTS_NETWORK_JOURNAL:" + network.JournalPath);
             GD.Print($"OPENRTS_NETWORK_MAP:{_mapMatch!.Map.Id}:{_mapMatch.Map.GameplayFingerprint}");

@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><IsPackable>false</IsPackable></PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="../../src/OpenRTS.Content/OpenRTS.Content.csproj" />
-    <ProjectReference Include="../../src/OpenRTS.Network/OpenRTS.Network.csproj" />
-    <Compile Include="../../sandbox/Controls/MatchSetupOptions.cs" Link="MatchSetupOptions.cs" />
-    <Compile Include="../../sandbox/Scenarios/MapScenario.cs" Link="MapScenario.cs" />
-  </ItemGroup>
-</Project>

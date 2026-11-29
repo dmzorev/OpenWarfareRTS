@@ -63,6 +63,6 @@ CopyPoses units10000:0.429→0.411мс; hash4.140→3.757мс. Это одино
 ./tools/dev.sh verify
 ```
 
-Для измерений выше установлен `DOTNET_TieredCompilation=0`. Combat samples: Release executable OpenRTS.Tests с одним аргументом фильтра `--filter=10000 active shooters` либо `--filter=10000 live projectiles`. При old/new сравнении публичный Core API должен оставаться совместимым; исполняемая test assembly одинакова на обеих сторонах.
+Для измерений выше установлен `DOTNET_TieredCompilation=0`. Combat samples: Release executable OpenWarfareRTS.Tests с одним аргументом фильтра `--filter=10000 active shooters` либо `--filter=10000 live projectiles`. При old/new сравнении публичный Core API должен оставаться совместимым; исполняемая test assembly одинакова на обеих сторонах.
 
 Это завершение миграции существующих механизмов, а не гарантия любой армии10000+ на25Гц. N4/clearance/глобальная инвалидация, реальные заторы, массовые взрывы, экономика/Player и конкретные заменяемые системы — отдельные задачи. Случаи, числа и ограничения фиксируются здесь, исторические отчёты прежних срезов не переписываются.

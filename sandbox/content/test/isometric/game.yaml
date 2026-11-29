@@ -1,5 +1,5 @@
 Version: 1
-Title: OpenRTS Test Isometric
+Title: OpenWarfare RTS Test Isometric
 Rules:
   - test/common/units
   - test/isometric/units

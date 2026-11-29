@@ -1,8 +1,8 @@
 # NET5: поиск матча и допуск
 
-Для обычных игр действует StarProtocol 6 с выдачей места хостом. Ниже описан первоначальный сервис с отдельным issuer. [Актуальный сценарий](../../../src/OpenRTS.Network/README.md#net5-поиск-матча-и-допуск). [Контракт044](../../decisions/044-net5-match-directory-admission.md), [проверки](../../verification/044-net5-directory.md), [roadmap](roadmap.md).
+Для обычных игр действует StarProtocol 6 с выдачей места хостом. Ниже описан первоначальный сервис с отдельным issuer. [Актуальный сценарий](../../../src/OpenWarfareRTS.Network/README.md#net5-поиск-матча-и-допуск). [Контракт044](../../decisions/044-net5-match-directory-admission.md), [проверки](../../verification/044-net5-directory.md), [roadmap](roadmap.md).
 
-Цель — найти совместимый матч и получить конкретную роль, сохранив прямой клиентский lockstep и необязательность сервера. Реализация: ASP.NET Core CLI `OpenRTS.MatchDirectory`, bounded in-memory catalogue, HTTP client/publisher, Gate внутри StarSession и Godot browser. Новых NuGet-зависимостей нет; HTTP отсутствует в Core/Gameplay и в tick barrier.
+Цель — найти совместимый матч и получить конкретную роль, сохранив прямой клиентский lockstep и необязательность сервера. Реализация: ASP.NET Core CLI `OpenWarfareRTS.MatchDirectory`, bounded in-memory catalogue, HTTP client/publisher, Gate внутри StarSession и Godot browser. Новых NuGet-зависимостей нет; HTTP отсутствует в Core/Gameplay и в tick barrier.
 
 Provider первой версии удостоверяет владение P-256 ключом. Challenge30с → подпись → session1час → Join reservation/request ID → подписанный ticket30с → fresh TLS challenge и proof-of-possession → одноразовый admission на owner → receipt/heartbeat. Имя не удостоверяется; ключ Godot живёт в памяти приложения. Постоянная identity/социальные providers — отдельное продолжение.
 

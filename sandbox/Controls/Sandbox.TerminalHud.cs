@@ -1,8 +1,8 @@
 using System;
 using Godot;
-using OpenRTS.Core;
-using OpenRTS.Core.Orders;
-using OpenRTS.Godot.Controls;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Orders;
+using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox
 {
@@ -215,7 +215,7 @@ public partial class Sandbox
         scroll.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect, margin: 16);
         var center = new CenterContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
         scroll.AddChild(center);
-        var menu = AddSection(center, "OPENRTS   /   МЕНЮ МАТЧА");
+        var menu = AddSection(center, "OPENWARFARE RTS   /   МЕНЮ МАТЧА");
         menu.CustomMinimumSize = new(280, 0);
         menu.AddChild(TerminalButton("Продолжить", "Esc", ToggleMatchMenu));
         menu.AddChild(TerminalButton("Сменить расположение панели", "F10", ToggleTerminalLayout));
@@ -249,15 +249,15 @@ public partial class Sandbox
         if (_session?.Network is { } network)
         {
             menu.AddChild(TerminalButton("Общая пауза / продолжить", "Согласовать паузу с участниками", () => {
-                if (!network.Completion.IsCompleted) network.Pause(network.State.Phase != OpenRTS.Network.MatchPhase.Paused);
+                if (!network.Completion.IsCompleted) network.Pause(network.State.Phase != OpenWarfareRTS.Network.MatchPhase.Paused);
             }));
             if (network.IsHost)
             {
-                foreach (var slot in network.State.Slots.Where(s => s.Player != 1 && _configuredOptions?.Seats[s.Player - 1].Controller != OpenRTS.Network.SlotController.None))
+                foreach (var slot in network.State.Slots.Where(s => s.Player != 1 && _configuredOptions?.Seats[s.Player - 1].Controller != OpenWarfareRTS.Network.SlotController.None))
                     menu.AddChild(TerminalButton($"ИИ стороны {slot.Player}: включить / выключить", "На паузе можно передать отключённую сторону ИИ (режим Снабжение)", () => {
-                        if (!network.Completion.IsCompleted && network.State.Phase == OpenRTS.Network.MatchPhase.Paused &&
+                        if (!network.Completion.IsCompleted && network.State.Phase == OpenWarfareRTS.Network.MatchPhase.Paused &&
                             !network.State.Slots[(int)slot.Player - 1].Connected && _opponentProfile is not null)
-                            network.SetAi(slot.Player, network.State.Slots[(int)slot.Player - 1].Controller != OpenRTS.Network.SlotController.Ai);
+                            network.SetAi(slot.Player, network.State.Slots[(int)slot.Player - 1].Controller != OpenWarfareRTS.Network.SlotController.Ai);
                     }));
                 menu.AddChild(TerminalButton("Завершить матч", "Согласованно завершить матч для всех", () => { if (!network.Completion.IsCompleted) network.Stop(); }));
             }
@@ -273,7 +273,7 @@ public partial class Sandbox
             _networkChatLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart }; menu.AddChild(_networkChatLabel);
             menu.AddChild(TerminalButton("Покинуть матч", "Хост завершает матч; выход гостя ставит оставшихся на общую паузу", () => { if (!network.Completion.IsCompleted) network.Leave(); }));
         }
-        menu.AddChild(TerminalButton("Выйти", "Закрыть OpenRTS", () => GetTree().Quit()));
+        menu.AddChild(TerminalButton("Выйти", "Закрыть OpenWarfare RTS", () => GetTree().Quit()));
     }
 
     private void ToggleMatchMenu()

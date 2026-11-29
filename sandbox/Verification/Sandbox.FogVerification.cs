@@ -1,6 +1,6 @@
 using Godot;
-using OpenRTS.Core;
-using OpenRTS.Core.Visibility;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Visibility;
 using System;
 using System.IO;
 
@@ -45,10 +45,10 @@ public partial class Sandbox
         if (levels != 7) throw new InvalidOperationException("Expected anonymous, classified and identified radar contacts.");
         var building = new ContactKnowledge(1, default, 0, 0, 0, ContactClass.Building);
         var vehicle = building with { Class = ContactClass.Vehicle };
-        if (!OpenRTS.Godot.Rendering.ContactDisplay.ShowsModel(building, OpenRTS.Godot.Rendering.ContactDisplayStyle.BuildingModels) ||
-            OpenRTS.Godot.Rendering.ContactDisplay.ShowsModel(vehicle, OpenRTS.Godot.Rendering.ContactDisplayStyle.BuildingModels) ||
-            OpenRTS.Godot.Rendering.ContactDisplay.ShowsModel(building, OpenRTS.Godot.Rendering.ContactDisplayStyle.Icons) ||
-            !OpenRTS.Godot.Rendering.ContactDisplay.ShowsModel(vehicle, OpenRTS.Godot.Rendering.ContactDisplayStyle.IdentifiedModels))
+        if (!OpenWarfareRTS.Godot.Rendering.ContactDisplay.ShowsModel(building, OpenWarfareRTS.Godot.Rendering.ContactDisplayStyle.BuildingModels) ||
+            OpenWarfareRTS.Godot.Rendering.ContactDisplay.ShowsModel(vehicle, OpenWarfareRTS.Godot.Rendering.ContactDisplayStyle.BuildingModels) ||
+            OpenWarfareRTS.Godot.Rendering.ContactDisplay.ShowsModel(building, OpenWarfareRTS.Godot.Rendering.ContactDisplayStyle.Icons) ||
+            !OpenWarfareRTS.Godot.Rendering.ContactDisplay.ShowsModel(vehicle, OpenWarfareRTS.Godot.Rendering.ContactDisplayStyle.IdentifiedModels))
             throw new InvalidOperationException("Contact display preferences chose an incorrect representation.");
         using var truth = _session!.Frames.AcquireLatest()!;
         if (truth.Projectiles.Length != 1) throw new InvalidOperationException("The cannon should fire at the radar contact.");
@@ -81,7 +81,7 @@ public partial class Sandbox
             if (_capturePath is not null && DisplayServer.GetName() != "headless")
             {
                 string path = Path.GetFullPath(_capturePath); Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                foreach (var style in Enum.GetValues<OpenRTS.Godot.Rendering.FogDisplayStyle>())
+                foreach (var style in Enum.GetValues<OpenWarfareRTS.Godot.Rendering.FogDisplayStyle>())
                 {
                     _fogStyle = style;
                     using (var current = _session.Frames.AcquireLatest(_fogViewer)!)
@@ -93,7 +93,7 @@ public partial class Sandbox
                     await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                     using var picture = GetViewport().GetTexture().GetImage();
                     string variant = Path.Combine(Path.GetDirectoryName(path)!, "fog-" + style.ToString().ToLowerInvariant() + ".png");
-                    if (picture.SavePng(variant) != Error.Ok || style == OpenRTS.Godot.Rendering.FogDisplayStyle.Compare && picture.SavePng(path) != Error.Ok)
+                    if (picture.SavePng(variant) != Error.Ok || style == OpenWarfareRTS.Godot.Rendering.FogDisplayStyle.Compare && picture.SavePng(path) != Error.Ok)
                         throw new IOException("Fog capture failed.");
                 }
             }

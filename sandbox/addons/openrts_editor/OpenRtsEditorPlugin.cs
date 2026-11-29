@@ -1,9 +1,9 @@
 #if TOOLS
 using Godot;
-using OpenRTS.Content;
-using OpenRTS.Core;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 [Tool]
 public partial class OpenRtsEditorPlugin : EditorPlugin
@@ -25,8 +25,8 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
 
     public override void _EnterTree()
     {
-        _dock = new() { Name = "OpenRTS", CustomMinimumSize = new(240, 0) };
-        _dock.AddChild(new Label { Text = "OpenRTS map authoring" });
+        _dock = new() { Name = "OpenWarfareRTS", CustomMinimumSize = new(240, 0) };
+        _dock.AddChild(new Label { Text = "OpenWarfare RTS map authoring" });
         Button("New map (empty scene)", CreateMap);
         Button("New top-down map", () => CreateMap2D(isometric: false));
         Button("New isometric map", () => CreateMap2D(isometric: true));
@@ -54,13 +54,13 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
         Button("Cancel build", () => Invalidate("Cancelled; previous file retained."));
         _status = new Label { Text = "Open a map scene, or create an empty scene.", AutowrapMode = TextServer.AutowrapMode.WordSmart };
         _dock.AddChild(_status);
-        _editorDock = new() { Title = "OpenRTS", LayoutKey = "OpenRTSMapAuthoring", Global = true, DefaultSlot = EditorDock.DockSlot.LeftBr };
+        _editorDock = new() { Title = "OpenWarfare RTS", LayoutKey = "OpenRTSMapAuthoring", Global = true, DefaultSlot = EditorDock.DockSlot.LeftBr };
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         _dock.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         scroll.AddChild(_dock); _editorDock.AddChild(scroll); AddDock(_editorDock);
         SetupPlaytest();
         UpdateMapTools(EditorInterface.Singleton.GetEditedSceneRoot());
-        AddToolMenuItem("OpenRTS map authoring", Callable.From(ShowDock));
+        AddToolMenuItem("OpenWarfare RTS map authoring", Callable.From(ShowDock));
         _gizmos = new(); AddNode3DGizmoPlugin(_gizmos);
         SceneChanged += OnSceneChanged;
         GetUndoRedo().VersionChanged += OnEdited;
@@ -86,7 +86,7 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
         SceneChanged -= OnSceneChanged;
         GetUndoRedo().VersionChanged -= OnEdited;
         RemoveNode3DGizmoPlugin(_gizmos); _gizmos.Dispose();
-        RemoveToolMenuItem("OpenRTS map authoring");
+        RemoveToolMenuItem("OpenWarfare RTS map authoring");
         RemoveDock(_editorDock); _editorDock.QueueFree();
     }
 
@@ -144,7 +144,7 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
         if (marker is not OpenRtsMapStart) marker.Set("Order", MapAuthoringIdentity.NextOrder(parent));
         marker.Name = marker is OpenRtsMapObject obj ? obj.TypeId : marker is OpenRtsMapStart ? "Start" : "Group";
         if (parent == root) marker.Position = new(root.Size.X / 2f, 0, root.Size.Y / 2f);
-        AttachUndo(root, parent, [marker], "Add OpenRTS marker");
+        AttachUndo(root, parent, [marker], "Add OpenWarfare RTS marker");
     }
 
     internal void DuplicateSelected()
@@ -176,7 +176,7 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
         }
         catch { foreach (var pair in copies) pair.Copy.Free(); throw; }
         finally { foreach (var orders in nextOrders.Values) orders.Dispose(); }
-        var undo = GetUndoRedo(); undo.CreateAction("Duplicate OpenRTS markers", customContext: root);
+        var undo = GetUndoRedo(); undo.CreateAction("Duplicate OpenWarfare RTS markers", customContext: root);
         foreach (var pair in copies)
         {
             AddAttachment(undo, root, pair.Parent, pair.Copy);
@@ -231,7 +231,7 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
         var edits = new List<(Node Node, string Field, Variant Before, Variant After)>();
         MapAuthoringIdentity.Repair(root, (node, field, value) => edits.Add((node, field, node.Get(field), value)));
         if (edits.Count == 0) { _status.Text = "IDs and order need no repair."; return; }
-        undo.CreateAction("Repair OpenRTS identities", customContext: root);
+        undo.CreateAction("Repair OpenWarfare RTS identities", customContext: root);
         foreach (var edit in edits)
         {
             undo.AddDoProperty(edit.Node, edit.Field, edit.After);
@@ -376,6 +376,6 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
         _tools2D.Visible = node is OpenRtsMap2D;
     }
     internal void Invalidate(string message) { _generation++; _build?.Cancel(); _status.Text = message; }
-    private void Fail(Exception error) { _lastError = error; _status.Text = "Failed: " + error.Message; GD.PushError("OpenRTS authoring: " + error.Message); }
+    private void Fail(Exception error) { _lastError = error; _status.Text = "Failed: " + error.Message; GD.PushError("OpenWarfare RTS authoring: " + error.Message); }
 }
 #endif

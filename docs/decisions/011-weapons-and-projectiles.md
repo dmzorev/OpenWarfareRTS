@@ -8,7 +8,7 @@ Core получает неизменяемые `WeaponDefinition` и `WeaponMoun
 
 Модели и эффекты загружаются отдельно. `ModelPart.Mount` связывает направление детали с орудием; семантическая анимация mount выбирает клип модели. `effects.yaml` описывает цвет/размер снаряда, трассера, попадания и длительность визуального эффекта. Эти данные, ресурсы и палитры не входят в gameplay fingerprint. Броня пока — три общих класса `Living`, `Mechanical`, `Building`; расширяемый реестр материалов не создавался.
 
-Все тестовые сценарии перенесены из Content в `sandbox/Scenarios`, namespace `OpenRTS.Samples`. Headless и проверки явно подключают эти исходники как fixtures. Godot `TerrainView` получает раскладку/ресурсы от клиента, `SpriteWorldView` — палитру владельцев; адаптер больше не ссылается на ShowcaseScenario и не задаёт цвета команд игры.
+Все тестовые сценарии перенесены из Content в `sandbox/Scenarios`, namespace `OpenWarfareRTS.Samples`. Headless и проверки явно подключают эти исходники как fixtures. Godot `TerrainView` получает раскладку/ресурсы от клиента, `SpriteWorldView` — палитру владельцев; адаптер больше не ссылается на ShowcaseScenario и не задаёт цвета команд игры.
 
 ## Время и выбор цели
 

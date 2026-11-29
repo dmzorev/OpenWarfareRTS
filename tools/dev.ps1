@@ -50,7 +50,7 @@ function Invoke-Python([string[]]$Arguments) {
     }
 }
 
-function Build-Project([string]$Target = 'OpenRTS.sln', [string]$Configuration = 'Debug') {
+function Build-Project([string]$Target = 'OpenWarfareRTS.sln', [string]$Configuration = 'Debug') {
     $restoreArgs = @('restore', $Target, '--disable-build-servers', '-m:1')
     if ($env:OPENRTS_NUGET_SOURCE) { $restoreArgs += @('--source', $env:OPENRTS_NUGET_SOURCE) }
     Invoke-Native dotnet $restoreArgs
@@ -65,9 +65,9 @@ function Invoke-Project([string]$Project, [string[]]$Arguments, [string]$Configu
 
 function Invoke-Tests([string[]]$Arguments) {
     Build-Project
-    Invoke-Project 'tests/OpenRTS.Network.Tests'
+    Invoke-Project 'tests/OpenWarfareRTS.Network.Tests'
     Invoke-Project 'tests/DeclarativeContent.Tests'
-    Invoke-Project 'tests/OpenRTS.Tests' $Arguments
+    Invoke-Project 'tests/OpenWarfareRTS.Tests' $Arguments
 }
 
 function Import-GodotAssets([string]$Project) {
@@ -98,19 +98,19 @@ try {
         '^build$' { Build-Project }
         '^test$' { Invoke-Tests $forwarded }
         '^(match-directory|replay)$' {
-            $project = if ($Action -eq 'replay') { 'OpenRTS.Replay' } else { 'OpenRTS.MatchDirectory' }
+            $project = if ($Action -eq 'replay') { 'OpenWarfareRTS.Replay' } else { 'OpenWarfareRTS.MatchDirectory' }
             Build-Project "tools/$project/$project.csproj"
             Invoke-Project "tools/$project" $forwarded
         }
         '^headless$' {
             Build-Project
-            Invoke-Project 'tools/OpenRTS.Headless' $forwarded
+            Invoke-Project 'tools/OpenWarfareRTS.Headless' $forwarded
         }
         '^benchmark$' {
-            Build-Project 'tools/OpenRTS.Headless/OpenRTS.Headless.csproj' Release
+            Build-Project 'tools/OpenWarfareRTS.Headless/OpenWarfareRTS.Headless.csproj' Release
             $previous.DOTNET_TieredCompilation = $env:DOTNET_TieredCompilation
             $env:DOTNET_TieredCompilation = '0'
-            Invoke-Project 'tools/OpenRTS.Headless' (@('--benchmark') + $forwarded) Release
+            Invoke-Project 'tools/OpenWarfareRTS.Headless' (@('--benchmark') + $forwarded) Release
         }
         '^run$' {
             Build-Project
@@ -122,7 +122,7 @@ try {
             Invoke-Native $godot @('--path', $sandbox, '--editor')
         }
         '^(run3d|editor3d|verify3d)$' {
-            Build-Project 'sandbox3d/OpenRTS.Sandbox3D.csproj'
+            Build-Project 'sandbox3d/OpenWarfareRTS.Sandbox3D.csproj'
             if ($Action -eq 'editor3d') {
                 Invoke-Native $godot (@('--path', $sandbox3d, '--editor') + $forwarded)
             } else {
@@ -148,7 +148,7 @@ try {
                 Invoke-Native docker @('build', '-t', 'openrts-netem:net2', '-f', 'tools/network/Dockerfile', 'tools/network')
                 Invoke-Python (@('tools/verify_wan_netem.py') + ($forwarded | Select-Object -Skip 1))
             } else {
-                Invoke-Project 'tests/OpenRTS.Network.Tests' (@('--wan') + $forwarded)
+                Invoke-Project 'tests/OpenWarfareRTS.Network.Tests' (@('--wan') + $forwarded)
             }
         }
         '^verify-menu$' {

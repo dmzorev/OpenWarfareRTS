@@ -1,8 +1,8 @@
 using System;
-using OpenRTS.Core;
-using OpenRTS.Core.Orders;
-using OpenRTS.Core.Presentation;
-using OpenRTS.Network;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Orders;
+using OpenWarfareRTS.Core.Presentation;
+using OpenWarfareRTS.Network;
 
 // Concrete bridge for the existing sandbox's offline and direct-network consumers.
 internal sealed class SandboxSession : IDisposable

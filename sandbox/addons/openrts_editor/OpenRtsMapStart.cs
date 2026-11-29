@@ -1,6 +1,6 @@
 using Godot;
 
-namespace OpenRTS.Godot.Authoring;
+namespace OpenWarfareRTS.Godot.Authoring;
 
 [Tool, GlobalClass]
 public partial class OpenRtsMapStart : Node3D

@@ -1,0 +1,24 @@
+<Project Sdk="Godot.NET.Sdk/4.7.2">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Sandbox*.cs" />
+    <Compile Include="Controls/**/*.cs" Exclude="Controls/Shared/*.cs" />
+    <Compile Include="Scenarios/**/*.cs" />
+    <Compile Include="Verification/**/*.cs" />
+    <Compile Include="addons/openrts_editor/**/*.cs" />
+    <SharedControl Include="../src/OpenWarfareRTS.Godot/Controls/RtsOverlay.cs;../src/OpenWarfareRTS.Godot/Controls/TerminalMinimap.cs" />
+    <Compile Include="../src/OpenWarfareRTS.Godot/**/*.cs" Exclude="@(SharedControl)" />
+    <Compile Include="@(SharedControl->'Controls/Shared/%(Filename)%(Extension)')" />
+    <ProjectReference Include="../src/OpenWarfareRTS.Content/OpenWarfareRTS.Content.csproj" />
+    <ProjectReference Include="../src/OpenWarfareRTS.Network/OpenWarfareRTS.Network.csproj" />
+  </ItemGroup>
+  <!-- Godot registers script resource paths for these Control classes. Exports need project-local paths. -->
+  <Target Name="CopySharedControls" BeforeTargets="PrepareForBuild">
+    <Copy SourceFiles="@(SharedControl)" DestinationFolder="Controls/Shared" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

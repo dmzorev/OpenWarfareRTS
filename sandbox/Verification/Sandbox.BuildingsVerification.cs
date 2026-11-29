@@ -4,8 +4,8 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Godot;
-using OpenRTS.Core;
-using OpenRTS.Core.Orders;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Orders;
 
 public partial class Sandbox
 {
@@ -49,7 +49,7 @@ public partial class Sandbox
             var power = (directionalPower ? IsometricBatch("power-plant") : Batch("power-plant")).Multimesh;
             var colors = power.Buffer;
             Check(power.VisibleInstanceCount == 5 && colors[2 * 20 + 12] < 0.6f && colors[1 * 20 + 12] > 0.99f && colors[3 * 20 + 19] > 0.005f && colors[4 * 20 + 19] > 0.005f, "Normal/damaged/working/combined states are not distinct");
-            if (_manifest.Settings.Presentation.Camera == OpenRTS.Content.GameCamera.Isometric)
+            if (_manifest.Settings.Presentation.Camera == OpenWarfareRTS.Content.GameCamera.Isometric)
                 CheckSelectionScale();
             bool directionalDoors = _manifest.Settings.Presentation.ModelOverrides.TryGetValue("barracks", out var barracksModel) && barracksModel == "iso-barracks";
             if (directionalDoors)
@@ -92,7 +92,7 @@ public partial class Sandbox
                 CheckMine();
             if (overrides.TryGetValue("oil-derrick", out var oilModel) && oilModel == "iso-oil-derrick")
                 CheckOilDerrick();
-            var supplyOverlap = directionalPower && _manifest.Settings.Presentation.Camera == OpenRTS.Content.GameCamera.Isometric &&
+            var supplyOverlap = directionalPower && _manifest.Settings.Presentation.Camera == OpenWarfareRTS.Content.GameCamera.Isometric &&
                 overrides.TryGetValue("supply-center", out var supplyModel) && supplyModel == "iso-supply-center" ? CheckSupplyOcclusion() : [];
             var layerA = poses.Single(p => p.Id.Value == 17); var layerB = poses.Single(p => p.Id.Value == 18) with { Previous = layerA.Current, Current = layerA.Current };
             _sprites.Apply([layerB, layerA], 1, tick, rate);
@@ -116,18 +116,18 @@ public partial class Sandbox
             { using var image = Image.LoadFromFile(path); Check(image.DetectAlpha() != Image.AlphaMode.None && image.GetPixel(0, 0).A < 0.02f, "Missing building alpha: " + path); }
             if (_capturePath is not null && DisplayServer.GetName() != "headless")
             {
-                _selection.Change([], OpenRTS.Godot.Controls.SelectionChange.Replace); UpdateSelection(1); _footprintView!.Apply(null, default);
-                _label!.Text = "OpenRTS · N2\nЗдания · размеры · переопределения навигации\nВнизу: обычное / повреждённое / работает / повреждённое-работает / руины";
+                _selection.Change([], OpenWarfareRTS.Godot.Controls.SelectionChange.Replace); UpdateSelection(1); _footprintView!.Apply(null, default);
+                _label!.Text = "OpenWarfare RTS · N2\nЗдания · размеры · переопределения навигации\nВнизу: обычное / повреждённое / работает / повреждённое-работает / руины";
                 await CaptureBuildings("buildings-overview.png");
                 _camera!.Size = 28; _camera.Position = new(31.5f, 80, 42.5f); await CaptureBuildings("buildings-states.png");
                 _camera.Size = 12; _camera.Position = new(53.5f, 80, 12);
-                _selection.Change([new(3)], OpenRTS.Godot.Controls.SelectionChange.Replace); UpdateFootprintPreview();
+                _selection.Change([new(3)], OpenWarfareRTS.Godot.Controls.SelectionChange.Replace); UpdateFootprintPreview();
                 _label.Text = "Завод · проходимый ремонтный двор\nСиний — запрет · зелёный — остановка · оранжевый — транзит";
                 await CaptureBuildings("buildings-factory.png");
                 if (!directionalDoors) await CaptureDoorOcclusion(poses, tick, rate);
                 if (animatedCrane && directionalRadar && directionalPower && overrides.ContainsKey("helipad"))
                 {
-                    _selection.Change([], OpenRTS.Godot.Controls.SelectionChange.Replace);
+                    _selection.Change([], OpenWarfareRTS.Godot.Controls.SelectionChange.Replace);
                     UpdateSelection(1);
                     _footprintView.Apply(null, default);
                     foreach (var layer in GetChildren().OfType<CanvasLayer>()) layer.Hide();
@@ -390,7 +390,7 @@ public partial class Sandbox
                     Mathf.IsEqualApprox(movingHull.X, standingHull.Z) && SpriteFrame(turret, "units") == aimingTurret,
                     "Medium tank lost its adjacent heading, tread animation, or independent aim.");
 
-                var style = OpenRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons["cannon"];
+                var style = OpenWarfareRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons["cannon"];
                 var muzzle = _combatEffects!.LaunchVisual(typeIndex, 0, new(1, pose.Id, pose.Current, north, east), style, Vector3.Right);
                 var expected = new Vector3(pose.Current.X / 1024f, 0, pose.Current.Y / 1024f) + new Vector3(1.474f, 0.917f, 0) * 0.75f;
                 Check(muzzle is { } launch && _camera!.UnprojectPosition(launch.Center).DistanceTo(_camera.UnprojectPosition(expected)) < 0.05f,
@@ -437,7 +437,7 @@ public partial class Sandbox
                 _sprites.Apply([driving], 0, (int)Math.Ceiling(rate / 12d), rate);
                 Check(Mathf.IsEqualApprox(SpriteFrame(bodyAtlas, "units").X, idleHull.Z),
                     "The APC lost its second tread frame.");
-                var effect = OpenRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons["rifle"];
+                var effect = OpenWarfareRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons["rifle"];
                 var muzzle = _combatEffects!.LaunchVisual(apc, 0, new(1, gunApc.Id, gunApc.Current, east, north), effect, Vector3.Forward);
                 var muzzleOffset = isometricApc ? new Vector3(0f, 1.116f, -.210f) : new Vector3(.288f, 1.098f, -.563f);
                 var expectedMuzzle = _camera.UnprojectPosition(center + muzzleOffset * 0.75f);
@@ -513,7 +513,7 @@ public partial class Sandbox
 
                 var salvoTruck = Truck(204, "mlrs", 64, 77, north, north);
                 var cruiseTruck = Truck(205, "tomahawk", 70, 71, south, south);
-                var effects = OpenRTS.Content.EffectCatalog.Load(_manifest.Effects);
+                var effects = OpenWarfareRTS.Content.EffectCatalog.Load(_manifest.Effects);
                 foreach (var (truck, file, effectId) in new[] { (salvoTruck, salvo, "salvo-rocket"), (cruiseTruck, rail, "cruise-missile") })
                 {
                     var frames = new System.Collections.Generic.HashSet<Vector4>();
@@ -644,7 +644,7 @@ public partial class Sandbox
                     radarPoint.DistanceTo(SpriteScreenPivot(radar, tank, "radar", "units")) < 0.05f,
                     "The mixed tank radar must spin around a socket attached to the gun turret.");
 
-                var styles = OpenRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons;
+                var styles = OpenWarfareRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons;
                 foreach (var mount in mounts)
                 {
                     bool cannon = definition.Weapons[mount.Mount].Id == "main";
@@ -683,7 +683,7 @@ public partial class Sandbox
                 _sprites.Apply([moving], 1, 2, rate, [aim]);
                 Check(SpriteFrame(hull, "units").X != idleFrame.X && SpriteFrame(turret, "units") == aimFrame,
                     "The radar buggy must animate its wheels while keeping the turret on target.");
-                var styles = OpenRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons;
+                var styles = OpenWarfareRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons;
                 var launch = _combatEffects!.LaunchVisual(type, 0, new(1, buggy.Id, point, north, east),
                     styles[unit.Weapons[0].Weapon.Id], Vector3.Forward);
                 var muzzle = new Vector3(32, 0, 36) + new Vector3(.614f, 1.532f, -.035f) * 0.75f;
@@ -842,7 +842,7 @@ public partial class Sandbox
                         $"{file} selected the wrong door frame at quarter turn {turn}, state {state}.");
                     _sprites.Apply([turned], 1, tick + 8, rate);
                     Check(SpriteFrame(file).X == 0, $"{file} door did not open at quarter turn {turn}, state {state}.");
-                    if (_manifest.Settings.Presentation.Camera != OpenRTS.Content.GameCamera.Isometric) continue;
+                    if (_manifest.Settings.Presentation.Camera != OpenWarfareRTS.Content.GameCamera.Isometric) continue;
                     CheckAnchor(file, turned, state == 0 ? "body" : "heavy");
                     if (state != 0) continue;
                     _sprites.Apply([], 1, tick, rate, preview: new(default, turned.Presentation.Owner, turned.UnitType,
@@ -881,12 +881,12 @@ public partial class Sandbox
                 float radius = (float)model.Parts.Where(part => part.Parent < 0).Max(part => Math.Max(part.Width, part.Height)) / 2;
                 CheckRing(building.Id, structure.HalfWidth / 1024f * MathF.Sqrt(2), structure.HalfHeight / 1024f * MathF.Sqrt(2), 1);
                 CheckRing(unit.Id, Math.Max(radius, definition.Body.HalfWidth / 1024f), Math.Max(radius, definition.Body.HalfHeight / 1024f), 0.5f);
-                _selection.Change(selected, OpenRTS.Godot.Controls.SelectionChange.Replace);
+                _selection.Change(selected, OpenWarfareRTS.Godot.Controls.SelectionChange.Replace);
                 UpdateSelection(1);
 
                 void CheckRing(EntityId id, float width, float height, float scale)
                 {
-                    _selection.Change([id], OpenRTS.Godot.Controls.SelectionChange.Replace);
+                    _selection.Change([id], OpenWarfareRTS.Godot.Controls.SelectionChange.Replace);
                     UpdateSelection(1);
                     Check(_selectionRing!.Multimesh.VisibleInstanceCount == 1 &&
                         Mathf.IsEqualApprox(_ringBuffer[0], (width + 0.2f) / 0.88f * scale) &&
@@ -939,7 +939,7 @@ public partial class Sandbox
         var position = building.Current with { Y = building.Current.Y + 1024 };
         actor = actor with { Previous = position, Current = position, Presentation = actor.Presentation with { Body = new(_catalog!.Units[actor.UnitType].IdleAnimation, 0, 0), Weapon = AnimationPlayback.None } };
         _camera!.Size = 4; _camera.Position = new(building.Current.X / 1024f, 80, position.Y / 1024f);
-        _footprintView!.Apply(null, default); _selection.Change([], OpenRTS.Godot.Controls.SelectionChange.Replace); UpdateSelection(1);
+        _footprintView!.Apply(null, default); _selection.Change([], OpenWarfareRTS.Godot.Controls.SelectionChange.Replace); UpdateSelection(1);
         int closed = 0, opened = 0;
         for (int phase = 0; phase < 2; phase++)
         {

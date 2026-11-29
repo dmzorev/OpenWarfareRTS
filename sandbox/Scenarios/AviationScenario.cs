@@ -1,9 +1,9 @@
-using OpenRTS.Core;
-using OpenRTS.Core.Orders;
-using OpenRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Orders;
+using OpenWarfareRTS.Content;
 using DeclarativeContent;
 
-namespace OpenRTS.Samples;
+namespace OpenWarfareRTS.Samples;
 
 public static class AviationScenario
 {

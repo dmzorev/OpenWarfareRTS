@@ -8,10 +8,10 @@
 
 | Роль | Ресурс в `sandbox3d/assets` | Происхождение |
 | --- | --- | --- |
-| Электростанция, радар, кран, вертолётная площадка | `infrastructure/*.glb` | Модели OpenRTS по концептам из соседнего репозитория `Assets/buildings/base-infrastructure-concepts`. Исходники Blender и рецепты в `Assets/buildings/infrastructure`. |
+| Электростанция, радар, кран, вертолётная площадка | `infrastructure/*.glb` | Модели OpenWarfare RTS по концептам из соседнего репозитория `Assets/buildings/base-infrastructure-concepts`. Исходники Blender и рецепты в `Assets/buildings/infrastructure`. |
 | Шахта | `infrastructure/mine.glb`, `infrastructure/mine-upgraded.glb` | Общая площадка 3×4, открытый копёр у нейтральной шахты и высокая надстройка с погрузчиком после улучшения. Исходник Blender и рецепт в `GameAssets/buildings/infrastructure/mine`. |
 | Нефтяная вышка | `infrastructure/oil-derrick.glb` | Решётчатая мачта с площадками обслуживания, нефтехранилище и насосный блок на основании 3×3. Исходник Blender и рецепт в `GameAssets/buildings/infrastructure/oil-derrick`. |
-| Аэродром | `infrastructure/airfield.glb` | Модель OpenRTS с компоновкой по референсу USA Airfield из C&C Generals. Исходник Blender в `Assets/buildings/infrastructure/airfield`. |
+| Аэродром | `infrastructure/airfield.glb` | Модель OpenWarfare RTS с компоновкой по референсу USA Airfield из C&C Generals. Исходник Blender в `Assets/buildings/infrastructure/airfield`. |
 | Истребитель | `vehicles/fighter.glb` | Оригинальный самолёт со стреловидным крылом, двумя килями и отдельным мешем шасси. Исходник Blender и рецепт в `GameAssets/vehicles/fighter`. |
 | Конвертоплан поддержки | `vehicles/tiltrotor.glb` | Кольцевые винты, носовой автомат и сквозной десантный отсек на четыре места. Исходник Blender в `GameAssets/vehicles/tiltrotor-family`. |
 | Ракетный конвертоплан | `vehicles/missile-tiltrotor.glb` | Узкая кабина, закрытые борта и два ракетных блока на коротких крыльях. Исходник Blender в `GameAssets/vehicles/tiltrotor-family`. |
@@ -19,14 +19,14 @@
 | Supply Carryall | `vehicles/supply-carryall.glb`, `vehicles/supply-carryall-container.glb` | Узкая центральная балка, вынесенные роторы и магнитный захват. Игровой `supply-tiltrotor` показывает внешний контейнер при состоянии `loaded`. В 3D-витрине есть сборка со штатным средним танком под захватом. Исходник Blender в `GameAssets/vehicles/supply-carryall`. |
 | Carryall | `vehicles/supply-carryall.glb` | Отдельный транспорт для одной наземной машины. Спрайты корпуса общие со снабженцем. Составная модель машины рисуется под корпусом и поворачивается вместе с ним. |
 | Строительный конвертоплан | `vehicles/construction-tiltrotor.glb` | Ступенчатый корпус с сервисными панелями, четыре мотогондолы с отдельными винтами. Исходник Blender в `GameAssets/vehicles/construction-tiltrotor`. |
-| Бункер | `infrastructure/bunker.glb` | Шестиугольный корпус OpenRTS с одним узлом `TurretMount`. Исходник Blender в `Assets/buildings/infrastructure/bunker`. |
-| Стелс-генератор и генератор щита | `infrastructure/stealth-generator.glb`, `infrastructure/shield-generator.glb` | Модели OpenRTS по концептам инфраструктуры. Исходники Blender в `Assets/buildings/infrastructure`. |
+| Бункер | `infrastructure/bunker.glb` | Шестиугольный корпус OpenWarfare RTS с одним узлом `TurretMount`. Исходник Blender в `Assets/buildings/infrastructure/bunker`. |
+| Стелс-генератор и генератор щита | `infrastructure/stealth-generator.glb`, `infrastructure/shield-generator.glb` | Модели OpenWarfare RTS по концептам инфраструктуры. Исходники Blender в `Assets/buildings/infrastructure`. |
 | Телепорт | `infrastructure/teleport-gate.glb` | Сквозная арка с двухклеточным проездом на фундаменте 4×4. Площадка и арка отрисовываются отдельными слоями. Исходник Blender в `GameAssets/buildings/infrastructure/teleport-gate`. [Концепт](sources/teleport-gate-concept.png) |
 | Туннели | `infrastructure/tunnel-{cliff,shallow,flat}[-destroyed].glb` | Модуль для отвесной стены, низкий портал с коротким спуском и утопленный въезд. Оба состояния каждого входа показаны на [полигоне туннелей](../../sandbox3d/TunnelShowcase.tscn). Исходники Blender в `GameAssets/buildings/infrastructure/tunnels`. |
 | Нефтепереработка | `kenney/refinery.glb` | `building-c` из [Kenney City Kit (Industrial) 2.0](https://kenney.nl/assets/city-kit-industrial). GLB использует общий `Textures/colormap.png`. |
-| Средний танк | `vehicles/MediumTank.tscn` | Корпус и башня OpenRTS в отдельных GLB. Исходник Blender и рецепт в соседнем репозитории `Assets/vehicles/medium-tank`. |
+| Средний танк | `vehicles/MediumTank.tscn` | Корпус и башня OpenWarfare RTS в отдельных GLB. Исходник Blender и рецепт в соседнем репозитории `Assets/vehicles/medium-tank`. |
 | Зенитно-противопехотный танк | `vehicles/MixedTank.tscn` | Шасси среднего танка и новая башня с четырьмя стволами, отдельным ракетным блоком и радаром. Исходник Blender, рецепт и предпросмотр в `GameAssets/vehicles/mixed-tank`. |
-| Гусеничный БТР | `vehicles/TrackedAPC.tscn` | Корпус и башня OpenRTS в отдельных GLB. Исходник Blender и рецепт в соседнем репозитории `Assets/vehicles/tracked-apc`. |
+| Гусеничный БТР | `vehicles/TrackedAPC.tscn` | Корпус и башня OpenWarfare RTS в отдельных GLB. Исходник Blender и рецепт в соседнем репозитории `Assets/vehicles/tracked-apc`. |
 | Багги-разведчик MRAP | `vehicles/RadarBuggy.tscn` | Шасси 4×4 с кормовым радаром и отдельный пулемётный модуль. Исходник Blender и рецепт в `GameAssets/vehicles/radar-buggy`. |
 | Грузовик 6×6 | `vehicles/EngineeringTruck.tscn`, `SupplyTruckEmpty.tscn`, `SupplyTruckLoaded.tscn`, `SalvoTruck.tscn`, `CruiseTruck.tscn` | Общее шасси с анимацией колёс и пять сменных модулей. Сборки доступны в `AssetShowcase.tscn`. Исходник Blender и рецепт в соседнем репозитории `Assets/vehicles/military-truck`. |
 | Колёсная САУ и мобильное ПВО | `vehicles/WheeledArtillery.tscn`, `vehicles/WheeledAirDefense.tscn` | Оригинальное шасси 6×6, две поворотные башни и отдельная головка радара. Исходник Blender и рецепт в `Assets/vehicles/wheeled-artillery`. |
@@ -70,7 +70,7 @@
 
 У автоматчика в изометрии десять атласов по восемь направлений. Кадры сняты с общей опорной точкой, а панели перекрашиваются шейдером по владельцу. Трассер начинается у ствола первого кадра выстрела и следует направлению оружия. В атласе `throw-windup` граната в кисти. С первого кадра `throw-release` граната летит по дуге из точки выпуска соответствующего ракурса. Источник Blender находится в соседнем репозитории `GameAssets/characters/quaternius-infantry-v001`. [SpriteFrames](../../sandbox/resources/units/isometric/swat-rifleman.tres) · [Манифест с параметрами экспорта](swat-infantry.json)
 
-Воспроизведение из корня OpenRTS с Blender и Python с Pillow:
+Воспроизведение из корня OpenWarfare RTS с Blender и Python с Pillow:
 
 ```sh
 work=$(mktemp -d)

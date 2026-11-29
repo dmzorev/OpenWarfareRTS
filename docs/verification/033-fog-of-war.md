@@ -4,7 +4,7 @@
 
 ## Корректность и интеграция
 
-Сборка Debug solution и Release headless выполнены без предупреждений/ошибок. Полный прогон исполняемых OpenRTS checks: **298 passed, 0 failed**. После добавления двух дополнительных проверок F1 отдельно повторены все **8 Fog checks**, также без ошибок. DeclarativeContent: **20 passed**. Полный `tools/verify.py` завершился успешно: F1, Godot/headless parity, представление/бой/авиация/стройка, RTS controls, оба AI-профиля, карты и неверные входы. Запуск через `dotnet run --project ... --no-build --no-launch-profile`, как в tools/dev.sh; `dotnet test` не используется. Restore в ограниченном окружении не завершился, сборки использовали уже подготовленные зависимости с `--no-restore`.
+Сборка Debug solution и Release headless выполнены без предупреждений/ошибок. Полный прогон исполняемых OpenWarfare RTS checks: **298 passed, 0 failed**. После добавления двух дополнительных проверок F1 отдельно повторены все **8 Fog checks**, также без ошибок. DeclarativeContent: **20 passed**. Полный `tools/verify.py` завершился успешно: F1, Godot/headless parity, представление/бой/авиация/стройка, RTS controls, оба AI-профиля, карты и неверные входы. Запуск через `dotnet run --project ... --no-build --no-launch-profile`, как в tools/dev.sh; `dotnet test` не используется. Restore в ограниченном окружении не завершился, сборки использовали уже подготовленные зависимости с `--no-restore`.
 
 Проверены:
 

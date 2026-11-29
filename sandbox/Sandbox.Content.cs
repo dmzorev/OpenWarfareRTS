@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using DeclarativeContent;
 using Godot;
-using OpenRTS.Content;
+using OpenWarfareRTS.Content;
 
 public partial class Sandbox
 {

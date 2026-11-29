@@ -5,7 +5,7 @@
 ## Пройдено
 
 - Сборка решения: 0 предупреждений и ошибок.
-- `tools/dev.sh test`: 20 проверок DeclarativeContent и 332 проверки OpenRTS, 0 ошибок. Пакеты брались из локального `.packages` через `OPENRTS_NUGET_SOURCE`; restore выполнялся вне ограниченного sandbox.
+- `tools/dev.sh test`: 20 проверок DeclarativeContent и 332 проверки OpenWarfare RTS, 0 ошибок. Пакеты брались из локального `.packages` через `OPENRTS_NUGET_SOURCE`; restore выполнялся вне ограниченного sandbox.
 - 5 новых Configuration checks: физические/виртуальные директории, рекурсивность и ordinal order, смешанные file/directory sources, дедупликация путей, межфайловое наследование, duplicate IDs, source diagnostics, строгие настройки и применение к миру.
 - Реальные каталоги через манифест совпадают с прежними списками: diagnostic — 12 определений, полный — 40, fingerprints сохранены. Models/Effects загружаются.
 - Временный самостоятельный корень: units перенесён в `content/rules/nested`, buildings — в `content/rules`, манифест подключает директорию. При TickRate=40/SpeedPerTick=64 headless и Godot на fixture-карте за 4 тика дали одинаковый state hash `AFB22957E69C4E0BDEDB7C6F4157D0744BF359BBE69618FAC266F4D126C067C2`.

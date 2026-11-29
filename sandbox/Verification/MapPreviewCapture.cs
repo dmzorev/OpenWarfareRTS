@@ -1,7 +1,7 @@
 #if TOOLS
 using Godot;
-using OpenRTS.Content;
-using OpenRTS.Godot.Authoring;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Godot.Authoring;
 
 /// <summary>GPU smoke capture of the same Models/terrain batches and physical contour geometry used by the addon.</summary>
 public partial class MapPreviewCapture : Node3D
@@ -34,7 +34,7 @@ public partial class MapPreviewCapture : Node3D
             var camera = new Camera3D { Projection = Camera3D.ProjectionType.Orthogonal, Size = 28, Position = new(16, 40, 12), Current = true };
             AddChild(camera); camera.LookAt(new(16, 0, 12), Vector3.Forward);
             var layer = new CanvasLayer(); AddChild(layer);
-            var label = new Label { Text = "OpenRTS · B3 Models / terrain / physical contours\nCyan: body   Blue: blocked footprint   Amber: cannot stop", Position = new(24, 16) };
+            var label = new Label { Text = "OpenWarfare RTS · B3 Models / terrain / physical contours\nCyan: body   Blue: blocked footprint   Amber: cannot stop", Position = new(24, 16) };
             label.AddThemeFontSizeOverride("font_size", 19); layer.AddChild(label);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
