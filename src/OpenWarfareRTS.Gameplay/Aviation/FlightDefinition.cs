@@ -22,6 +22,9 @@ public sealed record FlightDefinition
     public TargetCategories Categories { get; }
     public bool NeedsRunway { get; }
     public bool WorkRoaming { get; }
+    internal FlightMotion Motion => new(Mode == FlightMode.ForwardFlight, Speed, MinimumSpeed, Acceleration,
+        TurnRate, CruiseAltitude, VerticalSpeed, TerrainLookaheadRadius);
+
     public FlightDefinition(FlightMode mode = FlightMode.Hover, int speed = 160, int minimumSpeed = 80,
         int acceleration = 16, int turnRate = 16, int cruiseAltitude = 1536, int verticalSpeed = 96,
         int halfHeight = 192, int ammo = 0, string serviceType = "aircraft", TargetCategories? categories = null,

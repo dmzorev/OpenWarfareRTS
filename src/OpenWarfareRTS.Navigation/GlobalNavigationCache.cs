@@ -55,6 +55,54 @@ public sealed class GlobalNavigationCache
     public int RouteCount { get { lock (_gate) return _routes.Count; } }
     public int PinnedGraphCount { get { lock (_gate) return _pinned.Count; } }
 
+    internal readonly record struct GroupMember(GroupDestinations.Member Member, uint Owner, Locomotor? Profile);
+
+    internal int Prewarm(NavigationGrid grid, IReadOnlyList<Locomotor> profiles)
+    {
+        int built = 0;
+        foreach (var profile in profiles)
+            foreach (var size in Enum.GetValues<NavigationSizeClass>())
+            {
+                Get(grid, profile, size, GlobalGraphOptions.None);
+                built++;
+            }
+        return built;
+    }
+
+    internal (int Index, WorldPosition[] Points)[]? PlanGroup(NavigationGrid grid, WorldPosition destination, GroupMember[] group,
+        string portalState, Func<uint, int, TransitPortalLink[]> transitLinks)
+    {
+        var profiles = group.Select(actor => actor.Profile).OfType<Locomotor>().Distinct().ToArray();
+        var assignment = new Dictionary<int, WorldPosition>();
+        if (profiles.Length != 0)
+        {
+            var slots = GroupDestinations.Slots(grid, destination, group.Length, profiles);
+            if (slots is null) return null;
+            GroupDestinations.Assign(group.Select(actor => actor.Member).ToArray(), slots, (index, point) => assignment[index] = point);
+        }
+
+        int goal = grid.CellAt(destination);
+        var plan = new (int Index, WorldPosition[] Points)[group.Length];
+        for (int i = 0; i < group.Length; i++)
+        {
+            var (member, owner, profile) = group[i];
+            if (profile is null)
+            {
+                plan[i] = (member.Index, [destination]);
+                continue;
+            }
+            var route = Query(grid, profile, NavigationSizeClass.Cell, grid.CellAt(member.Position), goal,
+                new(Owner: owner, PortalState: portalState), transitPortals: transitLinks(owner, member.UnitType));
+            if (!route.Found) return null;
+            var points = new List<WorldPosition>();
+            foreach (var point in route.Waypoints)
+                if (point != member.Position && point != destination) points.Add(point);
+            points.Add(assignment[member.Index]);
+            plan[i] = (member.Index, points.ToArray());
+        }
+        return plan;
+    }
+
     public ZoneGraph Get(NavigationGrid grid, Locomotor profile, NavigationSizeClass size,
         GlobalGraphOptions options = default, bool current = false,
         IEnumerable<TransitPortalLink>? transitPortals = null)

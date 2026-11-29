@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 
-// Temporary extraction bridge: Gameplay still consumes legacy internal navigation APIs.
-// Narrow this to a public facade after the zone/portal model replaces the current planner.
+// Gameplay integrates the movement tick with ECS, map revisions and runtime snapshots.
+// NavigationModuleChecks checks for direct use of low-level route algorithms.
 [assembly: InternalsVisibleTo("OpenWarfareRTS.Gameplay")]
 [assembly: InternalsVisibleTo("OpenWarfareRTS.Headless")]

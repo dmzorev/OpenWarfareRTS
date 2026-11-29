@@ -1,4 +1,6 @@
-namespace OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Presentation;
+
+namespace OpenWarfareRTS.Core.Navigation;
 
 internal static class FlightMath
 {

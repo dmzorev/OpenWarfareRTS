@@ -19,7 +19,7 @@ Core <- Navigation <- Gameplay <- AI / Content / Network / Godot / Headless
 - `OpenWarfareRTS.Content` ссылается на Navigation для `Locomotor` (компиляция `LocomotionCatalog`).
 - `OpenWarfareRTS.Battlefield` не создаётся: это более широкая и ещё не определённая граница (runtime карты/видимости). Решение о ней откладывается до конкретного общего потребителя.
 
-## Что где лежит
+## Что перенёс первый этап
 
 | Слой | Содержимое |
 | --- | --- |
@@ -30,14 +30,25 @@ Core <- Navigation <- Gameplay <- AI / Content / Network / Godot / Headless
 
 `BodyShape`/`BodyGeometry` перенесены в `OpenWarfareRTS.Core.Geometry`. `TerrainCost`, `TerrainGeometry` и `BodyGeometry` больше не зависят от `SimulationWorld`; целочисленный `SquareRoot` вынесен в `Core.IntegerMath`. `TerrainRoutePlanner` больше не принимает `UnitDefinition[]` — только `NavigationProfiles` и необязательную фабрику `IGridPathfinder`.
 
+## Интеграция движения, 29 ноября 2026 года
+
+Первый перенос (`a2b1fcc`) разорвал зависимости алгоритмов поиска от `UnitDefinition` и `SimulationWorld`. Исполнение маршрута осталось в partials `SimulationWorld`. Там одновременно менялись `SpatialState`, локальное состояние агента и активный `UnitOrder`. Там же проверялись владение, блокировки стройки и слой поверхности. Временный `InternalsVisibleTo` позволил сохранить эту схему и прежний порядок тика. Позже `d469d9c` добавил разбор глобальной цепочки на Move, а `7abf295` добавил выбор corridor-поиска в подготовку weighted-маршрутов.
+
+- `GroundMovement` в Navigation готовит маршруты, обрабатывает waypoints, уступание, локальные обходы, групповые слоты и обмен целями. Он применяет шаг в существующее ECS-состояние по переданному каноническому порядку. Gameplay сообщает правила доступа и ограничения, переводит результаты в события и обновляет приказ при обмене целью.
+- Navigation рассчитывает глобальные цепочки и выбирает транзитный путь. Gameplay передаёт действующие связи и их стоимость, выполняет очередь приказов и управляет жизненным циклом перехода. L2 использует существующие Move-очереди для waypoints.
+- `AirMovement` и `FlightRelief` выполняют кинематику, разлёт и обход рельефа. Gameplay управляет целями атаки, правами посадки, очередью ВПП, обслуживанием и фазами полёта. Godot отображает опубликованные координаты и направления.
+- Core содержит `MotionState`, `FacingDirection` и общую целочисленную математику шага. Поля сущностей и группы записываются в хеш и снимок в прежнем порядке.
+
+Проверки интеграции: 430 основных проверок движка, 16 навигационных, 88 сетевых и 20 DeclarativeContent. Сценарий 10 000 объектов совпал с baseline на тике 256 в headless и Godot (`A9820489…044CB`). Снимок группы в движении, записанный на тике 12 сборкой `144b849`, восстановился с совпадением хешей на следующих 120 тиках. Godot прошёл `--verify-presentation`.
+
 ## Совместимость и временный мост
 
 - Публичные namespace-имена (`OpenWarfareRTS.Core.Navigation`, `OpenWarfareRTS.Core`) сохранены; меняется имя сборки, потребители пересобираются. Это соответствует практике [ADR 023](023-core-and-gameplay.md).
-- `OpenWarfareRTS.Navigation` имеет `InternalsVisibleTo("OpenWarfareRTS.Gameplay")`: Gameplay пока использует legacy internal API планировщика, геометрии и локального движения. Это **временный мост**; после L1/L2 его нужно сузить до публичного фасада/контракта.
-- Core имеет `InternalsVisibleTo("OpenWarfareRTS.Gameplay")` и `InternalsVisibleTo("OpenWarfareRTS.Navigation")` только для общего snapshot-архива, который сам по себе не является игровым правилом.
+- `OpenWarfareRTS.Navigation` имеет `InternalsVisibleTo("OpenWarfareRTS.Gameplay")`: Gameplay использует интеграционные методы, ECS-компонент агента, пространственный индекс и архив. Низкоуровневый поиск и follower вызываются внутри Navigation. Проверка ссылок сборки Gameplay отслеживает прямой доступ к алгоритмам маршрутов. Публичный контракт вместо `InternalsVisibleTo` остаётся отдельным шагом.
+- Core имеет `InternalsVisibleTo("OpenWarfareRTS.Gameplay")` и `InternalsVisibleTo("OpenWarfareRTS.Navigation")` для инфраструктуры движка, в том числе общего snapshot-архива и ECS-компонента движения.
 - Новые внешние зависимости не добавлены.
 
-## Проверки
+## Проверки первого этапа
 
 - Сборка `./tools/dev.sh build` — без предупреждений и ошибок.
 - `./tools/dev.sh test`: **442 OpenWarfare RTS checks passed, 0 failed**; 8 AI/skirmish-проверок исправлены (устаревшие ожидания тестов и экономика combined-arms), baseline `c2bad75` имел 8 падений. Навигационные проверки, snapshot/replay, 1/4 workers и 10 000 объектов проходят.
@@ -50,4 +61,4 @@ Core <- Navigation <- Gameplay <- AI / Content / Network / Godot / Headless
 
 - Навигацию можно тестировать и развивать без Gameplay; сборочная граница не даёт алгоритму залезть в приказы/бой/экономику.
 - Gameplay остаётся владельцем состояния карты и правил; `Battlefield` не появляется преждевременно.
-- Следующая работа — L1 (зоны по террейну) в Navigation, затем сужение временного IVT и, при необходимости, `OpenWarfareRTS.Battlefield` отдельным решением.
+- Полный L2 предполагает передачу маршрута follower напрямую. Проектные ограничения L2.0 зафиксированы в [проверке 064](../verification/064-l2-handoff.md).

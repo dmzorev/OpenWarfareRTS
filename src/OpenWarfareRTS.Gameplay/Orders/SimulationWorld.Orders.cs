@@ -123,15 +123,8 @@ public sealed partial class SimulationWorld
         return true;
     }
 
-    private void Halt(int index)
-    {
-        ref var entity = ref _entityHandles[index];
-        ref var entityMotion = ref entity.Get<MotionState>();
-        ref var entityNavigation = ref entity.Get<NavigationAgentState>();
-        entityMotion.Moving = false; entityMotion.Target = entity.Get<SpatialState>().Position; entityNavigation.GroupMember = false;
-        entityNavigation.PathLength = entityNavigation.PathCursor = entityNavigation.WaitTicks = 0; entityNavigation.YieldFor = default; entityNavigation.YieldDeadline = 0;
-        entityNavigation.Route = null;
-    }
+    private void Halt(int index) => GroundMovement.Halt(_entityHandles[index]);
+
     private void UpdateOrders()
     {
         _construction?.BeginOrders();

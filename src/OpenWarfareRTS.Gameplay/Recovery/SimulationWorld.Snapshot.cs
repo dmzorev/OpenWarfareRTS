@@ -86,8 +86,9 @@ public sealed partial class SimulationWorld
             var grid = a.Reading ? _baseGrid.ReadRuntimeState(a.Reader!) : _navigation!.Grid;
             if (a.Reading) _navigation!.SetGrid(grid); else grid.WriteRuntimeState(a.Writer!);
         }
-        a.Fields(this, "_orderGroupSequence", "_restrictPlayerCommands", "_nextProjectileId", "_bulkAllowed", "_groupSlots", "_teams",
-            "_fieldDeployment", "_transformations");
+        a.Fields(this, "_orderGroupSequence", "_restrictPlayerCommands", "_nextProjectileId");
+        _groundMovement.SnapshotGroup(a);
+        a.Fields(this, "_teams", "_fieldDeployment", "_transformations");
         _economy.Snapshot(a); _production.Snapshot(a); _capture?.Snapshot(a); a.Custom(_endOfTick); _construction?.Snapshot(a); _transport?.Snapshot(a);
         var actors = a.Reading ? [] : _entityHandles.AsSpan(0, Count).ToArray().OrderBy(e => e.Get<EntityIdentity>().Id.Value).ToArray();
         int count = a.Count(Count);
@@ -116,7 +117,7 @@ public sealed partial class SimulationWorld
                 entity = _entityHandles[_indices[identity.Id]];
             }
             a.Component<SpatialState>(entity); a.Component<HealthState>(entity); a.Component<OrderState>(entity);
-            a.Component<MotionState>(entity); a.Component<NavigationAgentState>(entity); a.Component<CombatState>(entity);
+            a.Component<MotionState>(entity); GroundMovement.SnapshotAgent(a, entity); a.Component<CombatState>(entity);
             a.Component<PresentationState>(entity); a.Component<OwnershipState>(entity); a.Component<ProducerState>(entity);
             a.Component<FlightState>(entity); a.Component<TruckState>(entity); a.Component<MineState>(entity); a.Component<UpgradeState>(entity);
             _economy.SnapshotEntity(a, entity);
@@ -166,10 +167,9 @@ public sealed partial class SimulationWorld
         a.Layout<AnimationPlayback>("Animation", "StartTick", "DurationTicks");
         a.Layout<SpatialState>("Position", "Previous"); a.Layout<HealthState>("Current"); a.Layout<OwnershipState>("Owner");
         a.Layout<MotionState>("Target", "Moving", "MovementRemainder");
+        GroundMovement.RegisterSnapshotLayouts(a);
         a.Layout<UnitOrder>("Kind", "Position", "Target", "Group", "Cohort", "Ability", "ContactId", "BoardingRevision");
         a.Layout<OrderState>("ActiveOrder", "SuspendedOrder", "HasOrder", "AutoBuild", "OrderPhase", "PendingOrders", "CombatTarget", "OrderStarted");
-        a.Layout<NavigationAgentState>("TerrainStranded", "GroupMember", "GoalCell", "OrderGroup", "WaitTicks", "PathLength", "PathCursor", "YieldFor", "YieldDeadline", "LastProgressTick", "LocalTarget", "Route", "LocalPath");
-        a.Layout<NavigationRoute>("Points", "Revision", "Cursor", "Waypoint", "HasWaypoint", "CostPrefix");
         a.Layout<WeaponState>("Target", "ChargingTarget", "ReadyTick", "FireAtTick", "BurstRemaining", "AutoCast", "PreviousFacing", "Facing", "Animation");
         a.Layout<CombatState>("Weapons", "WeaponReadyTick");
         a.Layout<PresentationState>("VisualStates", "BodyFacing", "PreviousBodyFacing", "WeaponFacing", "PreviousWeaponFacing", "BodyAnimation", "WeaponAnimation", "BodyAnimationOverride", "HasAim", "AimPoint", "AimEntity");

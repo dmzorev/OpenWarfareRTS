@@ -11,7 +11,7 @@ using OpenWarfareRTS.Core.Transport;
 namespace OpenWarfareRTS.Core;
 
 /// <summary>Single-owner world. Hosts exchange commands and copied poses, never its mutable storage.</summary>
-public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEvent>, ICaptureWorld, IConstructionWorld, IProductionWorld, ITransportWorld
+public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEvent>, ICaptureWorld, IConstructionWorld, IProductionWorld, ITransportWorld, IGroundMovementRules
 {
     private readonly UnitDefinition[] _types;
     private readonly GameplayMechanics _mechanics;
@@ -25,16 +25,16 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
     private readonly IEndOfTickRule? _endOfTick;
     private readonly TerrainRoutePlanner? _navigation;
     private readonly MotionIndex? _motion;
+    private readonly GroundMovement _groundMovement;
     private MotionIndex? _combatIndex;
     private long _orderGroupSequence;
-    private int[] _movementOrder = [], _navigationGoals = [];
+    private int[] _movementOrder = [];
     private bool _orderDirty = true;
     private readonly IComparer<int> _idOrder;
 
     public int SpeedPerTick { get; }
     public NavigationGrid? BaseNavigationGrid => _baseGrid;
     public NavigationGrid? NavigationGrid => _navigation?.Grid;
-    public int NavigationWaitingCount { get; private set; }
     public int NavigationBuiltFields => _navigation?.BuiltFields ?? 0;
     public int NavigationVisitedCells => _navigation?.VisitedCells ?? 0;
     public double NavigationBuildMilliseconds => _navigation?.BuildMilliseconds ?? 0;
@@ -124,6 +124,9 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             _transport = new(this, transport.Create(), _types, mechanics.CargoTransfers);
         if (mechanics.Construction is { } construction && (usesConstruction || !ReferenceEquals(construction, GameplayMechanics.BuiltInConstruction)))
             _construction = new(this, construction.Create(), mechanics.ConstructionPayment);
+        _groundMovement = new(_types.Select(t => new MovementProfile(t.Locomotor, t.Body,
+            t.Flight is not null, t.Movable || t.Footprint is null)).ToArray(), this,
+            _construction is { } sites ? sites.SiteMovementClear : null);
         _combatTargetRule = mechanics.CombatTargeting?.Create();
         _endOfTick = mechanics.EndOfTick?.Create();
     }
@@ -386,17 +389,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 WriteSupply(writer, entity);
                 WriteUpgrade(writer, entity);
                 if (IsAircraft(entity)) entity.Get<FlightState>().Write(writer);
-                if (_navigation is not null)
-                {
-                    writer.Write(entityNavigation.GoalCell); writer.Write(entityNavigation.GroupMember); writer.Write(entityNavigation.WaitTicks);
-                    writer.Write(entityNavigation.YieldFor.Value); writer.Write(entityNavigation.YieldDeadline);
-                    writer.Write(entityNavigation.LastProgressTick);
-                    writer.Write(entityNavigation.LocalTarget.X); writer.Write(entityNavigation.LocalTarget.Y);
-                    writer.Write(entityNavigation.PathLength - entityNavigation.PathCursor);
-                    int index = _indices[entityIdentity.Id];
-                    foreach (var point in Path(index)[entityNavigation.PathCursor..entityNavigation.PathLength])
-                    { writer.Write(point.X); writer.Write(point.Y); }
-                }
+                if (_navigation is not null) GroundMovement.WriteAgentState(writer, entity);
             }
             WriteProjectiles(writer);
             _production.WriteState(writer, ExistingStorage);
@@ -407,9 +400,9 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             else
             {
                 _navigation.WriteState(writer);
-                writer.Write(_groupSlots.Length);
-                foreach (var point in _groupSlots) { writer.Write(point.X); writer.Write(point.Y); }
-                WriteGroupState(writer);
+                writer.Write(_groundMovement.GroupSlots.Length);
+                foreach (var point in _groundMovement.GroupSlots) { writer.Write(point.X); writer.Write(point.Y); }
+                _groundMovement.WriteGroupState(writer, _navigation, _entityHandles.AsSpan(0, Count));
             }
         }
         return new(Tick, Count, Convert.ToHexString(SHA256.HashData(stream.GetBuffer().AsSpan(0, (int)stream.Length))));
@@ -465,16 +458,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             if (_aircraft.Count > 0)
             {
                 var flying = members.Where(i => IsAircraft(_entityHandles[i])).ToArray();
-                int columns = Math.Max(1, (int)SquareRoot((ulong)flying.Length));
-                if (columns * columns < flying.Length) columns++;
-                for (int f = 0; f < flying.Length; f++)
-                {
-                    var target = command.Position;
-                    if (flying.Length > 1 && action is UnitActionKind.Move or UnitActionKind.AttackMove)
-                        target = target with { X = Math.Clamp(target.X + (f % columns - columns / 2) * 1280, 1024, Width - 1024),
-                            Y = Math.Clamp(target.Y + (f / columns - columns / 2) * 1280, 1024, Depth - 1024) };
-                    IssueOrder(flying[f], new(action, target, command.TargetEntity), command.Queued);
-                }
+                AirMovement.AssignGroup(command.Position, flying, action is UnitActionKind.Move or UnitActionKind.AttackMove, Width, Depth,
+                    (index, target) => IssueOrder(index, new(action, target, command.TargetEntity), command.Queued));
                 members = members.Where(i => !IsAircraft(_entityHandles[i])).ToArray();
             }
             if (members.Length == 0) return;
@@ -624,16 +609,9 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         }
         else if (!StopAllowed(entityIdentity.Type, position))
         { EmitEvent(new(Tick, WorldEventKind.NoRoute, entityIdentity.Id, position, entityIdentity.Type)); return false; }
-        entityNavigation.GroupMember = false; entityNavigation.OrderGroup = 0; entityMotion.MovementRemainder = 0;
-        entityNavigation.WaitTicks = entityNavigation.PathLength = entityNavigation.PathCursor = 0;
-        entityNavigation.YieldFor = default; entityNavigation.YieldDeadline = 0; entityNavigation.LocalTarget = default;
-        entityNavigation.Route = null;
-        entityMotion.Target = _mechanics.SpatialMovement || _underpassNavigation is not null ? position : GroundPosition(position, entitySpatial.Position.Elevation);
-        if (_navigation is not null)
-        {
-            entityNavigation.GoalCell = _navigation.Grid.CellAt(position);
-        }
-        entityMotion.Moving = entitySpatial.Position != entityMotion.Target;
+        var target = _mechanics.SpatialMovement || _underpassNavigation is not null
+            ? position : GroundPosition(position, entitySpatial.Position.Elevation);
+        GroundMovement.SetTarget(entity, target, _navigation?.Grid.CellAt(position));
         return true;
     }
 
@@ -696,40 +674,6 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         for (int a = 0; a < type.Abilities.Count; a++) if (type.Abilities[a].Kind == AbilityKind.Weapon) _entityHandles[_indices[id]].Get<CombatState>().Weapons[AbilityMount(unitType, a)].AutoCast = type.Abilities[a].AutoCast;
         _orderDirty = true;
         return id;
-    }
-
-    private WorldPosition StepTowards(WorldPosition position, WorldPosition target) => StepTowards(position, target, SpeedPerTick);
-
-    internal static WorldPosition StepTowards(WorldPosition position, WorldPosition target, int speed)
-    {
-        long dx = (long)target.X - position.X, dy = (long)target.Y - position.Y;
-        ulong squared = (ulong)(dx * dx + dy * dy);
-        if (squared <= (ulong)speed * (ulong)speed) return target;
-        long distance = (long)SquareRoot(squared);
-        if ((ulong)(distance * distance) < squared) distance++;
-        int stepX = (int)(dx * speed / distance), stepY = (int)(dy * speed / distance);
-        if (stepX == 0 && stepY == 0)
-        {
-            if (Math.Abs(dx) >= Math.Abs(dy)) stepX = Math.Sign(dx); else stepY = Math.Sign(dy);
-        }
-        return new(checked(position.X + stepX), checked(position.Y + stepY), position.Elevation);
-    }
-
-    private static WorldPosition SpatialStep(WorldPosition a, WorldPosition b, int speed)
-    {
-        long dx = (long)b.X - a.X, dy = (long)b.Y - a.Y, dz = (long)b.Elevation - a.Elevation;
-        long squared = dx * dx + dy * dy + dz * dz;
-        if (squared <= (long)speed * speed) return b;
-        long length = (long)SquareRoot((ulong)squared);
-        if (length * length < squared) length++;
-        int x = (int)(dx * speed / length), y = (int)(dy * speed / length), z = (int)(dz * speed / length);
-        if (x == 0 && y == 0 && z == 0)
-        {
-            if (Math.Abs(dx) >= Math.Abs(dy) && Math.Abs(dx) >= Math.Abs(dz)) x = Math.Sign(dx);
-            else if (Math.Abs(dy) >= Math.Abs(dz)) y = Math.Sign(dy);
-            else z = Math.Sign(dz);
-        }
-        return new(a.X + x, a.Y + y, a.Elevation + z);
     }
 
     private void ValidateType(int type)

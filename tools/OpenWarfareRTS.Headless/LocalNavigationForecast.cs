@@ -116,7 +116,7 @@ internal sealed partial class LocalNavigationForecast
                     step = budget / 1024;
                     remainder = budget % 1024;
                 }
-                if (step > 0) position = SimulationWorld.StepTowards(position, next, step);
+                if (step > 0) position = MovementMath.StepTowards(position, next, step);
             }
             _points[offset + t] = position;
         }

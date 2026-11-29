@@ -58,24 +58,8 @@ public sealed partial class SimulationWorld
         if (ExistingStorage is null) return;
         lock (StorageGate)
         {
-            foreach (var (spatial, motion, definition) in ExistingStorage.Query<SpatialState, MotionState, EntityDefinition>())
-            {
-                ref var state = ref motion.Value;
-                if (!state.Moving) continue;
-                int factor = definition.Value.Spatial!.Locomotor.Rules[0].Speed;
-                int speed = SpeedPerTick;
-                if (factor != 1024)
-                {
-                    int budget = SpeedPerTick * factor + state.MovementRemainder;
-                    state.MovementRemainder = budget % 1024;
-                    speed = budget / 1024;
-                }
-                var next = spatial.Value.Position;
-                if (speed > 0)
-                    next = _mechanics.SpatialMovement ? SpatialStep(next, state.Target, speed) : StepTowards(next, state.Target, speed);
-                if (_construction?.SiteMovementClear(spatial.Value.Position, next, definition.Value.Spatial.Body) != false) spatial.Value.Position = next;
-                state.Moving = spatial.Value.Position != state.Target;
-            }
+            foreach (var (spatial, motion, identity) in ExistingStorage.Query<SpatialState, MotionState, EntityIdentity>())
+                _groundMovement.StepDirect(ref spatial.Value, ref motion.Value, identity.Value.Type, SpeedPerTick, _mechanics.SpatialMovement);
         }
     }
 }

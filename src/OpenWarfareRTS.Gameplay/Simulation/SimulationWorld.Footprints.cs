@@ -96,7 +96,7 @@ public sealed partial class SimulationWorld
         RefreshUnderpassGrid();
         if (ReferenceEquals(candidate, _navigation!.Grid)) return;
         _navigation.SetGrid(candidate);
-        _bulkAllowed = false;
+        _groundMovement.InvalidateGroupTranslation();
         // Local paths and exact destinations are also invalidated, not only shared global fields.
         for (int i = 0; i < Count; i++)
         {
@@ -107,8 +107,7 @@ public sealed partial class SimulationWorld
             ref var entityNavigation = ref entity.Get<NavigationAgentState>();
             ref var entityMotion = ref entity.Get<MotionState>();
             ref var entityOrders = ref entity.Get<OrderState>();
-            entityNavigation.PathLength = entityNavigation.PathCursor = 0;
-            entityNavigation.YieldFor = default; entityNavigation.YieldDeadline = 0;
+            GroundMovement.ClearLocalDetour(ref entityNavigation);
             var type = _types[entityIdentity.Type]; if (type.Footprint is not null || !IsOnMap(entity) || IsAircraft(entity)) continue;
             bool wasStranded = entityNavigation.TerrainStranded;
             entityNavigation.TerrainStranded = !TerrainGeometry.Clear(GroundGrid(entitySpatial.Position), entitySpatial.Position, entitySpatial.Position, type.Body, type.Locomotor);

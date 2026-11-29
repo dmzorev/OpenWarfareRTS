@@ -69,7 +69,7 @@ public sealed partial class SimulationWorld
             _ => FlightCruiseAt(here, type)
         };
         var transferPoint = (tracking ? over : here) with { Elevation = height };
-        if (!landing && _flightTerrain is not null && FlightTerrainPeak(here, transferPoint, body) + type.Flight!.HalfHeight > height)
+        if (!landing && FlightRelief.HasRelief && FlightRelief.Peak(here, transferPoint, body) + type.Flight!.HalfHeight > height)
             return CargoApproach.Blocked;
         Halt(index);
         state.Phase = FlightPhase.CargoTransfer;

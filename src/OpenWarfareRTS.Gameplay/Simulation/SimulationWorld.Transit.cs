@@ -58,7 +58,7 @@ public sealed partial class SimulationWorld
                 int exit = _navigation.Grid.CellAt(to.Approach == default ? to.Center : to.Approach);
                 int type = _entityHandles[_indices[from.Id]].Get<EntityIdentity>().Type;
                 long duration = TravelTicks(from, to, TransitUnitSpeed(type));
-                result.Add(new(from.Owner, from.Network, entry, exit, Math.Max(1, duration) * TransitTimeScale));
+                result.Add(new(from.Owner, from.Network, entry, exit, Math.Max(1, duration) * TransitRouting.TransitTimeScale));
             }
         return result.ToArray();
     }

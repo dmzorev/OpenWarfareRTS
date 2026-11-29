@@ -41,6 +41,18 @@ internal static class AviationChecks
             NavigationChecks.Check(Pose(w, air).Current == new WorldPosition(20480, 8192, 1536), "Aircraft followed the ground path or failed to hover");
             NavigationChecks.Check(Pose(w, ground).Current.X == 8192 && w.Count == 2, "Aircraft blocked a ground actor");
         });
+        test("Aviation: global Move accepts an air-only group and rejects an unknown member", () =>
+        {
+            using var world = new SimulationWorld([Aircraft()], 24576, 24576, navigationGrid: new(24, 24));
+            var aircraft = world.AddInitialUnit(0, new(4096, 8192, 1536), 1);
+            var destination = new WorldPosition(20480, 8192);
+            var before = world.Report().StateHash;
+            NavigationChecks.Check(!world.IssueGlobalRoute([aircraft, new EntityId(999)], destination) && world.Report().StateHash == before,
+                "An unknown group member changed the world");
+            NavigationChecks.Check(world.IssueGlobalRoute([aircraft], destination), "Air-only group was rejected");
+            Step(world, 150);
+            NavigationChecks.Check(Pose(world, aircraft).Current == (destination with { Elevation = 1536 }), "Aircraft did not reach the group destination");
+        });
         test("Aviation: landing waits for an occupied body and can be cancelled without teleporting", () =>
         {
             using var w = new SimulationWorld([Aircraft(), new("ground", 100)], 24576, 24576, navigationGrid: new(24, 24));

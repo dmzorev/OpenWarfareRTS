@@ -69,6 +69,7 @@ internal sealed class MotionIndex(int maximumStep)
         System.Diagnostics.Debug.Assert(token.Generation == _generation && (uint)token.Index < _bodyCount);
         return ref _bodies[token.Index];
     }
+    internal WorldPosition Start(EntityId id) => _bodies[_byId[id]].Start;
     internal void SetEnd(EntityId id, WorldPosition position) => SetEnd(Resolve(id), position);
     internal void SetEnd(BodyToken token, WorldPosition position) => BodyAt(token).End = position;
     internal BodyShape Shape(BodyToken token) => BodyAt(token).Shape;

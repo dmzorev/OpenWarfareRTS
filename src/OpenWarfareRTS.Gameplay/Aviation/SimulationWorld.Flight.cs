@@ -10,7 +10,6 @@ public sealed partial class SimulationWorld
     private readonly Dictionary<(EntityId Base, int Slot), EntityId> _airSlots = new();
     private readonly Dictionary<EntityId, EntityId> _runways = new();
     private readonly List<EntityId> _flightCandidates = [];
-    private static readonly Comparison<EntityId> FlightIdComparison = static (a, b) => a.Value.CompareTo(b.Value);
     internal const int FlightGroundContactHeight = 512;
     private MotionIndex? _airIndex;
 
@@ -38,7 +37,7 @@ public sealed partial class SimulationWorld
         InitializeFlightTerrain();
         if (point.X < type.Body.HalfWidth || point.Y < type.Body.HalfHeight || point.X > Width - type.Body.HalfWidth || point.Y > Depth - type.Body.HalfHeight) return false;
         if (point.Elevation > GroundHeight(point) + 256)
-            return _flightTerrain is null || point.Elevation - type.Flight!.HalfHeight >= FlightTerrainPeak(point, point, type.Body);
+            return !FlightRelief.HasRelief || point.Elevation - type.Flight!.HalfHeight >= FlightRelief.Peak(point, point, type.Body);
         if (!FlightSupportClear(point, type.Body)) return false;
         EntityId ignored = default;
         foreach (var baseId in _airbases)
@@ -388,7 +387,7 @@ public sealed partial class SimulationWorld
             if (f.Phase == FlightPhase.TakingOff)
             {
                 ref var position = ref actor.Get<SpatialState>(); int height = FlightCruiseAt(position.Position, TypeOf(actor));
-                position.Position = position.Position with { Elevation = Approach(position.Position.Elevation, height, definition.VerticalSpeed) };
+                position.Position = position.Position with { Elevation = AirMovement.Approach(position.Position.Elevation, height, definition.VerticalSpeed) };
                 if (position.Position.Elevation == height) { f.Phase = FlightPhase.Flying; if (!f.ReturnRequested) ReleaseAirAssignment(id, f); }
                 motion.Moving = true; continue;
             }
@@ -409,14 +408,14 @@ public sealed partial class SimulationWorld
                 { f.Phase = FlightPhase.Approaching; FlyAircraft(actor, f.LandingPoint, true); motion.Moving = true; continue; }
                 f.Phase = FlightPhase.Landing;
                 var current = actor.Get<SpatialState>().Position;
-                var next = current with { Elevation = Approach(current.Elevation, f.LandingPoint.Elevation, definition.VerticalSpeed) };
+                var next = current with { Elevation = AirMovement.Approach(current.Elevation, f.LandingPoint.Elevation, definition.VerticalSpeed) };
                 if (LandingClear(actor, current, next, f.Base)) actor.Get<SpatialState>().Position = next;
                 else
                 {
                     int waitHeight = GroundHeight(current) + 512;
-                    if (_flightTerrain is not null)
-                        waitHeight = Math.Max(waitHeight, FlightTerrainPeak(current, current, TypeOf(actor).Body) + definition.HalfHeight);
-                    actor.Get<SpatialState>().Position = current with { Elevation = Approach(current.Elevation, waitHeight, definition.VerticalSpeed) };
+                    if (FlightRelief.HasRelief)
+                        waitHeight = Math.Max(waitHeight, FlightRelief.Peak(current, current, TypeOf(actor).Body) + definition.HalfHeight);
+                    actor.Get<SpatialState>().Position = current with { Elevation = AirMovement.Approach(current.Elevation, waitHeight, definition.VerticalSpeed) };
                     f.Phase = FlightPhase.Approaching;
                 }
                 if (actor.Get<SpatialState>().Position == f.LandingPoint)
@@ -432,7 +431,6 @@ public sealed partial class SimulationWorld
         RebuildMotionIndex();
     }
 
-    private static int Approach(int value, int target, int step) => value + Math.Clamp(target - value, -step, step);
     private void ReleaseRunway(EntityId id, FlightState f)
     {
         if (_runways.GetValueOrDefault(f.Base) == id) _runways.Remove(f.Base);
@@ -463,27 +461,13 @@ public sealed partial class SimulationWorld
         }
 
         var p = actor.Get<SpatialState>().Position;
-        var entry = RunwayEntry(start, end, TypeOf(actor).Body, flight);
-        entry = entry with { Elevation = _flightTerrain is null
-            ? Approach(p.Elevation, start.Elevation + flight.CruiseAltitude, flight.VerticalSpeed)
+        var entry = AirMovement.RunwayEntry(start, end, TypeOf(actor).Body, flight.Motion, Width, Depth);
+        entry = entry with { Elevation = !FlightRelief.HasRelief
+            ? AirMovement.Approach(p.Elevation, start.Elevation + flight.CruiseAltitude, flight.VerticalSpeed)
             : FlightCruiseAt(entry, TypeOf(actor)) };
         f.Phase = FlightPhase.Approaching;
         if (!PreciseFlightMove(actor, entry, flight.Speed, followRelief: true) || !ReserveRunway(id, f)) return;
         f.Phase = FlightPhase.RunwayLanding;
-    }
-
-    private WorldPosition RunwayEntry(WorldPosition start, WorldPosition end, BodyShape body, FlightDefinition flight)
-    {
-        long dx = (long)end.X - start.X, dy = (long)end.Y - start.Y;
-        long length = (long)SquareRoot((ulong)(dx * dx + dy * dy));
-        long distance = Math.Max(3072, ((flight.CruiseAltitude + flight.VerticalSpeed - 1) / flight.VerticalSpeed) * flight.Speed);
-        // Shorten along the runway axis so the approach stays reachable even at the map edge.
-        if (dx > 0) distance = Math.Min(distance, (start.X - body.HalfWidth) * length / dx);
-        if (dx < 0) distance = Math.Min(distance, (Width - body.HalfWidth - start.X) * length / -dx);
-        if (dy > 0) distance = Math.Min(distance, (start.Y - body.HalfHeight) * length / dy);
-        if (dy < 0) distance = Math.Min(distance, (Depth - body.HalfHeight - start.Y) * length / -dy);
-        distance = Math.Max(0, distance);
-        return new(start.X - (int)(dx * distance / length), start.Y - (int)(dy * distance / length), start.Elevation);
     }
 
     private bool PreciseFlightMove(Entity actor, WorldPosition target, int speed, bool synchronize = false, bool followRelief = false,
@@ -491,17 +475,8 @@ public sealed partial class SimulationWorld
     {
         var p = actor.Get<SpatialState>().Position; var f = actor.Get<FlightState>();
         int vertical = verticalSpeed ?? TypeOf(actor).Flight!.VerticalSpeed;
-        speed = Math.Max(1, speed);
-        if (synchronize)
-        {
-            int distance = (int)SquareRoot((ulong)DistanceSquared(p, target));
-            int height = Math.Abs(p.Elevation - target.Elevation);
-            int ticks = Math.Max(1, Math.Max((distance + speed - 1) / speed, (height + vertical - 1) / vertical));
-            speed = Math.Max(1, distance / ticks);
-            vertical = Math.Max(1, (height + ticks - 1) / ticks);
-        }
-        var next = StepTowards(p, target, speed) with { Elevation = Approach(p.Elevation, target.Elevation, vertical) };
-        if (followRelief && _flightTerrain is not null) next = FollowFlightRelief(p, next, TypeOf(actor));
+        var next = AirMovement.PreciseStep(p, target, speed, vertical, synchronize);
+        if (followRelief && FlightRelief.HasRelief) next = FollowFlightRelief(p, next, TypeOf(actor));
         if (!LandingClear(actor, p, next, f.Base)) return false;
         if (p.X != next.X || p.Y != next.Y) FaceFlight(actor, f, FlightMath.Heading(target.X - p.X, target.Y - p.Y));
         actor.Get<SpatialState>().Position = next;
@@ -517,7 +492,7 @@ public sealed partial class SimulationWorld
     private bool LandingClear(Entity actor, WorldPosition from, WorldPosition to, EntityId provider)
     {
         var type = TypeOf(actor);
-        if (_flightTerrain is not null && Math.Min(from.Elevation, to.Elevation) < FlightTerrainPeak(from, to, type.Body))
+        if (FlightRelief.HasRelief && Math.Min(from.Elevation, to.Elevation) < FlightRelief.Peak(from, to, type.Body))
             return false;
         if (Math.Min(from.Elevation, to.Elevation) > GroundHeight(to) + 512) return true;
         var id = actor.Get<EntityIdentity>().Id;
@@ -548,52 +523,17 @@ public sealed partial class SimulationWorld
             orders.CombatTarget.Value != 0 && TryGetEntity(orders.CombatTarget, out var enemy))
         {
             var ep = enemy.Get<SpatialState>().Position;
-            if (f.ExitPoint != default && DistanceSquared(p, f.ExitPoint) > 512L * 512) target = f.ExitPoint;
-            else
-            {
-                f.ExitPoint = default; target = ep;
-                if (DistanceSquared(p, ep) < 1024L * 1024)
-                { f.ExitPoint = FlightMath.Forward(p, f.Heading, 4096); target = f.ExitPoint; }
-            }
+            target = AirMovement.AttackPassTarget(p, ep, f.Heading, ref f.ExitPoint);
             go = true;
         }
-        int desired = go ? FlightMath.Heading((long)target.X - p.X, (long)target.Y - p.Y) : forward ? (f.Heading + definition.TurnRate) & 1023 : f.Heading;
-        if (!forward && !go && orders.CombatTarget.Value != 0 && TryGetEntity(orders.CombatTarget, out var aim))
-        { var point = aim.Get<SpatialState>().Position; desired = FlightMath.Heading(point.X - p.X, point.Y - p.Y); }
-        if (forward && go)
-        {
-            int radius = Math.Max(1, definition.Speed * 163 / definition.TurnRate);
-            int turn = ((desired - f.Heading + 512) & 1023) - 512;
-            var center = FlightMath.Forward(p, f.Heading + (turn >= 0 ? 256 : -256), radius);
-            if (DistanceSquared(center, target) < (long)radius * radius) desired = f.Heading;
-        }
-        if (forward)
-        {
-            int margin = definition.Speed * 180 / definition.TurnRate + 1024;
-            var direction = FlightMath.Direction(f.Heading);
-            if (p.X < margin && direction.X < 0 || p.X > Width - margin && direction.X > 0 ||
-                p.Y < margin && direction.Y < 0 || p.Y > Depth - margin && direction.Y > 0)
-                desired = FlightMath.Heading(Width / 2 - p.X, Depth / 2 - p.Y);
-        }
+        WorldPosition? aim = !forward && !go && orders.CombatTarget.Value != 0 && TryGetEntity(orders.CombatTarget, out var aimed)
+            ? aimed.Get<SpatialState>().Position : null;
         var separation = AirSeparation(actor);
-        if (forward && (separation.X != 0 || separation.Y != 0))
-        {
-            var direction = FlightMath.Direction(desired);
-            desired = FlightMath.Heading(direction.X + separation.X * 1024, direction.Y + separation.Y * 1024);
-        }
-        f.Heading = FlightMath.Turn(f.Heading, desired, definition.TurnRate);
-        int speed = forward ? definition.Speed : go ? Math.Min(definition.Speed, (int)SquareRoot((ulong)DistanceSquared(p, target))) : 0;
-        f.Speed = Approach(f.Speed, speed, definition.Acceleration);
-        if (forward) f.Speed = Math.Max(definition.MinimumSpeed, f.Speed);
-        var next = forward ? FlightMath.Forward(p, f.Heading, f.Speed) : go ? StepTowards(p, target, Math.Max(1, f.Speed)) : p;
-        if (!forward) next = next with { X = next.X + separation.X, Y = next.Y + separation.Y };
-        next = next with { X = Math.Clamp(next.X, type.Body.HalfWidth, Width - type.Body.HalfWidth), Y = Math.Clamp(next.Y, type.Body.HalfHeight, Depth - type.Body.HalfHeight) };
-        if (forward && (next.X == type.Body.HalfWidth || next.X == Width - type.Body.HalfWidth || next.Y == type.Body.HalfHeight || next.Y == Depth - type.Body.HalfHeight))
-            f.Heading = FlightMath.Heading(Width / 2 - p.X, Depth / 2 - p.Y);
+        var next = AirMovement.Step(p, target, go, aim, definition.Motion, type.Body, Width, Depth,
+            separation, ref f.Heading, ref f.Speed);
         next = FollowFlightRelief(p, next, type);
         actor.Get<SpatialState>().Position = next;
-        bool reached = forward ? BodyGeometry.SegmentCircle(p, next, target, Math.Max(256, f.Speed * 2)) : next.X == target.X && next.Y == target.Y;
-        motion.Moving = go && !reached;
+        motion.Moving = go && !AirMovement.Reached(p, next, target, forward, f.Speed);
         f.Phase = go ? FlightPhase.Flying : forward ? FlightPhase.Loitering : FlightPhase.Hovering;
         actor.Get<PresentationState>().BodyFacing = FlightMath.Direction(f.Heading);
     }
@@ -602,29 +542,7 @@ public sealed partial class SimulationWorld
     {
         var f = actor.Get<FlightState>();
         if (f.ReturnRequested || f.LandRequested || f.WorkingTick == Tick) return default;
-        var position = actor.Get<SpatialState>().Previous; var id = actor.Get<EntityIdentity>().Id;
-        _airIndex!.QueryLimited(position, 1024, 64, _flightCandidates);
-        _flightCandidates.Sort(FlightIdComparison);
-        long x = 0, y = 0; int checkedNeighbours = 0;
-        foreach (var otherId in _flightCandidates)
-        {
-            if (otherId == id || !TryGetEntity(otherId, out var other) || !IsAircraft(other)) continue;
-            var p = other.Get<SpatialState>().Previous;
-            if (Math.Abs((long)p.Elevation - position.Elevation) > 512) continue;
-            long dx = (long)position.X - p.X, dy = (long)position.Y - p.Y;
-            long squared = dx * dx + dy * dy;
-            if (squared >= 1024L * 1024) continue;
-            if (squared == 0)
-            {
-                uint seed = unchecked(Math.Min(id.Value, otherId.Value) * 2654435761u ^ Math.Max(id.Value, otherId.Value));
-                var d = FlightMath.Direction((int)(seed & 1023)); int sign = id.Value < otherId.Value ? 1 : -1;
-                x += sign * d.X / 1024; y += sign * d.Y / 1024;
-            }
-            else { x += dx * 8192 / squared; y += dy * 8192 / squared; }
-            // shortcut: soft avoidance uses at most 64 canonical broad candidates and 24 close neighbours; exact queries are uncapped.
-            if (++checkedNeighbours == 24) break;
-        }
-        return new((int)Math.Clamp(x, -24, 24), (int)Math.Clamp(y, -24, 24));
+        return AirMovement.Separation(_airIndex!, actor.Get<SpatialState>().Previous, actor.Get<EntityIdentity>().Id, _flightCandidates);
     }
 
     private void AdvanceAirService()
