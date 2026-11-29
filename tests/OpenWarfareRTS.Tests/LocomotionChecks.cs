@@ -13,7 +13,7 @@ internal static class LocomotionChecks
     private static SimulationWorld World(NavigationGrid grid, Locomotor profile, int speed = 128, int workers = 1) =>
         new([new("unit", 100, locomotor: profile)], grid.Width * grid.CellSize, grid.Height * grid.CellSize,
             navigationGrid: grid, speedPerTick: speed, navigationWorkers: workers);
-    public static void Run(Action<string, Action> test)
+    public static void Run(Action<string, Action> test, Action<string, Action> stress)
     {
         test("Terrain catalog validates complete profiles and canonical gameplay fingerprints", () =>
         {
@@ -202,7 +202,7 @@ internal static class LocomotionChecks
             world.Step([new(14, 0, 1, CommandKind.Move, new(1), position)]);
             NavigationChecks.Check(world.MovingCount == 1 && Poses(world)[0].Current != position && world.Events.ToArray().Any(e => e.Kind == WorldEventKind.DestinationAdjusted), "Illegal endpoint stopped a unit on transit ground");
         });
-        test("10000 weighted group members share terrain trees instead of individual global fields", () =>
+        stress("10000 weighted group members share terrain trees instead of individual global fields", () =>
         {
             var catalog = Units(); var ground = catalog.Locomotion!;
             var grid = new NavigationGrid(240, 132, terrain: Enumerable.Range(0, 240 * 132).Select(i =>

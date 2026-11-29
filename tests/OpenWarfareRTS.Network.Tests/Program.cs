@@ -106,6 +106,18 @@ int passed = 0;
 if (args.Contains("--net5")) { DirectoryChecks.Run(Test); Console.WriteLine($"{passed} NET5 checks passed."); return; }
 if (args.Contains("--net4")) { RuntimeSnapshotChecks.Run(Test); ReplayChecks.Run(Test); Console.WriteLine($"{passed} NET4 checks passed."); return; }
 if (args.Contains("--net3")) { StarChecks.Run(Test); Console.WriteLine($"{passed} NET3 checks passed."); return; }
+string? suite = Value("--suite=");
+if (suite is not (null or "main" or "integration"))
+    throw new ArgumentException($"Unknown test suite: {suite}");
+
+void MainTest(string name, Action action)
+{
+    if (suite != "integration") Test(name, action);
+}
+void IntegrationTest(string name, Action action)
+{
+    if (suite != "main") Test(name, action);
+}
 void Test(string name, Action action) { if (Value("--filter=") is { } filter && !name.Contains(filter, StringComparison.OrdinalIgnoreCase)) return; action(); passed++; Console.WriteLine("PASS Network: " + name); }
 void Check(bool condition) { if (!condition) throw new Exception("Assertion failed"); }
 void Reject(Action action) { try { action(); } catch (Exception e) when (e is InvalidDataException or EndOfStreamException or ArgumentException) { return; } throw new Exception("Expected rejection"); }
@@ -114,7 +126,7 @@ void Reject(Action action) { try { action(); } catch (Exception e) when (e is In
     var id = Guid.Parse("11111111-1111-1111-1111-111111111111");
     return (id, Wire.Batch(id, 1, tick, [new(tick, 1, sequence, CommandKind.Stop, new(1))]));
 }
-Test("canonical codec, large selection, all supported intents, unsupported fields", () => {
+MainTest("canonical codec, large selection, all supported intents, unsupported fields", () => {
     var id = Guid.NewGuid();
     foreach (var kind in Wire.Kinds)
     {
@@ -128,7 +140,7 @@ Test("canonical codec, large selection, all supported intents, unsupported field
     Reject(() => Wire.ReadBatch([3]));
     var valid = Batch(2).Item2; Reject(() => Wire.ReadBatch(valid.Concat(new byte[] { 0 }).ToArray()));
 });
-Test("future reorder, identical/conflicting duplicate, expired identity and sequence gap", () => {
+MainTest("future reorder, identical/conflicting duplicate, expired identity and sequence gap", () => {
     var (id, b) = Batch(2); var inbox = new TickInbox(id, 1, 2);
     inbox.Add(Wire.Batch(id, 1, 3, [new(3, 1, 2, CommandKind.Stop, new(1))]), 1);
     inbox.Add(b, 1); inbox.Add(b, 1); Check(inbox.Take(2).Length == 1); inbox.Add(b, 2);
@@ -139,7 +151,7 @@ Test("future reorder, identical/conflicting duplicate, expired identity and sequ
     Reject(() => inbox.Add(Wire.Batch(id, 2, 4, []), 3));
     var gap = new TickInbox(id, 1, 2); gap.Add(Batch(2, 2).Item2, 0); Reject(() => gap.Take(2));
 });
-Test("framing partial reads, coalesced frames, oversized and truncated payload", () => {
+MainTest("framing partial reads, coalesced frames, oversized and truncated payload", () => {
     var data = Batch(2).Item2;
     using var stream = new MemoryStream();
     Wire.Send(stream, data, default).GetAwaiter().GetResult(); Wire.Send(stream, data, default).GetAwaiter().GetResult();
@@ -158,14 +170,14 @@ Task<SimulationReport>[] Pair(MatchDescriptor a, MatchDescriptor b, MemoryStream
     return [Task.Run(() => DirectMatch.Run(h, 1, a, wa ?? (() => World()), t => (input ?? Input)(1, t), ja, timeout: TimeSpan.FromSeconds(3), afterTick: after)),
         Task.Run(() => DirectMatch.Run(c, 2, b, wb ?? (() => World(workers: 2)), t => (input ?? Input)(2, t), jb, timeout: TimeSpan.FromSeconds(3)))];
 }
-Test("two owners, different workers, every-tick hash, offline replay and incomplete log", () => {
+IntegrationTest("two owners, different workers, every-tick hash, offline replay and incomplete log", () => {
     using var a = new MemoryStream(); using var b = new MemoryStream();
     var tasks = Pair(descriptor, descriptor, a, b); Task.WaitAll(tasks);
     Check(tasks[0].Result == tasks[1].Result);
     a.Position = 0; Check(MatchJournal.Replay(a, descriptor, () => World()) == tasks[0].Result);
     Reject(() => MatchJournal.Replay(new MemoryStream(a.ToArray()[..^1]), descriptor, () => World()));
 });
-Test("delay boundaries bootstrap and close empty ticks", () => {
+IntegrationTest("delay boundaries bootstrap and close empty ticks", () => {
     foreach (int delay in new[] { 1, 16 })
     {
         using var a = new MemoryStream(); using var b = new MemoryStream();
@@ -174,7 +186,7 @@ Test("delay boundaries bootstrap and close empty ticks", () => {
         a.Position = 0; Check(MatchJournal.Replay(a, d, () => World()) == tasks[0].Result);
     }
 });
-Test("decoder rejects corrupt kind, issuer, count, invalid flags and sequence", () => {
+MainTest("decoder rejects corrupt kind, issuer, count, invalid flags and sequence", () => {
     var bytes = Batch(2).Item2;
     foreach (int offset in new[] { 0, 17, 29, 33, 62 })
     {
@@ -183,14 +195,14 @@ Test("decoder rejects corrupt kind, issuer, count, invalid flags and sequence", 
     Reject(() => Wire.Batch(Guid.NewGuid(), 1, 2, Enumerable.Repeat(new WorldCommand(2,1,1,CommandKind.Stop), 257).ToArray()));
     Reject(() => Wire.Batch(Guid.NewGuid(), 1, 2, [new(2,1,1,CommandKind.Stop, Recipients: new EntitySet(Enumerable.Range(1,16385).Select(n => new EntityId((uint)n))))]));
 });
-Test("foreign actor input is denied by gameplay on the agreed tick", () => {
+IntegrationTest("foreign actor input is denied by gameplay on the agreed tick", () => {
     using var a = new MemoryStream(); using var b = new MemoryStream(); bool denied = false;
     var tasks = Pair(descriptor, descriptor, a, b, after: w => {
         if (w.Tick == 2) denied = w.Events.ToArray().Count(e => e.Kind == WorldEventKind.CommandDenied) == 2;
     }, input: (player, tick) => tick == 2 ? [new(0, 0, 0, CommandKind.MoveSelected, new(3 - player), new(10000, 10000))] : []);
     Task.WaitAll(tasks); Check(denied && tasks[0].Result == tasks[1].Result);
 });
-Test("missing input stops after the agreed bootstrap, cancel and EOF stop promptly", () => {
+IntegrationTest("missing input stops after the agreed bootstrap, cancel and EOF stop promptly", () => {
     foreach (bool disconnect in new[] { false, true })
     {
         var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
@@ -213,7 +225,7 @@ Test("missing input stops after the agreed bootstrap, cancel and EOF stop prompt
         try { owned.Step(); throw new Exception("World was not disposed"); } catch (ObjectDisposedException) { }
     }
 });
-Test("mismatched descriptor and initial seed reject before first Step", () => {
+IntegrationTest("mismatched descriptor and initial seed reject before first Step", () => {
     foreach (bool initial in new[] { false, true })
     {
         using var a = new MemoryStream(); using var b = new MemoryStream();
@@ -223,7 +235,7 @@ Test("mismatched descriptor and initial seed reject before first Step", () => {
         catch (AggregateException) { Check(tasks.All(t => t.IsFaulted)); }
     }
 });
-Test("first divergent tick stops the match and records failure", () => {
+IntegrationTest("first divergent tick stops the match and records failure", () => {
     var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
     using var fake = new TcpClient(); fake.Connect(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
     var host = listener.AcceptTcpClient(); listener.Stop();
@@ -244,7 +256,7 @@ Test("first divergent tick stops the match and records failure", () => {
     catch (DesyncException e) { Check(e.Tick == 1); }
     Check(System.Text.Encoding.UTF8.GetString(journal.ToArray()).Contains("Desync"));
 });
-Test("missing peer cancels bounded wait and releases world/socket", () => {
+IntegrationTest("missing peer cancels bounded wait and releases world/socket", () => {
     var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
     using var peer = new TcpClient(); peer.Connect(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
     var socket = listener.AcceptTcpClient(); listener.Stop();
@@ -253,14 +265,14 @@ Test("missing peer cancels bounded wait and releases world/socket", () => {
     try { DirectMatch.Run(socket, 1, descriptor, () => World(), _ => [], journal, stop.Token); throw new Exception("Expected cancel"); }
     catch (OperationCanceledException) { Check(watch.Elapsed < TimeSpan.FromSeconds(3)); }
 });
-Test("deadline is reported as timeout rather than user cancellation", () => {
+IntegrationTest("deadline is reported as timeout rather than user cancellation", () => {
     var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
     using var fake = new TcpClient(); fake.Connect(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
     var socket = listener.AcceptTcpClient(); listener.Stop(); using var journal = new MemoryStream();
     try { DirectMatch.Run(socket, 1, descriptor, () => World(), _ => [], journal, timeout: TimeSpan.FromMilliseconds(100)); throw new Exception("Expected timeout"); }
     catch (TimeoutException) { }
 });
-Test("two operating-system processes connect and independently replay", () => {
+IntegrationTest("two operating-system processes connect and independently replay", () => {
     string dir = Path.Combine(Path.GetTempPath(), "openrts-net1-" + Guid.NewGuid()); Directory.CreateDirectory(dir);
     Process Start(params string[] options)
     {
@@ -282,7 +294,7 @@ Test("two operating-system processes connect and independently replay", () => {
     }
     finally { if (!host.HasExited) host.Kill(true); if (join is { HasExited: false }) join.Kill(true); join?.Dispose(); Directory.Delete(dir, true); }
 });
-Test("TLS live peers pace ticks, submit complete player intents, leave and replay", () => {
+IntegrationTest("TLS live peers pace ticks, submit complete player intents, leave and replay", () => {
     var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
     int port = ((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop();
     string dir = Path.Combine(Path.GetTempPath(), "openrts-net2-" + Guid.NewGuid()); Directory.CreateDirectory(dir);
@@ -312,7 +324,7 @@ Test("TLS live peers pace ticks, submit complete player intents, leave and repla
     }
     finally { Directory.Delete(dir, true); }
 });
-Test("TLS rejects a wrong host fingerprint and disposing a listener is bounded", () => {
+IntegrationTest("TLS rejects a wrong host fingerprint and disposing a listener is bounded", () => {
     var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
     int port = ((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop();
     using var host = new DirectSession(true, "127.0.0.1", port, null, descriptor with { EndTick=0 }, () => World(), Path.GetTempFileName());
@@ -321,7 +333,7 @@ Test("TLS rejects a wrong host fingerprint and disposing a listener is bounded",
     try { join.Completion.Wait(TimeSpan.FromSeconds(5)); throw new Exception("Expected TLS failure"); }
     catch (AggregateException e) { Check(e.Flatten().InnerExceptions.Any(x => x is System.Security.Authentication.AuthenticationException)); }
 });
-Test("extended wire fields survive production, ability and transform intents", () => {
+MainTest("extended wire fields survive production, ability and transform intents", () => {
     foreach (var c in new WorldCommand[] {
         new(2,1,1,CommandKind.EnqueueTask,new(1),Action:"rifleman",Queue:"infantry",Amount:5,Repeat:true),
         new WorldCommand(2,1,1,CommandKind.Transform,new(1),Action:"deploy") { TransformHere=true,QuarterTurns=3 },
@@ -334,11 +346,11 @@ Test("extended wire fields survive production, ability and transform intents", (
         Check(Wire.ReadBatch(b).Commands[0] == c);
     }
 });
-DirectoryChecks.Run(Test);
-WanChecks.Run(Test);
-StarChecks.Run(Test);
-RuntimeSnapshotChecks.Run(Test);
-ReplayChecks.Run(Test);
+DirectoryChecks.Run(IntegrationTest);
+WanChecks.Run(IntegrationTest);
+StarChecks.Run(IntegrationTest);
+RuntimeSnapshotChecks.Run(IntegrationTest);
+ReplayChecks.Run(IntegrationTest);
 Console.WriteLine($"{passed} Network checks passed.");
 
 sealed class SplitStream(Stream inner) : Stream

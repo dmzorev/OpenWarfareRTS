@@ -12,7 +12,7 @@
 - `src/OpenWarfareRTS.Godot`: Godot адаптер, компилируется проектом `sandbox/OpenWarfareRTS.Sandbox.csproj`.
 - `sandbox`: по умолчанию skirmish для двух игроков и нейтрала, полигон зданий — `--buildings`, боевой — `--showcase` (20 объектов), SpriteFrames/Texture2D, 7 terrain; `--verify-presentation` проверяет в том числе 10000 спрайтовых поз. Диагностический Godot стенд и его пример контента. `--navigation --workers=4` включает карту с проходом, точное движение, тела и компактные назначения; интерактивный режим ждёт клика, конечный сценарий выдаёт приказ на тике 1; `--count` без navigation выбирает прямую нагрузку. `--verify` сохраняет статическую проверку, `--verify-simulation` проверяет конечный сценарий.
 - `tools/OpenWarfareRTS.Headless`: потребитель того же загрузчика без Godot.
-- `tests`: исполняемые проверки; запускаются через `tools/dev.sh test`, не через `dotnet test`.
+- `tests`: исполняемые проверки. `tools/dev.sh test` запускает основные проверки и добавляет вспомогательные по изменениям Git. `test --main` запускает только основные, `test --all` — все. Режимы описаны в `docs/development.md`.
 
 Команды: `./tools/dev.sh build`, `test`, `headless`, `run`, `editor`, `verify`, `benchmark`. `benchmark` использует Release, фиксирует JIT и измеряет только World.Step. `OPENRTS_GODOT` переопределяет путь к Godot .NET.
 

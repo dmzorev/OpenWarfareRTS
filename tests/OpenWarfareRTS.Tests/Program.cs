@@ -3,10 +3,22 @@ using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 
 string? filter = args.FirstOrDefault(a => a.StartsWith("--filter=", StringComparison.Ordinal))?[9..];
+string? suite = args.FirstOrDefault(a => a.StartsWith("--suite=", StringComparison.Ordinal))?[8..];
+if (suite is not (null or "main" or "navigation"))
+    throw new ArgumentException($"Unknown test suite: {suite}");
+
 int passed = 0;
 var failures = new List<Exception>();
 void Check(bool value, string message) { if (!value) throw new Exception(message); }
 void Test(string name, Action check)
+{
+    if (suite != "navigation") Run(name, check);
+}
+void NavigationTest(string name, Action check)
+{
+    if (suite != "main") Run(name, check);
+}
+void Run(string name, Action check)
 {
     if (filter is not null && !name.Contains(filter, StringComparison.OrdinalIgnoreCase)) return;
     try { check(); passed++; Console.WriteLine("PASS " + name); }
@@ -50,7 +62,7 @@ ConfigurationChecks.Run(Test);
 FogChecks.Run(Test);
 SensorChecks.Run(Test);
 PresentationChecks.Run(Test);
-LocomotionChecks.Run(Test);
+LocomotionChecks.Run(Test, NavigationTest);
 OrderChecks.Run(Test);
 WeaponChecks.Run(Test);
 AviationChecks.Run(Test);
@@ -111,10 +123,10 @@ NavigationBaselineChecks.Run(Test);
 GlobalNavigationChecks.Run(Test);
 GlobalNavigationCacheChecks.Run(Test);
 PortalNavigationChecks.Run(Test);
-NavigationChecks.Run(Test);
+NavigationChecks.Run(Test, NavigationTest);
 NavigationMechanicChecks.Run(Test);
 GroupNavigationChecks.Run(Test);
 PlaybackChecks.Run(Test);
-LocalNavigationChecks.Run(Test);
+LocalNavigationChecks.Run(NavigationTest);
 Console.WriteLine($"{passed} OpenWarfare RTS checks passed; {failures.Count} failed.");
 if (failures.Count > 0) throw new AggregateException(failures);

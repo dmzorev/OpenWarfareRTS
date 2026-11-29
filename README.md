@@ -17,7 +17,8 @@ OpenWarfare RTS — движок для desktop RTS на C# с независи�
 ./tools/dev.sh run --mod=topdown   # Прежний вид сверху
 ./tools/dev.sh headless --mod=topdown  # Симуляция без Godot
 ./tools/dev.sh editor    # Редактор карт Godot
-./tools/dev.sh test      # Сборка и тесты
+./tools/dev.sh test      # Основные тесты и вспомогательные для затронутых модулей
+./tools/dev.sh test --all
 ```
 
 Команды для Windows.

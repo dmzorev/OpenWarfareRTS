@@ -65,9 +65,7 @@ function Invoke-Project([string]$Project, [string[]]$Arguments, [string]$Configu
 
 function Invoke-Tests([string[]]$Arguments) {
     Build-Project
-    Invoke-Project 'tests/OpenWarfareRTS.Network.Tests'
-    Invoke-Project 'tests/DeclarativeContent.Tests'
-    Invoke-Project 'tests/OpenWarfareRTS.Tests' $Arguments
+    Invoke-Python (@('tools/test_suites.py') + $Arguments)
 }
 
 function Import-GodotAssets([string]$Project) {
@@ -168,7 +166,7 @@ try {
             Invoke-Python (@($script, $godot) + $forwarded)
         }
         '^verify$' {
-            Invoke-Tests
+            Invoke-Tests @('--all')
             Import-GodotAssets $sandbox
             Invoke-Python @('tools/verify.py', $godot)
         }

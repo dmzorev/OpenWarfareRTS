@@ -50,9 +50,7 @@ import_assets() {
 
 run_tests() {
   build
-  dotnet run --project tests/OpenWarfareRTS.Network.Tests --no-build --no-launch-profile
-  dotnet run --project tests/DeclarativeContent.Tests --no-build --no-launch-profile
-  dotnet run --project tests/OpenWarfareRTS.Tests --no-build --no-launch-profile -- "$@"
+  python3 tools/test_suites.py "$@"
 }
 
 action="${1:-build}"
@@ -115,6 +113,6 @@ case "$action" in
     fi
     ;;
   verify-network) build; import_assets; python3 tools/verify_network.py "$godot_bin" "$@" ;;
-  verify) run_tests; import_assets; python3 tools/verify.py "$godot_bin" ;;
+  verify) run_tests --all; import_assets; python3 tools/verify.py "$godot_bin" ;;
   *) echo 'Usage: tools/dev.sh [build|test|headless|replay|benchmark|run|editor|run3d|editor3d|verify3d|map-build|scene-map|scene-map-pack|verify|verify-authoring|verify-map-export|verify-network|verify-menu|verify-replay|verify-wan|match-directory|verify-directory]' >&2; exit 2 ;;
 esac

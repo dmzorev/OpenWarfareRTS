@@ -43,7 +43,7 @@ internal static class NavigationChecks
                 }
     }
 
-    public static void Run(Action<string, Action> test)
+    public static void Run(Action<string, Action> test, Action<string, Action> stress)
     {
         test("Navigation maps are immutable, versioned and bounded", () =>
         {
@@ -201,7 +201,7 @@ internal static class NavigationChecks
             a.Step(move); b.Step(move);
             for (int i = 0; i < 20; i++) { Check(a.Report() == b.Report(), "Packed order resolved a conflict"); a.Step(); b.Step(); }
         });
-        test("A fully traversed 1024-square navigation layer is worker-independent", () =>
+        stress("A fully traversed 1024-square navigation layer is worker-independent", () =>
         {
             var grid = new NavigationGrid(1024, 1024);
             int[] goals = [0, 1023, grid.CellCount - 1, grid.CellCount - 1024];
@@ -245,7 +245,7 @@ internal static class NavigationChecks
             Check(session.Completion.IsCompleted, "Worker outlived Dispose");
             if (!session.Completion.IsCanceled) session.Completion.GetAwaiter().GetResult();
         });
-        test("10000-unit navigation matches 1/2/4 workers and reverse execution", () =>
+        stress("10000-unit navigation matches 1/2/4 workers and reverse execution", () =>
         {
             var catalog = UnitCatalog.Load([new("test", "unit: {Health: {HP: 100}}")]);
             using var a = NavigationScenario.Create(catalog, 10000, 1);
@@ -267,7 +267,7 @@ internal static class NavigationChecks
             long bytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
             Check(bytes == 0, $"Cached navigation allocates per tick: {bytes} bytes");
         });
-        test("A bulk adjusted-destination event burst is delivered with an explicit host budget", () =>
+        stress("A bulk adjusted-destination event burst is delivered with an explicit host budget", () =>
         {
             const int count = 70000;
             var catalog = UnitCatalog.Load([new("test", "unit: {Health: {HP: 100}}")]);
