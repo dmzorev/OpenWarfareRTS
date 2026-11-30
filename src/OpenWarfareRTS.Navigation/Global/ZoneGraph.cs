@@ -161,7 +161,17 @@ public sealed class ZoneGraph
         }
     }
 
-    private bool TryRouteBase(int start, int goal, out long cost, out int[] zones, out int[] portals)
+    internal bool TryGroundCrossings(int start, int goal, out List<(WorldPosition Entry, WorldPosition Exit)> crossings,
+        CancellationToken token)
+    {
+        crossings = [];
+        if (!IsOpen(start) || !IsOpen(goal)) return false;
+        if (ZoneAt(start) == ZoneAt(goal)) return true;
+        return TryRouteBase(start, goal, out _, out _, out _, crossings, token);
+    }
+
+    private bool TryRouteBase(int start, int goal, out long cost, out int[] zones, out int[] portals,
+        List<(WorldPosition Entry, WorldPosition Exit)>? crossings = null, CancellationToken token = default)
     {
         cost = long.MaxValue; zones = []; portals = [];
         if (!IsOpen(start) || !IsOpen(goal)) return false;
@@ -175,15 +185,15 @@ public sealed class ZoneGraph
             zones = [zoneS]; portals = [];
             return true;
         }
-        if (_zoneMiddles.TryGetValue((zoneS, zoneG), out var planned) &&
+        if (crossings is null && _zoneMiddles.TryGetValue((zoneS, zoneG), out var planned) &&
             TryRouteViaPortals(start, goal, planned.Entry, planned.Exit, out cost, out portals))
         {
             MiddleRouteHits++;
             zones = ZonePath(zoneS, portals);
             return true;
         }
-        var startDist = DistanceToPortals(zoneS, start);
-        var goalDist = DistanceToPortals(zoneG, goal);
+        var startDist = DistanceToPortals(zoneS, start, token);
+        var goalDist = DistanceToPortals(zoneG, goal, token);
         int count = _portals.Count;
         if (count == 0) return false;
         int source = count * 2, target = source + 1;
@@ -232,6 +242,19 @@ public sealed class ZoneGraph
         }
         if (distances[target] == long.MaxValue) return false;
         cost = distances[target];
+        if (crossings is not null)
+        {
+            for (int node = parent[target]; node >= 0 && parent[node] != source; node = parent[node])
+            {
+                int previous = parent[node];
+                if (previous < 0 || (previous >> 1) != (node >> 1)) continue;
+                var portal = _portals[node >> 1];
+                bool fromA = (previous & 1) == 0;
+                crossings.Add((Grid.Center(fromA ? portal.CellA : portal.CellB), Grid.Center(fromA ? portal.CellB : portal.CellA)));
+            }
+            crossings.Reverse();
+            return true;
+        }
         var portalPath = new List<int>();
         for (int node = parent[target]; node >= 0 && node != source; node = parent[node]) portalPath.Add(node >> 1);
         portalPath.Reverse();
@@ -531,7 +554,7 @@ public sealed class ZoneGraph
                 int portal = zone.Portals[a];
                 var info = _portals[portal];
                 int start = info.ZoneA == id ? info.CellA : info.CellB;
-                FillDistances(start, id, distances);
+                FillDistances(start, id, distances, token);
                 for (int b = 0; b < count; b++)
                 {
                     var other = _portals[zone.Portals[b]];
@@ -545,11 +568,11 @@ public sealed class ZoneGraph
         }
     }
 
-    private long[] DistanceToPortals(int zone, int start)
+    private long[] DistanceToPortals(int zone, int start, CancellationToken token = default)
     {
         var result = new long[_portals.Count]; Array.Fill(result, long.MaxValue);
         if (_zones[zone].Portals.Count == 0) return result;
-        var distances = DijkstraCells(start, zone);
+        var distances = DijkstraCells(start, zone, token);
         foreach (int portal in _zones[zone].Portals)
         {
             var info = _portals[portal];
@@ -561,21 +584,23 @@ public sealed class ZoneGraph
 
     private int SideNode(int portal, int zone) => portal * 2 + (_portals[portal].ZoneA == zone ? 0 : 1);
 
-    private long[] DijkstraCells(int start, int zone)
+    private long[] DijkstraCells(int start, int zone, CancellationToken token = default)
     {
         var distances = new long[Grid.CellCount];
-        FillDistances(start, zone, distances);
+        FillDistances(start, zone, distances, token);
         return distances;
     }
 
-    private void FillDistances(int start, int zone, long[] distances)
+    private void FillDistances(int start, int zone, long[] distances, CancellationToken token = default)
     {
         Array.Fill(distances, long.MaxValue);
         var queue = new PriorityQueue<int, (long Cost, int Cell)>();
         distances[start] = 0; queue.Enqueue(start, (0, start));
+        int visited = 0;
         while (queue.TryDequeue(out int cell, out var priority))
         {
             if (priority.Cost != distances[cell]) continue;
+            if ((visited++ & 1023) == 0) token.ThrowIfCancellationRequested();
             int x = cell % Grid.Width, y = cell / Grid.Width;
             for (int direction = 0; direction < 4; direction++)
             {

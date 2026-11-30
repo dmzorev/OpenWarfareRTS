@@ -1,4 +1,4 @@
-namespace OpenWarfareRTS.Core.Navigation;
+namespace OpenWarfareRTS.Core.Navigation.Ground;
 
 internal struct NavigationAgentState(int goalCell, bool hasNavigation)
 {

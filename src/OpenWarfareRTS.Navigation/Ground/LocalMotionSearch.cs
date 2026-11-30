@@ -1,4 +1,4 @@
-namespace OpenWarfareRTS.Core.Navigation;
+namespace OpenWarfareRTS.Core.Navigation.Ground;
 
 /// <summary>Bounded short search in world-space samples, independent of the terrain grid resolution.</summary>
 internal sealed class LocalMotionSearch

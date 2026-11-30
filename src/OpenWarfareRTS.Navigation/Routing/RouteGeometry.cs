@@ -1,4 +1,4 @@
-namespace OpenWarfareRTS.Core.Navigation;
+namespace OpenWarfareRTS.Core.Navigation.Routing;
 
 /// <summary>Reusable configuration-space samples. Terrain sampling does not choose the exact-mode route lattice.</summary>
 internal sealed class RouteGeometry
@@ -16,11 +16,11 @@ internal sealed class RouteGeometry
     private readonly bool _useAddressed;
     private AddressedClearance? _addressed;
     private byte[]? _clearance;
-    internal RouteGeometry(NavigationGrid terrain, Locomotor profile, bool exact = false, bool addressed = false)
+    internal RouteGeometry(NavigationGrid terrain, Locomotor profile, bool exact = false, bool addressed = false, bool useTerrainSamples = false)
     {
         Terrain = terrain; Profile = profile; Exact = exact;
         _useAddressed = addressed;
-        if (!exact) { Nodes = terrain; return; }
+        if (!exact || useTerrainSamples) { Nodes = terrain; return; }
         int width = terrain.Width * terrain.CellSize, height = terrain.Height * terrain.CellSize;
         // A fixed lattice is a bounded planner, not a complete continuous visibility graph.
         Nodes = new((width + ExactStep - 1) / ExactStep, (height + ExactStep - 1) / ExactStep, cellSize: ExactStep);
@@ -78,7 +78,8 @@ internal sealed class RouteGeometry
     {
         if (!Exact) return Cell(point);
         int root = Cell(point), best = -1; long distance = long.MaxValue;
-        int reach = Math.Max(2, (Math.Max(Profile.Body.HalfWidth, Profile.Body.HalfHeight) + ExactStep - 1) / ExactStep + 1);
+        int step = Nodes.CellSize;
+        int reach = Math.Max(2, (Math.Max(Profile.Body.HalfWidth, Profile.Body.HalfHeight) + step - 1) / step + 1);
         for (int y = Math.Max(0, root / Nodes.Width - reach); y <= Math.Min(Nodes.Height - 1, root / Nodes.Width + reach); y++)
             for (int x = Math.Max(0, root % Nodes.Width - reach); x <= Math.Min(Nodes.Width - 1, root % Nodes.Width + reach); x++)
             {

@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace OpenWarfareRTS.Core.Navigation;
+namespace OpenWarfareRTS.Core.Navigation.Routing;
 
 // Experimental cache. A certified terrain tile is clear for every body center inside it.
 internal sealed class AddressedClearance

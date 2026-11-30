@@ -18,7 +18,7 @@ public sealed partial class SimulationWorld
         RequireCompletedBoundary(); CheckSnapshotMechanics();
         string hash = Report().StateHash;
         _snapshotOrigin ??= hash;
-        int version = _transitTopology != 0 ? 7 : _underpassNavigation is not null ? 6 : _bridgeDecks.Count != 0 ? 5 : _projectiles.Any(shot => shot.LaunchAnchor.HasValue) ? 4 :
+        int version = HasGlobalMoveState() ? 8 : _transitTopology != 0 ? 7 : _underpassNavigation is not null ? 6 : _bridgeDecks.Count != 0 ? 5 : _projectiles.Any(shot => shot.LaunchAnchor.HasValue) ? 4 :
             _projectiles.Any(shot => shot.FanDirection != default) ? 3 :
             _projectiles.Any(shot => shot.Departure != default) ? 2 : 1;
         using var payload = new SnapshotBuffer(MaximumSnapshotBytes);
@@ -46,7 +46,7 @@ public sealed partial class SimulationWorld
         if (!reader.ReadBytes(13).AsSpan().SequenceEqual(new byte[] { 12, (byte)'O', (byte)'R', (byte)'T', (byte)'S', (byte)'-', (byte)'R', (byte)'U', (byte)'N', (byte)'T', (byte)'I', (byte)'M', (byte)'E' }))
             throw new InvalidDataException("Unknown runtime snapshot format.");
         int version = reader.ReadInt32();
-        if (version is < 1 or > 7) throw new InvalidDataException("Unknown runtime snapshot format.");
+        if (version is < 1 or > 8) throw new InvalidDataException("Unknown runtime snapshot format.");
         int length = reader.ReadInt32(); byte[] digest = reader.ReadBytes(32);
         if (length < 130 || length > MaximumSnapshotBytes || length != stream.Length - stream.Position ||
             !CryptographicOperations.FixedTimeEquals(digest, SHA256.HashData(snapshot[^length..])))
@@ -79,7 +79,7 @@ public sealed partial class SimulationWorld
 
     private void SnapshotState(RuntimeArchive a, int version)
     {
-        RegisterSnapshotLayouts(a);
+        RegisterSnapshotLayouts(a, version >= 8);
         if (_baseGrid is not null)
         {
             if (a.Reading) _baseGrid = _baseGrid.ReadRuntimeState(a.Reader!); else _baseGrid.WriteRuntimeState(a.Writer!);
@@ -117,7 +117,7 @@ public sealed partial class SimulationWorld
                 entity = _entityHandles[_indices[identity.Id]];
             }
             a.Component<SpatialState>(entity); a.Component<HealthState>(entity); a.Component<OrderState>(entity);
-            a.Component<MotionState>(entity); GroundMovement.SnapshotAgent(a, entity); a.Component<CombatState>(entity);
+            a.Component<MotionState>(entity); GroundMovement.SnapshotAgent(a, entity, version >= 8); a.Component<CombatState>(entity);
             a.Component<PresentationState>(entity); a.Component<OwnershipState>(entity); a.Component<ProducerState>(entity);
             a.Component<FlightState>(entity); a.Component<TruckState>(entity); a.Component<MineState>(entity); a.Component<UpgradeState>(entity);
             _economy.SnapshotEntity(a, entity);
@@ -160,14 +160,16 @@ public sealed partial class SimulationWorld
         }
     }
 
-    private static void RegisterSnapshotLayouts(RuntimeArchive a)
+    private static void RegisterSnapshotLayouts(RuntimeArchive a, bool globalRoutes)
     {
         a.Layout<EntityId>("Value"); a.Layout<EntityIdentity>("Id", "Type");
         a.Layout<WorldPosition>("X", "Y", "Elevation"); a.Layout<FacingDirection>("X", "Y");
         a.Layout<AnimationPlayback>("Animation", "StartTick", "DurationTicks");
         a.Layout<SpatialState>("Position", "Previous"); a.Layout<HealthState>("Current"); a.Layout<OwnershipState>("Owner");
         a.Layout<MotionState>("Target", "Moving", "MovementRemainder");
-        a.Layout<UnitOrder>("Kind", "Position", "Target", "Group", "Cohort", "Ability", "ContactId", "BoardingRevision");
+        string[] order = ["Kind", "Position", "Target", "Group", "Cohort", "Ability", "ContactId", "BoardingRevision"];
+        if (globalRoutes) a.Layout<UnitOrder>([.. order, "GlobalRoute"]);
+        else a.LayoutOmitting<UnitOrder>(["GlobalRoute"], order);
         a.Layout<OrderState>("ActiveOrder", "SuspendedOrder", "HasOrder", "AutoBuild", "OrderPhase", "PendingOrders", "CombatTarget", "OrderStarted");
         a.Layout<WeaponState>("Target", "ChargingTarget", "ReadyTick", "FireAtTick", "BurstRemaining", "AutoCast", "PreviousFacing", "Facing", "Animation");
         a.Layout<CombatState>("Weapons", "WeaponReadyTick");

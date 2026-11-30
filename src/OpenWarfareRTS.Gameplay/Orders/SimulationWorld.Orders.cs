@@ -87,7 +87,17 @@ public sealed partial class SimulationWorld
         { EmitEvent(new(Tick, WorldEventKind.InvalidOrder, entityIdentity.Id)); return false; }
         if (order.Kind is UnitActionKind.Move or UnitActionKind.AttackMove)
         {
-            if (!TransitMove(index, order.Position, out bridgeWaiting))
+            if (order.GlobalRoute)
+            {
+                if (!StopAllowed(entityIdentity.Type, order.Position))
+                {
+                    EmitEvent(new(Tick, WorldEventKind.NoRoute, entityIdentity.Id, order.Position, entityIdentity.Type));
+                    return false;
+                }
+                _journeys.Remove(entityIdentity.Id.Value);
+                bridgeWaiting = WaitForGlobalRoute(entity, order.Position);
+            }
+            else if (!TransitMove(index, order.Position, out bridgeWaiting))
             {
                 bridgeWaiting = ShouldWaitForBridgeMove(index, order.Position);
                 if (bridgeWaiting) WaitForBridgeMove(index, order.Position);
@@ -128,6 +138,7 @@ public sealed partial class SimulationWorld
         _construction?.BeginOrders();
         BeginSupplyOrders();
         EnsureMovementOrder();
+        _pendingGlobalMoves.Clear();
         for (int orderIndex = 0; orderIndex < Count; orderIndex++)
         {
             int i = _movementOrder[orderIndex]; ref var entity = ref _entityHandles[i];
@@ -146,11 +157,13 @@ public sealed partial class SimulationWorld
                 entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is (UnitActionKind.Land or UnitActionKind.ReturnToBase)))
             { entityOrders.OrderPhase = OrderPhase.Waiting; continue; }
             if (GroundMovement.IsStranded(entity)) { entityOrders.OrderPhase = OrderPhase.Waiting; continue; }
-            if (!entityMotion.Moving && entityOrders.CombatTarget == default &&
+            bool global = entityOrders.HasOrder && entityOrders.ActiveOrder.GlobalRoute;
+            if (!global && !entityMotion.Moving && entityOrders.CombatTarget == default &&
                 _journeys.ContainsKey(entityIdentity.Id.Value)) continue;
-            if (_bridgeDecks.Count != 0 && entityOrders.HasOrder && !entityMotion.Moving && entityOrders.CombatTarget == default &&
+            if (!global && _bridgeDecks.Count != 0 && entityOrders.HasOrder && !entityMotion.Moving && entityOrders.CombatTarget == default &&
                 entityOrders.OrderPhase == OrderPhase.Waiting && entityOrders.ActiveOrder.Kind is UnitActionKind.Move or UnitActionKind.AttackMove) continue;
-            if (entityOrders.HasOrder && !entityMotion.Moving && entityOrders.CombatTarget.Value == 0 && entityOrders.ActiveOrder.Kind is UnitActionKind.Move or UnitActionKind.AttackMove or UnitActionKind.Stop)
+            if (entityOrders.HasOrder && !entityMotion.Moving && (!global || entityOrders.OrderPhase != OrderPhase.Waiting) &&
+                entityOrders.CombatTarget.Value == 0 && entityOrders.ActiveOrder.Kind is UnitActionKind.Move or UnitActionKind.AttackMove or UnitActionKind.Stop)
                 entityOrders.HasOrder = false;
             if (!entityOrders.HasOrder && entityOrders.SuspendedOrder is { } suspended)
             {
@@ -162,6 +175,11 @@ public sealed partial class SimulationWorld
             {
                 entityOrders.OrderPhase = OrderPhase.Idle;
                 if (entityOrders.AutoBuild && !entityMotion.Moving) _construction!.AddIdleBuilder(entityIdentity.Id);
+            }
+            if (entityOrders.HasOrder && entityOrders.ActiveOrder.GlobalRoute)
+            {
+                QueueGlobalPreparation(i);
+                continue;
             }
             if (_types[entityIdentity.Type].Supply?.Role == SupplyRole.Truck)
             {
@@ -235,6 +253,7 @@ public sealed partial class SimulationWorld
             }
             else entityOrders.OrderPhase = OrderPhase.Waiting;
         }
+        PrepareGlobalMoves();
     }
 
     private static void WriteOrders(BinaryWriter writer, Frent.Entity entity)
@@ -248,6 +267,6 @@ public sealed partial class SimulationWorld
             writer.Write(entityOrders.AutoBuild);
         writer.Write(entityOrders.PendingOrders?.Count ?? 0);
         if (entityOrders.PendingOrders is not null) foreach (var order in entityOrders.PendingOrders) Write(order);
-        void Write(UnitOrder order) { writer.Write((int)order.Kind); writer.Write(order.Position.X); writer.Write(order.Position.Y); writer.Write(order.Position.Elevation); writer.Write(order.Target.Value); writer.Write(order.Group); writer.Write(order.Cohort); writer.Write(order.Ability); if (order.Kind == UnitActionKind.AttackContact) writer.Write(order.ContactId); if (order.Kind == UnitActionKind.Enter) writer.Write(order.BoardingRevision); }
+        void Write(UnitOrder order) { writer.Write((int)order.Kind); writer.Write(order.Position.X); writer.Write(order.Position.Y); writer.Write(order.Position.Elevation); writer.Write(order.Target.Value); writer.Write(order.Group); writer.Write(order.Cohort); writer.Write(order.Ability); if (order.Kind == UnitActionKind.AttackContact) writer.Write(order.ContactId); if (order.Kind == UnitActionKind.Enter) writer.Write(order.BoardingRevision); if (order.GlobalRoute) writer.Write(-41); }
     }
 }

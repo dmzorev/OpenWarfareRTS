@@ -166,12 +166,19 @@ public sealed partial class GroundMovement
             if (entityNavigation.Route is not { } route || route.Revision != grid.Revision) return false;
             if (route.HasWaypoint && entitySpatial.Position != route.Waypoint) { waypoint = route.Waypoint; return true; }
             if (route.HasWaypoint) route.Cursor++;
+            int last = route.Points.Length - 1;
+            if (route.Crossings is { Length: > 0 } crossings)
+            {
+                int next = Array.BinarySearch(crossings, route.Cursor);
+                if (next < 0) next = ~next;
+                if (next < crossings.Length) last = crossings[next];
+            }
             bool weighted = _navigation.UsesWeightedRoutes;
             if (weighted)
             {
                 route.CostPrefix ??= new long[route.Points.Length];
                 var previous = entitySpatial.Position; long cost = 0;
-                for (int p = route.Cursor; p < route.Points.Length; p++)
+                for (int p = route.Cursor; p <= last; p++)
                 {
                     var point = GroundPosition(route.Points[p], entitySpatial.Position.Elevation, grid);
                     long segment = TerrainCost.Segment(grid, PhysicalProfile(index)!, previous, point);
@@ -179,7 +186,7 @@ public sealed partial class GroundMovement
                     route.CostPrefix[p] = cost; previous = point;
                 }
             }
-            for (int i = route.Points.Length - 1; i >= route.Cursor; i--)
+            for (int i = last; i >= route.Cursor; i--)
             {
                 var target = GroundPosition(route.Points[i], entitySpatial.Position.Elevation, grid);
                 if (!ClearTerrain(index, entitySpatial.Position, target)) continue;
@@ -204,11 +211,16 @@ public sealed partial class GroundMovement
             ref var bMotion = ref b.Get<MotionState>();
             ref var bNavigation = ref b.Get<NavigationAgentState>();
             if (!bMotion.Moving || bNavigation.YieldFor.Value != 0 || bSpatial.Position == bMotion.Target || Tick - bNavigation.LastProgressTick > 8) return false;
-            long ax = (long)aMotion.Target.X - aSpatial.Position.X, ay = (long)aMotion.Target.Y - aSpatial.Position.Y;
-            long bx = (long)bMotion.Target.X - bSpatial.Position.X, by = (long)bMotion.Target.Y - bSpatial.Position.Y;
+            var aTarget = bNavigation.Route is { Crossings: not null } &&
+                a.Get<NavigationAgentState>().Route is { Crossings: not null, HasWaypoint: true } aRoute
+                ? aRoute.Waypoint : aMotion.Target;
+            var bTarget = bNavigation.Route is { Crossings: not null, HasWaypoint: true } bRoute
+                ? bRoute.Waypoint : bMotion.Target;
+            long ax = (long)aTarget.X - aSpatial.Position.X, ay = (long)aTarget.Y - aSpatial.Position.Y;
+            long bx = (long)bTarget.X - bSpatial.Position.X, by = (long)bTarget.Y - bSpatial.Position.Y;
             Int128 cross = (Int128)ax * by - (Int128)ay * bx;
             return ax * bx + ay * by > 0 && cross * cross * 16 <= ((Int128)ax * ax + (Int128)ay * ay) * ((Int128)bx * bx + (Int128)by * by) &&
-                DistanceSquared(bSpatial.Position, bMotion.Target) < DistanceSquared(aSpatial.Position, bMotion.Target);
+                DistanceSquared(bSpatial.Position, bTarget) < DistanceSquared(aSpatial.Position, bTarget);
         }
 
         private void TryYield(int requesterIndex, int blockerIndex)

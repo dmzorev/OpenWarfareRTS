@@ -50,7 +50,7 @@ Permafrost, commit `083a99cace3eb047e7a3ccb7dc6b22eb78e3967f`: [formation.c](htt
 
 ### S012
 
-Собственные реализации и эксперименты OpenWarfare RTS: [GroupDestinations.cs](../../../src/OpenWarfareRTS.Navigation/GroupDestinations.cs), [групповое движение](../../../src/OpenWarfareRTS.Gameplay/Simulation/SimulationWorld.GroupMovement.cs), [проверки](../../../tests/OpenWarfareRTS.Tests/LocalNavigationChecks.cs), [сырые измерения](measurements.json), [верификация](../../verification/006-compact-group-navigation.md). Именно эти сценарии подтверждают свойства нашего кода; источники S001–S011 сами их не доказывают.
+Собственные реализации и эксперименты OpenWarfare RTS: [GroupDestinations.cs](../../../src/OpenWarfareRTS.Navigation/Ground/GroupDestinations.cs), [групповое движение](../../../src/OpenWarfareRTS.Gameplay/Simulation/SimulationWorld.GroupMovement.cs), [проверки](../../../tests/OpenWarfareRTS.Tests/LocalNavigationChecks.cs), [сырые измерения](measurements.json), [верификация](../../verification/006-compact-group-navigation.md). Именно эти сценарии подтверждают свойства нашего кода; источники S001–S011 сами их не доказывают.
 
 ## Связь выводов с доказательствами
 

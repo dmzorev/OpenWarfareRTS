@@ -138,6 +138,11 @@ public sealed partial class GroundMovement
                 writer.Write(route.Revision); writer.Write(route.Points.Length - route.Cursor);
                 foreach (var point in route.Points.AsSpan(route.Cursor)) { writer.Write(point.X); writer.Write(point.Y); }
                 writer.Write(route.HasWaypoint); writer.Write(route.Waypoint.X); writer.Write(route.Waypoint.Y);
+                if (route.Crossings is { } crossings)
+                {
+                    writer.Write(-41); writer.Write(crossings.Length);
+                    foreach (int index in crossings) writer.Write(index);
+                }
             }
             else writer.Write(-1);
         }

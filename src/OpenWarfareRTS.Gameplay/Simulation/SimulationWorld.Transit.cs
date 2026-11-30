@@ -210,7 +210,7 @@ public sealed partial class SimulationWorld
             ref var orders = ref actor.Get<OrderState>();
             if (!orders.HasOrder || orders.ActiveOrder.Kind is not (UnitActionKind.Move or UnitActionKind.AttackMove))
             { _journeys.Remove(id); continue; }
-            if (orders.CombatTarget == default &&
+            if (!orders.ActiveOrder.GlobalRoute && orders.CombatTarget == default &&
                 (trip.Topology != _transitTopology || trip.Terrain != _navigation!.Grid.Revision))
                 ResumeTransitMove(index);
         }
@@ -221,6 +221,11 @@ public sealed partial class SimulationWorld
         var actor = _entityHandles[index];
         _journeys.Remove(actor.Get<EntityIdentity>().Id.Value);
         ref var orders = ref actor.Get<OrderState>();
+        if (orders.HasOrder && orders.ActiveOrder.GlobalRoute)
+        {
+            orders.OrderPhase = WaitForGlobalRoute(actor, orders.ActiveOrder.Position) ? OrderPhase.Waiting : OrderPhase.Idle;
+            return;
+        }
         if (TransitMove(index, orders.ActiveOrder.Position, out bool waiting))
         {
             orders.OrderPhase = waiting ? OrderPhase.Waiting : OrderPhase.Moving;

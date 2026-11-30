@@ -69,24 +69,38 @@ public sealed partial class GroundMovement(MovementProfile[] profiles, IGroundMo
 
     public void SnapshotGroup(RuntimeArchive archive)
     {
-        EnsureSnapshotLayouts(archive);
+        archive.Layout<WorldPosition>("X", "Y", "Elevation");
         archive.Fields(this, "_bulkAllowed", "_groupSlots");
     }
 
-    private static void EnsureSnapshotLayouts(RuntimeArchive archive)
+    private static void EnsureSnapshotLayouts(RuntimeArchive archive, bool globalRoutes)
     {
         if (archive.HasLayout<NavigationAgentState>()) return;
         archive.Layout<EntityId>("Value");
         archive.Layout<WorldPosition>("X", "Y", "Elevation");
         archive.Layout<NavigationAgentState>("TerrainStranded", "GroupMember", "GoalCell", "OrderGroup", "WaitTicks",
             "PathLength", "PathCursor", "YieldFor", "YieldDeadline", "LastProgressTick", "LocalTarget", "Route", "LocalPath");
-        archive.Layout<NavigationRoute>("Points", "Revision", "Cursor", "Waypoint", "HasWaypoint", "CostPrefix");
+        string[] route = ["Points", "Revision", "Cursor", "Waypoint", "HasWaypoint", "CostPrefix"];
+        if (globalRoutes) archive.Layout<NavigationRoute>([.. route, "Crossings"]);
+        else archive.LayoutOmitting<NavigationRoute>(["Crossings"], route);
     }
 
-    public static void SnapshotAgent(RuntimeArchive archive, Entity entity)
+    public static void SnapshotAgent(RuntimeArchive archive, Entity entity, bool globalRoutes = false)
     {
-        EnsureSnapshotLayouts(archive);
+        EnsureSnapshotLayouts(archive, globalRoutes);
         archive.Component<NavigationAgentState>(entity);
+        if (archive.Reading && entity.Has<NavigationAgentState>() &&
+            entity.Get<NavigationAgentState>().Route is { Crossings: { } crossings } route)
+        {
+            int previous = -1;
+            foreach (int index in crossings)
+            {
+                if (index <= previous || index >= route.Points.Length) throw new InvalidDataException("Invalid route crossing.");
+                previous = index;
+            }
+            if (route.Cursor < 0 || route.Cursor >= route.Points.Length)
+                throw new InvalidDataException("Invalid global route cursor.");
+        }
     }
 
     public static void WriteAgentState(BinaryWriter writer, Entity entity)
@@ -99,6 +113,21 @@ public sealed partial class GroundMovement(MovementProfile[] profiles, IGroundMo
         writer.Write(agent.PathLength - agent.PathCursor);
         foreach (var point in agent.LocalPath.AsSpan()[agent.PathCursor..agent.PathLength])
         { writer.Write(point.X); writer.Write(point.Y); }
+    }
+
+    public static bool HasGlobalRoute(Entity actor, NavigationMap map)
+    {
+        ref var agent = ref actor.Get<NavigationAgentState>();
+        return agent.YieldFor.Value != 0 || agent.Route is { Crossings: not null } route && route.Revision == map.Grid.Revision;
+    }
+
+    public static void FollowGlobalRoute(Entity actor, NavigationMap map, GlobalWalkingRoute plan)
+    {
+        if (!ReferenceEquals(map.Grid, plan.Grid)) throw new ArgumentException("Route belongs to a different grid.", nameof(plan));
+        int remainder = actor.Get<MotionState>().MovementRemainder;
+        SetTarget(actor, plan.Points[^1], map);
+        actor.Get<MotionState>().MovementRemainder = remainder;
+        actor.Get<NavigationAgentState>().Route = new(plan.Points, map.Grid.Revision) { Crossings = plan.Crossings };
     }
 
     public static void SetTarget(Entity entity, WorldPosition target, NavigationMap? map)

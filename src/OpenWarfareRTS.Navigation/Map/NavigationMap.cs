@@ -8,6 +8,9 @@ public sealed class NavigationMap(NavigationGrid grid, NavigationProfiles profil
     internal TerrainRoutePlanner Planner { get; } =
         new(grid, profiles, workers, fieldsPerTick, cachedFields, reverseJobs, createPathfinder, useCoarseCorridors);
 
+    private GlobalWalkingPlanner? _walking;
+    internal GlobalWalkingPlanner Walking => _walking ??= new(Grid);
+
     public NavigationGrid Grid => Planner.Grid;
     public int BuiltFields => Planner.BuiltFields;
     public int VisitedCells => Planner.VisitedCells;
@@ -15,7 +18,11 @@ public sealed class NavigationMap(NavigationGrid grid, NavigationProfiles profil
     public int GroupBuilds => Planner.GroupBuilds;
     public int GroupVisitedCells => Planner.GroupVisitedCells;
 
-    public void UpdateGrid(NavigationGrid replacement) => Planner.SetGrid(replacement);
+    public void UpdateGrid(NavigationGrid replacement)
+    {
+        Planner.SetGrid(replacement);
+        _walking = null;
+    }
 
     public bool CanStop(int unitType, Locomotor locomotor, WorldPosition point) =>
         Planner.Resolver(unitType, locomotor).CanStop(point);

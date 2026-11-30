@@ -1,6 +1,4 @@
-namespace OpenWarfareRTS.Core.Navigation;
-
-public readonly record struct NavigationGroupMember(EntityId Id, WorldPosition Position, int Index, int UnitType);
+namespace OpenWarfareRTS.Core.Navigation.Ground;
 
 internal static class GroupDestinations
 {

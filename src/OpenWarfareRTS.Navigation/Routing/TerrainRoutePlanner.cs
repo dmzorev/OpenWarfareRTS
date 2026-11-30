@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace OpenWarfareRTS.Core.Navigation;
+namespace OpenWarfareRTS.Core.Navigation.Routing;
 
 internal readonly record struct WeightedRouteSample(RouteGeometry Geometry, int Start, int Goal,
     WorldPosition Origin, WorldPosition Target, long FieldCost, long PathTicks);

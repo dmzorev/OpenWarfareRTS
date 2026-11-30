@@ -1,5 +1,6 @@
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Navigation;
+using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Samples;
 using static NavigationChecks;
 
@@ -134,7 +135,7 @@ internal static class GlobalNavigationChecks
         });
 
 
-        test("GLOBAL L2: cached global waypoints become local group orders", () =>
+        test("GLOBAL L2: the follower crosses a wall under one move per actor", () =>
         {
             var grid = NavigationBaselineScenario.Wall(64, 48, 32, 22, 3);
             using var world = new SimulationWorld(NavigationBaselineScenario.Types, grid.Width * grid.CellSize,
@@ -148,7 +149,13 @@ internal static class GlobalNavigationChecks
             world.PrewarmGlobalNavigation();
             var target = grid.Center(grid.Index(new(58, 24)));
             NavigationChecks.Check(world.IssueGlobalRoute(members, target), "Global route was not handed to local orders");
-            for (int i = 0; i < 180 && world.MovingCount > 0; i++) { Separated(world); world.Step(); }
+            for (int i = 0; i < 180; i++)
+            {
+                world.Step();
+                Separated(world);
+                NavigationChecks.Check(world.Events.ToArray().All(e => e.Kind != WorldEventKind.NoRoute), "Global handoff produced NoRoute");
+                NavigationChecks.Check(Poses(world).All(p => p.Order.QueuedCount == 0), "Intermediate points entered the order queue");
+            }
             var end = Poses(world);
             NavigationChecks.Check(world.MovingCount == 0 && end.All(p => p.Current.X > 32 * 1024),
                 $"Local group did not finish the global corridor: moving={world.MovingCount} poses=[{string.Join(";", end.Select(p => p.Current))}]");
@@ -172,10 +179,125 @@ internal static class GlobalNavigationChecks
             for (int i = 0; i < 12; i++) world.Step();
             var changed = grid.Center(grid.Index(new(58, 10)));
             NavigationChecks.Check(world.IssueGlobalRoute(members, changed), "Retarget global route failed");
-            for (int i = 0; i < 200 && world.MovingCount > 0; i++) { Separated(world); world.Step(); }
+            for (int i = 0; i < 200; i++) { world.Step(); Separated(world); }
             var end = Poses(world);
             NavigationChecks.Check(world.MovingCount == 0 && end.All(p => p.Current.X > 32 * 1024 && Math.Abs(p.Current.Y - changed.Y) < 6 * 1024),
                 $"Group did not follow the retargeted global corridor: moving={world.MovingCount} target={changed} poses=[{string.Join(";", end.Select(p => p.Current))}]");
+        });
+
+        test("GLOBAL L2: long transit-only corridor uses one Shift slot and survives a snapshot", () =>
+        {
+            const int size = WorldPosition.UnitsPerCell;
+            const int width = 74, depth = 5;
+            byte[] terrain = Enumerable.Range(0, width * depth).Select(i => (byte)(i % width % 2)).ToArray();
+            var grid = new NavigationGrid(width, depth, terrain: terrain);
+            var profile = new Locomotor("passage", [TerrainRule.Ground, new(true, false, 1024, 4096)]);
+            var start = new WorldPosition(2 * size + 300, 2 * size + 430);
+            var goal = new WorldPosition(70 * size + 311, 2 * size + 405);
+            SimulationWorld Create()
+            {
+                var world = new SimulationWorld([new("scout", 100, locomotor: profile)], width * size, depth * size,
+                    navigationGrid: grid, speedPerTick: 640);
+                world.AddInitialUnit(0, start);
+                return world;
+            }
+
+            using var world = Create();
+            world.CaptureSnapshot();
+            world.Step([new(1, 0, 1, CommandKind.Move, new(1), start with { Y = start.Y + size })]);
+            NavigationChecks.Check(world.IssueGlobalRoute([new(1)], goal, queued: true), "Shift global route was rejected");
+            NavigationChecks.Check(Poses(world)[0].Order.QueuedCount == 1, "Global route occupied extra Shift slots");
+            for (int i = 0; i < 15; i++) world.Step();
+            using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
+            for (int i = 0; i < 230; i++)
+            {
+                world.Step(); restored.Step();
+                NavigationChecks.Check(world.Report() == restored.Report(), "Restored global route diverged");
+                NavigationChecks.Check(world.Events.ToArray().All(e => e.Kind is not (WorldEventKind.QueueFull or WorldEventKind.NoRoute)), "Long route was rejected during movement");
+            }
+            NavigationChecks.Check(Poses(world)[0].Current == goal, "The follower missed the exact destination");
+        });
+
+        test("GLOBAL L2: blocking the planned gap replans from the current position", () =>
+        {
+            const int size = WorldPosition.UnitsPerCell;
+            var grid = new NavigationGrid(22, 13, Enumerable.Range(0, 13).Where(y => y != 3 && y != 9).Select(y => new GridCell(11, y)));
+            using var world = new SimulationWorld([new("scout", 100, body: BodyShape.Box(256, 256))], 22 * size, 13 * size,
+                navigationGrid: grid, speedPerTick: 512);
+            var scout = world.AddInitialUnit(0, grid.Center(grid.Index(new(3, 3))));
+            var goal = grid.Center(grid.Index(new(18, 3)));
+            NavigationChecks.Check(world.IssueGlobalRoute([scout], goal), "Global route rejected");
+            for (int i = 0; i < 5; i++) world.Step();
+            world.Step([new(world.Tick + 1, 0, 1, CommandKind.BlockCell, Position: grid.Center(grid.Index(new(11, 3))))]);
+            NavigationChecks.Check(world.NavigationGrid!.IsBlocked(grid.Index(new(11, 3))),
+                $"Gap edit failed: {string.Join(", ", world.Events.ToArray().Select(e => e.Kind))}");
+            NavigationChecks.Check(world.Events.ToArray().All(e => e.Kind != WorldEventKind.NoRoute), "Revision rejected a reachable move in the edit tick");
+            bool usedSecondGap = false;
+            for (int i = 0; i < 100; i++)
+            {
+                world.Step();
+                var pos = Poses(world)[0].Current;
+                if (pos.X / size == 11 && pos.Y / size == 9) usedSecondGap = true;
+                NavigationChecks.Check(world.Events.ToArray().All(e => e.Kind != WorldEventKind.NoRoute), "Revision lost a reachable move");
+            }
+            NavigationChecks.Check(usedSecondGap && Poses(world)[0].Current == goal, $"The follower did not take the new gap: crossed={usedSecondGap}, position={Poses(world)[0].Current}, phase={Poses(world)[0].Order.Phase}");
+        });
+
+        test("GLOBAL L2: pending planning observes the tick budget across workers and restore", () =>
+        {
+            const int size = WorldPosition.UnitsPerCell;
+            var grid = new NavigationGrid(42, 24);
+            SimulationWorld Create(int workers)
+            {
+                var world = new SimulationWorld([new("scout", 100)], 42 * size, 24 * size, navigationGrid: grid,
+                    speedPerTick: 512, navigationWorkers: workers, reverseNavigationJobs: workers > 1);
+                for (int i = 0; i < 9; i++) world.AddInitialUnit(0, grid.Center(grid.Index(new(4, 3 + i * 2))));
+                return world;
+            }
+
+            using var serial = Create(1);
+            serial.CaptureSnapshot();
+            var actors = Poses(serial).Select(p => p.Id).ToArray();
+            NavigationChecks.Check(serial.IssueGlobalRoute(actors, grid.Center(grid.Index(new(32, 12)))), "Group route rejected");
+            serial.Step();
+            NavigationChecks.Check(Poses(serial).Count(p => p.Order.Phase == OrderPhase.Waiting) == 1, "The route preparation budget was bypassed");
+            using var parallel = SimulationWorld.RestoreSnapshot(serial.CaptureSnapshot(), () => Create(4));
+            serial.Step(); parallel.Step();
+            NavigationChecks.Check(Poses(serial).All(p => p.Order.Phase == OrderPhase.Moving), "A waiting route did not start");
+            for (int i = 0; i < 200; i++)
+            {
+                NavigationChecks.Check(serial.Report() == parallel.Report(), "Route publication diverged under worker order or restore");
+                serial.Step(); parallel.Step();
+            }
+            NavigationChecks.Check(Poses(serial).All(p => p.Current == p.Order.Destination), "Group did not reach its final slots");
+        });
+
+        test("GLOBAL L2: a live transit edge resumes movement to the original target", () =>
+        {
+            const int size = WorldPosition.UnitsPerCell;
+            var grid = new NavigationGrid(30, 14, Enumerable.Range(0, 14).Select(y => new GridCell(14, y)));
+            var gate = new UnitDefinition("gate", 100, movable: false,
+                footprint: new(2, 2, [new(0, 0, new(false)), new(1, 0, new(false)), new(0, 1, new(false)), new(1, 1, new(false))]),
+                transit: new("link", TransitKind.Portal, TransitSpeedMode.FixedTicks, 4));
+            using var world = new SimulationWorld([new("scout", 100), gate], 30 * size, 14 * size,
+                navigationGrid: grid, speedPerTick: 512);
+            var entry = world.AddInitialUnit(1, new(6 * size, 5 * size), 1);
+            var exit = world.AddInitialUnit(1, new(20 * size, 5 * size), 1);
+            var scout = world.AddInitialUnit(0, new(6 * size, 9 * size), 1);
+            var goal = new WorldPosition(26 * size + 123, 9 * size + 111);
+            NavigationChecks.Check(world.IssueGlobalRoute([scout], goal), "Global transit route rejected");
+            var events = new List<WorldEvent>();
+            for (int i = 0; i < 90; i++)
+            {
+                world.Step();
+                events.AddRange(world.Events.ToArray());
+                var pose = Poses(world).Single(p => p.Id == scout);
+                NavigationChecks.Check(pose.Order.QueuedCount == 0, "A transit leg created another order");
+            }
+            NavigationChecks.Check(events.Where(e => e.Kind == WorldEventKind.TransitEntered).Select(e => e.TargetEntity).SequenceEqual([entry]) &&
+                events.Where(e => e.Kind == WorldEventKind.TransitExited).Select(e => e.TargetEntity).SequenceEqual([exit]),
+                "The follower did not use the live transit link");
+            NavigationChecks.Check(Poses(world).Single(p => p.Id == scout).Current == goal, "Transit lost the final destination");
         });
 
         test("GLOBAL middle cache: portal middle is reused for different endpoints", () =>

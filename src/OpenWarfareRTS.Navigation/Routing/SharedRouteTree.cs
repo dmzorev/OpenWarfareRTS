@@ -1,6 +1,6 @@
 using System.Buffers;
 
-namespace OpenWarfareRTS.Core.Navigation;
+namespace OpenWarfareRTS.Core.Navigation.Routing;
 
 /// <summary>A terrain BFS forest reused to connect many fixed destinations, without N global searches.</summary>
 internal sealed class SharedRouteTree

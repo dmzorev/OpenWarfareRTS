@@ -1,5 +1,5 @@
 using Frent;
-namespace OpenWarfareRTS.Core.Navigation;
+namespace OpenWarfareRTS.Core.Navigation.Routing;
 
 internal sealed partial class TerrainRoutePlanner
 {

@@ -1,4 +1,4 @@
-namespace OpenWarfareRTS.Core.Navigation;
+namespace OpenWarfareRTS.Core.Navigation.Map;
 
 internal static class TerrainCost
 {

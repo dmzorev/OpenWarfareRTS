@@ -27,7 +27,7 @@ internal static class NavigationModuleChecks
             var friends = navigation.GetCustomAttributes<System.Runtime.CompilerServices.InternalsVisibleToAttribute>();
             Check(!friends.Any(friend => string.Equals(new AssemblyName(friend.AssemblyName).Name, gameplay, StringComparison.OrdinalIgnoreCase)),
                 "Gameplay must use public navigation contracts.");
-            foreach (string type in new[] { "NavigationAgentState", "NavigationRoute", "TerrainRoutePlanner", "GroupDestinations" })
+            foreach (string type in new[] { "Ground.NavigationAgentState", "Ground.NavigationRoute", "Routing.TerrainRoutePlanner", "Ground.GroupDestinations" })
                 Check(!navigation.GetType($"OpenWarfareRTS.Core.Navigation.{type}", throwOnError: true)!.IsVisible,
                     $"{type} must stay internal to Navigation.");
             Check(typeof(MotionIndex).GetNestedType("BodyToken", BindingFlags.Public) is null, "Motion index tokens must stay internal.");
@@ -45,7 +45,7 @@ internal static class NavigationModuleChecks
                 "CoarseCorridorSearch", "TerrainCost", "TerrainRoutePlanner", "NavigationAgentState", "GroupDestinations"
             };
             var leaked = metadata.TypeReferences.Select(metadata.GetTypeReference)
-                .Where(type => metadata.GetString(type.Namespace) == "OpenWarfareRTS.Core.Navigation")
+                .Where(type => metadata.GetString(type.Namespace).StartsWith("OpenWarfareRTS.Core.Navigation", StringComparison.Ordinal))
                 .Select(type => metadata.GetString(type.Name)).Where(algorithmTypes.Contains).ToArray();
             Check(leaked.Length == 0, "Gameplay calls low-level movement algorithms: " + string.Join(", ", leaked));
         });

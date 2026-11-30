@@ -69,6 +69,23 @@ public sealed class GlobalNavigationCache
         return built;
     }
 
+    /// <summary>Assigns final movement goals. Intermediate route points belong to the follower.</summary>
+    public static (int Index, WorldPosition Destination)[]? AssignDestinations(NavigationGrid grid, WorldPosition destination, GroupMember[] group)
+    {
+        var profiles = group.Select(actor => actor.Profile).OfType<Locomotor>().Distinct().ToArray();
+        var destinations = group.Select(actor => (actor.Member.Index, destination)).ToArray();
+        var ground = group.Select((actor, i) => (actor, i)).Where(item => item.actor.Profile is not null)
+            .Select(item => item.actor.Member with { Index = item.i }).ToArray();
+        if (ground.Length == 0) return destinations;
+        var slots = GroupDestinations.Slots(grid, destination, ground.Length, profiles);
+        if (slots is null) return null;
+        GroupDestinations.Assign(ground, slots, (index, point) => destinations[index].destination = point with { Elevation = destination.Elevation });
+        return destinations;
+    }
+
+    public GlobalWalkingRoute? PlanWalking(NavigationMap map, Locomotor profile, WorldPosition from, WorldPosition destination,
+        CancellationToken token = default) => map.Walking.Plan(this, profile, from, destination, token);
+
     public (int Index, WorldPosition[] Points)[]? PlanGroup(NavigationGrid grid, WorldPosition destination, GroupMember[] group,
         string portalState, Func<uint, int, TransitPortalLink[]> transitLinks)
     {
@@ -105,7 +122,7 @@ public sealed class GlobalNavigationCache
 
     public ZoneGraph Get(NavigationGrid grid, Locomotor profile, NavigationSizeClass size,
         GlobalGraphOptions options = default, bool current = false,
-        IEnumerable<TransitPortalLink>? transitPortals = null)
+        IEnumerable<TransitPortalLink>? transitPortals = null, CancellationToken token = default)
     {
         var key = Key(grid, profile, size, options);
         lock (_gate)
@@ -119,7 +136,7 @@ public sealed class GlobalNavigationCache
             }
         }
         var built = ZoneGraph.Build(grid, profile, size, options.MaxZoneCells, options.ChokepointClearance,
-            transitPortals, options.Owner, options.AllyMask);
+            transitPortals, options.Owner, options.AllyMask, token);
         lock (_gate)
         {
             if (_graphs.TryGetValue(key, out var cached))

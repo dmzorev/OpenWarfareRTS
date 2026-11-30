@@ -1,6 +1,6 @@
 using OpenWarfareRTS.Core.Presentation;
 
-namespace OpenWarfareRTS.Core.Navigation;
+namespace OpenWarfareRTS.Core.Navigation.Air;
 
 internal static class FlightMath
 {

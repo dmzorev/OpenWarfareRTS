@@ -1,4 +1,4 @@
-namespace OpenWarfareRTS.Core.Navigation;
+namespace OpenWarfareRTS.Core.Navigation.Routing;
 
 internal sealed class CoarseCorridorSearch(int exactNodes, int terrainCells)
 {

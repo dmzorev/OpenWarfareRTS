@@ -8,6 +8,7 @@ public readonly record struct UnitOrder(UnitActionKind Kind, WorldPosition Posit
 {
     public long ContactId { get; init; }
     public uint BoardingRevision { get; init; }
+    internal bool GlobalRoute { get; init; }
 }
 public readonly record struct OrderSnapshot(UnitActionKind Kind, OrderPhase Phase, WorldPosition Destination, EntityId Target,
     int QueuedCount, long ReadyTick, int CaptureProgress = 0, int CaptureDuration = 0);
