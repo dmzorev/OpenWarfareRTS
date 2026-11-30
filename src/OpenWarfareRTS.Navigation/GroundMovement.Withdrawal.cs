@@ -1,8 +1,8 @@
 namespace OpenWarfareRTS.Core.Navigation;
 
-internal sealed partial class GroundMovement
+public sealed partial class GroundMovement
 {
-    internal static bool TryWithdrawal(WorldPosition origin, WorldPosition aim, WorldPosition center, BodyShape body,
+    public static bool TryWithdrawal(WorldPosition origin, WorldPosition aim, WorldPosition center, BodyShape body,
         int width, int depth, Func<WorldPosition, int, WorldPosition> groundPosition,
         Predicate<WorldPosition> belowMinimum, Predicate<WorldPosition> tryTarget)
     {

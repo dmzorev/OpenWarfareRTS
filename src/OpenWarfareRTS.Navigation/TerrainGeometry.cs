@@ -1,11 +1,11 @@
 namespace OpenWarfareRTS.Core.Navigation;
 
 /// <summary>Physical adapter for the current full-cell terrain, not a route cost or occupancy map.</summary>
-internal static class TerrainGeometry
+public static class TerrainGeometry
 {
-    internal static bool Clear(NavigationGrid grid, WorldPosition from, WorldPosition to, int radius, Locomotor? locomotor = null) =>
+    public static bool Clear(NavigationGrid grid, WorldPosition from, WorldPosition to, int radius, Locomotor? locomotor = null) =>
         Clear(grid, from, to, radius == 0 ? BodyShape.None : BodyShape.Circle(radius), locomotor);
-    internal static bool Clear(NavigationGrid grid, WorldPosition from, WorldPosition to, BodyShape body, Locomotor? locomotor = null)
+    public static bool Clear(NavigationGrid grid, WorldPosition from, WorldPosition to, BodyShape body, Locomotor? locomotor = null)
     {
         int width = grid.Width * grid.CellSize, height = grid.Height * grid.CellSize;
         int minX = Math.Min(from.X, to.X), minY = Math.Min(from.Y, to.Y);
@@ -87,7 +87,7 @@ internal static class TerrainGeometry
         }
     }
 
-    internal static bool CanStop(NavigationGrid grid, WorldPosition point, BodyShape body, Locomotor profile)
+    public static bool CanStop(NavigationGrid grid, WorldPosition point, BodyShape body, Locomotor profile)
     {
         if (!Clear(grid, point, point, body, profile)) return false;
         int size = grid.CellSize;

@@ -4,22 +4,37 @@ using OpenWarfareRTS.Core.Simulation;
 
 namespace OpenWarfareRTS.Core.Navigation;
 
-internal sealed partial class GroundMovement
+public sealed partial class GroundMovement
 {
-    internal sealed record GroupPlan(WorldPosition Anchor, WorldPosition[] Slots, GroupDestinations.Member[] Members)
+    public sealed class GroupPlan
     {
-        internal void Assign(Action<int, WorldPosition> assign) => GroupDestinations.Assign(Members, Slots, assign);
+        public WorldPosition Anchor { get; }
+        internal WorldPosition[] Slots { get; }
+        internal NavigationGroupMember[] Members { get; }
+        internal bool Deferred { get; }
+
+        internal GroupPlan(WorldPosition anchor, WorldPosition[] slots, NavigationGroupMember[] members, bool deferred)
+        {
+            Anchor = anchor;
+            Slots = slots;
+            Members = members;
+            Deferred = deferred;
+        }
     }
 
     internal long GroupSlotSearchTicks { get; private set; }
 
-    internal IEnumerable<GroupPlan?> PlanGroup(TerrainRoutePlanner planner, WorldPosition requested,
-        GroupDestinations.Member[] members, bool deferred, bool multipleLayers, int width, int depth, CancellationToken token)
+    public IEnumerable<GroupPlan?> PlanGroup(NavigationMap map, WorldPosition requested, NavigationGroupMember[] members,
+        bool deferred, bool multipleLayers, int width, int depth, CancellationToken token = default) =>
+        members.Length == 0 ? [] : PlanGroup(map.Planner, requested, members.ToArray(), deferred, multipleLayers, width, depth, token);
+
+    private IEnumerable<GroupPlan?> PlanGroup(TerrainRoutePlanner planner, WorldPosition requested,
+        NavigationGroupMember[] members, bool deferred, bool multipleLayers, int width, int depth, CancellationToken token)
     {
         if (deferred)
         {
             yield return new(requested, GroupDestinations.QueuedSlots(requested, members.Length,
-                members.Max(member => _profiles[member.UnitType].BodyExtent), width, depth, multipleLayers), members);
+                members.Max(member => _profiles[member.UnitType].BodyExtent), width, depth, multipleLayers), members, deferred: true);
             yield break;
         }
 
@@ -48,7 +63,7 @@ internal sealed partial class GroundMovement
         long started = planner.ObserveWeightedRoute is null ? 0 : Stopwatch.GetTimestamp();
         var slots = GroupDestinations.Slots(grid, destination, members.Length, components.Keys.ToArray(), Valid);
         if (started != 0) GroupSlotSearchTicks += Stopwatch.GetTimestamp() - started;
-        yield return slots is null ? null : new(destination, slots, members);
+        yield return slots is null ? null : new(destination, slots, members, deferred: false);
 
         IEnumerable<GroupPlan?> Split()
         {
@@ -66,7 +81,15 @@ internal sealed partial class GroundMovement
         }
     }
 
-    internal void BeginGroup(TerrainRoutePlanner planner, GroupPlan plan)
+    /// <summary>Assigns the plan's destinations in deterministic order and records the active group.</summary>
+    public void AssignGroup(NavigationMap map, GroupPlan plan, Action<int, WorldPosition> assign)
+    {
+        if (!plan.Deferred) BeginGroup(map.Planner, plan);
+        GroupDestinations.Assign(plan.Members, plan.Slots, assign);
+        if (!plan.Deferred) RememberGroup(plan);
+    }
+
+    private void BeginGroup(TerrainRoutePlanner planner, GroupPlan plan)
     {
         _bulkAllowed = !planner.UsesWeightedRoutes;
         int root = planner.Grid.CellAt(plan.Slots.OrderBy(point => DistanceSquared(point, plan.Anchor))
@@ -74,21 +97,21 @@ internal sealed partial class GroundMovement
         planner.ResetGroup(root);
     }
 
-    internal void RememberGroup(GroupPlan plan)
+    private void RememberGroup(GroupPlan plan)
     {
         Array.Sort(plan.Slots, (a, b) => a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.X.CompareTo(b.X));
         _groupSlots = plan.Slots;
     }
 
-    internal bool TryAssignTransitGroup(NavigationGrid grid, WorldPosition goal, GroupDestinations.Member[] members,
-        Func<GroupDestinations.Member, DestinationResolver> resolverAtGoal, Predicate<GroupDestinations.Member> usesTransit,
+    public bool TryAssignTransitGroup(NavigationGrid grid, WorldPosition goal, NavigationGroupMember[] members,
+        Func<NavigationGroupMember, NavigationMap> mapAtGoal, Predicate<NavigationGroupMember> usesTransit,
         Action<int, WorldPosition> assign, CancellationToken token)
     {
         var profiles = new Dictionary<Locomotor, (DestinationResolver Resolver, int Component)>();
         bool needsTransit = false;
         foreach (var member in members)
         {
-            var resolver = resolverAtGoal(member);
+            var resolver = mapAtGoal(member).Planner.Resolver(member.UnitType, _profiles[member.UnitType].Locomotor);
             if (!resolver.CanStop(goal)) return false;
             profiles[resolver.Profile] = (resolver, resolver.ComponentAt(goal, token));
             needsTransit = needsTransit || usesTransit(member);
@@ -99,15 +122,15 @@ internal sealed partial class GroundMovement
             p.Resolver.ComponentAt(point, token) == p.Component);
         var slots = GroupDestinations.Slots(grid, goal, members.Length, profiles.Keys.ToArray(), Valid);
         if (slots is null) return false;
-        GroupDestinations.Assign(members, slots, assign);
+        GroupDestinations.Assign(members.ToArray(), slots, assign);
         _groupSlots = slots;
         return true;
     }
 
-    internal void WriteGroupState(BinaryWriter writer, TerrainRoutePlanner planner, ReadOnlySpan<Entity> actors)
+    public void WriteGroupState(BinaryWriter writer, NavigationMap map, ReadOnlySpan<Entity> actors)
     {
         writer.Write(MotionIndex.BodyRadius); writer.Write(_bulkAllowed);
-        planner.WriteGroupState(writer);
+        map.WriteGroupState(writer);
         foreach (var entity in actors.ToArray().OrderBy(e => e.Get<EntityIdentity>().Id.Value))
         {
             if (entity.Get<NavigationAgentState>().Route is { } route)

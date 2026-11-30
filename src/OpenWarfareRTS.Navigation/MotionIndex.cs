@@ -1,11 +1,13 @@
 namespace OpenWarfareRTS.Core.Navigation;
 
 /// <summary>Multi-bin spatial index; broad extents and physical collision shapes are independent.</summary>
-internal sealed class MotionIndex(int maximumStep)
+public sealed class MotionIndex(int maximumStep)
 {
     internal readonly record struct BodyToken(int Index, int Generation);
     internal const int BodyRadius = 256;
     internal bool SeparateElevations { get; set; }
+
+    public void EnableElevationSeparation() => SeparateElevations = true;
     private const int BinSize = 1024;
     private struct Body { internal EntityId Id; internal WorldPosition Start, End; internal BodyShape Shape; internal WorldBox Bins; }
     private readonly record struct Entry(int Body, int Next);
@@ -32,7 +34,7 @@ internal sealed class MotionIndex(int maximumStep)
         }
     }
 
-    internal void Clear(int capacity)
+    public void Clear(int capacity)
     {
         _heads.Clear(); _heads.EnsureCapacity(capacity); _entryCount = _bodyCount = 0;
         _byId.Clear(); _byId.EnsureCapacity(capacity);
@@ -45,7 +47,7 @@ internal sealed class MotionIndex(int maximumStep)
         Array.Resize(ref _bodies, Math.Max(capacity, Math.Max(16, _bodies.Length * 2)));
         Array.Resize(ref _seen, _bodies.Length); Array.Resize(ref _cohort, _bodies.Length);
     }
-    internal void Add(EntityId id, WorldPosition position, BodyShape? shape = null, int broadX = -1, int broadY = -1)
+    public void Add(EntityId id, WorldPosition position, BodyShape? shape = null, int broadX = -1, int broadY = -1)
     {
         int index = _bodyCount;
         EnsureCapacity(index + 1);
@@ -78,7 +80,7 @@ internal sealed class MotionIndex(int maximumStep)
         Array.Clear(_cohort, 0, _bodyCount);
         foreach (var id in members) _cohort[_byId[id]] = true;
     }
-    internal void Query(WorldPosition from, WorldPosition to, int radius, List<EntityId> result)
+    public void Query(WorldPosition from, WorldPosition to, int radius, List<EntityId> result)
     {
         QuerySlots(from, to, radius, _candidates); result.Clear();
         foreach (int index in _candidates) result.Add(_bodies[index].Id);
@@ -145,7 +147,7 @@ internal sealed class MotionIndex(int maximumStep)
         }
         return blocker.Value == 0;
     }
-    internal bool ClearPlacement(WorldPosition position, out EntityId blocker, BodyShape? shape = null, EntityId ignore = default,
+    public bool ClearPlacement(WorldPosition position, out EntityId blocker, BodyShape? shape = null, EntityId ignore = default,
         Predicate<EntityId>? blocks = null)
     {
         var actor = shape ?? BodyShape.Default;

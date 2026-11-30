@@ -101,7 +101,7 @@ internal static partial class NavigationBaselineBenchmark
     {
         using var world = item.Create();
         var samples = new List<WeightedRouteSample>();
-        var planner = world.NavigationDiagnostics!;
+        var planner = world.NavigationDiagnostics!.Planner;
         planner.ObserveWeightedRoute = samples.Add;
         var commands = item.Commands(world);
         var destinations = commands.Where(command => command.Kind == CommandKind.Move)
@@ -132,7 +132,7 @@ internal static partial class NavigationBaselineBenchmark
             if (wasMoving || batch.Length != 0) active.Add(elapsed);
             fieldMs += world.NavigationBuildMilliseconds;
             groupMs += world.GroupRouteBuildMilliseconds;
-            movementTicks += world.NavigationMovementTicks;
+            movementTicks += world.NavigationMovementDiagnostics.NavigationMovementTicks;
             fields += world.NavigationBuiltFields;
             expanded += world.NavigationVisitedCells;
             searches += world.NavigationLocalSearches;
@@ -186,7 +186,7 @@ internal static partial class NavigationBaselineBenchmark
             FirstTickMs = first, ActiveTickP95Ms = Percentile(active, .95), ActiveTickP99Ms = Percentile(active, .99),
             MaxTickMs = max, StepTotalMs = total, StepAllocatedBytes = allocated, FieldBuilds = fields,
             FieldExpanded = expanded, FieldMs = fieldMs, FieldPathMs = Milliseconds(samples.Sum(sample => sample.PathTicks)),
-            PeakFieldArrayBytes = fieldBytes, GroupRouteMs = groupMs, GroupSlotSearchMs = Milliseconds(world.GroupSlotSearchTicks),
+            PeakFieldArrayBytes = fieldBytes, GroupRouteMs = groupMs, GroupSlotSearchMs = Milliseconds(world.NavigationMovementDiagnostics.GroupSlotSearchTicks),
             MovementLoopMs = Milliseconds(movementTicks),
             LocalSearches = searches, FirstMotionTick = started.Count == 0 ? (int?)null : started.Values.Min(),
             LastObservedMotionStart = started.Count == 0 ? (int?)null : started.Values.Max(), Started = started.Count,

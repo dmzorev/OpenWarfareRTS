@@ -18,7 +18,6 @@ public sealed partial class SimulationWorld
             ref var eOwnership = ref e.Get<OwnershipState>();
             ref var eCombat = ref e.Get<CombatState>();
             ref var eOrders = ref e.Get<OrderState>();
-            ref var eNavigation = ref e.Get<NavigationAgentState>();
             int ability = AbilityIndex(eIdentity.Type, command.Action);
             if (ability < 0 || eOwnership.Owner == 0 || UpgradeImmobilizes(e) || (ReadLocalConditions(e) & GameplayConditions.Constructing) != 0) continue;
             var action = _types[eIdentity.Type].Abilities[ability];
@@ -45,7 +44,7 @@ public sealed partial class SimulationWorld
             ref var state = ref eCombat.Weapons[mount];
             if (toggling) { state.AutoCast = command.Enabled; continue; }
             var definition = _types[eIdentity.Type].Abilities[ability]; var weapon = _types[eIdentity.Type].Weapons[mount].Weapon;
-            if (state.ReadyTick > Tick || state.FireAtTick > 0 || eOrders.HasOrder && eOrders.ActiveOrder.Kind == UnitActionKind.Ability || eNavigation.TerrainStranded) continue;
+            if (state.ReadyTick > Tick || state.FireAtTick > 0 || eOrders.HasOrder && eOrders.ActiveOrder.Kind == UnitActionKind.Ability || GroundMovement.IsStranded(e)) continue;
             bool target = ValidTarget(i, command.TargetEntity, weapon, out _);
             if (!target && (!definition.GroundTarget || command.TargetEntity.Value != 0)) continue;
             IssueOrder(i, new(UnitActionKind.Ability, command.Position, command.TargetEntity, Ability: ability), command.Queued);

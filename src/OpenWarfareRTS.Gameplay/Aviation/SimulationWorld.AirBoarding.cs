@@ -48,7 +48,7 @@ public sealed partial class SimulationWorld
             if (distance >= best || point.X < type.Body.HalfWidth || point.Y < type.Body.HalfHeight ||
                 point.X > Width - type.Body.HalfWidth || point.Y > Depth - type.Body.HalfHeight || !StopAllowed(unitType, point) ||
                 ObjectGeometry.DistanceSquared(type, point, host, site, out _, out _) > (long)range * range ||
-                _navigation is not null && !Resolver(unitType).CanReach(from, point, StepCancellation)) continue;
+                _navigation is not null && !CanReach(unitType, from, point, StepCancellation)) continue;
             best = distance; approach = GroundPosition(point, 0);
         }
         return best != long.MaxValue;

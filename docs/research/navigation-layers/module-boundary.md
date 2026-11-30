@@ -14,7 +14,7 @@
 - в Navigation добавлен L1-прототип `ZoneGraph`/`NavigationSizeClass` (зоны, порталы, intra-zone costs); публичный API пока не фасад Gameplay;
 - namespace-имена сохранены (`OpenWarfareRTS.Core.Navigation`), чтобы не ломать исходники; имя сборки — `OpenWarfareRTS.Navigation`.
 
-Отклонение от исходного предложения: для сохранения legacy internal API добавлен **временный** `InternalsVisibleTo("OpenWarfareRTS.Gameplay")` из Navigation (и Core → Gameplay/Navigation для snapshot-архива). Его нужно сузить до публичного фасада после L1/L2; это записано в ADR 057.
+Первый этап использовал временный `InternalsVisibleTo("OpenWarfareRTS.Gameplay")` из Navigation. С 30 ноября 2026 Gameplay вызывает публичные контракты карты, движения и снимков. [Публичная граница](../../decisions/057-navigation-module.md#публичная-граница-30-ноября-2026-года)
 
 Проверки: build без предупреждений; `./tools/dev.sh test` — 442 passed / 0 failed; прежние 8 AI/skirmish-проверок исправлены; новый тест модуля проверяет отсутствие ссылок на Gameplay/Content/AI/Network/Godot и отсутствие `UnitDefinition` в `NavigationProfiles`; headless/Godot 10 000 навигационных объектов дают одинаковый `StateHash 0B736F59…F2E2A`; content fingerprint `0F1167CB…A9711` совпадает.
 

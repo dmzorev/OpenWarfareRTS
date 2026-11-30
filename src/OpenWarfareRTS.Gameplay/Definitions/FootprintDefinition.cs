@@ -82,7 +82,7 @@ public sealed class FootprintDefinition
         bool CanSupport(int index, bool upper)
         {
             int terrain = grid.TerrainAt(index, upper);
-            return terrain < profile.Rules.Count ? profile.At(grid, index, upper).CanStop :
+            return terrain < profile.Rules.Count ? profile.RuleAt(grid, index, upper).CanStop :
                 ReferenceEquals(profile, Locomotor.Default) || profile.Rules.Count == 1 && profile.Rules[0] == TerrainRule.Ground;
         }
     }

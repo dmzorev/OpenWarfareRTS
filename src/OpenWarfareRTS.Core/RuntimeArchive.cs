@@ -6,9 +6,8 @@ using Frent;
 
 namespace OpenWarfareRTS.Core;
 
-// Closed, versioned value layouts. No CLR type names, native handles, delegates or object activation from input.
-// Reflection is confined to explicitly named fields and runs only when taking/loading a snapshot.
-internal sealed class RuntimeArchive
+/// <summary>Shared stream and resource limits for the sections of a runtime snapshot.</summary>
+public sealed class RuntimeArchive
 {
     private readonly Dictionary<Type, FieldInfo[]> _layouts = [];
     internal readonly BinaryReader? Reader;
@@ -19,8 +18,17 @@ internal sealed class RuntimeArchive
     private long _allocationBudget = 256L * 1024 * 1024;
     private void Charge(long bytes) { if ((_allocationBudget -= bytes) < 0) throw new InvalidDataException("Snapshot allocation budget exceeded."); }
     internal bool Reading => Reader is not null;
+    public RuntimeArchive(BinaryReader reader, CancellationToken cancellation = default)
+        : this(reader ?? throw new ArgumentNullException(nameof(reader)), null, cancellation) { }
+
+    public RuntimeArchive(BinaryWriter writer, CancellationToken cancellation = default)
+        : this(null, writer ?? throw new ArgumentNullException(nameof(writer)), cancellation) { }
+
     internal RuntimeArchive(BinaryReader? reader, BinaryWriter? writer, CancellationToken cancellation)
     { Reader = reader; Writer = writer; _cancellation = cancellation; }
+
+    // Only trusted code registers layouts. Snapshot data never selects a type or a field.
+    internal bool HasLayout<T>() => _layouts.ContainsKey(typeof(T));
 
     internal void Layout<T>(params string[] names) => LayoutOmitting<T>([], names);
     internal void LayoutOmitting<T>(string[] omitted, params string[] names)

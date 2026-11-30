@@ -84,7 +84,7 @@ public sealed partial class SimulationWorld
     {
         var type = TypeOf(actor);
         return type.ConstructionRange > 0 && !UpgradeImmobilizes(actor) &&
-            !actor.Get<NavigationAgentState>().TerrainStranded && (type.Movable || InUpgradeRange(actor, target));
+            !GroundMovement.IsStranded(actor) && (type.Movable || InUpgradeRange(actor, target));
     }
 
     private bool InUpgradeRange(Entity actor, Entity target)
@@ -106,7 +106,7 @@ public sealed partial class SimulationWorld
             type.ConstructionRange, Width, Depth))
             if (ObjectGeometry.DistanceSquared(type, point, targetType, at, out _, out _) <= (long)type.ConstructionRange * type.ConstructionRange &&
                 StopAllowed(actorType, point) && (_motion ?? _combatIndex)?.ClearPlacement(point, out _, type.Body) != false &&
-                (_navigation is null || Resolver(actorType).CanReach(from, point, StepCancellation))) yield return point;
+                (_navigation is null || CanReach(actorType, from, point, StepCancellation))) yield return point;
     }
 
     private void PrepareUpgrades()

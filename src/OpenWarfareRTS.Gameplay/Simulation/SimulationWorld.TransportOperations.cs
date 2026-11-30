@@ -150,7 +150,7 @@ public sealed partial class SimulationWorld
         int index = _indices[actor];
         var entity = _entityHandles[index];
         entity.Get<SpatialState>() = new(exit);
-        entity.Get<NavigationAgentState>().TerrainStranded = false;
+        GroundMovement.SetStranded(entity, false);
         if (facing is { } heading)
         {
             ref var presentation = ref entity.Get<PresentationState>();

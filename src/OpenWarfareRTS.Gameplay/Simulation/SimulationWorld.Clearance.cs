@@ -43,7 +43,7 @@ public sealed partial class SimulationWorld
             var at = actor.Get<SpatialState>().Position;
             if (!BodyGeometry.SweptBox(at, at, area, type.Body)) continue;
             var motion = actor.Get<MotionState>();
-            if (motion.Moving && actor.Get<NavigationAgentState>().WaitTicks < 8 &&
+            if (motion.Moving && !GroundMovement.HasWaited(actor, 8) &&
                 !BodyGeometry.SweptBox(motion.Target, motion.Target, area, type.Body))
             { _exitGoals.Add((motion.Target, type.Body)); continue; }
             if (!TryFindExitPlacement(actor.Get<EntityIdentity>().Type, at, 3072, out var point,
@@ -66,7 +66,7 @@ public sealed partial class SimulationWorld
             var actor = _entityHandles[i];
             var type = TypeOf(actor);
             if (!type.Movable || IsAircraft(actor) || !IsOnMap(actor) || actor.Get<MotionState>().Moving ||
-                actor.Get<NavigationAgentState>().TerrainStranded || IsConstructing(actor) || UpgradeImmobilizes(actor)) continue;
+                GroundMovement.IsStranded(actor) || IsConstructing(actor) || UpgradeImmobilizes(actor)) continue;
             var at = actor.Get<SpatialState>().Position;
             if (StopAllowed(actor.Get<EntityIdentity>().Type, at)) continue;
             if (TryFindExitPlacement(actor.Get<EntityIdentity>().Type, at, 2048, out var point, clearPath: true) &&

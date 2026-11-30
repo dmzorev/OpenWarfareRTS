@@ -20,6 +20,19 @@ internal static class NavigationModuleChecks
             Check(other.Length == 0, "Navigation references an unexpected OpenWarfare RTS assembly: " + string.Join(", ", other));
         });
 
+        test("Navigation module: Gameplay has no friend access", () =>
+        {
+            var navigation = typeof(NavigationMap).Assembly;
+            string gameplay = typeof(SimulationWorld).Assembly.GetName().Name!;
+            var friends = navigation.GetCustomAttributes<System.Runtime.CompilerServices.InternalsVisibleToAttribute>();
+            Check(!friends.Any(friend => string.Equals(new AssemblyName(friend.AssemblyName).Name, gameplay, StringComparison.OrdinalIgnoreCase)),
+                "Gameplay must use public navigation contracts.");
+            foreach (string type in new[] { "NavigationAgentState", "NavigationRoute", "TerrainRoutePlanner", "GroupDestinations" })
+                Check(!navigation.GetType($"OpenWarfareRTS.Core.Navigation.{type}", throwOnError: true)!.IsVisible,
+                    $"{type} must stay internal to Navigation.");
+            Check(typeof(MotionIndex).GetNestedType("BodyToken", BindingFlags.Public) is null, "Motion index tokens must stay internal.");
+        });
+
         test("Navigation module: Gameplay calls the movement API without low-level route algorithms", () =>
         {
             using var stream = File.OpenRead(typeof(SimulationWorld).Assembly.Location);
@@ -28,12 +41,24 @@ internal static class NavigationModuleChecks
             var algorithmTypes = new HashSet<string>(StringComparer.Ordinal)
             {
                 "LocalMotionSearch", "RouteRequest", "RouteGeometry", "NavigationRoute",
-                "WeightedNavigator", "SharedRouteTree", "CoarseCorridorSearch", "TerrainCost"
+                "WeightedNavigator", "GridNavigator", "DestinationResolver", "SharedRouteTree",
+                "CoarseCorridorSearch", "TerrainCost", "TerrainRoutePlanner", "NavigationAgentState", "GroupDestinations"
             };
             var leaked = metadata.TypeReferences.Select(metadata.GetTypeReference)
                 .Where(type => metadata.GetString(type.Namespace) == "OpenWarfareRTS.Core.Navigation")
                 .Select(type => metadata.GetString(type.Name)).Where(algorithmTypes.Contains).ToArray();
             Check(leaked.Length == 0, "Gameplay calls low-level movement algorithms: " + string.Join(", ", leaked));
+        });
+
+        test("Navigation module: a live map owns its profile mapping", () =>
+        {
+            var grid = new NavigationGrid(4, 4);
+            Locomotor[] locomotors = [Locomotor.Default];
+            int[] byType = [0];
+            var map = new NavigationMap(grid, new(locomotors, byType, useClearance: false, useWeighted: true));
+            byType[0] = -1;
+            locomotors[0] = new("different", [new(true, false, 1024, 1024)]);
+            Check(map.CanStop(0, Locomotor.Default, new(1536, 1536)), "A caller changed the live profile mapping.");
         });
 
         test("Navigation module: profile map no longer depends on UnitDefinition", () =>

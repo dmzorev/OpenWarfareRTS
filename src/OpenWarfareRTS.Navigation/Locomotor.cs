@@ -36,7 +36,7 @@ public sealed class Locomotor
         Body = body ?? BodyShape.Default; MaximumSlope = maximumSlope; MaximumStep = maximumStep; MaximumDepth = maximumDepth; Pathfinding = pathfinding;
         Id = id; Rules = Array.AsReadOnly(values);
     }
-    internal Locomotor WithBody(BodyShape body) => body == Body ? this : new(Id, Rules, body, MaximumSlope, MaximumStep, MaximumDepth, Pathfinding);
+    public Locomotor WithBody(BodyShape body) => body == Body ? this : new(Id, Rules, body, MaximumSlope, MaximumStep, MaximumDepth, Pathfinding);
     internal TerrainRule At(NavigationGrid grid, int cell, bool upper = false) =>
         At(grid, cell, grid.TerrainAt(cell, upper));
 
@@ -46,13 +46,17 @@ public sealed class Locomotor
         return grid.HasSplitTerrain ? At(grid, cell, grid.TerrainAt(point)) : At(grid, cell);
     }
 
+    public TerrainRule RuleAt(NavigationGrid grid, WorldPosition point) => At(grid, point);
+
+    public TerrainRule RuleAt(NavigationGrid grid, int cell, bool upper) => At(grid, cell, upper);
+
     private TerrainRule At(NavigationGrid grid, int cell, byte terrain)
     {
         var sample = grid.SurfaceAt(cell); var rule = Rules[terrain];
         if (sample.Slope > MaximumSlope || sample.Depth > MaximumDepth) return TerrainRule.Blocked;
         return !grid.CanStop(cell) && rule.CanStop ? rule with { CanStop = false } : rule;
     }
-    internal void WriteState(BinaryWriter writer)
+    public void WriteState(BinaryWriter writer)
     {
         writer.Write(Id); Body.WriteState(writer); writer.Write(MaximumSlope); writer.Write(MaximumStep); writer.Write(MaximumDepth); writer.Write(Rules.Count);
         foreach (var rule in Rules)

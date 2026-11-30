@@ -53,13 +53,5 @@ public sealed partial class SimulationWorld
         return count;
     }
 
-    private void UpdateDirectMovement()
-    {
-        if (ExistingStorage is null) return;
-        lock (StorageGate)
-        {
-            foreach (var (spatial, motion, identity) in ExistingStorage.Query<SpatialState, MotionState, EntityIdentity>())
-                _groundMovement.StepDirect(ref spatial.Value, ref motion.Value, identity.Value.Type, SpeedPerTick, _mechanics.SpatialMovement);
-        }
-    }
+    private void UpdateDirectMovement() => _groundMovement.StepDirect(ExistingStorage, SpeedPerTick, _mechanics.SpatialMovement);
 }

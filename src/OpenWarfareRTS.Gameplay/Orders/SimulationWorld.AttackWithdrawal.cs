@@ -31,6 +31,6 @@ public sealed partial class SimulationWorld
             StopAllowed(identity.Type, point) &&
             InWeaponRange(index, target, weapon.Range, weapon, out _, point) &&
             (_motion ?? _combatIndex)?.ClearPlacement(point, out _, body, identity.Id) != false &&
-            (_navigation is null || Resolver(identity.Type).CanReach(origin, point, StepCancellation));
+            (_navigation is null || CanReach(identity.Type, origin, point, StepCancellation));
     }
 }

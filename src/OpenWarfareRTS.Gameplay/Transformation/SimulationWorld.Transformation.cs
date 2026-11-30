@@ -85,7 +85,7 @@ public sealed partial class SimulationWorld
 
         int index = _indices[id];
         if (source.Movable && (!StopAllowed(identity.Type, position) ||
-            _navigation is not null && !Resolver(identity.Type).CanReach(from, position, StepCancellation) ||
+            _navigation is not null && !CanReach(identity.Type, from, position, StepCancellation) ||
             !SetTarget(index, position))) return false;
         if (!source.Movable) Halt(index);
 
@@ -276,7 +276,7 @@ public sealed partial class SimulationWorld
             var position = actor.Get<SpatialState>().Position;
             var body = TypeOf(actor).Body;
             var motion = actor.Get<MotionState>();
-            if (motion.Moving && actor.Get<NavigationAgentState>().WaitTicks < 8 &&
+            if (motion.Moving && !GroundMovement.HasWaited(actor, 8) &&
                 !ConstructionGeometry.Touches(footprint, plan.Position, motion.Target, motion.Target, body))
             {
                 _transformationExits.Add((motion.Target, body));

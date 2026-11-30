@@ -22,10 +22,10 @@ public sealed partial class SimulationWorld
             ObjectGeometry.Squared(from, position);
         if (distance <= range) return true;
         if (!type.Movable) return false;
-        var resolver = Resolver(actor.Get<EntityIdentity>().Type);
+        int unitType = actor.Get<EntityIdentity>().Type;
         foreach (var point in ConstructionGeometry.Approaches(footprint, position, from, type.Body, type.ConstructionRange, Width, Depth))
             if (ObjectGeometry.DistanceSquared(type, point, target, position, out _, out _) <= range &&
-                resolver.CanStop(point) && resolver.CanReach(from, point, cancellationToken)) return true;
+                _navigation.CanStop(unitType, type.Locomotor, point) && CanReach(unitType, from, point, cancellationToken)) return true;
         return false;
     }
 

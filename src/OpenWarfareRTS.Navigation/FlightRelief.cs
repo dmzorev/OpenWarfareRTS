@@ -1,13 +1,13 @@
 namespace OpenWarfareRTS.Core.Navigation;
 
-internal sealed class FlightRelief(Func<WorldPosition, int> groundHeight)
+public sealed class FlightRelief(Func<WorldPosition, int> groundHeight)
 {
     private bool _flightTerrainInitialized;
-    internal bool HasRelief => _flightTerrain is not null;
+    public bool HasRelief => _flightTerrain is not null;
     private NavigationGrid? _flightTerrain;
     private int _flightTerrainFloor;
 
-    internal void Initialize(NavigationGrid? baseGrid)
+    public void Initialize(NavigationGrid? baseGrid)
     {
         if (_flightTerrainInitialized) return;
         _flightTerrainInitialized = true;
@@ -30,10 +30,10 @@ internal sealed class FlightRelief(Func<WorldPosition, int> groundHeight)
 
     private static int HalfRise(SurfaceRise rise) => (Math.Abs(rise.X) + Math.Abs(rise.Y) + 1) / 2;
 
-    internal bool SupportClear(WorldPosition point, BodyShape body) =>
+    public bool SupportClear(WorldPosition point, BodyShape body) =>
         _flightTerrain is null || point.Elevation == groundHeight(point) && Peak(point, point, body) <= point.Elevation;
 
-    internal int CruiseAt(WorldPosition point, BodyShape body, FlightMotion flight)
+    public int CruiseAt(WorldPosition point, BodyShape body, FlightMotion flight)
     {
         int surface = groundHeight(point), radius = flight.LookaheadRadius;
         if (_flightTerrain is not { } grid || radius == 0) return surface + flight.CruiseAltitude;
@@ -84,7 +84,7 @@ internal sealed class FlightRelief(Func<WorldPosition, int> groundHeight)
         return diagonal * diagonal / 2;
     }
 
-    internal int Peak(WorldPosition from, WorldPosition to, BodyShape body)
+    public int Peak(WorldPosition from, WorldPosition to, BodyShape body)
     {
         var grid = _flightTerrain!;
         int peak = int.MinValue, size = grid.CellSize;
@@ -105,7 +105,7 @@ internal sealed class FlightRelief(Func<WorldPosition, int> groundHeight)
         return peak;
     }
 
-    internal WorldPosition Follow(WorldPosition from, WorldPosition next, BodyShape body, FlightMotion flight, int contactHeight)
+    public WorldPosition Follow(WorldPosition from, WorldPosition next, BodyShape body, FlightMotion flight, int contactHeight)
     {
         if (_flightTerrain is null)
             return next with { Elevation = AirMovement.Approach(from.Elevation,

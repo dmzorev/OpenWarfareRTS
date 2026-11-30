@@ -95,7 +95,7 @@ public sealed partial class SimulationWorld
     {
         RefreshUnderpassGrid();
         if (ReferenceEquals(candidate, _navigation!.Grid)) return;
-        _navigation.SetGrid(candidate);
+        _navigation.UpdateGrid(candidate);
         _groundMovement.InvalidateGroupTranslation();
         // Local paths and exact destinations are also invalidated, not only shared global fields.
         for (int i = 0; i < Count; i++)
@@ -104,14 +104,14 @@ public sealed partial class SimulationWorld
             ref var entitySpatial = ref entity.Get<SpatialState>();
             var entityIdentity = entity.Get<EntityIdentity>();
             if (collapseVictims?.Contains(entityIdentity.Id) == true) continue;
-            ref var entityNavigation = ref entity.Get<NavigationAgentState>();
             ref var entityMotion = ref entity.Get<MotionState>();
             ref var entityOrders = ref entity.Get<OrderState>();
-            GroundMovement.ClearLocalDetour(ref entityNavigation);
+            GroundMovement.ClearLocalDetour(entity);
             var type = _types[entityIdentity.Type]; if (type.Footprint is not null || !IsOnMap(entity) || IsAircraft(entity)) continue;
-            bool wasStranded = entityNavigation.TerrainStranded;
-            entityNavigation.TerrainStranded = !TerrainGeometry.Clear(GroundGrid(entitySpatial.Position), entitySpatial.Position, entitySpatial.Position, type.Body, type.Locomotor);
-            if (entityNavigation.TerrainStranded)
+            bool wasStranded = GroundMovement.IsStranded(entity);
+            bool stranded = !TerrainGeometry.Clear(GroundGrid(entitySpatial.Position), entitySpatial.Position, entitySpatial.Position, type.Body, type.Locomotor);
+            GroundMovement.SetStranded(entity, stranded);
+            if (stranded)
             {
                 entityMotion.Moving = false; entityOrders.OrderPhase = OrderPhase.Waiting;
                 if (!wasStranded) EmitEvent(new(Tick, WorldEventKind.TerrainStranded, entityIdentity.Id, entitySpatial.Position, entityIdentity.Type));

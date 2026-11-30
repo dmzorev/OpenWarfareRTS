@@ -3,7 +3,7 @@ using OpenWarfareRTS.Core.Simulation;
 
 namespace OpenWarfareRTS.Core.Navigation;
 
-internal sealed partial class GroundMovement
+public sealed partial class GroundMovement
 {
     private readonly ref partial struct MovementTick
     {
@@ -22,7 +22,7 @@ internal sealed partial class GroundMovement
                 if (!_state._rules.IsOnMap(actor)) continue;
                 var identity = actor.Get<EntityIdentity>();
                 var type = _state._profiles[identity.Type];
-                if (type.Body.Kind == BodyKind.None || type.Aircraft || !type.ForecastBody) continue;
+                if (type.Body.Kind == BodyKind.None || type.Aircraft) continue;
                 var position = actor.Get<SpatialState>().Position;
                 var motion = actor.Get<MotionState>();
                 var agent = actor.Get<NavigationAgentState>();

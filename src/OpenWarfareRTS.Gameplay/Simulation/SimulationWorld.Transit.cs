@@ -267,7 +267,7 @@ public sealed partial class SimulationWorld
             if (!TryFindExitPlacement(type, approach, 768, out var point, clearPath: true)) continue;
             _journeys.Remove(id);
             actor.Get<SpatialState>() = new(point);
-            actor.Get<NavigationAgentState>().TerrainStranded = false;
+            GroundMovement.SetStranded(actor, false);
             Halt(_indices[identity]);
             _motion!.Add(identity, point, _types[type].Body);
             _combatIndex?.Add(identity, point, _types[type].Body);

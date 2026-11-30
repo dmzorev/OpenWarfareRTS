@@ -39,14 +39,13 @@ public sealed partial class SimulationWorld
     {
         var group = members.Select(GroupMember).ToArray();
         var grid = GroundGrid(goal);
-        return _groundMovement.TryAssignTransitGroup(grid, goal, group, ResolverAtGoal, UsesTransit,
+        return _groundMovement.TryAssignTransitGroup(grid, goal, group, MapAtGoal, UsesTransit,
             (index, point) => IssueOrder(index, new(action, GroundPosition(point, goal.Elevation, grid)), queued),
             StepCancellation);
 
-        DestinationResolver ResolverAtGoal(GroupDestinations.Member member) =>
-            SelectRoutePlanner(member.UnitType, member.Position, goal).Resolver(member.UnitType, _types[member.UnitType].Locomotor);
+        NavigationMap MapAtGoal(NavigationGroupMember member) => SelectRoutePlanner(member.UnitType, member.Position, goal);
 
-        bool UsesTransit(GroupDestinations.Member member)
+        bool UsesTransit(NavigationGroupMember member)
         {
             uint owner = _entityHandles[member.Index].Get<OwnershipState>().Owner;
             return FindTransitRoute(member.UnitType, owner, member.Position, goal, includeClosed: false, out bool direct).Entry != default ||

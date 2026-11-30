@@ -76,7 +76,7 @@ public sealed partial class SimulationWorld
             // Place contact just outside the deck so a destroyed crossing can still be repaired.
             var point = new WorldPosition(edge.X + approach.OffsetX, edge.Y + approach.OffsetY);
             int bank = grid.CellAt(point);
-            if (!type.Locomotor.At(grid, point).CanStop ||
+            if (!type.Locomotor.RuleAt(grid, point).CanStop ||
                 grid.SurfaceElevationAt(bank, edge.X, edge.Y) != grid.SurfaceElevationAt(approach.Cell, edge.X, edge.Y)) continue;
             point = point with { Elevation = grid.SurfaceElevationAt(bank, point.X, point.Y) };
             long next = ProjectileDistanceSquared(source, point, spatial: true);
@@ -204,8 +204,8 @@ public sealed partial class SimulationWorld
         int type = actor.Get<EntityIdentity>().Type;
         var from = actor.Get<SpatialState>().Position;
         var planner = SelectRoutePlanner(type, from, goal);
-        var resolver = planner.Resolver(type, _types[type].Locomotor);
-        if (resolver.CanStop(goal)) return !resolver.CanReach(from, goal, StepCancellation);
+        var locomotor = _types[type].Locomotor;
+        if (planner.CanStop(type, locomotor, goal)) return !planner.CanReach(type, locomotor, from, goal, StepCancellation);
         if (planner == _underpassNavigation && OnLowerSurface(goal)) return false;
         int cell = _navigation!.Grid.CellAt(goal);
         return _closedBridges.Keys.Any(id => Array.BinarySearch(_bridgeDecks[id.Value].Cells, cell) >= 0);
@@ -216,19 +216,17 @@ public sealed partial class SimulationWorld
         var actor = _entityHandles[index];
         int type = actor.Get<EntityIdentity>().Type;
         var planner = SelectRoutePlanner(type, actor.Get<SpatialState>().Position, order.Position);
-        var resolver = planner.Resolver(type, _types[type].Locomotor);
+        var locomotor = _types[type].Locomotor;
         ref var orders = ref actor.Get<OrderState>();
-        if (!resolver.CanStop(order.Position) ||
-            !resolver.CanReach(actor.Get<SpatialState>().Position, order.Position, StepCancellation))
+        if (!planner.CanStop(type, locomotor, order.Position) ||
+            !planner.CanReach(type, locomotor, actor.Get<SpatialState>().Position, order.Position, StepCancellation))
         {
             WaitForBridgeMove(index, order.Position);
             orders.OrderPhase = OrderPhase.Waiting;
             return;
         }
         if (!SetTarget(index, order.Position)) return;
-        ref var agent = ref actor.Get<NavigationAgentState>();
-        agent.GroupMember = order.Group;
-        agent.OrderGroup = order.Cohort;
+        GroundMovement.AssignCohort(actor, order.Group, order.Cohort);
         orders.OrderPhase = actor.Get<MotionState>().Moving ? OrderPhase.Moving : OrderPhase.Idle;
     }
 

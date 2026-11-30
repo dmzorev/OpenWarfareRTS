@@ -9,7 +9,7 @@ public sealed partial class SimulationWorld
     private EntityId _underpassBridge;
     private int _underpassDeckElevation;
     private NavigationGrid? _underpassBase;
-    private TerrainRoutePlanner? _underpassNavigation;
+    private NavigationMap? _underpassNavigation;
     private HashSet<EntityId> _lowerRoutes = [];
 
     /// <summary>Adds an elevated bridge and its independent lower route projection. The grids share all cells outside the deck.</summary>
@@ -47,7 +47,7 @@ public sealed partial class SimulationWorld
         if (!hasFloor || !upper.Obstacles.SequenceEqual(lower.Obstacles) || cells.Any(cell => upper.ObstaclesAt(cell).Length != 0))
             throw new ArgumentException("The underpass requires an open floor and shared obstacles outside the deck.", nameof(lower));
 
-        var planner = new TerrainRoutePlanner(lower, GameplayNavigation.Build(lower, _types), workers, 2, 8, reverseJobs, null,
+        var planner = new NavigationMap(lower, GameplayNavigation.Build(lower, _types), workers, 2, 8, reverseJobs, null,
             _mechanics.UseCoarseCorridors);
         AddInitialBridge(actor, cells.Select(cell => new GridCell(cell % upper.Width, cell / upper.Width)), terrain);
         _underpassBase = lower;
@@ -55,7 +55,7 @@ public sealed partial class SimulationWorld
         _underpassDeckElevation = level;
         _underpassNavigation = planner;
         _bridgeCombatTerrain = null;
-        _motion!.SeparateElevations = true;
+        _motion!.EnableElevationSeparation();
         RefreshUnderpassGrid();
     }
 
@@ -88,28 +88,26 @@ public sealed partial class SimulationWorld
     private NavigationGrid GroundGrid(WorldPosition point) =>
         OnLowerSurface(point) ? _underpassNavigation!.Grid : _navigation!.Grid;
 
-    private TerrainRoutePlanner RoutePlanner(Entity actor) =>
+    private NavigationMap RoutePlanner(Entity actor) =>
         _underpassNavigation is not null && (_lowerRoutes.Contains(actor.Get<EntityIdentity>().Id) ||
             OnLowerSurface(actor.Get<SpatialState>().Position)) ? _underpassNavigation : _navigation!;
 
-    private TerrainRoutePlanner SelectRoutePlanner(int type, WorldPosition from, WorldPosition goal)
+    private NavigationMap SelectRoutePlanner(int type, WorldPosition from, WorldPosition goal)
     {
         var upper = _navigation!;
         if (_underpassNavigation is not { } lower) return upper;
         if (IsUnderpassCell(from)) return OnLowerSurface(from) ? lower : upper;
         if (IsUnderpassCell(goal)) return OnLowerSurface(goal) ? lower : upper;
         var profile = _types[type].Locomotor;
-        var ordinary = upper.Resolver(type, profile);
-        if (ordinary.CanStop(goal) && ordinary.CanReach(from, goal, StepCancellation)) return upper;
-        var below = lower.Resolver(type, profile);
-        return below.CanStop(goal) && below.CanReach(from, goal, StepCancellation) ? lower : upper;
+        if (upper.CanStop(type, profile, goal) && upper.CanReach(type, profile, from, goal, StepCancellation)) return upper;
+        return lower.CanStop(type, profile, goal) && lower.CanReach(type, profile, from, goal, StepCancellation) ? lower : upper;
     }
 
     private void RefreshUnderpassGrid()
     {
         if (_underpassNavigation is not { } navigation) return;
         var grid = ComposeFootprints(_underpassBase!, lower: true);
-        if (!ReferenceEquals(grid, navigation.Grid)) navigation.SetGrid(grid);
+        if (!ReferenceEquals(grid, navigation.Grid)) navigation.UpdateGrid(grid);
     }
 
     private void WriteUnderpass(BinaryWriter writer)
@@ -130,7 +128,7 @@ public sealed partial class SimulationWorld
         if (archive.Reading)
         {
             _underpassBase = _underpassBase!.ReadRuntimeState(archive.Reader!);
-            navigation.SetGrid(_underpassBase.ReadRuntimeState(archive.Reader!));
+            navigation.UpdateGrid(_underpassBase.ReadRuntimeState(archive.Reader!));
         }
         else
         {

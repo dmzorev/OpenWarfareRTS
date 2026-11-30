@@ -8,11 +8,10 @@ public sealed partial class SimulationWorld
     public int GroupRouteBuilds => _navigation?.GroupBuilds ?? 0;
     public int GroupRouteVisitedCells => _navigation?.GroupVisitedCells ?? 0;
     public double GroupRouteBuildMilliseconds => _groundMovement.GroupRouteBuildMilliseconds;
-    internal long GroupSlotSearchTicks => _groundMovement.GroupSlotSearchTicks;
-    public int GroupSlotCount => _groundMovement.GroupSlots.Length;
+    public int GroupSlotCount => _groundMovement.GroupSlotCount;
 
     private void SetGroupTarget(WorldPosition position, int[] members, UnitActionKind action = UnitActionKind.Move, bool queued = false,
-        TerrainRoutePlanner? planner = null)
+        NavigationMap? planner = null)
     {
         bool Eligible(int i) => _types[_entityHandles[i].Get<EntityIdentity>().Type].Movable && !UpgradeImmobilizes(_entityHandles[i]) && !IsTransformationLocked(_entityHandles[i]) && (action != UnitActionKind.AttackMove || OrderWeapon(i) is not null);
         foreach (int i in members) if (!Eligible(i)) EmitEvent(new(Tick, WorldEventKind.InvalidOrder, _entityHandles[i].Get<EntityIdentity>().Id));
@@ -49,18 +48,16 @@ public sealed partial class SimulationWorld
                 continue;
             }
             if (plan.Anchor != position) EmitEvent(new(Tick, WorldEventKind.DestinationAdjusted, default, plan.Anchor));
-            if (!deferred) _groundMovement.BeginGroup(planner, plan);
             long cohort = checked(++_orderGroupSequence);
-            plan.Assign((index, destination) =>
+            _groundMovement.AssignGroup(planner, plan, (index, destination) =>
             {
                 var goal = !deferred && _underpassNavigation is not null ? GroundPosition(destination, position.Elevation, planner.Grid) : destination;
                 IssueOrder(index, new(action, goal, Group: true, Cohort: cohort), queued);
             });
-            if (!deferred) _groundMovement.RememberGroup(plan);
         }
     }
 
-    private GroupDestinations.Member GroupMember(int index)
+    private NavigationGroupMember GroupMember(int index)
     {
         var actor = _entityHandles[index];
         var identity = actor.Get<EntityIdentity>();

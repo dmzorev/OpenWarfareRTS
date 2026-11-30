@@ -76,7 +76,7 @@ public sealed partial class SimulationWorld
     private bool FlightFiringArc(Entity actor, WorldPosition target)
     {
         if (!IsAircraft(actor)) return true;
-        var d = FlightMath.Direction(actor.Get<FlightState>().Heading); var p = actor.Get<SpatialState>().Position;
+        var d = AirMovement.Direction(actor.Get<FlightState>().Heading); var p = actor.Get<SpatialState>().Position;
         long x = (long)target.X - p.X, y = (long)target.Y - p.Y;
         if (x == 0 && y == 0) return TypeOf(actor).Flight!.Mode == FlightMode.Hover;
         long dot = x * d.X + y * d.Y;
@@ -478,7 +478,7 @@ public sealed partial class SimulationWorld
         var next = AirMovement.PreciseStep(p, target, speed, vertical, synchronize);
         if (followRelief && FlightRelief.HasRelief) next = FollowFlightRelief(p, next, TypeOf(actor));
         if (!LandingClear(actor, p, next, f.Base)) return false;
-        if (p.X != next.X || p.Y != next.Y) FaceFlight(actor, f, FlightMath.Heading(target.X - p.X, target.Y - p.Y));
+        if (p.X != next.X || p.Y != next.Y) FaceFlight(actor, f, AirMovement.Heading(target.X - p.X, target.Y - p.Y));
         actor.Get<SpatialState>().Position = next;
         return next == target;
     }
@@ -486,7 +486,7 @@ public sealed partial class SimulationWorld
     private static void FaceFlight(Entity actor, FlightState f, int heading)
     {
         f.Heading = heading;
-        actor.Get<PresentationState>().BodyFacing = FlightMath.Direction(heading);
+        actor.Get<PresentationState>().BodyFacing = AirMovement.Direction(heading);
     }
 
     private bool LandingClear(Entity actor, WorldPosition from, WorldPosition to, EntityId provider)
@@ -535,7 +535,7 @@ public sealed partial class SimulationWorld
         actor.Get<SpatialState>().Position = next;
         motion.Moving = go && !AirMovement.Reached(p, next, target, forward, f.Speed);
         f.Phase = go ? FlightPhase.Flying : forward ? FlightPhase.Loitering : FlightPhase.Hovering;
-        actor.Get<PresentationState>().BodyFacing = FlightMath.Direction(f.Heading);
+        actor.Get<PresentationState>().BodyFacing = AirMovement.Direction(f.Heading);
     }
 
     private FacingDirection AirSeparation(Entity actor)

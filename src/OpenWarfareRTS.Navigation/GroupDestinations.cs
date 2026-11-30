@@ -1,8 +1,9 @@
 namespace OpenWarfareRTS.Core.Navigation;
 
+public readonly record struct NavigationGroupMember(EntityId Id, WorldPosition Position, int Index, int UnitType);
+
 internal static class GroupDestinations
 {
-    internal readonly record struct Member(EntityId Id, WorldPosition Position, int Index, int UnitType = 0);
     // Destination packing is in world units too; increasing terrain CellSize must not spread a crowd out.
 
 
@@ -65,10 +66,10 @@ internal static class GroupDestinations
         }
     }
 
-    internal static void Assign(Member[] members, WorldPosition[] slots, Action<int, WorldPosition> assign)
+    internal static void Assign(NavigationGroupMember[] members, WorldPosition[] slots, Action<int, WorldPosition> assign)
     {
-        var xMembers = Comparer<Member>.Create((a, b) => Compare(a.Position, b.Position, true, a.Id.Value, b.Id.Value));
-        var yMembers = Comparer<Member>.Create((a, b) => Compare(a.Position, b.Position, false, a.Id.Value, b.Id.Value));
+        var xMembers = Comparer<NavigationGroupMember>.Create((a, b) => Compare(a.Position, b.Position, true, a.Id.Value, b.Id.Value));
+        var yMembers = Comparer<NavigationGroupMember>.Create((a, b) => Compare(a.Position, b.Position, false, a.Id.Value, b.Id.Value));
         var xSlots = Comparer<WorldPosition>.Create((a, b) => Compare(a, b, true, 0, 0));
         var ySlots = Comparer<WorldPosition>.Create((a, b) => Compare(a, b, false, 0, 0));
         Split(0, members.Length);

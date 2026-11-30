@@ -73,7 +73,7 @@ internal static partial class NavigationBaselineBenchmark
             foreach (var pose in poses) receivers.Add(pose.Id, new(pose.Current, null));
         }
 
-        var planner = world.NavigationDiagnostics!;
+        var planner = world.NavigationDiagnostics!.Planner;
         int searches = 0, yields = 0, queueWait = 0;
         var active = new List<double>();
         double cold = 0, edits = 0, total = 0;

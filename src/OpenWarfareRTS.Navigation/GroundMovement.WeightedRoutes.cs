@@ -3,7 +3,7 @@ using OpenWarfareRTS.Core.Simulation;
 
 namespace OpenWarfareRTS.Core.Navigation;
 
-internal sealed partial class GroundMovement
+public sealed partial class GroundMovement
 {
     private readonly ref partial struct MovementTick
     {

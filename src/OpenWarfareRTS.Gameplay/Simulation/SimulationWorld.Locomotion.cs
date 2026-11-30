@@ -4,7 +4,7 @@ namespace OpenWarfareRTS.Core;
 
 public sealed partial class SimulationWorld
 {
-    internal TerrainRoutePlanner? NavigationDiagnostics => _navigation;
+    internal NavigationMap? NavigationDiagnostics => _navigation;
 
     internal bool TryReadNavigationProgress(EntityId id, out WorldPosition position, out WorldPosition target, out bool moving)
     {
@@ -21,7 +21,8 @@ public sealed partial class SimulationWorld
         return false;
     }
 
-    private DestinationResolver Resolver(int unitType) => _navigation!.Resolver(unitType, _types[unitType].Locomotor);
+    private bool CanReach(int unitType, WorldPosition from, WorldPosition destination, CancellationToken token) =>
+        _navigation!.CanReach(unitType, _types[unitType].Locomotor, from, destination, token);
 
     private bool StopAllowed(int unitType, WorldPosition position) =>
         _types[unitType].Flight is not null || _construction?.SiteStopClear(position, _types[unitType].Body) != false &&

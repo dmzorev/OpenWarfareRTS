@@ -55,21 +55,21 @@ public sealed class GlobalNavigationCache
     public int RouteCount { get { lock (_gate) return _routes.Count; } }
     public int PinnedGraphCount { get { lock (_gate) return _pinned.Count; } }
 
-    internal readonly record struct GroupMember(GroupDestinations.Member Member, uint Owner, Locomotor? Profile);
+    public readonly record struct GroupMember(NavigationGroupMember Member, uint Owner, Locomotor? Profile);
 
-    internal int Prewarm(NavigationGrid grid, IReadOnlyList<Locomotor> profiles)
+    public int Prewarm(NavigationMap map)
     {
         int built = 0;
-        foreach (var profile in profiles)
+        foreach (var profile in map.Planner.Profiles)
             foreach (var size in Enum.GetValues<NavigationSizeClass>())
             {
-                Get(grid, profile, size, GlobalGraphOptions.None);
+                Get(map.Grid, profile, size, GlobalGraphOptions.None);
                 built++;
             }
         return built;
     }
 
-    internal (int Index, WorldPosition[] Points)[]? PlanGroup(NavigationGrid grid, WorldPosition destination, GroupMember[] group,
+    public (int Index, WorldPosition[] Points)[]? PlanGroup(NavigationGrid grid, WorldPosition destination, GroupMember[] group,
         string portalState, Func<uint, int, TransitPortalLink[]> transitLinks)
     {
         var profiles = group.Select(actor => actor.Profile).OfType<Locomotor>().Distinct().ToArray();

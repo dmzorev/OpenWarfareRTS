@@ -1,14 +1,14 @@
 namespace OpenWarfareRTS.Core.Navigation;
 
-internal sealed class TransitRouting
+public sealed class TransitRouting
 {
-    internal const long TransitTimeScale = 1024;
+    public const long TransitTimeScale = 1024;
     private readonly Dictionary<(RouteGeometry Graph, int Goal), long[]> _transitFields = [];
     private int _transitFieldCells;
 
-    internal readonly record struct Passage(int Entry, int Exit, long Duration);
+    public readonly record struct Passage(int Entry, int Exit, long Duration);
 
-    internal static Passage Find(WorldPosition from, WorldPosition goal, IReadOnlyList<WorldPosition> candidates,
+    public static Passage Find(WorldPosition from, WorldPosition goal, IReadOnlyList<WorldPosition> candidates,
         Func<WorldPosition, WorldPosition, bool, long> groundCost, Func<int, int, long?> travelTicks, out bool groundReachable)
     {
         groundReachable = false;
@@ -58,11 +58,11 @@ internal sealed class TransitRouting
         return result;
     }
 
-    internal long GroundCost(TerrainRoutePlanner planner, int unitType, Locomotor locomotor, int speed,
+    public long GroundCost(NavigationMap map, int unitType, Locomotor locomotor, int speed,
         WorldPosition from, WorldPosition to, bool cacheAtOrigin, CancellationToken token)
     {
-        var locator = planner.Resolver(unitType, locomotor);
-        var grid = planner.Grid;
+        var locator = map.Planner.Resolver(unitType, locomotor);
+        var grid = map.Grid;
         var profile = locator.Profile;
         if (TerrainGeometry.Clear(grid, from, to, profile.Body, profile))
         {

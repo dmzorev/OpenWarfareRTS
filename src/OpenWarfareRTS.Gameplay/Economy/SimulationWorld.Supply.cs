@@ -153,7 +153,7 @@ public sealed partial class SimulationWorld
         (!TryGetEntity(id, out var source) || source.Has<MineState>() && source.Get<MineState>().Remaining == 0);
 
     private bool CanApproachSupply(int type, WorldPosition from, WorldPosition point) =>
-        StopAllowed(type, point) && (_navigation is null || Resolver(type).CanReach(from, point, StepCancellation));
+        StopAllowed(type, point) && (_navigation is null || CanReach(type, from, point, StepCancellation));
 
     private void ApproachFootprint(int index, Entity station)
     {

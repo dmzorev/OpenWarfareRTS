@@ -431,7 +431,7 @@ internal sealed partial class ConstructionSystem
     private bool IsEvacuating(Entity actor, ConstructionProject project)
     {
         var motion = actor.Get<MotionState>();
-        return motion.Moving && actor.Get<NavigationAgentState>().WaitTicks < 8 &&
+        return motion.Moving && !GroundMovement.HasWaited(actor, 8) &&
             !SiteTouches(project, motion.Target, motion.Target, TypeOf(actor).Body);
     }
 

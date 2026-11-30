@@ -3,12 +3,13 @@ using OpenWarfareRTS.Core.Simulation;
 
 namespace OpenWarfareRTS.Core.Navigation;
 
-internal readonly record struct MovementProfile(Locomotor Locomotor, BodyShape Body, bool Aircraft, bool ForecastBody)
+public readonly record struct MovementProfile(Locomotor Locomotor, bool Aircraft)
 {
+    internal BodyShape Body => Locomotor.Body;
     internal int BodyExtent => Math.Max(Body.HalfWidth, Body.HalfHeight);
 }
 
-internal interface IGroundMovementRules
+public interface IGroundMovementRules
 {
     bool HasReservations { get; }
     bool IsOnMap(Entity actor);
@@ -22,11 +23,11 @@ internal interface IGroundMovementRules
 }
 
 /// <summary>Plans and advances ground movement over the simulation's existing ECS components.</summary>
-internal sealed partial class GroundMovement(MovementProfile[] profiles, IGroundMovementRules rules,
+public sealed partial class GroundMovement(MovementProfile[] profiles, IGroundMovementRules rules,
     Func<WorldPosition, WorldPosition, BodyShape, bool>? siteMovementClear)
 {
     private const int LocalSearchBudget = 64;
-    private readonly MovementProfile[] _profiles = profiles;
+    private readonly MovementProfile[] _profiles = profiles.ToArray();
     private readonly IGroundMovementRules _rules = rules;
     private readonly Func<WorldPosition, WorldPosition, BodyShape, bool>? _siteMovementClear = siteMovementClear;
     private readonly LocalMotionSearch _localSearch = new();
@@ -40,37 +41,55 @@ internal sealed partial class GroundMovement(MovementProfile[] profiles, IGround
     private EntityId[] _cohortIds = [];
     private NavigationForecastIntent[] _forecastIntents = [];
 
-    internal ReadOnlySpan<WorldPosition> GroupSlots => _groupSlots;
-    internal void InvalidateGroupTranslation() => _bulkAllowed = false;
-    internal double GroupRouteBuildMilliseconds { get; private set; }
-    internal bool GroupTranslating { get; private set; }
-    internal int NavigationWaitingCount { get; private set; }
-    internal int NavigationLocalSearches { get; private set; }
-    internal int NavigationYields { get; private set; }
-    internal int NavigationGoalExchanges { get; private set; }
-    internal int NavigationQueueWaitingCount { get; private set; }
+    public int GroupSlotCount => _groupSlots.Length;
+    public void InvalidateGroupTranslation() => _bulkAllowed = false;
+    public double GroupRouteBuildMilliseconds { get; private set; }
+    public bool GroupTranslating { get; private set; }
+    public int NavigationWaitingCount { get; private set; }
+    public int NavigationLocalSearches { get; private set; }
+    public int NavigationYields { get; private set; }
+    public int NavigationGoalExchanges { get; private set; }
+    public int NavigationQueueWaitingCount { get; private set; }
     internal long NavigationMovementTicks { get; private set; }
     internal long NavigationForecastTicks { get; private set; }
     internal Action<LocalNavigationEvent>? ObserveLocalNavigation { get; set; }
     internal NavigationForecastObserver? ObserveNavigationForecast { get; set; }
 
-    internal void Step(TerrainRoutePlanner planner, TerrainRoutePlanner? lower, MotionIndex index,
+    /// <summary>Advances a tick using the world's live handles, previously indexed bodies and canonical movement order.</summary>
+    public void Step(NavigationMap map, NavigationMap? lower, MotionIndex index,
         Entity[] actors, ReadOnlySpan<int> movementOrder, Dictionary<EntityId, int> membership,
         long tick, int speed, CancellationToken token) =>
-        new MovementTick(this, planner, lower, index, actors, movementOrder, membership, tick, speed).Step(token);
+        new MovementTick(this, map.Planner, lower?.Planner, index, actors, movementOrder, membership, tick, speed).Step(token);
 
-    internal void SnapshotGroup(RuntimeArchive archive) => archive.Fields(this, "_bulkAllowed", "_groupSlots");
-
-    internal static void RegisterSnapshotLayouts(RuntimeArchive archive)
+    public void WriteGroupSlots(BinaryWriter writer)
     {
+        writer.Write(_groupSlots.Length);
+        foreach (var point in _groupSlots) { writer.Write(point.X); writer.Write(point.Y); }
+    }
+
+    public void SnapshotGroup(RuntimeArchive archive)
+    {
+        EnsureSnapshotLayouts(archive);
+        archive.Fields(this, "_bulkAllowed", "_groupSlots");
+    }
+
+    private static void EnsureSnapshotLayouts(RuntimeArchive archive)
+    {
+        if (archive.HasLayout<NavigationAgentState>()) return;
+        archive.Layout<EntityId>("Value");
+        archive.Layout<WorldPosition>("X", "Y", "Elevation");
         archive.Layout<NavigationAgentState>("TerrainStranded", "GroupMember", "GoalCell", "OrderGroup", "WaitTicks",
             "PathLength", "PathCursor", "YieldFor", "YieldDeadline", "LastProgressTick", "LocalTarget", "Route", "LocalPath");
         archive.Layout<NavigationRoute>("Points", "Revision", "Cursor", "Waypoint", "HasWaypoint", "CostPrefix");
     }
 
-    internal static void SnapshotAgent(RuntimeArchive archive, Entity entity) => archive.Component<NavigationAgentState>(entity);
+    public static void SnapshotAgent(RuntimeArchive archive, Entity entity)
+    {
+        EnsureSnapshotLayouts(archive);
+        archive.Component<NavigationAgentState>(entity);
+    }
 
-    internal static void WriteAgentState(BinaryWriter writer, Entity entity)
+    public static void WriteAgentState(BinaryWriter writer, Entity entity)
     {
         ref var agent = ref entity.Get<NavigationAgentState>();
         writer.Write(agent.GoalCell); writer.Write(agent.GroupMember); writer.Write(agent.WaitTicks);
@@ -82,18 +101,55 @@ internal sealed partial class GroundMovement(MovementProfile[] profiles, IGround
         { writer.Write(point.X); writer.Write(point.Y); }
     }
 
-    internal static void SetTarget(Entity entity, WorldPosition target, int? goalCell)
+    public static void SetTarget(Entity entity, WorldPosition target, NavigationMap? map)
     {
         ref var motion = ref entity.Get<MotionState>();
         ref var agent = ref entity.Get<NavigationAgentState>();
         ResetPath(ref agent);
         agent.OrderGroup = 0; motion.MovementRemainder = 0; agent.LocalTarget = default;
         motion.Target = target;
-        if (goalCell is { } cell) agent.GoalCell = cell;
+        if (map is not null) agent.GoalCell = map.Grid.CellAt(target);
         motion.Moving = entity.Get<SpatialState>().Position != target;
     }
 
-    internal static void Halt(Entity entity)
+    /// <summary>Attaches navigation state to a newly placed actor during a structural ECS phase.</summary>
+    public static void InitializeActor(Entity entity, NavigationMap? map)
+    {
+        var position = entity.Get<SpatialState>().Position;
+        entity.Add(new NavigationAgentState(map?.Grid.CellAt(position) ?? -1, map is not null));
+    }
+
+    public static bool IsStranded(Entity actor) => actor.Get<NavigationAgentState>().TerrainStranded;
+
+    public static void SetStranded(Entity actor, bool stranded) => actor.Get<NavigationAgentState>().TerrainStranded = stranded;
+
+    public static bool HasWaited(Entity actor, int ticks) => actor.Get<NavigationAgentState>().WaitTicks >= ticks;
+
+    public static void AssignCohort(Entity actor, bool group, long cohort)
+    {
+        ref var agent = ref actor.Get<NavigationAgentState>();
+        agent.GroupMember = group;
+        agent.OrderGroup = cohort;
+    }
+
+    public static void WriteCohortState(BinaryWriter writer, Entity actor) =>
+        writer.Write(actor.Get<NavigationAgentState>().OrderGroup);
+
+    public static void ClearLocalDetour(Entity actor) => ClearLocalDetour(ref actor.Get<NavigationAgentState>());
+
+    public static void SetAirTarget(Entity actor, WorldPosition requested, BodyShape body, int width, int depth)
+    {
+        var position = actor.Get<SpatialState>().Position;
+        ref var motion = ref actor.Get<MotionState>();
+        motion.Target = new(Math.Clamp(requested.X, body.HalfWidth, width - body.HalfWidth),
+            Math.Clamp(requested.Y, body.HalfHeight, depth - body.HalfHeight), position.Elevation);
+        motion.Moving = requested.X != position.X || requested.Y != position.Y;
+        ref var agent = ref actor.Get<NavigationAgentState>();
+        agent.GroupMember = false;
+        agent.TerrainStranded = false;
+    }
+
+    public static void Halt(Entity entity)
     {
         ref var motion = ref entity.Get<MotionState>();
         motion.Moving = false;
@@ -109,13 +165,13 @@ internal sealed partial class GroundMovement(MovementProfile[] profiles, IGround
         agent.Route = null;
     }
 
-    internal static void ClearLocalDetour(ref NavigationAgentState agent)
+    private static void ClearLocalDetour(ref NavigationAgentState agent)
     {
         agent.PathLength = agent.PathCursor = 0;
         agent.YieldFor = default; agent.YieldDeadline = 0;
     }
 
-    internal static WorldPosition GroundPosition(WorldPosition point, int fallback, NavigationGrid? grid) =>
+    public static WorldPosition GroundPosition(WorldPosition point, int fallback, NavigationGrid? grid) =>
         point with { Elevation = grid?.HasSurface == true ? grid.SurfaceElevationAt(point) : fallback };
 
     private readonly ref partial struct MovementTick(GroundMovement movement, TerrainRoutePlanner navigation,
@@ -179,7 +235,16 @@ internal sealed partial class GroundMovement(MovementProfile[] profiles, IGround
         return budget / 1024;
     }
 
-    internal void StepDirect(ref SpatialState spatial, ref MotionState motion, int unitType, int speed, bool spatialMovement)
+    /// <summary>Advances direct movement in a world that does not use a navigation map.</summary>
+    public void StepDirect(World? storage, int speed, bool spatialMovement)
+    {
+        if (storage is null) return;
+        lock (FrentStorageAccess.Gate)
+            foreach (var (spatial, motion, identity) in storage.Query<SpatialState, MotionState, EntityIdentity>())
+                StepDirect(ref spatial.Value, ref motion.Value, identity.Value.Type, speed, spatialMovement);
+    }
+
+    private void StepDirect(ref SpatialState spatial, ref MotionState motion, int unitType, int speed, bool spatialMovement)
     {
         if (!motion.Moving) return;
         var profile = _profiles[unitType];

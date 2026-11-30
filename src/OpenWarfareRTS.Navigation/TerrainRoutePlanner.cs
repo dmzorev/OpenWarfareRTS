@@ -19,7 +19,8 @@ internal sealed partial class TerrainRoutePlanner
 
     internal NavigationGrid Grid { get; private set; }
     internal bool UsesWeightedRoutes => _weighted is not null;
-    internal NavigationProfiles Profiles { get; }
+    internal ReadOnlySpan<Locomotor> Profiles => _profiles;
+    private readonly Locomotor[] _profiles;
     internal int BuiltFields => _weighted?.Builds ?? _pointPaths.LastBuildCount;
     internal int VisitedCells => _weighted?.Visited ?? _pointPaths.LastVisitedCells;
     internal double BuildMilliseconds => _weighted?.Milliseconds ?? _pointPaths.LastBuildMilliseconds;
@@ -37,11 +38,11 @@ internal sealed partial class TerrainRoutePlanner
         Func<IGridPathfinder>? customPathfinder, bool coarseCorridors = false)
     {
         Grid = grid;
-        Profiles = profiles;
-        _profileIndices = profiles.ProfileByType;
+        _profiles = profiles.Profiles.ToArray();
+        _profileIndices = profiles.ProfileByType.ToArray();
         if (profiles.UseWeighted)
         {
-            _weighted = new(grid, profiles.Profiles, workers, budget, cache, reverse, profiles.UseClearance);
+            _weighted = new(grid, _profiles, workers, budget, cache, reverse, profiles.UseClearance);
             if (coarseCorridors && profiles.UseClearance)
             {
                 _weighted.UseAddressedPreparation();

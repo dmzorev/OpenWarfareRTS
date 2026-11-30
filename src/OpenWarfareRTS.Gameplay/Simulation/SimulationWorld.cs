@@ -23,7 +23,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
     private readonly TransportSystem? _transport;
     private readonly ICombatTargetRule? _combatTargetRule;
     private readonly IEndOfTickRule? _endOfTick;
-    private readonly TerrainRoutePlanner? _navigation;
+    private readonly NavigationMap? _navigation;
     private readonly MotionIndex? _motion;
     private readonly GroundMovement _groundMovement;
     private MotionIndex? _combatIndex;
@@ -124,8 +124,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             _transport = new(this, transport.Create(), _types, mechanics.CargoTransfers);
         if (mechanics.Construction is { } construction && (usesConstruction || !ReferenceEquals(construction, GameplayMechanics.BuiltInConstruction)))
             _construction = new(this, construction.Create(), mechanics.ConstructionPayment);
-        _groundMovement = new(_types.Select(t => new MovementProfile(t.Locomotor, t.Body,
-            t.Flight is not null, t.Movable || t.Footprint is null)).ToArray(), this,
+        _groundMovement = new(_types.Select(t => new MovementProfile(t.Locomotor, t.Flight is not null)).ToArray(), this,
             _construction is { } sites ? sites.SiteMovementClear : null);
         _combatTargetRule = mechanics.CombatTargeting?.Create();
         _endOfTick = mechanics.EndOfTick?.Create();
@@ -286,7 +285,6 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             ref var entityCombat = ref entity.Get<CombatState>();
             ref var entityOrders = ref entity.Get<OrderState>();
             ref var entityMotion = ref entity.Get<MotionState>();
-            ref var entityNavigation = ref entity.Get<NavigationAgentState>();
             int health = entity.Get<HealthState>().Current;
             var type = _types[entityIdentity.Type];
             uint states = entityPresentation.VisualStates;
@@ -323,7 +321,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 new(entityOwnership.Owner, facing.PreviousBodyFacing, facing.BodyFacing,
                     externalCargo ? facing.PreviousBodyFacing : facing.PreviousWeaponFacing, externalCargo ? facing.BodyFacing : facing.WeaponFacing,
                     entityPresentation.BodyAnimation, entityPresentation.WeaponAnimation, states),
-                new(entityOrders.ActiveOrder.Kind, entityOrders.OrderPhase, entityMotion.Target, entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Build or UnitActionKind.UpgradeSupport or UnitActionKind.Capture or UnitActionKind.Pickup ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget, entityOrders.PendingOrders?.Count ?? 0, entityCombat.WeaponReadyTick, capture.Progress, capture.Duration), health, weaponOffset, entityCombat.Weapons.Length, entityNavigation.TerrainStranded, rally.HasRally, rally.Rally, carrier, construction, entityOrders.AutoBuild, supply, upgrade, captureTarget)
+                new(entityOrders.ActiveOrder.Kind, entityOrders.OrderPhase, entityMotion.Target, entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Build or UnitActionKind.UpgradeSupport or UnitActionKind.Capture or UnitActionKind.Pickup ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget, entityOrders.PendingOrders?.Count ?? 0, entityCombat.WeaponReadyTick, capture.Progress, capture.Duration), health, weaponOffset, entityCombat.Weapons.Length, GroundMovement.IsStranded(entity), rally.HasRally, rally.Rally, carrier, construction, entityOrders.AutoBuild, supply, upgrade, captureTarget)
                 { Cloaked = IsOpticallyConcealed(entity), UnderBridge = underBridge, Emitter = ReadEmitterVisual(entity), QuarterTurns = type.Footprint is not null ? RotationOf(entity) : 0, Transformation = transformation,
                     ExternalCargo = externalCargo, Transit = ReadTransitPose(entityIdentity.Id),
                     TransitEndpoint = ReadTransitEndpointPose(entityIdentity.Id, type),
@@ -375,13 +373,12 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             {
                 var entityIdentity = entity.Get<EntityIdentity>();
                 ref var entityMotion = ref entity.Get<MotionState>();
-                ref var entityNavigation = ref entity.Get<NavigationAgentState>();
                 var position = entity.Get<SpatialState>().Position;
                 writer.Write(entityIdentity.Id.Value); writer.Write(entityIdentity.Type); writer.Write(entity.Get<HealthState>().Current);
                 writer.Write(RotationOf(entity));
                 writer.Write(position.X); writer.Write(position.Y); writer.Write(position.Elevation);
                 writer.Write(entityMotion.Target.X); writer.Write(entityMotion.Target.Y); writer.Write(entityMotion.Target.Elevation);
-                writer.Write(entityMotion.Moving); writer.Write(entityNavigation.TerrainStranded);
+                writer.Write(entityMotion.Moving); writer.Write(GroundMovement.IsStranded(entity));
                 writer.Write(entityMotion.MovementRemainder);
                 WritePresentation(writer, entity); WriteOrders(writer, entity); WriteWeapons(writer, entity);
                 TransportSystem.WriteEntityState(_transport, writer, entity);
@@ -400,8 +397,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             else
             {
                 _navigation.WriteState(writer);
-                writer.Write(_groundMovement.GroupSlots.Length);
-                foreach (var point in _groundMovement.GroupSlots) { writer.Write(point.X); writer.Write(point.Y); }
+                _groundMovement.WriteGroupSlots(writer);
                 _groundMovement.WriteGroupState(writer, _navigation, _entityHandles.AsSpan(0, Count));
             }
         }
@@ -575,16 +571,11 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         ref var entity = ref _entityHandles[index];
         ref var entitySpatial = ref entity.Get<SpatialState>();
         var entityIdentity = entity.Get<EntityIdentity>();
-        ref var entityNavigation = ref entity.Get<NavigationAgentState>();
-        ref var entityMotion = ref entity.Get<MotionState>();
         if ((!_types[entityIdentity.Type].Movable || UpgradeImmobilizes(entity)) && position != entitySpatial.Position)
         { EmitEvent(new(Tick, WorldEventKind.InvalidOrder, entityIdentity.Id)); return false; }
         if (IsAircraft(entity))
         {
-            var body = _types[entityIdentity.Type].Body;
-            entityMotion.Target = new(Math.Clamp(position.X, body.HalfWidth, Width - body.HalfWidth), Math.Clamp(position.Y, body.HalfHeight, Depth - body.HalfHeight), entitySpatial.Position.Elevation);
-            entityMotion.Moving = position.X != entitySpatial.Position.X || position.Y != entitySpatial.Position.Y;
-            entityNavigation.GroupMember = false; entityNavigation.TerrainStranded = false;
+            GroundMovement.SetAirTarget(entity, position, _types[entityIdentity.Type].Body, Width, Depth);
             return true;
         }
         if (_navigation is not null)
@@ -595,8 +586,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 EmitEvent(new(Tick, WorldEventKind.NoRoute, entityIdentity.Id, position, entityIdentity.Type));
                 return false;
             }
-            if (!planner.Resolver(entityIdentity.Type, _types[entityIdentity.Type].Locomotor)
-                .Resolve(entitySpatial.Position, position, out var resolved, StepCancellation))
+            if (!planner.ResolveDestination(entityIdentity.Type, _types[entityIdentity.Type].Locomotor, entitySpatial.Position, position, out var resolved, StepCancellation))
             { EmitEvent(new(Tick, WorldEventKind.NoRoute, entityIdentity.Id, position, entityIdentity.Type)); return false; }
             if (resolved != position) EmitEvent(new(Tick, WorldEventKind.DestinationAdjusted, entityIdentity.Id, resolved, entityIdentity.Type));
             position = resolved;
@@ -611,7 +601,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         { EmitEvent(new(Tick, WorldEventKind.NoRoute, entityIdentity.Id, position, entityIdentity.Type)); return false; }
         var target = _mechanics.SpatialMovement || _underpassNavigation is not null
             ? position : GroundPosition(position, entitySpatial.Position.Elevation);
-        GroundMovement.SetTarget(entity, target, _navigation?.Grid.CellAt(position));
+        GroundMovement.SetTarget(entity, target, _navigation);
         return true;
     }
 
@@ -644,8 +634,9 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         {
             var storage = Storage;
             state = producer is null
-                ? storage.Create(new EntityIdentity(id, unitType), type.Definition, new SpatialState(position), health, orders, new MotionState(position), new NavigationAgentState(_navigation?.Grid.CellAt(position) ?? -1, _navigation is not null), new CombatState(type), new PresentationState(type.IdleAnimation, Tick, states), new OwnershipState(owner))
-                : storage.Create(new EntityIdentity(id, unitType), type.Definition, new SpatialState(position), health, orders, new MotionState(position), new NavigationAgentState(_navigation?.Grid.CellAt(position) ?? -1, _navigation is not null), new CombatState(type), new PresentationState(type.IdleAnimation, Tick, states), new OwnershipState(owner), producer);
+                ? storage.Create(new EntityIdentity(id, unitType), type.Definition, new SpatialState(position), health, orders, new MotionState(position), new CombatState(type), new PresentationState(type.IdleAnimation, Tick, states), new OwnershipState(owner))
+                : storage.Create(new EntityIdentity(id, unitType), type.Definition, new SpatialState(position), health, orders, new MotionState(position), new CombatState(type), new PresentationState(type.IdleAnimation, Tick, states), new OwnershipState(owner), producer);
+            GroundMovement.InitializeActor(state, _navigation);
             if (quarterTurns != 0)
             {
                 state.Add(new FootprintOrientation(quarterTurns));

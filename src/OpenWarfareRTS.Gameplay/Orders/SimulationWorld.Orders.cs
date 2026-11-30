@@ -48,7 +48,6 @@ public sealed partial class SimulationWorld
         if (order.Kind == UnitActionKind.UpgradeSupport && !CanSupportUpgradeProject(entity, order.Target)) return false;
         var entityIdentity = entity.Get<EntityIdentity>();
         ref var entityPresentation = ref entity.Get<PresentationState>();
-        ref var entityNavigation = ref entity.Get<NavigationAgentState>();
         ref var entityOrders = ref entity.Get<OrderState>();
         ref var entityMotion = ref entity.Get<MotionState>();
         if (UpgradeImmobilizes(entity) && order.Kind is not (UnitActionKind.UnloadAt or UnitActionKind.Stop)) return false;
@@ -95,8 +94,7 @@ public sealed partial class SimulationWorld
                 else
                 {
                     if (!SetTarget(index, order.Position)) return false;
-                    entityNavigation.GroupMember = order.Group;
-                    entityNavigation.OrderGroup = order.Cohort;
+                    GroundMovement.AssignCohort(entity, order.Group, order.Cohort);
                 }
                 _journeys.Remove(entityIdentity.Id.Value);
             }
@@ -134,7 +132,6 @@ public sealed partial class SimulationWorld
         {
             int i = _movementOrder[orderIndex]; ref var entity = ref _entityHandles[i];
             var entityIdentity = entity.Get<EntityIdentity>();
-            ref var entityNavigation = ref entity.Get<NavigationAgentState>();
             ref var entityOrders = ref entity.Get<OrderState>();
             ref var entityMotion = ref entity.Get<MotionState>();
             if (!IsOnMap(entity) || (ReadLocalConditions(entity) & GameplayConditions.Constructing) != 0) continue;
@@ -148,7 +145,7 @@ public sealed partial class SimulationWorld
             if (IsAircraft(entity) && (entity.Get<FlightState>().ReturnRequested ||
                 entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is (UnitActionKind.Land or UnitActionKind.ReturnToBase)))
             { entityOrders.OrderPhase = OrderPhase.Waiting; continue; }
-            if (entityNavigation.TerrainStranded) { entityOrders.OrderPhase = OrderPhase.Waiting; continue; }
+            if (GroundMovement.IsStranded(entity)) { entityOrders.OrderPhase = OrderPhase.Waiting; continue; }
             if (!entityMotion.Moving && entityOrders.CombatTarget == default &&
                 _journeys.ContainsKey(entityIdentity.Id.Value)) continue;
             if (_bridgeDecks.Count != 0 && entityOrders.HasOrder && !entityMotion.Moving && entityOrders.CombatTarget == default &&
@@ -201,8 +198,7 @@ public sealed partial class SimulationWorld
                         else
                         {
                             SetTarget(i, entityOrders.ActiveOrder.Position);
-                            entityNavigation.GroupMember = entityOrders.ActiveOrder.Group;
-                            entityNavigation.OrderGroup = entityOrders.ActiveOrder.Cohort;
+                            GroundMovement.AssignCohort(entity, entityOrders.ActiveOrder.Group, entityOrders.ActiveOrder.Cohort);
                             entityOrders.OrderPhase = entityMotion.Moving ? OrderPhase.Moving : OrderPhase.Idle;
                         }
                     }
@@ -243,9 +239,8 @@ public sealed partial class SimulationWorld
 
     private static void WriteOrders(BinaryWriter writer, Frent.Entity entity)
     {
-        ref var entityNavigation = ref entity.Get<NavigationAgentState>();
         ref var entityOrders = ref entity.Get<OrderState>();
-        writer.Write(entityNavigation.OrderGroup); writer.Write(entityOrders.HasOrder); Write(entityOrders.ActiveOrder); writer.Write((int)entityOrders.OrderPhase); writer.Write(entityOrders.OrderStarted);
+        GroundMovement.WriteCohortState(writer, entity); writer.Write(entityOrders.HasOrder); Write(entityOrders.ActiveOrder); writer.Write((int)entityOrders.OrderPhase); writer.Write(entityOrders.OrderStarted);
         writer.Write(entityOrders.CombatTarget.Value);
         writer.Write(entityOrders.SuspendedOrder.HasValue);
         if (entityOrders.SuspendedOrder is { } suspended) Write(suspended);

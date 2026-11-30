@@ -13,7 +13,7 @@ public sealed partial class SimulationWorld
     public int PrewarmGlobalNavigation()
     {
         ThrowIfDisposed();
-        return _navigation is null ? 0 : GlobalNavigation.Prewarm(_navigation.Grid, _navigation.Profiles.Profiles);
+        return _navigation is null ? 0 : GlobalNavigation.Prewarm(_navigation);
     }
 
     /// <summary>Issues local Move orders for the global waypoint chain.</summary>

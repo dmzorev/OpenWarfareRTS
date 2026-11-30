@@ -10,18 +10,7 @@ public sealed partial class SimulationWorld
     public int NavigationYields => _groundMovement.NavigationYields;
     public int NavigationGoalExchanges => _groundMovement.NavigationGoalExchanges;
     public int NavigationQueueWaitingCount => _groundMovement.NavigationQueueWaitingCount;
-    internal long NavigationMovementTicks => _groundMovement.NavigationMovementTicks;
-    internal long NavigationForecastTicks => _groundMovement.NavigationForecastTicks;
-    internal Action<LocalNavigationEvent>? ObserveLocalNavigation
-    {
-        get => _groundMovement.ObserveLocalNavigation;
-        set => _groundMovement.ObserveLocalNavigation = value;
-    }
-    internal NavigationForecastObserver? ObserveNavigationForecast
-    {
-        get => _groundMovement.ObserveNavigationForecast;
-        set => _groundMovement.ObserveNavigationForecast = value;
-    }
+    internal GroundMovement NavigationMovementDiagnostics => _groundMovement;
 
     private void UpdateNavigation(CancellationToken token)
     {

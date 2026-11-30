@@ -2,16 +2,19 @@ using OpenWarfareRTS.Core.Presentation;
 
 namespace OpenWarfareRTS.Core.Navigation;
 
-internal readonly record struct FlightMotion(bool Forward, int Speed, int MinimumSpeed, int Acceleration,
+public readonly record struct FlightMotion(bool Forward, int Speed, int MinimumSpeed, int Acceleration,
     int TurnRate, int CruiseAltitude, int VerticalSpeed, int LookaheadRadius);
 
-internal static class AirMovement
+public static class AirMovement
 {
     private static readonly Comparison<EntityId> IdOrder = static (a, b) => a.Value.CompareTo(b.Value);
 
-    internal static int Approach(int value, int target, int step) => value + Math.Clamp(target - value, -step, step);
+    public static FacingDirection Direction(int heading) => FlightMath.Direction(heading);
+    public static int Heading(long dx, long dy) => FlightMath.Heading(dx, dy);
 
-    internal static WorldPosition Step(WorldPosition p, WorldPosition target, bool go, WorldPosition? aim,
+    public static int Approach(int value, int target, int step) => value + Math.Clamp(target - value, -step, step);
+
+    public static WorldPosition Step(WorldPosition p, WorldPosition target, bool go, WorldPosition? aim,
         FlightMotion flight, BodyShape body, int width, int depth, FacingDirection separation, ref int heading, ref int speed)
     {
         bool forward = flight.Forward;
@@ -49,7 +52,7 @@ internal static class AirMovement
         return next;
     }
 
-    internal static void AssignGroup(WorldPosition target, ReadOnlySpan<int> members, bool spread, int width, int depth,
+    public static void AssignGroup(WorldPosition target, ReadOnlySpan<int> members, bool spread, int width, int depth,
         Action<int, WorldPosition> assign)
     {
         int columns = Math.Max(1, (int)IntegerMath.SquareRoot((ulong)members.Length));
@@ -65,11 +68,11 @@ internal static class AirMovement
         }
     }
 
-    internal static bool Reached(WorldPosition from, WorldPosition to, WorldPosition target, bool forward, int speed) =>
+    public static bool Reached(WorldPosition from, WorldPosition to, WorldPosition target, bool forward, int speed) =>
         forward ? BodyGeometry.SegmentCircle(from, to, target, Math.Max(256, speed * 2))
             : to.X == target.X && to.Y == target.Y;
 
-    internal static WorldPosition AttackPassTarget(WorldPosition p, WorldPosition enemy, int heading, ref WorldPosition exitPoint)
+    public static WorldPosition AttackPassTarget(WorldPosition p, WorldPosition enemy, int heading, ref WorldPosition exitPoint)
     {
         if (exitPoint != default && DistanceSquared(p, exitPoint) > 512L * 512) return exitPoint;
         exitPoint = default;
@@ -78,7 +81,7 @@ internal static class AirMovement
         return exitPoint;
     }
 
-    internal static WorldPosition PreciseStep(WorldPosition p, WorldPosition target, int speed, int vertical, bool synchronize)
+    public static WorldPosition PreciseStep(WorldPosition p, WorldPosition target, int speed, int vertical, bool synchronize)
     {
         speed = Math.Max(1, speed);
         if (synchronize)
@@ -92,7 +95,7 @@ internal static class AirMovement
         return StepTowards(p, target, speed) with { Elevation = Approach(p.Elevation, target.Elevation, vertical) };
     }
 
-    internal static WorldPosition RunwayEntry(WorldPosition start, WorldPosition end, BodyShape body, FlightMotion flight, int width, int depth)
+    public static WorldPosition RunwayEntry(WorldPosition start, WorldPosition end, BodyShape body, FlightMotion flight, int width, int depth)
     {
         long dx = (long)end.X - start.X, dy = (long)end.Y - start.Y;
         long length = (long)IntegerMath.SquareRoot((ulong)(dx * dx + dy * dy));
@@ -106,7 +109,7 @@ internal static class AirMovement
         return new(start.X - (int)(dx * distance / length), start.Y - (int)(dy * distance / length), start.Elevation);
     }
 
-    internal static FacingDirection Separation(MotionIndex index, WorldPosition position, EntityId id, List<EntityId> candidates)
+    public static FacingDirection Separation(MotionIndex index, WorldPosition position, EntityId id, List<EntityId> candidates)
     {
         index.QueryLimited(position, 1024, 64, candidates);
         candidates.Sort(IdOrder);

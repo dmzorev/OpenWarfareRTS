@@ -84,7 +84,7 @@ public sealed partial class SimulationWorld
         {
             if (a.Reading) _baseGrid = _baseGrid.ReadRuntimeState(a.Reader!); else _baseGrid.WriteRuntimeState(a.Writer!);
             var grid = a.Reading ? _baseGrid.ReadRuntimeState(a.Reader!) : _navigation!.Grid;
-            if (a.Reading) _navigation!.SetGrid(grid); else grid.WriteRuntimeState(a.Writer!);
+            if (a.Reading) _navigation!.UpdateGrid(grid); else grid.WriteRuntimeState(a.Writer!);
         }
         a.Fields(this, "_orderGroupSequence", "_restrictPlayerCommands", "_nextProjectileId");
         _groundMovement.SnapshotGroup(a);
@@ -167,7 +167,6 @@ public sealed partial class SimulationWorld
         a.Layout<AnimationPlayback>("Animation", "StartTick", "DurationTicks");
         a.Layout<SpatialState>("Position", "Previous"); a.Layout<HealthState>("Current"); a.Layout<OwnershipState>("Owner");
         a.Layout<MotionState>("Target", "Moving", "MovementRemainder");
-        GroundMovement.RegisterSnapshotLayouts(a);
         a.Layout<UnitOrder>("Kind", "Position", "Target", "Group", "Cohort", "Ability", "ContactId", "BoardingRevision");
         a.Layout<OrderState>("ActiveOrder", "SuspendedOrder", "HasOrder", "AutoBuild", "OrderPhase", "PendingOrders", "CombatTarget", "OrderStarted");
         a.Layout<WeaponState>("Target", "ChargingTarget", "ReadyTick", "FireAtTick", "BurstRemaining", "AutoCast", "PreviousFacing", "Facing", "Animation");

@@ -28,11 +28,11 @@ internal static partial class LocalNavigationBenchmark
         var players = new PlayerPose[world.PlayerCount];
         var movingTypesByCell = new Dictionary<int, int>();
         var forecast = forecastMinGroup > 0 ? new LocalNavigationForecast(forecastMinGroup, ticks, poseIndices) : null;
-        if (forecast is not null) world.ObserveNavigationForecast = forecast.Observe;
+        if (forecast is not null) world.NavigationMovementDiagnostics.ObserveNavigationForecast = forecast.Observe;
 
         var conflicts = new Dictionary<(string Actor, string Other), Conflict>();
         int waypointWaits = 0, terrainBlocks = 0;
-        world.ObserveLocalNavigation = entry =>
+        world.NavigationMovementDiagnostics.ObserveLocalNavigation = entry =>
         {
             switch (entry.Kind)
             {
@@ -84,7 +84,7 @@ internal static partial class LocalNavigationBenchmark
             exchanges += world.NavigationGoalExchanges;
 
             world.CopyPoses(poses);
-            forecast?.ObserveResult(tick, world.NavigationForecastTicks, poses);
+            forecast?.ObserveResult(tick, world.NavigationMovementDiagnostics.NavigationForecastTicks, poses);
             CheckSweeps(world, scenario.Types, poses);
             if (ShareCellWhileMoving(world.NavigationGrid!, poses, movingTypesByCell)) sharedCellTicks++;
             foreach (var leg in legs)

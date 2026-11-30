@@ -74,7 +74,7 @@ internal static partial class NavigationBaselineBenchmark
     private static PreparationRun MeasurePreparation(Case item, bool addressed)
     {
         using var world = item.Create();
-        var planner = world.NavigationDiagnostics!;
+        var planner = world.NavigationDiagnostics!.Planner;
         if (addressed) planner.UseAddressedPreparation();
         var routes = new List<(int, int, int, WorldPosition, WorldPosition, long)>();
         planner.ObserveWeightedRoute = sample => routes.Add((sample.Geometry.Terrain.Revision, sample.Start, sample.Goal,
