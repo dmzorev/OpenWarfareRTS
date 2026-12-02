@@ -78,24 +78,9 @@ position = Vector3(0, 0, -3.65)
 
 [node name="Entrance" parent="ShallowIntact" instance=ExtResource("ShallowIntact")]
 
-[node name="Left" type="MeshInstance3D" parent="ShallowIntact"]
-position = Vector3(-2.050, -0.095, 0.000)
-scale = Vector3(1.640, 0.19, 5.900)
-mesh = SubResource("TerrainBlock")
-
-[node name="Right" type="MeshInstance3D" parent="ShallowIntact"]
-position = Vector3(2.050, -0.095, 0.000)
-scale = Vector3(1.640, 0.19, 5.900)
-mesh = SubResource("TerrainBlock")
-
-[node name="Rear" type="MeshInstance3D" parent="ShallowIntact"]
-position = Vector3(0.000, -0.095, -2.565)
-scale = Vector3(2.460, 0.19, 0.770)
-mesh = SubResource("TerrainBlock")
-
-[node name="Approach" type="MeshInstance3D" parent="ShallowIntact"]
-position = Vector3(0.000, -0.095, 2.565)
-scale = Vector3(2.460, 0.19, 0.770)
+[node name="ApronGround" type="MeshInstance3D" parent="ShallowIntact"]
+position = Vector3(0, -0.095, 0)
+scale = Vector3(5.74, 0.19, 5.9)
 mesh = SubResource("TerrainBlock")
 
 [node name="Caption" type="Label3D" parent="ShallowIntact"]
@@ -110,24 +95,9 @@ position = Vector3(0, 0, 3.65)
 
 [node name="Entrance" parent="ShallowDestroyed" instance=ExtResource("ShallowDestroyed")]
 
-[node name="Left" type="MeshInstance3D" parent="ShallowDestroyed"]
-position = Vector3(-2.050, -0.095, 0.000)
-scale = Vector3(1.640, 0.19, 5.900)
-mesh = SubResource("TerrainBlock")
-
-[node name="Right" type="MeshInstance3D" parent="ShallowDestroyed"]
-position = Vector3(2.050, -0.095, 0.000)
-scale = Vector3(1.640, 0.19, 5.900)
-mesh = SubResource("TerrainBlock")
-
-[node name="Rear" type="MeshInstance3D" parent="ShallowDestroyed"]
-position = Vector3(0.000, -0.095, -2.565)
-scale = Vector3(2.460, 0.19, 0.770)
-mesh = SubResource("TerrainBlock")
-
-[node name="Approach" type="MeshInstance3D" parent="ShallowDestroyed"]
-position = Vector3(0.000, -0.095, 2.565)
-scale = Vector3(2.460, 0.19, 0.770)
+[node name="ApronGround" type="MeshInstance3D" parent="ShallowDestroyed"]
+position = Vector3(0, -0.095, 0)
+scale = Vector3(5.74, 0.19, 5.9)
 mesh = SubResource("TerrainBlock")
 
 [node name="Caption" type="Label3D" parent="ShallowDestroyed"]

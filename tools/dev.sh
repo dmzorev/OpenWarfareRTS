@@ -49,7 +49,6 @@ import_assets() {
 }
 
 run_tests() {
-  build
   python3 tools/test_suites.py "$@"
 }
 

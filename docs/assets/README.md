@@ -24,7 +24,7 @@
 | Бункер | `infrastructure/bunker.glb` | Шестиугольный корпус OpenWarfare RTS с одним узлом `TurretMount`. Исходник Blender в `Assets/buildings/infrastructure/bunker`. |
 | Стелс-генератор и генератор щита | `infrastructure/stealth-generator.glb`, `infrastructure/shield-generator.glb` | Модели OpenWarfare RTS по концептам инфраструктуры. Исходники Blender в `Assets/buildings/infrastructure`. |
 | Телепорт | `infrastructure/teleport-gate.glb` | Сквозная арка с двухклеточным проездом на фундаменте 4×4. Площадка и арка отрисовываются отдельными слоями. Исходник Blender в `GameAssets/buildings/infrastructure/teleport-gate`. [Концепт](sources/teleport-gate-concept.png) |
-| Туннели | `infrastructure/tunnel-{cliff,shallow,flat}[-destroyed].glb` | Модуль для отвесной стены, низкий портал с коротким спуском и утопленный въезд. Оба состояния каждого входа показаны на [полигоне туннелей](../../sandbox3d/TunnelShowcase.tscn). Исходники Blender в `GameAssets/buildings/infrastructure/tunnels`. |
+| Туннели | `infrastructure/tunnel-{cliff,shallow,flat}[-destroyed].glb` | Модуль с бетонной рамой, заведённой в отвесную стену, низкий портал со скошенной задней стенкой для ровного грунта и утопленный въезд. Оба состояния каждого входа показаны на [полигоне туннелей](../../sandbox3d/TunnelShowcase.tscn). Исходники Blender в `GameAssets/buildings/infrastructure/tunnels`. |
 | Нефтепереработка | `kenney/refinery.glb` | `building-c` из [Kenney City Kit (Industrial) 2.0](https://kenney.nl/assets/city-kit-industrial). GLB использует общий `Textures/colormap.png`. |
 | Средний танк | `vehicles/MediumTank.tscn` | Корпус и башня OpenWarfare RTS в отдельных GLB. Исходник Blender и рецепт в соседнем репозитории `Assets/vehicles/medium-tank`. |
 | Зенитно-противопехотный танк | `vehicles/MixedTank.tscn` | Шасси среднего танка и новая башня с четырьмя стволами, отдельным ракетным блоком и радаром. Исходник Blender, рецепт и предпросмотр в `GameAssets/vehicles/mixed-tank`. |
@@ -41,12 +41,12 @@
 
 ### Изометрические спрайты туннелей
 
-Каждый [ресурс SpriteFrames](../../sandbox/resources/buildings/isometric/tunnels/) содержит `stand-0…3` и `destroyed-0…3` с четырьмя поворотами по 90°. Общая точка привязки лежит на уровне прилегающего грунта. Спрайт утопленного входа показывает внутренние стенки и спуск. Для 3D на карте нужен вырез в поверхности над спуском.
+Каждый [ресурс SpriteFrames](../../sandbox/resources/buildings/isometric/tunnels/) содержит `stand-0…3` и `destroyed-0…3` с четырьмя поворотами по 90°. Общая точка привязки лежит на уровне прилегающего грунта. Низкий портал ставится на ровную поверхность. Для утопленного входа в 3D нужен вырез над спуском, чтобы были видны внутренние стенки.
 
 | Концепт | Ресурс | Size | Pivot |
 | --- | --- | --- | --- |
 | [Вход в скале](sources/tunnel-cliff-concept.png) | `tunnel-cliff.tres` | `[7.02920, 7.05109]` | `[0.64486, 0.64286]` |
-| [Низкий портал](sources/tunnel-shallow-concept.png) | `tunnel-shallow.tres` | `[6.48175, 6.45985]` | `[0.63514, 0.63390]` |
+| [Низкий портал](sources/tunnel-shallow-concept.png) | `tunnel-shallow.tres` | `[5.93431, 5.97810]` | `[0.60517, 0.60440]` |
 | [Утопленный вход](sources/tunnel-flat-concept.png) | `tunnel-flat.tres` | `[5.36496, 5.38686]` | `[0.51429, 0.51626]` |
 
 ### SHA-256 исходников

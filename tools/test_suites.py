@@ -1,13 +1,16 @@
-"""Run the .NET checks after the development script has built the solution."""
+"""Build and run the selected .NET checks."""
 import argparse
 import os
 from pathlib import Path
 import subprocess
 import sys
+from time import perf_counter
 
 ROOT = Path(__file__).resolve().parent.parent
+SOLUTION = 'OpenWarfareRTS.sln'
 ENGINE_TESTS = 'tests/OpenWarfareRTS.Tests'
 NETWORK_TESTS = 'tests/OpenWarfareRTS.Network.Tests'
+MATCH_DIRECTORY = 'tools/OpenWarfareRTS.MatchDirectory'
 
 NAVIGATION_INPUTS = (
     'src/OpenWarfareRTS.Core/',
@@ -96,9 +99,30 @@ def changed_paths(base):
             for path in subprocess.check_output(command, cwd=ROOT).split(b'\0') if path]
 
 
-def run_project(project, *args):
-    subprocess.run(['dotnet', 'run', '--project', project, '--no-build', '--no-launch-profile',
-                    '--', *args], cwd=ROOT, check=True)
+def build(target):
+    print(f'Building {target}', flush=True)
+    options = ['--disable-build-servers', '-m:1', '--verbosity', 'quiet']
+    command = ['dotnet', 'build', target, '--configuration', 'Debug', *options,
+               '-p:UseSharedCompilation=false', '-clp:NoSummary']
+    if source := os.environ.get('OPENRTS_NUGET_SOURCE'):
+        subprocess.run(['dotnet', 'restore', target, *options, '--source', source], cwd=ROOT, check=True)
+        command.append('--no-restore')
+    subprocess.run(command, cwd=ROOT, check=True)
+
+
+def run_project(project, *args, verbose):
+    command = ['dotnet', 'run', '--project', project, '--no-build', '--no-launch-profile',
+               '--', *args]
+    started = perf_counter()
+    with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          encoding='utf-8', errors='replace') as process:
+        for line in process.stdout:
+            if verbose or not line.startswith('PASS '):
+                print(line, end='', flush=True)
+        code = process.wait()
+    print(f'{project}: {perf_counter() - started:.2f} s', flush=True)
+    if code:
+        raise subprocess.CalledProcessError(code, command)
 
 
 def main():
@@ -109,22 +133,30 @@ def main():
     mode.add_argument('--module', choices=['navigation', 'network'], help='auxiliary checks for one module')
     mode.add_argument('--filter', metavar='TEXT', help='engine checks whose names contain TEXT')
     mode.add_argument('--base', metavar='REF', help='include committed changes since the merge base with REF')
+    parser.add_argument('--verbose', action='store_true', help='show the name of each passed check')
     args = parser.parse_args()
 
     if args.filter is not None:
-        run_project(ENGINE_TESTS, f'--filter={args.filter}')
+        if not args.filter.strip():
+            parser.error('--filter requires non-blank text')
+        build(ENGINE_TESTS)
+        run_project(ENGINE_TESTS, f'--filter={args.filter}', verbose=args.verbose)
     elif args.module == 'navigation':
-        run_project(ENGINE_TESTS, '--suite=navigation')
+        build(ENGINE_TESTS)
+        run_project(ENGINE_TESTS, '--suite=navigation', verbose=args.verbose)
     elif args.module == 'network':
-        run_project(NETWORK_TESTS, '--suite=integration')
+        build(NETWORK_TESTS)
+        build(MATCH_DIRECTORY)
+        run_project(NETWORK_TESTS, '--suite=integration', verbose=args.verbose)
     else:
         modules = {'navigation', 'network'} if args.all else set()
         if not (args.main or args.all):
             modules = affected_modules(changed_paths(args.base))
         print('Main checks. Auxiliary suites: ' + (', '.join(sorted(modules)) or 'none'), flush=True)
-        run_project(NETWORK_TESTS, *([] if 'network' in modules else ['--suite=main']))
-        run_project('tests/DeclarativeContent.Tests')
-        run_project(ENGINE_TESTS, *([] if 'navigation' in modules else ['--suite=main']))
+        build(SOLUTION)
+        run_project(NETWORK_TESTS, *([] if 'network' in modules else ['--suite=main']), verbose=args.verbose)
+        run_project('tests/DeclarativeContent.Tests', verbose=args.verbose)
+        run_project(ENGINE_TESTS, *([] if 'navigation' in modules else ['--suite=main']), verbose=args.verbose)
 
 
 if __name__ == '__main__':

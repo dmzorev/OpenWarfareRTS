@@ -11,13 +11,15 @@ internal static class SkirmishAiChecks
     public static void Run(Action<string, Action> test)
     {
         static ContentSource Read(string path) => TestContent.Read(path);
-        var manifest = TestContent.Manifest("topdown/game.yaml");
-        var catalog = manifest.LoadUnits();
-        var source = Read("common/ai/skirmish-ai.yaml");
-        var profile = SkirmishAiCatalog.Load(source, catalog, SkirmishAiScenario.ProfileId);
+        var topdown = new Lazy<GameManifest>(() => TestContent.Manifest("topdown/game.yaml"));
+        var units = new Lazy<UnitCatalog>(() => topdown.Value.LoadUnits());
+        var rules = new Lazy<ContentSource>(() => Read("common/ai/skirmish-ai.yaml"));
+        var defaultProfile = new Lazy<SkirmishAiProfile>(() => SkirmishAiCatalog.Load(rules.Value, units.Value, SkirmishAiScenario.ProfileId));
 
         test("NET3 AI takes control at a completed nonzero tick", () =>
         {
+            var catalog = units.Value;
+            var profile = defaultProfile.Value;
             var map = MapScenario.Load(catalog, Read, MapScenario.DefaultMap);
             using var world = map.CreateWorld(1, restrictPlayerCommands: true);
             for (int tick = 0; tick < 12; tick++) world.Step([]);
@@ -34,6 +36,9 @@ internal static class SkirmishAiChecks
 
         test("AI2 compiles shared sergeants with profile-specific rules", () =>
         {
+            var catalog = units.Value;
+            var source = rules.Value;
+            var profile = defaultProfile.Value;
             NavigationChecks.Reject<ContentException>(() => SkirmishAiCatalog.Load(
                 source with { Text = source.Text.Replace("Action: site-barracks", "Action: site-factory") }, catalog, profile.Id));
             NavigationChecks.Reject<ContentException>(() => SkirmishAiCatalog.Load(
@@ -72,6 +77,9 @@ internal static class SkirmishAiChecks
 
         test("AI2 keeps a guard independent and rebuilds a wiped assault group", () =>
         {
+            var catalog = units.Value;
+            var source = rules.Value;
+            var profile = defaultProfile.Value;
             const uint player = 1;
             var fixture = SkirmishAiCatalog.Load(source with { Text = Regex.Replace(source.Text, @"Min:\s*1\s+Max:\s*2", "Min: 1\n      Max: 1")
                 .Replace("Target: 5", "Target: 3").Replace("Min: 1, Target: 2, Recipe:", "Min: 1, Target: 1, Recipe:")
@@ -111,6 +119,9 @@ internal static class SkirmishAiChecks
 
         test("AI2 switches strategy on threat and releases a discretionary squad after spending", () =>
         {
+            var catalog = units.Value;
+            var source = rules.Value;
+            var profile = defaultProfile.Value;
             const uint player = 1;
             var fixture = SkirmishAiCatalog.Load(source with { Text = Regex.Replace(Regex.Replace(source.Text, @"Min:\s*1\s+Max:\s*2", "Min: 1\n      Max: 1"),
                     @"Min:\s*1\s+Max:\s*1\s+Priority:\s*50\s+EarliestTick:\s*900",
@@ -146,6 +157,9 @@ internal static class SkirmishAiChecks
 
         test("AI2 counts queued recruits once across separate unarmed patrols", () =>
         {
+            var manifest = topdown.Value;
+            var source = rules.Value;
+            var profile = defaultProfile.Value;
             const uint player = 1;
             var definitions = manifest.LoadUnits(manifest.Rules.Select(rule => rule.Name.EndsWith("/units-infantry.yaml", StringComparison.Ordinal)
                 ? rule with { Text = rule.Text.Replace("  Armaments:\n    Mounts:\n      main: { Weapon: missile, FireFromTransport: true }\n", "", StringComparison.Ordinal) }
@@ -190,6 +204,8 @@ internal static class SkirmishAiChecks
 
         test("AI2 opens on both sides, skips an invalid candidate and captures income", () =>
         {
+            var catalog = units.Value;
+            var profile = defaultProfile.Value;
             for (uint player = 1; player <= 2; player++)
             {
                 var map = MapScenario.Load(catalog, Read, MapScenario.DefaultMap);
@@ -224,6 +240,8 @@ internal static class SkirmishAiChecks
 
         test("AI0 generates the same commands across workers and replays them without AI", () =>
         {
+            var catalog = units.Value;
+            var profile = defaultProfile.Value;
             var map = MapScenario.Load(catalog, Read, MapScenario.DefaultMap);
             using var single = map.CreateWorld(1);
             using var parallel = map.CreateWorld(4);
@@ -249,6 +267,8 @@ internal static class SkirmishAiChecks
 
         test("AI0 holds its base when armed enemies are nearby", () =>
         {
+            var catalog = units.Value;
+            var profile = defaultProfile.Value;
             var map = MapScenario.Load(catalog, Read, MapScenario.DefaultMap);
             using var world = map.CreateWorld();
             int rifleman = catalog.Units.ToList().FindIndex(u => u.Id == "rifleman");
@@ -269,6 +289,9 @@ internal static class SkirmishAiChecks
 
         test("AI2 accounts for a paid blueprint before ordering a replacement truck", () =>
         {
+            var catalog = units.Value;
+            var source = rules.Value;
+            var profile = defaultProfile.Value;
             var start = Read(MapScenario.DefaultStartSet);
             var map = MapScenario.Load(catalog, path => path == MapScenario.DefaultStartSet
                 ? start with { Text = string.Join('\n', start.Text.Replace("credits: 5000", "credits: 1000").Split('\n')
@@ -289,6 +312,9 @@ internal static class SkirmishAiChecks
 
         test("AI2 reserves deferred queue balances and releases them after cancellation", () =>
         {
+            var manifest = topdown.Value;
+            var source = rules.Value;
+            var profile = defaultProfile.Value;
             const uint player = 2;
             foreach (var payment in new[] { PaymentPolicy.Progressive, PaymentPolicy.OnCompletion })
             {
@@ -336,6 +362,8 @@ internal static class SkirmishAiChecks
 
         test("AI2 builds a factory and deploys a separate group of progressively paid vehicles", () =>
         {
+            var catalog = units.Value;
+            var source = rules.Value;
             var mechanized = SkirmishAiCatalog.Load(source, catalog, SkirmishAiScenario.MechanizedProfileId);
             // The section now fields both APC and radar-buggy; count every deployed section vehicle.
             var vehicles = mechanized.Sergeants.Single(r => r.Definition.Id == "apc-section")
@@ -365,6 +393,7 @@ internal static class SkirmishAiChecks
 
         test("Combined-arms AI produces specialist infantry, heavy vehicles and both kinds of aircraft", () =>
         {
+            var manifest = topdown.Value;
             foreach (var (game, player, workers) in new[] { (manifest, 2u, 4), (TestContent.Manifest("isometric/game.yaml"), 1u, 1) })
             {
                 var units = game.LoadUnits();
@@ -403,6 +432,8 @@ internal static class SkirmishAiChecks
 
         test("AI2 recovers its crew and freight, resumes the blueprint and upgrades a serviced mine", () =>
         {
+            var catalog = units.Value;
+            var profile = defaultProfile.Value;
             const uint player = 2;
             var map = MapScenario.Load(catalog, Read, MapScenario.DefaultMap);
             using var world = map.CreateWorld(4, restrictPlayerCommands: true);
@@ -439,6 +470,8 @@ internal static class SkirmishAiChecks
 
         test("AI1 session plans on each simulation tick even when publication drops frames", () =>
         {
+            var catalog = units.Value;
+            var profile = defaultProfile.Value;
             const int ticks = 350;
             var map = MapScenario.Load(catalog, Read, MapScenario.DefaultMap);
             var ai = SkirmishAiScenario.Create(catalog, profile, map.Map, 2);

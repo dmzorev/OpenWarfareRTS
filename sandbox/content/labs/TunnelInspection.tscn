@@ -1,0 +1,73 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://addons/openrts_editor/OpenRtsMap.cs" id="1"]
+[ext_resource type="PackedScene" path="res://content/labs/tunnel-inspection-assets/tunnel-cliff.glb" id="2"]
+[ext_resource type="PackedScene" path="res://content/labs/tunnel-inspection-assets/tunnel-cliff-destroyed.glb" id="3"]
+
+[sub_resource type="StandardMaterial3D" id="Recess"]
+albedo_color = Color(0.055, 0.047, 0.039, 1)
+shading_mode = 0
+
+[sub_resource type="QuadMesh" id="Opening"]
+material = SubResource("Recess")
+size = Vector2(2.40, 2.22)
+
+[sub_resource type="Environment" id="Lighting"]
+ambient_light_source = 2
+ambient_light_color = Color(0.89, 0.91, 1, 1)
+ambient_light_energy = 0.67
+
+[node name="TunnelInspection" type="Node3D"]
+script = ExtResource("1")
+MapId = "tunnel-inspection"
+IsSkirmish = false
+Size = Vector2i(32, 28)
+ContentManifest = "res://content/labs/tunnel-inspection-game.yaml"
+
+[node name="Lighting" type="WorldEnvironment" parent="."]
+environment = SubResource("Lighting")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-58, -35, 0)
+light_color = Color(1, 0.95, 0.88, 1)
+light_energy = 0.94
+
+[node name="CliffSouth" type="Node3D" parent="."]
+position = Vector3(15.5, 0, 19.1)
+rotation_degrees = Vector3(0, 0, 0)
+
+[node name="Entrance" parent="CliffSouth" instance=ExtResource("2")]
+
+[node name="Recess" type="MeshInstance3D" parent="CliffSouth"]
+position = Vector3(0, 1.15, -1.087)
+mesh = SubResource("Opening")
+
+[node name="CliffEast" type="Node3D" parent="."]
+position = Vector3(21.1, 0, 13.5)
+rotation_degrees = Vector3(0, 90, 0)
+
+[node name="Entrance" parent="CliffEast" instance=ExtResource("3")]
+
+[node name="Recess" type="MeshInstance3D" parent="CliffEast"]
+position = Vector3(0, 1.15, -1.087)
+mesh = SubResource("Opening")
+
+[node name="CliffNorth" type="Node3D" parent="."]
+position = Vector3(15.5, 0, 8.9)
+rotation_degrees = Vector3(0, 180, 0)
+
+[node name="Entrance" parent="CliffNorth" instance=ExtResource("3")]
+
+[node name="Recess" type="MeshInstance3D" parent="CliffNorth"]
+position = Vector3(0, 1.15, -1.087)
+mesh = SubResource("Opening")
+
+[node name="CliffWest" type="Node3D" parent="."]
+position = Vector3(10.9, 0, 13.5)
+rotation_degrees = Vector3(0, -90, 0)
+
+[node name="Entrance" parent="CliffWest" instance=ExtResource("2")]
+
+[node name="Recess" type="MeshInstance3D" parent="CliffWest"]
+position = Vector3(0, 1.15, -1.087)
+mesh = SubResource("Opening")

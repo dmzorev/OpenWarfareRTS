@@ -8,10 +8,10 @@ internal static class MapCompilationChecks
 {
     public static void Run(Action<string, Action> test)
     {
-        var manifest = TestContent.Manifest("topdown/game.yaml");
-        var catalog = manifest.LoadUnits();
+        var topdown = new Lazy<GameManifest>(() => TestContent.Manifest("topdown/game.yaml"));
+        var units = new Lazy<UnitCatalog>(() => topdown.Value.LoadUnits());
         static ContentSource Read(string name) => TestContent.Read(name);
-        var source = MapSource.FromM1(Read("common/maps/fixture.yaml"), catalog);
+        var fixture = new Lazy<MapSource>(() => MapSource.FromM1(Read("common/maps/fixture.yaml"), units.Value));
         var players = new Dictionary<string, PlayerDefinition> { ["blue"] = new(1, "Blue"), ["red"] = new(2, "Red") };
         static MapSource Copy(MapSource s, MapLayer? terrain = null, MapLayer? visual = null,
             IReadOnlyList<MapSlotSource>? slots = null, IReadOnlyList<MapObjectSource>? objects = null) =>
@@ -20,6 +20,8 @@ internal static class MapCompilationChecks
 
         test("Maps compiled: v2 initial HP, local health variants, and rotated footprints survive read and world initialization", () =>
         {
+            var catalog = units.Value;
+            var source = fixture.Value;
             var variant = new MapHealthVariant("veteran", 180);
             MapObjectSource[] objects =
             [
@@ -71,6 +73,7 @@ internal static class MapCompilationChecks
 
         test("Maps compiled: v3 diagonal relief preserves exact start and object heights", () =>
         {
+            var catalog = units.Value;
             var grass = new MapLayer(["grass"], new int[64]);
             var cells = Enumerable.Range(0, 64).Select(i => new MapSurfaceCell(1920 + i % 8 * 128 - i / 8 * 256, 128, -256)).ToArray();
             MapSource Source(MapSurfaceCell[] surface) => new("relief", true, 8, 8, grass, grass,
@@ -99,6 +102,7 @@ internal static class MapCompilationChecks
 
         test("Maps compiled: v4 diagonal cuts affect identity and reject invalid surfaces", () =>
         {
+            var catalog = units.Value;
             var grass = new MapLayer(["grass"], new int[4]);
             var cells = new MapSurfaceCell[4];
             MapSource Source() => new("cuts", false, 2, 2, grass, grass, [], [], surface: cells);
@@ -119,6 +123,7 @@ internal static class MapCompilationChecks
 
         test("Maps compiled: v5 split terrain round-trips and keeps upper artwork outside gameplay identity", () =>
         {
+            var catalog = units.Value;
             var grass = new MapLayer(["grass"], new int[4]);
             var cells = new MapSurfaceCell[4];
             MapSource Source() => new("shore", false, 2, 2, grass, grass, [], [], surface: cells);
@@ -143,6 +148,7 @@ internal static class MapCompilationChecks
 
         test("Maps compiled: live YAML and compiled maps agree on every journal tick", () =>
         {
+            var catalog = units.Value;
             foreach (string path in new[] { "fixture", "skirmish", "crossroads", "riverside-station" })
             {
                 var input = Read($"common/maps/{path}.yaml");
@@ -215,6 +221,8 @@ internal static class MapCompilationChecks
 
         test("Maps compiled: canonical palettes and slots ignore authoring layout but retain placement order", () =>
         {
+            var catalog = units.Value;
+            var source = fixture.Value;
             var compiled = MapCompiler.Compile(source, catalog);
             static MapLayer Reverse(MapLayer layer) => new(layer.Palette.Reverse().ToArray(), layer.Cells.Select(i => layer.Palette.Count - 1 - i).ToArray());
             var equivalent = MapCompiler.Compile(Copy(source, Reverse(source.Terrain), Reverse(source.Visual), source.Slots.Reverse().ToArray()), catalog);
@@ -229,6 +237,9 @@ internal static class MapCompilationChecks
 
         test("Maps compiled: visuals change integrity but not gameplay identity or simulation", () =>
         {
+            var catalog = units.Value;
+            var source = fixture.Value;
+            var manifest = topdown.Value;
             var compiled = MapCompiler.Compile(source, catalog);
             var changed = MapCompiler.Compile(Copy(source, visual: new(source.Visual.Palette.Select(p => "art-" + p).ToArray(), source.Visual.Cells)), catalog);
             NavigationChecks.Check(compiled.GameplayFingerprint == changed.GameplayFingerprint && compiled.DataFingerprint != changed.DataFingerprint, "Visual and gameplay identity were mixed.");
@@ -245,6 +256,8 @@ internal static class MapCompilationChecks
 
         test("Maps compiled: invalid input, unsupported geometry, duplicate keys and damaged artifacts fail closed", () =>
         {
+            var catalog = units.Value;
+            var source = fixture.Value;
             var compiled = MapCompiler.Compile(source, catalog);
             foreach (var mutate in new Action<JsonNode>[]
             {
@@ -277,6 +290,8 @@ internal static class MapCompilationChecks
 
         test("Maps compiled: source ownership, late placement failure and cancellation preserve callers and files", () =>
         {
+            var catalog = units.Value;
+            var source = fixture.Value;
             var palette = source.Terrain.Palette.ToArray(); var cells = source.Terrain.Cells.ToArray();
             var layer = new MapLayer(palette, cells); palette[0] = "changed"; cells[0] = -1;
             var owned = MapCompiler.Compile(Copy(source, terrain: layer), catalog);
@@ -301,6 +316,7 @@ internal static class MapCompilationChecks
 
         test("Maps compiled: tiny independent fixture and rejected start configuration remain separate contracts", () =>
         {
+            var catalog = units.Value;
             var tiny = MapCompiler.Compile(MapSource.Read(Read("common/maps/compilation-fixture.mapsource.json")), catalog);
             using var world = tiny.Map.Prepare(players).CreateWorld();
             NavigationChecks.Check(world.Count == 2 && world.Width == 4096 && world.Depth == 3072, "Independent fixture was not usable.");

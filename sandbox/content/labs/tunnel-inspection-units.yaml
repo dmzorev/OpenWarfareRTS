@@ -1,0 +1,24 @@
+# Neutral artwork samples for the tunnel inspection map.
+^tunnel-inspection:
+  Health: {HP: 1000, Armor: Building}
+  Movement: {Enabled: false, Locomotor: infantry}
+  Footprint:
+    Rows: ["#"]
+    Types: {"#": {Traverse: false, CanStop: false}}
+  Presentation: {Animations: [idle], Selectable: false}
+
+tunnel-inspection-shallow:
+  Inherits: ^tunnel-inspection
+  Presentation: {Model: tunnel-inspection-shallow, Name: Низкий портал}
+
+tunnel-inspection-shallow-destroyed:
+  Inherits: tunnel-inspection-shallow
+  Presentation: {Model: tunnel-inspection-shallow-destroyed, Name: Низкий портал · завал}
+
+tunnel-inspection-flat:
+  Inherits: ^tunnel-inspection
+  Presentation: {Model: tunnel-inspection-flat, Name: Утопленный вход}
+
+tunnel-inspection-flat-destroyed:
+  Inherits: tunnel-inspection-flat
+  Presentation: {Model: tunnel-inspection-flat-destroyed, Name: Утопленный вход · завал}

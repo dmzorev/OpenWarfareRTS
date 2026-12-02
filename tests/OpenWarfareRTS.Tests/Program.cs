@@ -6,6 +6,8 @@ string? filter = args.FirstOrDefault(a => a.StartsWith("--filter=", StringCompar
 string? suite = args.FirstOrDefault(a => a.StartsWith("--suite=", StringComparison.Ordinal))?[8..];
 if (suite is not (null or "main" or "navigation"))
     throw new ArgumentException($"Unknown test suite: {suite}");
+if (filter is not null && string.IsNullOrWhiteSpace(filter))
+    throw new ArgumentException("--filter requires non-blank text");
 
 int passed = 0;
 var failures = new List<Exception>();
@@ -128,5 +130,11 @@ NavigationMechanicChecks.Run(Test);
 GroupNavigationChecks.Run(Test);
 PlaybackChecks.Run(Test);
 LocalNavigationChecks.Run(NavigationTest);
+if (filter is not null && passed == 0 && failures.Count == 0)
+{
+    Console.Error.WriteLine($"No engine checks match --filter={filter}");
+    return 1;
+}
 Console.WriteLine($"{passed} OpenWarfare RTS checks passed; {failures.Count} failed.");
 if (failures.Count > 0) throw new AggregateException(failures);
+return 0;

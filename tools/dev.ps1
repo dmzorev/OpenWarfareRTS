@@ -64,7 +64,6 @@ function Invoke-Project([string]$Project, [string[]]$Arguments, [string]$Configu
 }
 
 function Invoke-Tests([string[]]$Arguments) {
-    Build-Project
     Invoke-Python (@('tools/test_suites.py') + $Arguments)
 }
 

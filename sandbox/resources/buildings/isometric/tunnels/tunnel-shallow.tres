@@ -4,42 +4,42 @@
 
 [sub_resource type="AtlasTexture" id="stand_0"]
 atlas = ExtResource("1")
-region = Rect2(0, 0, 296, 295)
+region = Rect2(0, 0, 271, 273)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="destroyed_0"]
 atlas = ExtResource("1")
-region = Rect2(296, 0, 296, 295)
+region = Rect2(271, 0, 271, 273)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_1"]
 atlas = ExtResource("1")
-region = Rect2(0, 295, 296, 295)
+region = Rect2(0, 273, 271, 273)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="destroyed_1"]
 atlas = ExtResource("1")
-region = Rect2(296, 295, 296, 295)
+region = Rect2(271, 273, 271, 273)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_2"]
 atlas = ExtResource("1")
-region = Rect2(0, 590, 296, 295)
+region = Rect2(0, 546, 271, 273)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="destroyed_2"]
 atlas = ExtResource("1")
-region = Rect2(296, 590, 296, 295)
+region = Rect2(271, 546, 271, 273)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_3"]
 atlas = ExtResource("1")
-region = Rect2(0, 885, 296, 295)
+region = Rect2(0, 819, 271, 273)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="destroyed_3"]
 atlas = ExtResource("1")
-region = Rect2(296, 885, 296, 295)
+region = Rect2(271, 819, 271, 273)
 filter_clip = true
 
 [resource]

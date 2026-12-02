@@ -9,12 +9,12 @@ internal static class MapChecks
     {
         static ContentSource Read(string path) => TestContent.Read(path);
         const string fixturePath = "common/maps/fixture.yaml";
-        var manifest = TestContent.Manifest("topdown/game.yaml");
-        var catalog = manifest.LoadUnits();
+        var units = new Lazy<UnitCatalog>(() => TestContent.Manifest("topdown/game.yaml").LoadUnits());
         var players = new Dictionary<string, PlayerDefinition> { ["red"] = new(23, "Red"), ["blue"] = new(17, "Blue", 450) };
 
         test("Maps: fixed ownership and exact positions share terrain with navigation", () =>
         {
+            var catalog = units.Value;
             var map = GameMap.Load(Read(fixturePath), catalog);
             using var world = map.Prepare(players).CreateWorld();
             var poses = Poses(world).OrderBy(p => p.Id.Value).ToArray();
@@ -25,6 +25,7 @@ internal static class MapChecks
         });
         test("Maps: static brushes compose terrain and independent visuals in placement order", () =>
         {
+            var catalog = units.Value;
             var original = Read(fixturePath);
             string brush = """
               brushes:
@@ -53,6 +54,7 @@ internal static class MapChecks
         });
         test("Maps: shared brush files can be reused and reject duplicate or unknown names", () =>
         {
+            var catalog = units.Value;
             var original = Read(fixturePath);
             var shared = new ContentSource("brushes.yaml", """
                 path:
@@ -71,6 +73,7 @@ internal static class MapChecks
         });
         test("Maps: decorative selection is presentation data and invulnerable groves reject attack", () =>
         {
+            var catalog = units.Value;
             int grove = catalog.Units.ToList().FindIndex(u => u.Id == "nature-trees");
             NavigationChecks.Check(!catalog.Presentations[grove].Selectable && catalog.Units[grove].Destruction == DestructionPolicy.Invulnerable, "Grove should be non-selectable and invulnerable");
             const string groveRule = "grove: {Health: {HP: 1}, Presentation: {Model: grove, Selectable: false}}";
@@ -90,6 +93,7 @@ internal static class MapChecks
         });
         test("Maps: a different start set changes the same map with deterministic player assignment", () =>
         {
+            var catalog = units.Value;
             var map = GameMap.Load(Read(MapScenario.DefaultMap), catalog);
             var standard = StartingSet.Load(Read(MapScenario.DefaultStartSet));
             var alternate = StartingSet.Load(Read(MapScenario.InfantryStartSet));
@@ -103,6 +107,7 @@ internal static class MapChecks
         });
         test("Maps: both city maps support every start with either mode and allow open slots", () =>
         {
+            var catalog = units.Value;
             foreach (string path in new[] { MapScenario.CrossroadsMap, MapScenario.RiversideMap })
             {
                 var map = GameMap.Load(Read(path), catalog);
@@ -131,6 +136,7 @@ internal static class MapChecks
         });
         test("Maps: malformed files, slot assignments and late placement failures are rejected", () =>
         {
+            var catalog = units.Value;
             var source = Read(fixturePath);
             foreach (var (oldText, newText) in new[]
             {

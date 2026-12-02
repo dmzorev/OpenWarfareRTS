@@ -1,0 +1,18 @@
+Version: 1
+Title: OpenWarfare RTS · Tunnel Inspection
+Rules:
+  - common/units
+  - isometric/units
+  - labs/tunnel-inspection-units.yaml
+Terrain: [common/terrain.yaml]
+Weapons: [common/weapons, isometric/weapons]
+Models: [common/models, isometric/models, labs/tunnel-inspection-models.yaml]
+Effects:
+  - common/effects/effects.yaml
+  - common/effects/indirect-fire-effects.yaml
+  - isometric/effects/rocket-effects.yaml
+Settings:
+  - common/settings
+  - isometric/settings
+Icons:
+  - isometric/icons/icons.yaml

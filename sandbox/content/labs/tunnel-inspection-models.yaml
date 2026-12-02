@@ -1,0 +1,35 @@
+tunnel-inspection-shallow:
+  Model:
+    Kind: Sprite
+    Parts:
+      body:
+        Resource: res://resources/buildings/isometric/tunnels/tunnel-shallow.tres
+        Size: [5.93431, 5.97810]
+        Pivot: [0.60517, 0.60440]
+        Facings: 4
+    Animations:
+      idle: {Sequence: stand, Parts: [body]}
+
+tunnel-inspection-shallow-destroyed:
+  Inherits: tunnel-inspection-shallow
+  Model:
+    Animations:
+      idle: {Sequence: destroyed, Parts: [body]}
+
+tunnel-inspection-flat:
+  Model:
+    Kind: Sprite
+    Parts:
+      body:
+        Resource: res://resources/buildings/isometric/tunnels/tunnel-flat.tres
+        Size: [5.36496, 5.38686]
+        Pivot: [0.51429, 0.51626]
+        Facings: 4
+    Animations:
+      idle: {Sequence: stand, Parts: [body]}
+
+tunnel-inspection-flat-destroyed:
+  Inherits: tunnel-inspection-flat
+  Model:
+    Animations:
+      idle: {Sequence: destroyed, Parts: [body]}
