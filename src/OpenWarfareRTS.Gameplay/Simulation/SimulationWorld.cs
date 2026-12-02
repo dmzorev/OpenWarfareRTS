@@ -462,7 +462,12 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             if (members.Length == 0) return;
             if (_navigation is not null && (command.Kind is CommandKind.MoveGroup or CommandKind.MoveSelected || command.Kind == CommandKind.AttackMove && members.Length > 1))
                 SetGroupTarget(command.Position, members, action, command.Queued);
-            else foreach (int member in members) IssueOrder(member, new(action, command.Position, command.TargetEntity), command.Queued);
+            else
+            {
+                bool global = command.Kind == CommandKind.Move && UsesGlobalMoveRoutes;
+                foreach (int member in members)
+                    IssueOrder(member, new(action, command.Position, command.TargetEntity) { GlobalRoute = global }, command.Queued);
+            }
             return;
         }
         if (command.Kind is CommandKind.BlockCell or CommandKind.UnblockCell)

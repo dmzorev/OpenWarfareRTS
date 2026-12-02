@@ -38,6 +38,8 @@ public sealed class GameplayMechanics
     public bool SpatialMovement { get; init; }
     /// <summary>Use experimental addressed clearance and coarse corridors for long, individual ground routes.</summary>
     public bool UseCoarseCorridors { get; init; }
+    /// <summary>Use the two-level follower for player ground Move and MoveGroup commands.</summary>
+    public bool UseGlobalRoutes { get; init; }
     public ConstructionPaymentPolicy ConstructionPayment { get; init; } = ConstructionPaymentPolicy.Blueprint;
     /// <summary>Null disables fog; positive size enables circular vision on an independent grid.</summary>
     public int? FogCellSize { get; init; }
@@ -94,6 +96,7 @@ public sealed partial class SimulationWorld
 {
     private void WriteMechanics(BinaryWriter writer)
     {
+        if (UsesGlobalMoveRoutes) writer.Write(41);
         if (_mechanics.UseCoarseCorridors && _navigation is not null)
         {
             writer.Write(38);

@@ -19,7 +19,7 @@ public static class NavigationScenario
     }
 
     public static SimulationWorld Create(UnitCatalog catalog, int count, int workers = 4, bool reverseJobs = false,
-        bool coarseCorridors = false)
+        bool coarseCorridors = false, bool globalRoutes = false)
     {
         // The initial rows have one cell between centers.
         int[] movableTypes = Enumerable.Range(0, catalog.Units.Count)
@@ -27,7 +27,7 @@ public static class NavigationScenario
             .ToArray();
         if (movableTypes.Length == 0) throw new ArgumentException("The navigation fixture requires a movable unit that fits inside a cell.", nameof(catalog));
         var grid = Grid(count);
-        var world = SimulationWorld.CreateWithMechanics(new() { UseCoarseCorridors = coarseCorridors },
+        var world = SimulationWorld.CreateWithMechanics(new() { UseCoarseCorridors = coarseCorridors, UseGlobalRoutes = globalRoutes },
             catalog.Units, grid.Width * 1024, grid.Height * 1024, seed: 12345,
             initialCapacity: count, navigationGrid: grid, navigationWorkers: workers, fieldsPerTick: 4,
             reverseNavigationJobs: reverseJobs);

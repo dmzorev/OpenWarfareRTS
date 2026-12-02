@@ -76,6 +76,16 @@ python3 tools/update_test_content.py
 
 `benchmark` собирает Release headless. Основной замер охватывает `World.Step` без публикации кадров и графики. Команда устанавливает `DOTNET_TieredCompilation=0`, чтобы исключить смену уровня JIT в коротком опыте. [Отчёты о проверках и замерах](verification/).
 
+Опциональный L2 включается через `GameplayMechanics.UseGlobalRoutes`. На полигоне `--navigation` его включает `--navigation-l2` в Godot и Headless. Headless также принимает флаг для запуска карты. Сравнение гоняет одинаковые штатные команды в двух мирах. Параметр `--ticks` меняет горизонт, `=case` выбирает один сценарий.
+
+```sh
+./tools/dev.sh run --navigation --navigation-l2 --workers=4
+./tools/dev.sh benchmark --navigation-l2-compare --workers=4
+./tools/dev.sh benchmark --navigation-l2-compare=group-wall-256 --workers=1 --reverse-jobs
+```
+
+[Условия и результаты сравнения L2](verification/072-navigation-l2-live.md).
+
 ## Игровой манифест и ресурсы
 
 Режимы объявлены в [sandbox/content/mods.yaml](../sandbox/content/mods.yaml). `Default: isometric` выбирает основной режим; `--mod=isometric` и `--mod=topdown` принимают идентификаторы оттуда, а явный путь остаётся для лабораторий и карт. Манифесты режимов подключают общие файлы из [common](../sandbox/content/common/) и только свои определения из [isometric](../sandbox/content/isometric/) или [topdown](../sandbox/content/topdown/). Источники и пути `Match` разрешаются от корня `sandbox/content`. [Контракт манифеста](decisions/035-game-manifest.md) · [План параметров](research/game-configuration/README.md).

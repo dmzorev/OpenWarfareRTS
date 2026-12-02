@@ -14,7 +14,9 @@ try
     LocalMapPlaytest? localPlaytest = null;
     bool fogRetentionBenchmark = false, fogGroupsBenchmark = false, fogBenchmark = false, fog = false, skirmishAi = false, ticksSpecified = false, aviation = false, navigationBaseline = false, navigationCompare = false, navigationZones = false, navigationCache = false;
     bool navigationPreparation = false;
-    bool navigationLiveCompare = false, coarseCorridors = false;
+    bool navigationLiveCompare = false, coarseCorridors = false, globalRoutes = false;
+    const string L2CompareOption = "--navigation-l2-compare";
+    string? navigationL2Compare = null;
     const string ForecastOption = "--navigation-local-forecast";
     string? navigationLocal = null;
     int forecastMinGroup = 0;
@@ -52,6 +54,9 @@ try
             int.TryParse(argument[(ForecastOption.Length + 1)..], out int forecastSize) && forecastSize is >= 1 and <= 1000000)
             forecastMinGroup = forecastSize;
         else if (argument == "--navigation-corridors") coarseCorridors = true;
+        else if (argument == "--navigation-l2") globalRoutes = true;
+        else if (argument == L2CompareOption) navigationL2Compare = "";
+        else if (argument.StartsWith(L2CompareOption + "=", StringComparison.Ordinal)) navigationL2Compare = argument[(L2CompareOption.Length + 1)..];
         else if (argument == "--navigation-zones") navigationZones = true;
         else if (argument == "--navigation-cache") navigationCache = true;
         else if (argument == "--size-benchmark") sizeBenchmark = true;
@@ -66,7 +71,7 @@ try
         else if (argument.StartsWith("--ticks=", StringComparison.Ordinal) && int.TryParse(argument[8..], out value) && value is >= 1 and <= 1000000) { ticks = value; ticksSpecified = true; }
         else if (argument.StartsWith("--workers=", StringComparison.Ordinal) && int.TryParse(argument[10..], out value) && value is >= 1 and <= 64) workers = value;
         else if (!argument.StartsWith("--", StringComparison.Ordinal) && !hasPath) { path = argument; hasPath = true; }
-        else throw new ArgumentException($"Usage: OpenWarfareRTS.Headless [units.yaml] [--mod=id|path] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--navigation-baseline|--navigation-compare|--navigation-preparation|--navigation-live-compare|--navigation-local[=case]|--navigation-zones|--navigation-cache|--showcase|--buildings|--production|--bridges|--transit] [{ForecastOption}[=min-active-group]] [--navigation] [--navigation-corridors] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
+        else throw new ArgumentException($"Usage: OpenWarfareRTS.Headless [units.yaml] [--mod=id|path] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--navigation-baseline|--navigation-compare|--navigation-preparation|--navigation-live-compare|{L2CompareOption}[=case]|--navigation-local[=case]|--navigation-zones|--navigation-cache|--showcase|--buildings|--production|--bridges|--transit] [{ForecastOption}[=min-active-group]] [--navigation] [--navigation-l2] [--navigation-corridors] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
     }
     if (forecastMinGroup != 0 && navigationLocal is null)
         throw new ArgumentException($"{ForecastOption} requires --navigation-local.");
@@ -126,12 +131,19 @@ try
     if (navigationCompare) { NavigationBaselineBenchmark.Compare(ContentRoot, workers, reverseJobs, ticksSpecified ? ticks : 1024, Console.Out); return 0; }
     if (navigationPreparation) { NavigationBaselineBenchmark.ComparePreparation(ContentRoot, workers, reverseJobs, ticksSpecified ? ticks : 1024, Console.Out); return 0; }
     if (navigationLiveCompare) { NavigationBaselineBenchmark.CompareLiveRoutes(ContentRoot, workers, reverseJobs, ticksSpecified ? ticks : 1024, Console.Out); return 0; }
+    if (navigationL2Compare is not null)
+    {
+        NavigationBaselineBenchmark.CompareGlobalRoutes(navigationL2Compare, workers, reverseJobs, ticksSpecified ? ticks : null, Console.Out);
+        return 0;
+    }
     if (navigationZones) { ZoneGraphBenchmark.Run(workers, reverseJobs, Console.Out); return 0; }
     if (navigationCache) { NavigationCacheBenchmark.Run(Console.Out); return 0; }
     if (sizeBenchmark) { SizeBenchmark.Run(count, ticks, workers, reverseJobs); return 0; }
     if (buildings && (showcase || navigation || benchmark)) throw new ArgumentException("Buildings is a separate fixture.");
     if (showcase && (navigation || benchmark)) throw new ArgumentException("Showcase is a presentation fixture; use navigation/benchmark separately.");
     if (hasPath && modPath is not null) throw new ArgumentException("Choose a legacy units file or --mod, not both.");
+    if (globalRoutes && (!simulate || fog || !navigation && !mapRequested))
+        throw new ArgumentException("--navigation-l2 requires --navigation or a map simulation.");
     if (coarseCorridors && (!simulate || fog || !navigation && !mapRequested))
         throw new ArgumentException("--navigation-corridors requires --navigation or a map simulation.");
     if (modPath is not null && modPath.StartsWith("res://", StringComparison.Ordinal))
@@ -183,9 +195,9 @@ try
             : mapRequested ? MapScenario.Load(catalog, ReadMapSource, mapPath ?? settings.Match.DefaultMap, startSetPath, settings.Match.DefaultStartSet)
             : null;
         SimulationWorld Create() => fog ? FogScenario.Create(catalog) : map is not null
-            ? map.CreateWorld(new() { UseCoarseCorridors = coarseCorridors }, speedPerTick: settings.Simulation.SpeedPerTick, workers: workers, tickRate: settings.Simulation.TickRate)
+            ? map.CreateWorld(new() { UseCoarseCorridors = coarseCorridors, UseGlobalRoutes = globalRoutes }, speedPerTick: settings.Simulation.SpeedPerTick, workers: workers, tickRate: settings.Simulation.TickRate)
             : buildings ? BuildingScenario.Create(catalog, workers) : showcase ? ShowcaseScenario.Create(catalog)
-            : navigation ? NavigationScenario.Create(catalog, count, workers, reverseJobs, coarseCorridors) : DiagnosticScenario.Create(catalog, count);
+            : navigation ? NavigationScenario.Create(catalog, count, workers, reverseJobs, coarseCorridors, globalRoutes) : DiagnosticScenario.Create(catalog, count);
         using var world = Create();
         var commands = fog ? [] : skirmish && startSetPath is null ? SkirmishScenario.Commands() : aviation ? AviationScenario.Commands : map is not null ? [] : production ? ProductionScenario.Commands(catalog) : buildings ? BuildingScenario.Commands(catalog) : showcase ? ShowcaseScenario.VerificationCommands(catalog) : navigation ? NavigationScenario.Commands(count, ticks) : benchmark
             ? new WorldCommand[] { new(1, 0, 1, CommandKind.MoveAll, Position: new(world.Width, world.Depth)) }

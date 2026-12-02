@@ -87,7 +87,7 @@ public sealed partial class SimulationWorld
         { EmitEvent(new(Tick, WorldEventKind.InvalidOrder, entityIdentity.Id)); return false; }
         if (order.Kind is UnitActionKind.Move or UnitActionKind.AttackMove)
         {
-            if (order.GlobalRoute)
+            if (order.GlobalRoute && !UsesGlobalMoveRoutes)
             {
                 if (!StopAllowed(entityIdentity.Type, order.Position))
                 {
@@ -97,16 +97,29 @@ public sealed partial class SimulationWorld
                 _journeys.Remove(entityIdentity.Id.Value);
                 bridgeWaiting = WaitForGlobalRoute(entity, order.Position);
             }
-            else if (!TransitMove(index, order.Position, out bridgeWaiting))
+            else
             {
-                bridgeWaiting = ShouldWaitForBridgeMove(index, order.Position);
-                if (bridgeWaiting) WaitForBridgeMove(index, order.Position);
+                bool transit = TransitMove(index, order.Position, out bridgeWaiting);
+                if (!transit)
+                {
+                    bridgeWaiting = ShouldWaitForBridgeMove(index, order.Position);
+                    if (bridgeWaiting) WaitForBridgeMove(index, order.Position);
+                    else if (!SetTarget(index, order.Position)) return false;
+                    _journeys.Remove(entityIdentity.Id.Value);
+                }
+                // Validate and project regular Move targets using the same rules in either mode.
+                // A closed bridge keeps its normal waiting order until the bridge can be used.
+                if (order.GlobalRoute && !bridgeWaiting)
+                {
+                    if (!transit) order = order with { Position = entityMotion.Target };
+                    bridgeWaiting = entityMotion.Moving;
+                    entityMotion.Moving = false;
+                }
                 else
                 {
-                    if (!SetTarget(index, order.Position)) return false;
-                    GroundMovement.AssignCohort(entity, order.Group, order.Cohort);
+                    order = order with { GlobalRoute = false };
+                    if (!transit && !bridgeWaiting) GroundMovement.AssignCohort(entity, order.Group, order.Cohort);
                 }
-                _journeys.Remove(entityIdentity.Id.Value);
             }
         }
         else if (order.Kind == UnitActionKind.UnloadAt)
@@ -176,15 +189,15 @@ public sealed partial class SimulationWorld
                 entityOrders.OrderPhase = OrderPhase.Idle;
                 if (entityOrders.AutoBuild && !entityMotion.Moving) _construction!.AddIdleBuilder(entityIdentity.Id);
             }
-            if (entityOrders.HasOrder && entityOrders.ActiveOrder.GlobalRoute)
-            {
-                QueueGlobalPreparation(i);
-                continue;
-            }
             if (_types[entityIdentity.Type].Supply?.Role == SupplyRole.Truck)
             {
                 UpdateSupplyOrder(i);
                 if (!entityOrders.HasOrder) continue;
+            }
+            if (entityOrders.HasOrder && entityOrders.ActiveOrder.GlobalRoute)
+            {
+                QueueGlobalPreparation(i);
+                continue;
             }
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.UpgradeSupport) { UpdateUpgradeSupport(i); continue; }
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Pickup) { _transport!.UpdatePickup(entity, entityOrders.ActiveOrder); continue; }

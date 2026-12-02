@@ -6,6 +6,9 @@ namespace OpenWarfareRTS.Core;
 public sealed partial class SimulationWorld
 {
     private const int GlobalRoutesPerTick = 8;
+    private bool UsesGlobalMoveRoutes => _mechanics.UseGlobalRoutes && _navigation is not null && _mechanics.GridPathfinder is null;
+    internal int GlobalMovesPrepared { get; private set; }
+    internal int GlobalMovesFallenBack { get; private set; }
     private readonly List<EntityId> _pendingGlobalMoves = [];
     private GlobalNavigationCache? _globalNavigation;
 
@@ -69,7 +72,7 @@ public sealed partial class SimulationWorld
         }
         motion.Moving = false;
         orders.OrderPhase = OrderPhase.Waiting;
-        if (hasTrip) _journeys.Remove(identity.Id.Value);
+        if (hasTrip && !tripCurrent) _journeys.Remove(identity.Id.Value);
         _pendingGlobalMoves.Add(identity.Id);
     }
 
@@ -93,9 +96,10 @@ public sealed partial class SimulationWorld
         var requested = orders.ActiveOrder.Position;
         var from = actor.Get<SpatialState>().Position;
         var goal = requested;
-        Journey trip = default;
+        bool hasTrip = _journeys.TryGetValue(identity.Id.Value, out var trip);
         bool canStop = StopAllowed(identity.Type, requested);
-        if (canStop && _transitEndpoints.Count >= 2)
+        if (hasTrip) goal = trip.Approach;
+        else if (canStop && _transitEndpoints.Count >= 2)
         {
             uint owner = actor.Get<OwnershipState>().Owner;
             trip = FindTransitRoute(identity.Type, owner, from, requested, includeClosed: false, out bool reachable);
@@ -114,6 +118,15 @@ public sealed partial class SimulationWorld
             ? GlobalNavigation.PlanWalking(map, _types[identity.Type].Locomotor, from, target, StepCancellation) : null;
         if (route is null)
         {
+            if (UsesGlobalMoveRoutes)
+            {
+                GlobalMovesFallenBack++;
+                orders.ActiveOrder = orders.ActiveOrder with { GlobalRoute = false };
+                ResumeTransitMove(index);
+                if (!_journeys.ContainsKey(identity.Id.Value) && orders.OrderPhase != OrderPhase.Waiting)
+                    GroundMovement.AssignCohort(actor, orders.ActiveOrder.Group, orders.ActiveOrder.Cohort);
+                return;
+            }
             Halt(index);
             orders.HasOrder = false;
             orders.OrderPhase = OrderPhase.Idle;
@@ -123,6 +136,7 @@ public sealed partial class SimulationWorld
         if (map == _underpassNavigation) _lowerRoutes.Add(identity.Id);
         else _lowerRoutes.Remove(identity.Id);
         GroundMovement.FollowGlobalRoute(actor, map, route);
+        GlobalMovesPrepared++;
         if (trip.Entry != default) _journeys[identity.Id.Value] = trip;
         orders.OrderPhase = actor.Get<MotionState>().Moving ? OrderPhase.Moving : OrderPhase.Idle;
     }

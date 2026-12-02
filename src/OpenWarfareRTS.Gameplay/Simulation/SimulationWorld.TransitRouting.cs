@@ -40,7 +40,8 @@ public sealed partial class SimulationWorld
         var group = members.Select(GroupMember).ToArray();
         var grid = GroundGrid(goal);
         return _groundMovement.TryAssignTransitGroup(grid, goal, group, MapAtGoal, UsesTransit,
-            (index, point) => IssueOrder(index, new(action, GroundPosition(point, goal.Elevation, grid)), queued),
+            (index, point) => IssueOrder(index, new(action, GroundPosition(point, goal.Elevation, grid))
+                { GlobalRoute = action == UnitActionKind.Move && UsesGlobalMoveRoutes }, queued),
             StepCancellation);
 
         NavigationMap MapAtGoal(NavigationGroupMember member) => SelectRoutePlanner(member.UnitType, member.Position, goal);

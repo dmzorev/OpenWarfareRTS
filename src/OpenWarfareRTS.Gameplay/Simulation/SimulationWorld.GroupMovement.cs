@@ -52,7 +52,8 @@ public sealed partial class SimulationWorld
             _groundMovement.AssignGroup(planner, plan, (index, destination) =>
             {
                 var goal = !deferred && _underpassNavigation is not null ? GroundPosition(destination, position.Elevation, planner.Grid) : destination;
-                IssueOrder(index, new(action, goal, Group: true, Cohort: cohort), queued);
+                IssueOrder(index, new(action, goal, Group: true, Cohort: cohort)
+                    { GlobalRoute = action == UnitActionKind.Move && UsesGlobalMoveRoutes }, queued);
             });
         }
     }

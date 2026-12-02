@@ -272,33 +272,85 @@ internal static class GlobalNavigationChecks
             NavigationChecks.Check(Poses(serial).All(p => p.Current == p.Order.Destination), "Group did not reach its final slots");
         });
 
-        test("GLOBAL L2: a live transit edge resumes movement to the original target", () =>
+        test("GLOBAL L2 flag: ordinary Move resolves an invalid stopping point and preserves Shift", () =>
         {
-            const int size = WorldPosition.UnitsPerCell;
-            var grid = new NavigationGrid(30, 14, Enumerable.Range(0, 14).Select(y => new GridCell(14, y)));
-            var gate = new UnitDefinition("gate", 100, movable: false,
-                footprint: new(2, 2, [new(0, 0, new(false)), new(1, 0, new(false)), new(0, 1, new(false)), new(1, 1, new(false))]),
-                transit: new("link", TransitKind.Portal, TransitSpeedMode.FixedTicks, 4));
-            using var world = new SimulationWorld([new("scout", 100), gate], 30 * size, 14 * size,
-                navigationGrid: grid, speedPerTick: 512);
-            var entry = world.AddInitialUnit(1, new(6 * size, 5 * size), 1);
-            var exit = world.AddInitialUnit(1, new(20 * size, 5 * size), 1);
-            var scout = world.AddInitialUnit(0, new(6 * size, 9 * size), 1);
-            var goal = new WorldPosition(26 * size + 123, 9 * size + 111);
-            NavigationChecks.Check(world.IssueGlobalRoute([scout], goal), "Global transit route rejected");
-            var events = new List<WorldEvent>();
-            for (int i = 0; i < 90; i++)
+            var grid = new NavigationGrid(24, 12, [new(20, 6)]);
+            WorldPosition Cell(int x, int y) => grid.Center(grid.Index(new(x, y)));
+            SimulationWorld Create(bool l2)
             {
-                world.Step();
-                events.AddRange(world.Events.ToArray());
-                var pose = Poses(world).Single(p => p.Id == scout);
-                NavigationChecks.Check(pose.Order.QueuedCount == 0, "A transit leg created another order");
+                var world = SimulationWorld.CreateWithMechanics(new() { UseGlobalRoutes = l2 }, [new("scout", 100)],
+                    grid.Width * grid.CellSize, grid.Height * grid.CellSize, navigationGrid: grid, speedPerTick: 512);
+                world.AddInitialUnit(0, Cell(3, 6));
+                return world;
             }
-            NavigationChecks.Check(events.Where(e => e.Kind == WorldEventKind.TransitEntered).Select(e => e.TargetEntity).SequenceEqual([entry]) &&
-                events.Where(e => e.Kind == WorldEventKind.TransitExited).Select(e => e.TargetEntity).SequenceEqual([exit]),
-                "The follower did not use the live transit link");
-            NavigationChecks.Check(Poses(world).Single(p => p.Id == scout).Current == goal, "Transit lost the final destination");
+
+            using var baseline = Create(false);
+            using var l2 = Create(true);
+            l2.CaptureSnapshot();
+            var first = new WorldCommand(1, 0, 1, CommandKind.Move, new(1), Cell(7, 6));
+            var queued = new WorldCommand(1, 0, 2, CommandKind.Move, new(1), Cell(20, 6), Queued: true);
+            baseline.Step([first, queued]);
+            l2.Step([first, queued]);
+            NavigationChecks.Check(Poses(l2)[0].Order.QueuedCount == 1, "Normal Shift lost the pending Move");
+            byte[] snapshot = l2.CaptureSnapshot();
+            NavigationChecks.Reject<InvalidDataException>(() => SimulationWorld.RestoreSnapshot(snapshot, () => Create(false)));
+            using var copy = SimulationWorld.RestoreSnapshot(snapshot, () => Create(true));
+            WorldPosition? adjusted = null;
+            for (int i = 0; i < 60; i++)
+            {
+                baseline.Step(); l2.Step(); copy.Step();
+                foreach (var entry in l2.Events)
+                    if (entry.Kind == WorldEventKind.DestinationAdjusted) adjusted = entry.Position;
+                NavigationChecks.Check(l2.Report() == copy.Report(), "Queued Move diverged after restore");
+            }
+            NavigationChecks.Check(adjusted is not null && Poses(l2)[0].Current == adjusted && Poses(baseline)[0].Current == adjusted,
+                "Opt-in Move changed the resolved stopping point");
         });
+
+        test("GLOBAL L2 flag: ordinary MoveGroup honors the route budget and reaches its assigned slots", () =>
+        {
+            var grid = new NavigationGrid(42, 24);
+            using var world = SimulationWorld.CreateWithMechanics(new() { UseGlobalRoutes = true }, [new("scout", 100)],
+                grid.Width * grid.CellSize, grid.Height * grid.CellSize, navigationGrid: grid, speedPerTick: 512);
+            for (int i = 0; i < 9; i++) world.AddInitialUnit(0, grid.Center(grid.Index(new(4, 3 + i * 2))));
+            world.Step([new(1, 0, 1, CommandKind.MoveGroup, Position: grid.Center(grid.Index(new(32, 12))))]);
+            NavigationChecks.Check(Poses(world).Count(p => p.Order.Phase == OrderPhase.Waiting) == 1, "MoveGroup bypassed the L2 budget");
+            var slots = Poses(world).ToDictionary(p => p.Id, p => p.Order.Destination);
+            NavigationChecks.Check(slots.Values.Distinct().Count() == 9, "MoveGroup assigned duplicate slots");
+            for (int i = 0; i < 180; i++) world.Step();
+            NavigationChecks.Check(Poses(world).All(p => p.Current == slots[p.Id]), "MoveGroup failed to reach the assigned slots");
+        });
+
+        foreach (bool enabled in new[] { false, true })
+        {
+            test($"GLOBAL L2: a live transit edge resumes movement to the original target (flag={enabled})", () =>
+            {
+                const int size = WorldPosition.UnitsPerCell;
+                var grid = new NavigationGrid(30, 14, Enumerable.Range(0, 14).Select(y => new GridCell(14, y)));
+                var gate = new UnitDefinition("gate", 100, movable: false,
+                    footprint: new(2, 2, [new(0, 0, new(false)), new(1, 0, new(false)), new(0, 1, new(false)), new(1, 1, new(false))]),
+                    transit: new("link", TransitKind.Portal, TransitSpeedMode.FixedTicks, 4));
+                using var world = SimulationWorld.CreateWithMechanics(new() { UseGlobalRoutes = enabled },
+                    [new("scout", 100), gate], 30 * size, 14 * size, navigationGrid: grid, speedPerTick: 512);
+                var entry = world.AddInitialUnit(1, new(6 * size, 5 * size), 1);
+                var exit = world.AddInitialUnit(1, new(20 * size, 5 * size), 1);
+                var scout = world.AddInitialUnit(0, new(6 * size, 9 * size), 1);
+                var goal = new WorldPosition(26 * size + 123, 9 * size + 111);
+                if (!enabled) NavigationChecks.Check(world.IssueGlobalRoute([scout], goal), "Global transit route rejected");
+                var events = new List<WorldEvent>();
+                for (int i = 0; i < 90; i++)
+                {
+                    world.Step(enabled && i == 0 ? [new(1, 0, 1, CommandKind.Move, scout, goal)] : []);
+                    events.AddRange(world.Events.ToArray());
+                    var pose = Poses(world).Single(p => p.Id == scout);
+                    NavigationChecks.Check(pose.Order.QueuedCount == 0, "A transit leg created another order");
+                }
+                NavigationChecks.Check(events.Where(e => e.Kind == WorldEventKind.TransitEntered).Select(e => e.TargetEntity).SequenceEqual([entry]) &&
+                    events.Where(e => e.Kind == WorldEventKind.TransitExited).Select(e => e.TargetEntity).SequenceEqual([exit]),
+                    "The follower did not use the live transit link");
+                NavigationChecks.Check(Poses(world).Single(p => p.Id == scout).Current == goal, "Transit lost the final destination");
+            });
+        }
 
         test("GLOBAL middle cache: portal middle is reused for different endpoints", () =>
         {

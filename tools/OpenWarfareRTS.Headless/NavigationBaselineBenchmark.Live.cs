@@ -14,12 +14,14 @@ internal static partial class NavigationBaselineBenchmark
         internal readonly WorldPosition? Requested = requested;
         internal WorldPosition Target = start;
         internal Milestone? FirstStep, Arrival;
+        internal bool Rejected;
     }
 
-    private sealed record LiveRun(double ColdTickMs, double EditTickMaxMs, double ActiveP95Ms, double StepMs,
+    private sealed record LiveRun(double ColdTickMs, double EditTickMaxMs, double ActiveP95Ms, double MaxTickMs, double StepMs,
         int Receivers, int Started, int Arrived, int RequestedArrivals, Milestone? FirstStep, Milestone? LastFirstStep,
         Milestone? FirstArrival, Milestone? LastArrival, int Fields, int GroupTrees, int Corridors, int CorridorFieldFallbacks,
-        int CorridorWaits, int MovingAtEnd, int NoRoute, int Adjusted, int LocalSearches, int Yields, int QueueWaits, string StateHash);
+        int CorridorWaits, int GlobalRoutes, int GlobalFallbacks, int GlobalGraphBuilds, int GlobalGraphHits,
+        int MovingAtEnd, int NoRoute, int Adjusted, int LocalSearches, int Yields, int QueueWaits, string StateHash);
 
     internal static void CompareLiveRoutes(string contentRoot, int workers, bool reverse, int ticks, TextWriter output)
     {
@@ -76,20 +78,23 @@ internal static partial class NavigationBaselineBenchmark
         var planner = world.NavigationDiagnostics!.Planner;
         int searches = 0, yields = 0, queueWait = 0;
         var active = new List<double>();
-        double cold = 0, edits = 0, total = 0;
+        double cold = 0, edits = 0, peak = 0, total = 0;
         int fields = 0, trees = 0, noRoute = 0, adjusted = 0;
         for (int tick = 1; tick <= item.Ticks; tick++)
         {
             var batch = tick == 1 ? commands : item.PerTick?.Invoke(world, tick) ?? [];
             int revision = planner.Grid.Revision;
             bool movingBefore = world.MovingCount > 0;
+            int prepared = world.GlobalMovesPrepared;
+            int fallenBack = world.GlobalMovesFallenBack;
             long started = Stopwatch.GetTimestamp();
             world.Step(batch);
             double elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             total += elapsed;
+            peak = Math.Max(peak, elapsed);
             if (tick == 1) cold = elapsed;
             if (planner.Grid.Revision != revision) edits = Math.Max(edits, elapsed);
-            if (movingBefore || batch.Length != 0) active.Add(elapsed);
+            if (movingBefore || batch.Length != 0 || prepared != world.GlobalMovesPrepared || fallenBack != world.GlobalMovesFallenBack) active.Add(elapsed);
             fields += world.NavigationBuiltFields;
             trees += world.GroupRouteBuilds;
             searches += world.NavigationLocalSearches;
@@ -97,7 +102,11 @@ internal static partial class NavigationBaselineBenchmark
             queueWait += world.NavigationQueueWaitingCount;
             foreach (var entry in world.Events)
             {
-                if (entry.Kind == WorldEventKind.NoRoute) noRoute++;
+                if (entry.Kind == WorldEventKind.NoRoute)
+                {
+                    noRoute++;
+                    if (receivers.TryGetValue(entry.Entity, out var rejected)) rejected.Rejected = true;
+                }
                 if (entry.Kind == WorldEventKind.DestinationAdjusted) adjusted++;
             }
             foreach (var (id, receiver) in receivers)
@@ -106,7 +115,7 @@ internal static partial class NavigationBaselineBenchmark
                 { receiver.Arrival = null; continue; }
                 if (position != receiver.Start) receiver.FirstStep ??= new(tick, total);
                 if (target != receiver.Target) { receiver.Target = target; receiver.Arrival = null; }
-                if (moving || position != target) receiver.Arrival = null;
+                if (receiver.Rejected || moving || position != target) receiver.Arrival = null;
                 else if (receiver.FirstStep is not null || receiver.Requested == position)
                     receiver.Arrival ??= new(tick, total);
             }
@@ -115,10 +124,11 @@ internal static partial class NavigationBaselineBenchmark
         var starts = receivers.Values.Select(receiver => receiver.FirstStep).OfType<Milestone>().OrderBy(mark => mark.Tick).ToArray();
         var arrivals = receivers.Values.Select(receiver => receiver.Arrival).OfType<Milestone>().OrderBy(mark => mark.Tick).ToArray();
         int requestedArrivals = receivers.Values.Count(receiver => receiver.Arrival is not null && receiver.Requested == receiver.Target);
-        return new(cold, edits, Percentile(active, .95), total, receivers.Count, starts.Length, arrivals.Length, requestedArrivals,
+        return new(cold, edits, Percentile(active, .95), peak, total, receivers.Count, starts.Length, arrivals.Length, requestedArrivals,
             starts.Length == 0 ? null : starts[0], starts.Length == 0 ? null : starts[^1],
             arrivals.Length == 0 ? null : arrivals[0], arrivals.Length == 0 ? null : arrivals[^1],
             fields, trees, planner.CorridorRoutes, planner.CorridorFieldFallbacks, planner.CorridorWaits,
+            world.GlobalMovesPrepared, world.GlobalMovesFallenBack, world.GlobalNavigation.GraphBuilds, world.GlobalNavigation.GraphHits,
             world.MovingCount, noRoute, adjusted, searches, yields, queueWait, world.Report().StateHash);
     }
 }
