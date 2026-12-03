@@ -63,6 +63,8 @@ public partial class Sandbox
 
     private static void CheckMapTerrainTextures(GameMap map, OpenRtsMap? root = null)
     {
+        foreach (string variant in map.Decorations.Select(item => item.Variant).Distinct(StringComparer.Ordinal))
+            TerrainDecorationView.Artwork(variant);
         if (root?.DrawCompiledTerrain == false && !map.Grid.HasSurface) return;
         foreach (string id in map.VisualIds)
             if ((root is null || !root.VisualTextures.TryGetValue(id, out var texture) || texture is null) &&

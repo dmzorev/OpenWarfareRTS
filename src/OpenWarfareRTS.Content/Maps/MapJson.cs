@@ -85,6 +85,25 @@ internal static class MapJson
         }
         Layer("terrain", source.Terrain);
         if (!gameplayOnly) Layer("visual", source.Visual);
+        // The visual section has its own version, independent of gameplay geometry and its digest.
+        if (!gameplayOnly && source.Decorations.Count != 0)
+        {
+            writer.WriteStartObject("decorations");
+            writer.WriteNumber("version", 1);
+            writer.WriteStartArray("placements");
+            foreach (var item in source.Decorations)
+            {
+                stop.ThrowIfCancellationRequested();
+                writer.WriteStartArray();
+                writer.WriteNumberValue(item.Cell.X);
+                writer.WriteNumberValue(item.Cell.Y);
+                writer.WriteStringValue(item.Variant);
+                writer.WriteEndArray();
+                writer.Flush();
+            }
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
         if (source.Surface is { } surface)
         {
             writer.WriteStartArray("surface");
@@ -218,8 +237,8 @@ internal static class MapJson
                 gameplay = Fingerprint("gameplayFingerprint"); data = Fingerprint("dataFingerprint");
             }
             var map = Fields(Required(root, "map"), "map", version >= 3
-                ? ["id", "kind", "size", "cellSize", "terrain", "visual", "slots", "objects", "surface"]
-                : ["id", "kind", "size", "cellSize", "terrain", "visual", "slots", "objects"]);
+                ? ["id", "kind", "size", "cellSize", "terrain", "visual", "slots", "objects", "surface", "decorations"]
+                : ["id", "kind", "size", "cellSize", "terrain", "visual", "slots", "objects", "decorations"]);
             var size = Pair(Required(map, "size"), "size");
             int cellSize = Number(Required(map, "cellSize"), "cellSize");
             MapCompiler.ValidateDimensions(size.X, size.Y, cellSize, new(source.Name, 1, 1));
@@ -297,8 +316,27 @@ internal static class MapJson
                     HealthVariant: variant, Bridge: deck,
                     TransitNetwork: obj.TryGetValue("transitNetwork", out var network) ? Text(network, "objects.transitNetwork") : null);
             }).ToArray();
+            MapDecoration[] decorations = [];
+            if (map.TryGetValue("decorations", out var section))
+            {
+                const string path = "decorations";
+                var fields = Fields(section, path, "version", "placements");
+                if (Number(Required(fields, "version"), "decorations.version") != 1)
+                    throw Error(path, "Unsupported decoration section version.");
+                var placements = Array(Required(fields, "placements"), "decorations.placements",
+                    Math.Min(count, TerrainDecoration.MaximumPlacements));
+                if (placements.GetArrayLength() == 0) throw Error(path, "Omit an empty decoration section.");
+                decorations = new MapDecoration[placements.GetArrayLength()];
+                int i = 0;
+                foreach (var node in placements.EnumerateArray())
+                {
+                    var item = Array(node, path, 3);
+                    if (item.GetArrayLength() != 3) throw Error(path, "Expected [x, y, variant].");
+                    decorations[i++] = new(new(Number(item[0], path), Number(item[1], path)), Text(item[2], path));
+                }
+            }
             var result = new MapSource(Text(Required(map, "id"), "id"), skirmish, size.X, size.Y, Layer("terrain"), Layer("visual"),
-                slots, objects, cellSize, new(source.Name, 1, 1), surface);
+                slots, objects, cellSize, new(source.Name, 1, 1), surface, decorations);
             if (result.FormatVersion != version) throw Error("version", "Map version must match its surface and initializers.");
             return (result, content, gameplay, data, effectiveContent);
         }

@@ -6,3 +6,4 @@ units:
   - { type: rifleman, offset: [3584, 3072] }
   - { type: rocketeer, offset: [4608, 3072] }
   - { type: sniper, offset: [5632, 3072] }
+  - { type: uav-operator, offset: [6656, 3072] }

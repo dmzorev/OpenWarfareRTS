@@ -1,0 +1,63 @@
+{
+  "tool": "ImageGen (built-in)",
+  "date": "2026-12-03",
+  "styleReference": {
+    "originFile": "exec-0cd034f5-c87d-4453-9cd8-dd43a7619d63.png",
+    "sha256": "ce38646ad905a8c837516ea8026f48e85dd4481fcb6f02b78d00c3ab24ddaf1d"
+  },
+  "concepts": [
+    {
+      "id": "uav-operator-console",
+      "file": "sources/uav-operator-console-concept.png",
+      "originFile": "exec-2e0792de-4094-41a0-ad49-02d731628f35.png",
+      "prompt": "Edit the attached three-view character sheet into a concept for an original fictional UAV operator infantry specialist for an isometric strategy game. Keep the attached image's precise visual direction: semi-realistic stylized 3D sculpt with broad angular planes, dark graphite high-collared uniform and charcoal trousers, subdued olive vest with sand-toned armor plates, weighty graphite boots, a vivid magenta upper-arm band and modest magenta upper-back marker, muted sand and graphite angular helmet, blue optics, subtle wear, dark blue-slate studio backdrop and natural soft lighting. Preserve proportions, restrained color balance and low visual clutter. The operator's distinctive equipment should remain legible as a shape in a small isometric sprite. Replace the rifle with the equipment described below in all views, no weapons. Exactly three views of the SAME character and SAME kit, full body with boots fully visible and comfortable margins: left is eye-level front three-quarter, center is rear three-quarter, right is high-angle front three-quarter for the RTS camera. Wide landscape sheet at about 2:1, consistent spacing and scale. Grounded neutral poses, no drone in the scene, no labels, no border, no UI, no lettering.\n\nField operator with handheld console. Keep helmet and goggles close to the reference, with nose and jaw visible. Place a wide chunky two-hand rugged slate at belt-to-sternum height, held horizontally, angled up enough for the overhead camera to see the wide muted-blue display and distinct rubber side handles. Add a slim rectangular comms pack with a low-profile shoulder mount and two short antenna stubs. The console forms the dominant shape across the front, backpack stays slim and the pads and broad chest plate retain ordinary infantry proportions.",
+      "width": 1774,
+      "height": 887,
+      "sha256": "ce59620aad136c99d032692fcab7fa505cd0d2089b6c68c0b2d0431460072d18"
+    },
+    {
+      "id": "uav-operator-visor",
+      "file": "sources/uav-operator-visor-concept.png",
+      "originFile": "exec-a23119f4-e94a-41ed-8c5c-9118179b51c8.png",
+      "prompt": "Edit the attached three-view character sheet into a concept for an original fictional UAV operator infantry specialist for an isometric strategy game. Keep the attached image's precise visual direction: semi-realistic stylized 3D sculpt with broad angular planes, dark graphite high-collared uniform and charcoal trousers, subdued olive vest with sand-toned armor plates, weighty graphite boots, a vivid magenta upper-arm band and modest magenta upper-back marker, muted sand and graphite angular helmet, blue optics, subtle wear, dark blue-slate studio backdrop and natural soft lighting. Preserve proportions, restrained color balance and low visual clutter. The operator's distinctive equipment should remain legible as a shape in a small isometric sprite. Replace the rifle with the equipment described below in all views, no weapons. Exactly three views of the SAME character and SAME kit, full body with boots fully visible and comfortable margins: left is eye-level front three-quarter, center is rear three-quarter, right is high-angle front three-quarter for the RTS camera. Wide landscape sheet at about 2:1, consistent spacing and scale. Grounded neutral poses, no drone in the scene, no labels, no border, no UI, no lettering.\n\nVisor operator with a sleek silhouette. Use a broader one-piece faceted blue optical visor under a slightly flatter sand-and-graphite helmet brow, face visible below. A prominent chunky blue-gray screen set in a sand-toned shell folds up from the left forearm, so he holds that bent forearm diagonally across his chest and rests his right hand on the edge of the module. Exactly one forearm module, no hand-held tablet. Keep the back with a very flat asymmetric shoulder radio and one short rectangular aerial, no large backpack. The big visor and clear asymmetric gesture should distinctively read from above.",
+      "width": 1774,
+      "height": 887,
+      "sha256": "9548e180c15ac0e66b30086e650df7ff77819414be0705077e3fef9c506e3321"
+    },
+    {
+      "id": "uav-operator-case",
+      "file": "sources/uav-operator-case-concept.png",
+      "originFile": "exec-c80e14d1-6570-4ae3-86d1-c2b81e713b8f.png",
+      "prompt": "Edit the attached three-view character sheet into a concept for an original fictional UAV operator infantry specialist for an isometric strategy game. Keep the attached image's precise visual direction: semi-realistic stylized 3D sculpt with broad angular planes, dark graphite high-collared uniform and charcoal trousers, subdued olive vest with sand-toned armor plates, weighty graphite boots, a vivid magenta upper-arm band and modest magenta upper-back marker, muted sand and graphite angular helmet, blue optics, subtle wear, dark blue-slate studio backdrop and natural soft lighting. Preserve proportions, restrained color balance and low visual clutter. The operator's distinctive equipment should remain legible as a shape in a small isometric sprite. Replace the rifle with the equipment described below in all views, no weapons. Exactly three views of the SAME character and SAME kit, full body with boots fully visible and comfortable margins: left is eye-level front three-quarter, center is rear three-quarter, right is high-angle front three-quarter for the RTS camera. Wide landscape sheet at about 2:1, consistent spacing and scale. Grounded neutral poses, no drone in the scene, no labels, no border, no UI, no lettering.\n\nField technician with a drone carry case. Make a conspicuous broad rigid horizontal beveled gray-olive equipment case strapped across the upper back, with sand edge bumpers, two big magenta latch plates and a clear industrial grab handle. It just clears the shoulder outline and sits below helmet level. Keep the helmet standard but park its blue goggles just above the eyes. Give him a compact fold-out control panel fixed to his belt harness, open horizontally at waist height, held by one hand with the other posed naturally, visibly smaller than a handheld slate. Add a few subdued equipment pouches. The distinctive silhouette is the horizontal case behind the shoulders, visible on the rear and high RTS views.",
+      "width": 1774,
+      "height": 887,
+      "sha256": "2dafe62f8d8cc11f68d0828adeea0616f3c91020078dc8afe059fdae8d1285b1"
+    },
+    {
+      "id": "uav-operator-refined",
+      "file": "sources/uav-operator-refined-concept.png",
+      "originFile": "exec-13e55486-4cac-4dce-8610-79f84ecab551.png",
+      "prompt": "Edit image 1, the three-view sheet of the olive-uniform infantryman, into ONE original fictional UAV operator character turnaround for the same stylized isometric strategy game. Image 1 is the exact body, face, visual style, layout and outfit edit target. Image 2 is the local design source ONLY for the rugged two-handed tablet. Image 3 is the local design source ONLY for the specialized helmet and blue visor. IMPORTANT: All three figures depict the identical final character and equipment on the same wide blue-gray studio sheet. Keep image 1's olive-green sleeves and trousers, tan plate carrier with layered chest plates, big graphite boots, elbow and knee guards, magenta shoulder patch, rendered 3D surfaces, gentle shadows and full-body proportions. Maintain three views: left eye-height front three-quarter, center rear three-quarter, right elevated isometric front three-quarter about 35 degrees. Enough margin for the antennas and boots in all views.\nChange exactly three design elements throughout. (1) Replace the rifle everywhere with the device depicted in image 2: one horizontal graphite rugged tablet with armored tan-gray bumpers and black lateral handles, held by both hands at lower chest height, muted blue screen tilted upward, especially legible in the high-angle view. Empty of readable text. (2) Replace the rounded infantry helmet and clear safety goggles with the angular sand-and-graphite specialist helmet from image 3: a low beveled brow and a single wide, visibly blue wraparound visor, solid ear modules and a tiny cyan status dash; keep the lower face exposed and keep the silhouette human. (3) Turn image 1's backpack into a purpose-built wearable DRONE CARRY PACK, still obviously a vertical backpack with padded shoulder straps and a grab handle. It is moderately wider and deeper than the original. Give it a beveled olive shell and rear magenta header band. Two compact dark folded quadrotor silhouettes with stowed rotor arms are partly visible, each nested securely inside one of two recessed rear carrying bays with retaining latches. Most of the drones remain inside the pack. Show the bays especially clearly in the middle rear view. Use simple separate forms for readability at game scale. Add TWO visible graphite communication antennas fixed to reinforced mounts at the two upper corners of the backpack, one a slim upright blade and the other a shorter aerial. Their bases are clearly on the backpack, not on the helmet or shoulder. They rise beside the head with clear separation from the helmet. Keep pack proportions credible for infantry and readable from above. Single cohesive professional turnaround, no captions or diagram or additional panels, no weapons, no loose or flying drones, no tactical scene.",
+      "references": [
+        {
+          "role": "ref",
+          "file": "exec-f38cdf73-41c3-43c6-9f8d-34ff339613e3.png",
+          "sha256": "e94722d3307d56b1f6fdef8053fd5a381329ce379fd67e0fcd687633eee09286"
+        },
+        {
+          "role": "console",
+          "file": "uav-operator-console-concept.png",
+          "sha256": "ce59620aad136c99d032692fcab7fa505cd0d2089b6c68c0b2d0431460072d18"
+        },
+        {
+          "role": "visor",
+          "file": "uav-operator-visor-concept.png",
+          "sha256": "9548e180c15ac0e66b30086e650df7ff77819414be0705077e3fef9c506e3321"
+        }
+      ],
+      "width": 1754,
+      "height": 897,
+      "sha256": "e2d60466560306ddb5e76da1edb0027b62eb7734408be5bc9edcb7300b8ab680"
+    }
+  ]
+}

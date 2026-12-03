@@ -75,6 +75,11 @@ internal sealed class SpriteBatch
         Node.Multimesh.VisibleInstanceCount = Count;
         if (Count > 0) Node.Multimesh.Buffer = _buffer;
     }
+    internal Vector3 PositionAt(int index)
+    {
+        int offset = index * 20;
+        return new(_buffer[offset + 3], _buffer[offset + 7], _buffer[offset + 11]);
+    }
     internal static (Texture2D Texture, Rect2 Region) Resolve(Texture2D texture)
     {
         if (texture is AtlasTexture atlas)

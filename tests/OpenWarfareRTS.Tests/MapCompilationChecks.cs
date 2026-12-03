@@ -18,6 +18,38 @@ internal static class MapCompilationChecks
             new(s.Id, s.IsSkirmish, s.Width, s.Height, terrain ?? s.Terrain, visual ?? s.Visual,
                 slots ?? s.Slots, objects ?? s.Objects, s.CellSize);
 
+        test("Maps compiled: static terrain decorations preserve gameplay and round-trip the exact layout", () =>
+        {
+            var catalog = units.Value;
+            var terrain = new MapLayer(["grass", "forest", "mountains"], Enumerable.Range(0, 144)
+                .Select(index => index % 12 / 4).ToArray());
+            var source = new MapSource("decoration-check", false, 12, 12, terrain, terrain, fixture.Value.Slots,
+                [new("rifle", "rifleman", new(1536, 1536), "blue")]);
+            var plain = MapCompiler.Compile(source, catalog);
+            var decorated = MapCompiler.Compile(TerrainDecoration.Apply(source, catalog, 41), catalog);
+            var restored = MapCompiler.Read(new("decorated map", decorated.Write()), catalog);
+            NavigationChecks.Check(decorated.Source.Decorations.Select(item => item.Variant).Distinct().Count() == 4 &&
+                decorated.DataFingerprint != plain.DataFingerprint && decorated.GameplayFingerprint == plain.GameplayFingerprint &&
+                restored.Write() == decorated.Write() && restored.Map.Decorations.SequenceEqual(decorated.Source.Decorations),
+                "Visual placement changed gameplay or lost variants during serialization.");
+            var reskinned = MapCompiler.Compile(TerrainDecoration.Apply(plain.Source, catalog, 42), catalog);
+            NavigationChecks.Check(reskinned.GameplayFingerprint == plain.GameplayFingerprint &&
+                !reskinned.Map.Decorations.SequenceEqual(restored.Map.Decorations), "Changing the seed did not affect just the layout.");
+            using var originalWorld = plain.Map.Prepare(players).CreateWorld();
+            using var decoratedWorld = restored.Map.Prepare(players).CreateWorld();
+            for (int tick = 0; tick < 8; tick++) { originalWorld.Step(); decoratedWorld.Step(); }
+            NavigationChecks.Check(originalWorld.Report() == decoratedWorld.Report(), "Decoration changed simulation state.");
+
+            var manual = new GridCell(2, 1);
+            var exclusion = new GridCell(5, 1);
+            var edited = MapCompiler.Compile(TerrainDecoration.Apply(source, catalog, 41,
+                new Dictionary<GridCell, string> { [manual] = "cliff", [exclusion] = TerrainDecoration.Excluded }), catalog);
+            NavigationChecks.Check(edited.Map.Decorations.Single(item => item.Cell == manual).Variant == "cliff" &&
+                edited.Map.Decorations.All(item => item.Cell != exclusion) &&
+                edited.Map.TerrainAt(manual.X, manual.Y) == "mountains" && plain.Map.TerrainAt(manual.X, manual.Y) == "grass" &&
+                edited.GameplayFingerprint != plain.GameplayFingerprint, "A manual stamp or the exclusion lost priority.");
+        });
+
         test("Maps compiled: v2 initial HP, local health variants, and rotated footprints survive read and world initialization", () =>
         {
             var catalog = units.Value;

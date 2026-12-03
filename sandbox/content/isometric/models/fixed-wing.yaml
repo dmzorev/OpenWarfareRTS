@@ -1,0 +1,74 @@
+iso-awacs:
+  Inherits: awacs
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/awacs.tres
+        Size: [3.94161, 3.89781]
+        Pivot: [0.64444, 0.64607]
+        Facings: 32
+      flight:
+        Resource: res://resources/units/isometric/awacs-airborne.tres
+        Size: [3.94161, 3.89781]
+        Pivot: [0.64444, 0.64607]
+        Facings: 32
+
+iso-attack-aircraft:
+  Inherits: attack-aircraft
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/attack-aircraft.tres
+        Size: [3.54745, 3.54745]
+        Pivot: [0.67901, 0.67901]
+        Facings: 32
+      flight:
+        Resource: res://resources/units/isometric/attack-aircraft-airborne.tres
+        Size: [3.54745, 3.54745]
+        Pivot: [0.67901, 0.67901]
+        Facings: 32
+
+iso-bomber:
+  Inherits: bomber
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/bomber.tres
+        Size: [4.44526, 4.44526]
+        Pivot: [0.56158, 0.56650]
+        Facings: 32
+      flight:
+        Resource: res://resources/units/isometric/bomber-airborne.tres
+        Size: [4.44526, 4.44526]
+        Pivot: [0.56158, 0.56650]
+        Facings: 32
+
+iso-interceptor:
+  Inherits: interceptor
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/interceptor.tres
+        Size: [4.05109, 4.02920]
+        Pivot: [0.60541, 0.60870]
+        Facings: 32
+      flight:
+        Resource: res://resources/units/isometric/interceptor-airborne.tres
+        Size: [4.05109, 4.02920]
+        Pivot: [0.60541, 0.60870]
+        Facings: 32
+
+iso-transport-aircraft:
+  Inherits: transport-aircraft
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/transport-aircraft.tres
+        Size: [5.36496, 5.38686]
+        Pivot: [0.67347, 0.67073]
+        Facings: 32
+      flight:
+        Resource: res://resources/units/isometric/transport-aircraft-airborne.tres
+        Size: [5.36496, 5.38686]
+        Pivot: [0.67347, 0.67073]
+        Facings: 32

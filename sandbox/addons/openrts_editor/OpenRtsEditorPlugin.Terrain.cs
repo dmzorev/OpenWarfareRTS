@@ -82,7 +82,7 @@ public partial class OpenRtsEditorPlugin
         _refresh = true;
     }
 
-    public override bool _Handles(GodotObject obj) => obj is OpenRtsMap or OpenRtsMapObject or OpenRtsMapGroup or OpenRtsMapStart;
+    public override bool _Handles(GodotObject obj) => obj is OpenRtsMap or OpenRtsMapObject or OpenRtsMapGroup or OpenRtsMapStart or OpenRtsMap2D;
 
     public override void _Process(double delta)
     {

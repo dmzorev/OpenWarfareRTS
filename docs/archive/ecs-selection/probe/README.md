@@ -22,20 +22,20 @@
 Из корня репозитория:
 
 ```sh
-dotnet restore docs/research/ecs-selection/probe/frent/Probe.csproj --locked-mode
-dotnet run --project docs/research/ecs-selection/probe/frent/Probe.csproj -c Release --no-restore
-dotnet restore docs/research/ecs-selection/probe/easy/Probe.csproj --locked-mode
-dotnet run --project docs/research/ecs-selection/probe/easy/Probe.csproj -c Release --no-restore
-dotnet restore docs/research/ecs-selection/probe/friflo/Probe.csproj --locked-mode
-dotnet run --project docs/research/ecs-selection/probe/friflo/Probe.csproj -c Release --no-restore
-dotnet restore docs/research/ecs-selection/probe/godot/GodotProbe.csproj --locked-mode
-dotnet build docs/research/ecs-selection/probe/godot/GodotProbe.csproj --no-restore
+dotnet restore docs/archive/ecs-selection/probe/frent/Probe.csproj --locked-mode
+dotnet run --project docs/archive/ecs-selection/probe/frent/Probe.csproj -c Release --no-restore
+dotnet restore docs/archive/ecs-selection/probe/easy/Probe.csproj --locked-mode
+dotnet run --project docs/archive/ecs-selection/probe/easy/Probe.csproj -c Release --no-restore
+dotnet restore docs/archive/ecs-selection/probe/friflo/Probe.csproj --locked-mode
+dotnet run --project docs/archive/ecs-selection/probe/friflo/Probe.csproj -c Release --no-restore
+dotnet restore docs/archive/ecs-selection/probe/godot/GodotProbe.csproj --locked-mode
+dotnet build docs/archive/ecs-selection/probe/godot/GodotProbe.csproj --no-restore
 ```
 
 Затем запустить установленный Godot .NET:
 
 ```sh
-"${OPENRTS_GODOT:-/Users/dmzorev/projects/games/Godot_mono.app/Contents/MacOS/Godot}" --headless --path docs/research/ecs-selection/probe/godot
+"${OPENRTS_GODOT:-/Users/dmzorev/projects/games/Godot_mono.app/Contents/MacOS/Godot}" --headless --path docs/archive/ecs-selection/probe/godot
 ```
 
 Ожидается `PASS: Godot4.7.2/net10 Frent0.9.1-beta query` и exit0. Первый restore требует доступа к NuGet. `.godot`, bin/obj игнорируются Git. Эти проекты не подключены к обычному `tools/dev.sh test`; их наличие не добавляет ECS зависимости рабочему движку.

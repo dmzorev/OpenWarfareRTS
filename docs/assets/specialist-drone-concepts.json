@@ -1,0 +1,28 @@
+{
+  "tool": "ImageGen (built-in)",
+  "date": "2026-12-03",
+  "styleReference": {
+    "file": "GameAssets/vehicles/combat-drones/preview.png",
+    "sha256": "aa229d3fec277a35ffb0798ba304b7b01f3e8561aeb4a12fd6bcc8f47fb182c6"
+  },
+  "concepts": [
+    {
+      "id": "kamikaze-drone",
+      "file": "sources/kamikaze-drone-concept.png",
+      "originFile": "exec-8ac176c3-bc91-4989-93a7-f1786e34677b.png",
+      "prompt": "Two-view 3D concept art sheet of ONE original fictional videogame unit for OpenWarfare, a stylized sci-fi RTS. The same compact unmanned unit shown twice in a wide 2:1 frame: front-right isometric three-quarter view on the left and rear-left isometric three-quarter view on the right, matching scales, orthographic camera 35 degrees above, each whole silhouette with generous margin and soft contact shadows. Seamless solid dark slate backdrop (#20262e), simple soft studio light. A convincing in-engine Blender-style low-poly model: chunky clean facets, beveled edges, deliberate silhouette, bounded sparse details, painted metal. Established faction palette is muted pale grey-green armor, graphite mechanical parts, a few vivid fuchsia/magenta faction plates, small blue-glass optics, restrained amber utility markers. Make role and silhouette instantly legible at RTS thumbnail scale. No humans, no logos, no labels, no text, no scenery, no schematic, no motion blur, no explosions, no violence shown. Exterior appearance only.\n\nDesign an entirely speculative compact game unit read as a fast disposable drone that can also wait at a point in a low-profile ground stance. It looks like a squat wedge or arrowhead, with one continuous armored graphite-and-grey-green hull, sharply tapered blunt nose and exactly three ROUND GUARD-RING fans in a clear Y planform: one on each side behind the nose and one embedded at the very back on the centerline. The shrouds sit nearly flush with the body, tight and tucked, and the central silhouette remains unmistakably a wedge with two fuchsia shoulder wedges near the front. A single bold amber chevron painted on the broad sloped front plate and a tiny blue optical slit. All details are solid stylized exterior armor and accent paint. No visible payload, weapon components, firing mechanism, internal layout, targeting imagery or explosive materials. Left view hovering a short way above the surface with slight nose dip; right view the identical airframe level and seated on the very low graphite skids both views share, a small amber status strip and strong shadow making the grounded waiting stance readable. No separate objects.",
+      "width": 1774,
+      "height": 887,
+      "sha256": "f66f62889166cfbd00b5c4157db8223ca94bc9a26a4b4adba83599c5fcc367bc"
+    },
+    {
+      "id": "construction-drone",
+      "file": "sources/construction-drone-concept.png",
+      "originFile": "exec-2b06356a-3ecf-4dd3-8b3e-ca8b1626113b.png",
+      "prompt": "Two-view 3D concept art sheet of ONE original fictional videogame unit for OpenWarfare, a stylized sci-fi RTS. The same compact unmanned unit shown twice in a wide 2:1 frame: front-right isometric three-quarter view on the left and rear-left isometric three-quarter view on the right, matching scales, orthographic camera 35 degrees above, each whole silhouette with generous margin and soft contact shadows. Seamless solid dark slate backdrop (#20262e), simple soft studio light. A convincing in-engine Blender-style low-poly model: chunky clean facets, beveled edges, deliberate silhouette, bounded sparse details, painted metal. Established faction palette is muted pale grey-green armor, graphite mechanical parts, a few vivid fuchsia/magenta faction plates, small blue-glass optics, restrained amber utility markers. Make role and silhouette instantly legible at RTS thumbnail scale. No humans, no logos, no labels, no text, no scenery, no schematic, no motion blur, no explosions, no violence shown. Exterior appearance only.\n\nDesign an airborne miniature heavy-duty engineering drone with a wider, taller silhouette than the compact combat drones. The central body is a snub-nosed industrial tool carrier, with a large beveled pale grey-green service hatch, magenta color blocks on the outer shoulders, yellow-black hazard stripes on the two tool shoulders, and exactly TWO big horizontal shrouded lift fans, one on either side, with chunky cut-corner octagonal shrouds and obvious blades inside. Add exactly TWO short chunky articulated orange work manipulators mounted to the UNDERSIDE near the front corners, clearly extending down into open air, one ending in a broad symmetrical three-jaw gripper and the other an enclosed blocky service head with a tiny cyan work light. Shapes are visibly industrial construction and repair tools. Keep their hinges low and visible from the 35-degree camera, with negative space between the two bent arms. No props attached to the roof, other than the recessed hatch and paint. Both views hover over empty slate with low soft shadow. Show the SAME complete unit and same tool configuration from both sides; keep tails, rotor housings, both tools and tips well within the frame. The image should belong alongside our low-poly faction quadrotor and ring drone.",
+      "width": 1774,
+      "height": 887,
+      "sha256": "ae2e00a07e5f4d7de92096428805e284e28562bf53255bf5cf9f5e92d861e888"
+    }
+  ]
+}

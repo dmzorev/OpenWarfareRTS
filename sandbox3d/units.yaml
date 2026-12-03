@@ -4,6 +4,9 @@ scout:
   Body: { Radius: 300 }
 sniper:
   Inherits: scout
+uav-operator:
+  Inherits: scout
+  Presentation: { Model: uav-operator, Animations: [idle, move] }
 rocketeer:
   Inherits: scout
   Armaments:

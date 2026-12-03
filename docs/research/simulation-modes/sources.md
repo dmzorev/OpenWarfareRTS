@@ -12,7 +12,7 @@
 
 ### S002
 
-`MapSource` v1/v2 и `MapCompiler` поддерживают целочисленные плоские позиции. `WorldPosition` имеет Elevation. В `sandbox3d` сценарий создаёт отдельную `NavigationGrid` с высотами, а `TerrainSurface` строит меш и вычисляет попадание луча камеры. Это один сценарий и одна поверхность. [MapSource](../../../src/OpenWarfareRTS.Content/Maps/MapSource.cs#L34) · [MapCompiler](../../../src/OpenWarfareRTS.Content/Maps/MapCompiler.cs#L39) · [WorldPosition](../../../src/OpenWarfareRTS.Core/SimulationTypes.cs#L6) · [NavigationGrid](../../../src/OpenWarfareRTS.Core/Navigation/NavigationGrid.cs#L120) · [TerrainScenario](../../../sandbox3d/TerrainScenario.cs#L25) · [TerrainSurface](../../../sandbox3d/TerrainSurface.cs#L77) · [План 3D](../3d-terrain/plan.md).
+`MapSource` v1/v2 и `MapCompiler` поддерживают целочисленные плоские позиции. `WorldPosition` имеет Elevation. В `sandbox3d` сценарий создаёт отдельную `NavigationGrid` с высотами, а `TerrainSurface` строит меш и вычисляет попадание луча камеры. Это один сценарий и одна поверхность. [MapSource](../../../src/OpenWarfareRTS.Content/Maps/MapSource.cs#L34) · [MapCompiler](../../../src/OpenWarfareRTS.Content/Maps/MapCompiler.cs#L39) · [WorldPosition](../../../src/OpenWarfareRTS.Core/SimulationTypes.cs#L6) · [NavigationGrid](../../../src/OpenWarfareRTS.Core/Navigation/NavigationGrid.cs#L120) · [TerrainScenario](../../../sandbox3d/TerrainScenario.cs#L25) · [TerrainSurface](../../../src/OpenWarfareRTS.Godot/Rendering/TerrainSurface.cs#L243) · [План 3D](../3d-terrain/plan.md).
 
 ### S003
 

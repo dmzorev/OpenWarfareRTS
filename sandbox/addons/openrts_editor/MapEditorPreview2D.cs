@@ -3,6 +3,7 @@ using Godot;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Navigation;
+using OpenWarfareRTS.Godot.Rendering;
 
 namespace OpenWarfareRTS.Godot.Authoring;
 
@@ -12,20 +13,26 @@ internal partial class MapEditorPreview2D : Node2D
     private readonly record struct Sprite(Texture2D Texture, Rect2 Rect, Transform2D Transform, Color Modulate);
     private readonly record struct Line(Vector2 From, Vector2 To, Color Color, float Width = 1.5f);
     private readonly List<Sprite> _sprites = [];
+    private readonly List<Sprite> _decorations = [];
     private readonly List<Line> _lines = [];
     private readonly List<(Vector2 Position, int Elevation)> _heights = [];
     private readonly Dictionary<string, SpriteFrames> _frames = new(StringComparer.Ordinal);
     private Node2D? _modelCanvas;
+    private Node2D? _decorationCanvas;
     private MapProjection2D _projection;
     private IReadOnlyList<MapReliefDiagnostics.Edge> _edges = [];
     private Vector2I? _focus;
     internal int SpriteCount => _sprites.Count;
     internal int GeometryCount => _lines.Count;
+    internal IReadOnlyList<MapDecoration> DecorationLayout { get; private set; } = [];
     internal WorldPosition[] StartPositions { get; private set; } = [];
     internal int[] StartElevations { get; private set; } = [];
 
     public override void _Ready()
     {
+        _decorationCanvas = new Node2D { ShowBehindParent = true };
+        _decorationCanvas.Draw += () => DrawSprites(_decorationCanvas, _decorations);
+        AddChild(_decorationCanvas, false, InternalMode.Front);
         // Replace the same magenta team mask as the world sprite shader, on the sprite canvas only.
         var shader = new Shader { Code = """
             shader_type canvas_item;
@@ -39,18 +46,57 @@ internal partial class MapEditorPreview2D : Node2D
             }
             """ };
         _modelCanvas = new Node2D { Material = new ShaderMaterial { Shader = shader }, ShowBehindParent = true };
-        _modelCanvas.Draw += DrawModels;
+        _modelCanvas.Draw += () => DrawSprites(_modelCanvas, _sprites);
         AddChild(_modelCanvas, false, InternalMode.Front);
     }
 
     internal void Reset(MapProjection2D projection)
     {
         _projection = projection;
-        _sprites.Clear(); _lines.Clear(); _heights.Clear();
+        _sprites.Clear(); _decorations.Clear(); _lines.Clear(); _heights.Clear();
         _edges = [];
         StartPositions = []; StartElevations = [];
+        DecorationLayout = [];
         _modelCanvas?.QueueRedraw();
+        _decorationCanvas?.QueueRedraw();
         QueueRedraw();
+    }
+
+    internal void ApplyDecorations(MapSource source, MapSource basis)
+    {
+        if (source.Decorations.Count == 0) return;
+        var art = source.Decorations.Select(item => item.Variant).Distinct(StringComparer.Ordinal)
+            .ToDictionary(variant => variant, TerrainDecorationView.Artwork, StringComparer.Ordinal);
+        var covers = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+        var layout = source.Decorations.OrderBy(item => item.Cell.Y).ThenBy(item => item.Cell.X).ToArray();
+        foreach (var item in layout)
+        {
+            int index = item.Cell.Y * source.Width + item.Cell.X;
+            string ground = source.Terrain.Palette[source.Terrain.Cells[index]];
+            if (ground == basis.Terrain.Palette[basis.Terrain.Cells[index]]) continue;
+            if (!covers.TryGetValue(ground, out var texture))
+            {
+                texture = GD.Load<Texture2D>($"res://resources/terrain/{ground}.tres")
+                    ?? throw new IOException("Missing decoration terrain texture: " + ground);
+                covers.Add(ground, texture);
+            }
+            Add(item, texture, Vector2.One);
+        }
+        foreach (var item in layout)
+        {
+            var (texture, size) = art[item.Variant];
+            Add(item, texture, size);
+        }
+        DecorationLayout = layout;
+        _decorationCanvas?.QueueRedraw();
+
+        void Add(MapDecoration item, Texture2D texture, Vector2 size)
+        {
+            int units = source.CellSize;
+            var point = new WorldPosition(item.Cell.X * units + units / 2, item.Cell.Y * units + units / 2);
+            var transform = new Transform2D(_projection.Column, _projection.Row, _projection.Project(point));
+            _decorations.Add(new(texture, new(-size / 2, size), transform, Colors.White));
+        }
     }
 
     internal void Apply(MapSource source, NavigationGrid grid, UnitCatalog catalog, ModelCatalog models,
@@ -180,12 +226,12 @@ internal partial class MapEditorPreview2D : Node2D
         QueueRedraw();
     }
 
-    private void DrawModels()
+    private static void DrawSprites(Node2D canvas, List<Sprite> sprites)
     {
-        foreach (var sprite in _sprites)
+        foreach (var sprite in sprites)
         {
-            _modelCanvas!.DrawSetTransformMatrix(sprite.Transform);
-            _modelCanvas.DrawTextureRect(sprite.Texture, sprite.Rect, false, sprite.Modulate);
+            canvas.DrawSetTransformMatrix(sprite.Transform);
+            canvas.DrawTextureRect(sprite.Texture, sprite.Rect, false, sprite.Modulate);
         }
     }
 

@@ -75,6 +75,21 @@ iso-infantry-rocketeer:
           Flash: 0.06,
         }
 
+iso-uav-operator:
+  Inherits: ^sprite
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/uav-operator.tres
+        Size: [2.052, 3.55417]
+        Pivot: [0.5, 0.74065]
+        Facings: 8
+        SpriteRotation: -45
+        Facing: Body
+    Animations:
+      idle: { Sequence: stand, Parts: [body] }
+      move: { Sequence: travel, Parts: [body] }
+
 iso-fighter:
   Inherits: fighter
   Model:

@@ -8,11 +8,12 @@ import sys
 rendered = Path(sys.argv[1])
 sniper = "--sniper" in sys.argv[2:]
 rocketeer = "--rocketeer" in sys.argv[2:]
-assert not (sniper and rocketeer)
-prefix = "rocketeer" if rocketeer else "sniper" if sniper else "swat"
+uav = "--uav-operator" in sys.argv[2:]
+assert sum((sniper, rocketeer, uav)) <= 1
+prefix = "uav-operator" if uav else "rocketeer" if rocketeer else "sniper" if sniper else "swat"
 repo = Path(__file__).resolve().parents[1]
 asset_dir = repo / "sandbox/assets/units/isometric"
-resource = repo / "sandbox/resources/units/isometric" / (prefix + ".tres" if sniper or rocketeer else "swat-rifleman.tres")
+resource = repo / "sandbox/resources/units/isometric" / (prefix + ".tres" if sniper or rocketeer or uav else "swat-rifleman.tres")
 manifest = json.loads((rendered / "manifest.json").read_text())
 cell = manifest["cell"]
 gutter = 2
@@ -64,9 +65,10 @@ header = f'[gd_resource type="SpriteFrames" load_steps={1 + len(external) + len(
 resource.write_text("\n\n".join([header, "\n".join(external), *subresources,
     "[resource]\nanimations = [\n" + ",\n".join(sequences) + "\n]"]) + "\n")
 
-glb = repo / "sandbox3d/assets/quaternius" / (prefix + ".glb" if sniper or rocketeer else "swat-armored.glb")
+glb = repo / "sandbox3d/assets/quaternius" / (prefix + ".glb" if sniper or rocketeer or uav else "swat-armored.glb")
 glb.write_bytes((rendered / glb.name).read_bytes())
-manifest["source"] = ("GameAssets/characters/rocketeer-animated-v001/rocketeer-animated.blend" if rocketeer
+manifest["source"] = ("GameAssets/characters/uav-operator-v001/uav-operator.blend" if uav
+                      else "GameAssets/characters/rocketeer-animated-v001/rocketeer-animated.blend" if rocketeer
                       else "GameAssets/characters/sniper-armored-v001/sniper-armored.blend" if sniper
                       else "GameAssets/characters/quaternius-infantry-v001/swat-armored.blend")
 manifest["asset_sources"] = {
@@ -74,10 +76,12 @@ manifest["asset_sources"] = {
     "universal_animation_library": "https://quaternius.com/packs/universalanimationlibrary.html",
     "mixamo": "https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html",
 }
+if uav:
+    manifest["concept"] = "docs/assets/sources/uav-operator-refined-concept.png"
 manifest["outputs_sha256"] = {
     path.relative_to(repo).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
     for path in [glb, resource, *sprites]
 }
-(repo / "docs/assets" / (prefix + "-infantry.json")).write_text(
+(repo / "docs/assets" / ("uav-operator-model.json" if uav else prefix + "-infantry.json")).write_text(
     json.dumps(manifest, indent=2) + "\n")
 print(f"Packed {len(sequences)} directional sequences into {len(sprites)} atlases.")

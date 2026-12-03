@@ -27,6 +27,7 @@ internal static class MapEditorChecks
             }
             if (root is null) throw new InvalidOperationException("Sample did not load as a tool OpenRtsMap.");
             await CheckMap2D(plugin, tree, Check, "InitialPropertiesMap2D", isometric: false);
+            await CheckDecorationMap(plugin, tree, Check);
             editor.OpenSceneFromPath("res://examples/maps/AuthoringMap.tscn");
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
@@ -147,6 +148,79 @@ internal static class MapEditorChecks
             GD.Print($"OPENRTS_MAP_EDITOR_CHECKS:{checks} passed"); tree.Quit();
         }
         catch (Exception error) { GD.PushError(error.ToString()); tree.Quit(1); }
+    }
+
+    private static async Task CheckDecorationMap(OpenRtsEditorPlugin plugin, SceneTree tree, Action<bool, string> check)
+    {
+        const string scenePath = "res://examples/maps/TerrainDecorationMap.tscn";
+        var editor = EditorInterface.Singleton;
+        editor.OpenSceneFromPath(scenePath);
+        for (int i = 0; i < 120 && editor.GetEditedSceneRoot()?.SceneFilePath != scenePath; i++)
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        if (editor.GetEditedSceneRoot() is not OpenRtsMap2D map || map.SceneFilePath != scenePath)
+            throw new InvalidOperationException("The decoration sample did not open in Godot.");
+        await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        var catalog = OpenRtsEditorPlugin.LoadCatalog(map);
+        var manual = new GridCell(11, 4);
+        var cell = new Vector2I(manual.X, manual.Y);
+        var exclusion = new GridCell(3, 3);
+        plugin.RefreshPreview2D(map);
+        var layout = plugin.Preview2D!.DecorationLayout.ToArray();
+        check(layout.Length > 2 && layout.Single(item => item.Cell == manual).Variant == "cliff" &&
+            layout.All(item => item.Cell != exclusion), "Preview did not apply the manual stamp and exclusion.");
+
+        var automatic = layout.First(item => item.Cell != manual).Cell;
+        var painted = new Vector2I(automatic.X, automatic.Y);
+        var layer = map.Terrain!;
+        var before = layer.GetCellAtlasCoords(painted);
+        var undoManager = plugin.GetUndoRedo();
+        var undo = undoManager.GetHistoryUndoRedo(undoManager.GetObjectHistoryId(map));
+        undoManager.CreateAction("Paint sample terrain", customContext: map);
+        undoManager.AddDoMethod(layer, TileMapLayer.MethodName.SetCell, painted, 0, Vector2I.Zero, 0);
+        undoManager.AddUndoMethod(layer, TileMapLayer.MethodName.SetCell, painted, 0, before, 0);
+        undoManager.CommitAction();
+        plugin._Process(0.16);
+        check(plugin.Preview2D?.DecorationLayout is { Count: > 0 } current &&
+            current.All(item => item.Cell != automatic), "Painting the native Terrain did not refresh the decoration preview.");
+        undo.Undo();
+
+        map.DecorationSeed = -1;
+        plugin.RefreshPreview2D(map);
+        check(plugin.Preview2D!.DecorationLayout.Count == 1, "Disabling automatic decoration affected the manual stamp.");
+        plugin.GenerateDecorations(map);
+        plugin.RefreshPreview2D(map);
+        check(map.DecorationSeed == 1 && plugin.Preview2D!.DecorationLayout.Count > 1, "An existing map could not be decorated.");
+        undo.Undo();
+        check(map.DecorationSeed == -1, "Undo did not disable automatic decoration.");
+        map.DecorationSeed = 41;
+        plugin.SetDecorationStamp(map, cell, null);
+        plugin._Process(0.16);
+        check(plugin.Preview2D!.DecorationLayout.All(item => item.Cell != manual), "Removing a stamp did not expose its original grass.");
+        undo.Undo();
+        plugin.RefreshPreview2D(map);
+        check(plugin.Preview2D!.DecorationLayout.SequenceEqual(layout), "Undo did not restore the exact decoration layout.");
+        undo.Redo();
+        check(map.DecorationStamps.Count == 1, "Redo did not clear the stamp.");
+        undo.Undo();
+
+        using var packed = new PackedScene();
+        check(packed.Pack(map) == Error.Ok, "The decoration map could not be packed.");
+        var reopened = packed.Instantiate<OpenRtsMap2D>();
+        try
+        {
+            check(reopened.DecorationSeed == map.DecorationSeed && reopened.DecorationStamps.OrderBy(item => item.Key.X)
+                .SequenceEqual(map.DecorationStamps.OrderBy(item => item.Key.X)), "Save/reopen lost decoration authoring data.");
+        }
+        finally { reopened.Free(); }
+
+        var verified = await plugin.BuildAsync(verify: true);
+        check(verified?.Verification is { Tick: 8, EntityCount: 2 }, "Decorated game launch failed: " + plugin.Status);
+        string path = ProjectSettings.GlobalizePath(map.CompiledPath);
+        var compiled = MapCompiler.Read(new(path, File.ReadAllText(path)), catalog);
+        check(compiled.Map.Decorations.SequenceEqual(layout) && compiled.Map.TerrainAt(manual.X, manual.Y) == "mountains",
+            "The verified game did not receive the exact preview layout and stamped terrain.");
+        GD.Print($"OPENRTS_DECORATION_EDITOR:{layout.Length} decorations, data={compiled.DataFingerprint}");
     }
 
     private static async Task CheckMap2D(OpenRtsEditorPlugin plugin, SceneTree tree, Action<bool, string> check,

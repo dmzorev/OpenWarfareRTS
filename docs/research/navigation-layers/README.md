@@ -1,6 +1,6 @@
 # Навигационные слои, точное движение и возможности юнитов
 
-Актуальные работы ведутся в [глобальном плане](global-roadmap.md) и [локальном плане](local-roadmap.md). Общий [статус и зависимости](roadmap.md) связывают этапы.
+Актуальные режимы и ближайшие работы описаны в [плане навигации](roadmap.md). Здесь собраны исследования, лежащие в основе этих решений.
 
 4 ноября 2026 года. Исследование для самостоятельного MIT ядра OpenWarfare RTS. Цель: отделить решение «куда можно добраться» от точного движения и определить последовательность развития без преждевременного универсального API.
 
@@ -15,9 +15,9 @@
 | [libraries-and-components.md](libraries-and-components.md) | Обзор готовых библиотек: что применить, что не подходит, что делать самим |
 | [module-boundary.md](module-boundary.md) | Core, Gameplay или отдельный `OpenWarfareRTS.Navigation`/`Battlefield`: варианты и реализованный Stage 0–3 (ADR 057) |
 
-L0/L1-замеры: [baseline](../../verification/058-navigation-baseline.md), [зоны/порталы/S-M-L](../../verification/059-navigation-zones.md), [L1.5 chokepoints](../../verification/060-navigation-chokepoints.md), [stable graph/cache](stable-graph-and-cache.md), [cache measurements](../../verification/061-navigation-cache.md), [portal test](../../verification/062-portal-navigation.md), [L1.5b](../../verification/063-l15b.md), [L2 handoff](../../verification/064-l2-handoff.md). Документы по навигационной модели **не являются отдельным ADR** и не отменяют N0–N7; модуль выделен по [ADR 057](../../decisions/057-navigation-module.md). Они уточняют N4 (иерархия) и связывают его с [MC4/MC5](../map-compilation/plan.md) и [метриками](../map-compilation/validation.md).
+[Замеры ранних прототипов](../../archive/README.md) · [Модель графа и кэша](stable-graph-and-cache.md) · [Граница Navigation](../../decisions/057-navigation-module.md)
 
-## Вывод и ближайший шаг
+## Исходное предложение по точному движению
 
 Предложенное разделение подходит. Нужны отдельные модели **физической поверхности**, **доступности для профиля движения**, **стоимости выбранного маршрута**, **знания местности**, **локальных контактов** и **действий юнита**. У них разные причины изменения и разная область переиспользования. Одна величина «вес клетки» не заменяет эти модели.
 

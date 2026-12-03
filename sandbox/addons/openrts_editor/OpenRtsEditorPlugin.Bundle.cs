@@ -58,12 +58,12 @@ public partial class OpenRtsEditorPlugin
         GameManifest manifest, UnitCatalog catalog, CancellationToken stop)
     {
         const int ticks = 8;
-        var expected = await Task.Run(() =>
+        var (expected, decorationCount) = await Task.Run(() =>
         {
             var match = receipt.Load(path, file => new(file, File.ReadAllText(file)), catalog, manifest);
             using var world = match.CreateWorld(new(), speedPerTick: receipt.SpeedPerTick, tickRate: receipt.TickRate);
             for (int tick = 0; tick < ticks; tick++) { stop.ThrowIfCancellationRequested(); world.Step(); }
-            return world.Report();
+            return (world.Report(), match.Map.Decorations.Count);
         }, stop);
 
         stop.ThrowIfCancellationRequested();
@@ -86,10 +86,13 @@ public partial class OpenRtsEditorPlugin
             throw new IOException("Godot map verification timed out.");
         }
         const string prefix = "OPENRTS_SIMULATION:";
-        string[] reports = (await output).Split('\n').Where(line => line.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+        string[] lines = (await output).Split('\n', StringSplitOptions.TrimEntries);
+        string[] reports = lines.Where(line => line.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
         string stderr = await errors;
         if (process.ExitCode != 0 || reports.Length != 1 || stderr.Contains("SCRIPT ERROR:", StringComparison.Ordinal))
             throw new IOException($"Godot map verification failed (exit {process.ExitCode}).\n{stderr.Trim()}");
+        if (decorationCount > 0 && !lines.Contains($"OPENRTS_MAP_DECORATIONS:{decorationCount}", StringComparer.Ordinal))
+            throw new InvalidDataException("Godot did not confirm the compiled decoration layout.");
         var actual = JsonSerializer.Deserialize<SimulationReport>(reports[0][prefix.Length..]);
         if (actual != expected)
             throw new InvalidDataException($"Godot and headless map verification differ. Godot: {actual}; headless: {expected}.");

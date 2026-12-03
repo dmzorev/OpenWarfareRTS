@@ -23,6 +23,56 @@ fighter:
     Name: Истребитель
     States: [damaged, airborne]
 
+interceptor:
+  Inherits: fighter
+  Buildable: { Ticks: 475, Cost: 1450 }
+  Aircraft: { Speed: 320, MinimumSpeed: 176, TurnRate: 16 }
+  Armaments:
+    Mounts:
+      main: { Weapon: interceptor-missile, FireWhileMoving: true }
+  Presentation: { Model: interceptor, Name: Перехватчик }
+
+attack-aircraft:
+  Inherits: fighter
+  Health: { HP: 360 }
+  Buildable: { Ticks: 475, Cost: 1350 }
+  Aircraft: { Speed: 224, MinimumSpeed: 152, Ammo: 30 }
+  Armaments:
+    Mounts:
+      main: { Weapon: attack-aircraft-autocannon, FireWhileMoving: true }
+  Presentation: { Model: attack-aircraft, Name: Штурмовик }
+
+awacs:
+  Inherits: fighter
+  -Armaments:
+  Health: { HP: 330 }
+  Buildable: { Ticks: 500, Cost: 1500 }
+  Aircraft: { Speed: 208, MinimumSpeed: 144, Ammo: 0 }
+  Vision: { Radius: 8192 }
+  Sensors:
+    Detectors:
+      - { Channel: radar, Signature: radar.ground, Range: 24576, Display: Classified }
+  Presentation: { Model: awacs, Name: Разведчик AWACS, Animations: [idle, move] }
+
+bomber:
+  Inherits: fighter
+  Health: { HP: 450 }
+  Buildable: { Ticks: 625, Cost: 1950 }
+  Aircraft: { Speed: 200, MinimumSpeed: 144, Ammo: 4 }
+  Armaments:
+    Mounts:
+      main: { Weapon: bomber-bomb, FireWhileMoving: true }
+  Presentation: { Model: bomber, Name: Бомбардировщик }
+
+transport-aircraft:
+  Inherits: fighter
+  -Buildable:
+  -Armaments:
+  Health: { HP: 600 }
+  Body: { Radius: 480 }
+  Aircraft: { Speed: 200, MinimumSpeed: 144, TurnRate: 10, Ammo: 0 }
+  Presentation: { Model: transport-aircraft, Name: Транспортный самолёт, Animations: [idle, move] }
+
 tiltrotor:
   Inherits: ^unit
   Movement: { Locomotor: air }

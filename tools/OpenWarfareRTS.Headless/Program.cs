@@ -11,6 +11,7 @@ try
     const string ContentRoot = "sandbox/content";
     var path = "";
     string? mapPath = null, startSetPath = null, aiConfig = null, aiProfile = null, modPath = null, compileMapPath = null;
+    int? decorationSeed = null;
     LocalMapPlaytest? localPlaytest = null;
     bool fogRetentionBenchmark = false, fogGroupsBenchmark = false, fogBenchmark = false, fog = false, skirmishAi = false, ticksSpecified = false, aviation = false, navigationBaseline = false, navigationCompare = false, navigationZones = false, navigationCache = false;
     bool navigationPreparation = false;
@@ -41,6 +42,9 @@ try
         else if (argument.StartsWith("--map=", StringComparison.Ordinal) && argument.Length > 6) { mapPath = argument[6..]; simulate = true; }
         else if (argument.StartsWith("--local-playtest=", StringComparison.Ordinal)) localPlaytest = LocalMapPlaytest.Read(argument[17..]);
         else if (argument.StartsWith("--compile-map=", StringComparison.Ordinal) && argument.Length > 14) compileMapPath = argument[14..];
+        else if (argument.StartsWith("--decorate=", StringComparison.Ordinal))
+            decorationSeed = int.TryParse(argument[11..], out int seed) && seed >= 0
+                ? seed : throw new ArgumentException("--decorate=seed requires a nonnegative Int32 seed.");
         else if (argument.StartsWith("--start-set=", StringComparison.Ordinal) && argument.Length > 12) { startSetPath = argument[12..]; simulate = true; }
         else if (argument == "--ecs-benchmark") ecsBenchmark = true;
         else if (argument == "--navigation-baseline") navigationBaseline = true;
@@ -71,8 +75,10 @@ try
         else if (argument.StartsWith("--ticks=", StringComparison.Ordinal) && int.TryParse(argument[8..], out value) && value is >= 1 and <= 1000000) { ticks = value; ticksSpecified = true; }
         else if (argument.StartsWith("--workers=", StringComparison.Ordinal) && int.TryParse(argument[10..], out value) && value is >= 1 and <= 64) workers = value;
         else if (!argument.StartsWith("--", StringComparison.Ordinal) && !hasPath) { path = argument; hasPath = true; }
-        else throw new ArgumentException($"Usage: OpenWarfareRTS.Headless [units.yaml] [--mod=id|path] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--navigation-baseline|--navigation-compare|--navigation-preparation|--navigation-live-compare|{L2CompareOption}[=case]|--navigation-local[=case]|--navigation-zones|--navigation-cache|--showcase|--buildings|--production|--bridges|--transit] [{ForecastOption}[=min-active-group]] [--navigation] [--navigation-l2] [--navigation-corridors] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
+        else throw new ArgumentException($"Usage: OpenWarfareRTS.Headless [units.yaml] [--mod=id|path] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--navigation-baseline|--navigation-compare|--navigation-preparation|--navigation-live-compare|{L2CompareOption}[=case]|--navigation-local[=case]|--navigation-zones|--navigation-cache|--showcase|--buildings|--production|--bridges|--transit] [{ForecastOption}[=min-active-group]] [--navigation] [--navigation-l2] [--navigation-corridors] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json [--decorate=seed]] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
     }
+    if (decorationSeed.HasValue && compileMapPath is null)
+        throw new ArgumentException("--decorate=seed requires --compile-map=output.ortmap.json.");
     if (forecastMinGroup != 0 && navigationLocal is null)
         throw new ArgumentException($"{ForecastOption} requires --navigation-local.");
     if (navigationLocal is not null)
@@ -180,9 +186,15 @@ try
         if (SceneMapBundle.IsPath(inputPath))
             throw new ArgumentException("Use the Godot scene-map build command to publish a scene map. Headless reads published bundles through --map.");
         var input = ReadMapSource(inputPath);
-        var source = input.Name.EndsWith(".mapsource.json", StringComparison.OrdinalIgnoreCase)
-            ? MapSource.Read(input) : MapSource.FromM1(input, catalog);
-        var compiled = MapCompiler.Compile(source, catalog);
+        string inputFile = Path.Combine(manifest is not null && !Path.IsPathRooted(inputPath) ? ContentRoot : "sandbox", input.Name);
+        if (string.Equals(Path.GetFullPath(inputFile), Path.GetFullPath(compileMapPath), StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Choose a separate compiled map output.");
+        var compiled = input.Name.EndsWith(".ortmap.json", StringComparison.OrdinalIgnoreCase)
+            ? MapCompiler.Read(input, catalog)
+            : MapCompiler.Compile(input.Name.EndsWith(".mapsource.json", StringComparison.OrdinalIgnoreCase)
+                ? MapSource.Read(input) : MapSource.FromM1(input, catalog), catalog);
+        if (decorationSeed.HasValue)
+            compiled = MapCompiler.Compile(TerrainDecoration.Apply(compiled.Source, catalog, decorationSeed), catalog);
         MapCompiler.Save(compiled, compileMapPath);
         Console.WriteLine("OPENRTS_MAP:" + JsonSerializer.Serialize(new { compiled.Map.Id, compiled.GameplayFingerprint,
             compiled.DataFingerprint, compiled.ContentFingerprint, Path = Path.GetFullPath(compileMapPath) }));

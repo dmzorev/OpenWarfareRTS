@@ -320,6 +320,16 @@ public partial class Sandbox : Node3D
                     _buildings ? BuildingScenario.Height : ShowcaseScenario.Height, _buildings ? 1 : ShowcaseScenario.TileSize,
                     ShowcaseScenario.TerrainIds, _buildings ? BuildingScenario.TerrainAt : ShowcaseScenario.TerrainAt, TextureFor);
             if (view is not null) AddChild(view.Node);
+            if (map is { Decorations.Count: > 0 })
+            {
+                var decoration = new TerrainDecorationView(map.Decorations);
+                AddChild(decoration.Node);
+                if (_verifySimulation)
+                {
+                    decoration.VerifyLayout(map.Decorations);
+                    GD.Print($"OPENRTS_MAP_DECORATIONS:{map.Decorations.Count}");
+                }
+            }
             AddChild(_sprites.Node);
             if (PlayerFog) { _fogView = new(); AddChild(_fogView.Node); }
             CreateSelectionRing();

@@ -103,6 +103,14 @@ fighter-missile:
     WindupTicks: 0
     TravelLimit: 24576
 
+attack-aircraft-autocannon:
+  Inherits: autocanon
+  Weapon:
+    Range: 7168
+    Targets: [ground]
+    Damage: 22
+    Versus: { Living: 100, Light: 75, Mechanical: 60, Building: 15 }
+
 tiltrotor-autogun:
   Inherits: rifle
   Weapon: { Range: 5120, Damage: 7, Burst: 1, ReloadTicks: 3, WindupTicks: 0 }
@@ -112,3 +120,24 @@ tiltrotor-missile:
   Weapon:
     Damage: 40
     ReloadTicks: 10
+
+bomber-bomb:
+  Inherits: cannon
+  Weapon:
+    Range: 6656
+    AcquireRange: 6656
+    Targets: [ground]
+    SpatialTrajectory: true
+    Speed: 444
+    TravelLimit: 12288
+    SplashRadius: 1152
+    Burst: 2
+    BurstIntervalTicks: 3
+    Damage: 125
+    ReloadTicks: 35
+    WindupTicks: 0
+    Versus: { Living: 75, Light: 100, Mechanical: 100, Building: 140 }
+
+interceptor-missile:
+  Inherits: fighter-missile
+  Weapon: { Range: 8192, Targets: [air] }

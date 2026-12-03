@@ -13,9 +13,10 @@ args = sys.argv[sys.argv.index("--") + 1:]
 source, output = map(Path, args[:2])
 sniper = "--sniper" in args[2:]
 rocketeer = "--rocketeer" in args[2:]
+uav = "--uav-operator" in args[2:]
 grenade_only = "--grenade-only" in args[2:]
-assert sum((sniper, rocketeer, grenade_only)) <= 1
-model_name = "rocketeer" if rocketeer else "sniper" if sniper else "swat-armored"
+assert sum((sniper, rocketeer, grenade_only, uav)) <= 1
+model_name = "uav-operator" if uav else "rocketeer" if rocketeer else "sniper" if sniper else "swat-armored"
 output.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.open_mainfile(filepath=str(source), use_scripts=False)
 scene = bpy.context.scene
@@ -29,6 +30,8 @@ clips = {
 if rocketeer:
     clips = {"stand": ("RpgIdle", True), "travel": ("RpgRun", True),
              "prepare": ("RpgFire", False), "shoot": ("RpgFire", False)}
+if uav:
+    clips = {name: clips[name] for name in ("stand", "travel")}
 assert set(bpy.data.actions.keys()) == {action for action, _ in clips.values()}
 
 
@@ -96,22 +99,24 @@ bpy.data.materials["TEAM_PRIMARY"].diffuse_color = (.58, .012, .58, 1.0)
 bpy.context.view_layer.update()
 anchor = world_to_camera_view(scene, camera, Vector())
 
-# Measure the muzzle at the first firing frame, facing world north.
-fire_action = clips["shoot"][0]
-set_action(fire_action)
-release = bpy.data.actions[fire_action].pose_markers["Launch"].frame if rocketeer else 0
-scene.frame_set(release)
-weapon = rig.pose.bones["RifleProp"]
-muzzle_tip = (.649, 0, 0) if rocketeer else (.782, 0, .038) if sniper else (.4375, 0, .035)
-muzzle = weapon.matrix @ weapon.bone.matrix_local.inverted() @ Vector(muzzle_tip)
-muzzle_local = [-muzzle.x * scale, muzzle.z * scale, muzzle.y * scale]
 info = dict(
     source_blend_sha256=hashlib.sha256(source.read_bytes()).hexdigest(), fps=scene.render.fps,
     facings=["N", "NE", "E", "SE", "S", "SW", "W", "NW"], cell=cell,
     camera_elevation_degrees=math.degrees(pitch), sprite_rotation=-45,
     size=[span*scale, span*scale/math.sin(pitch)], pivot=[anchor.x, 1-anchor.y],
-    muzzle_local=muzzle_local, clips={},
+    clips={},
 )
+if "shoot" in clips:
+    # Measure the muzzle at the first firing frame, facing world north.
+    fire_action = clips["shoot"][0]
+    set_action(fire_action)
+    release = bpy.data.actions[fire_action].pose_markers["Launch"].frame if rocketeer else 0
+    scene.frame_set(release)
+    weapon = rig.pose.bones["RifleProp"]
+    muzzle_tip = (.649, 0, 0) if rocketeer else (.782, 0, .038) if sniper else (.4375, 0, .035)
+    muzzle = weapon.matrix @ weapon.bone.matrix_local.inverted() @ Vector(muzzle_tip)
+    muzzle_local = [-muzzle.x * scale, muzzle.z * scale, muzzle.y * scale]
+    info["muzzle_local"] = muzzle_local
 if rocketeer:
     info["release_source_frame"] = release
 
@@ -121,7 +126,8 @@ for name, (action, loop) in (() if grenade_only else clips.items()):
         start = release
     if rocketeer and name == "prepare":
         end = release - 1
-    frames = list(range(start, end if loop else end + 1, 2))
+    step = 4 if uav and name == "stand" else 2
+    frames = list(range(start, end if loop else end + 1, step))
     if not loop and frames[-1] != end:
         frames.append(end)
     hold_until = end if loop else end + 1
@@ -192,6 +198,6 @@ def render_grenade(info, comparison):
 if grenade_only:
     info = json.loads((output / "manifest.json").read_text())
     assert info["source_blend_sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
-if not (sniper or rocketeer):
+if not (sniper or rocketeer or uav):
     render_grenade(info, Path(args[2]))
 (output / "manifest.json").write_text(json.dumps(info, indent=2) + "\n")

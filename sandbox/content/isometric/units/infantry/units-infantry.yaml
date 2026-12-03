@@ -76,3 +76,8 @@ sniper:
     Mounts:
       main: { Weapon: sniper-rifle, FireFromTransport: true }
   Presentation: { Model: infantry-sniper, Name: Снайпер }
+
+uav-operator:
+  Inherits: ^unit
+  Passenger: { Type: infantry }
+  Presentation: { Model: iso-uav-operator, Name: Оператор БПЛА, Animations: [idle, move] }

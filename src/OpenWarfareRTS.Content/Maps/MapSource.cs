@@ -24,6 +24,7 @@ public sealed class MapLayer
 
 public sealed record MapSlotSource(string Id, WorldPosition? Position = null, bool Reverse = false);
 public sealed record MapHealthVariant(string Id, int MaxHealth);
+public readonly record struct MapDecoration(GridCell Cell, string Variant);
 
 public readonly record struct MapBridgeDeck(int X, int Y, int Length, int Width, bool AlongY = false)
 {
@@ -65,12 +66,14 @@ public sealed partial class MapSource
     public MapLayer Visual { get; }
     public ReadOnlyCollection<MapSlotSource> Slots { get; }
     public ReadOnlyCollection<MapObjectSource> Objects { get; }
+    public ReadOnlyCollection<MapDecoration> Decorations { get; }
     public ReadOnlyCollection<MapSurfaceCell>? Surface { get; }
     public Source Origin { get; }
 
     public MapSource(string id, bool isSkirmish, int width, int height, MapLayer terrain, MapLayer visual,
         IReadOnlyList<MapSlotSource> slots, IReadOnlyList<MapObjectSource> objects,
-        int cellSize = WorldPosition.UnitsPerCell, Source? origin = null, IReadOnlyList<MapSurfaceCell>? surface = null)
+        int cellSize = WorldPosition.UnitsPerCell, Source? origin = null, IReadOnlyList<MapSurfaceCell>? surface = null,
+        IReadOnlyList<MapDecoration>? decorations = null)
     {
         ArgumentNullException.ThrowIfNull(terrain); ArgumentNullException.ThrowIfNull(visual);
         ArgumentNullException.ThrowIfNull(slots); ArgumentNullException.ThrowIfNull(objects);
@@ -78,10 +81,13 @@ public sealed partial class MapSource
             throw new ArgumentException("Map exceeds its slot or object budget.");
         if (surface is { Count: > NavigationGrid.MaximumCells })
             throw new ArgumentException("Map exceeds its surface cell budget.");
+        if (decorations is { Count: > TerrainDecoration.MaximumPlacements })
+            throw new ArgumentException("Map exceeds its decoration budget.");
         Id = id; IsSkirmish = isSkirmish; Width = width; Height = height; CellSize = cellSize;
         Terrain = terrain; Visual = visual; Slots = Array.AsReadOnly(slots.ToArray()); Objects = Array.AsReadOnly(objects.ToArray());
         Origin = origin ?? new("<map>", 1, 1);
         Surface = surface is null ? null : Array.AsReadOnly(surface.ToArray());
+        Decorations = Array.AsReadOnly(decorations?.ToArray() ?? []);
         FormatVersion = Objects.Any(obj => obj.TransitNetwork is not null) ? 7 : Objects.Any(obj => obj.Bridge.HasValue) ? 6 :
             Surface is null ? (Objects.Any(obj => obj.HasInitialProperties) ? 2 : 1) :
             Surface.Any(cell => cell.UpperTerrainId is not null || cell.UpperVisualId is not null) ? 5 :

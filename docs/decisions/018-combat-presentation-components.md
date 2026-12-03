@@ -1,6 +1,6 @@
 # 018. Combat, Presentation и Ownership в ECS
 
-Дата: 2026-11-05. Реализован E4c после [приказов и движения](017-orders-motion-navigation-components.md). [Проверки и измерения](../verification/019-combat-presentation-ecs.md), [план миграции](../research/ecs-selection/migration.md). Mapping и завершение E4/E5 остаются отдельным следующим шагом.
+Дата: 2026-11-05. Реализован E4c после [приказов и движения](017-orders-motion-navigation-components.md). [Проверки и измерения](../verification/019-combat-presentation-ecs.md), [план миграции](../archive/ecs-selection/migration.md). Mapping и завершение E4/E5 остаются отдельным следующим шагом.
 
 ## Компоненты и определения
 

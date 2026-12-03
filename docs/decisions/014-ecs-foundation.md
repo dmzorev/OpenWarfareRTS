@@ -1,6 +1,6 @@
 # 014. Готовый ECS как основа состояния
 
-Дата: 2026-11-05. **Принято пользователем; реализованы E0–E3.** [Проверки и замеры](../verification/015-ecs-production.md). [Исследование](../research/ecs-selection/README.md), [архитектура](../research/ecs-selection/architecture.md), [план](../research/ecs-selection/migration.md), [проверки API](../research/ecs-selection/probe/README.md).
+Дата: 2026-11-05. **Принято пользователем; реализованы E0–E3.** [Проверки и замеры](../verification/015-ecs-production.md). [Исследование](../archive/ecs-selection/README.md), [архитектура](../archive/ecs-selection/architecture.md), [план](../archive/ecs-selection/migration.md), [проверки API](../archive/ecs-selection/probe/README.md).
 
 ## Решение
 

@@ -1,0 +1,106 @@
+iso-quad-drone:
+  Inherits: ^sprite
+  Model:
+    States:
+      airborne: { Tint: [1, 1, 1] }
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/quad-drone-hull.tres
+        Size: [3.02190, 3.02190]
+        Pivot: [0.64130, 0.64130]
+        Facing: Body
+        Facings: 32
+        Layer: 1
+      turret:
+        Parent: body
+        Resource: res://resources/units/isometric/quad-drone-turret.tres
+        Size: [1.09489, 1.09489]
+        Pivot: [0.41000, 0.41000]
+        Offset: [0, -0.315]
+        HeightOffset: 0.298
+        Facing: Weapon
+        Facings: 32
+        Layer: 0
+    Animations:
+      idle: { Sequence: stand, Parts: [body, turret] }
+      move: { Sequence: stand, Parts: [body, turret] }
+      fire: { Sequence: stand, Parts: [body, turret] }
+
+iso-quad-drone-grenade:
+  Inherits: iso-quad-drone
+  Model:
+    States:
+      spent: { Tint: [1, 1, 1] }
+    Parts:
+      body:
+        Layer: 2
+      turret:
+        Resource: res://resources/units/isometric/quad-drone-grenade-module.tres
+        Size: [1.02920, 1.02920]
+        Pivot: [0.43617, 0.43617]
+        Facing: Body
+        Layer: 1
+      grenade:
+        Parent: turret
+        Resource: res://resources/units/isometric/drone-grenade.tres
+        Size: [0.70073, 0.70073]
+        Pivot: [0.48438, 0.48438]
+        Offset: [0, -0.149]
+        HeightOffset: -0.159
+        Facing: Body
+        Facings: 32
+        Layer: 0
+        HiddenWhen: [spent]
+    Animations:
+      idle: { Parts: [body, turret, grenade] }
+      move: { Parts: [body, turret, grenade] }
+      fire: { Parts: [body, turret, grenade] }
+
+iso-ring-drone:
+  Inherits: iso-quad-drone
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/ring-drone-hull.tres
+        Size: [2.08029, 2.08029]
+        Pivot: [0.80526, 0.80526]
+      turret:
+        Resource: res://resources/units/isometric/ring-drone-turret.tres
+        Size: [1.13869, 1.11679]
+        Pivot: [0.41346, 0.42157]
+        Offset: [0, -0.195]
+        HeightOffset: 0.248
+
+iso-flying-wing-drone:
+  Inherits: ^sprite
+  Model:
+    States:
+      airborne: { Tint: [1, 1, 1] }
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/flying-wing-drone.tres
+        Size: [3.02190, 3.02190]
+        Pivot: [0.57609, 0.57609]
+        Facing: Body
+        Facings: 32
+    Animations:
+      idle: { Sequence: stand, Parts: [body] }
+      move: { Sequence: stand, Parts: [body] }
+      fire: { Sequence: stand, Parts: [body] }
+
+iso-twin-duct-drone:
+  Inherits: ^sprite
+  Model:
+    States:
+      airborne: { Tint: [1, 1, 1] }
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/twin-duct-drone.tres
+        Size: [2.84672, 2.84672]
+        Pivot: [0.64231, 0.64231]
+        Facing: Body
+        Facings: 32
+    Animations:
+      idle: { Sequence: stand, Parts: [body] }
+      move: { Sequence: stand, Parts: [body] }
+      fire: { Sequence: stand, Parts: [body] }

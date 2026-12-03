@@ -1,6 +1,6 @@
 # 015. Составные определения и независимые панели действий
 
-Дата: 2026-11-05. E3 реализован. [Проверки и стоимость](../verification/016-composed-definitions.md), [план ECS](../research/ecs-selection/migration.md).
+Дата: 2026-11-05. E3 реализован. [Проверки и стоимость](../verification/016-composed-definitions.md), [план ECS](../archive/ecs-selection/migration.md).
 
 ## Рецепт и экземпляр
 

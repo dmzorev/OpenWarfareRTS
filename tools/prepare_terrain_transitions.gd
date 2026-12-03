@@ -7,6 +7,7 @@ const GUTTER := 2
 const ROOT := "res://resources/terrain/"
 const CORNERS := ["top_left_corner", "top_right_corner", "bottom_right_corner", "bottom_left_corner"]
 const DIAMOND_CORNERS := ["top_corner", "right_corner", "bottom_corner", "left_corner"]
+const EXTRA_GROUND := ["road", "forest", "mountains"]
 const TERRAIN_SWATCHES := {
 	"water": "Color(0.25, 0.48, 0.68, 1)",
 	"grass": "Color(0.33, 0.5, 0.25, 1)",
@@ -49,9 +50,14 @@ func _initialize():
 	var ground: Array[Image] = []
 	for index in range(36):
 		ground.append(blend_tile(first_image, second_image, index))
-	var include_road := prefix == "grass-mud"
-	if include_road:
-		ground.append(load_ground("road"))
+	if prefix == "grass-mud":
+		for extra in EXTRA_GROUND:
+			var image := load_ground(extra)
+			if image == null:
+				push_error("Missing starter terrain texture: " + extra)
+				quit(1)
+				return
+			ground.append(image)
 	var square_size := Vector2i(SIDE, SIDE)
 	var diamond_size := Vector2i(SIDE, SIDE / 2)
 	var square := "res://assets/terrain/" + prefix + "-top-down.png"
@@ -151,7 +157,7 @@ func project_diamond(source: Image, size: Vector2i) -> Image:
 func visual_id(index: int) -> String:
 	if index == 0: return first
 	if index == 31: return second
-	if index == 36: return "road"
+	if index >= 36: return EXTRA_GROUND[index - 36]
 	return "%s-%02d" % [prefix, index]
 
 func write_tileset(file: String, texture: String, size: Vector2i, isometric: bool, count: int):
@@ -164,8 +170,8 @@ func write_tileset(file: String, texture: String, size: Vector2i, isometric: boo
 		var tile := "%d:%d/0" % [index % COLUMNS, index / COLUMNS]
 		var visual := visual_id(index)
 		text += "%s = 0\n%s/custom_data_0 = \"%s\"\n%s/custom_data_1 = \"%s\"\n" % [
-			tile, tile, "road" if index == 36 else terrain_id, tile, visual]
-		if index != 0 and index != 31 and index != 36:
+			tile, tile, visual if index >= 36 else terrain_id, tile, visual]
+		if index != 0 and index != 31 and index < 36:
 			text += "%s/custom_data_2 = true\n" % tile
 		if index < 32:
 			text += "%s/terrain_set = 0\n%s/terrain = %d\n" % [tile, tile, index / 16]

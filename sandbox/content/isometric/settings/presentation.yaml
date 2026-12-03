@@ -9,6 +9,11 @@ Presentation:
     tank-mixed: iso-tank-mixed
     radar-buggy: iso-radar-buggy
     fighter: iso-fighter
+    interceptor: iso-interceptor
+    attack-aircraft: iso-attack-aircraft
+    awacs: iso-awacs
+    bomber: iso-bomber
+    transport-aircraft: iso-transport-aircraft
     tiltrotor: iso-tiltrotor
     missile-tiltrotor: iso-missile-tiltrotor
     supply-tiltrotor: iso-supply-tiltrotor

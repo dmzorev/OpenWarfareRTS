@@ -344,6 +344,12 @@ texture_region_size = Vector2i(64, 32)
 4:2/0 = 0
 4:2/0/custom_data_0 = "road"
 4:2/0/custom_data_1 = "road"
+5:2/0 = 0
+5:2/0/custom_data_0 = "forest"
+5:2/0/custom_data_1 = "forest"
+6:2/0 = 0
+6:2/0/custom_data_0 = "mountains"
+6:2/0/custom_data_1 = "mountains"
 
 [resource]
 tile_shape = 1

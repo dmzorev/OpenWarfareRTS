@@ -124,6 +124,18 @@ public static class MapCompiler
             if (locomotion.Terrains.IndexOf(id) < 0) throw Error("terrain.palette", $"Unknown terrain '{id}'.");
         var terrain = Normalize(source.Terrain, "terrain");
         var visual = Normalize(source.Visual, "visual");
+        var decorations = source.Decorations.OrderBy(item => item.Cell.Y).ThenBy(item => item.Cell.X).ToArray();
+        GridCell? previousDecoration = null;
+        if (decorations.Length != 0) TerrainDecoration.RequireFlat(source, cancellationToken);
+        foreach (var item in decorations)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var cell = item.Cell;
+            if ((uint)cell.X >= source.Width || (uint)cell.Y >= source.Height || cell == previousDecoration ||
+                TerrainDecoration.GroundFor(item.Variant) != terrain.Palette[terrain.Cells[cell.Y * source.Width + cell.X]])
+                throw Error($"decorations cell ({cell.X}, {cell.Y})", "Expected one known decoration on matching terrain inside the map.");
+            previousDecoration = cell;
+        }
         if (source.Surface is { } cuts)
             for (int i = 0; i < cuts.Count; i++)
                 if (cuts[i].UpperTerrainId is { } id && cuts[i].Cut.UpperElevation == cuts[i].Elevation &&
@@ -191,7 +203,7 @@ public static class MapCompiler
             }
         }
         var normalized = new MapSource(source.Id, source.IsSkirmish, source.Width, source.Height, terrain, visual,
-            source.Slots.OrderBy(s => s.Id, StringComparer.Ordinal).ToArray(), source.Objects, source.CellSize, source.Origin, source.Surface);
+            source.Slots.OrderBy(s => s.Id, StringComparer.Ordinal).ToArray(), source.Objects, source.CellSize, source.Origin, source.Surface, decorations);
         var effective = catalog.PrepareMapUnits(normalized, cancellationToken);
         var result = new CompiledMap(normalized, effective, catalog.Summary.Fingerprint, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();

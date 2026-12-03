@@ -28,6 +28,7 @@ public partial class Sandbox3D
             _secondScout = frame.Poses[1].Id;
             _secondStart = frame.Poses[1].Current;
             VerifyInfantry(frame.Poses[0], "SWAT");
+            VerifyInfantry(frame.Poses[^4], "UAV operator", operatorOnly: true);
             VerifyInfantry(frame.Poses[^3], "Sniper");
             _rocketeer = frame.Poses[^2].Id;
             _target = frame.Poses[^1].Id;
@@ -135,18 +136,20 @@ public partial class Sandbox3D
         Check(player.CurrentAnimation == "RpgIdle", "The rocketeer did not start in its idle clip.");
     }
 
-    private void VerifyInfantry(EntityPose scout, string name)
+    private void VerifyInfantry(EntityPose scout, string name, bool operatorOnly = false)
     {
         var actor = _actors[scout.Id];
         var player = (AnimationPlayer)actor.Node.FindChild("AnimationPlayer", recursive: true, owned: false);
-        foreach (string clip in new[] { "MixIdle", "MixRunLowReady", "MixRunRaised", "MixWalk", "MixAim", "MixFire", "UALJog", "StockRun" })
+        string[] clips = operatorOnly ? ["MixIdle", "MixRunLowReady"]
+            : ["MixIdle", "MixRunLowReady", "MixRunRaised", "MixWalk", "MixAim", "MixFire", "UALJog", "StockRun"];
+        foreach (string clip in clips)
             Check(player.HasAnimation(clip) && player.GetAnimation(clip).GetTrackCount() > 0,
                 $"The {name} model is missing animation {clip}.");
         Check(player.CurrentAnimation == "MixIdle", $"Stationary {name} did not start its idle animation.");
         actor.Apply(scout with { Previous = scout.Current with { X = scout.Current.X - 32 } }, 1, Vector3.Up);
         Check(player.CurrentAnimation == "MixRunLowReady" &&
             player.GetAnimation("MixRunLowReady").LoopMode == Animation.LoopModeEnum.Linear,
-            $"Moving {name} did not start the low-ready rifle run loop.");
+            $"Moving {name} did not start the run loop.");
         actor.Apply(scout, 1, Vector3.Up);
         Check(player.CurrentAnimation == "MixIdle", $"Stopping {name} did not restore idle.");
     }

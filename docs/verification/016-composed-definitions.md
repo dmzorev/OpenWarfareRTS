@@ -1,6 +1,6 @@
 # 016. E3: compiled definitions и независимые UI Actions
 
-Дата: 2026-11-05. [Решение015](../decisions/015-composed-definitions-and-actions.md), [оставшиеся этапы](../research/ecs-selection/migration.md).
+Дата: 2026-11-05. [Решение015](../decisions/015-composed-definitions-and-actions.md), [оставшиеся этапы](../archive/ecs-selection/migration.md).
 
 ## Реализация
 

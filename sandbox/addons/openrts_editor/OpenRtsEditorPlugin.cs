@@ -63,6 +63,7 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
         AddToolMenuItem("OpenWarfare RTS map authoring", Callable.From(ShowDock));
         _gizmos = new(); AddNode3DGizmoPlugin(_gizmos);
         SceneChanged += OnSceneChanged;
+        GetUndoRedo().HistoryChanged += OnEdited;
         GetUndoRedo().VersionChanged += OnEdited;
         if (OS.GetCmdlineUserArgs().Any(arg => arg == "--build-scene-map" || arg.StartsWith("--build-map=", StringComparison.Ordinal)))
             Callable.From(() => { _ = BuildFromCommandLine(); }).CallDeferred();
@@ -84,6 +85,7 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
         Playtest?.Stop();
         CancelStroke(); ClearPreview(); _selectedTransforms.Clear();
         SceneChanged -= OnSceneChanged;
+        GetUndoRedo().HistoryChanged -= OnEdited;
         GetUndoRedo().VersionChanged -= OnEdited;
         RemoveNode3DGizmoPlugin(_gizmos); _gizmos.Dispose();
         RemoveToolMenuItem("OpenWarfare RTS map authoring");
@@ -113,7 +115,7 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
     {
         CancelStroke();
         var root = EditedMap();
-        var catalog = GameManifest.Load(ProjectFile(ContentPath(root), ".yaml")).LoadUnits();
+        var catalog = LoadCatalog(root);
         _types.Clear();
         foreach (var unit in catalog.Units) _types.AddItem(unit.Id);
         if (root is OpenRtsMap map) LoadPreviewCatalog(map, catalog);
@@ -122,7 +124,7 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
         _status.Text = $"{catalog.Units.Count} types. Select a marker to edit its properties in Inspector.";
     }
 
-    internal static UnitCatalog LoadCatalog(OpenRtsMap root) => GameManifest.Load(ProjectFile(root.ContentManifest, ".yaml")).LoadUnits();
+    internal static UnitCatalog LoadCatalog(Node root) => GameManifest.Load(ProjectFile(ContentPath(root), ".yaml")).LoadUnits();
 
     private static string ProjectFile(string path, string suffix)
     {
@@ -269,20 +271,26 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
             var manifest = Manifest();
             var catalog = manifest.LoadUnits();
             var source = Extract(edited);
+            int decorationSeed = map2D?.DecorationSeed ?? -1;
+            var decorationStamps = map2D is null ? [] : ReadDecorationStamps(map2D);
             string snapshot = source.Write();
             void CheckInputs()
             {
                 stop.Token.ThrowIfCancellationRequested();
                 if (generation != _generation || !GodotObject.IsInstanceValid(edited) ||
                     EditorInterface.Singleton.GetEditedSceneRoot() != edited || OutputPath() != outputPath ||
-                    ContentPath(edited) != contentPath || Extract(edited).Write() != snapshot)
+                    ContentPath(edited) != contentPath || Extract(edited).Write() != snapshot ||
+                    map2D is not null && (map2D.DecorationSeed != decorationSeed ||
+                        !decorationStamps.SequenceEqual(ReadDecorationStamps(map2D))))
                     throw new OperationCanceledException("Scene changed during compilation.");
             }
 
             _status.Text = "Compiling…";
             var (compiled, receipt) = await Task.Run(() =>
             {
-                var result = MapCompiler.Compile(source, catalog, stop.Token);
+                var prepared = TerrainDecoration.Apply(source, catalog, ActiveDecorationSeed(decorationSeed),
+                    decorationStamps.ToDictionary(), stop.Token);
+                var result = MapCompiler.Compile(prepared, catalog, stop.Token);
                 LocalMapPlaytest? receipt = null;
                 if (play || verify) receipt = LocalMapPlaytest.Validate(result, manifest, selectedStarts, selectedStartSet);
                 else if (!sourceOnly) ValidateObjects(result, catalog, stop.Token);
@@ -364,6 +372,7 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
     private void OnSceneChanged(Node node)
     {
         CancelStroke(); ClearPreview(); _selectedTransforms.Clear(); _types.Clear(); _playtestDialog.Hide();
+        _paintDecoration.ButtonPressed = false;
         _lastError = null;
         UpdateMapTools(node); RefreshOwners(); _refresh = true;
         Invalidate("Scene changed; load its type catalog.");

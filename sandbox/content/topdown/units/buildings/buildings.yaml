@@ -264,9 +264,17 @@ airfield:
   Actions:
     Definitions:
       fighter: { Unit: fighter }
+      interceptor: { Unit: interceptor }
+      attack-aircraft: { Unit: attack-aircraft }
+      awacs: { Unit: awacs }
+      bomber: { Unit: bomber }
   ActionPanel:
     Buttons:
       fighter: { Label: Истребитель, Icon: "res://assets/units/fighter.png" }
+      interceptor: { Label: Перехватчик }
+      attack-aircraft: { Label: Штурмовик }
+      awacs: { Label: Разведчик AWACS }
+      bomber: { Label: Бомбардировщик }
   Presentation: { Model: airfield, Name: Аэродром · 4 самолёта }
 
 stealth-generator:

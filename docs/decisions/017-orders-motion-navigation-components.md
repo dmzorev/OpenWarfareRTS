@@ -1,6 +1,6 @@
 # 017. Приказы, движение и навигационный агент в ECS
 
-Дата: 2026-11-05. Реализован E4b после [Spatial/Health](016-spatial-health-components.md). [Проверки и стоимость](../verification/018-orders-motion-navigation-ecs.md), [план миграции](../research/ecs-selection/migration.md). E4 в целом ещё не завершён.
+Дата: 2026-11-05. Реализован E4b после [Spatial/Health](016-spatial-health-components.md). [Проверки и стоимость](../verification/018-orders-motion-navigation-ecs.md), [план миграции](../archive/ecs-selection/migration.md). E4 в целом ещё не завершён.
 
 ## Разделение состояния
 

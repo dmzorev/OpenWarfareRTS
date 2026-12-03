@@ -17,7 +17,8 @@ public partial class Sandbox3D
     {
         string? infantryScene = type.Id switch
         {
-            "scout" => "Infantry.tscn", "sniper" => "Sniper.tscn", "rocketeer" => "Rocketeer.tscn", _ => null
+            "scout" => "Infantry.tscn", "sniper" => "Sniper.tscn", "rocketeer" => "Rocketeer.tscn",
+            "uav-operator" => "uav-operator.glb", _ => null
         };
         string? modularScene = type.Id switch
         {

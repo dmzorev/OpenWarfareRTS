@@ -1,0 +1,92 @@
+{
+  "source_blend_sha256": "4ea20bc34579250448e917215d026bb2951189b5370cd6cbae54057ba39f2414",
+  "fps": 30,
+  "facings": [
+    "N",
+    "NE",
+    "E",
+    "SE",
+    "S",
+    "SW",
+    "W",
+    "NW"
+  ],
+  "cell": 128,
+  "camera_elevation_degrees": 35.264389682754654,
+  "sprite_rotation": -45,
+  "size": [
+    2.052,
+    3.5541682571313364
+  ],
+  "pivot": [
+    0.5000002384185791,
+    0.7406515181064606
+  ],
+  "clips": {
+    "stand": {
+      "action": "MixIdle",
+      "frames": [
+        0,
+        4,
+        8,
+        12,
+        16,
+        20,
+        24,
+        28
+      ],
+      "durations": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "loop": true
+    },
+    "travel": {
+      "action": "MixRunLowReady",
+      "frames": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        18
+      ],
+      "durations": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "loop": true
+    }
+  },
+  "source": "GameAssets/characters/uav-operator-v001/uav-operator.blend",
+  "asset_sources": {
+    "model": "https://quaternius.com/packs/ultimatemodularcharacters.html",
+    "universal_animation_library": "https://quaternius.com/packs/universalanimationlibrary.html",
+    "mixamo": "https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html"
+  },
+  "concept": "docs/assets/sources/uav-operator-refined-concept.png",
+  "outputs_sha256": {
+    "sandbox3d/assets/quaternius/uav-operator.glb": "462c449d054b195682d1cbeb8cba8653b89a7b8d7b9aeb2b3135659105893a62",
+    "sandbox/resources/units/isometric/uav-operator.tres": "ad725059c2ef5b154d7f407e8a4b781a7d5996ff90a296f80975cdf1037c6ffe",
+    "sandbox/assets/units/isometric/uav-operator-stand.png": "587cb173402dcad46a2392a3ccbc446f9be28fefdb6b7386fe7a3bbb1dd28cb0",
+    "sandbox/assets/units/isometric/uav-operator-travel.png": "36673993f6f643249fd460f2aaefc529c81bab1a1ac9a1759210b129f309e8dc"
+  }
+}

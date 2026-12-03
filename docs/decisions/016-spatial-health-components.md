@@ -1,6 +1,6 @@
 # 016. Первый срез горячего состояния: Spatial и Health
 
-Дата: 2026-11-05. Реализован E4a; E4 в целом ещё не завершён. [Проверки и измерения](../verification/017-spatial-health-ecs.md), [план](../research/ecs-selection/migration.md).
+Дата: 2026-11-05. Реализован E4a; E4 в целом ещё не завершён. [Проверки и измерения](../verification/017-spatial-health-ecs.md), [план](../archive/ecs-selection/migration.md).
 
 ## Источник состояния
 

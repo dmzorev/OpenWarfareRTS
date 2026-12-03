@@ -187,6 +187,11 @@ def main():
                        cwd=ROOT, check=True)
         subprocess.run([godot, '--headless', '--editor', '--path', SANDBOX, AUTHORING_MAP, '--', '--verify-map-editor'],
                        cwd=ROOT, check=True)
+        decorated = SANDBOX / 'artifacts/maps/terrain-decoration-sample.ortmap.json'
+        editor_map = decorated.read_bytes()
+        require_map_build(godot, SANDBOX, 'res://examples/maps/TerrainDecorationMap.tscn', '--format=compiled', '--verify')
+        if decorated.read_bytes() != editor_map:
+            raise RuntimeError('CLI decoration build differs from the verified editor preview.')
         require_map_build(godot, SANDBOX, ROCKY_PASS, '--format=compiled', '--verify')
         require_map_build(godot, SANDBOX, AUTHORING_MAP, '--format=bundle', '--verify', '--start=west',
                           '--start-set=topdown/start-sets/infantry.yaml')

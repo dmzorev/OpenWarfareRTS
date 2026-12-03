@@ -43,6 +43,20 @@ YAML позволяет задать карту непосредственно �
 
 В обоих 2D-шаблонах **Terrain → Terrains → Connect** подбирает переходы между **Grass** и **Dirt (visual)**. Четыре точных диагонали находятся в нижнем ряду **Tiles**. Выбирайте готовый тайл нужного направления. Трава, грунт и переходы этой кисти имеют один игровой тип `grass`. Ручной тайл дороги в том же ряду задаёт `road`. Готовый переход можно открыть и запустить через **Build and play map**. Атласы и текстурные ресурсы собираются из штатных текстур Godot-скриптом. [Сцена DiagonalTransitions](../sandbox/examples/maps/DiagonalTransitions.tscn) · [Инструкция генератора переходов](../tools/prepare_terrain_transitions.md).
 
+### Декорации леса и гор
+
+Откройте [TerrainDecorationMap](../sandbox/examples/maps/TerrainDecorationMap.tscn) или свою плоскую 2D-карту. В стандартных TileSet лес и горы находятся в нижнем ряду **Tiles**, справа от дороги. На существующей карте с `forest` и `mountains` нажмите **Generate terrain decorations**. После этого предпросмотр обновляется при рисовании грунта. `DecorationSeed` в Inspector меняет раскладку, а значение `-1` выключает автоматическую расстановку.
+
+Включите **Stamp decorations (left click)**, выберите вариант и щёлкните по клетке. Ручной штамп задаёт игровой грунт под собой. **Exclude from auto-decoration** оставляет клетку свободной, а **Clear stamp or exclusion** снимает ручную правку и открывает базовый грунт. Для выхода из режима штампа нажмите Esc. Ручные правки доступны в Undo/Redo.
+
+**Build and play map** запускает готовую раскладку. Чтобы пакетно обработать существующую YAML-карту, укажите seed и отдельный выходной файл. Эта же команда принимает `.mapsource.json` и старые `.ortmap.json` без декора. Сохранённую 2D-сцену с ручными штампами собирает `map-build`.
+
+```sh
+./tools/dev.sh map-build res://examples/maps/TerrainDecorationMap.tscn --verify
+./tools/dev.sh headless --mod=topdown --map=common/maps/forest-ring.yaml --decorate=41 --compile-map=/tmp/forest-ring.ortmap.json
+./tools/dev.sh run --mod=topdown --map=/tmp/forest-ring.ortmap.json
+```
+
 ## Сборка, локальный запуск и повтор
 
 **Build and play map** для skirmish предлагает выбрать до восьми стартов и стартовый набор из манифеста карты. Порядок стартов в списке задаёт порядок игроков. Для fixture используются фиксированные слоты и расстановка. Перед запуском редактор проверяет расстановку в симуляции. При ошибке **Select error source** выбирает исходный маркер или слой рельефа, а координаты проблемного тайла показаны в сообщении. 2D запускается из скомпилированных данных, для 3D редактор также собирает bundle с исходной сценой.

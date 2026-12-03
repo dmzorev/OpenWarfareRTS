@@ -1,6 +1,6 @@
 # 015. Первый перенос на Frent: E0–E2
 
-Дата: 2026-11-05. **Выполнены baseline, unit identity/lifecycle и перенос производства.** [Решение014](../decisions/014-ecs-foundation.md), [план оставшихся шагов](../research/ecs-selection/migration.md).
+Дата: 2026-11-05. **Выполнены baseline, unit identity/lifecycle и перенос производства.** [Решение014](../decisions/014-ecs-foundation.md), [план оставшихся шагов](../archive/ecs-selection/migration.md).
 
 ## Что изменено
 
