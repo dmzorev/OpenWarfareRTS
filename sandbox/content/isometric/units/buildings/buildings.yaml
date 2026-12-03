@@ -222,6 +222,8 @@ helipad:
       supply-air: { Unit: supply-tiltrotor }
       heavy-transport: { Unit: heavy-air-transport }
       carryall: { Unit: carryall }
+      construction-drone: { Unit: construction-drone }
+      kamikaze-drone: { Unit: kamikaze-drone }
   ActionPanel:
     Buttons:
       tiltrotor: { Label: Конвертоплан поддержки }
@@ -230,6 +232,8 @@ helipad:
       supply-air: { Label: Воздушное снабжение }
       heavy-transport: { Label: Тяжёлый транспорт }
       carryall: { Label: Carryall }
+      construction-drone: { Label: Строительный дрон }
+      kamikaze-drone: { Label: Дрон-камикадзе }
   Presentation: { Model: helipad, Name: Вертолётная площадка }
 
 airfield:

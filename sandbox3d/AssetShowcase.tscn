@@ -1,4 +1,4 @@
-[gd_scene load_steps=56 format=3]
+[gd_scene load_steps=58 format=3]
 
 [ext_resource type="PackedScene" path="res://assets/production-buildings/factory.glb" id="1"]
 [ext_resource type="PackedScene" path="res://assets/infrastructure/power-plant.glb" id="2"]
@@ -62,6 +62,8 @@
 [ext_resource type="PackedScene" path="res://assets/vehicles/flying-wing-drone.glb" id="50"]
 [ext_resource type="PackedScene" path="res://assets/vehicles/twin-duct-drone.glb" id="51"]
 [ext_resource type="PackedScene" path="res://assets/vehicles/QuadDroneGrenade.tscn" id="52"]
+[ext_resource type="PackedScene" path="res://assets/vehicles/kamikaze-drone.glb" id="53"]
+[ext_resource type="PackedScene" path="res://assets/vehicles/ConstructionDrone.tscn" id="54"]
 
 [sub_resource type="StandardMaterial3D" id="GroundMaterial"]
 albedo_color = Color(0.19, 0.23, 0.25, 1)
@@ -658,5 +660,25 @@ position = Vector3(-23.7, 0.3, 5.2)
 billboard = 1
 pixel_size = 0.014
 text = "Квадрокоптер с гранатой"
+
+[node name="KamikazeDrone" parent="." instance=ExtResource("53")]
+position = Vector3(-20.75, 0.02, 3.65)
+rotation_degrees = Vector3(0, 166, 0)
+
+[node name="KamikazeDroneLabel" type="Label3D" parent="."]
+position = Vector3(-20.75, 0.3, 5.2)
+billboard = 1
+pixel_size = 0.014
+text = "Дрон-камикадзе"
+
+[node name="ConstructionDrone" parent="." instance=ExtResource("54")]
+position = Vector3(-17.7, 0.85, 3.65)
+rotation_degrees = Vector3(0, 160, 0)
+
+[node name="ConstructionDroneLabel" type="Label3D" parent="."]
+position = Vector3(-17.7, 0.3, 5.2)
+billboard = 1
+pixel_size = 0.014
+text = "Строительный дрон"
 
 [editable path="SupplyCarryallTank"]

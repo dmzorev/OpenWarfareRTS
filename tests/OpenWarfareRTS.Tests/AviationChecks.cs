@@ -65,6 +65,50 @@ internal static class AviationChecks
             NavigationChecks.Check(Math.Abs(Pose(w, air).Current.Elevation - height) <= 96, "Cancel teleported aircraft vertically");
             Step(w, 100); NavigationChecks.Check(Pose(w, air).Current.X == 16384, "Cancelled landing remained active");
         });
+        test("Aviation: a single-use drone attacks in flight and can wait after landing", () =>
+        {
+            var weapons = WeaponCatalog.Load([new("drone",
+                "impact: {Weapon: {Range: 640, AcquireRange: 3072, Damage: 125, SplashRadius: 900, WindupTicks: 0, ConsumesSource: true, SpatialTrajectory: true}}")]);
+            var impact = weapons.Weapons["impact"];
+            var drone = Aircraft(new(cruiseAltitude: 512, speed: 215, verticalSpeed: 128), impact, "drone");
+            var target = new UnitDefinition("target", 300);
+            using var attack = new SimulationWorld([drone, target], 24576, 24576);
+            var flyer = attack.AddInitialUnit(0, new(4096, 8192, 512), 1);
+            var enemy = attack.AddInitialUnit(1, new(8192, 8192), 2);
+            var ally = attack.AddInitialUnit(1, new(8192, 8892), 1);
+            attack.Step([new(1, 0, 1, CommandKind.AttackTarget, flyer, TargetEntity: enemy)]);
+            AdvanceToImpact(attack, flyer, enemy);
+            NavigationChecks.Check(Pose(attack, ally).Health == 300, "The drone hit an ally");
+
+            using var wait = new SimulationWorld([drone, target], 24576, 24576);
+            var trap = wait.AddInitialUnit(0, new(4096, 8192, 512), 1);
+            var approaching = wait.AddInitialUnit(1, new(11264, 8192), 2);
+            var destination = new WorldPosition(8192, 8192);
+            wait.Step([new(1, 0, 1, CommandKind.Land, trap, destination)]);
+            Step(wait, 50);
+            NavigationChecks.Check(Pose(wait, trap).Current == destination && Pose(wait, trap).Flight.Phase == FlightPhase.Landed,
+                "The drone did not wait at the landing point");
+            wait.Step([new(wait.Tick + 1, 0, 1, CommandKind.Move, approaching, destination)]);
+            AdvanceToImpact(wait, trap, approaching);
+
+            static void AdvanceToImpact(SimulationWorld world, EntityId droneId, EntityId targetId)
+            {
+                for (int tick = 0; tick < 160; tick++)
+                {
+                    if (!Poses(world).Any(p => p.Id == droneId))
+                    {
+                        var events = world.Events.ToArray();
+                        NavigationChecks.Check(events.Count(e => e.Entity == droneId && e.Kind == WorldEventKind.ProjectileImpact) == 1 &&
+                            Pose(world, targetId).Health == 175, "The drone did not apply exactly one impact");
+                        Step(world, 5);
+                        NavigationChecks.Check(Pose(world, targetId).Health == 175, "The consumed drone fired again");
+                        return;
+                    }
+                    world.Step();
+                }
+                throw new InvalidOperationException("The drone never reached its target.");
+            }
+        });
         test("Aviation: landed VTOL takes off and lands with the same ID and HP", () =>
         {
             using var w = new SimulationWorld([Aircraft()], 24576, 24576, navigationGrid: new(24, 24));

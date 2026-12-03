@@ -62,11 +62,15 @@ internal partial class MapEditorPreview2D : Node2D
         QueueRedraw();
     }
 
-    internal void ApplyDecorations(MapSource source, MapSource basis)
+    internal void ApplyDecorations(MapSource source, MapSource basis, GameCamera camera)
     {
         if (source.Decorations.Count == 0) return;
         var art = source.Decorations.Select(item => item.Variant).Distinct(StringComparer.Ordinal)
-            .ToDictionary(variant => variant, TerrainDecorationView.Artwork, StringComparer.Ordinal);
+            .ToDictionary(variant => variant, variant =>
+            {
+                var portrait = TerrainDecorationView.TreePortrait(variant, camera);
+                return portrait is null ? TerrainDecorationView.Artwork(variant) : (portrait, Vector2.Zero);
+            }, StringComparer.Ordinal);
         var covers = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
         var layout = source.Decorations.OrderBy(item => item.Cell.Y).ThenBy(item => item.Cell.X).ToArray();
         foreach (var item in layout)
@@ -82,19 +86,30 @@ internal partial class MapEditorPreview2D : Node2D
             }
             Add(item, texture, Vector2.One);
         }
-        foreach (var item in layout)
+        foreach (var item in layout.OrderBy(item => Anchor(item).Y))
         {
             var (texture, size) = art[item.Variant];
-            Add(item, texture, size);
+            if (size != Vector2.Zero) Add(item, texture, size);
+            else
+            {
+                float tileWidth = Math.Abs(_projection.Column.X - _projection.Row.X);
+                var frame = Vector2.One * (tileWidth / Mathf.Sqrt(2) * TerrainDecorationView.PortraitWorldSize);
+                var rect = new Rect2(-new Vector2(0.5f, 0.75f) * frame, frame);
+                _decorations.Add(new(texture, rect, new Transform2D(0, Anchor(item)), Colors.White));
+            }
         }
         DecorationLayout = layout;
         _decorationCanvas?.QueueRedraw();
 
-        void Add(MapDecoration item, Texture2D texture, Vector2 size)
+        Vector2 Anchor(MapDecoration item)
         {
             int units = source.CellSize;
             var point = new WorldPosition(item.Cell.X * units + units / 2, item.Cell.Y * units + units / 2);
-            var transform = new Transform2D(_projection.Column, _projection.Row, _projection.Project(point));
+            return _projection.Project(point);
+        }
+        void Add(MapDecoration item, Texture2D texture, Vector2 size)
+        {
+            var transform = new Transform2D(_projection.Column, _projection.Row, Anchor(item));
             _decorations.Add(new(texture, new(-size / 2, size), transform, Colors.White));
         }
     }

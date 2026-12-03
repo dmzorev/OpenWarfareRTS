@@ -1,0 +1,11 @@
+iso-drone-impact:
+  Weapon:
+    Range: 640
+    AcquireRange: 3072
+    ConsumesSource: true
+    SpatialTrajectory: true
+    Targets: [ground, air]
+    Damage: 125
+    SplashRadius: 900
+    WindupTicks: 0
+    AnimationTicks: 6

@@ -38,6 +38,7 @@ public sealed record WeaponDefinition
     public int ProjectileSpeed { get; }
     public int TravelLimit { get; }
     public int SplashRadius { get; }
+    public bool ConsumesSource { get; }
     public int LivingModifier { get; }
     public int MechanicalModifier { get; }
     public int LightModifier { get; }
@@ -52,7 +53,7 @@ public sealed record WeaponDefinition
         int livingModifier = 100, int mechanicalModifier = 100, int buildingModifier = 100, bool friendlyFire = false, int passengerDamage = 0, bool passengerDamageSpill = false, TargetCategories? targets = null, bool spatialTrajectory = false, TargetCategories? excludedTargets = null,
         SensorDisplay minimumContact = SensorDisplay.Model, ProjectileTrajectory? trajectory = null,
         int? trajectoryHeight = null, bool? homing = null, int scatterRadius = 0, int launchFan = 0,
-        int minRange = 0, int? lightModifier = null)
+        int minRange = 0, int? lightModifier = null, bool consumesSource = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         Targets = targets ?? TargetCategories.Ground; ExcludedTargets = excludedTargets;
@@ -95,6 +96,9 @@ public sealed record WeaponDefinition
         Projectile = projectile; Effect = effect; ProjectileSpeed = projectileSpeed; TravelLimit = travel; SplashRadius = splashRadius;
         Burst = burst; BurstIntervalTicks = burstIntervalTicks; AnimationTicks = animationTicks;
         LivingModifier = livingModifier; MechanicalModifier = mechanicalModifier; BuildingModifier = buildingModifier; FriendlyFire = friendlyFire; PassengerDamage = passengerDamage; PassengerDamageSpill = passengerDamageSpill;
+        if (consumesSource && (effect != WeaponEffect.Damage || projectile != ProjectileKind.Hitscan || burst != 1))
+            throw new ArgumentException("ConsumesSource requires a single hitscan damage effect.", nameof(consumesSource));
+        ConsumesSource = consumesSource;
         LightModifier = lightModifier ?? mechanicalModifier;
     }
     public int Modifier(ArmorKind armor) => armor switch
@@ -109,6 +113,7 @@ public sealed record WeaponDefinition
     public bool CanAttackContact(SensorDisplay level) => Effect == WeaponEffect.Damage && level >= MinimumContact;
     public void WriteState(BinaryWriter writer)
     {
+        if (ConsumesSource) writer.Write(-35);
         if (MinRange != 0 || LightModifier != MechanicalModifier) { writer.Write(-34); writer.Write(MinRange); writer.Write(LightModifier); }
         if (ScatterRadius != 0 || LaunchFan != 0) { writer.Write(-33); writer.Write(ScatterRadius); writer.Write(LaunchFan); }
         if (MinimumContact != SensorDisplay.Model) { writer.Write(-31); writer.Write((byte)MinimumContact); }

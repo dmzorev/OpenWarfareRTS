@@ -198,7 +198,8 @@ public sealed partial class SimulationWorld
             ref var entityOwnership = ref entity.Get<OwnershipState>();
             ref var entityOrders = ref carrier.Get<OrderState>();
             ref var entityMotion = ref carrier.Get<MotionState>();
-            bool weaponsDisabled = !FlightCanFire(entity) || WeaponsDisabled(entityIdentity.Id) ||
+            bool canFireInFlight = FlightCanFire(entity);
+            bool weaponsDisabled = WeaponsDisabled(entityIdentity.Id) ||
                 sourceType.DisableWeaponsOnLowPower && ReadConditions(sourceType, entityOwnership.Owner).HasFlag(GameplayConditions.LowPower);
             entityCombat.WeaponReadyTick = 0;
             for (int mountIndex = 0; mountIndex < type.Weapons.Count; mountIndex++)
@@ -207,9 +208,11 @@ public sealed partial class SimulationWorld
                 if (IsAircraft(entity) && sourceType.Flight!.Ammo > 0 && carrier.Get<FlightState>().Ammo == 0)
                 { state.Target = state.ChargingTarget = default; state.FireAtTick = 0; continue; }
                 if ((enabled & (1 << mountIndex)) == 0 ||
-                    stored && (!mount.FireFromTransport || weapon.Effect != WeaponEffect.Damage)) continue;
+                    stored && (!mount.FireFromTransport || weapon.Effect != WeaponEffect.Damage || weapon.ConsumesSource)) continue;
                 if (!state.Animation.IsActive(Tick)) state.Animation = AnimationPlayback.None;
-                if (weaponsDisabled)
+                bool groundedTrigger = weapon.ConsumesSource && IsAircraft(entity) &&
+                    entity.Get<FlightState>().Phase == FlightPhase.Landed;
+                if (weaponsDisabled || !canFireInFlight && !groundedTrigger)
                 { state.Target = state.ChargingTarget = default; state.FireAtTick = 0; entityCombat.WeaponReadyTick = Math.Max(entityCombat.WeaponReadyTick, state.ReadyTick); continue; }
                 bool contactOrder = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.AttackContact;
                 bool repairOrder = !stored && entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Repair;
@@ -258,7 +261,7 @@ public sealed partial class SimulationWorld
                 {
                     state.Target = ground ? default : _entityHandles[target].Get<EntityIdentity>().Id;
                     var aim = ground ? point : AimPoint(origin, target); state.Facing = new(aim.X - entitySpatial.Position.X, aim.Y - entitySpatial.Position.Y);
-                    if (Tick >= state.ReadyTick && FlightFiringArc(entity, aim))
+                    if (Tick >= state.ReadyTick && (weapon.ConsumesSource || FlightFiringArc(entity, aim)))
                     {
                         if (state.FireAtTick == 0 || state.ChargingTarget != state.Target)
                         { state.ChargingTarget = state.Target; state.FireAtTick = Tick + (state.BurstRemaining == 0 ? weapon.WindupTicks : 0); }
@@ -309,6 +312,13 @@ public sealed partial class SimulationWorld
                             }
                             else Launch(origin, target, mountIndex, weapon, muzzle, impactPoint, entityIdentity.Type, hover, departure, fan,
                                 _events[^1].Visibility?.Entities ?? 0);
+                            if (weapon.ConsumesSource)
+                            {
+                                EmitEvent(new(Tick, WorldEventKind.ProjectileImpact, entityIdentity.Id, impactPoint,
+                                    entityIdentity.Type, TargetEntity: state.Target, Mount: mountIndex) { Hover = hover });
+                                _damage[entityIdentity.Id] = Math.Max(type.MaxHealth, _damage.GetValueOrDefault(entityIdentity.Id));
+                                break;
+                            }
                             if (manual && state.BurstRemaining == 0) { entityOrders.HasOrder = false; entityOrders.CombatTarget = default; entityOrders.OrderPhase = OrderPhase.Idle; }
                         }
                     }

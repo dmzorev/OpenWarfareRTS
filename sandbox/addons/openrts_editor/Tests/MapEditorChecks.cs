@@ -28,6 +28,7 @@ internal static class MapEditorChecks
             if (root is null) throw new InvalidOperationException("Sample did not load as a tool OpenRtsMap.");
             await CheckMap2D(plugin, tree, Check, "InitialPropertiesMap2D", isometric: false);
             await CheckDecorationMap(plugin, tree, Check);
+            await CheckIsometricForest(plugin, tree, Check);
             editor.OpenSceneFromPath("res://examples/maps/AuthoringMap.tscn");
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
@@ -221,6 +222,35 @@ internal static class MapEditorChecks
         check(compiled.Map.Decorations.SequenceEqual(layout) && compiled.Map.TerrainAt(manual.X, manual.Y) == "mountains",
             "The verified game did not receive the exact preview layout and stamped terrain.");
         GD.Print($"OPENRTS_DECORATION_EDITOR:{layout.Length} decorations, data={compiled.DataFingerprint}");
+    }
+
+    private static async Task CheckIsometricForest(OpenRtsEditorPlugin plugin, SceneTree tree, Action<bool, string> check)
+    {
+        const string scenePath = "res://examples/maps/IsometricForest.tscn";
+        var editor = EditorInterface.Singleton;
+        editor.OpenSceneFromPath(scenePath);
+        for (int i = 0; i < 120 && editor.GetEditedSceneRoot()?.SceneFilePath != scenePath; i++)
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        if (editor.GetEditedSceneRoot() is not OpenRtsMap2D map || map.SceneFilePath != scenePath)
+            throw new InvalidOperationException("The isometric forest sample did not open.");
+        await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+
+        var catalog = OpenRtsEditorPlugin.LoadCatalog(map);
+        var flat = MapCompiler.Compile(MapSceneExtractor2D.Extract(map), catalog);
+        plugin.RefreshPreview2D(map);
+        var layout = plugin.Preview2D!.DecorationLayout.ToArray();
+        check(map.Terrain!.TileSet.TileShape == TileSet.TileShapeEnum.Isometric && map.DecorationStamps.Count == 0 &&
+            layout.Select(item => item.Variant).Distinct().Count() == 3 &&
+            layout.All(item => flat.Map.TerrainAt(item.Cell.X, item.Cell.Y) == "forest"),
+            "The isometric preview did not place all three trees from forest tiles.");
+        var verified = await plugin.BuildAsync(verify: true);
+        check(verified?.Verification is { Tick: 8, EntityCount: 2 }, "Isometric forest playtest failed: " + plugin.Status);
+        string path = ProjectSettings.GlobalizePath(map.CompiledPath);
+        var compiled = MapCompiler.Read(new(path, File.ReadAllText(path)), catalog);
+        check(compiled.Map.Decorations.SequenceEqual(layout) && compiled.GameplayFingerprint == flat.GameplayFingerprint,
+            "The isometric playtest received different tree placements or terrain.");
+        GD.Print($"OPENRTS_ISOMETRIC_FOREST:{layout.Length} trees, data={compiled.DataFingerprint}");
     }
 
     private static async Task CheckMap2D(OpenRtsEditorPlugin plugin, SceneTree tree, Action<bool, string> check,

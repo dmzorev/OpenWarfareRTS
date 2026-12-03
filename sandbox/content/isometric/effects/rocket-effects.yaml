@@ -21,3 +21,7 @@ iso-rocketeer-missile:
 iso-grenade:
   Inherits: grenade
   Effect: { Size: 0.11 }
+
+iso-drone-impact:
+  Inherits: grenade
+  Effect: { ImpactSize: 1.2, DurationTicks: 10 }

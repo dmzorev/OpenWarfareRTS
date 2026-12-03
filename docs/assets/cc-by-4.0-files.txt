@@ -185,6 +185,13 @@ sandbox/assets/terrain/mud.png
 sandbox/assets/terrain/road.png
 sandbox/assets/terrain/rock-ramp.png
 sandbox/assets/terrain/swamp.png
+sandbox/assets/terrain/trees/birch-isometric.png
+sandbox/assets/terrain/trees/birch.glb
+sandbox/assets/terrain/trees/oak-isometric.png
+sandbox/assets/terrain/trees/oak.glb
+sandbox/assets/terrain/trees/pine-isometric.png
+sandbox/assets/terrain/trees/pine-topdown.png
+sandbox/assets/terrain/trees/pine.glb
 sandbox/assets/terrain/water-concrete-isometric.png
 sandbox/assets/terrain/water-concrete-top-down.png
 sandbox/assets/terrain/water-grass-isometric.png

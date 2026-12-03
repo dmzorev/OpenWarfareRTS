@@ -1,0 +1,44 @@
+iso-kamikaze-drone:
+  Inherits: ^sprite
+  Model:
+    States:
+      airborne: { Tint: [1, 1, 1] }
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/kamikaze-drone.tres
+        Size: [2.64964, 2.64964]
+        Pivot: [0.61570, 0.61570]
+        Facing: Body
+        Facings: 32
+    Animations:
+      idle: { Sequence: stand, Parts: [body] }
+      move: { Sequence: stand, Parts: [body] }
+      fire: { Sequence: stand, Parts: [body] }
+
+iso-construction-drone:
+  Inherits: ^sprite
+  Model:
+    States:
+      airborne: { Tint: [1, 1, 1] }
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/construction-drone-hull.tres
+        Size: [2.97810, 2.95620]
+        Pivot: [0.74632, 0.75185]
+        Facing: Body
+        Facings: 32
+        Layer: 1
+      tools:
+        Parent: body
+        Resource: res://resources/units/isometric/construction-drone-tools.tres
+        Size: [1.94891, 1.92701]
+        Pivot: [0.32022, 0.32386]
+        Offset: [0, -0.235]
+        HeightOffset: 0.550
+        Facing: Body
+        Facings: 32
+        Layer: 0
+    Animations:
+      idle: { Sequence: stand, Parts: [body, tools] }
+      move: { Sequence: stand, Parts: [body, tools] }
+      repair: { Sequence: work, Parts: [tools] }

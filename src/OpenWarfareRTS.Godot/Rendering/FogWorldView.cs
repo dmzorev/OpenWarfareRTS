@@ -23,6 +23,7 @@ public sealed class FogWorldView
 {
     public Node3D Node { get; } = new() { Name = "FogOfWar" };
     public Texture2D Texture => _composite.GetTexture();
+    internal ShaderMaterial? SceneryMaterial { private get; set; }
     private readonly SubViewport _circles = new() { Disable3D = true, TransparentBg = true };
     private readonly SubViewport _composite = new() { Disable3D = true, TransparentBg = true };
     private readonly FogCircleCanvas _canvas = new();
@@ -72,7 +73,12 @@ public sealed class FogWorldView
     public void Apply(FrameExchange.FrameLease frame, FogDisplayStyle style = FogDisplayStyle.Circles)
     {
         Node.Visible = frame.FogCellSize > 0;
-        if (!Node.Visible || _tick == frame.Tick && _viewer == frame.Viewer && _style == style) return;
+        if (!Node.Visible)
+        {
+            SceneryMaterial?.SetShaderParameter("fog_grid", Vector3.Zero);
+            return;
+        }
+        if (_tick == frame.Tick && _viewer == frame.Viewer && _style == style) return;
         _tick = frame.Tick; _viewer = frame.Viewer; _style = style;
         if (_width != frame.FogWidth || _depth != frame.FogDepth)
         {
@@ -88,6 +94,11 @@ public sealed class FogWorldView
         for (int y = 0; y < frame.FogRows; y++) for (int x = 0; x < frame.FogColumns; x++)
             image.SetPixel(x,y,new Color((int)frame.FogStates[y*frame.FogColumns+x]/2f,frame.FogStrength.Length == 0 ? 0 : frame.FogStrength[y*frame.FogColumns+x]/255f,0));
         if (_states is null) _states = ImageTexture.CreateFromImage(image); else _states.Update(image);
+        if (SceneryMaterial is { } scenery)
+        {
+            scenery.SetShaderParameter("fog_states", _states);
+            scenery.SetShaderParameter("fog_grid", new Vector3(frame.FogCellSize / 1024f, frame.FogColumns, frame.FogRows));
+        }
         _shader.SetShaderParameter("retention",frame.FogStrength.Length > 0);
         _shader.SetShaderParameter("states",_states); _shader.SetShaderParameter("style",(int)style);
         _shader.SetShaderParameter("cells",new Vector2(frame.FogColumns,frame.FogRows));

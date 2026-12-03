@@ -135,7 +135,7 @@ public partial class OpenRtsEditorPlugin
             var basis = MapSceneExtractor2D.Extract(root);
             var source = TerrainDecoration.Apply(basis, _catalog2D!, ActiveDecorationSeed(root.DecorationSeed),
                 ReadDecorationStamps(root).ToDictionary());
-            _preview2D.ApplyDecorations(source, basis);
+            _preview2D.ApplyDecorations(source, basis, _manifest2D.Settings.Presentation.Camera);
             // A draft can show the terrain and placement markers before it has a valid match.
             var terrain = new MapSource(source.Id, false, source.Width, source.Height, source.Terrain, source.Visual, [], [],
                 source.CellSize, source.Origin, source.Surface);

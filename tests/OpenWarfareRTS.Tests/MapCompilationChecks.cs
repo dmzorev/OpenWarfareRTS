@@ -28,7 +28,8 @@ internal static class MapCompilationChecks
             var plain = MapCompiler.Compile(source, catalog);
             var decorated = MapCompiler.Compile(TerrainDecoration.Apply(source, catalog, 41), catalog);
             var restored = MapCompiler.Read(new("decorated map", decorated.Write()), catalog);
-            NavigationChecks.Check(decorated.Source.Decorations.Select(item => item.Variant).Distinct().Count() == 4 &&
+            NavigationChecks.Check(decorated.Source.Decorations.Select(item => item.Variant).Distinct().Order(StringComparer.Ordinal)
+                .SequenceEqual(TerrainDecoration.Variants.Order(StringComparer.Ordinal)) &&
                 decorated.DataFingerprint != plain.DataFingerprint && decorated.GameplayFingerprint == plain.GameplayFingerprint &&
                 restored.Write() == decorated.Write() && restored.Map.Decorations.SequenceEqual(decorated.Source.Decorations),
                 "Visual placement changed gameplay or lost variants during serialization.");

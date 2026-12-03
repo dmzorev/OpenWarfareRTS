@@ -147,6 +147,7 @@ public sealed partial class CombatEffectsView
             float phase = (float)(age / style.DurationTicks); var weapon = _units.Units[value.UnitType].Weapons[value.Mount].Weapon;
             if (value.Kind == WorldEventKind.WeaponFired)
             {
+                if (weapon.ConsumesSource) continue;
                 if (weapon.Projectile == ProjectileKind.Grenade &&
                     LaunchAnimation(value.UnitType, value.Mount)?.LaunchLocal is not null)
                     continue;

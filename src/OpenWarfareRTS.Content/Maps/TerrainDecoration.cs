@@ -10,7 +10,7 @@ public static class TerrainDecoration
 {
     public const int MaximumPlacements = 1_000_000;
     public const string Excluded = "none";
-    private static readonly string[] Forest = ["trees", "trees-small"];
+    private static readonly string[] Forest = ["trees", "trees-small", "tree-pine"];
     private static readonly string[] Mountains = ["rocks", "cliff"];
     public static IReadOnlyList<string> Variants { get; } = Array.AsReadOnly(Forest.Concat(Mountains).ToArray());
 
@@ -23,7 +23,7 @@ public static class TerrainDecoration
 
     internal static string? GroundFor(string variant) => variant switch
     {
-        "trees" or "trees-small" => "forest",
+        "trees" or "trees-small" or "tree-pine" => "forest",
         "rocks" or "cliff" => "mountains",
         _ => null
     };

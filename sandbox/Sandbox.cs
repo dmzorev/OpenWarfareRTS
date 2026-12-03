@@ -320,18 +320,21 @@ public partial class Sandbox : Node3D
                     _buildings ? BuildingScenario.Height : ShowcaseScenario.Height, _buildings ? 1 : ShowcaseScenario.TileSize,
                     ShowcaseScenario.TerrainIds, _buildings ? BuildingScenario.TerrainAt : ShowcaseScenario.TerrainAt, TextureFor);
             if (view is not null) AddChild(view.Node);
+            ShaderMaterial? sceneryMaterial = null;
             if (map is { Decorations.Count: > 0 })
             {
-                var decoration = new TerrainDecorationView(map.Decorations);
+                var decoration = new TerrainDecorationView(map.Decorations, _manifest.Settings.Presentation.Camera, PlayerFog);
+                sceneryMaterial = decoration.TreeMaterial;
                 AddChild(decoration.Node);
                 if (_verifySimulation)
                 {
                     decoration.VerifyLayout(map.Decorations);
                     GD.Print($"OPENRTS_MAP_DECORATIONS:{map.Decorations.Count}");
+                    if (decoration.MeshVariantCount > 0) GD.Print($"OPENRTS_MAP_TREE_MESHES:{decoration.MeshVariantCount}");
                 }
             }
             AddChild(_sprites.Node);
-            if (PlayerFog) { _fogView = new(); AddChild(_fogView.Node); }
+            if (PlayerFog) { _fogView = new() { SceneryMaterial = sceneryMaterial }; AddChild(_fogView.Node); }
             CreateSelectionRing();
             if (entry is not null) AddChild(entry);
         }
