@@ -18,7 +18,7 @@ public sealed partial class SimulationWorld
         RequireCompletedBoundary(); CheckSnapshotMechanics();
         string hash = Report().StateHash;
         _snapshotOrigin ??= hash;
-        int version = HasGlobalMoveState() ? 8 : _transitTopology != 0 ? 7 : _underpassNavigation is not null ? 6 : _bridgeDecks.Count != 0 ? 5 : _projectiles.Any(shot => shot.LaunchAnchor.HasValue) ? 4 :
+        int version = _escorts.Count != 0 ? 9 : HasGlobalMoveState() ? 8 : _transitTopology != 0 ? 7 : _underpassNavigation is not null ? 6 : _bridgeDecks.Count != 0 ? 5 : _projectiles.Any(shot => shot.LaunchAnchor.HasValue) ? 4 :
             _projectiles.Any(shot => shot.FanDirection != default) ? 3 :
             _projectiles.Any(shot => shot.Departure != default) ? 2 : 1;
         using var payload = new SnapshotBuffer(MaximumSnapshotBytes);
@@ -46,7 +46,7 @@ public sealed partial class SimulationWorld
         if (!reader.ReadBytes(13).AsSpan().SequenceEqual(new byte[] { 12, (byte)'O', (byte)'R', (byte)'T', (byte)'S', (byte)'-', (byte)'R', (byte)'U', (byte)'N', (byte)'T', (byte)'I', (byte)'M', (byte)'E' }))
             throw new InvalidDataException("Unknown runtime snapshot format.");
         int version = reader.ReadInt32();
-        if (version is < 1 or > 8) throw new InvalidDataException("Unknown runtime snapshot format.");
+        if (version is < 1 or > 9) throw new InvalidDataException("Unknown runtime snapshot format.");
         int length = reader.ReadInt32(); byte[] digest = reader.ReadBytes(32);
         if (length < 130 || length > MaximumSnapshotBytes || length != stream.Length - stream.Position ||
             !CryptographicOperations.FixedTimeEquals(digest, SHA256.HashData(snapshot[^length..])))
@@ -98,6 +98,7 @@ public sealed partial class SimulationWorld
             _capture?.BeginSnapshotRestore();
             _footprints.Clear(); _supplyMines.Clear(); _supplyDepots.Clear(); _upgradeProjects.Clear();
             _aircraft.Clear(); _airbases.Clear(); _flightOrder = null;
+            _escorts.Clear(); _droneControllers.Clear(); _escortsNeedDeployment = false;
             _transitEndpoints.Clear();
         }
         uint previousId = 0;
@@ -152,6 +153,10 @@ public sealed partial class SimulationWorld
         if (version >= 5) SnapshotBridges(a);
         if (version == 6 || version >= 7 && _underpassNavigation is not null) SnapshotUnderpass(a);
         if (version >= 7) SnapshotTransit(a);
+        if (version >= 9)
+        {
+            if (a.Reading) RestoreEscorts(a.Reader!); else WriteEscorts(a.Writer!);
+        }
         if (a.Reading)
         {
             _production.InvalidateProducerOrder(); _economy.InvalidatePower(); _orderDirty = true;

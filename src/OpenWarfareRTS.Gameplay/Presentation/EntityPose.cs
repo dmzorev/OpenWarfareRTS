@@ -36,4 +36,8 @@ public readonly record struct EntityPose(EntityId Id, int UnitType, WorldPositio
     public bool ExternalCargo { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public CargoDescent CargoDrop { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public EntityId DroneController { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EscortArmed { get; init; }
 }

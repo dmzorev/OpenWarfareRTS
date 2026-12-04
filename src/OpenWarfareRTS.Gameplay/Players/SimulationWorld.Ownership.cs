@@ -23,6 +23,11 @@ public sealed partial class SimulationWorld
         var identity = entity.Get<EntityIdentity>();
         uint previous = entity.Get<OwnershipState>().Owner;
         if (previous == owner) return;
+        if (_escorts.ContainsKey(identity.Id.Value))
+        {
+            if (previous == 0) _escortsNeedDeployment = true;
+            else _lostEscortControllers.Add(identity.Id.Value);
+        }
 
         if (!upgradeTransition && entity.Has<UpgradeState>())
         {

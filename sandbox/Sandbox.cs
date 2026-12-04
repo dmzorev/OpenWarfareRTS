@@ -119,6 +119,7 @@ public partial class Sandbox : Node3D
                     continue;
                 }
                 if (arg == "--aviation") { mapPath = AviationScenario.Map; continue; }
+                if (arg == "--drones") { mapPath = MapScenario.DroneMap; continue; }
                 if (arg == "--verify-aviation") { _verifyAviation = _verifySimulation = true; mapPath = AviationScenario.Map; _ticks = AviationScenario.Ticks; continue; }
                 if (arg == "--verify-actions") { _verifyActions = _buildings = _showcase = _paused = true; continue; }
                 if (arg == "--verify-production") { _productionScenario = _buildings = _showcase = _verifySimulation = true; _ticks = 160; continue; }
@@ -153,7 +154,7 @@ public partial class Sandbox : Node3D
                 if (arg.StartsWith("--ticks=", StringComparison.Ordinal) && int.TryParse(arg[8..], out value) && value is >= 1 and <= 1000000) { _ticks = value; continue; }
                 if (arg.StartsWith("--fps=", StringComparison.Ordinal) && int.TryParse(arg[6..], out value) && value is >= 1 and <= 240) { Engine.MaxFps = value; continue; }
                 if (arg.StartsWith("--workers=", StringComparison.Ordinal) && int.TryParse(arg[10..], out value) && value is >= 1 and <= 64) { _workers = value; continue; }
-                throw new ArgumentException("Параметры: --bridge-underpass, --verify-bridge-underpass, --bridges, --verify-bridges, --bridge-sections=2..6, --ramps, --verify-ramps, --mod=id|path, --sensors, --fog, --fog-hold=0..250, --skirmish, --verify-match-setup, --verify-ai-match, --ai-profile=id, --map=path, --start-set=path, --buildings, --verify-buildings, --verify-actions, --verify-production, --showcase, --verify-presentation, --capture=path, --verify, --verify-simulation, --verify-controls, --realtime, --navigation, --navigation-l2, --workers=1..64, --reverse-jobs, --count=1..1000000 (лимит диагностического стенда), --ticks=1..1000000, --fps=1..240.");
+                throw new ArgumentException("Параметры: --drones, --bridge-underpass, --verify-bridge-underpass, --bridges, --verify-bridges, --bridge-sections=2..6, --ramps, --verify-ramps, --mod=id|path, --sensors, --fog, --fog-hold=0..250, --skirmish, --verify-match-setup, --verify-ai-match, --ai-profile=id, --map=path, --start-set=path, --buildings, --verify-buildings, --verify-actions, --verify-production, --showcase, --verify-presentation, --capture=path, --verify, --verify-simulation, --verify-controls, --realtime, --navigation, --navigation-l2, --workers=1..64, --reverse-jobs, --count=1..1000000 (лимит диагностического стенда), --ticks=1..1000000, --fps=1..240.");
             }
             if (_navigationL2 && !_navigation) throw new ArgumentException("--navigation-l2 требует --navigation.");
             if (_verifyRamps && mapPath is null) _ramps = _showcase = true;
@@ -256,7 +257,7 @@ public partial class Sandbox : Node3D
                     : mapPath == AviationScenario.Map ? AviationScenario.Load(_catalog, ReadMapSource) : MapScenario.Load(_catalog, ReadMapSource, mapPath ?? _manifest.Settings.Match.DefaultMap, startSetPath, _manifest.Settings.Match.DefaultStartSet);
                 if (_sensorScenario) _matchFogMode = OpenWarfareRTS.Core.Visibility.FogMode.Hidden;
                 if (_recordPlaytest) BindLocalRecording(localPlaytest!);
-                _skirmish = _mapMatch.Map.IsSkirmish || mapPath == AviationScenario.Map;
+                _skirmish = _mapMatch.Map.IsSkirmish || mapPath is AviationScenario.Map or MapScenario.DroneMap;
                 if (_mapMatch.Map.Grid.HasSurface && !_skirmish) _buildings = false;
                 if (_verifyRamps && !_mapMatch.Map.Grid.HasSlopedSurface)
                     throw new ArgumentException("--verify-ramps requires a reference map with ramps.");

@@ -31,6 +31,7 @@ try
         else if (argument == "--fog-benchmark") fogBenchmark = true;
         else if (argument == "--fog") { fog = simulate = true; }
         else if (argument == "--aviation") { aviation = simulate = true; mapPath = AviationScenario.Map; }
+        else if (argument == "--drones") { simulate = true; mapPath = MapScenario.DroneMap; }
         else if (argument == "--bridges") bridges = true;
         else if (argument == "--transit") transit = true;
         else if (argument == "--skirmish") { skirmish = simulate = true; }
@@ -75,7 +76,7 @@ try
         else if (argument.StartsWith("--ticks=", StringComparison.Ordinal) && int.TryParse(argument[8..], out value) && value is >= 1 and <= 1000000) { ticks = value; ticksSpecified = true; }
         else if (argument.StartsWith("--workers=", StringComparison.Ordinal) && int.TryParse(argument[10..], out value) && value is >= 1 and <= 64) workers = value;
         else if (!argument.StartsWith("--", StringComparison.Ordinal) && !hasPath) { path = argument; hasPath = true; }
-        else throw new ArgumentException($"Usage: OpenWarfareRTS.Headless [units.yaml] [--mod=id|path] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--navigation-baseline|--navigation-compare|--navigation-preparation|--navigation-live-compare|{L2CompareOption}[=case]|--navigation-local[=case]|--navigation-zones|--navigation-cache|--showcase|--buildings|--production|--bridges|--transit] [{ForecastOption}[=min-active-group]] [--navigation] [--navigation-l2] [--navigation-corridors] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json [--decorate=seed]] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
+        else throw new ArgumentException($"Usage: OpenWarfareRTS.Headless [units.yaml] [--mod=id|path] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--navigation-baseline|--navigation-compare|--navigation-preparation|--navigation-live-compare|{L2CompareOption}[=case]|--navigation-local[=case]|--navigation-zones|--navigation-cache|--showcase|--buildings|--production|--bridges|--transit|--drones] [{ForecastOption}[=min-active-group]] [--navigation] [--navigation-l2] [--navigation-corridors] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json [--decorate=seed]] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
     }
     if (decorationSeed.HasValue && compileMapPath is null)
         throw new ArgumentException("--decorate=seed requires --compile-map=output.ortmap.json.");

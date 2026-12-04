@@ -1,0 +1,7 @@
+ring-drone-gun:
+  Inherits: tiltrotor-autogun
+  Weapon:
+    Targets: [ground, air]
+    Range: 5120
+    Damage: 10
+    Versus: { Living: 100, Light: 75, Mechanical: 35, Building: 15 }

@@ -10,20 +10,22 @@ public sealed partial class SimulationWorld
         if (command.Recipients is null)
         {
             if (command.Entity.Value == 0 && command.Kind == CommandKind.MoveGroup)
-                return Enumerable.Range(0, Count).Where(i => IsOnMap(_entityHandles[i])).OrderBy(i => _entityHandles[i].Get<EntityIdentity>().Id.Value).ToArray();
-            if (_indices.TryGetValue(command.Entity, out int index)) return IsOnMap(_entityHandles[index]) ? [index] : [];
+                return Enumerable.Range(0, Count).Where(i => CanReceiveOrders(_entityHandles[i])).OrderBy(i => _entityHandles[i].Get<EntityIdentity>().Id.Value).ToArray();
+            if (_indices.TryGetValue(command.Entity, out int index)) return CanReceiveOrders(_entityHandles[index]) ? [index] : [];
             EmitEvent(new(Tick, WorldEventKind.MissingEntity, command.Entity)); return [];
         }
         var indices = new List<int>(command.Recipients.Count);
         foreach (var id in command.Recipients.Ids)
-            if (_indices.TryGetValue(id, out int index)) { if (IsOnMap(_entityHandles[index])) indices.Add(index); }
+            if (_indices.TryGetValue(id, out int index)) { if (CanReceiveOrders(_entityHandles[index])) indices.Add(index); }
             else EmitEvent(new(Tick, WorldEventKind.MissingEntity, id));
         return indices.ToArray();
     }
 
+    private bool CanReceiveOrders(Frent.Entity actor) => IsOnMap(actor) && !_droneControllers.ContainsKey(actor.Get<EntityIdentity>().Id);
+
     private void IssueOrder(int index, UnitOrder order, bool queued)
     {
-        if (!IsOnMap(_entityHandles[index])) return;
+        if (!CanReceiveOrders(_entityHandles[index])) return;
         if (_fog is not null && order.Target.Value != 0 && !IsVisible(_entityHandles[index].Get<OwnershipState>().Owner, order.Target)) return;
         if (IsTransformationLocked(_entityHandles[index])) { RejectAction(_entityHandles[index].Get<EntityIdentity>().Id); return; }
         ref var entity = ref _entityHandles[index];
@@ -82,8 +84,10 @@ public sealed partial class SimulationWorld
         var weapon = OrderWeapon(index, repair, order.Target);
         bool bridgeWaiting = false;
         if (order.Kind is UnitActionKind.Move or UnitActionKind.AttackMove && !_types[entityIdentity.Type].Movable ||
-            order.Kind is UnitActionKind.Attack or UnitActionKind.AttackMove or UnitActionKind.Repair && weapon is null ||
-            order.Kind is UnitActionKind.Attack or UnitActionKind.Repair && !ValidTarget(index, order.Target, weapon!, out _, explicitOrder: true))
+            order.Kind == UnitActionKind.AttackMove && weapon is null ||
+            order.Kind == UnitActionKind.Repair && (weapon is null || !ValidTarget(index, order.Target, weapon, out _, explicitOrder: true)) ||
+            order.Kind == UnitActionKind.Attack && (weapon is null || !ValidTarget(index, order.Target, weapon, out _, explicitOrder: true)) &&
+                !CanEscortAttack(entity, order.Target))
         { EmitEvent(new(Tick, WorldEventKind.InvalidOrder, entityIdentity.Id)); return false; }
         if (order.Kind is UnitActionKind.Move or UnitActionKind.AttackMove)
         {
@@ -159,6 +163,11 @@ public sealed partial class SimulationWorld
             ref var entityOrders = ref entity.Get<OrderState>();
             ref var entityMotion = ref entity.Get<MotionState>();
             if (!IsOnMap(entity) || (ReadLocalConditions(entity) & GameplayConditions.Constructing) != 0) continue;
+            if (_droneControllers.TryGetValue(entityIdentity.Id, out var escort))
+            {
+                UpdateEscortOrder(i, escort.Controller, escort.Slot);
+                continue;
+            }
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Transform) continue;
             if (UpgradeImmobilizes(entity))
             {
@@ -209,6 +218,15 @@ public sealed partial class SimulationWorld
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.AttackContact) { UpdateContactOrder(i); continue; }
             bool repair = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Repair;
             var weapon = OrderWeapon(i, repair, entityOrders.HasOrder ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget);
+            if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Attack && TypeOf(entity).DroneEscort is not null &&
+                (weapon is null || !ValidTarget(i, entityOrders.ActiveOrder.Target, weapon, out _, explicitOrder: true)))
+            {
+                bool active = CanEscortAttack(entity, entityOrders.ActiveOrder.Target);
+                entityOrders.CombatTarget = active ? entityOrders.ActiveOrder.Target : default;
+                entityOrders.HasOrder = active;
+                entityOrders.OrderPhase = active ? OrderPhase.Engaging : OrderPhase.Idle;
+                continue;
+            }
             if (entityMotion.Moving && entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Stop or UnitActionKind.HoldPosition) continue;
             if (weapon is null || entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Move) continue;
             if (entity.Get<OwnershipState>().Owner == 0) continue;

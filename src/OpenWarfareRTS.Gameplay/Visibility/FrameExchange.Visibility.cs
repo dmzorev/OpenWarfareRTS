@@ -106,6 +106,7 @@ public sealed partial class FrameExchange
                 Transit = mine ? p.Transit with { Exit = visible.Contains(p.Transit.Exit) ? p.Transit.Exit : default } : default,
                 TransitEndpoint = mine || states && p.Presentation.Owner == 0 ? p.TransitEndpoint : default,
                 Carrier = p.ExternalCargo || visible.Contains(p.Carrier) ? p.Carrier : default,
+                DroneController = mine ? p.DroneController : default, EscortArmed = mine && p.EscortArmed,
                 HasRally = mine && p.HasRally, Rally = mine ? p.Rally : default,
                 Supply = mine || states && source.ResourceIds.Contains(p.Id) ? p.Supply : default,
                 Capture = mine || states ? p.Capture : default, AutoBuild = mine && p.AutoBuild,

@@ -73,6 +73,9 @@ attack-aircraft-autocannon:
 tiltrotor-autogun:
   Inherits: rifle
 
+ring-drone-gun:
+  Inherits: tiltrotor-autogun
+
 tiltrotor-missile:
   Inherits: missile
 

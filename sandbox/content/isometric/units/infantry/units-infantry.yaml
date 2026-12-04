@@ -80,4 +80,28 @@ sniper:
 uav-operator:
   Inherits: ^unit
   Passenger: { Type: infantry }
-  Presentation: { Model: iso-uav-operator, Name: Оператор БПЛА, Animations: [idle, move] }
+  DroneEscort: { Unit: ring-drone, Radius: 18192 }
+  Presentation:
+    { Model: iso-uav-operator, Name: Оператор БПЛА, Animations: [idle, move] }
+
+ring-drone:
+  Inherits: ^unit
+  Movement: { Locomotor: air }
+  Health: { HP: 100, Armor: Light }
+  Body: { Radius: 224 }
+  Aircraft:
+    Mode: Hover
+    Speed: 250
+    TurnRate: 28
+    CruiseAltitude: 2048
+    VerticalSpeed: 160
+    Categories: [air, drone]
+  Armaments:
+    Mounts:
+      main: { Weapon: ring-drone-gun, FireWhileMoving: true }
+  Presentation:
+    {
+      Model: iso-ring-drone,
+      Name: Кольцевой дрон,
+      Animations: [idle, move, fire],
+    }

@@ -4,6 +4,7 @@ using System.Linq;
 using Godot;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Geometry;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Visibility;
 using OpenWarfareRTS.Godot.Controls;
@@ -233,10 +234,14 @@ public partial class Sandbox
         var categories = target.Flight is { } flight && victim.Flight.Airborne ? flight.Categories : target.TargetCategories;
         foreach (var id in _selection.Ids)
         {
-            if (!_selectionPoses.TryGetValue(id, out var source) || source.Construction.Active) continue;
+            if (!_selectionPoses.TryGetValue(id, out var source) || source.Construction.Active || source.DroneController != default) continue;
             var type = _catalog.Units[source.UnitType];
             if (type.Movable && source.Upgrade.Active) continue;
             if (CanHit(source, fromTransport: false)) return true;
+            if (source.EscortArmed && type.DroneEscort is { } escort &&
+                MovementMath.DistanceSquared(source.Current, victim.Current) <= (long)escort.Radius * escort.Radius &&
+                _catalog.Units.First(unit => unit.Id == escort.Unit).Weapon is { } droneWeapon &&
+                droneWeapon.CanTarget(categories) && droneWeapon.Modifier(target.Armor) > 0) return true;
             if (type.TransportFor(source.Upgrade.Completed) is { FireFromInside: true } &&
                 _storedPoses.Any(cargo => cargo.Carrier == id && CanHit(cargo, fromTransport: true))) return true;
         }
@@ -266,7 +271,7 @@ public partial class Sandbox
             target.Health < _catalog!.Units[target.UnitType].MaxHealth && weapon.Modifier(_catalog.Units[target.UnitType].Armor) > 0
             : Enemy(target) && weapon.Modifier(_catalog!.Units[target.UnitType].Armor) > 0;
     }
-    private EntityId[] Controlled() => _selection.Snapshot().Where(id => _selectionPoses.TryGetValue(id, out var pose) && Controls(pose.Presentation.Owner)).ToArray();
+    private EntityId[] Controlled() => _selection.Snapshot().Where(id => _selectionPoses.TryGetValue(id, out var pose) && Controls(pose.Presentation.Owner) && pose.DroneController == default).ToArray();
     private bool HasAttackMount(EntityPose pose, UnitDefinition type) =>
         !(type.Movable && pose.Upgrade.Active) &&
         (type.Weapons.Where((m, i) => type.MountEnabled(i, pose.Upgrade.Completed)).Any(m => m.Weapon.Effect == WeaponEffect.Damage) ||
@@ -278,15 +283,17 @@ public partial class Sandbox
         if (_catalog is null) return false;
         if (_availabilityRevision != _selection.Revision)
         {
-            _canMove = _canAttack = _canAttackMove = _canRepair = false; _canControl = _selection.Count > 0;
+            _canMove = _canAttack = _canAttackMove = _canRepair = _canControl = false;
             foreach (var id in _selection.Ids)
             {
                 if (!_selectionPoses.TryGetValue(id, out var pose) || !Controls(pose.Presentation.Owner)) { _canControl = false; break; }
+                if (pose.DroneController != default) continue;
+                _canControl = true;
                 if (pose.Construction.Active) continue;
                 var type = _catalog.Units[pose.UnitType];
                 _canMove |= type.Movable && !pose.Upgrade.Active || type.TaskQueues.Count > 0;
                 bool damage = HasAttackMount(pose, type);
-                _canAttack |= damage; _canAttackMove |= damage && type.Movable;
+                _canAttack |= damage || pose.EscortArmed && !(type.Movable && pose.Upgrade.Active); _canAttackMove |= damage && type.Movable;
                 _canRepair |= type.Weapons.Any(m => m.Weapon.Effect == WeaponEffect.Repair);
             }
             _availabilityRevision = _selection.Revision;
@@ -338,7 +345,7 @@ public partial class Sandbox
             return kind switch {
                 UnitActionKind.Move => type.Movable && !_selectionPoses[id].Upgrade.Active || type.TaskQueues.Count > 0,
                 UnitActionKind.AttackMove => type.Movable && HasAttackMount(_selectionPoses[id], type),
-                UnitActionKind.Attack => HasAttackMount(_selectionPoses[id], type),
+                UnitActionKind.Attack => HasAttackMount(_selectionPoses[id], type) || _selectionPoses[id].EscortArmed && !(type.Movable && _selectionPoses[id].Upgrade.Active),
                 UnitActionKind.Land => type.Flight is { NeedsRunway: false }, UnitActionKind.ReturnToBase => type.Flight is not null,
                 UnitActionKind.Repair => type.Weapons.Any(m => m.Weapon.Effect == WeaponEffect.Repair), _ => true };
         });

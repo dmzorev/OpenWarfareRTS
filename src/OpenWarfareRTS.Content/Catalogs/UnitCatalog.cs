@@ -66,6 +66,7 @@ public sealed partial class UnitCatalog
             .Register<TargetOptions>("Targetable", (_, _, options) => options)
             .Register<FlightOptions>("Aircraft", (_, _, options) => options)
             .Register<AirbaseOptions>("Airbase", (_, _, options) => options)
+            .Register<DroneEscortOptions>("DroneEscort", (_, _, options) => options)
             .Register<MovementOptions>("Movement", (_, _, options) => options)
             .Register<BodyOptions>("Body", (_, _, options) => options)
             .Register<FootprintOptions>("Footprint", (_, _, options) => options)
@@ -136,7 +137,7 @@ public sealed partial class UnitCatalog
                 var queues = (traits.All<QueueOptions>().SingleOrDefault()?.Queues ?? new()).OrderBy(q => q.Key, StringComparer.Ordinal).Select(q => q.Value.Compile(q.Key)).ToArray();
                 var (abilities, products, buttons) = CompileActions(traits.All<ActionsOptions>().SingleOrDefault(), traits.All<ActionPanelOptions>().SingleOrDefault(), queues, buildDefaults);
                 units[i] = new(id, health.HP, visual?.Animations, visual?.States, profile, weapons: mounts, armor: health.Armor ?? armor.Default, movable: movement?.Enabled ?? stamp is null, body: shape, footprint: stamp, abilities: abilities, taskQueues: queues, products: products, build: build, economy: traits.All<EconomyOptions>().SingleOrDefault()?.Compile(), capturable: traits.All<CapturableOptions>().SingleOrDefault()?.Compile(), destruction: health.Destruction, passenger: traits.All<PassengerOptions>().SingleOrDefault()?.Compile(), transport: traits.All<TransportOptions>().SingleOrDefault()?.Compile(), constructionRange: traits.All<BuilderOptions>().SingleOrDefault()?.Range ?? 0, supply: traits.All<SupplyOptions>().SingleOrDefault()?.Compile(), upgrades: traits.All<UpgradesOptions>().SingleOrDefault()?.Variants.Select(p => p.Value.Compile(p.Key)), targetCategories: new TargetCategories(traits.All<TargetOptions>().SingleOrDefault()?.Categories ?? ["ground"]), flight: traits.All<FlightOptions>().SingleOrDefault()?.Compile(), airbase: traits.All<AirbaseOptions>().SingleOrDefault()?.Compile(), visionRadius: traits.All<VisionOptions>().SingleOrDefault()?.Radius ?? 0, sensors: traits.All<SensorOptions>().SingleOrDefault()?.Compile(locomotion), workInterval: traits.All<BuilderOptions>().SingleOrDefault()?.WorkInterval ?? 1, transit: traits.All<TransitOptions>().SingleOrDefault()?.Compile(),
-                    terrainConditions: traits.All<TerrainConditionOptions>().SingleOrDefault()?.Compile(locomotion), conditionalStates: visual?.CompileStates());
+                    terrainConditions: traits.All<TerrainConditionOptions>().SingleOrDefault()?.Compile(locomotion), conditionalStates: visual?.CompileStates(), droneEscort: traits.All<DroneEscortOptions>().SingleOrDefault()?.Compile());
                 bindings[i] = new(id, visual?.Model, visual?.Name ?? id, Array.AsReadOnly(buttons), visual?.Selectable ?? true);
             }
             catch (ArgumentException error) { throw definition.Error(id, error.Message); }
@@ -151,7 +152,18 @@ public sealed partial class UnitCatalog
             if (((product.Override ?? target.Build!).Kind == ProductionKind.PlaceBuilding) != (target.Footprint is not null) || product.OnSite && target.Destruction == DestructionPolicy.Invulnerable)
                 throw compiled[i].Node.Error(units[i].Id + ".Actions." + product.Id, "PlaceBuilding requires a footprint; Unit production cannot spawn footprints.");
         }
+        for (int i = 0; i < units.Length; i++)
+            if (units[i].DroneEscort is { } escort && (!targets.TryGetValue(escort.Unit, out var drone) || !escort.CanUse(drone)))
+                throw compiled[i].Node.Error(units[i].Id + ".DroneEscort.Unit", "An escort requires a dedicated hover drone with one damage weapon.");
         return new(units, bindings, locomotion);
+    }
+
+    private sealed class DroneEscortOptions
+    {
+        [Required] public string Unit { get; set; } = "";
+        public int Count { get; set; } = 1;
+        public int Radius { get; set; } = 8192;
+        public DroneEscortDefinition Compile() => new(Unit, Count, Radius);
     }
 
     private sealed class PresentationOptions

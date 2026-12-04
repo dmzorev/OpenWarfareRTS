@@ -11,6 +11,7 @@ public static class MapScenario
 	public const string InfantryStartSet = "topdown/start-sets/infantry.yaml";
 	public const string CrossroadsMap = "common/maps/crossroads.yaml";
 	public const string RiversideMap = "common/maps/riverside-station.yaml";
+	public const string DroneMap = "isometric/maps/drones.yaml";
 	public const int MaximumPlayers = 8;
 
 	private static readonly string[] PlayerNames =

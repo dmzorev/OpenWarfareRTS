@@ -129,7 +129,7 @@ public sealed partial class SimulationWorld
         IsBridge(_entityHandles[target].Get<EntityIdentity>().Id) ? TargetContact(target, source) :
             _entityHandles[target].Get<SpatialState>().Position;
 
-    private int AcquireWeaponTarget(int index, WeaponDefinition weapon, int range = -1)
+    private int AcquireWeaponTarget(int index, WeaponDefinition weapon, int range = -1, EntityId withinEscort = default)
     {
         var origin = _entityHandles[index];
         uint owner = origin.Get<OwnershipState>().Owner;
@@ -148,6 +148,7 @@ public sealed partial class SimulationWorld
         foreach (var candidateId in _combatCandidates)
         {
             if (!ValidTarget(index, candidateId, weapon, out int candidate) ||
+                withinEscort != default && !InEscortRadius(_entityHandles[_indices[withinEscort]], _entityHandles[candidate].Get<SpatialState>().Position) ||
                 !InWeaponRange(index, candidate, range, weapon, out long distance)) continue;
             long score = 0;
             if (rule is not null)
@@ -185,6 +186,7 @@ public sealed partial class SimulationWorld
             var entityIdentity = entity.Get<EntityIdentity>();
             var type = TypeOf(entity);
             if (type.Weapons.Count == 0 || (ReadLocalConditions(entity) & GameplayConditions.Constructing) != 0) continue;
+            var droneController = _droneControllers.GetValueOrDefault(entityIdentity.Id).Controller;
             var carrierId = _transport?.CarrierOf(entity) ?? default;
             int origin = carrierId.Value == 0 ? i : _indices[carrierId];
             var carrier = _entityHandles[origin];
@@ -224,7 +226,9 @@ public sealed partial class SimulationWorld
                 if (allowed && (!ordinaryMove || mount.FireWhileMoving) && (!entityMotion.Moving || mount.FireWhileMoving) &&
                     (weapon.Effect != WeaponEffect.Repair || repairOrder || manual || state.AutoCast))
                 {
-                    if (contactOrder)
+                    if (droneController != default)
+                        target = EscortWeaponTarget(i, droneController, weapon, state.Target);
+                    else if (contactOrder)
                     {
                         if (!stored && TryGetContact(entityOwnership.Owner, entityOrders.ActiveOrder.ContactId, out var contact) &&
                             weapon.CanAttackContact(contact.Level) && ContactInRange(origin, contact.Position, weapon, out _))
@@ -258,6 +262,12 @@ public sealed partial class SimulationWorld
                             }
                         }
                     }
+                }
+                if (droneController != default)
+                {
+                    entityOrders.CombatTarget = target < 0 ? default : _entityHandles[target].Get<EntityIdentity>().Id;
+                    entityPresentation.HasAim = target >= 0;
+                    entityPresentation.AimEntity = entityOrders.CombatTarget;
                 }
                 if (target < 0 && !ground) { state.Target = state.ChargingTarget = default; state.FireAtTick = 0; }
                 else

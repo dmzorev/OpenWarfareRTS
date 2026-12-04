@@ -43,7 +43,7 @@
       site-bunker: { Label: Бункер, Hotkey: B, Order: 8 }
       site-stealth: { Label: Стелс-генератор, Order: 9 }
       site-teleport: { Label: Телепорт, Order: 10 }
-      site-microfactory: { Label: Микрозавод дронов, Order: 11 }
+      site-microfactory: { Label: Оборонительный пост дронов, Order: 11 }
       # site-shield: { Label: Генератор щита, Order: 12 }
 
 crane:
@@ -114,11 +114,13 @@ barracks:
       rifleman: { Unit: rifleman }
       sniper: { Unit: sniper }
       rocketeer: { Unit: rocketeer }
+      uav-operator: { Unit: uav-operator }
   ActionPanel:
     Buttons:
       rifleman: { Label: Автоматчик }
       sniper: { Label: Снайпер }
       rocketeer: { Label: Ракетчик }
+      uav-operator: { Label: Оператор БПЛА }
   Footprint: { Rows: ["####", "#++#", "#++#"] }
   Presentation: { Model: barracks, Name: Бараки }
 

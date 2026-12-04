@@ -74,6 +74,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         _types = unitTypes.ToArray();
         if (_types.Length == 0 || _types.Any(t => t is null) || _types.Select(t => t.Id).Distinct(StringComparer.Ordinal).Count() != _types.Length)
             throw new ArgumentException("Unit definitions must be nonempty, nonnull and uniquely named.", nameof(unitTypes));
+        CompileEscortTypes();
         _mechanics = mechanics;
         _transformationRecipes = CompileTransformations(mechanics.Transformations);
         bool usesCapture = _types.Any(type => type.Capturable is not null || type.Abilities.Any(a => a.Kind == AbilityKind.Capture));
@@ -203,12 +204,18 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         SynchronizeVisibility(cancellationToken);
         ForgetHiddenTargets();
         UpdateWeapons();
+        if (_lostEscortControllers.Count != 0)
+        {
+            foreach (uint id in _lostEscortControllers) RemoveEscortLinks(new(id), wreck: false, removingController: false);
+            _lostEscortControllers.Clear();
+        }
         AdvanceAirService();
         AdvanceTransformations();
         _construction?.Advance();
         AdvanceSupply();
         _economy.AdvanceIncome(ExistingStorage, Tick);
         _production.Advance(ExistingStorage, StepCancellation);
+        DeployEscorts();
         ClearStoppedPassages();
         SynchronizeVisibility(cancellationToken);
         ForgetHiddenTargets();
@@ -337,6 +344,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                     ExternalCargo = externalCargo, Transit = ReadTransitPose(entityIdentity.Id),
                     TransitEndpoint = ReadTransitEndpointPose(entityIdentity.Id, type),
                     CargoDrop = drop,
+                    DroneController = _droneControllers.Count == 0 ? default : _droneControllers.GetValueOrDefault(entityIdentity.Id).Controller,
+                    EscortArmed = type.DroneEscort is not null && _escorts.TryGetValue(entityIdentity.Id.Value, out var escorts) && Array.Exists(escorts.Drones, id => id != default),
                     Flight = IsAircraft(entity) ? new(entity.Get<FlightState>().Phase, entity.Get<FlightState>().Ammo, type.Flight!.Ammo, entity.Get<FlightState>().Base, entity.Get<FlightState>().Slot, Airborne(entity)) : default };
             weaponOffset += entityCombat.Weapons.Length;
         }
@@ -372,6 +381,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             WriteMechanics(writer);
             WriteBridges(writer);
             WriteTransit(writer);
+            if (_escorts.Count != 0) { writer.Write(-41); WriteEscorts(writer); }
             writer.Write(Tick); writer.Write(Width); writer.Write(Depth);
             writer.Write(TickRate); writer.Write(SpeedPerTick); writer.Write(NextEntityId); writer.Write(_random.State);
             writer.Write(_types.Length);
@@ -545,6 +555,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
     {
         var actor = _entityHandles[index];
         var id = actor.Get<EntityIdentity>().Id;
+        RemoveEscortLinks(id, wreck);
+        index = _indices[id];
         if (IsBridge(id))
         {
             CollapseBridge(id, actor);
@@ -676,6 +688,11 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         if (_motion is not null && _combatIndex is not null || !GroundContact(state)) _combatIndex?.Add(id, position, type.Body, type.Footprint?.HalfWidth ?? type.Body.HalfWidth, type.Footprint?.HalfHeight ?? type.Body.HalfHeight);
         if (type.Footprint is not null) _footprints.Add(id);
         TrackEntity(state);
+        if (type.DroneEscort is { } escort)
+        {
+            _escorts.Add(id.Value, new(escort.Count));
+            _escortsNeedDeployment |= owner != 0;
+        }
         if (type.Transit is not null) { _transitEndpoints.Add(id.Value); _transitTopology++; }
         if (producer is not null) _production.InvalidateProducerOrder();
         for (int a = 0; a < type.Abilities.Count; a++) if (type.Abilities[a].Kind == AbilityKind.Weapon) _entityHandles[_indices[id]].Get<CombatState>().Weapons[AbilityMount(unitType, a)].AutoCast = type.Abilities[a].AutoCast;

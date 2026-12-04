@@ -2,13 +2,14 @@ drone-microfactory:
   Inherits: ^building
   -Capturable:
   -Economy:
-  Vision: { Radius: 0 }
+  Vision: { Radius: 8192 }
   Buildable: { Ticks: 150, Cost: 550 }
   Health: { HP: 800 }
+  DroneEscort: { Unit: ring-drone, Count: 3, Radius: 18192 }
   Footprint:
     Rows: ["###", "###", "###"]
   Presentation:
     Model: iso-drone-microfactory
-    Name: Микрозавод дронов
+    Name: Оборонительный пост дронов
     Animations: [idle, construct, door]
     States: [damaged, destroyed, constructing]
