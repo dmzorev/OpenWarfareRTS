@@ -110,7 +110,7 @@ public sealed partial class UnitCatalog
             if (armaments is not null) foreach (var (name, mount) in armaments.Mounts.OrderBy(p => p.Key, StringComparer.Ordinal))
             {
                 if (weapons is null || !weapons.Weapons.TryGetValue(mount.Weapon, out var weapon)) throw definition.Error(id + ".Armaments." + name, "Unknown weapon: " + mount.Weapon);
-                mounts.Add(new(name, weapon, mount.Animation, mount.FireWhileMoving, mount.FireFromTransport));
+                mounts.Add(new(name, weapon, mount.Animation, mount.FireWhileMoving, mount.FireFromTransport, mount.TurnRate));
             }
             var body = traits.All<BodyOptions>().SingleOrDefault(); var footprint = traits.All<FootprintOptions>().SingleOrDefault();
             try
@@ -174,7 +174,8 @@ public sealed partial class UnitCatalog
         public int Count { get; set; } = 1;
         public int Radius { get; set; } = 8192;
         public int ReloadTicks { get; set; }
-        public DroneEscortDefinition Compile() => new(Unit, Count, Radius, ReloadTicks);
+        public int RespawnTicks { get; set; }
+        public DroneEscortDefinition Compile() => new(Unit, Count, Radius, ReloadTicks, RespawnTicks);
     }
 
     private sealed class PresentationOptions
@@ -302,6 +303,7 @@ public sealed partial class UnitCatalog
         public string Animation { get; set; } = "fire";
         public bool FireWhileMoving { get; set; }
         public bool FireFromTransport { get; set; }
+        [Range(0, 512)] public int TurnRate { get; set; }
     }
     private sealed class TargetOptions { public string[] Categories { get; set; } = ["ground"]; }
     private sealed class TransitOptions

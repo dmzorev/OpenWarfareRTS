@@ -5,7 +5,7 @@ drone-microfactory:
   Vision: { Radius: 10240 }
   Buildable: { Ticks: 150, Cost: 550 }
   Health: { HP: 800 }
-  DroneEscort: { Unit: ring-drone, Count: 3, Radius: 18192 }
+  DroneEscort: { Unit: ring-drone, Count: 3, Radius: 18192, RespawnTicks: 125 }
   Footprint:
     Rows: ["###", "###", "###"]
   Presentation:

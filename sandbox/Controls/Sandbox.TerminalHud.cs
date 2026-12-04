@@ -154,8 +154,15 @@ public partial class Sandbox
         _terminalLayout.GetChild<Control>(0).CustomMinimumSize = _rightHud ? new(0, 244) : new(224, 0);
         _terminalLayout.GetChild<Control>(1).CustomMinimumSize = _rightHud ? Vector2.Zero : new(242, 0);
         _terminalOrders!.Columns = _rightHud ? 3 : 6;
-        _terminalActions!.Columns = _rightHud ? 4 : 8;
+        UpdateTerminalActionColumns();
         _layoutButton!.Text = _rightHud ? "Панель вниз" : "Панель вправо";
+    }
+
+    private void UpdateTerminalActionColumns()
+    {
+        if (_terminalActions is null) return;
+        bool wideButtons = _activeType >= 0 && _catalog?.Units[_activeType].Upgrades.Count > 0;
+        _terminalActions.Columns = wideButtons ? (_rightHud ? 2 : 3) : (_rightHud ? 4 : 8);
     }
 
     private void ToggleTerminalLayout()

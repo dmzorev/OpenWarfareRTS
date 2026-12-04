@@ -254,6 +254,40 @@ internal sealed class TerrainSurface
         return builder;
     }
 
+    internal ShaderMaterial[] ApplyFogMask(Texture2D mask)
+    {
+        var shader = new Shader { Code = """
+            shader_type spatial;
+            render_mode unshaded, cull_disabled;
+            uniform sampler2D surface_texture : source_color, hint_default_white, filter_linear_mipmap;
+            uniform sampler2D fog_mask : filter_nearest, repeat_disable;
+            uniform vec2 map_size;
+            uniform bool fog_enabled = false;
+            varying vec2 ground_position;
+            void vertex() {
+                ground_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+            }
+            void fragment() {
+                vec3 surface_color = texture(surface_texture, UV).rgb * COLOR.rgb;
+                float shadow = fog_enabled ? texture(fog_mask, ground_position / map_size).a : 0.0;
+                ALBEDO = surface_color * (1.0 - shadow);
+            }
+            """ };
+        var mapSize = new Vector2(_grid.Width, _grid.Height) * (_grid.CellSize / 1024f);
+        var materials = new ShaderMaterial[Mesh.GetSurfaceCount()];
+        for (int i = 0; i < materials.Length; i++)
+        {
+            var material = new ShaderMaterial { Shader = shader };
+            if (Mesh.SurfaceGetMaterial(i) is StandardMaterial3D { AlbedoTexture: { } texture })
+                material.SetShaderParameter("surface_texture", texture);
+            material.SetShaderParameter("fog_mask", mask);
+            material.SetShaderParameter("map_size", mapSize);
+            Mesh.SurfaceSetMaterial(i, material);
+            materials[i] = material;
+        }
+        return materials;
+    }
+
     public Vector3 NormalAt(WorldPosition point)
     {
         var rise = _grid.SurfaceRiseAt(_grid.CellAt(point));

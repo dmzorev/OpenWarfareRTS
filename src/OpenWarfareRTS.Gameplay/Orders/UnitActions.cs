@@ -1,6 +1,6 @@
 namespace OpenWarfareRTS.Core.Orders;
 
-public enum UnitActionKind { Move, AttackMove, Attack, Stop, HoldPosition, Repair, Ability, Capture, Enter, Unload, UnloadAt, Build, UpgradeSupport, Transform, Land, ReturnToBase, AttackContact, Pickup }
+public enum UnitActionKind { Move, AttackMove, Attack, Stop, HoldPosition, Repair, Ability, Capture, Enter, Unload, UnloadAt, Build, UpgradeSupport, Transform, Land, ReturnToBase, AttackContact, Pickup, ReloadDrone }
 public enum OrderPhase { Idle, Moving, Approaching, Engaging, Holding, Waiting, Withdrawing }
 public readonly record struct UnitAction(UnitActionKind Kind, EntitySet Recipients, WorldPosition Position = default,
     EntityId Target = default, bool Queued = false, string? Action = null);

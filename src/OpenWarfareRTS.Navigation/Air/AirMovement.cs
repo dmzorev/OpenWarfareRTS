@@ -11,6 +11,7 @@ public static class AirMovement
 
     public static FacingDirection Direction(int heading) => FlightMath.Direction(heading);
     public static int Heading(long dx, long dy) => FlightMath.Heading(dx, dy);
+    public static int Turn(int current, int desired, int rate) => FlightMath.Turn(current, desired, rate);
 
     public static int Approach(int value, int target, int step) => value + Math.Clamp(target - value, -step, step);
 

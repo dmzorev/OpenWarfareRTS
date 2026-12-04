@@ -1,4 +1,5 @@
 using Frent;
+using OpenWarfareRTS.Core.Navigation;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Simulation;
 using OpenWarfareRTS.Core.Transport;
@@ -29,6 +30,19 @@ public sealed partial class SimulationWorld
             Math.Clamp(ground.Y, body.HalfHeight, Depth - body.HalfHeight));
         int range = type.Transport!.UnloadDistance;
         int index = _indices[carrier.Get<EntityIdentity>().Id];
+        if (type.Flight!.Mode == FlightMode.ForwardFlight && plan.Motion == CargoMotion.Parachute)
+        {
+            if (carrier.Get<OrderState>().OrderPhase == OrderPhase.Engaging) return CargoApproach.Ready;
+            if (Airborne(carrier) && DistanceSquared(here, over) <= 768L * 768)
+            {
+                state.WorkAnchor = here;
+                Halt(index);
+                return CargoApproach.Ready;
+            }
+            SetTarget(index, over);
+            if (state.Phase == FlightPhase.Landed) carrier.Get<MotionState>().Moving = true;
+            return CargoApproach.Approaching;
+        }
         bool landing = plan.Motion == CargoMotion.Landing;
         if (landing)
         {
@@ -104,13 +118,26 @@ public sealed partial class SimulationWorld
         state.LandingPoint = default;
         state.WorkStart = 0;
     }
-    bool ITransportWorld.CanBoardTransport(Entity carrier) => !IsAircraft(carrier) || carrier.Get<FlightState>().Phase == FlightPhase.Landed;
-    bool ITransportWorld.CanRequestBoarding(Entity carrier) => !IsAircraft(carrier) || carrier.Get<FlightState>().Phase == FlightPhase.Landed ||
+    bool ITransportWorld.CanBoardTransport(Entity carrier) => !IsAircraft(carrier) ||
+        carrier.Get<FlightState>().Phase is FlightPhase.Landed or FlightPhase.Servicing;
+    bool ITransportWorld.CanRequestBoarding(Entity carrier) => !IsAircraft(carrier) ||
+        carrier.Get<FlightState>().Phase is FlightPhase.Landed or FlightPhase.Servicing ||
         TypeOf(carrier).Flight!.Mode == FlightMode.Hover;
     bool ITransportWorld.BoardingRequestCurrent(Entity passenger, Entity carrier) => !IsAircraft(carrier) ||
         passenger.Get<OrderState>().ActiveOrder.BoardingRevision == carrier.Get<FlightState>().BoardingRevision;
     bool ITransportWorld.PrepareBoardingLanding(Entity passenger, Entity carrier, int range, out WorldPosition approach) =>
         PrepareBoardingLanding(passenger, carrier, range, out approach);
+    bool ITransportWorld.ApproachTransport(Entity passenger, Entity carrier, int range, WorldPosition goal)
+    {
+        if (_navigation is { } map && IsAircraft(carrier) && carrier.Get<FlightState>().Base != default)
+        {
+            var flight = carrier.Get<FlightState>();
+            var site = flight.ReturnRequested ? flight.LandingPoint : carrier.Get<SpatialState>().Position;
+            if (BoardingApproach(passenger, carrier, site, range, out var dock, passThrough: true))
+            { GroundMovement.SetTarget(passenger, dock, map); return true; }
+        }
+        return SetTarget(_indices[passenger.Get<EntityIdentity>().Id], goal);
+    }
     bool ITransportWorld.PrepareUnloadLanding(Entity carrier, WorldPosition destination)
     {
         if (!IsAircraft(carrier) || carrier.Get<FlightState>().Phase == FlightPhase.Landed) return true;

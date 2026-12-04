@@ -69,6 +69,7 @@ OrderChecks.Run(Test);
 WeaponChecks.Run(Test);
 AviationChecks.Run(Test);
 DroneEscortChecks.Run(Test);
+AirOperationsChecks.Run(Test);
 InterceptionChecks.Run(Test);
 Test("Bridges: collapse, detour, repair and field cache invalidation", () =>
     Check(BridgeScenario.VerifyDetour(1, false) == BridgeScenario.VerifyDetour(4, true), "Bridge detour differs by worker count."));

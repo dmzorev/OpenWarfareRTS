@@ -18,6 +18,40 @@ public sealed partial class SimulationWorld
 
     private readonly Dictionary<EntityId, EscortSortie> _escortSorties = new();
 
+    private void ApplyDroneReload(WorldCommand command)
+    {
+        foreach (int i in Recipients(command))
+        {
+            var controller = _entityHandles[i];
+            var id = controller.Get<EntityIdentity>().Id;
+            bool recalled = false;
+            if (EscortActive(controller) && _escorts.TryGetValue(id.Value, out var escorts))
+            {
+                foreach (var droneId in escorts.Drones)
+                {
+                    if (!_escortSorties.TryGetValue(droneId, out var sortie)) continue;
+                    int index = _indices[droneId];
+                    var drone = _entityHandles[index];
+                    int rounds = drone.Get<FlightState>().Ammo;
+                    if (rounds <= 0 || rounds >= TypeOf(drone).Flight!.Ammo) continue;
+                    recalled = true;
+                    if (sortie.Phase is SortiePhase.Returning or SortiePhase.Reloading) continue;
+                    sortie.Phase = SortiePhase.Returning;
+                    sortie.ReadyTick = 0;
+                    drone.Get<OrderState>().CombatTarget = default;
+                    CancelWindups(index);
+                }
+            }
+            if (!recalled) EmitEvent(new(Tick, WorldEventKind.InvalidOrder, id));
+        }
+    }
+
+    private bool AtEscortReloadAltitude(Entity drone, WorldPosition point)
+    {
+        var type = TypeOf(drone);
+        return point.Elevation <= FlightRelief.CruiseAt(point, type.Body, type.Flight!.Motion with { CruiseAltitude = EscortReloadAltitude });
+    }
+
     private bool EscortContactPoint(Entity controller, WeaponDefinition payload, out WorldPosition point)
     {
         point = default;
@@ -56,8 +90,6 @@ public sealed partial class SimulationWorld
         var order = controller.Get<OrderState>();
         var designator = DesignationMount(controller);
         var attack = EscortAttackTarget(controller, index, payload, out int victim);
-        if (designator is not null && order.HasOrder && order.ActiveOrder.Kind == UnitActionKind.AttackMove &&
-            ValidTarget(index, order.CombatTarget, payload, out victim)) attack = order.CombatTarget;
         bool valid = EscortContactPoint(controller, payload, out var aim);
         if (attack != default)
         {
@@ -76,19 +108,21 @@ public sealed partial class SimulationWorld
         }
         if (sortie.Phase == SortiePhase.Reloading)
         {
-            if (DistanceSquared(position, servicePoint) > 1024L * 1024) sortie.Phase = SortiePhase.Returning;
-            else if (position.Elevation <= FlightRelief.CruiseAt(position, droneType.Body,
-                droneType.Flight!.Motion with { CruiseAltitude = EscortReloadAltitude }))
+            if (DistanceSquared(position, servicePoint) > 1024L * 1024)
+            { sortie.Phase = SortiePhase.Returning; sortie.ReadyTick = 0; }
+            else if (controller.Get<MotionState>().Moving || !AtEscortReloadAltitude(drone, position)) sortie.ReadyTick = 0;
+            else
             {
                 if (sortie.ReadyTick == 0) sortie.ReadyTick = Tick + TypeOf(controller).DroneEscort!.ReloadTicks;
                 if (Tick >= sortie.ReadyTick)
                 {
                     sortie.Phase = SortiePhase.Ready;
-                    flight.Ammo = droneType.Flight.Ammo;
+                    sortie.ReadyTick = 0;
+                    flight.Ammo = droneType.Flight!.Ammo;
                 }
             }
         }
-        if (sortie.Phase == SortiePhase.Ready && valid && (sustained || sortie.OrderTick != orderTick))
+        if (sortie.Phase == SortiePhase.Ready && flight.Ammo > 0 && valid && (sustained || sortie.OrderTick != orderTick))
         {
             sortie.OrderTick = orderTick;
             sortie.Phase = SortiePhase.AttackPass;

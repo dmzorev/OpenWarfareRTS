@@ -61,6 +61,7 @@ iso-interceptor:
 iso-transport-aircraft:
   Inherits: transport-aircraft
   Model:
+    CargoParachute: res://assets/effects/transport-aircraft-parachute.png
     Parts:
       body:
         Resource: res://resources/units/isometric/transport-aircraft.tres

@@ -17,5 +17,5 @@ mobile-aa:
   Buildable: { Ticks: 325, Cost: 950 }
   Armaments:
     Mounts:
-      main: { Weapon: anti-air-missile, FireWhileMoving: true }
+      main: { Weapon: anti-air-missile, FireWhileMoving: true, TurnRate: 32 }
   Presentation: { Model: iso-mobile-aa, Name: Мобильное ПВО }

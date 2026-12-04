@@ -36,7 +36,9 @@ public sealed partial class GroundMovement
                 if (entityNavigation.Route is { } old && old.Revision == grid.Revision) continue;
                 int profile = navigation.Profile(entityIdentity.Type);
                 var resolver = navigation.Resolver(entityIdentity.Type, _state._profiles[entityIdentity.Type].Locomotor);
-                if (!StopAllowed(entityIdentity.Type, entityMotion.Target)) { RejectRoute(entity); continue; }
+                if (!StopAllowed(entityIdentity.Type, entityMotion.Target) &&
+                    !(_state._rules.AllowsPassThroughGoal(entity) && ClearTerrain(i, entityMotion.Target, entityMotion.Target)))
+                { RejectRoute(entity); continue; }
                 var locomotor = _state._profiles[entityIdentity.Type].Locomotor;
                 long dx = (long)entityMotion.Target.X - entitySpatial.Position.X, dy = (long)entityMotion.Target.Y - entitySpatial.Position.Y;
                 long length = (long)IntegerMath.SquareRoot((ulong)(dx * dx + dy * dy)); if (length * length < dx * dx + dy * dy) length++;

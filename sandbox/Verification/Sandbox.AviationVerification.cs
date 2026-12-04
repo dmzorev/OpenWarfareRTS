@@ -446,6 +446,12 @@ public partial class Sandbox
         foreach (var (carrierId, passengerId) in new[] { (15u, 18u), (5u, 7u) })
         {
             int index = Array.FindIndex(_displayPoses, 0, _displayCount, p => p.Id.Value == carrierId);
+            if (index < 0)
+            {
+                string type = carrierId == 15 ? "heavy-air-transport" : "tiltrotor";
+                index = Array.FindIndex(_displayPoses, 0, _displayCount, p => _catalog!.Units[p.UnitType].Id == type);
+                if (index < 0) throw new InvalidOperationException($"No surviving {type} for the selection check.");
+            }
             var original = _displayPoses[index];
             var at = original.Current with { Elevation = 3584 };
             var flying = original with { Previous = at, Current = at, Flight = original.Flight with { Phase = FlightPhase.Hovering, Airborne = true } };

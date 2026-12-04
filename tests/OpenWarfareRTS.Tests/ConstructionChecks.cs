@@ -47,6 +47,38 @@ internal static class ConstructionChecks
 
     public static void Run(Action<string, Action> test)
     {
+        test("Construction: engineers can build live helipads and units may cross them", () =>
+        {
+            foreach (string mode in new[] { "isometric", "topdown" })
+            {
+                var catalog = LiveContent.Manifest(mode + "/game.yaml").LoadUnits();
+                var units = catalog.Units.ToList();
+                int Type(string id) => units.FindIndex(unit => unit.Id == id);
+                byte grass = catalog.Locomotion!.TerrainIndex("grass");
+                using var world = new SimulationWorld(units, 24576, 20480,
+                    navigationGrid: new(24, 20, terrain: Enumerable.Repeat(grass, 24 * 20)), players: [new(1, "Blue", 5000)]);
+                var engineer = world.AddInitialUnit(Type("construction-engineer"), new(4096, 15360), 1);
+                var center = new WorldPosition(10240, 10240);
+                var tank = world.AddInitialUnit(Type("tank"), center with { Y = 6144 }, 1);
+                world.Step([new(1, 1, 1, CommandKind.PlanConstruction, engineer, center, Action: "site-helipad")]);
+                var project = Projects(world).Single();
+                world.Step([new(2, 1, 2, CommandKind.BuildSite, engineer, TargetEntity: project.Id)]);
+                for (int i = 0; i < 600; i++) world.Step();
+                var pad = Pose(world, project.Id);
+                NavigationChecks.Check(pad.UnitType == Type("helipad") && !pad.Construction.Active, $"{mode}: engineer did not finish the helipad");
+                var destination = center with { Y = 14336 };
+                world.Step([new(world.Tick + 1, 1, 3, CommandKind.Move, tank, destination)]);
+                bool crossed = false;
+                for (int i = 0; i < 180; i++)
+                {
+                    world.Step();
+                    var position = Pose(world, tank).Current;
+                    crossed |= Math.Abs(position.X - center.X) < 512 && Math.Abs(position.Y - center.Y) < 512;
+                }
+                NavigationChecks.Check(crossed && Pose(world, tank).Current == destination, $"{mode}: tank did not cross the finished pad");
+            }
+        });
+
         test("Construction: bridge decks reserve both heights for their full footprint", () =>
         {
             UnitDefinition[] types =

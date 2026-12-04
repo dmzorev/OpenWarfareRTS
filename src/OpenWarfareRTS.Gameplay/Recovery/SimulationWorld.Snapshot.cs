@@ -18,7 +18,9 @@ public sealed partial class SimulationWorld
         RequireCompletedBoundary(); CheckSnapshotMechanics();
         string hash = Report().StateHash;
         _snapshotOrigin ??= hash;
-        int version = _projectiles.Any(shot => shot.Weapon.Interceptable is not null || shot.InterceptTarget != 0) ? 11 :
+        int version = _escortReplacements.Count != 0 ? 13 :
+            _aircraft.Any(id => _entityHandles[_indices[id]].Get<FlightState>().ServiceResume.HasValue) ? 12 :
+            _projectiles.Any(shot => shot.Weapon.Interceptable is not null || shot.InterceptTarget != 0) ? 11 :
             _escortSorties.Count != 0 ? 10 : _escorts.Count != 0 ? 9 : HasGlobalMoveState() ? 8 : _transitTopology != 0 ? 7 : _underpassNavigation is not null ? 6 : _bridgeDecks.Count != 0 ? 5 : _projectiles.Any(shot => shot.LaunchAnchor.HasValue) ? 4 :
             _projectiles.Any(shot => shot.FanDirection != default) ? 3 :
             _projectiles.Any(shot => shot.Departure != default) ? 2 : 1;
@@ -47,7 +49,7 @@ public sealed partial class SimulationWorld
         if (!reader.ReadBytes(13).AsSpan().SequenceEqual(new byte[] { 12, (byte)'O', (byte)'R', (byte)'T', (byte)'S', (byte)'-', (byte)'R', (byte)'U', (byte)'N', (byte)'T', (byte)'I', (byte)'M', (byte)'E' }))
             throw new InvalidDataException("Unknown runtime snapshot format.");
         int version = reader.ReadInt32();
-        if (version is < 1 or > 11) throw new InvalidDataException("Unknown runtime snapshot format.");
+        if (version is < 1 or > 13) throw new InvalidDataException("Unknown runtime snapshot format.");
         int length = reader.ReadInt32(); byte[] digest = reader.ReadBytes(32);
         if (length < 130 || length > MaximumSnapshotBytes || length != stream.Length - stream.Position ||
             !CryptographicOperations.FixedTimeEquals(digest, SHA256.HashData(snapshot[^length..])))
@@ -80,7 +82,7 @@ public sealed partial class SimulationWorld
 
     private void SnapshotState(RuntimeArchive a, int version)
     {
-        RegisterSnapshotLayouts(a, version >= 8);
+        RegisterSnapshotLayouts(a, version >= 8, version >= 12);
         if (_baseGrid is not null)
         {
             if (a.Reading) _baseGrid = _baseGrid.ReadRuntimeState(a.Reader!); else _baseGrid.WriteRuntimeState(a.Writer!);
@@ -173,6 +175,10 @@ public sealed partial class SimulationWorld
         {
             if (a.Reading) RestoreEscortSorties(a.Reader!); else WriteEscortSorties(a.Writer!);
         }
+        if (version >= 13)
+        {
+            if (a.Reading) RestoreEscortReplacements(a.Reader!); else WriteEscortReplacements(a.Writer!);
+        }
         if (a.Reading)
         {
             _production.InvalidateProducerOrder(); _economy.InvalidatePower(); _orderDirty = true;
@@ -182,7 +188,7 @@ public sealed partial class SimulationWorld
         }
     }
 
-    private static void RegisterSnapshotLayouts(RuntimeArchive a, bool globalRoutes)
+    private static void RegisterSnapshotLayouts(RuntimeArchive a, bool globalRoutes, bool serviceResume)
     {
         a.Layout<EntityId>("Value"); a.Layout<EntityIdentity>("Id", "Type");
         a.Layout<WorldPosition>("X", "Y", "Elevation"); a.Layout<FacingDirection>("X", "Y");
@@ -193,11 +199,15 @@ public sealed partial class SimulationWorld
         if (globalRoutes) a.Layout<UnitOrder>([.. order, "GlobalRoute"]);
         else a.LayoutOmitting<UnitOrder>(["GlobalRoute"], order);
         a.Layout<OrderState>("ActiveOrder", "SuspendedOrder", "HasOrder", "AutoBuild", "OrderPhase", "PendingOrders", "CombatTarget", "OrderStarted");
-        a.Layout<WeaponState>("Target", "ChargingTarget", "ReadyTick", "FireAtTick", "BurstRemaining", "AutoCast", "PreviousFacing", "Facing", "Animation");
+        a.LayoutOmitting<WeaponState>(["Aiming"], "Target", "ChargingTarget", "ReadyTick", "FireAtTick", "BurstRemaining", "AutoCast", "PreviousFacing", "Facing", "Animation");
         a.Layout<CombatState>("Weapons", "WeaponReadyTick");
         a.Layout<PresentationState>("VisualStates", "BodyFacing", "PreviousBodyFacing", "WeaponFacing", "PreviousWeaponFacing", "BodyAnimation", "WeaponAnimation", "BodyAnimationOverride", "HasAim", "AimPoint", "AimEntity");
         a.Layout<ProducerState>("Queues", "HasRally", "Rally"); a.Layout<ProductionTask>("Id", "Product", "Progress", "Paid", "Remainder", "Payer", "Repeat", "Ready", "Blocked");
-        a.Layout<FlightState>("Phase", "Heading", "Speed", "Ammo", "ReloadWork", "Base", "Slot", "ReturnRequested", "LandRequested", "MovementRequested", "RunwayReserved", "TaxiToParking", "BoardingRevision", "WorkTarget", "WorkStart", "WorkAnchor", "WorkingTick", "LandingPoint", "ExitPoint", "RequestTick", "RetryTick");
+        string[] flight = ["Phase", "Heading", "Speed", "Ammo", "ReloadWork", "Base", "Slot", "ReturnRequested", "LandRequested",
+            "MovementRequested", "RunwayReserved", "TaxiToParking", "BoardingRevision", "WorkTarget", "WorkStart", "WorkAnchor",
+            "WorkingTick", "LandingPoint", "ExitPoint", "RequestTick", "RetryTick"];
+        if (serviceResume) a.Layout<FlightState>([.. flight, "ServiceResume"]);
+        else a.LayoutOmitting<FlightState>(["ServiceResume"], flight);
         a.Layout<TruckState>("Automatic", "Returning", "Mine", "Depot", "Station", "Cargo", "Arrival"); a.Layout<MineState>("Remaining");
         a.Layout<UpgradeState>("Completed", "Project", "Work", "Support", "Payer");
         a.Layout<ProjectileDeparture>("Tick", "Source", "Origin", "BodyFacing", "MountFacing");

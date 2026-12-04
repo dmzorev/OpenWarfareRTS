@@ -3,6 +3,8 @@ using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Visibility;
 using System;
 using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 
 public partial class Sandbox
 {
@@ -77,6 +79,7 @@ public partial class Sandbox
             using (var other = _session.Frames.AcquireLatest(2)!)
                 if (other.Viewer != 2 || other.Poses.Length == 0 || other.Poses[0].Presentation.Owner == 1 && other.Poses[0].Id.Value == 3)
                     throw new Exception("Other viewer received a hidden base.");
+            await VerifyBunkerSidebar();
             if (_label is not null) _label.Text = "Туман войны F1 · F8 сменить наблюдателя · три состояния карты";
             if (_capturePath is not null && DisplayServer.GetName() != "headless")
             {
@@ -103,5 +106,44 @@ public partial class Sandbox
             _verificationDone = true; GetTree().Quit();
         }
         catch(Exception error) { GD.PushError(error.ToString()); GetTree().Quit(1); }
+    }
+
+    private async Task VerifyBunkerSidebar()
+    {
+        int type = Array.FindIndex(_catalog!.Units.ToArray(), unit => unit.Id == "bunker");
+        var fixture = _selectionPoses.Values.First(pose => pose.Presentation.Owner == 1) with
+        { Id = new(uint.MaxValue), UnitType = type };
+        var previous = _selection.Snapshot();
+        bool right = _rightHud;
+        try
+        {
+            _selectionPoses.Add(fixture.Id, fixture);
+            _selected = fixture.Id;
+            _rightHud = true;
+            ConfigureTerminalLayout();
+            RefreshCommandSelection();
+            var model = _modelCatalog!.Models[_catalog.Presentations[type].Model!];
+            var part = model.Parts.Single(part => part.Id == "body");
+            var frames = GD.Load<SpriteFrames>(part.Resource);
+            var texture = frames.GetFrameTexture(frames.HasAnimation("icon") ? "icon" : "stand", 0);
+            if (DisplayServer.GetName() != "headless") texture = TerminalIcon(texture);
+            using var expected = texture.GetImage();
+            using var actual = UnitIcon(type)?.GetImage();
+            if (actual is null || !actual.GetData().AsSpan().SequenceEqual(expected.GetData()) ||
+                _upgradeButtons.Count != 5 || !_upgradeButtons.TryGetValue("air-defense", out var button) || !button.Visible)
+                throw new InvalidOperationException("The selected bunker must display its hull icon and all four upgrades.");
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (button.GetGlobalRect().End.X > _terminal!.GetGlobalRect().End.X)
+                throw new InvalidOperationException("The anti-air upgrade lies outside the sidebar.");
+            GD.Print("OPENRTS_BUNKER_PANEL:PASS hull icon and complete upgrade list fit the sidebar");
+        }
+        finally
+        {
+            _rightHud = right;
+            ConfigureTerminalLayout();
+            _selectionPoses.Remove(fixture.Id);
+            _selection.Change(previous, OpenWarfareRTS.Godot.Controls.SelectionChange.Replace);
+            RefreshCommandSelection();
+        }
     }
 }

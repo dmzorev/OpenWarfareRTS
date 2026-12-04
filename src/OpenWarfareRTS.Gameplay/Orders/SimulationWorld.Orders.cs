@@ -8,7 +8,7 @@ public sealed partial class SimulationWorld
     private int[] Recipients(WorldCommand command)
     {
         bool escortCommand = command.Kind is CommandKind.Move or CommandKind.MoveGroup or CommandKind.MoveSelected or
-            CommandKind.AttackTarget or CommandKind.Stop or CommandKind.HoldPosition;
+            CommandKind.AttackTarget or CommandKind.Stop or CommandKind.HoldPosition or CommandKind.Land;
         if (command.Recipients is null)
         {
             if (command.Entity.Value == 0 && command.Kind == CommandKind.MoveGroup)
@@ -31,7 +31,7 @@ public sealed partial class SimulationWorld
 
     private void IssueOrder(int index, UnitOrder order, bool queued)
     {
-        if (!CanReceiveOrders(_entityHandles[index], order.Kind is UnitActionKind.Move or UnitActionKind.Attack or UnitActionKind.Stop or UnitActionKind.HoldPosition)) return;
+        if (!CanReceiveOrders(_entityHandles[index], order.Kind is UnitActionKind.Move or UnitActionKind.Attack or UnitActionKind.Stop or UnitActionKind.HoldPosition or UnitActionKind.Land)) return;
         if (!EscortOrderAllowed(index, order)) { RejectAction(_entityHandles[index].Get<EntityIdentity>().Id); return; }
         if (_fog is not null && order.Target.Value != 0 && !IsVisible(_entityHandles[index].Get<OwnershipState>().Owner, order.Target)) return;
         if (IsTransformationLocked(_entityHandles[index])) { RejectAction(_entityHandles[index].Get<EntityIdentity>().Id); return; }
@@ -80,6 +80,7 @@ public sealed partial class SimulationWorld
         if (order.Kind is UnitActionKind.Land or UnitActionKind.ReturnToBase)
         {
             if (!StartFlightOrder(entity, order)) { EmitEvent(new(Tick, WorldEventKind.InvalidOrder, entityIdentity.Id)); return false; }
+            if (order.Kind == UnitActionKind.Land && IsAmbushDrone(TypeOf(entity))) DetachEscort(entityIdentity.Id);
             entityOrders.SuspendedOrder = null;
             entityOrders.ActiveOrder = order; entityOrders.HasOrder = true; entityOrders.OrderStarted = Tick;
             entityOrders.CombatTarget = default; CancelWindups(index); entityOrders.OrderPhase = OrderPhase.Approaching;
@@ -246,7 +247,9 @@ public sealed partial class SimulationWorld
             bool attack = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Attack or UnitActionKind.Repair;
             bool aggressive = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.AttackMove;
             bool autoDefending = aggressive || !entityOrders.HasOrder;
-            bool landedTrap = !entityOrders.HasOrder && weapon.ConsumesSource && IsAircraft(entity) && entity.Get<FlightState>().Phase == FlightPhase.Landed;
+            bool landed = IsAircraft(entity) && entity.Get<FlightState>().Phase == FlightPhase.Landed;
+            bool planted = landed && IsAmbushDrone(TypeOf(entity)) && entityOrders.ActiveOrder.Kind == UnitActionKind.Land;
+            bool landedTrap = !entityOrders.HasOrder && weapon.ConsumesSource && landed && !planted;
             bool closeDefense = weapon.Effect != WeaponEffect.Designate && TypeOf(entity).DroneEscort is { ReloadTicks: > 0 } &&
                 DesignationMount(entity) is not null;
             bool guard = autoDefending && TypeOf(entity).Movable && !landedTrap && !closeDefense;
@@ -280,7 +283,7 @@ public sealed partial class SimulationWorld
             entityPresentation.HasAim = true; entityPresentation.AimEntity = entityOrders.CombatTarget;
             if (repair && !PrepareAirWork(entity, DisplayAimPoint(target, entity.Get<SpatialState>().Position)))
             { entityOrders.OrderPhase = OrderPhase.Approaching; continue; }
-            if (InWeaponRange(i, target, weapon.Range, weapon) && (_types[entityIdentity.Type].Footprint is not null || StopAllowed(entityIdentity.Type, entity.Get<SpatialState>().Position))) { Halt(i); entityOrders.OrderPhase = OrderPhase.Engaging; }
+            if (!planted && InWeaponRange(i, target, weapon.Range, weapon) && (_types[entityIdentity.Type].Footprint is not null || StopAllowed(entityIdentity.Type, entity.Get<SpatialState>().Position))) { Halt(i); entityOrders.OrderPhase = OrderPhase.Engaging; }
             else if (TargetBelowMinimum(i, target, weapon) || entityOrders.OrderPhase == OrderPhase.Withdrawing && entityMotion.Moving)
             {
                 if (attack && !repair && TypeOf(entity).Movable && !IsAircraft(entity) &&

@@ -378,6 +378,11 @@ public sealed class SpriteWorldView
                 if (pose.CargoDrop is { Ticks: > 0 } descent)
                 {
                     float progress = Math.Clamp((float)((time - descent.StartTick) / descent.Ticks), 0, 1);
+                    if (descent.Origin is { } release)
+                    {
+                        origin = new(release.X / 1024f, release.Y / 1024f);
+                        elevation = release.Elevation / 1024f;
+                    }
                     origin = origin.Lerp(new(descent.Destination.X / 1024f, descent.Destination.Y / 1024f), progress);
                     elevation = Mathf.Lerp(elevation, descent.Destination.Elevation / 1024f, progress);
                     cargoOffset.Y *= 1 - progress;

@@ -54,6 +54,7 @@ public sealed class SimulationSession : SimulationSession<SimulationWorld, World
         {
             UnitActionKind.Land => CommandKind.Land,
             UnitActionKind.ReturnToBase => CommandKind.ReturnToBase,
+            UnitActionKind.ReloadDrone => CommandKind.ReloadDrone,
             UnitActionKind.Move => action.Recipients.Count == 1 ? CommandKind.Move : CommandKind.MoveSelected,
             UnitActionKind.AttackMove => CommandKind.AttackMove,
             UnitActionKind.Attack => CommandKind.AttackTarget,

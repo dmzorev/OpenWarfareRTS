@@ -18,6 +18,7 @@ public interface IGroundMovementRules
     bool CanYield(Entity requester, Entity blocker);
     bool SameOwner(Entity first, Entity second);
     bool SiteStopClear(WorldPosition point, BodyShape body);
+    bool AllowsPassThroughGoal(Entity actor) => false;
     void RouteRejected(Entity actor, WorldPosition target);
     void GroupGoalChanged(Entity actor, WorldPosition goal);
 }

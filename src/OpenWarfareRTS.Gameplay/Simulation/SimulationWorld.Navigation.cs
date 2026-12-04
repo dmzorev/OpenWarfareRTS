@@ -30,6 +30,9 @@ public sealed partial class SimulationWorld
         first.Get<OwnershipState>().Owner == second.Get<OwnershipState>().Owner;
     bool IGroundMovementRules.SiteStopClear(WorldPosition point, BodyShape body) =>
         _construction?.SiteStopClear(point, body) != false;
+    bool IGroundMovementRules.AllowsPassThroughGoal(Entity actor) =>
+        actor.Get<OrderState>() is { HasOrder: true, ActiveOrder: { Kind: UnitActionKind.Enter } order } &&
+        TryGetEntity(order.Target, out var carrier) && IsAircraft(carrier) && carrier.Get<FlightState>().Base != default;
 
     void IGroundMovementRules.RouteRejected(Entity actor, WorldPosition target)
     {

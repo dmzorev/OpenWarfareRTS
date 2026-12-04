@@ -82,7 +82,7 @@ public sealed record ArmamentDefinition
     public ArmamentDefinition(IEnumerable<WeaponMountDefinition>? weapons = null, IEnumerable<AbilityDefinition>? abilities = null)
     {
         var mounts = (weapons ?? []).ToArray();
-        if (mounts.Length > 8 || mounts.Any(m => m is null || m.Weapon is null || string.IsNullOrWhiteSpace(m.Id)) || mounts.Select(m => m.Id).Distinct(StringComparer.Ordinal).Count() != mounts.Length)
+        if (mounts.Length > 8 || mounts.Any(m => m is null || m.Weapon is null || string.IsNullOrWhiteSpace(m.Id) || m.TurnRate is < 0 or > 512) || mounts.Select(m => m.Id).Distinct(StringComparer.Ordinal).Count() != mounts.Length)
             throw new ArgumentException("Entities allow up to eight uniquely named weapon mounts.");
         var skills = (abilities ?? []).ToArray();
         if (skills.Any(a => a is null)) throw new ArgumentException("Abilities cannot be null.");

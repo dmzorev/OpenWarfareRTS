@@ -154,4 +154,9 @@ bomber-bomb:
 
 interceptor-missile:
   Inherits: fighter-missile
-  Weapon: { Range: 8192, Targets: [air] }
+  Weapon:
+    Range: 11264
+    AcquireRange: 11264
+    Targets: [air, munition]
+    MinimumContact: Contact
+    TrackRadar: true

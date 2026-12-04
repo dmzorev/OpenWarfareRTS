@@ -72,6 +72,7 @@ interceptor:
 transport-aircraft:
   Inherits: awacs
   Model:
+    CargoParachute: res://assets/effects/cargo-parachute.png
     Icon: res://assets/icons/aircraft/transport-aircraft.png
     Parts:
       body:

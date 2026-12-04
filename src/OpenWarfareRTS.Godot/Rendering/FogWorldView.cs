@@ -30,6 +30,7 @@ public sealed class FogWorldView
     private readonly ColorRect _rect = new() { Color = Colors.White };
     private readonly ShaderMaterial _shader;
     private readonly MeshInstance3D _plane = new() { CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+    private IReadOnlyList<ShaderMaterial> _terrainMaterials = [];
     private ImageTexture? _states;
     private TemporalSight? _trail;
     private long _tick = -1;
@@ -69,6 +70,13 @@ public sealed class FogWorldView
         _plane.MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoTexture = Texture, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
     }
+
+    internal void UseTerrainSurface(TerrainSurface terrain)
+    {
+        _terrainMaterials = terrain.ApplyFogMask(Texture);
+        _plane.Visible = false;
+    }
+
     public void ResetTimeline() { _tick = -1; _trail?.ResetTimeline(); }
     public void Apply(FrameExchange.FrameLease frame, FogDisplayStyle style = FogDisplayStyle.Circles)
     {
@@ -76,9 +84,13 @@ public sealed class FogWorldView
         if (!Node.Visible)
         {
             foreach (var scenery in SceneryMaterials) scenery.SetShaderParameter("fog_grid", Vector3.Zero);
+            foreach (var terrain in _terrainMaterials) terrain.SetShaderParameter("fog_enabled", false);
+            _tick = -1;
             return;
         }
         if (_tick == frame.Tick && _viewer == frame.Viewer && _style == style) return;
+        if (_tick < 0)
+            foreach (var terrain in _terrainMaterials) terrain.SetShaderParameter("fog_enabled", true);
         _tick = frame.Tick; _viewer = frame.Viewer; _style = style;
         if (_width != frame.FogWidth || _depth != frame.FogDepth)
         {
@@ -87,8 +99,11 @@ public sealed class FogWorldView
             var size = new Vector2I(Math.Max(1,(int)(frame.FogColumns*scale)),Math.Max(1,(int)(frame.FogRows*scale)));
             _circles.Size = _composite.Size = size; _rect.Size = size;
             _canvas.WorldScale = new(size.X/(float)_width,size.Y/(float)_depth);
-            _plane.Mesh = new PlaneMesh { Size = new(_width/1024f,_depth/1024f) };
-            _plane.Position = new(_width/2048f,0.08f,_depth/2048f);
+            if (_plane.Visible)
+            {
+                _plane.Mesh = new PlaneMesh { Size = new(_width/1024f,_depth/1024f) };
+                _plane.Position = new(_width/2048f,0.08f,_depth/2048f);
+            }
         }
         using var image = Image.CreateEmpty(frame.FogColumns, frame.FogRows, false, Image.Format.Rg8);
         for (int y = 0; y < frame.FogRows; y++) for (int x = 0; x < frame.FogColumns; x++)

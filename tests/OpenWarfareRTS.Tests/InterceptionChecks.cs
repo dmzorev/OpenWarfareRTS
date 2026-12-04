@@ -16,6 +16,7 @@ internal static class InterceptionChecks
                     throw new InvalidOperationException("Radar must let AA start engaging earlier than optical coverage alone.");
         });
         test("Interception: AA tracks an aircraft via radar without revealing its entity lock", RadarAircraft);
+        test("Interception: the interceptor engages radar-only aircraft and cruise missiles in flight", FighterRadar);
         test("Interception: the sandbox's mobile and upgraded bunker AA protect the target", SandboxDefense);
     }
 
@@ -137,5 +138,60 @@ internal static class InterceptionChecks
         if (poses.Single(p => p.Id.Value == 3).Upgrade.Completed != "air-defense" || !defenders.Contains(2) || !defenders.Contains(3) ||
             poses.Single(p => p.Id.Value == 5).Health != catalog.Units.Single(u => u.Id == "power-plant").MaxHealth)
             throw new InvalidOperationException($"The fixture did not demonstrate both defenses: {string.Join(", ", timeline)}.");
+    }
+
+    private static void FighterRadar()
+    {
+        var catalog = LiveContent.Manifest("isometric/game.yaml").LoadUnits();
+        var interceptor = catalog.Units.Single(u => u.Id == "interceptor");
+        var cruise = catalog.Units.Single(u => u.Id == "tomahawk").Weapon!;
+        foreach (bool munition in new[] { false, true })
+        {
+            using var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024, FogMode = FogMode.Hidden },
+                [new("interceptor", 280, ["idle", "move", "fire"], movable: true, flight: interceptor.Flight,
+                        weapons: interceptor.Weapons, visionRadius: 1024),
+                    new("radar", 150, sensors: new(detectors: [new("radar", "radar.air", 27000, SensorDisplay.Classified)])),
+                    new("air-target", 250, flight: new(cruiseAltitude: 4500)),
+                    new("launcher", 200, ["idle", "move", "fire"], weapon: cruise, visionRadius: 22000),
+                    new("payload-target", 1000)], 46000, 38000, players: Players);
+            var plane = world.AddInitialUnit(0, new(20500, 18000, 5120), 1);
+            world.AddInitialUnit(1, new(19800, 15000), 1);
+            if (munition)
+            {
+                var launcher = world.AddInitialUnit(3, new(20500, 6200), 2);
+                var payload = world.AddInitialUnit(4, new(35000, 6200), 1);
+                world.Step([new(1, 1, 1, CommandKind.Move, plane, new(20500, 7000)),
+                    new(1, 2, 1, CommandKind.AttackTarget, launcher, TargetEntity: payload)]);
+            }
+            else world.AddInitialUnit(2, new(20500, 8500, 4500), 2);
+            var frames = new FrameExchange();
+            bool ordered = false, impact = false;
+            long fired = 0;
+            for (int tick = 0; tick < 100 && !impact; tick++)
+            {
+                WorldCommand[] commands = [];
+                if (!ordered)
+                {
+                    frames.TryPublish(world);
+                    using var frame = frames.AcquireLatest(1)!;
+                    var targetClass = munition ? ContactClass.Munition : ContactClass.Aircraft;
+                    var contact = frame.Contacts.ToArray().FirstOrDefault(p => p.Knowledge.Class == targetClass);
+                    if (contact.Knowledge.Id != 0)
+                    {
+                        ordered = true;
+                        commands = [new WorldCommand(world.Tick + 1, 1, 2, CommandKind.AttackContact, plane) { ContactId = contact.Knowledge.Id }];
+                    }
+                }
+                world.Step(commands);
+                foreach (var e in world.Events)
+                {
+                    if (e.Entity == plane && e.Kind == WorldEventKind.WeaponFired && e.TargetEntity == default) fired = e.Tick;
+                    impact |= munition ? e.Kind == WorldEventKind.ProjectileIntercepted && e.Entity == plane :
+                        e.Kind == WorldEventKind.Damaged && e.Entity.Value == 3;
+                }
+            }
+            if (!ordered || fired == 0 || !impact)
+                throw new InvalidOperationException($"Interceptor failed against {(munition ? "a missile" : "an aircraft")} on radar: order {ordered}, fire {fired}, impact {impact}.");
+        }
     }
 }

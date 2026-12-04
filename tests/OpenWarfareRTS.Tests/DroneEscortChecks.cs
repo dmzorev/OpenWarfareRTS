@@ -11,6 +11,8 @@ internal static class DroneEscortChecks
         test("Drone escorts designate moving attack targets and keep the pistol for close targets", DesignatedAttackMove);
         test("Drone escorts strike radar points without locking hidden entities", DesignatedRadarContact);
         test("Drone escorts circle reconnaissance waypoints and return when the leash moves", ScoutOrbit);
+        test("Drone escorts recall a partly armed grenade drone without releasing a second grenade", RecallForReload);
+        test("Drone escorts replace a lost scout after the configured delay across recovery", ReplaceScout);
     }
 
     private static void FollowAndSortie()
@@ -50,11 +52,12 @@ internal static class DroneEscortChecks
         shooters.Clear();
         var drops = new List<long>();
         int lowestReload = int.MaxValue;
+        int lowTicks = 0;
         try
         {
             for (int tick = 0; tick < 180; tick++)
             {
-                world.Step([]); restored?.Step([]);
+                world.Step(); restored?.Step();
                 foreach (var e in world.Events)
                 {
                     if (e.Kind != WorldEventKind.WeaponFired || e.Entity != mobileDrone.Id && !stationDrones.Any(p => p.Id == e.Entity)) continue;
@@ -68,13 +71,14 @@ internal static class DroneEscortChecks
                 {
                     NavigationChecks.Check(drone.Flight.Airborne, "A grenade drone landed during rearm");
                     lowestReload = Math.Min(lowestReload, drone.Current.Elevation);
+                    if (drone.Current.Elevation <= 640) lowTicks++;
                 }
             }
             NavigationChecks.Check(restored is not null && world.Report().StateHash == restored.Report().StateHash, "Mid-sortie snapshot changed the result");
         }
         finally { restored?.Dispose(); }
         NavigationChecks.Check(shooters.Contains(mobileDrone.Id) && stationDrones.All(p => shooters.Contains(p.Id)), "Not every drone fired on its assigned target");
-        NavigationChecks.Check(drops.Count == 2 && drops[1] - drops[0] > 12 &&
+        NavigationChecks.Check(lowTicks > 20 && drops.Count == 2 && drops[1] - drops[0] > 12 &&
             Poses(world).Single(p => p.Id == mobileDrone.Id).Flight.Ammo == 2, "Expected two separate passes and a full reload without relaunching");
         NavigationChecks.Check(lowestReload is > 512 and <= 640 && Poses(world).Single(p => p.Id == mobileDrone.Id).Current.Elevation > 1500,
             "The drone must descend next to the operator before reloading and climb after rearming");
@@ -115,6 +119,55 @@ internal static class DroneEscortChecks
         NavigationChecks.Check(Poses(world).Count(p => p.DroneController == station) == 2, "Losing a drone should leave its slot empty and preserve its peers");
         world.Step([new(world.Tick + 1, 0, 3, CommandKind.Destroy, station)]);
         NavigationChecks.Check(Poses(world).All(p => p.DroneController != station) && Poses(world).Any(p => p.Id == mobileDrone.Id), "Removing a controller did not clean up only its own escorts");
+    }
+
+    private static void RecallForReload()
+    {
+        var units = LiveContent.Manifest("isometric/game.yaml").LoadUnits().Units;
+        using var world = new SimulationWorld([units.First(u => u.Id == "uav-operator"),
+            units.First(u => u.Id == "grenade-drone"), new("dummy", 1000)], 30000, 20000);
+        var host = world.AddInitialUnit(0, new(6000, 10000), 1);
+        var target = world.AddInitialUnit(2, new(12000, 10000), 2);
+        world.Step([new(1, 1, 1, CommandKind.AttackTarget, host, TargetEntity: target)]);
+        var drone = Poses(world).Single(p => p.DroneController == host).Id;
+        int Ammo() => Poses(world).Single(p => p.Id == drone).Flight.Ammo;
+        for (int i = 0; i < 80 && Ammo() == 2; i++) world.Step();
+        NavigationChecks.Check(Ammo() == 1, "The drone never released its first grenade");
+        world.Step([new(world.Tick + 1, 1, 2, CommandKind.ReloadDrone, host)]);
+        for (int i = 0; i < 130 && Ammo() != 2; i++)
+        {
+            NavigationChecks.Check(Ammo() == 1, "The drone used its second grenade after recall");
+            world.Step();
+        }
+        NavigationChecks.Check(Ammo() == 2, "The recalled drone did not rearm automatically");
+    }
+
+    private static void ReplaceScout()
+    {
+        var units = LiveContent.Manifest("isometric/game.yaml").LoadUnits().Units;
+        var carrier = units.First(u => u.Id == "radar-buggy");
+        var scout = units.First(u => u.Id == "scout-drone");
+        SimulationWorld Create()
+        {
+            var scenario = new SimulationWorld([carrier, scout], 28000, 26000);
+            scenario.AddInitialUnit(0, new(12000, 12000), 1);
+            return scenario;
+        }
+        using var world = Create();
+        var vehicle = Poses(world).Single().Id;
+        world.Step();
+        var first = Poses(world).Single(p => p.DroneController == vehicle).Id;
+        world.Step([new(world.Tick + 1, 0, 1, CommandKind.Destroy, first)]);
+        using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
+        for (int i = 1; i < carrier.DroneEscort!.RespawnTicks; i++)
+        {
+            world.Step(); restored.Step();
+            NavigationChecks.Check(!Poses(world).Any(p => p.DroneController == vehicle), "The drone replaced immediately or too early");
+        }
+        world.Step(); restored.Step();
+        var fresh = Poses(world).Single(p => p.DroneController == vehicle);
+        NavigationChecks.Check(fresh.Id != first && fresh.Flight.Airborne && fresh.Presentation.Owner == 1 &&
+            world.Report().StateHash == restored.Report().StateHash, "Scout replacement or recovery differed");
     }
 
     private static void DirectOrders()

@@ -1,4 +1,5 @@
 using Frent;
+using OpenWarfareRTS.Core.Navigation;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Simulation;
 
@@ -28,7 +29,7 @@ public sealed partial class SimulationWorld
             _construction?.SiteStopClear(point, body) != false && LandingClear(carrier, point, point, default);
     }
 
-    private bool BoardingApproach(Entity passenger, Entity carrier, WorldPosition site, int range, out WorldPosition approach)
+    private bool BoardingApproach(Entity passenger, Entity carrier, WorldPosition site, int range, out WorldPosition approach, bool passThrough = false)
     {
         var type = TypeOf(passenger); var host = TypeOf(carrier);
         var from = passenger.Get<SpatialState>().Position;
@@ -46,9 +47,10 @@ public sealed partial class SimulationWorld
         {
             long distance = ObjectGeometry.Squared(from, point);
             if (distance >= best || point.X < type.Body.HalfWidth || point.Y < type.Body.HalfHeight ||
-                point.X > Width - type.Body.HalfWidth || point.Y > Depth - type.Body.HalfHeight || !StopAllowed(unitType, point) ||
+                point.X > Width - type.Body.HalfWidth || point.Y > Depth - type.Body.HalfHeight ||
+                (passThrough && _navigation is { } map ? !TerrainGeometry.Clear(map.Grid, point, point, type.Body, type.Locomotor) : !StopAllowed(unitType, point)) ||
                 ObjectGeometry.DistanceSquared(type, point, host, site, out _, out _) > (long)range * range ||
-                _navigation is not null && !CanReach(unitType, from, point, StepCancellation)) continue;
+                !passThrough && _navigation is not null && !CanReach(unitType, from, point, StepCancellation)) continue;
             best = distance; approach = GroundPosition(point, 0);
         }
         return best != long.MaxValue;
@@ -60,6 +62,8 @@ public sealed partial class SimulationWorld
         EnsureMotionIndex();
         var flight = carrier.Get<FlightState>();
         var orders = carrier.Get<OrderState>();
+        if (flight.ReturnRequested && flight.Base != default)
+            return BoardingApproach(passenger, carrier, flight.LandingPoint, range, out approach, passThrough: true);
         bool pickup = flight.LandRequested && orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.Land &&
             orders.ActiveOrder.Target != default && IsBoardingPassenger(orders.ActiveOrder.Target, carrier);
         if (pickup && BoardingSiteClear(carrier, flight.LandingPoint))

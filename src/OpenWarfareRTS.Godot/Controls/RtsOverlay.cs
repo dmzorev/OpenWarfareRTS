@@ -58,9 +58,13 @@ public partial class RtsOverlay : Control
                 if (contact.Class == ContactClass.Munition)
                 {
                     var tint = new Color("#9de2ff");
-                    DrawLine(position + new Vector2(-5, 5), position + new Vector2(5, -5), tint, 2, true);
-                    DrawLine(position + new Vector2(5, 0), position + new Vector2(5, -5), tint, 1.5f, true);
-                    DrawLine(position + new Vector2(0, -5), position + new Vector2(5, -5), tint, 1.5f, true);
+                    DrawArc(position, 11, 0, Mathf.Tau, 24, tint, 1, true);
+                    DrawColoredPolygon([position + new Vector2(-3, -6), position + new Vector2(3, -6),
+                        position + new Vector2(6, -4), position + new Vector2(3, 0), position + new Vector2(2, 4),
+                        position + new Vector2(0, 7), position + new Vector2(-2, 4), position + new Vector2(-3, 0),
+                        position + new Vector2(-6, -4)], tint);
+                    foreach (var axis in new Vector2[] { Vector2.Up, Vector2.Down, Vector2.Left, Vector2.Right })
+                        DrawLine(position + axis * 8, position + axis * 13, tint, 1, true);
                     continue;
                 }
                 if (ContactDisplay.ShowsModel(contact, RadarStyle)) continue;

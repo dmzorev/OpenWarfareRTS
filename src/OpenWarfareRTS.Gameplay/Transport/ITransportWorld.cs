@@ -22,6 +22,7 @@ internal interface ITransportWorld
     bool CanRequestBoarding(Entity carrier);
     bool BoardingRequestCurrent(Entity passenger, Entity carrier);
     bool PrepareBoardingLanding(Entity passenger, Entity carrier, int range, out WorldPosition approach);
+    bool ApproachTransport(Entity passenger, Entity carrier, int range, WorldPosition goal);
     bool PrepareUnloadLanding(Entity carrier, WorldPosition destination);
 
     void IssueOrder(EntityId actor, UnitOrder order, bool queued);

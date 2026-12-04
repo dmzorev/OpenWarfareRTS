@@ -342,7 +342,12 @@ public partial class Sandbox : Node3D
                 }
             }
             AddChild(_sprites.Node);
-            if (PlayerFog) { _fogView = new() { SceneryMaterials = sceneryMaterials }; AddChild(_fogView.Node); }
+            if (PlayerFog)
+            {
+                _fogView = new() { SceneryMaterials = sceneryMaterials };
+                if (_rampTerrain is not null) _fogView.UseTerrainSurface(_rampTerrain);
+                AddChild(_fogView.Node);
+            }
             CreateSelectionRing();
             if (entry is not null) AddChild(entry);
         }

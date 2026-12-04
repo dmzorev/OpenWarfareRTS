@@ -12,7 +12,7 @@ public readonly record struct AnimationPlayback(int Animation, long StartTick, i
 public readonly record struct EntityPresentation(uint Owner, FacingDirection PreviousBodyFacing, FacingDirection BodyFacing,
     FacingDirection PreviousWeaponFacing, FacingDirection WeaponFacing, AnimationPlayback Body, AnimationPlayback Weapon, uint States);
 public readonly record struct EmitterVisual(int JamRange, int StealthRange, long DeployStartTick, int DeployTicks, bool Moving, bool HasStealthRotor);
-public readonly record struct CargoDescent(long StartTick, int Ticks, WorldPosition Destination);
+public readonly record struct CargoDescent(long StartTick, int Ticks, WorldPosition Destination, WorldPosition? Origin = null);
 public readonly record struct EntityPose(EntityId Id, int UnitType, WorldPosition Previous, WorldPosition Current,
     EntityPresentation Presentation = default, OrderSnapshot Order = default, int Health = 0, int WeaponOffset = 0, int WeaponCount = 0, bool TerrainStranded = false, bool HasRally = false, WorldPosition Rally = default, EntityId Carrier = default, ConstructionProgress Construction = default, bool AutoBuild = false, SupplyPose Supply = default, UpgradePose Upgrade = default, CaptureTargetProgress Capture = default)
 {

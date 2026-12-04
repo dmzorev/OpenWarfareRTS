@@ -201,7 +201,7 @@ helipad:
   Health: { HP: 900 }
   Buildable: { Ticks: 425, Cost: 800 }
   Economy: { Energy: -10 }
-  Footprint: { Rows: ["####", "####", "####", "####"] }
+  Footprint: { Rows: ["++++", "++++", "++++", "++++"], Types: { "+": { Traverse: true, CanStop: false, Targetable: true } } }
   Airbase:
     Slots: [[0, 0]]
     Accepts: [rotorcraft]
@@ -242,15 +242,16 @@ airfield:
       [
         "########",
         "########",
-        "########",
-        "########",
-        "########",
-        "########",
-        "########",
-        "########",
-        "########",
-        "########",
+        "++++++##",
+        "++++++##",
+        "++++++++",
+        "++++++++",
+        "++++++++",
+        "++++++++",
+        "++++++++",
+        "++++++++",
       ]
+    Types: { "+": { Traverse: true, CanStop: false } }
   Airbase:
     Slots: [[-2048, -512], [2048, -512], [-2048, 2048], [2048, 2048]]
     Accepts: [fighter]
@@ -269,6 +270,7 @@ airfield:
       attack-aircraft: { Unit: attack-aircraft }
       awacs: { Unit: awacs }
       bomber: { Unit: bomber }
+      transport: { Unit: transport-aircraft }
   ActionPanel:
     Buttons:
       fighter: { Label: Истребитель, Icon: "res://assets/units/fighter.png" }
@@ -276,6 +278,7 @@ airfield:
       attack-aircraft: { Label: Штурмовик }
       awacs: { Label: Разведчик AWACS }
       bomber: { Label: Бомбардировщик }
+      transport: { Label: Транспортный самолёт }
   Presentation: { Model: airfield, Name: Аэродром · 4 самолёта }
 
 stealth-generator:

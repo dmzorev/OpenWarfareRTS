@@ -316,7 +316,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             if (carrier != default)
             {
                 var host = _entityHandles[_indices[carrier]];
-                drop = host.Has<FlightState>() ? _transport!.CargoDrop(host, entityIdentity.Id, host.Get<OrderState>(), host.Get<FlightState>().WorkStart) : default;
+                drop = host.Has<FlightState>() ? _transport!.CargoDrop(host, entityIdentity.Id, host.Get<OrderState>(), host.Get<FlightState>()) : default;
                 if (drop.Ticks > 0) drop = drop with { Destination = GroundPosition(drop.Destination, 0) };
                 externalCargo = TypeOf(host).Transport?.External == true || drop.Ticks > 0;
                 if (externalCargo) facing = host.Get<PresentationState>();
@@ -386,6 +386,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             WriteTransit(writer);
             if (_escorts.Count != 0) { writer.Write(-41); WriteEscorts(writer); }
             if (_escortSorties.Count != 0) { writer.Write(-43); WriteEscortSorties(writer); }
+            if (_escortReplacements.Count != 0) { writer.Write(-44); WriteEscortReplacements(writer); }
             writer.Write(Tick); writer.Write(Width); writer.Write(Depth);
             writer.Write(TickRate); writer.Write(SpeedPerTick); writer.Write(NextEntityId); writer.Write(_random.State);
             writer.Write(_types.Length);
@@ -449,6 +450,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         }
         if (command.Kind is CommandKind.GrantCondition or CommandKind.RevokeCondition) { ApplyConditionCommand(command); return; }
         if (command.Kind == CommandKind.AttackContact) { ApplyContactAttack(command); return; }
+        if (command.Kind == CommandKind.ReloadDrone) { ApplyDroneReload(command); return; }
         if (command.Kind is CommandKind.UseAbility or CommandKind.SetAutoCast) { ApplyAbility(command); return; }
         if (command.Kind is CommandKind.EnqueueTask or CommandKind.CancelTasks or CommandKind.PlaceProduced or CommandKind.SetRally)
         {

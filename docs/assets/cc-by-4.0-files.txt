@@ -121,6 +121,7 @@ sandbox/assets/effects/indirect-fire/military-truck-ballistic-missile.glb
 sandbox/assets/effects/indirect-fire/military-truck-missile.glb
 sandbox/assets/effects/indirect-fire/salvo-rocket.png
 sandbox/assets/effects/indirect-fire/standard-missile.png
+sandbox/assets/effects/transport-aircraft-parachute.png
 sandbox/assets/icons/aircraft/attack-aircraft.png
 sandbox/assets/icons/aircraft/awacs.png
 sandbox/assets/icons/aircraft/bomber.png

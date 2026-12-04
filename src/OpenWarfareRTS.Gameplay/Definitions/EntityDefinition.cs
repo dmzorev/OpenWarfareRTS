@@ -106,8 +106,9 @@ public sealed record EntityDefinition
         if (transport is not null && (health is null || spatial is null || !spatial.Movable && transport.UnloadDistance != -1))
             throw new ArgumentException("Transport requires health and spatial capability; static transports unload in place.");
         if (transport is { } cargo && (cargo.UsesPickupOrder || cargo.UsesUnloadTransfer) &&
-            (flight?.Mode != FlightMode.Hover || cargo.UnloadDistance < 0))
-            throw new ArgumentException("Configured cargo transfer requires a hover aircraft and an unload distance.");
+            (cargo.UnloadDistance < 0 || flight is null || flight.Mode == FlightMode.ForwardFlight &&
+                (cargo.UsesPickupOrder || cargo.Unloading?.Mode != "parachute")))
+            throw new ArgumentException("Configured transfer requires an unload distance. Forward-flight transports only support parachute unloading.");
         if (economy is not null && (spatial is null || spatial.Movable || presentation is null || !presentation.States.Contains(economy.LowPowerState))) throw new ArgumentException("Economy requires an immobile entity and declared lowpower state.");
         if (capturable is not null && (spatial is null || spatial.Movable || health is null || health.Destruction == DestructionPolicy.Invulnerable)) throw new ArgumentException("Capturable requires an immobile attackable entity with health.");
         if (health?.Destruction == DestructionPolicy.Neutralize && capturable is null && supply?.Role != SupplyRole.Mine) throw new ArgumentException("Neutralize requires Capturable.");

@@ -115,12 +115,14 @@ barracks:
       sniper: { Unit: sniper }
       rocketeer: { Unit: rocketeer }
       uav-operator: { Unit: uav-operator }
+      uav-kamikaze-operator: { Unit: uav-kamikaze-operator }
   ActionPanel:
     Buttons:
       rifleman: { Label: Автоматчик }
       sniper: { Label: Снайпер }
       rocketeer: { Label: Ракетчик }
       uav-operator: { Label: Оператор БПЛА }
+      uav-kamikaze-operator: { Label: Оператор дрона-камикадзе }
   Footprint: { Rows: ["####", "#++#", "#++#"] }
   Presentation: { Model: barracks, Name: Бараки }
 
@@ -210,7 +212,7 @@ helipad:
   Health: { HP: 900 }
   Buildable: { Ticks: 425, Cost: 800 }
   Economy: { Energy: -10 }
-  Footprint: { Rows: ["####", "####", "####", "####"] }
+  Footprint: { Rows: ["++++", "++++", "++++", "++++"], Types: { "+": { Traverse: true, CanStop: false, Targetable: true } } }
   Airbase:
     Slots: [[0, 0]]
     Accepts: [rotorcraft]
@@ -251,15 +253,16 @@ airfield:
       [
         "########",
         "########",
-        "########",
-        "########",
-        "########",
-        "########",
-        "########",
-        "########",
-        "########",
-        "########",
+        "++++++##",
+        "++++++##",
+        "++++++++",
+        "++++++++",
+        "++++++++",
+        "++++++++",
+        "++++++++",
+        "++++++++",
       ]
+    Types: { "+": { Traverse: true, CanStop: false } }
   Airbase:
     Slots: [[-2624, -2432], [-576, -2432], [1600, -1152], [1600, 1024]]
     Accepts: [fighter]
@@ -279,6 +282,7 @@ airfield:
       attack-aircraft: { Unit: attack-aircraft }
       awacs: { Unit: awacs }
       bomber: { Unit: bomber }
+      transport: { Unit: transport-aircraft }
   ActionPanel:
     Buttons:
       fighter: { Label: Истребитель }
@@ -286,6 +290,7 @@ airfield:
       attack-aircraft: { Label: Штурмовик }
       awacs: { Label: Разведчик AWACS }
       bomber: { Label: Бомбардировщик }
+      transport: { Label: Транспортный самолёт }
   Presentation: { Model: airfield, Name: Аэродром · 4 самолёта }
 
 stealth-generator:

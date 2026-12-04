@@ -6,6 +6,7 @@ internal struct WeaponState
     public long ReadyTick, FireAtTick;
     public int BurstRemaining;
     public bool AutoCast;
+    public bool Aiming; // Derived during the combat phase for the published pose.
     public FacingDirection PreviousFacing, Facing;
     public AnimationPlayback Animation;
 }

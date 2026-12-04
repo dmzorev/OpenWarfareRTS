@@ -67,11 +67,16 @@ bomber:
 
 transport-aircraft:
   Inherits: fighter
-  -Buildable:
+  Buildable: { Ticks: 575, Cost: 1600 }
   -Armaments:
   Health: { HP: 600 }
   Body: { Radius: 480 }
   Aircraft: { Speed: 200, MinimumSpeed: 144, TurnRate: 10, Ammo: 0 }
+  Transport:
+    Accepts: [infantry, vehicle]
+    Slots: 16
+    UnloadDistance: 768
+    Unloading: { Mode: parachute, VerticalSpeed: 120 }
   Presentation: { Model: transport-aircraft, Name: Транспортный самолёт, Animations: [idle, move] }
 
 tiltrotor:

@@ -14,6 +14,7 @@ internal sealed class FlightState
     internal WorldPosition WorkAnchor;
     internal long WorkingTick = -1; // Derived within the current tick, like MovementRequested; never used on later ticks.
     internal WorldPosition LandingPoint, ExitPoint;
+    internal WorldPosition? ServiceResume;
     internal long RequestTick, RetryTick;
     internal void Write(BinaryWriter w)
     {
@@ -25,6 +26,8 @@ internal sealed class FlightState
         w.Write(BoardingRevision);
         w.Write(WorkTarget.Value); w.Write(WorkStart);
         w.Write(WorkAnchor.X); w.Write(WorkAnchor.Y); w.Write(WorkAnchor.Elevation);
+        if (ServiceResume is { } point)
+        { w.Write(-42); w.Write(point.X); w.Write(point.Y); w.Write(point.Elevation); }
     }
 }
 

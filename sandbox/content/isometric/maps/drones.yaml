@@ -33,6 +33,7 @@ objects:
   - {id: operator, type: uav-operator, position: [11264, 6144], owner: blue}
   - {id: defense-post, type: drone-microfactory, position: [11776, 15872], owner: blue}
   - {id: scout-vehicle, type: radar-buggy, position: [5888, 15104], owner: blue}
+  - {id: kamikaze-operator, type: uav-kamikaze-operator, position: [6656, 4352], owner: blue}
   - {id: operator-near, type: power-plant, position: [14848, 4096], owner: red}
   - {id: operator-far, type: power-plant, position: [17920, 7168], owner: red}
   - {id: post-near, type: power-plant, position: [20992, 14336], owner: red}

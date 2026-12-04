@@ -134,6 +134,7 @@ public sealed record UnitDefinition
         {
             writer.Write(-41); writer.Write(escort.Unit); writer.Write(escort.Count); writer.Write(escort.Radius);
             if (escort.ReloadTicks != 0) { writer.Write(-43); writer.Write(escort.ReloadTicks); }
+            if (escort.RespawnTicks != 0) { writer.Write(-44); writer.Write(escort.RespawnTicks); }
         }
         if (GuardRadius is int radius) { writer.Write(-42); writer.Write(radius); }
         var conditions = Definition.Presentation!.ConditionalStates;
@@ -179,7 +180,12 @@ public sealed record UnitDefinition
         writer.Write(MaxHealth); Locomotor.WriteState(writer); writer.Write(Armor ?? ""); writer.Write(Movable);
         writer.Write(Footprint is not null); Footprint?.WriteState(writer);
         writer.Write(Weapons.Count);
-        foreach (var mount in Weapons) { writer.Write(mount.Id); writer.Write(mount.Animation); writer.Write(mount.FireWhileMoving); writer.Write(mount.FireFromTransport); mount.Weapon.WriteState(writer); }
+        foreach (var mount in Weapons)
+        {
+            writer.Write(mount.Id); writer.Write(mount.Animation); writer.Write(mount.FireWhileMoving); writer.Write(mount.FireFromTransport);
+            if (mount.TurnRate != 0) { writer.Write(-38); writer.Write(mount.TurnRate); }
+            mount.Weapon.WriteState(writer);
+        }
         writer.Write(Build is not null); Build?.Write(writer);
         writer.Write(Abilities.Count); foreach (var a in Abilities) { writer.Write(a.Id); writer.Write(a.Mount); writer.Write(a.GroundTarget); writer.Write(a.AutoCast); writer.Write((int)a.Kind); writer.Write(a.Range); }
         writer.Write(TaskQueues.Count); foreach (var q in TaskQueues) { writer.Write(q.Id); writer.Write(q.Capacity); writer.Write((int)q.Payment); writer.Write(q.Exit.X); writer.Write(q.Exit.Y); writer.Write(q.ExitSearchRadius); writer.Write(q.WorkingState is not null); if (q.WorkingState is not null) writer.Write(q.WorkingState); writer.Write(q.ExitAnimation is not null); if (q.ExitAnimation is not null) writer.Write(q.ExitAnimation); writer.Write(q.ExitAnimationTicks); }

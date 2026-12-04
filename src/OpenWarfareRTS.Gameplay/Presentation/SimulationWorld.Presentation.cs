@@ -75,7 +75,18 @@ public sealed partial class SimulationWorld
                     if (dx != 0 || dy != 0) entityPresentation.WeaponFacing = new(dx, dy);
                 }
                 else entityPresentation.WeaponFacing = entityPresentation.BodyFacing;
-                foreach (ref var mount in entityCombat.Weapons.AsSpan()) if (mount.Target.Value == 0) mount.Facing = entityPresentation.WeaponFacing;
+                var mounts = definition.Value.Armament?.Weapons;
+                bool aimed = false;
+                for (int i = 0; i < entityCombat.Weapons.Length; i++)
+                {
+                    ref var mount = ref entityCombat.Weapons[i];
+                    if (mount.Aiming)
+                    {
+                        if (!aimed && (mount.Target == default || mounts![i].TurnRate != 0))
+                        { entityPresentation.WeaponFacing = mount.Facing; aimed = true; }
+                    }
+                    else if (mounts![i].TurnRate == 0) mount.Facing = entityPresentation.WeaponFacing;
+                }
             }
         }
     }

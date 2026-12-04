@@ -16,6 +16,7 @@ public partial class Sandbox
     private Vector2 _pointer, _dragStart;
     private RtsOverlay? _rtsOverlay;
     private readonly Dictionary<EntityId, EntityPose> _selectionPoses = new();
+    private readonly HashSet<EntityId> _recallableDroneOperators = [];
     private float _displayAlpha = 1;
     private readonly Dictionary<UnitActionKind, Button> _actionButtons = new();
     private readonly Dictionary<Locomotor, DestinationResolver> _cursorResolvers = new();
@@ -132,12 +133,24 @@ public partial class Sandbox
     private void RefreshSelection()
     {
         _selectionPoses.Clear(); _selectionPoses.EnsureCapacity(_displayCount);
-        for (int i = 0; i < _displayCount; i++) _selectionPoses.Add(_displayPoses[i].Id, _displayPoses[i]);
+        _recallableDroneOperators.Clear();
+        foreach (var pose in _displayPoses.AsSpan(0, _displayCount))
+        {
+            _selectionPoses.Add(pose.Id, pose);
+            if (pose.DroneController != default && pose.Flight.Ammo > 0 && pose.Flight.Ammo < pose.Flight.Capacity)
+                _recallableDroneOperators.Add(pose.DroneController);
+        }
         _selection.Prune(_selectionPoses.ContainsKey);
         _availabilityRevision = -1;
         RefreshCommandSelection();
         foreach (var (kind, button) in _actionButtons)
         {
+            if (kind == UnitActionKind.ReloadDrone)
+                button.Visible = _selection.Ids.ToArray().Any(id => _selectionPoses.TryGetValue(id, out var pose) &&
+                    _catalog!.Units[pose.UnitType].DroneEscort is { ReloadTicks: > 0 });
+            if (kind == UnitActionKind.Land)
+                button.Text = _selection.Ids.ToArray().Any(id => _selectionPoses.TryGetValue(id, out var pose) &&
+                    _catalog!.Units[pose.UnitType].Weapon?.ConsumesSource == true) ? "L · Засада" : "L · Посадка";
             var action = kind;
             if (kind == UnitActionKind.Enter)
             {
@@ -291,6 +304,8 @@ public partial class Sandbox
     private bool CanIssue(UnitActionKind kind)
     {
         if (_catalog is null) return false;
+        if (kind == UnitActionKind.ReloadDrone)
+            return Controlled().Any(_recallableDroneOperators.Contains);
         if (_availabilityRevision != _selection.Revision)
         {
             _canMove = _canAttack = _canAttackMove = _canRepair = _canControl = false;
@@ -308,8 +323,10 @@ public partial class Sandbox
             }
             _availabilityRevision = _selection.Revision;
         }
-        if (kind is UnitActionKind.Land or UnitActionKind.ReturnToBase) return _canControl && Controlled().Any(id => _selectionPoses[id].DroneController == default &&
-            _catalog.Units[_selectionPoses[id].UnitType].Flight is { } flight && (kind != UnitActionKind.Land || !flight.NeedsRunway));
+        if (kind is UnitActionKind.Land or UnitActionKind.ReturnToBase) return _canControl && Controlled().Any(id =>
+            _catalog.Units[_selectionPoses[id].UnitType].Flight is { } flight && (kind == UnitActionKind.Land
+                ? !flight.NeedsRunway && (_selectionPoses[id].DroneController == default || _catalog.Units[_selectionPoses[id].UnitType].Weapon?.ConsumesSource == true)
+                : _selectionPoses[id].DroneController == default));
         if (kind == UnitActionKind.Enter) return Controlled().Any(id => _catalog.Units[_selectionPoses[id].UnitType].Passenger is not null);
         if (kind == UnitActionKind.Pickup) return CanPickupWithSelection();
         if (kind is UnitActionKind.Unload or UnitActionKind.UnloadAt) return SelectedTransports().Length > 0;
@@ -357,8 +374,10 @@ public partial class Sandbox
                 UnitActionKind.Move => InEscortCommandRange(_selectionPoses[id], point) && (type.Movable && !_selectionPoses[id].Upgrade.Active || type.TaskQueues.Count > 0),
                 UnitActionKind.AttackMove => type.Movable && _selectionPoses[id].DroneController == default && HasAttackMount(_selectionPoses[id], type),
                 UnitActionKind.Attack => HasAttackMount(_selectionPoses[id], type) || _selectionPoses[id].EscortArmed && !(type.Movable && _selectionPoses[id].Upgrade.Active),
-                UnitActionKind.Land => _selectionPoses[id].DroneController == default && type.Flight is { NeedsRunway: false },
+                UnitActionKind.Land => type.Flight is { NeedsRunway: false } && (_selectionPoses[id].DroneController == default ||
+                    type.Weapon?.ConsumesSource == true && InEscortCommandRange(_selectionPoses[id], point)),
                 UnitActionKind.ReturnToBase => _selectionPoses[id].DroneController == default && type.Flight is not null,
+                UnitActionKind.ReloadDrone => _recallableDroneOperators.Contains(id),
                 UnitActionKind.Repair => type.Weapons.Any(m => m.Weapon.Effect == WeaponEffect.Repair), _ => true };
         });
         if (kind == UnitActionKind.Attack)

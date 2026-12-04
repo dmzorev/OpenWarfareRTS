@@ -157,10 +157,16 @@ internal static class AviationChecks
             var b = w.AddInitialUnit(0, new(16384, 16384), 1);
             var a = w.AddInitialUnit(1, new(24576, 16384, 1536), 1);
             var c = w.AddInitialUnit(1, new(24576, 24576, 1536), 1);
-            w.AddInitialUnit(2, new(28672, 16384), 2);
             w.Step([new(1, 0, 1, CommandKind.ReturnToBase, a), new(1, 0, 2, CommandKind.ReturnToBase, c)]);
-            Step(w, 180);
-            NavigationChecks.Check(Pose(w, a).Flight.Airbase == b && Pose(w, c).Flight.Airbase == b && Pose(w, a).Flight.Slot != Pose(w, c).Flight.Slot, "Aircraft shared one slot or failed to land");
+            bool separate = false;
+            for (int i = 0; i < 245; i++)
+            {
+                w.Step(); var first = Pose(w, a).Flight; var second = Pose(w, c).Flight;
+                separate |= first.Airbase == b && second.Airbase == b && first.Slot != second.Slot;
+            }
+            NavigationChecks.Check(separate && Pose(w, a).Flight.Airbase == default && Pose(w, c).Flight.Airbase == default,
+                "Aircraft did not reserve distinct service slots or failed to release them.");
+            w.Step([new(w.Tick + 1, 0, 1, CommandKind.Spawn, Position: new(28672, 16384), UnitType: 2, Owner: 2)]);
             w.Step([new(w.Tick + 1, 0, 1, CommandKind.AttackTarget, a, TargetEntity: new(4))]);
             int shots = 0; bool serviced = false;
             for (int i = 0; i < 500; i++)
@@ -220,6 +226,32 @@ internal static class AviationChecks
             w.Step([new(1, 0, 1, CommandKind.ReturnToBase, a)]); Step(w, 900);
             NavigationChecks.Check(Pose(w, a).Flight.Phase == FlightPhase.Landed && Pose(w, a).Flight.Airbase == b && Pose(w, a).Current.Elevation == 0,
                 $"Runway return remained in {Pose(w, a).Flight.Phase} at {Pose(w, a).Current}");
+        });
+        test("Aviation: automatic runway rearm returns a plane to its patrol waypoint", () =>
+        {
+            var gun = new WeaponDefinition(8192, 8192, 10, 20, windupTicks: 0);
+            var flight = new FlightDefinition(FlightMode.ForwardFlight, speed: 320, minimumSpeed: 176, turnRate: 16,
+                cruiseAltitude: 1536, ammo: 1, needsRunway: true);
+            using var w = new SimulationWorld([Base(1, true), Aircraft(flight, gun), new("target", 100)], 65536, 65536);
+            var airfield = w.AddInitialUnit(0, new(24576, 40000), 1);
+            var plane = w.AddInitialUnit(1, new(24576, 29500, 1536), 1);
+            var target = w.AddInitialUnit(2, new(24576, 24000), 2);
+            var patrol = new WorldPosition(24576, 17500);
+            w.Step([new(1, 0, 1, CommandKind.Move, plane, patrol)]);
+            bool exhausted = false, docked = false, returned = false;
+            for (int i = 0; i < 700 && !returned; i++)
+            {
+                var previous = Pose(w, plane);
+                var commands = !exhausted && previous.Flight.Ammo == 0
+                    ? new[] { new WorldCommand(w.Tick + 1, 0, 1, CommandKind.Remove, target) } : [];
+                exhausted |= commands.Length != 0;
+                w.Step(commands);
+                var pose = Pose(w, plane);
+                docked |= exhausted && pose.Flight.Airbase == airfield && !pose.Flight.Airborne;
+                returned = docked && pose.Flight.Ammo == 1 && pose.Flight.Airborne && pose.Flight.Airbase == airfield &&
+                    MovementMath.DistanceSquared(patrol, pose.Current) < 1400L * 1400;
+            }
+            NavigationChecks.Check(returned, $"The plane did not resume patrol with its reserved space. Exhausted {exhausted}, docked {docked}, {Pose(w, plane).Flight} at {Pose(w, plane).Current}");
         });
         test("Aviation: high aircraft align with a runway whose approach meets the map edge", () =>
         {

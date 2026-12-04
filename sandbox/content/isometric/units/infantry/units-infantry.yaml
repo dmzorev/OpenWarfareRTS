@@ -80,7 +80,7 @@ sniper:
 uav-operator:
   Inherits: ^unit
   Passenger: { Type: infantry }
-  DroneEscort: { Unit: grenade-drone, Radius: 18192, ReloadTicks: 45 }
+  DroneEscort: { Unit: grenade-drone, Radius: 18192, ReloadTicks: 45, RespawnTicks: 125 }
   Guard: { Radius: 14336 }
   Armaments:
     Mounts:
@@ -88,6 +88,11 @@ uav-operator:
       pistol: { Weapon: operator-pistol, FireWhileMoving: true }
   Presentation:
     { Model: iso-uav-operator, Name: Оператор БПЛА, Animations: [idle, move, fire], SelectionPriority: 100 }
+
+uav-kamikaze-operator:
+  Inherits: uav-operator
+  DroneEscort: { Unit: kamikaze-drone, Radius: 12288, ReloadTicks: 0, RespawnTicks: 100 }
+  Presentation: { Name: Оператор дрона-камикадзе }
 
 ring-drone:
   Inherits: ^unit

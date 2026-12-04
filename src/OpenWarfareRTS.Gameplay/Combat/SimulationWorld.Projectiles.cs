@@ -1,9 +1,11 @@
+using OpenWarfareRTS.Core.Navigation;
 using OpenWarfareRTS.Core.Presentation;
 using OpenWarfareRTS.Core.Simulation;
 namespace OpenWarfareRTS.Core;
 
 public sealed partial class SimulationWorld
 {
+    private const int HomingLaunchTicks = 3;
     private readonly record struct ProjectileLaunch(WorldPosition Origin, int Distance, ulong Observers);
 
     private struct ProjectileState
@@ -156,6 +158,7 @@ public sealed partial class SimulationWorld
         if (!_indices.TryGetValue(shot.Target, out int target) || !IsOnMap(_entityHandles[target])) return false;
         if (shot.Weapon.TrackRadar && !IsVisible(shot.Owner, shot.Target) &&
             !RadarTracksAircraft(shot.Owner, shot.Target, shot.Weapon.MinimumContact)) return false;
+        if (Tick - shot.BornTick <= HomingLaunchTicks) return true;
         var entity = _entityHandles[target];
         var aim = TargetContact(target, shot.Position);
         if (!IsBridge(shot.Target)) aim = aim with { Elevation = entity.Get<SpatialState>().Position.Elevation };
@@ -167,6 +170,15 @@ public sealed partial class SimulationWorld
     {
         var weapon = shot.Weapon;
         int budget = Math.Min(shot.Remaining, weapon.ProjectileSpeed);
+        var facing = shot.FanDirection != default ? shot.FanDirection : shot.Departure.MountFacing;
+        if (weapon.Homing && Tick - shot.BornTick <= HomingLaunchTicks && facing != default)
+        {
+            var heading = AirMovement.Direction(AirMovement.Heading(facing.X, facing.Y));
+            bool nearGround = shot.Position.Elevation < GroundHeight(shot.Position) + 384;
+            return new(Math.Clamp(shot.Position.X + heading.X * budget / 65536, 0, Width - 1),
+                Math.Clamp(shot.Position.Y + heading.Y * budget / 65536, 0, Depth - 1),
+                shot.Position.Elevation + (weapon.SpatialTrajectory && nearGround ? Math.Min(96, budget / 3) : 0));
+        }
         return weapon.HasFlightProfile ? ProfileStep(shot, shot.Remaining) : weapon.SpatialTrajectory || _underpassNavigation is not null
             ? SpatialStep(shot.Position, shot.Destination, budget) : StepTowards(shot.Position, shot.Destination, budget);
     }
@@ -257,8 +269,9 @@ public sealed partial class SimulationWorld
                 }
             }
             destination[i] = new(shot.Id, shot.UnitType, shot.Mount, previous, current,
-                shot.Weapon.HasFlightProfile && (current.X != previous.X || current.Y != previous.Y)
+                (shot.Weapon.HasFlightProfile || shot.Weapon.Homing) && (current.X != previous.X || current.Y != previous.Y)
                     ? new(current.X - previous.X, current.Y - previous.Y)
+                    : shot.BornTick == Tick && shot.Weapon.Homing && shot.Departure.MountFacing != default ? shot.Departure.MountFacing
                     : shot.BornTick == Tick && shot.FanDirection != default ? shot.FanDirection :
                         new(shot.Destination.X - shot.Position.X, shot.Destination.Y - shot.Position.Y))
             {
@@ -283,6 +296,11 @@ public sealed partial class SimulationWorld
             if (shot.Weapon.LaunchFan > 0) { writer.Write(shot.FanDirection.X); writer.Write(shot.FanDirection.Y); }
             if (shot.Weapon.Interceptable is not null) writer.Write(shot.Health);
             if (shot.Weapon.TrackRadar) writer.Write(shot.InterceptTarget);
+            if (shot.Weapon.Homing && Tick - shot.BornTick <= HomingLaunchTicks)
+            {
+                var heading = shot.FanDirection != default ? shot.FanDirection : shot.Departure.MountFacing;
+                writer.Write(heading.X); writer.Write(heading.Y);
+            }
         }
     }
 }

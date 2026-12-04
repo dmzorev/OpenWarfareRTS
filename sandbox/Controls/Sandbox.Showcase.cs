@@ -119,6 +119,7 @@ public partial class Sandbox
         {
             Add(UnitActionKind.ReturnToBase, "J · На базу", "Вернуться на площадку для обслуживания");
             Add(UnitActionKind.Land, "L · Посадка", "L → выбрать место посадки VTOL");
+            Add(UnitActionKind.ReloadDrone, "Отозвать дрон", "Вернуть дрон с частичным боезапасом. Перезарядка начнётся автоматически рядом с остановившимся оператором.");
         }
         Add(UnitActionKind.HoldPosition, _terminal is null ? "H · Удерживать" : "H · Держать", "H → удерживать позицию");
 

@@ -162,6 +162,7 @@ public sealed partial class SimulationWorld
         var f = actor.Get<FlightState>();
         ReleaseAirAssignment(actor.Get<EntityIdentity>().Id, f);
         f.ReturnRequested = f.LandRequested = false; f.ReloadWork = 0; f.ExitPoint = default;
+        f.ServiceResume = null;
         if (f.Phase == FlightPhase.CargoTransfer) FinishCargoTransfer(actor);
         if (f.Phase is FlightPhase.Approaching or FlightPhase.Landing) f.Phase = FlightPhase.TakingOff;
         if (f.Phase is FlightPhase.Taxiing or FlightPhase.RunwayTakeoff or FlightPhase.RunwayLanding)
@@ -174,6 +175,9 @@ public sealed partial class SimulationWorld
         if (!IsAircraft(actor)) return false;
         var f = actor.Get<FlightState>(); var definition = TypeOf(actor).Flight!;
         if (order.Kind == UnitActionKind.Land && definition.NeedsRunway) return false;
+        var body = TypeOf(actor).Body;
+        if (order.Kind == UnitActionKind.Land && (order.Position.X < body.HalfWidth || order.Position.Y < body.HalfHeight ||
+            order.Position.X > Width - body.HalfWidth || order.Position.Y > Depth - body.HalfHeight)) return false;
         if (order.Kind == UnitActionKind.Land && order.Target != default && !IsBoardingPassenger(order.Target, actor)) return false;
         if (order.Kind == UnitActionKind.Land && _navigation is not null &&
             (!TerrainGeometry.CanStop(_navigation.Grid, order.Position, TypeOf(actor).Body, TypeOf(actor).Locomotor) ||
@@ -183,11 +187,30 @@ public sealed partial class SimulationWorld
         BeforeFlightOrder(actor, preserveBoarding: order.Kind == UnitActionKind.Land && order.Target != default);
         f.RequestTick = Tick; f.RetryTick = 0;
         f.ReturnRequested = order.Kind == UnitActionKind.ReturnToBase;
+        if (f.ReturnRequested && definition.Mode == FlightMode.Hover && order.Target == default)
+            f.ServiceResume = actor.Get<SpatialState>().Position;
         f.LandRequested = order.Kind == UnitActionKind.Land;
         if (f.LandRequested) f.LandingPoint = GroundPosition(order.Position, 0);
         if (f.ReturnRequested && order.Target.Value != 0 && f.Base != order.Target) ReleaseAirAssignment(actor.Get<EntityIdentity>().Id, f, true);
         actor.Get<MotionState>().Moving = true;
         return true;
+    }
+
+    private void RequestAirService(Entity actor)
+    {
+        var flight = actor.Get<FlightState>();
+        if (flight.ReturnRequested) return;
+        var orders = actor.Get<OrderState>();
+        var position = actor.Get<SpatialState>().Position;
+        bool forward = TypeOf(actor).Flight!.Mode == FlightMode.ForwardFlight;
+        flight.ServiceResume = forward ? orders.ActiveOrder.Kind switch
+        {
+            UnitActionKind.AttackMove => orders.ActiveOrder.Position,
+            UnitActionKind.Move when actor.Get<MotionState>().Target != default => actor.Get<MotionState>().Target,
+            _ => position
+        } : position;
+        flight.ReturnRequested = true;
+        flight.RequestTick = Tick;
     }
 
     private bool CompatibleAirbase(Entity actor, Entity provider)
@@ -333,7 +356,7 @@ public sealed partial class SimulationWorld
             }
             if (definition.Ammo > 0 && f.Ammo == 0 && !f.ReturnRequested && orders.HasOrder &&
                 orders.ActiveOrder.Kind is UnitActionKind.Attack or UnitActionKind.AttackMove or UnitActionKind.AttackContact)
-            { f.ReturnRequested = true; f.RequestTick = Tick; }
+                RequestAirService(actor);
             bool go = motion.Moving || definition.Mode == FlightMode.ForwardFlight && orders.HasOrder &&
                 orders.ActiveOrder.Kind is UnitActionKind.Attack or UnitActionKind.AttackMove or UnitActionKind.AttackContact;
             if (f.ReturnRequested)
@@ -527,12 +550,42 @@ public sealed partial class SimulationWorld
             target = AirMovement.AttackPassTarget(p, ep, f.Heading, ref f.ExitPoint);
             go = true;
         }
+        else if (forward && !f.ReturnRequested && !f.LandRequested && orders.HasOrder &&
+            orders.ActiveOrder.Kind == UnitActionKind.AttackContact &&
+            TryGetContact(actor.Get<OwnershipState>().Owner, orders.ActiveOrder.ContactId, out var contact))
+        {
+            target = AirMovement.AttackPassTarget(p, contact.Position, f.Heading, ref f.ExitPoint);
+            go = true;
+        }
         WorldPosition? aim = !forward && !go && orders.CombatTarget.Value != 0 && TryGetEntity(orders.CombatTarget, out var aimed)
             ? aimed.Get<SpatialState>().Position : null;
         var separation = AirSeparation(actor);
         var flight = definition.Motion;
         if (_escortSorties.TryGetValue(actor.Get<EntityIdentity>().Id, out var sortie) && sortie.Phase == SortiePhase.Reloading)
             flight = flight with { CruiseAltitude = EscortReloadAltitude };
+        if (IsAmbushDrone(type) && !f.ReturnRequested && !f.LandRequested &&
+            !(orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.HoldPosition) &&
+            TryGetEntity(orders.CombatTarget, out var victim))
+        {
+            var impact = TargetContact(_indices[orders.CombatTarget], p);
+            const int diveRange = 4096;
+            if (DistanceSquared(p, impact) <= diveRange * diveRange)
+            {
+                target = impact;
+                aim = impact;
+                go = DistanceSquared(p, impact) != 0;
+                separation = default;
+                int clearance = Airborne(victim) ? impact.Elevation - GroundHeight(impact) : 0;
+                flight = flight with
+                {
+                    Speed = flight.Speed * 2,
+                    Acceleration = Math.Max(flight.Acceleration * 2, flight.Speed / 2),
+                    VerticalSpeed = flight.VerticalSpeed * 2,
+                    LookaheadRadius = 0,
+                    CruiseAltitude = Math.Max(FlightGroundContactHeight + 64, clearance)
+                };
+            }
+        }
         var next = AirMovement.Step(p, target, go, aim, flight, type.Body, Width, Depth,
             separation, ref f.Heading, ref f.Speed);
         next = FlightRelief.Follow(p, next, type.Body, flight, FlightGroundContactHeight);
@@ -565,9 +618,33 @@ public sealed partial class SimulationWorld
             {
                 f.ReturnRequested = false; f.Phase = FlightPhase.Landed; f.ExitPoint = default;
                 ref var orders = ref actor.Get<OrderState>();
-                if (orders.ActiveOrder.Kind == UnitActionKind.ReturnToBase) orders.HasOrder = false;
-                actor.Get<MotionState>().Moving = orders.HasOrder &&
-                    orders.ActiveOrder.Kind is UnitActionKind.Attack or UnitActionKind.AttackMove or UnitActionKind.AttackContact;
+                bool explicitReturn = orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.ReturnToBase;
+                var destination = f.ServiceResume;
+                f.ServiceResume = null;
+                if (definition.Mode == FlightMode.Hover && destination is null)
+                {
+                    var center = provider.Get<SpatialState>().Position;
+                    int offset = (TypeOf(provider).Footprint?.HalfWidth ?? TypeOf(provider).Body.HalfWidth) + 768;
+                    int x = center.X + offset < Width - TypeOf(actor).Body.HalfWidth ? center.X + offset : center.X - offset;
+                    destination = center with { X = x };
+                }
+                if (destination is { } resume)
+                {
+                    if (orders.HasOrder && !explicitReturn && orders.ActiveOrder.Kind != UnitActionKind.Move)
+                        orders.SuspendedOrder = orders.ActiveOrder;
+                    SetTarget(_indices[id], resume);
+                    orders.ActiveOrder = new(UnitActionKind.Move, resume);
+                    orders.HasOrder = true;
+                    orders.CombatTarget = default;
+                    orders.OrderPhase = OrderPhase.Moving;
+                    f.Phase = definition.Mode == FlightMode.Hover ? FlightPhase.TakingOff : FlightPhase.Landed;
+                    actor.Get<MotionState>().Moving = true;
+                }
+                else
+                {
+                    if (explicitReturn) orders.HasOrder = false;
+                    actor.Get<MotionState>().Moving = false;
+                }
             }
         }
     }

@@ -31,7 +31,8 @@ public partial class Sandbox
         var model = _catalog!.Presentations[type].Model;
         if (model is not null && _modelCatalog!.Models.TryGetValue(model, out var definition))
         {
-            var part = definition.Parts.First(p => p.Parent < 0);
+            var part = definition.Parts.FirstOrDefault(p => p.Parent < 0 && p.VisibleWhen is not { Count: > 0 }) ??
+                definition.Parts.First(p => p.Parent < 0);
             var frames = definition.Icon is null ? GD.Load<SpriteFrames>(part.Resource) : null;
             if (definition.Icon is not null) icon = GD.Load<Texture2D>(definition.Icon);
             if (icon is null && definition.Icon is not null) frames = GD.Load<SpriteFrames>(part.Resource);
@@ -108,6 +109,7 @@ public partial class Sandbox
             button.Modulate = type == _activeType ? ActiveButtonColor : Colors.White;
             button.Pressed += () => { _activeType = type; _armedCustom = null; RebuildCommandPanel(); }; _typeRow.AddChild(button);
         }
+        UpdateTerminalActionColumns();
         if (_activeType < 0) return;
         foreach (var action in _catalog!.Presentations[_activeType].Actions ?? [])
         {

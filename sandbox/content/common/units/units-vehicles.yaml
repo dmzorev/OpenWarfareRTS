@@ -184,7 +184,7 @@ radar-buggy:
   Inherits: ^unit
   Armaments: { Mounts: { main: { Weapon: autocanon, FireWhileMoving: true } } }
   Health: { HP: 180, Armor: Light }
-  DroneEscort: { Unit: scout-drone, Radius: 13312 }
+  DroneEscort: { Unit: scout-drone, Radius: 13312, RespawnTicks: 150 }
   Vision: { Radius: 5120 }
   Sensors: { JamRange: 4096 }
   Presentation: { Model: radar-buggy, Name: Разведывательная машина }

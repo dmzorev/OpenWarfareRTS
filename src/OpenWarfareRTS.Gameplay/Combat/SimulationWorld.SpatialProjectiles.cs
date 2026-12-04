@@ -162,7 +162,7 @@ public sealed partial class SimulationWorld
         if ((ulong)((long)distance * distance) < squared) distance++;
         int horizontal = Math.Min(weapon.ProjectileSpeed, (distance + remainingTicks - 1) / remainingTicks);
         var next = StepTowards(shot.Position, shot.Destination, horizontal);
-        if (shot.FanDirection != default && age < duration && age <= 6 && distance > horizontal)
+        if (weapon.LaunchFan > 0 && shot.FanDirection != default && age < duration && age <= 6 && distance > horizontal)
         {
             int strength = Math.Min(5, 7 - age);
             var launchHeading = new WorldPosition(shot.Position.X + shot.FanDirection.X, shot.Position.Y + shot.FanDirection.Y);

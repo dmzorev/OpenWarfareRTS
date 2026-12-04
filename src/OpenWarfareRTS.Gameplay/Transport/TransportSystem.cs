@@ -71,13 +71,20 @@ internal sealed partial class TransportSystem(ITransportWorld world, ITransportM
         _ => null
     };
 
-    internal CargoDescent CargoDrop(Entity carrier, EntityId passenger, OrderState orders, long workStarted)
+    internal CargoDescent CargoDrop(Entity carrier, EntityId passenger, OrderState orders, FlightState flight)
     {
         if (!orders.HasOrder || orders.ActiveOrder.Kind != UnitActionKind.UnloadAt || orders.OrderPhase != OrderPhase.Engaging ||
             !_transfers.TryGetValue(_world.TypeOf(carrier).Id, out var transfer) || transfer.Unloading is not { Motion: CargoMotion.Parachute } plan ||
-            (orders.ActiveOrder.Target == default ? Passengers(carrier)[0] : orders.ActiveOrder.Target) != passenger)
+            orders.ActiveOrder.Target != default && orders.ActiveOrder.Target != passenger)
             return default;
-        return new(workStarted, plan.Ticks, orders.ActiveOrder.Position);
+        bool forward = _world.TypeOf(carrier).Flight?.Mode == FlightMode.ForwardFlight;
+        var passengers = Passengers(carrier);
+        if (!forward && passengers[0] != passenger && orders.ActiveOrder.Target == default) return default;
+        var point = orders.ActiveOrder.Position;
+        int slot = passengers.IndexOf(passenger);
+        if (forward && passengers.Length > 1)
+            point = point with { X = point.X + (slot % 3 - 1) * 500, Y = point.Y + (slot / 3) * 480 };
+        return new(flight.WorkStart, plan.Ticks, point, forward ? flight.WorkAnchor : null);
     }
 
     internal static void Apply(TransportSystem? system, ITransportWorld world, WorldCommand command)
@@ -217,7 +224,7 @@ internal sealed partial class TransportSystem(ITransportWorld world, ITransportM
             if (!_world.PrepareBoardingLanding(actor, carrier, range, out var approach))
             { _world.Halt(identity.Id); orders.OrderPhase = OrderPhase.Waiting; return; }
             if (!actor.Get<MotionState>().Moving || actor.Get<MotionState>().Target != approach)
-                _world.TrySetTarget(identity.Id, approach);
+                _world.ApproachTransport(actor, carrier, range, approach);
             orders.OrderPhase = actor.Get<MotionState>().Moving ? OrderPhase.Approaching : OrderPhase.Waiting;
             return; // Boarding is possible only after touchdown, even if already within horizontal range.
         }
@@ -230,7 +237,7 @@ internal sealed partial class TransportSystem(ITransportWorld world, ITransportM
                 // Aim at the nearest face; terrain resolution chooses a legal stop beside a footprint.
                 var approach = ObjectGeometry.ClosestPoint(host.Type, carrierPosition, position);
                 orders.ActiveOrder = order with { Position = carrierPosition };
-                if (!_world.TrySetTarget(identity.Id, approach)) { FinishTransportOrder(actor); return; }
+                if (!_world.ApproachTransport(actor, carrier, range, approach)) { FinishTransportOrder(actor); return; }
                 orders.OrderPhase = OrderPhase.Approaching;
             }
             if (!actor.Get<MotionState>().Moving) FinishTransportOrder(actor);

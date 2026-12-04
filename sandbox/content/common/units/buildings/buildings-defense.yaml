@@ -21,7 +21,7 @@ bunker:
       cannon: { Weapon: cannon }
       machinegun: { Weapon: autocanon }
       missiles: { Weapon: missile }
-      air-defense: { Weapon: anti-air-missile, Animation: fire-aa }
+      air-defense: { Weapon: anti-air-missile, Animation: fire-aa, TurnRate: 32 }
   Upgrades:
     Variants:
       expanded:
