@@ -5,6 +5,7 @@ Rules:
   - isometric/units
   - labs/tunnel-inspection-units.yaml
 Terrain: [common/terrain.yaml]
+Armor: [common/armor.yaml]
 Weapons: [common/weapons, isometric/weapons]
 Models: [common/models, isometric/models, labs/tunnel-inspection-models.yaml]
 Effects:

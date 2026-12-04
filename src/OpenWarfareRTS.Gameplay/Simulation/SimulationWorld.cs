@@ -288,6 +288,16 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             int health = entity.Get<HealthState>().Current;
             var type = _types[entityIdentity.Type];
             uint states = entityPresentation.VisualStates;
+            var bodyAnimation = entityPresentation.BodyAnimation;
+            foreach (var rule in type.Definition.Presentation!.ConditionalStates)
+            {
+                if (!AllowsCondition(entity, rule.Condition)) continue;
+                states |= rule.Mask;
+                if (entityPresentation.BodyAnimationOverride) continue;
+                int animation = bodyAnimation.Animation == type.MoveAnimation ? rule.Move :
+                    bodyAnimation.Animation == type.IdleAnimation ? rule.Idle : -1;
+                if (animation >= 0) bodyAnimation = bodyAnimation with { Animation = animation };
+            }
             if (IsAircraft(entity) && type.States.Contains("airborne"))
                 states = Airborne(entity) ? states | type.StateMask("airborne") : states & ~type.StateMask("airborne");
             var carrier = TransportSystem.Project(_transport, entity, type, ref states, out var spatial);
@@ -320,7 +330,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             destination[i] = new(entityIdentity.Id, entityIdentity.Type, spatial.Previous, spatial.Position,
                 new(entityOwnership.Owner, facing.PreviousBodyFacing, facing.BodyFacing,
                     externalCargo ? facing.PreviousBodyFacing : facing.PreviousWeaponFacing, externalCargo ? facing.BodyFacing : facing.WeaponFacing,
-                    entityPresentation.BodyAnimation, entityPresentation.WeaponAnimation, states),
+                    bodyAnimation, entityPresentation.WeaponAnimation, states),
                 new(entityOrders.ActiveOrder.Kind, entityOrders.OrderPhase,
                     entityOrders.HasOrder && entityOrders.ActiveOrder.GlobalRoute ? entityOrders.ActiveOrder.Position : entityMotion.Target, entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Build or UnitActionKind.UpgradeSupport or UnitActionKind.Capture or UnitActionKind.Pickup ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget, entityOrders.PendingOrders?.Count ?? 0, entityCombat.WeaponReadyTick, capture.Progress, capture.Duration), health, weaponOffset, entityCombat.Weapons.Length, GroundMovement.IsStranded(entity), rally.HasRally, rally.Rally, carrier, construction, entityOrders.AutoBuild, supply, upgrade, captureTarget)
                 { Cloaked = IsOpticallyConcealed(entity), UnderBridge = underBridge, Emitter = ReadEmitterVisual(entity), QuarterTurns = type.Footprint is not null ? RotationOf(entity) : 0, Transformation = transformation,

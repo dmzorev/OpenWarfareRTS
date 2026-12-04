@@ -25,6 +25,7 @@ internal partial class MapEditorPreview2D : Node2D
     internal int SpriteCount => _sprites.Count;
     internal int GeometryCount => _lines.Count;
     internal IReadOnlyList<MapDecoration> DecorationLayout { get; private set; } = [];
+    internal MapLayer? VisualLayout { get; private set; }
     internal WorldPosition[] StartPositions { get; private set; } = [];
     internal int[] StartElevations { get; private set; } = [];
 
@@ -57,6 +58,7 @@ internal partial class MapEditorPreview2D : Node2D
         _edges = [];
         StartPositions = []; StartElevations = [];
         DecorationLayout = [];
+        VisualLayout = null;
         _modelCanvas?.QueueRedraw();
         _decorationCanvas?.QueueRedraw();
         QueueRedraw();
@@ -64,52 +66,65 @@ internal partial class MapEditorPreview2D : Node2D
 
     internal void ApplyDecorations(MapSource source, MapSource basis, GameCamera camera)
     {
-        if (source.Decorations.Count == 0) return;
-        var art = source.Decorations.Select(item => item.Variant).Distinct(StringComparer.Ordinal)
-            .ToDictionary(variant => variant, variant =>
+        var visualLayout = TerrainArtwork.ConnectHighways(source.Visual, source.Width, source.Height);
+        VisualLayout = visualLayout;
+        if (source.Decorations.Count == 0 && visualLayout == basis.Visual) return;
+        var art = source.Decorations.Select(item => (item.Variant, item.Direction)).Distinct()
+            .ToDictionary(key => key, key =>
             {
-                var portrait = TerrainDecorationView.TreePortrait(variant, camera);
-                return portrait is null ? TerrainDecorationView.Artwork(variant) : (portrait, Vector2.Zero);
-            }, StringComparer.Ordinal);
+                if (TerrainDecorationView.Portrait(key.Variant, key.Direction, camera) is { } portrait)
+                    return (portrait.Texture, Size: Vector2.One * portrait.WorldSize, PivotY: (float?)portrait.PivotY);
+                var (texture, size) = TerrainDecorationView.Artwork(key.Variant);
+                return (Texture: texture, Size: size, PivotY: (float?)null);
+            });
         var covers = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
         var layout = source.Decorations.OrderBy(item => item.Cell.Y).ThenBy(item => item.Cell.X).ToArray();
-        foreach (var item in layout)
-        {
-            int index = item.Cell.Y * source.Width + item.Cell.X;
-            string ground = source.Terrain.Palette[source.Terrain.Cells[index]];
-            if (ground == basis.Terrain.Palette[basis.Terrain.Cells[index]]) continue;
-            if (!covers.TryGetValue(ground, out var texture))
+        if (visualLayout != basis.Visual)
+            for (int index = 0; index < visualLayout.Cells.Count; index++)
             {
-                texture = GD.Load<Texture2D>($"res://resources/terrain/{ground}.tres")
-                    ?? throw new IOException("Missing decoration terrain texture: " + ground);
-                covers.Add(ground, texture);
+                string visual = visualLayout.Palette[visualLayout.Cells[index]];
+                if (visual == basis.Visual.Palette[basis.Visual.Cells[index]]) continue;
+                if (!covers.TryGetValue(visual, out var texture))
+                {
+                    texture = GD.Load<Texture2D>($"res://resources/terrain/{visual}.tres")
+                        ?? throw new IOException("Missing terrain artwork: " + visual);
+                    covers.Add(visual, texture);
+                }
+                Add(new GridCell(index % source.Width, index / source.Width), texture, Vector2.One);
             }
-            Add(item, texture, Vector2.One);
-        }
-        foreach (var item in layout.OrderBy(item => Anchor(item).Y))
+        float pixelsPerUnit = camera == GameCamera.Isometric
+            ? Math.Abs(_projection.Column.X - _projection.Row.X) / Mathf.Sqrt(2)
+            : _projection.Column.Length();
+        foreach (var item in layout.OrderBy(Front))
         {
-            var (texture, size) = art[item.Variant];
-            if (size != Vector2.Zero) Add(item, texture, size);
+            var (texture, size, pivotY) = art[(item.Variant, item.Direction)];
+            if (pivotY is null) Add(item.Cell, texture, size * (float)item.Scale, TerrainDecorationView.Angle(item.Direction));
             else
             {
-                float tileWidth = Math.Abs(_projection.Column.X - _projection.Row.X);
-                var frame = Vector2.One * (tileWidth / Mathf.Sqrt(2) * TerrainDecorationView.PortraitWorldSize);
-                var rect = new Rect2(-new Vector2(0.5f, 0.75f) * frame, frame);
-                _decorations.Add(new(texture, rect, new Transform2D(0, Anchor(item)), Colors.White));
+                var frame = size * (pixelsPerUnit * (float)item.Scale);
+                var rect = new Rect2(-new Vector2(0.5f, pivotY.Value) * frame, frame);
+                _decorations.Add(new(texture, rect, new Transform2D(0, Anchor(item.Cell)), Colors.White));
             }
         }
         DecorationLayout = layout;
         _decorationCanvas?.QueueRedraw();
 
-        Vector2 Anchor(MapDecoration item)
+        float Front(MapDecoration item)
+        {
+            float front = 0;
+            foreach (var cell in TerrainDecoration.Footprint(item.Variant, item.Direction))
+                front = Math.Max(front, cell.X * _projection.Column.Y + cell.Y * _projection.Row.Y);
+            return Anchor(item.Cell).Y + front;
+        }
+        Vector2 Anchor(GridCell cell)
         {
             int units = source.CellSize;
-            var point = new WorldPosition(item.Cell.X * units + units / 2, item.Cell.Y * units + units / 2);
+            var point = new WorldPosition(cell.X * units + units / 2, cell.Y * units + units / 2);
             return _projection.Project(point);
         }
-        void Add(MapDecoration item, Texture2D texture, Vector2 size)
+        void Add(GridCell cell, Texture2D texture, Vector2 size, float angle = 0)
         {
-            var transform = new Transform2D(_projection.Column, _projection.Row, Anchor(item));
+            var transform = new Transform2D(_projection.Column, _projection.Row, Anchor(cell)) * new Transform2D(angle, Vector2.Zero);
             _decorations.Add(new(texture, new(-size / 2, size), transform, Colors.White));
         }
     }
@@ -123,10 +138,10 @@ internal partial class MapEditorPreview2D : Node2D
         var owners = source.Slots.OrderBy(slot => slot.Id, StringComparer.Ordinal)
             .Select((slot, i) => (slot.Id, Paint: i == 0 ? new Color(0.25f, 0.55f, 1) : i == 1 ? new Color(1, 0.25f, 0.2f) : Colors.White))
             .ToDictionary(pair => pair.Id, pair => pair.Paint, StringComparer.Ordinal);
-        var objects = new List<(string Type, WorldPosition Point, int Turns, bool Start, Color Paint)>();
+        var objects = new List<(string Type, WorldPosition Point, int Turns, bool Start, Color Paint, double Scale)>();
         var resolvers = new Dictionary<Locomotor, DestinationResolver>();
         foreach (var obj in source.Objects)
-            objects.Add((UnitCatalog.MapTypeId(source.Id, obj), obj.Position, obj.QuarterTurns, false, owners.GetValueOrDefault(obj.Owner, Colors.White)));
+            objects.Add((UnitCatalog.MapTypeId(source.Id, obj), obj.Position, obj.QuarterTurns, false, owners.GetValueOrDefault(obj.Owner, Colors.White), obj.Scale));
         foreach (var slot in source.Slots)
         {
             if (slot.Position is not { } anchor) continue;
@@ -137,12 +152,12 @@ internal partial class MapEditorPreview2D : Node2D
                 var point = unit.At(anchor, slot.Reverse);
                 startPositions.Add(point);
                 startElevations.Add(InBounds(point) ? grid.SurfaceElevationAt(point) : 0);
-                objects.Add((unit.Type, point, 0, true, owners[slot.Id]));
+                objects.Add((unit.Type, point, 0, true, owners[slot.Id], 1));
             }
         }
         StartPositions = startPositions.ToArray();
         StartElevations = startElevations.ToArray();
-        foreach (var (id, point, turns, start, paint) in objects.OrderBy(entry => _projection.Project(entry.Point).Y))
+        foreach (var (id, point, turns, start, paint, scale) in objects.OrderBy(entry => _projection.Project(entry.Point).Y))
         {
             if (!types.TryGetValue(id, out int index) || turns is < 0 or > 3)
             {
@@ -156,7 +171,7 @@ internal partial class MapEditorPreview2D : Node2D
                 _heights.Add((_projection.Project(point) + new Vector2(5, -4), elevation));
             var tint = new Color(paint, start ? 0.55f : valid ? 1 : 0.8f);
             if (catalog.Presentations[index].Model is { } model && models.Models.TryGetValue(model, out var definition))
-                AddModel(definition, type, point, turns, tint, models.ScaleFor(type));
+                AddModel(definition, type, point, turns, tint, models.ScaleFor(type) * (float)scale);
             AddLines(point, MapPreviewGeometry.Body(type.Body), !valid ? Colors.OrangeRed : Colors.Cyan);
             if (type.Footprint is not { } footprint) continue;
             foreach (var cell in footprint.Cells)

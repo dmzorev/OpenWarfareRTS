@@ -24,7 +24,7 @@ public sealed class MapLayer
 
 public sealed record MapSlotSource(string Id, WorldPosition? Position = null, bool Reverse = false);
 public sealed record MapHealthVariant(string Id, int MaxHealth);
-public readonly record struct MapDecoration(GridCell Cell, string Variant);
+public readonly record struct MapDecoration(GridCell Cell, string Variant, double Scale = 1, int Direction = 0);
 
 public readonly record struct MapBridgeDeck(int X, int Y, int Length, int Width, bool AlongY = false)
 {
@@ -49,7 +49,8 @@ public readonly record struct MapSurfaceCell(int Elevation, int RiseX = 0, int R
 }
 
 public sealed record MapObjectSource(string Id, string Type, WorldPosition Position, string Owner, Source? Origin = null,
-    int QuarterTurns = 0, int? InitialHealth = null, MapHealthVariant? HealthVariant = null, MapBridgeDeck? Bridge = null, string? TransitNetwork = null)
+    int QuarterTurns = 0, int? InitialHealth = null, MapHealthVariant? HealthVariant = null, MapBridgeDeck? Bridge = null, string? TransitNetwork = null,
+    double Scale = 1)
 {
     internal bool HasInitialProperties => QuarterTurns != 0 || InitialHealth.HasValue || HealthVariant is not null;
 }

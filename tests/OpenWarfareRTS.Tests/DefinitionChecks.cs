@@ -33,7 +33,7 @@ internal static class DefinitionChecks
         {
             var names = new[] { "move", "idle" };
             var queues = new List<TaskQueueDefinition> { new("units") };
-            var recipe = new EntityDefinition("unit", new(120, ArmorKind.Mechanical), new(body: BodyShape.Circle(384)),
+            var recipe = new EntityDefinition("unit", new(120, "Mechanical"), new(body: BodyShape.Circle(384)),
                 new(names), production: new(queues));
             var unit = new UnitDefinition(recipe);
             names[0] = "changed"; queues.Clear();

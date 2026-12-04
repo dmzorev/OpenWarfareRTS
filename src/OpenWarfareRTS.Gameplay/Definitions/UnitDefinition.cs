@@ -15,7 +15,7 @@ public sealed record UnitDefinition
     public AirbaseDefinition? Airbase => Definition.Airbase;
     public string Id => Definition.Id;
     public int MaxHealth => Definition.Health!.MaxHealth;
-    public ArmorKind Armor => Definition.Health!.Armor;
+    public string? Armor => Definition.Health!.Armor;
     public ReadOnlyCollection<string> Animations => Definition.Presentation!.Animations;
     public ReadOnlyCollection<string> States => Definition.Presentation!.States;
     public int IdleAnimation { get; }
@@ -113,21 +113,36 @@ public sealed record UnitDefinition
         if (IdleAnimation < 0 || MoveAnimation < 0) throw new ArgumentException("Units require idle and move semantic animations.", nameof(definition));
     }
 
-    public UnitDefinition(string id, int maxHealth, IEnumerable<string>? animations = null, IEnumerable<string>? states = null, Locomotor? locomotor = null, WeaponDefinition? weapon = null, IEnumerable<WeaponMountDefinition>? weapons = null, ArmorKind armor = ArmorKind.Living, bool movable = true, BodyShape? body = null, FootprintDefinition? footprint = null, IEnumerable<AbilityDefinition>? abilities = null, IEnumerable<TaskQueueDefinition>? taskQueues = null, IEnumerable<ProductionDefinition>? products = null, BuildDefinition? build = null, EconomyDefinition? economy = null, CapturableDefinition? capturable = null, DestructionPolicy destruction = DestructionPolicy.Destroy, PassengerDefinition? passenger = null, TransportDefinition? transport = null, int constructionRange = 0, SupplyDefinition? supply = null, IEnumerable<UpgradeDefinition>? upgrades = null, TargetCategories? targetCategories = null, FlightDefinition? flight = null, AirbaseDefinition? airbase = null, int visionRadius = 0, SensorDefinition? sensors = null, int workInterval = 1, TransitDefinition? transit = null)
-        : this(Compose(id, maxHealth, animations, states, locomotor, weapon, weapons, armor, movable, body, footprint, abilities, taskQueues, products, build, economy, capturable, destruction, passenger, transport, constructionRange, supply, upgrades, targetCategories, flight, airbase, visionRadius, sensors, workInterval, transit)) { }
+    public UnitDefinition(string id, int maxHealth, IEnumerable<string>? animations = null, IEnumerable<string>? states = null, Locomotor? locomotor = null, WeaponDefinition? weapon = null, IEnumerable<WeaponMountDefinition>? weapons = null, string? armor = null, bool movable = true, BodyShape? body = null, FootprintDefinition? footprint = null, IEnumerable<AbilityDefinition>? abilities = null, IEnumerable<TaskQueueDefinition>? taskQueues = null, IEnumerable<ProductionDefinition>? products = null, BuildDefinition? build = null, EconomyDefinition? economy = null, CapturableDefinition? capturable = null, DestructionPolicy destruction = DestructionPolicy.Destroy, PassengerDefinition? passenger = null, TransportDefinition? transport = null, int constructionRange = 0, SupplyDefinition? supply = null, IEnumerable<UpgradeDefinition>? upgrades = null, TargetCategories? targetCategories = null, FlightDefinition? flight = null, AirbaseDefinition? airbase = null, int visionRadius = 0, SensorDefinition? sensors = null, int workInterval = 1, TransitDefinition? transit = null, TerrainConditionDefinition? terrainConditions = null, IEnumerable<ConditionalPresentation>? conditionalStates = null)
+        : this(Compose(id, maxHealth, animations, states, locomotor, weapon, weapons, armor, movable, body, footprint, abilities, taskQueues, products, build, economy, capturable, destruction, passenger, transport, constructionRange, supply, upgrades, targetCategories, flight, airbase, visionRadius, sensors, workInterval, transit, terrainConditions, conditionalStates)) { }
 
     private static EntityDefinition Compose(string id, int maxHealth, IEnumerable<string>? animations, IEnumerable<string>? states,
-        Locomotor? locomotor, WeaponDefinition? weapon, IEnumerable<WeaponMountDefinition>? weapons, ArmorKind armor, bool movable,
+        Locomotor? locomotor, WeaponDefinition? weapon, IEnumerable<WeaponMountDefinition>? weapons, string? armor, bool movable,
         BodyShape? body, FootprintDefinition? footprint, IEnumerable<AbilityDefinition>? abilities,
-        IEnumerable<TaskQueueDefinition>? taskQueues, IEnumerable<ProductionDefinition>? products, BuildDefinition? build, EconomyDefinition? economy, CapturableDefinition? capturable, DestructionPolicy destruction, PassengerDefinition? passenger, TransportDefinition? transport, int constructionRange, SupplyDefinition? supply, IEnumerable<UpgradeDefinition>? upgrades, TargetCategories? targetCategories, FlightDefinition? flight, AirbaseDefinition? airbase, int visionRadius, SensorDefinition? sensors, int workInterval, TransitDefinition? transit)
+        IEnumerable<TaskQueueDefinition>? taskQueues, IEnumerable<ProductionDefinition>? products, BuildDefinition? build, EconomyDefinition? economy, CapturableDefinition? capturable, DestructionPolicy destruction, PassengerDefinition? passenger, TransportDefinition? transport, int constructionRange, SupplyDefinition? supply, IEnumerable<UpgradeDefinition>? upgrades, TargetCategories? targetCategories, FlightDefinition? flight, AirbaseDefinition? airbase, int visionRadius, SensorDefinition? sensors, int workInterval, TransitDefinition? transit, TerrainConditionDefinition? terrainConditions, IEnumerable<ConditionalPresentation>? conditionalStates)
     {
         if (weapon is not null && weapons is not null) throw new ArgumentException("Use either a single weapon or mounts.");
-        return new(id, new(maxHealth, armor, destruction), new(locomotor, movable, body, footprint), new(animations, states),
-            new(weapons ?? (weapon is null ? [] : [new WeaponMountDefinition("main", weapon)]), abilities), new(taskQueues, products), build, economy, capturable, passenger, transport, constructionRange, supply, upgrades, targetCategories, flight, airbase, visionRadius, sensors, workInterval, transit);
+        return new(id, new(maxHealth, armor, destruction), new(locomotor, movable, body, footprint), new(animations, states, conditionalStates),
+            new(weapons ?? (weapon is null ? [] : [new WeaponMountDefinition("main", weapon)]), abilities), new(taskQueues, products), build, economy, capturable, passenger, transport, constructionRange, supply, upgrades, targetCategories, flight, airbase, visionRadius, sensors, workInterval, transit, terrainConditions);
     }
 
     public void WriteState(BinaryWriter writer)
     {
+        var conditions = Definition.Presentation!.ConditionalStates;
+        if (Definition.TerrainConditions is not null || conditions.Length != 0)
+        {
+            writer.Write(-40);
+            writer.Write(Definition.TerrainConditions is not null);
+            Definition.TerrainConditions?.Write(writer);
+            writer.Write(conditions.Length);
+            foreach (var (mask, condition, idle, move) in conditions)
+            {
+                writer.Write(mask);
+                condition.Write(writer);
+                writer.Write(idle);
+                writer.Write(move);
+            }
+        }
         if (Transport?.External == true) { writer.Write(-37); writer.Write(TransportDefinition.ExternalTransferClearance); }
         if (Transport is { } cargo && (cargo.Loading is not null || cargo.Unloading is not null))
         {
@@ -153,7 +168,7 @@ public sealed record UnitDefinition
             writer.Write(transport.Accepts.Count);
             foreach (var type in transport.Accepts) writer.Write(type);
         }
-        writer.Write(MaxHealth); Locomotor.WriteState(writer); writer.Write((int)Armor); writer.Write(Movable);
+        writer.Write(MaxHealth); Locomotor.WriteState(writer); writer.Write(Armor ?? ""); writer.Write(Movable);
         writer.Write(Footprint is not null); Footprint?.WriteState(writer);
         writer.Write(Weapons.Count);
         foreach (var mount in Weapons) { writer.Write(mount.Id); writer.Write(mount.Animation); writer.Write(mount.FireWhileMoving); writer.Write(mount.FireFromTransport); mount.Weapon.WriteState(writer); }
@@ -202,6 +217,14 @@ public sealed record UnitDefinition
     }
 
     public int AnimationIndex(string name) => Definition.Presentation!.AnimationIndex(name);
+    public bool IsMovementAnimation(int animation)
+    {
+        if (animation == MoveAnimation) return true;
+        if (animation >= 0)
+            foreach (var rule in Definition.Presentation!.ConditionalStates)
+                if (rule.Move == animation) return true;
+        return false;
+    }
     public uint StateMask(string name) => Definition.Presentation!.StateMask(name);
     public uint AllowedStateMask => Definition.Presentation!.AllowedStateMask;
 }

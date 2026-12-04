@@ -63,7 +63,11 @@ public partial class Sandbox
                 string phase = pose.Order.Phase switch { OpenWarfareRTS.Core.Orders.OrderPhase.Moving => "идёт", OpenWarfareRTS.Core.Orders.OrderPhase.Approaching => "сближается",
                     OpenWarfareRTS.Core.Orders.OrderPhase.Withdrawing => "отходит",
                     OpenWarfareRTS.Core.Orders.OrderPhase.Engaging => "бой", OpenWarfareRTS.Core.Orders.OrderPhase.Holding => "держит позицию", _ => "ожидает" };
-                string armor = type.Armor switch { ArmorKind.Living => "живой", ArmorKind.Light => "лёгкая броня", ArmorKind.Mechanical => "техника", _ => "здание" };
+                string armor = type.Armor switch
+                {
+                    "Living" => "живой", "Light" => "лёгкая броня", "Mechanical" => "техника",
+                    "Building" => "здание", null => "без брони", _ => type.Armor
+                };
                 string movement = type.Movable ? $"скорость {type.Locomotor.Rules[terrain].Speed * 100.0 / 1024:0.#}%" : "неподвижный";
                 selection += $"\nHP {pose.Health}/{type.MaxHealth} · {armor} · {phase} · приказы в очереди {pose.Order.QueuedCount}\nГрунт: {ground} · {movement}";
                 if (_rampTerrain is not null) selection += $" · высота {pose.Current.Elevation / 1024f:0.00}";

@@ -4,6 +4,7 @@ Rules:
   - test/common/units
   - test/topdown/units
 Terrain: [test/common/terrain.yaml]
+Armor: [common/armor.yaml]
 Weapons: [test/common/weapons]
 Models: [test/common/models]
 Settings:

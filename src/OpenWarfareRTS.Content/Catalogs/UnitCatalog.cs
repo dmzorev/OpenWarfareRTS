@@ -32,9 +32,14 @@ public sealed partial class UnitCatalog
         using var stream = new MemoryStream();
         using (var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true))
         {
-            writer.Write(13); // Canonical definition format version, independent of YAML formatting.
+            writer.Write(14); // Canonical definition format version, independent of YAML formatting.
             writer.Write(locomotion?.Terrains.Count ?? 0);
             if (locomotion is not null) foreach (var terrain in locomotion.Terrains) writer.Write(terrain);
+            if (locomotion?.FlightObstacleHeights.Any(height => height != 0) == true)
+            {
+                writer.Write(-1);
+                foreach (int height in locomotion.FlightObstacleHeights) writer.Write(height);
+            }
             writer.Write(units.Length);
             foreach (var unit in units)
             {
@@ -44,13 +49,15 @@ public sealed partial class UnitCatalog
         Summary = new(units.Length, Convert.ToHexString(SHA256.HashData(stream.GetBuffer().AsSpan(0, (int)stream.Length))));
     }
 
-    public static UnitCatalog Load(IEnumerable<ContentSource> sources, LocomotionCatalog? locomotion = null, WeaponCatalog? weapons = null)
+    public static UnitCatalog Load(IEnumerable<ContentSource> sources, LocomotionCatalog? locomotion = null, WeaponCatalog? weapons = null, ArmorCatalog? armor = null)
     {
+        armor ??= ArmorCatalog.Empty;
         var definitions = DefinitionSet.Load(sources);
         var registry = new TraitRegistry<string>()
             .Register<TransitOptions>("Transit", (_, _, options) => options)
             .Register<VisionOptions>("Vision", (_, _, options) => options)
             .Register<SensorOptions>("Sensors", (_, _, options) => options)
+            .Register<TerrainConditionOptions>("TerrainConditions", (_, _, options) => options)
             .Register<HealthOptions>("Health", (_, _, options) => options, required: true)
             .Register<EconomyOptions>("Economy", (_, _, options) => options)
             .Register<PassengerOptions>("Passenger", (_, _, options) => options)
@@ -72,6 +79,12 @@ public sealed partial class UnitCatalog
             .Register<ActionPanelOptions>("ActionPanel", (_, _, options) => options)
             .Register<PresentationOptions>("Presentation", (_, _, options) => options);
         registry.ValidateTemplates(definitions);
+        foreach (var (id, definition) in definitions.All)
+            foreach (var (key, trait) in definition.Map(id))
+                if ((key == "Health" || key.StartsWith("Health@", StringComparison.Ordinal)) &&
+                    trait.Fields?.GetValueOrDefault("Armor") is { } value)
+                    armor.Require(value.Scalar ?? "", value, $"{id}.{key}.Armor");
+
         var entries = definitions.Concrete.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToArray();
         var compiled = entries.Select(entry =>
         {
@@ -122,7 +135,8 @@ public sealed partial class UnitCatalog
                 }
                 var queues = (traits.All<QueueOptions>().SingleOrDefault()?.Queues ?? new()).OrderBy(q => q.Key, StringComparer.Ordinal).Select(q => q.Value.Compile(q.Key)).ToArray();
                 var (abilities, products, buttons) = CompileActions(traits.All<ActionsOptions>().SingleOrDefault(), traits.All<ActionPanelOptions>().SingleOrDefault(), queues, buildDefaults);
-                units[i] = new(id, health.HP, visual?.Animations, visual?.States, profile, weapons: mounts, armor: health.Armor, movable: movement?.Enabled ?? stamp is null, body: shape, footprint: stamp, abilities: abilities, taskQueues: queues, products: products, build: build, economy: traits.All<EconomyOptions>().SingleOrDefault()?.Compile(), capturable: traits.All<CapturableOptions>().SingleOrDefault()?.Compile(), destruction: health.Destruction, passenger: traits.All<PassengerOptions>().SingleOrDefault()?.Compile(), transport: traits.All<TransportOptions>().SingleOrDefault()?.Compile(), constructionRange: traits.All<BuilderOptions>().SingleOrDefault()?.Range ?? 0, supply: traits.All<SupplyOptions>().SingleOrDefault()?.Compile(), upgrades: traits.All<UpgradesOptions>().SingleOrDefault()?.Variants.Select(p => p.Value.Compile(p.Key)), targetCategories: new TargetCategories(traits.All<TargetOptions>().SingleOrDefault()?.Categories ?? ["ground"]), flight: traits.All<FlightOptions>().SingleOrDefault()?.Compile(), airbase: traits.All<AirbaseOptions>().SingleOrDefault()?.Compile(), visionRadius: traits.All<VisionOptions>().SingleOrDefault()?.Radius ?? 0, sensors: traits.All<SensorOptions>().SingleOrDefault()?.Compile(locomotion), workInterval: traits.All<BuilderOptions>().SingleOrDefault()?.WorkInterval ?? 1, transit: traits.All<TransitOptions>().SingleOrDefault()?.Compile());
+                units[i] = new(id, health.HP, visual?.Animations, visual?.States, profile, weapons: mounts, armor: health.Armor ?? armor.Default, movable: movement?.Enabled ?? stamp is null, body: shape, footprint: stamp, abilities: abilities, taskQueues: queues, products: products, build: build, economy: traits.All<EconomyOptions>().SingleOrDefault()?.Compile(), capturable: traits.All<CapturableOptions>().SingleOrDefault()?.Compile(), destruction: health.Destruction, passenger: traits.All<PassengerOptions>().SingleOrDefault()?.Compile(), transport: traits.All<TransportOptions>().SingleOrDefault()?.Compile(), constructionRange: traits.All<BuilderOptions>().SingleOrDefault()?.Range ?? 0, supply: traits.All<SupplyOptions>().SingleOrDefault()?.Compile(), upgrades: traits.All<UpgradesOptions>().SingleOrDefault()?.Variants.Select(p => p.Value.Compile(p.Key)), targetCategories: new TargetCategories(traits.All<TargetOptions>().SingleOrDefault()?.Categories ?? ["ground"]), flight: traits.All<FlightOptions>().SingleOrDefault()?.Compile(), airbase: traits.All<AirbaseOptions>().SingleOrDefault()?.Compile(), visionRadius: traits.All<VisionOptions>().SingleOrDefault()?.Radius ?? 0, sensors: traits.All<SensorOptions>().SingleOrDefault()?.Compile(locomotion), workInterval: traits.All<BuilderOptions>().SingleOrDefault()?.WorkInterval ?? 1, transit: traits.All<TransitOptions>().SingleOrDefault()?.Compile(),
+                    terrainConditions: traits.All<TerrainConditionOptions>().SingleOrDefault()?.Compile(locomotion), conditionalStates: visual?.CompileStates());
                 bindings[i] = new(id, visual?.Model, visual?.Name ?? id, Array.AsReadOnly(buttons), visual?.Selectable ?? true);
             }
             catch (ArgumentException error) { throw definition.Error(id, error.Message); }
@@ -147,12 +161,37 @@ public sealed partial class UnitCatalog
         public bool Selectable { get; set; } = true;
         public string[] Animations { get; set; } = ["idle", "move"];
         public string[] States { get; set; } = [];
+        public Dictionary<string, ConditionalPresentationOptions> ConditionStates { get; set; } = new();
+        public IEnumerable<ConditionalPresentation> CompileStates() => ConditionStates.Select(pair => new ConditionalPresentation(pair.Key,
+            pair.Value.Compile() ?? throw new ArgumentException("ConditionStates requires RequiresCondition or UnlessCondition."),
+            pair.Value.Idle, pair.Value.Move));
+    }
+
+    private sealed class TerrainConditionOptions
+    {
+        public Dictionary<string, string[]> Grants { get; set; } = new();
+        public TerrainConditionDefinition Compile(LocomotionCatalog? locomotion) => new(Grants.Select(pair =>
+            new KeyValuePair<byte, string[]>((locomotion ?? throw new ArgumentException("Terrain conditions require a terrain catalog.")).TerrainIndex(pair.Key), pair.Value)));
+    }
+
+    private class ConditionOptions
+    {
+        public string[] RequiresCondition { get; set; } = [];
+        public string[] UnlessCondition { get; set; } = [];
+        public ConditionRequirement? Compile() => RequiresCondition.Length + UnlessCondition.Length == 0 ? null
+            : new(RequiresCondition, UnlessCondition);
+    }
+
+    private sealed class ConditionalPresentationOptions : ConditionOptions
+    {
+        public string? Idle { get; set; }
+        public string? Move { get; set; }
     }
 
     private sealed class HealthOptions
     {
         [Required, Range(1, int.MaxValue)] public int HP { get; set; }
-        public ArmorKind Armor { get; set; }
+        public string? Armor { get; set; }
         public DestructionPolicy Destruction { get; set; }
     }
     private sealed class EconomyOptions
@@ -264,13 +303,13 @@ public sealed partial class UnitCatalog
 
         public SensorDefinition Compile(LocomotionCatalog? locomotion) => new(Signatures,
             Concealments.Select(c => new ConcealmentDefinition(c.Channel, c.Counter, c.Terrain is null ? null :
-                (locomotion ?? throw new ArgumentException("Terrain concealment requires a terrain catalog.")).TerrainIndex(c.Terrain))),
+                (locomotion ?? throw new ArgumentException("Terrain concealment requires a terrain catalog.")).TerrainIndex(c.Terrain), c.Compile())),
             Detectors.Select(d => new DetectorDefinition(d.Channel, d.Signature, d.Range, d.Display, d.Counters,
                 (d.Health ? LiveObservationFields.Health : LiveObservationFields.None) |
                 (d.States ? LiveObservationFields.States : LiveObservationFields.None))), JamRange, StealthRange, DeployTicks);
     }
 
-    private sealed class ConcealmentOptions
+    private sealed class ConcealmentOptions : ConditionOptions
     {
         public string Channel { get; set; } = SensorDefinition.Optical;
         public string Counter { get; set; } = "";

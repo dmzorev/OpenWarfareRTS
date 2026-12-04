@@ -29,6 +29,8 @@ internal static class MapEditorChecks
             await CheckMap2D(plugin, tree, Check, "InitialPropertiesMap2D", isometric: false);
             await CheckDecorationMap(plugin, tree, Check);
             await CheckIsometricForest(plugin, tree, Check);
+            await CheckIsometricMountains(plugin, tree, Check);
+            await CheckIsometricHighway(plugin, tree, Check);
             editor.OpenSceneFromPath("res://examples/maps/AuthoringMap.tscn");
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
@@ -195,6 +197,11 @@ internal static class MapEditorChecks
         undo.Undo();
         check(map.DecorationSeed == -1, "Undo did not disable automatic decoration.");
         map.DecorationSeed = 41;
+        plugin.SetDecorationStamp(map, cell, "cliff", 1.4, 3);
+        plugin._Process(0.16);
+        check(plugin.Preview2D!.DecorationLayout.Single(item => item.Cell == manual) == new MapDecoration(manual, "cliff", 1.4, 3),
+            "The preview lost the manual scale or angle.");
+        undo.Undo();
         plugin.SetDecorationStamp(map, cell, null);
         plugin._Process(0.16);
         check(plugin.Preview2D!.DecorationLayout.All(item => item.Cell != manual), "Removing a stamp did not expose its original grass.");
@@ -242,15 +249,114 @@ internal static class MapEditorChecks
         var layout = plugin.Preview2D!.DecorationLayout.ToArray();
         check(map.Terrain!.TileSet.TileShape == TileSet.TileShapeEnum.Isometric && map.DecorationStamps.Count == 0 &&
             layout.Select(item => item.Variant).Distinct().Count() == 3 &&
+            layout.Select(item => item.Direction).Distinct().Count() == TerrainDecoration.DirectionCount &&
+            layout.Any(item => item.Scale > 1.15) && layout.All(item => item.Scale <= TerrainDecoration.MaximumTreeScale) &&
             layout.All(item => flat.Map.TerrainAt(item.Cell.X, item.Cell.Y) == "forest"),
             "The isometric preview did not place all three trees from forest tiles.");
         var verified = await plugin.BuildAsync(verify: true);
         check(verified?.Verification is { Tick: 8, EntityCount: 2 }, "Isometric forest playtest failed: " + plugin.Status);
         string path = ProjectSettings.GlobalizePath(map.CompiledPath);
         var compiled = MapCompiler.Read(new(path, File.ReadAllText(path)), catalog);
-        check(compiled.Map.Decorations.SequenceEqual(layout) && compiled.GameplayFingerprint == flat.GameplayFingerprint,
+        check(compiled.Map.Decorations.SequenceEqual(layout) && compiled.GameplayFingerprint == flat.GameplayFingerprint &&
+            compiled.Source.Objects.Single(item => item.Id == "tank").Scale == 1.25,
             "The isometric playtest received different tree placements or terrain.");
         GD.Print($"OPENRTS_ISOMETRIC_FOREST:{layout.Length} trees, data={compiled.DataFingerprint}");
+    }
+
+    private static async Task CheckIsometricMountains(OpenRtsEditorPlugin plugin, SceneTree tree, Action<bool, string> check)
+    {
+        const string scenePath = "res://examples/maps/IsometricMountains.tscn";
+        var editor = EditorInterface.Singleton;
+        editor.OpenSceneFromPath(scenePath);
+        for (int i = 0; i < 120 && editor.GetEditedSceneRoot()?.SceneFilePath != scenePath; i++)
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        if (editor.GetEditedSceneRoot() is not OpenRtsMap2D map || map.SceneFilePath != scenePath)
+            throw new InvalidOperationException("The isometric mountain sample did not open.");
+        await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+
+        var catalog = OpenRtsEditorPlugin.LoadCatalog(map);
+        var flat = MapCompiler.Compile(MapSceneExtractor2D.Extract(map), catalog);
+        plugin.RefreshPreview2D(map);
+        var layout = plugin.Preview2D!.DecorationLayout.ToArray();
+        var mountains = layout.Where(item => TerrainDecoration.IsMountainPiece(item.Variant)).ToArray();
+        var occupied = new Dictionary<GridCell, MapDecoration>();
+        foreach (var item in mountains)
+            foreach (var offset in TerrainDecoration.Footprint(item.Variant, item.Direction))
+                occupied.Add(new(item.Cell.X + offset.X, item.Cell.Y + offset.Y), item);
+        check(map.Terrain!.TileSet.TileShape == TileSet.TileShapeEnum.Isometric && map.DecorationStamps.Count == 0 &&
+            mountains.Select(item => item.Variant).ToHashSet().SetEquals(TerrainDecoration.Variants.Where(TerrainDecoration.IsMountainPiece)) &&
+            occupied.Keys.All(cell => flat.Map.TerrainAt(cell.X, cell.Y) == "mountains") &&
+            occupied.Count == flat.Source.Terrain.Cells.Count(i => flat.Source.Terrain.Palette[i] == "mountains") &&
+            occupied.Any(cell => occupied.TryGetValue(new(cell.Key.X + 1, cell.Key.Y), out var next) && next != cell.Value),
+            "The mountain preview did not pack all mountain models and join them across neighboring mountain tiles.");
+        var anchor = new Vector2I(3, 10);
+        var covered = new Vector2I(2, 11);
+        plugin.SetDecorationStamp(map, anchor, "mountain-peak", direction: 2);
+        plugin.RefreshPreview2D(map);
+        check(plugin.Preview2D!.DecorationLayout.Single(item => item.Cell == new GridCell(anchor.X, anchor.Y)) ==
+            new MapDecoration(new(anchor.X, anchor.Y), "mountain-peak", 1, 2), "The editor did not place a rotated mountain stamp.");
+        plugin.SetDecorationStamp(map, covered, null);
+        plugin.RefreshPreview2D(map);
+        check(map.DecorationStamps.Count == 0 && plugin.Preview2D!.DecorationLayout.SequenceEqual(layout),
+            "Removing a mountain through a covered cell did not restore the map preview.");
+        var verified = await plugin.BuildAsync(verify: true);
+        check(verified?.Verification is { Tick: 8, EntityCount: 2 }, "Isometric mountain playtest failed: " + plugin.Status);
+        string path = ProjectSettings.GlobalizePath(map.CompiledPath);
+        var compiled = MapCompiler.Read(new(path, File.ReadAllText(path)), catalog);
+        check(compiled.Map.Decorations.SequenceEqual(layout) && compiled.GameplayFingerprint == flat.GameplayFingerprint,
+            "The isometric mountain playtest received different mountains or gameplay terrain.");
+        var artwork = plugin.Preview2D.VisualLayout!;
+        var visualIds = artwork.Cells.Select(index => artwork.Palette[index]).ToArray();
+        check(visualIds.SequenceEqual(compiled.Source.Visual.Cells.Select(index => compiled.Source.Visual.Palette[index])) &&
+            visualIds.Contains("concrete") &&
+            visualIds.Contains("grass-dry") && visualIds.Contains("grass-clover"),
+            "The terrain brush preview and game differ or the new artwork is missing.");
+        GD.Print($"OPENRTS_ISOMETRIC_MOUNTAINS:{mountains.Length} pieces, {occupied.Count} cells, data={compiled.DataFingerprint}");
+    }
+
+    private static async Task CheckIsometricHighway(OpenRtsEditorPlugin plugin, SceneTree tree, Action<bool, string> check)
+    {
+        const string scenePath = "res://examples/maps/IsometricHighway.tscn";
+        var editor = EditorInterface.Singleton;
+        editor.OpenSceneFromPath(scenePath);
+        for (int i = 0; i < 120 && editor.GetEditedSceneRoot()?.SceneFilePath != scenePath; i++)
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        if (editor.GetEditedSceneRoot() is not OpenRtsMap2D map || map.SceneFilePath != scenePath)
+            throw new InvalidOperationException("The isometric highway sample did not open.");
+        await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+
+        var layer = map.GetNode<TileMapLayer>("Highway");
+        var wide = map.GetNode<TileMapLayer>("HighwayWide");
+        check(plugin.SelectHighwayLayer(map) == layer && plugin.SelectHighwayLayer(map, wide: true) == wide &&
+            map.VisualLayers.Count == 2, "A highway brush did not select its visual layer.");
+        var catalog = OpenRtsEditorPlugin.LoadCatalog(map);
+        var plain = MapCompiler.Compile(MapSceneExtractor2D.Extract(map), catalog);
+        int seed = map.DecorationSeed;
+        map.DecorationSeed = -1;
+        plugin.RefreshPreview2D(map);
+        var authored = plugin.Preview2D!.VisualLayout!;
+        check(authored.Palette[authored.Cells[10 * map.Size.X + 13]] == "highway-wide-15-05" &&
+            authored.Palette[authored.Cells[11 * map.Size.X + 20]] == "highway-wide-11-01" &&
+            authored.Palette[authored.Cells[10 * map.Size.X + 23]] == "highway-14",
+            "The highway preview lost the lanes or T junction while automatic decoration was disabled.");
+        map.DecorationSeed = seed;
+        plugin.RefreshPreview2D(map);
+        var verified = await plugin.BuildAsync(verify: true);
+        check(verified?.Verification is { Tick: 8, EntityCount: 2 }, "Highway playtest failed: " + plugin.Status);
+        string path = ProjectSettings.GlobalizePath(map.CompiledPath);
+        var compiled = MapCompiler.Read(new(path, File.ReadAllText(path)), catalog);
+        var preview = plugin.Preview2D.VisualLayout!;
+        check(preview.Cells.Select(index => preview.Palette[index]).SequenceEqual(
+            compiled.Source.Visual.Cells.Select(index => compiled.Source.Visual.Palette[index])) &&
+            compiled.GameplayFingerprint == plain.GameplayFingerprint &&
+            compiled.Map.VisualAt(0, 10) == "concrete" && compiled.Map.TerrainAt(13, 10) == "road" &&
+            compiled.Map.VisualAt(4, 20) == "concrete-bevel-08" && compiled.Map.VisualAt(28, 17) == "concrete" &&
+            compiled.Map.VisualIds.Any(id => id.StartsWith("water-grass-", StringComparison.Ordinal)) &&
+            compiled.Map.VisualIds.Any(id => id.StartsWith("water-mud-", StringComparison.Ordinal)) &&
+            compiled.Map.VisualIds.Any(id => id.StartsWith("grass-swamp-", StringComparison.Ordinal)),
+            "The highway playtest did not receive the exact authored road, natural terrain and preview artwork.");
+        GD.Print($"OPENRTS_ISOMETRIC_HIGHWAY:{layer.GetUsedCells().Count} narrow, {wide.GetUsedCells().Count} wide, data={compiled.DataFingerprint}");
     }
 
     private static async Task CheckMap2D(OpenRtsEditorPlugin plugin, SceneTree tree, Action<bool, string> check,
@@ -274,8 +380,11 @@ internal static class MapEditorChecks
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             if (editor.GetEditedSceneRoot() is OpenRtsMap2D opened && opened.SceneFilePath == scenePath)
                 map = opened;
+            else if (i == 30)
+                editor.OpenSceneFromPath(scenePath);
         }
-        if (map is null) throw new InvalidOperationException($"{sceneName} did not open in the editor.");
+        if (map is null)
+            throw new InvalidOperationException($"{sceneName} did not open in the editor. Active scene: {editor.GetEditedSceneRoot()?.SceneFilePath}.");
         editor.EditNode(map);
         await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
         await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);

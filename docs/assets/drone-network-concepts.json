@@ -1,0 +1,168 @@
+{
+  "tool": "ImageGen (built-in)",
+  "date": "2026-12-03",
+  "concepts": [
+    {
+      "id": "drone-station-bastion",
+      "group": "station",
+      "title": "Шестиугольный бастион",
+      "file": "sources/drone-network/drone-station-bastion.png",
+      "originFile": "exec-a7d664d6-5593-4837-bfeb-0f03c4d5db2f.png",
+      "prompt": "Original OpenWarfare videogame asset concept sheet. Same single design in two equally sized orthographic three-quarter isometric views, front-right on the left and rear-left on the right, camera 35 degrees above, whole subject within the frame. Plain slate-blue-grey studio background #20262e, soft contact shadow and studio lighting. Match a polished low-poly Blender render for an RTS, broad beveled surfaces with sparse panel lines, clear silhouette and readable colored shapes at game scale. Ground vehicles use pale sage-grey armor and charcoal mechanical parts, petrol-blue cabin glass and restrained hot fuchsia faction panels. Architecture uses dark warm graphite concrete and armored gray with clear fuchsia roof accents. Amber hazard paint and lamps used sparingly. Drones use the same style, very small relative to their host, with familiar guarded ducted fans. Show only fictional exterior design, no blueprints, no writing or letters, no watermark, no diagrams, no troops, no scenery or targets. Landscape 2:1 on one cohesive backdrop with a generous gap.\n\nA compact single-story hexagonal DRONE FACTORY AND RELAY, bunker-sized 2x2 square ground footprint, low splayed armored buttresses. Bold central circular roof elevator with a single tiny grey-green ducted quadrotor visibly nested on it, on both views. Two small amber hazard panels around the elevator. Offset bolted-back segmented short radio mast rises from one hex corner; fins are chunky and clearly belong to a communications relay. Side face has a modest lit service grille and glazed robotic assembly window. Layered fuchsia armor sectors on roof, no gun and no pad apron extending past its compact plinth.",
+      "width": 1774,
+      "height": 887,
+      "sha256": "72236e38f84660c281abec4119260a3f9fb37cd9a9a480532366be9318b67c21"
+    },
+    {
+      "id": "drone-station-hangar",
+      "group": "station",
+      "title": "Защищённый ангар",
+      "file": "sources/drone-network/drone-station-hangar.png",
+      "originFile": "exec-c59f99ff-24f5-4202-b834-5edd12adaabc.png",
+      "prompt": "Original OpenWarfare videogame asset concept sheet. Same single design in two equally sized orthographic three-quarter isometric views, front-right on the left and rear-left on the right, camera 35 degrees above, whole subject within the frame. Plain slate-blue-grey studio background #20262e, soft contact shadow and studio lighting. Match a polished low-poly Blender render for an RTS, broad beveled surfaces with sparse panel lines, clear silhouette and readable colored shapes at game scale. Ground vehicles use pale sage-grey armor and charcoal mechanical parts, petrol-blue cabin glass and restrained hot fuchsia faction panels. Architecture uses dark warm graphite concrete and armored gray with clear fuchsia roof accents. Amber hazard paint and lamps used sparingly. Drones use the same style, very small relative to their host, with familiar guarded ducted fans. Show only fictional exterior design, no blueprints, no writing or letters, no watermark, no diagrams, no troops, no scenery or targets. Landscape 2:1 on one cohesive backdrop with a generous gap.\n\nA bunker-size squat rectangular drone production-and-launch building, roughly 2x2 RTS tiles, recognizable chiefly by a full-width square drone garage opening into a short shallow ramp contained on the plinth. A tiny ducted drone is visible on the lip on the front view. Amber threshold marking, heavy slanted sidewalls, two broad fuchsia roof armor plates. A pair of short stacked paddle-shaped comms panels forms a back corner relay mast, readable from the rear as well. Rear and side include a tall cooling grille and a flush service door. Keep roof low and bold. Same launch garage and relay in both views; no extra attached facilities.",
+      "width": 1774,
+      "height": 887,
+      "sha256": "421b9ce6fd9a52924fcc35add32244c26088d093626ee97bdbd4ea6bcb606c4c"
+    },
+    {
+      "id": "drone-station-split",
+      "group": "station",
+      "title": "Два стартовых люка",
+      "file": "sources/drone-network/drone-station-split.png",
+      "originFile": "exec-4c2a57f3-310c-4bfe-9df5-f5101d34bb11.png",
+      "prompt": "Original OpenWarfare videogame asset concept sheet. Same single design in two equally sized orthographic three-quarter isometric views, front-right on the left and rear-left on the right, camera 35 degrees above, whole subject within the frame. Plain slate-blue-grey studio background #20262e, soft contact shadow and studio lighting. Match a polished low-poly Blender render for an RTS, broad beveled surfaces with sparse panel lines, clear silhouette and readable colored shapes at game scale. Ground vehicles use pale sage-grey armor and charcoal mechanical parts, petrol-blue cabin glass and restrained hot fuchsia faction panels. Architecture uses dark warm graphite concrete and armored gray with clear fuchsia roof accents. Amber hazard paint and lamps used sparingly. Drones use the same style, very small relative to their host, with familiar guarded ducted fans. Show only fictional exterior design, no blueprints, no writing or letters, no watermark, no diagrams, no troops, no scenery or targets. Landscape 2:1 on one cohesive backdrop with a generous gap.\n\nA bunker-size asymmetric rounded-trapezoid compact drone micro-factory and relay building. Two visually distinct roof seats, an open circular loft with a tiny drone rising directly above it, and adjacent closed octagonal hatch, built together in one armored low concrete mass. Side-by-side launch points and a short fixed sidewall vertical communications array with three broad blue-grey plates, not a dish. Fuchsia shoulder armor plates wrap around the outer corners. Amber safety bars, sloped walls, one recessed illuminated assembly window where a folded abstract drone silhouette can be seen. Minimal footprint and no extra outbuildings.",
+      "width": 1774,
+      "height": 887,
+      "sha256": "49e70276c6cf51a3573006a302e7c21f197133880b519b15a4ddadab889e05de"
+    },
+    {
+      "id": "drone-carrier-flatbed",
+      "group": "carrier",
+      "title": "Двухместная палуба",
+      "file": "sources/drone-network/drone-carrier-flatbed.png",
+      "originFile": "exec-c391e732-2bef-4aaa-8b74-49148e180acc.png",
+      "prompt": "Original OpenWarfare videogame asset concept sheet. Same single design in two equally sized orthographic three-quarter isometric views, front-right on the left and rear-left on the right, camera 35 degrees above, whole subject within the frame. Plain slate-blue-grey studio background #20262e, soft contact shadow and studio lighting. Match a polished low-poly Blender render for an RTS, broad beveled surfaces with sparse panel lines, clear silhouette and readable colored shapes at game scale. Ground vehicles use pale sage-grey armor and charcoal mechanical parts, petrol-blue cabin glass and restrained hot fuchsia faction panels. Architecture uses dark warm graphite concrete and armored gray with clear fuchsia roof accents. Amber hazard paint and lamps used sparingly. Drones use the same style, very small relative to their host, with familiar guarded ducted fans. Show only fictional exterior design, no blueprints, no writing or letters, no watermark, no diagrams, no troops, no scenery or targets. Landscape 2:1 on one cohesive backdrop with a generous gap.\n\nMobile fictional drone carrier on the familiar low-poly heavy 6x6 truck chassis, sloped compact forward cab, three chunky wheels on each side. The entire flat rear deck is a low twin drone cradle with two circular amber-edged nests side by side, a single compact Wedge drone with three shrouded fans sitting in one recess and the other recess empty, identical in both views. Fuchsia cab plates, a thin fuchsia side strip, and an offset folded communications fin between cab and load. Long, low silhouette with a visually unobstructed open deck. Exterior fictional game art, zero visible weapons, launcher barrels or ordnance.",
+      "width": 1774,
+      "height": 887,
+      "sha256": "4917ecfca4901b32dc9c8c07a8cd9e374b505b522eb42de10de5195b44f390e8"
+    },
+    {
+      "id": "drone-carrier-clamshell",
+      "group": "carrier",
+      "title": "Гусеничная раскрывающаяся кассета",
+      "file": "sources/drone-network/drone-carrier-clamshell.png",
+      "originFile": "exec-7b5a5d1a-dc50-4261-9ca0-58f0ce7d93e4.png",
+      "prompt": "Original OpenWarfare videogame asset concept sheet. Same single design in two equally sized orthographic three-quarter isometric views, front-right on the left and rear-left on the right, camera 35 degrees above, whole subject within the frame. Plain slate-blue-grey studio background #20262e, soft contact shadow and studio lighting. Match a polished low-poly Blender render for an RTS, broad beveled surfaces with sparse panel lines, clear silhouette and readable colored shapes at game scale. Ground vehicles use pale sage-grey armor and charcoal mechanical parts, petrol-blue cabin glass and restrained hot fuchsia faction panels. Architecture uses dark warm graphite concrete and armored gray with clear fuchsia roof accents. Amber hazard paint and lamps used sparingly. Drones use the same style, very small relative to their host, with familiar guarded ducted fans. Show only fictional exterior design, no blueprints, no writing or letters, no watermark, no diagrams, no troops, no scenery or targets. Landscape 2:1 on one cohesive backdrop with a generous gap.\n\nCompact low wide continuous-track carrier for futuristic videogame drones. Stubby wedge cab up front with angular blue glass and broad dark tracks, rear third is a single large shallow armored clamshell bay. Its two fuchsia-edged shells open to either side like a beetle wing case, showing a tiny three-duct wedge drone held in a charcoal nesting recess. Identical slightly splayed open position in both views. One short dorsal radio blade. Emphasize strong squat broad plated silhouette with visible tread blocks. No visible weapons, barrels, ordnance or launch mechanism detail.",
+      "width": 1774,
+      "height": 887,
+      "sha256": "f030a9e9a3d957e633c7f44e77fc84f6470ca921e96afb9e745bc4812c312fbd"
+    },
+    {
+      "id": "drone-carrier-rack",
+      "group": "carrier",
+      "title": "Выдвижная кассета",
+      "file": "sources/drone-network/drone-carrier-rack.png",
+      "originFile": "exec-cf67eff4-cd10-466e-a310-ffec5dfac67c.png",
+      "prompt": "Original OpenWarfare videogame asset concept sheet. Same single design in two equally sized orthographic three-quarter isometric views, front-right on the left and rear-left on the right, camera 35 degrees above, whole subject within the frame. Plain slate-blue-grey studio background #20262e, soft contact shadow and studio lighting. Match a polished low-poly Blender render for an RTS, broad beveled surfaces with sparse panel lines, clear silhouette and readable colored shapes at game scale. Ground vehicles use pale sage-grey armor and charcoal mechanical parts, petrol-blue cabin glass and restrained hot fuchsia faction panels. Architecture uses dark warm graphite concrete and armored gray with clear fuchsia roof accents. Amber hazard paint and lamps used sparingly. Drones use the same style, very small relative to their host, with familiar guarded ducted fans. Show only fictional exterior design, no blueprints, no writing or letters, no watermark, no diagrams, no troops, no scenery or targets. Landscape 2:1 on one cohesive backdrop with a generous gap.\n\nA slim armored 8x8 mobile drone carrier with four axles, elongated deep wheelbase, very low and narrow forward cab. Its back is an upright monolithic beveled fuchsia-striped cargo cabinet. A single shallow shelf slides out of the cabinet horizontally toward the rear, with one tiny three-fan wedge drone docked to it. On the cabinet top is a low folding rectangular communications slab. One pronounced cabinet and one deployed shelf provide a silhouette very different from an open flatbed or splayed clamshell. Same shelf position in both views. No visible weapons, barrels, ordnance, projectile launching or attack imagery.",
+      "width": 1774,
+      "height": 887,
+      "sha256": "99f1ea4a26420291a3bc35edd5735a3cbb373884565ccf82f134403d0123d49d"
+    },
+    {
+      "id": "drone-engineer-workshop",
+      "group": "engineer",
+      "title": "Колёсная мастерская",
+      "file": "sources/drone-network/drone-engineer-workshop.png",
+      "originFile": "exec-c814633f-e152-47a8-b409-acefb6794c69.png",
+      "prompt": "Original OpenWarfare videogame asset concept sheet. Same single design in two equally sized orthographic three-quarter isometric views, front-right on the left and rear-left on the right, camera 35 degrees above, whole subject within the frame. Plain slate-blue-grey studio background #20262e, soft contact shadow and studio lighting. Match a polished low-poly Blender render for an RTS, broad beveled surfaces with sparse panel lines, clear silhouette and readable colored shapes at game scale. Ground vehicles use pale sage-grey armor and charcoal mechanical parts, petrol-blue cabin glass and restrained hot fuchsia faction panels. Architecture uses dark warm graphite concrete and armored gray with clear fuchsia roof accents. Amber hazard paint and lamps used sparingly. Drones use the same style, very small relative to their host, with familiar guarded ducted fans. Show only fictional exterior design, no blueprints, no writing or letters, no watermark, no diagrams, no troops, no scenery or targets. Landscape 2:1 on one cohesive backdrop with a generous gap.\n\nFictional 6x6 mobile drone engineering workshop, boxy stepped service body behind a sloping blue-glass cab. Show a fold-down side workbench with two bright orange industrial tool cartridges organized as bold shapes and one small grey-green twin-duct engineering drone perched on a swing-out cradle, tool arms folded underneath. Two large service doors, top recessed hatch and one yellow-black stripe. Fuchsia on cab and single upper workshop strip. Compact enclosed toolbox silhouette. Vehicle does its work using the drone. Same deployed side cradle and drone in both views, no construction site or people.",
+      "width": 1774,
+      "height": 887,
+      "sha256": "3acafcd040b60060013aaa080e51424873ea9e6b4b4e7e0bfca9e9024851fdca"
+    },
+    {
+      "id": "drone-engineer-gantry",
+      "group": "engineer",
+      "title": "Гусеничный портал",
+      "file": "sources/drone-network/drone-engineer-gantry.png",
+      "originFile": "exec-2acbb654-0c7f-44aa-a479-6deecc670385.png",
+      "prompt": "Original OpenWarfare videogame asset concept sheet. Same single design in two equally sized orthographic three-quarter isometric views, front-right on the left and rear-left on the right, camera 35 degrees above, whole subject within the frame. Plain slate-blue-grey studio background #20262e, soft contact shadow and studio lighting. Match a polished low-poly Blender render for an RTS, broad beveled surfaces with sparse panel lines, clear silhouette and readable colored shapes at game scale. Ground vehicles use pale sage-grey armor and charcoal mechanical parts, petrol-blue cabin glass and restrained hot fuchsia faction panels. Architecture uses dark warm graphite concrete and armored gray with clear fuchsia roof accents. Amber hazard paint and lamps used sparingly. Drones use the same style, very small relative to their host, with familiar guarded ducted fans. Show only fictional exterior design, no blueprints, no writing or letters, no watermark, no diagrams, no troops, no scenery or targets. Landscape 2:1 on one cohesive backdrop with a generous gap.\n\nChunky squat tracked engineering-drone service vehicle, distinct from a tank or truck. Broad open REAR industrial gantry with two angular orange uprights and a transverse beam with lamps. A clearly small two-duct utility drone hangs beneath the beam between the uprights, its orange grabber and service head visible pointing down. Cab forward, armored wedge nose with petrol-blue glass, exposed open air through gantry, small grey tool drawers low on sides, fuchsia nose marking and corner patches. Large industrial negative space and hazard stripes. The gantry is part of the parked drone cradle for construction and repair work. Same configuration in both views.",
+      "width": 1774,
+      "height": 887,
+      "sha256": "1282b6ae7b23462fa99d54544bee2a8d36b8f62e41ecd72830c92a5e61de5420"
+    },
+    {
+      "id": "drone-engineer-tender",
+      "group": "engineer",
+      "title": "Полевой сервисный модуль",
+      "file": "sources/drone-network/drone-engineer-tender.png",
+      "originFile": "exec-1fb730e9-bfed-4782-8362-521c4319f560.png",
+      "prompt": "Original OpenWarfare videogame asset concept sheet. Same single design in two equally sized orthographic three-quarter isometric views, front-right on the left and rear-left on the right, camera 35 degrees above, whole subject within the frame. Plain slate-blue-grey studio background #20262e, soft contact shadow and studio lighting. Match a polished low-poly Blender render for an RTS, broad beveled surfaces with sparse panel lines, clear silhouette and readable colored shapes at game scale. Ground vehicles use pale sage-grey armor and charcoal mechanical parts, petrol-blue cabin glass and restrained hot fuchsia faction panels. Architecture uses dark warm graphite concrete and armored gray with clear fuchsia roof accents. Amber hazard paint and lamps used sparingly. Drones use the same style, very small relative to their host, with familiar guarded ducted fans. Show only fictional exterior design, no blueprints, no writing or letters, no watermark, no diagrams, no troops, no scenery or targets. Landscape 2:1 on one cohesive backdrop with a generous gap.\n\nShort articulated 4+2 wheeled sci-fi engineering tender. High forward cab with wraparound blue glass and fuchsia shoulder patches, compact rear low equipment carrier on one axle joined directly by a beefy pivot, one single vehicle. The angular rear has a bright orange external tool-carousel with bold swappable orange and graphite heads and a small grey-green two-duct construction drone docked beside it on a beveled raised perch. One square blue maintenance lamp. The narrow pinched waist, stepped volumes and offset high circular equipment carousel make a strong isometric silhouette. Drone has folded orange work arms beneath. Same complete configuration in both views.",
+      "width": 1774,
+      "height": 887,
+      "sha256": "f51e0f870d61075f3b71f630eccf006a26a3bf82d1438eaf2b1cacca5765daad"
+    },
+    {
+      "id": "drone-supply-flat-rack",
+      "group": "supply",
+      "title": "Приёмная площадка и боковые гнёзда",
+      "file": "sources/drone-network/drone-supply-flat-rack.png",
+      "originFile": "exec-f47b7728-fe14-4e50-9d9c-62892db9f046.png",
+      "prompt": "Original OpenWarfare videogame asset concept sheet. Same single design in two equally sized orthographic three-quarter isometric views, front-right on the left and rear-left on the right, camera 35 degrees above, whole subject within the frame. Plain slate-blue-grey studio background #20262e, soft contact shadow and studio lighting. Match a polished low-poly Blender render for an RTS, broad beveled surfaces with sparse panel lines, clear silhouette and readable colored shapes at game scale. Ground vehicles use pale sage-grey armor and charcoal mechanical parts, petrol-blue cabin glass and restrained hot fuchsia faction panels. Architecture uses dark warm graphite concrete and armored gray with clear fuchsia roof accents. Amber hazard paint and lamps used sparingly. Drones use the same style, very small relative to their host, with familiar guarded ducted fans. Show only fictional exterior design, no blueprints, no writing or letters, no watermark, no diagrams, no troops, no scenery or targets. Landscape 2:1 on one cohesive backdrop with a generous gap.\n\nFictional mobile supply distribution center on a long heavy 8x8 wheeled carrier. Large open rectangular TOP receiving cradle for a sealed cargo module lowered from above by a transport aircraft, no aircraft shown. A seated stout ochre standardized sealed crate marked only by two yellow bands makes the top-loading interface readable. On both rear corners, tiny distinct grey-green delivery drones with two ducted fans dock on slim side shelves; one has a small ochre sealed box visible beneath. Fuchsia cab plates, golden cargo rails and dark grey deck. Vehicle is fully self-contained, no separate generators, no visible contents or military hardware; same arrangement both views.",
+      "width": 1774,
+      "height": 887,
+      "sha256": "41b4897a1b580afc1a3f3cd1b8463e8a68b2e589b9d9fdcf6a0ad7fc947bb25c"
+    },
+    {
+      "id": "drone-supply-vault",
+      "group": "supply",
+      "title": "Бронированный склад",
+      "file": "sources/drone-network/drone-supply-vault.png",
+      "originFile": "exec-a2ce3c98-578a-44ad-bc69-274ce2cba373.png",
+      "prompt": "Original OpenWarfare videogame asset concept sheet. Same single design in two equally sized orthographic three-quarter isometric views, front-right on the left and rear-left on the right, camera 35 degrees above, whole subject within the frame. Plain slate-blue-grey studio background #20262e, soft contact shadow and studio lighting. Match a polished low-poly Blender render for an RTS, broad beveled surfaces with sparse panel lines, clear silhouette and readable colored shapes at game scale. Ground vehicles use pale sage-grey armor and charcoal mechanical parts, petrol-blue cabin glass and restrained hot fuchsia faction panels. Architecture uses dark warm graphite concrete and armored gray with clear fuchsia roof accents. Amber hazard paint and lamps used sparingly. Drones use the same style, very small relative to their host, with familiar guarded ducted fans. Show only fictional exterior design, no blueprints, no writing or letters, no watermark, no diagrams, no troops, no scenery or targets. Landscape 2:1 on one cohesive backdrop with a generous gap.\n\nFictional low wide tracked cargo vault vehicle for delivering sealed game supply boxes via tiny carrier drones. Heavy graphite treads, stubby asymmetric blue-glass cab in the left corner and bulky low armored storage body; oversized top-loading yellow-bordered recessed square hatch set into the broad flat roof, one modular ochre crate seated flush. A wide rear armored service flap is open enough to form a loading ledge for a single small ducted-fan delivery drone holding an ochre box. Simple flat roof, strong squat mass, fuchsia owner bands, warm amber status lamps. Only closed containers and cargo handling visible, no aircraft, exterior views of the same assembly.",
+      "width": 1774,
+      "height": 887,
+      "sha256": "4e0c3aa7b3fe99838b54af11735e91f35fec343156641ff5aa1cd5285a55cf28"
+    },
+    {
+      "id": "drone-supply-catamaran",
+      "group": "supply",
+      "title": "Центральный док и боковые палубы",
+      "file": "sources/drone-network/drone-supply-catamaran.png",
+      "originFile": "exec-374c757c-7116-4424-b209-15e8029fa60d.png",
+      "prompt": "Original OpenWarfare videogame asset concept sheet. Same single design in two equally sized orthographic three-quarter isometric views, front-right on the left and rear-left on the right, camera 35 degrees above, whole subject within the frame. Plain slate-blue-grey studio background #20262e, soft contact shadow and studio lighting. Match a polished low-poly Blender render for an RTS, broad beveled surfaces with sparse panel lines, clear silhouette and readable colored shapes at game scale. Ground vehicles use pale sage-grey armor and charcoal mechanical parts, petrol-blue cabin glass and restrained hot fuchsia faction panels. Architecture uses dark warm graphite concrete and armored gray with clear fuchsia roof accents. Amber hazard paint and lamps used sparingly. Drones use the same style, very small relative to their host, with familiar guarded ducted fans. Show only fictional exterior design, no blueprints, no writing or letters, no watermark, no diagrams, no troops, no scenery or targets. Landscape 2:1 on one cohesive backdrop with a generous gap.\n\nFictional mobile 6x6 forward logistics vehicle with a short rounded olive cab, and two tall narrow cargo pods like twin pontoons along the rear sides. A clearly visible open central cargo saddle between these side pods receives one large sealed ochre container from above, top unobstructed. Small simple drone landing decks on the outside tops of both pods, one has a small twin-duct delivery drone with a little sealed yellow box clipped underneath, the other empty. Bright thin gold supply stripe across the fuchsia owner-painted front corners, charcoal bumpers. Shape reads like a U in plan from above. No loading aircraft or visible crate contents. Same single vehicle and configuration front and rear.",
+      "width": 1774,
+      "height": 887,
+      "sha256": "021e3c1715f8c84f6181d442d5c749d3cfd865c45e867c01e151db1c25728c49"
+    }
+  ],
+  "preview": {
+    "file": "sources/drone-network/preview.png",
+    "sha256": "d57e76d492cbdf9af317ce94ba62138f07341c23f8f0ec3d4dd37c32d606b9ec"
+  },
+  "revisions": [
+    {
+      "id": "drone-station-microfactory-refined",
+      "group": "station",
+      "title": "Микрозавод с центральным стартовым лифтом",
+      "file": "sources/drone-network/drone-station-microfactory-refined.png",
+      "originFile": "exec-8655c4ff-e548-4cae-b225-589d92db08b2.png",
+      "tool": "ImageGen (built-in)",
+      "prompt": "Create one updated fictional OpenWarfare RTS asset concept as an edit and synthesis of these two exact reference sheets. Image 1 (the two-hatch microfactory) is the edit target for the entire building body. Image 2 (single launch ring on the hex bunker) is the source ONLY for the antenna, the circular launch section, and the style of its drone. Keep the structure compact, roughly the same ground footprint as a small bunker. IMPORTANT silhouette: retain Image 1's broad trapezoid front with clipped corners, multi-tier asymmetric machinery quarters and non-radial walls. Build a beveled rectangular/trapezoidal single-story volume with one pronounced sloping magenta cheek on the front-left and a shorter lower dark angular service wing projecting at the rear-right; the plinth follows that stepped outline, and the long front and back faces are clearly longer than the side faces. This should read as a compact industrial production building. Do not copy the hexagonal or radial floor plan, symmetry, or six buttresses from Image 2. Use the blue-grey armor, graphite base, saturated fuchsia panels and small amber industrial highlights of the references. Preserve the distinctive large inset production window on the long front face, with restrained warm/cool light and an abstract assembly fixture and small folded drone visible through it. Below the window use a plain service sill, without pads, door-shaped bays, or other launch stations.\nOn the main roof at the geometric center of the building, replace both hatches of Image 1 with EXACTLY ONE circular recessed launch elevator section from Image 2. Broad segmented graphite collar with a yellow hazard ring, shallow inner dark well, a few rectangular amber marker lights. There is only that one opening, at roof center, and one small grey-green ducted quadrotor rising immediately above it in each view. Nothing hangs directly over the ring and it is clearly visible from both views. The remaining roof area is clean stepped armor, modest rectangular cooling grills and fuchsia plates. Place the original antenna of Image 2 on the lower rear corner of the service wing, positively off-center and clear of the launch ring: one dark round vertical mast, two chunky upright paddle-shaped panel antennas at the sides with fuchsia edging and a third small panel forward, armored foot, bundled cable and ONE amber beacon at top. It is recognizably the same antenna, not the stack of three horizontal panels from Image 1. Preserve original game visual style: polished low-poly Blender asset look, strong readable shapes, moderate bevels, one dark slate background, mild studio shadows. Show the SAME single design and same antenna placement in exactly two wide side-by-side full-body orthographic three-quarter isometric renders, left front-right, right rear-left, evenly scaled at 35 degrees view angle with generous margins and no clipping. No lettering, no diagrams, no other vehicles, explosions, weapons or scenery.",
+      "references": [
+        {
+          "role": "body",
+          "file": "sources/drone-network/drone-station-split.png",
+          "sha256": "49e70276c6cf51a3573006a302e7c21f197133880b519b15a4ddadab889e05de"
+        },
+        {
+          "role": "antenna-and-launch-section",
+          "file": "sources/drone-network/drone-station-bastion.png",
+          "sha256": "72236e38f84660c281abec4119260a3f9fb37cd9a9a480532366be9318b67c21"
+        }
+      ],
+      "width": 1774,
+      "height": 887,
+      "sha256": "907fd859af282b2ede5047ed1049862e5e8e35c34b849e99408ed9e323332461"
+    }
+  ]
+}

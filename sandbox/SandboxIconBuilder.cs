@@ -70,7 +70,7 @@ public partial class SandboxIconBuilder : Node
                 if (binding.Model is null) continue;
                 string modelId = manifest.Settings.Presentation.ModelOverrides.GetValueOrDefault(binding.Model, binding.Model);
                 if (requested.Count > 0 && !requested.Contains(unit.Id) && !requested.Contains(modelId) && !requested.Contains(binding.Model)) continue;
-                if (vehicles && (!unit.Movable || unit.Armor is not (ArmorKind.Light or ArmorKind.Mechanical))) continue;
+                if (vehicles && (!unit.Movable || unit.Armor is not ("Light" or "Mechanical"))) continue;
                 matched.Add(unit.Id); matched.Add(modelId); matched.Add(binding.Model);
                 if (completed.ContainsKey(modelId)) continue;
                 var facing = FacingDirectionFor(width);

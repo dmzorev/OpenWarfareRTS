@@ -1,0 +1,21 @@
+terrain-amphibious-engineer:
+  Inherits: engineer
+  TerrainConditions:
+    Grants:
+      water: [afloat]
+  Presentation:
+    Model: terrain-amphibious-engineer
+    Name: Инженер-амфибия
+    Animations: [idle, move, repair, swim-idle, swim]
+    ConditionStates:
+      swimming: { RequiresCondition: [afloat], Idle: swim-idle, Move: swim }
+
+terrain-forest-scout:
+  Inherits: rifleman
+  TerrainConditions:
+    Grants:
+      forest: [forest-cover]
+  Sensors:
+    Concealments:
+      - { Channel: optical, Counter: forest-camouflage, RequiresCondition: [forest-cover] }
+  Presentation: { Name: Лесной разведчик }

@@ -5,6 +5,7 @@ Rules:
   - topdown/units
   - labs/ramp-units.yaml
 Terrain: [common/terrain.yaml, labs/ramp-locomotors.yaml]
+Armor: [common/armor.yaml]
 Weapons: [common/weapons]
 Models: [common/models]
 Effects:

@@ -303,8 +303,8 @@ public partial class Sandbox : Node3D
         if (_showcase)
         {
             _modelCatalog = _manifest.LoadModels();
-            _sprites = new(catalog, _modelCatalog, TeamColor);
-            _combatEffects = new(catalog, EffectCatalog.Load(_manifest.Effects), _modelCatalog);
+            _sprites = new(catalog, _modelCatalog, TeamColor) { ObjectScales = _mapMatch?.ObjectScales };
+            _combatEffects = new(catalog, EffectCatalog.Load(_manifest.Effects), _modelCatalog) { ObjectScales = _mapMatch?.ObjectScales };
             AddChild(_combatEffects.Node);
             var entry = InstantiateMapScene(_mapMatch?.Map);
             Texture2D TextureFor(string id) => entry is not null && entry.VisualTextures.TryGetValue(id, out var texture) && texture is not null
@@ -320,21 +320,22 @@ public partial class Sandbox : Node3D
                     _buildings ? BuildingScenario.Height : ShowcaseScenario.Height, _buildings ? 1 : ShowcaseScenario.TileSize,
                     ShowcaseScenario.TerrainIds, _buildings ? BuildingScenario.TerrainAt : ShowcaseScenario.TerrainAt, TextureFor);
             if (view is not null) AddChild(view.Node);
-            ShaderMaterial? sceneryMaterial = null;
+            IReadOnlyList<ShaderMaterial> sceneryMaterials = [];
             if (map is { Decorations.Count: > 0 })
             {
                 var decoration = new TerrainDecorationView(map.Decorations, _manifest.Settings.Presentation.Camera, PlayerFog);
-                sceneryMaterial = decoration.TreeMaterial;
+                sceneryMaterials = decoration.Materials;
                 AddChild(decoration.Node);
                 if (_verifySimulation)
                 {
                     decoration.VerifyLayout(map.Decorations);
                     GD.Print($"OPENRTS_MAP_DECORATIONS:{map.Decorations.Count}");
-                    if (decoration.MeshVariantCount > 0) GD.Print($"OPENRTS_MAP_TREE_MESHES:{decoration.MeshVariantCount}");
+                    if (decoration.TreeVariantCount > 0) GD.Print($"OPENRTS_MAP_TREE_MESHES:{decoration.TreeVariantCount}");
+                    if (decoration.MountainVariantCount > 0) GD.Print($"OPENRTS_MAP_MOUNTAIN_MESHES:{decoration.MountainVariantCount}");
                 }
             }
             AddChild(_sprites.Node);
-            if (PlayerFog) { _fogView = new() { SceneryMaterial = sceneryMaterial }; AddChild(_fogView.Node); }
+            if (PlayerFog) { _fogView = new() { SceneryMaterials = sceneryMaterials }; AddChild(_fogView.Node); }
             CreateSelectionRing();
             if (entry is not null) AddChild(entry);
         }

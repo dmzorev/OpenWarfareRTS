@@ -8,9 +8,10 @@ namespace OpenWarfareRTS.Content;
 public sealed class LocomotionCatalog
 {
     public ReadOnlyCollection<string> Terrains { get; }
+    public ReadOnlyCollection<int> FlightObstacleHeights { get; }
     public ReadOnlyDictionary<string, Locomotor> Profiles { get; }
-    private LocomotionCatalog(string[] terrains, Dictionary<string, Locomotor> profiles)
-    { Terrains = Array.AsReadOnly(terrains); Profiles = new(profiles); }
+    private LocomotionCatalog(string[] terrains, int[] flightObstacleHeights, Dictionary<string, Locomotor> profiles)
+    { Terrains = Array.AsReadOnly(terrains); FlightObstacleHeights = Array.AsReadOnly(flightObstacleHeights); Profiles = new(profiles); }
     public byte TerrainIndex(string name)
     {
         int index = Terrains.IndexOf(name);
@@ -23,7 +24,7 @@ public sealed class LocomotionCatalog
             .Register<TerrainOptions>("Terrain", (_, _, options) => options)
             .Register<LocomotorOptions>("Locomotor", (_, _, options) => options);
         registry.ValidateTemplates(definitions);
-        var terrains = new List<(string Id, bool Default)>();
+        var terrains = new List<(string Id, TerrainOptions Options)>();
         var profiles = new Dictionary<string, LocomotorOptions>(StringComparer.Ordinal);
         foreach (var (id, node) in definitions.Concrete)
         {
@@ -31,24 +32,31 @@ public sealed class LocomotionCatalog
             var terrain = traits.All<TerrainOptions>().SingleOrDefault();
             var profile = traits.All<LocomotorOptions>().SingleOrDefault();
             if ((terrain is null) == (profile is null)) throw node.Error(id, "Declare exactly one Terrain or Locomotor.");
-            if (terrain is not null) terrains.Add((id, terrain.Default));
+            if (terrain is not null)
+            {
+                if (terrain.FlightObstacleHeight is < 0 or > 16384)
+                    throw node.Error(id + ".Terrain.FlightObstacleHeight", "Expected a height in [0, 16384] world units.");
+                terrains.Add((id, terrain));
+            }
             else profiles.Add(id, profile!);
         }
-        if (terrains.Count is < 1 or > 256 || terrains.Count(t => t.Default) != 1)
+        if (terrains.Count is < 1 or > 256 || terrains.Count(t => t.Options.Default) != 1)
             throw new ArgumentException("Declare 1..256 terrains and exactly one Default terrain.", nameof(sources));
-        var names = terrains.OrderByDescending(t => t.Default).ThenBy(t => t.Id, StringComparer.Ordinal).Select(t => t.Id).ToArray();
+        var ordered = terrains.OrderByDescending(t => t.Options.Default).ThenBy(t => t.Id, StringComparer.Ordinal).ToArray();
+        var names = ordered.Select(t => t.Id).ToArray();
         var result = new Dictionary<string, Locomotor>(StringComparer.Ordinal);
         foreach (var (id, profile) in profiles.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
             var node = definitions.Concrete.Single(p => p.Key == id).Value;
-            if (profile.Terrain is null || profile.Terrain.Count != names.Length || profile.Terrain.Keys.Any(k => !names.Contains(k)))
-                throw node.Error(id + ".Locomotor.Terrain", "Define exactly one rule for every declared terrain.");
+            foreach (var name in profile.Terrain.Keys)
+                if (!names.Contains(name))
+                    throw node.Error(id + ".Locomotor.Terrain." + name, "Unknown terrain: " + name);
             try
             {
                 result.Add(id, new(id, names.Select(name =>
                 {
-                    var rule = profile.Terrain[name];
-                    if (rule is null) throw node.Error(id + ".Locomotor.Terrain." + name, "A terrain rule must be a mapping.");
+                    if (!profile.Terrain.TryGetValue(name, out var rule)) return TerrainRule.Ground;
+                    if (rule.Speed == 0) return TerrainRule.Blocked;
                     return new TerrainRule(rule.Traverse, rule.CanStop ?? rule.Traverse,
                         rule.Speed ?? (rule.Traverse ? 1024 : 0), rule.Cost ?? (rule.Traverse ? 1024 : 0));
                 }), maximumSlope: profile.MaximumSlope, maximumStep: profile.MaximumStep, maximumDepth: profile.MaximumDepth, pathfinding: profile.Pathfinding));
@@ -56,9 +64,13 @@ public sealed class LocomotionCatalog
             catch (ArgumentException error) { throw node.Error(id + ".Locomotor", error.Message); }
         }
         if (result.Count == 0) throw new ArgumentException("Declare at least one Locomotor.", nameof(sources));
-        return new(names, result);
+        return new(names, ordered.Select(t => t.Options.FlightObstacleHeight).ToArray(), result);
     }
-    private sealed class TerrainOptions { public bool Default { get; set; } }
+    private sealed class TerrainOptions
+    {
+        public bool Default { get; set; }
+        public int FlightObstacleHeight { get; set; }
+    }
     private sealed class LocomotorOptions
     {
         public Dictionary<string, RuleOptions> Terrain { get; set; } = new();

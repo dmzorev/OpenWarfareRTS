@@ -120,7 +120,8 @@ public partial class OpenRtsEditorPlugin
             }
             _preview2D.Reset(MapProjection2D.From(layer));
             _preview2D.ShowRelief([], _focusedCell);
-            if (!_show2D.ButtonPressed && !_showRelief.ButtonPressed && root.DecorationSeed < 0 && root.DecorationStamps.Count == 0)
+            if (!_show2D.ButtonPressed && !_showRelief.ButtonPressed && root.DecorationSeed < 0 &&
+                root.DecorationStamps.Count == 0 && root.VisualLayers.Count == 0)
             { _reliefSummary.Text = ""; return; }
 
             if (_manifest2D is null)
@@ -133,8 +134,12 @@ public partial class OpenRtsEditorPlugin
             }
             _previewStartSets.Visible = root.IsSkirmish;
             var basis = MapSceneExtractor2D.Extract(root);
+            var palette = root.DecorationSeed >= 0 && _manifest2D.ReadTerrainArtwork() is { } artwork
+                ? TerrainArtwork.Load(artwork, _catalog2D!.Locomotion!) : null;
             var source = TerrainDecoration.Apply(basis, _catalog2D!, ActiveDecorationSeed(root.DecorationSeed),
-                ReadDecorationStamps(root).ToDictionary());
+                ReadDecorationStamps(root).ToDictionary(), scales: ReadDecorationScales(root).ToDictionary(),
+                directions: ReadDecorationDirections(root).ToDictionary(), artwork: palette,
+                lockedArtwork: palette is null ? null : LockedArtwork(root));
             _preview2D.ApplyDecorations(source, basis, _manifest2D.Settings.Presentation.Camera);
             // A draft can show the terrain and placement markers before it has a valid match.
             var terrain = new MapSource(source.Id, false, source.Width, source.Height, source.Terrain, source.Visual, [], [],

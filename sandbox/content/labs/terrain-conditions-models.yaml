@@ -1,0 +1,8 @@
+terrain-amphibious-engineer:
+  Inherits: iso-engineer
+  Model:
+    States:
+      swimming: { Tint: [0.74, 0.88, 1.0], Scale: 0.94, Opacity: 1.0 }
+    Animations:
+      swim-idle: { Sequence: stand, Parts: [body], Bob: 0.045 }
+      swim: { Sequence: travel, Parts: [body], Bob: 0.080 }

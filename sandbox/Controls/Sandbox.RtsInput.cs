@@ -218,14 +218,42 @@ public partial class Sandbox
     private bool Ally(EntityPose pose) => pose.Presentation.Owner != 0 && pose.Presentation.Owner == CommandOwner;
     private bool Enemy(EntityPose pose) => pose.Presentation.Owner != 0 && !SetupAllied(pose.Presentation.Owner, CommandOwner) && _catalog!.Units[pose.UnitType].Destruction != DestructionPolicy.Invulnerable;
     private bool ExplicitAttackTarget(EntityPose pose) => Enemy(pose) || IsBridgeTarget(pose) && IsBridgeOpen(pose.Id);
-    private bool RepairTarget(EntityPose pose) => (Ally(pose) || IsBridgeTarget(pose)) &&
-        pose.Health < _catalog!.Units[pose.UnitType].MaxHealth && _catalog.Units[pose.UnitType].Armor != ArmorKind.Living;
+    private bool RepairTarget(EntityPose pose)
+    {
+        var target = _catalog!.Units[pose.UnitType];
+        if (!(Ally(pose) || IsBridgeTarget(pose)) || pose.Health >= target.MaxHealth) return false;
+        foreach (var id in _selection.Ids)
+            if (_selectionPoses.TryGetValue(id, out var source) && _catalog.Units[source.UnitType].Weapons.Any(m =>
+                m.Weapon.Effect == WeaponEffect.Repair && m.Weapon.Modifier(target.Armor) > 0)) return true;
+        return false;
+    }
     private bool CanDamageSelected(EntityPose victim)
     {
         var target = _catalog!.Units[victim.UnitType];
         var categories = target.Flight is { } flight && victim.Flight.Airborne ? flight.Categories : target.TargetCategories;
-        return ActiveRecipients().Any(id => _catalog.Units[_selectionPoses[id].UnitType].Weapons.Any(m =>
-            m.Weapon.Effect == WeaponEffect.Damage && m.Weapon.CanTarget(categories) && m.Weapon.Modifier(target.Armor) > 0));
+        foreach (var id in _selection.Ids)
+        {
+            if (!_selectionPoses.TryGetValue(id, out var source) || source.Construction.Active) continue;
+            var type = _catalog.Units[source.UnitType];
+            if (type.Movable && source.Upgrade.Active) continue;
+            if (CanHit(source, fromTransport: false)) return true;
+            if (type.TransportFor(source.Upgrade.Completed) is { FireFromInside: true } &&
+                _storedPoses.Any(cargo => cargo.Carrier == id && CanHit(cargo, fromTransport: true))) return true;
+        }
+        return false;
+
+        bool CanHit(EntityPose source, bool fromTransport)
+        {
+            var type = _catalog.Units[source.UnitType];
+            for (int i = 0; i < type.Weapons.Count; i++)
+            {
+                var mount = type.Weapons[i];
+                if ((!fromTransport || mount.FireFromTransport) && type.MountEnabled(i, source.Upgrade.Completed) &&
+                    mount.Weapon.Effect == WeaponEffect.Damage && mount.Weapon.CanTarget(categories) &&
+                    mount.Weapon.Modifier(target.Armor) > 0) return true;
+            }
+            return false;
+        }
     }
     private bool CapturableTarget(EntityPose pose) => !SetupAllied(pose.Presentation.Owner, CommandOwner) && _catalog!.Units[pose.UnitType].Capturable is not null;
     private bool AbilityTarget(AbilityDefinition ability, UnitDefinition type, EntityPose target)
@@ -235,7 +263,8 @@ public partial class Sandbox
         if (ability.Kind == AbilityKind.Harvest) return HarvestTarget(target);
         var weapon = type.Weapons.First(m => m.Id == ability.Mount).Weapon;
         return weapon.Effect == WeaponEffect.Repair ? (Ally(target) || IsBridgeTarget(target)) &&
-            target.Health < _catalog!.Units[target.UnitType].MaxHealth && weapon.Modifier(_catalog.Units[target.UnitType].Armor) > 0 : Enemy(target);
+            target.Health < _catalog!.Units[target.UnitType].MaxHealth && weapon.Modifier(_catalog.Units[target.UnitType].Armor) > 0
+            : Enemy(target) && weapon.Modifier(_catalog!.Units[target.UnitType].Armor) > 0;
     }
     private EntityId[] Controlled() => _selection.Snapshot().Where(id => _selectionPoses.TryGetValue(id, out var pose) && Controls(pose.Presentation.Owner)).ToArray();
     private bool HasAttackMount(EntityPose pose, UnitDefinition type) =>
@@ -313,11 +342,13 @@ public partial class Sandbox
                 UnitActionKind.Land => type.Flight is { NeedsRunway: false }, UnitActionKind.ReturnToBase => type.Flight is not null,
                 UnitActionKind.Repair => type.Weapons.Any(m => m.Weapon.Effect == WeaponEffect.Repair), _ => true };
         });
-        if (kind == UnitActionKind.Attack && (!_selectionPoses.TryGetValue(target, out var attacked) || !ExplicitAttackTarget(attacked)))
-        { _notice = "Выберите вражеский юнит или открытый мост для атаки."; return false; }
-        if (kind == UnitActionKind.Attack && _selectionPoses.TryGetValue(target, out var airTarget) &&
-            _catalog!.Units[airTarget.UnitType].Flight is not null && !CanDamageSelected(airTarget))
-        { _notice = "Выбранное оружие не поражает эту категорию цели."; return false; }
+        if (kind == UnitActionKind.Attack)
+        {
+            if (!_selectionPoses.TryGetValue(target, out var victim) || !ExplicitAttackTarget(victim))
+            { _notice = "Выберите вражеский юнит или открытый мост для атаки."; return false; }
+            if (!CanDamageSelected(victim))
+            { _notice = "Выбранное оружие не поражает эту цель."; return false; }
+        }
         if (kind == UnitActionKind.Repair && (!_selectionPoses.TryGetValue(target, out var repaired) || !RepairTarget(repaired)))
         { _notice = "Выберите повреждённую союзную технику, здание или мост для ремонта."; return false; }
         var recipients = ids.Where(id => target.Value == 0 || !_selectionPoses.TryGetValue(target, out var victim) ||
@@ -516,7 +547,7 @@ public partial class Sandbox
             {
                 bool attack = _armedAction is UnitActionKind.AttackMove or UnitActionKind.Attack || _armedAction is null && hovered is { } enemyHover && Enemy(enemyHover) && !Input.IsPhysicalKeyPressed(Key.Ctrl);
                 if (attack) cursor = CanIssue(UnitActionKind.Attack) && (_armedAction != UnitActionKind.Attack || hovered is { } attackHover && ExplicitAttackTarget(attackHover)) &&
-                    (hovered is not { } air || _catalog!.Units[air.UnitType].Flight is null || CanDamageSelected(air)) ? RtsCursor.Attack : RtsCursor.Unavailable;
+                    (_armedAction == UnitActionKind.AttackMove || hovered is { } victim && CanDamageSelected(victim)) ? RtsCursor.Attack : RtsCursor.Unavailable;
                 else if (_armedAction is null && hovered is { } allyHover && Ally(allyHover)) cursor = RtsCursor.Select;
                 else cursor = CanIssue(UnitActionKind.Move) ? RtsCursor.Move : RtsCursor.Unavailable;
                 if (cursor is RtsCursor.Move or RtsCursor.Attack &&

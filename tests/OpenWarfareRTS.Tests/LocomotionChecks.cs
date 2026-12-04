@@ -15,7 +15,7 @@ internal static class LocomotionChecks
             navigationGrid: grid, speedPerTick: speed, navigationWorkers: workers);
     public static void Run(Action<string, Action> test, Action<string, Action> stress)
     {
-        test("Terrain catalog validates complete profiles and canonical gameplay fingerprints", () =>
+        test("Terrain catalog validates profiles and canonical gameplay fingerprints", () =>
         {
             var catalog = Catalog(); var units = Units();
             NavigationChecks.Check(catalog.Terrains.Count == 7 && catalog.Terrains[0] == "road" && catalog.Profiles.Count == 4, "Missing N1 definitions");
@@ -27,10 +27,30 @@ internal static class LocomotionChecks
             var changed = LocomotionCatalog.Load([terrain with { Text = terrain.Text.Replace("Speed: 384", "Speed: 383", StringComparison.Ordinal) }]);
             NavigationChecks.Check(units.Summary != Units(changed).Summary, "Speed change did not enter content fingerprint");
             NavigationChecks.Reject<ContentException>(() => UnitCatalog.Load([new("units", "u: {Health: {HP: 1}, Movement: {Locomotor: typo}}")], catalog));
-            NavigationChecks.Reject<ContentException>(() => LocomotionCatalog.Load([new("incomplete", "a: {Terrain: {Default: true}}\nb: {Terrain: {}}\np: {Locomotor: {Terrain: {a: {}}}}") ]));
             NavigationChecks.Reject<ArgumentException>(() => new Locomotor("p", [new(true, true, 0, 1024)]));
             NavigationChecks.Reject<ArgumentException>(() => new Locomotor("p", [new(false, true, 0, 0)]));
             NavigationChecks.Reject<ArgumentException>(() => new NavigationGrid(2, 2, terrain: [0]));
+        });
+        test("Terrain catalog defaults to full speed and blocks tiles with zero speed", () =>
+        {
+            const string yaml = """
+                road: {Terrain: {Default: true}}
+                sand: {Terrain: {}}
+                water: {Terrain: {}}
+                wheels: {Locomotor: {Terrain: {sand: {Cost: 2048}, water: {Speed: 0, CanStop: true, Cost: 1024}}}}
+                tracks: {Locomotor: {}}
+                """;
+            var catalog = LocomotionCatalog.Load([new("terrain.yaml", yaml)]);
+            var wheels = catalog.Profiles["wheels"];
+            byte sand = catalog.TerrainIndex("sand"), water = catalog.TerrainIndex("water");
+            NavigationChecks.Check(wheels.Rules[0] == TerrainRule.Ground &&
+                wheels.Rules[sand] == new TerrainRule(true, true, 1024, 2048) &&
+                wheels.Rules[water] == TerrainRule.Blocked &&
+                catalog.Profiles["tracks"].Rules.All(rule => rule == TerrainRule.Ground), "Default terrain or zero speed compiled incorrectly.");
+            var grid = new NavigationGrid(7, 5, terrain: Enumerable.Range(0, 35).Select(i => i % 7 == 3 ? water : (byte)0));
+            var nav = new WeightedNavigator(grid, [wheels, catalog.Profiles["tracks"]], 1, 2, 4, false);
+            NavigationChecks.Check(!nav.CanReach(0, 15, 19) && nav.CanReach(1, 15, 19), "Zero speed did not block travel for the right profile.");
+            NavigationChecks.Reject<ContentException>(() => LocomotionCatalog.Load([new("terrain.yaml", yaml.Replace("sand: {Cost", "typo: {Cost"))]));
         });
         test("Air pathfinding: YAML selects AirDirect for fighters and tiltrotors", () =>
         {

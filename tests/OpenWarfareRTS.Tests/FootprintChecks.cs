@@ -7,7 +7,7 @@ internal static class FootprintChecks
 {
     private static FootprintDefinition Stamp(int width, int height, CellOverride rule, bool targetable = true) =>
         new(width, height, from y in Enumerable.Range(0, height) from x in Enumerable.Range(0, width) select new FootprintCell(x, y, rule, targetable));
-    private static UnitDefinition Building(string id, FootprintDefinition stamp, int health = 100) => new(id, health, ["idle"], movable: false, footprint: stamp, armor: ArmorKind.Building);
+    private static UnitDefinition Building(string id, FootprintDefinition stamp, int health = 100) => new(id, health, ["idle"], movable: false, footprint: stamp, armor: "Building");
     private static UnitDefinition Mover(string id = "unit", int radius = 128, Locomotor? profile = null) => new(id, 100, locomotor: profile, body: BodyShape.Circle(radius));
     private static EntityPose Pose(SimulationWorld world, uint id) => Poses(world).Single(p => p.Id.Value == id);
     private static void Move(SimulationWorld world, uint id, WorldPosition goal) => world.Step([new(world.Tick + 1, 0, 1, CommandKind.Move, new(id), goal)]);

@@ -61,9 +61,10 @@ internal static class ActionProductionChecks
         });
         test("Actions: repair autocast heals only damaged allied mechanical targets", () =>
         {
-            var heal = new UnitDefinition("repair", 100, ["idle", "move", "fire"], weapon: new(8192, 8192, 10, 10, 0, effect: WeaponEffect.Repair, livingModifier: 0), abilities: [new("repair", "main")]);
+            var heal = new UnitDefinition("repair", 100, ["idle", "move", "fire"], weapon: new(8192, 8192, 10, 10, 0, effect: WeaponEffect.Repair,
+                modifiers: new Dictionary<string, int> { ["Living"] = 0 }), abilities: [new("repair", "main")]);
             var enemy = new UnitDefinition("enemy", 100, ["idle", "move", "fire"], weapon: new(8192, 8192, 5, 100, 0));
-            using var w = new SimulationWorld([heal, new("vehicle", 100, armor: ArmorKind.Mechanical), enemy], 16000, 16000);
+            using var w = new SimulationWorld([heal, new("vehicle", 100, armor: "Mechanical"), enemy], 16000, 16000);
             w.AddInitialUnit(0, new(1000, 2000), 1); w.AddInitialUnit(1, new(3000, 2000), 1); w.AddInitialUnit(2, new(7000, 2000), 2);
             w.Step([new(1, 0, 1, CommandKind.AttackTarget, new(3), TargetEntity: new(2))]);
             w.Step([new(2, 0, 1, CommandKind.SetAutoCast, new(1), Action: "repair", Enabled: true)]);

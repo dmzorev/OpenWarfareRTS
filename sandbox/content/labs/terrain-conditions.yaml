@@ -1,0 +1,27 @@
+version: 1
+id: terrain-conditions
+kind: fixture
+size: [16, 12]
+cellSize: 1024
+terrain:
+  palette: { G: grass, F: forest, W: water }
+  rows:
+    - GGGGGGGGGGGGGGGG
+    - GGFFFFGGGGGGGGGG
+    - GFFFFFFGGGWWWGGG
+    - GFFFFFFGGWWWWWGG
+    - GGFFFFGGGWWWWWGG
+    - GGGGGGGGGGWWWGGG
+    - GGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGG
+slots: [blue, red]
+objects:
+  - { id: wet, type: terrain-amphibious-engineer, owner: blue, position: [11776, 3584] }
+  - { id: dry, type: terrain-amphibious-engineer, owner: blue, position: [8704, 5632], scale: 1.2 }
+  - { id: hidden, type: terrain-forest-scout, owner: blue, position: [3584, 3584] }
+  - { id: visible, type: terrain-forest-scout, owner: blue, position: [6656, 6656] }
+  - { id: observer, type: engineer, owner: red, position: [12800, 9728] }

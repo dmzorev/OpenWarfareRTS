@@ -185,14 +185,18 @@ def main():
             return
         subprocess.run([godot, '--headless', '--path', SANDBOX, 'res://Verification/MapAuthoringChecks.tscn'],
                        cwd=ROOT, check=True)
-        subprocess.run([godot, '--headless', '--editor', '--path', SANDBOX, AUTHORING_MAP, '--', '--verify-map-editor'],
+        subprocess.run([godot, '--headless', '--editor', '--path', SANDBOX, '--max-fps', '60', AUTHORING_MAP, '--', '--verify-map-editor'],
                        cwd=ROOT, check=True)
-        for scene, artifact in (('TerrainDecorationMap', 'terrain-decoration-sample'), ('IsometricForest', 'isometric-forest')):
+        for scene, artifact in (('TerrainDecorationMap', 'terrain-decoration-sample'), ('IsometricForest', 'isometric-forest'),
+                                ('IsometricMountains', 'isometric-mountains'), ('IsometricHighway', 'isometric-highway')):
             decorated = SANDBOX / f'artifacts/maps/{artifact}.ortmap.json'
             editor_map = decorated.read_bytes()
             require_map_build(godot, SANDBOX, f'res://examples/maps/{scene}.tscn', '--format=compiled', '--verify')
             if decorated.read_bytes() != editor_map:
                 raise RuntimeError(f'{scene}: CLI decoration build differs from the verified editor preview.')
+        check_map_run(godot, ROOT, 'OPENRTS_SIMULATION:', '--path', SANDBOX, '--',
+                      '--mod=res://content/labs/terrain-conditions-game.yaml', '--map=labs/terrain-conditions.yaml',
+                      '--verify-simulation', '--ticks=8')
         require_map_build(godot, SANDBOX, ROCKY_PASS, '--format=compiled', '--verify')
         require_map_build(godot, SANDBOX, AUTHORING_MAP, '--format=bundle', '--verify', '--start=west',
                           '--start-set=topdown/start-sets/infantry.yaml')

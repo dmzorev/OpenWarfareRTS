@@ -5,7 +5,7 @@ using static NavigationChecks;
 
 internal static class WeaponChecks
 {
-    private static UnitDefinition Armed(string id, WeaponDefinition weapon, bool moving = false, ArmorKind armor = ArmorKind.Living, bool movable = true) =>
+    private static UnitDefinition Armed(string id, WeaponDefinition weapon, bool moving = false, string? armor = null, bool movable = true) =>
         new(id, 1000, ["idle", "move", "fire", "repair", "missiles"], weapons: [new("main", weapon, weapon.Effect == WeaponEffect.Repair ? "repair" : "fire", moving)], armor: armor, movable: movable);
     private static EntityPose Pose(SimulationWorld world, uint id) => Poses(world).Single(p => p.Id.Value == id);
     private static WorldCommand Attack(SimulationWorld world, uint source = 1, uint target = 2) => new(world.Tick + 1, 0, 1, CommandKind.AttackTarget, new(source), TargetEntity: new(target));
@@ -105,25 +105,41 @@ internal static class WeaponChecks
                     "The ground-target ability should honor the minimum firing distance.");
             }
         });
-        test("Weapons: Light armor can override damage and otherwise uses the Mechanical modifier", () =>
+        test("Weapons: YAML armor defaults to full damage and explicit zero prevents attack", () =>
         {
-            WeaponDefinition Load(string fields) => WeaponCatalog.Load([new("light", $$"""
+            var armor = ArmorCatalog.Load([new("armor.yaml", "Types: [Ceramic, Light, Mechanical, Reinforced]\nDefault: Light")]);
+            UnitCatalog Load(string versus) => UnitCatalog.Load([new("units.yaml", """
+                shooter:
+                  Health: {HP: 100}
+                  Presentation: {Model: shooter, Animations: [idle, move, fire]}
+                  Armaments: {Mounts: {main: {Weapon: rifle}}}
+                ceramic: {Health: {HP: 100, Armor: Ceramic}}
+                light: {Health: {HP: 100}}
+                mechanical: {Health: {HP: 100, Armor: Mechanical}}
+                reinforced: {Health: {HP: 100, Armor: Reinforced}}
+                """)], weapons: WeaponCatalog.Load([new("weapons.yaml", $$"""
+                ^base:
+                  Weapon: {MinRange: 512, Damage: 80, ReloadTicks: 100, WindupTicks: 0, Versus: {Mechanical: 10} }
                 rifle:
-                  Weapon: {MinRange: 512, Damage: 100, ReloadTicks: 100, WindupTicks: 0, Versus: {Mechanical: 10, Building: 5{{fields}} } }
-                """)]).Weapons["rifle"];
-            var fallback = Load("");
-            var weapon = Load(", Light: 35");
-            NavigationChecks.Check(weapon.MinRange == 512 && fallback.Modifier(ArmorKind.Light) == 10 && weapon.Modifier(ArmorKind.Light) == 35,
-                "Light must use its own modifier or fall back to Mechanical.");
+                  Inherits: ^base
+                  Weapon: {Versus: { {{versus}} } }
+                """)], armor), armor: armor);
+            var catalog = Load("Ceramic: 35, Reinforced: 0");
+            NavigationChecks.Check(catalog.Summary == Load("Light: 100, Reinforced: 0, Ceramic: 35").Summary &&
+                catalog.Summary != Load("Ceramic: 35, Reinforced: 100").Summary, "Armor modifiers are missing or order-dependent in the fingerprint.");
             NavigationChecks.Reject<ArgumentException>(() => new WeaponDefinition(2048, 4096, 10, 10, minRange: 2049));
             NavigationChecks.Reject<ArgumentException>(() => new WeaponDefinition(2048, 4096, 10, 10, minRange: -1));
-            foreach (var (armor, health) in new[] { (ArmorKind.Light, 65), (ArmorKind.Mechanical, 90) })
+            foreach (var (id, health) in new[] { ("ceramic", 72), ("light", 20), ("mechanical", 92), ("reinforced", 100) })
             {
-                using var world = new SimulationWorld([Armed("rifle", weapon), new("target", 100, armor: armor)], 8192, 8192);
+                var shooter = catalog.Units.Single(u => u.Id == "shooter");
+                var target = catalog.Units.Single(u => u.Id == id);
+                using var world = new SimulationWorld([shooter, target], 8192, 8192);
                 world.AddInitialUnit(0, new(2048, 4096), 1);
                 world.AddInitialUnit(1, new(4096, 4096), 2);
                 world.Step([Attack(world)]);
-                NavigationChecks.Check(Pose(world, 2).Health == health, "Damage did not use the configured armor modifier.");
+                NavigationChecks.Check(Pose(world, 2).Health == health && (health == 100
+                    ? world.Events.ToArray().Any(e => e.Kind == WorldEventKind.InvalidOrder)
+                    : world.Events.ToArray().Any(e => e.Kind == WorldEventKind.WeaponFired)), "Wrong damage or target eligibility: " + id);
             }
         });
         test("Weapons: artillery scatter and salvo fan keep their sampled destinations through snapshot and target removal", () =>
@@ -379,7 +395,7 @@ internal static class WeaponChecks
             NavigationChecks.Reject<ContentException>(() => UnitCatalog.Load([new("u", "u: {Health: {HP: 1}, Armaments: {Mounts: {a: {Weapon: absent}}}}")], weapons: weapons));
             NavigationChecks.Reject<ContentException>(() => WeaponCatalog.Load([new("w", "w: {Weapon: {Burst: 0}}") ]));
             NavigationChecks.Reject<ContentException>(() => WeaponCatalog.Load([new("w", "w: {Weapon: {Effect: Repair, Projectile: Missile}}") ]));
-            NavigationChecks.Reject<ArgumentException>(() => Armed("bad", new(2048, 2048, 10, 2), armor: (ArmorKind)99));
+            NavigationChecks.Reject<ArgumentException>(() => Armed("bad", new(2048, 2048, 10, 2), armor: ""));
         });
         test("Weapons: factory repairs automatically beyond engineer range", () =>
         {
@@ -390,7 +406,7 @@ internal static class WeaponChecks
                 engineer.Abilities.Single(a => a.Id == "repair").AutoCast, "Repair fixture must have distinct ranges");
 
             var enemy = Armed("enemy", new(8192, 8192, 60, 1000, 0));
-            var target = new UnitDefinition("vehicle", 100, armor: ArmorKind.Mechanical);
+            var target = new UnitDefinition("vehicle", 100, armor: "Mechanical");
             using var world = new SimulationWorld([factory, enemy, target], 24000, 16000);
             world.AddInitialUnit(0, new(7680, 8192), 1);
             world.AddInitialUnit(2, new(1536, 8192), 1);
@@ -471,19 +487,22 @@ internal static class WeaponChecks
         test("Weapons: armor matrix and circular grenade splash affect eligible targets only", () =>
         {
             var grenade = new WeaponDefinition(8192, 8192, 20, 1000, 0, projectile: ProjectileKind.Grenade, projectileSpeed: 1024,
-                splashRadius: 1200, livingModifier: 150, mechanicalModifier: 20, buildingModifier: 200);
-            using var world = new SimulationWorld([Armed("g", grenade), new("living", 100), new("machine", 100, armor: ArmorKind.Mechanical), new("building", 100, armor: ArmorKind.Building)], 16384, 8192);
+                splashRadius: 1200, modifiers: new Dictionary<string, int> { ["Living"] = 150, ["Mechanical"] = 20, ["Building"] = 200, ["Reinforced"] = 0 });
+            using var world = new SimulationWorld([Armed("g", grenade), new("living", 100, armor: "Living"), new("machine", 100, armor: "Mechanical"),
+                new("building", 100, armor: "Building"), new("shield", 100, armor: "Reinforced")], 16384, 8192);
             world.AddInitialUnit(0, new(1024, 2048), 1); world.AddInitialUnit(1, new(6144, 2048), 2);
             world.AddInitialUnit(2, new(6144, 2600), 2); world.AddInitialUnit(3, new(7000, 2048), 2);
             world.AddInitialUnit(1, new(6144, 1500), 1); world.AddInitialUnit(1, new(7500, 2048), 2);
+            world.AddInitialUnit(4, new(6144, 965), 2);
             world.Step([Attack(world)]); for (int t = 0; t < 6; t++) world.Step();
-            NavigationChecks.Check(Pose(world, 2).Health == 70 && Pose(world, 3).Health == 96 && Pose(world, 4).Health == 60 && Pose(world, 5).Health == 100 && Pose(world, 6).Health == 100, "AoE armor, radius or ally filtering differs");
+            NavigationChecks.Check(Pose(world, 2).Health == 70 && Pose(world, 3).Health == 96 && Pose(world, 4).Health == 60 &&
+                Pose(world, 5).Health == 100 && Pose(world, 6).Health == 100 && Pose(world, 7).Health == 100, "AoE armor, radius or ally filtering differs");
         });
         test("Weapons: repair rejects enemies/living, heals allies, clamps HP and completes", () =>
         {
-            var repair = new WeaponDefinition(2048, 2048, 25, 2, 0, effect: WeaponEffect.Repair, livingModifier: 0);
+            var repair = new WeaponDefinition(2048, 2048, 25, 2, 0, effect: WeaponEffect.Repair, modifiers: new Dictionary<string, int> { ["Living"] = 0 });
             var gun = new WeaponDefinition(4096, 4096, 60, 1000, 0);
-            using var world = new SimulationWorld([Armed("engineer", repair), new("machine", 100, armor: ArmorKind.Mechanical), Armed("enemy", gun), new("living", 100)], 16384, 8192);
+            using var world = new SimulationWorld([Armed("engineer", repair), new("machine", 100, armor: "Mechanical"), Armed("enemy", gun), new("living", 100, armor: "Living")], 16384, 8192);
             world.AddInitialUnit(0, new(2048, 2048), 1); world.AddInitialUnit(1, new(4096, 2048), 1); world.AddInitialUnit(2, new(7168, 2048), 2); world.AddInitialUnit(3, new(2048, 4096), 1);
             world.Step([Attack(world, 3, 2)]); NavigationChecks.Check(Pose(world, 2).Health == 40, "Damage fixture failed");
             world.Step([new(2, 0, 1, CommandKind.RepairTarget, new(1), TargetEntity: new(3))]); NavigationChecks.Check(world.Events.ToArray().Any(e => e.Kind == WorldEventKind.InvalidOrder), "Repair accepted an enemy");
@@ -494,7 +513,7 @@ internal static class WeaponChecks
         });
         test("Weapons: simultaneous lethal damage cannot be undone by repair", () =>
         {
-            using var world = new SimulationWorld([Armed("repair", new(4096, 4096, 1000, 1, 0, effect: WeaponEffect.Repair)), new("ally", 200, armor: ArmorKind.Mechanical), Armed("enemy", new(4096, 4096, 100, 1, 0))], 16384, 8192);
+            using var world = new SimulationWorld([Armed("repair", new(4096, 4096, 1000, 1, 0, effect: WeaponEffect.Repair)), new("ally", 200, armor: "Mechanical"), Armed("enemy", new(4096, 4096, 100, 1, 0))], 16384, 8192);
             world.AddInitialUnit(0, new(2048, 2048), 1); world.AddInitialUnit(1, new(4096, 2048), 1); world.AddInitialUnit(2, new(6144, 2048), 2);
             world.Step([Attack(world, 3, 2)]); world.Step([new(2, 0, 1, CommandKind.RepairTarget, new(1), TargetEntity: new(2))]);
             NavigationChecks.Check(world.Count == 2 && !world.Events.ToArray().Any(e => e.Kind == WorldEventKind.Repaired), "Healing resurrected a lethal hit");

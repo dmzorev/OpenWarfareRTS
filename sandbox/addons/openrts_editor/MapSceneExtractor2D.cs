@@ -245,7 +245,7 @@ internal static class MapSceneExtractor2D
                     objects.Add((Order(obj, obj.Order, context), new(objectId,
                         obj.TypeId, Position(obj, translation), obj.OwnerSlot, Origin(obj), obj.QuarterTurns,
                         obj.InitialHealth == 0 ? null : obj.InitialHealth, variant is null ? null : new(variant.VariantId, variant.MaxHealth),
-                        TransitNetwork: string.IsNullOrEmpty(obj.TransitNetwork) ? null : obj.TransitNetwork)));
+                        TransitNetwork: string.IsNullOrEmpty(obj.TransitNetwork) ? null : obj.TransitNetwork, Scale: obj.VisualScale)));
                     break;
             }
             foreach (Node child in node.GetChildren()) Visit(child, translation, context, invalid, depth + 1);

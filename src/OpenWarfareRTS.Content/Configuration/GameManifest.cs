@@ -9,18 +9,22 @@ public sealed class GameManifest
     public string Title { get; }
     public IReadOnlyList<ContentSource> Rules { get; }
     public IReadOnlyList<ContentSource> Terrain { get; }
+    public ArmorCatalog Armor { get; }
     public IReadOnlyList<ContentSource> Weapons { get; }
     public IReadOnlyList<ContentSource> Models { get; }
     public IReadOnlyList<ContentSource> Icons { get; }
     public IReadOnlyList<ContentSource> Effects { get; }
     public GameSettings Settings { get; }
+    public string? TerrainArtworkPath { get; }
 
     private GameManifest(ContentFiles files, string title, IReadOnlyList<ContentSource> rules,
-        IReadOnlyList<ContentSource> terrain, IReadOnlyList<ContentSource> weapons,
-        IReadOnlyList<ContentSource> models, IReadOnlyList<ContentSource> icons, IReadOnlyList<ContentSource> effects, GameSettings settings)
+        IReadOnlyList<ContentSource> terrain, ArmorCatalog armor, IReadOnlyList<ContentSource> weapons,
+        IReadOnlyList<ContentSource> models, IReadOnlyList<ContentSource> icons, IReadOnlyList<ContentSource> effects,
+        GameSettings settings, string? terrainArtworkPath)
     {
-        Files = files; Title = title; Rules = rules; Terrain = terrain; Weapons = weapons;
+        Files = files; Title = title; Rules = rules; Terrain = terrain; Armor = armor; Weapons = weapons;
         Models = models; Icons = icons; Effects = effects; Settings = settings;
+        TerrainArtworkPath = terrainArtworkPath;
     }
 
     public static GameManifest Load(string filename)
@@ -41,7 +45,7 @@ public sealed class GameManifest
         var source = files.Read(filename);
         var yaml = new MapYaml(source);
         var root = yaml.Root();
-        var fields = yaml.Fields(root, filename, "Version", "Title", "Rules", "Terrain", "Weapons", "Models", "Icons", "Effects", "Settings");
+        var fields = yaml.Fields(root, filename, "Version", "Title", "Rules", "Terrain", "Armor", "Weapons", "Models", "Icons", "Effects", "Settings", "TerrainArtwork");
         yaml.Integer(yaml.Required(fields, "Version", root, filename), "Version", 1, 1);
         string title = yaml.Text(yaml.Required(fields, "Title", root, filename), "Title");
         IReadOnlyList<ContentSource> Sources(string key, bool required = false)
@@ -69,13 +73,16 @@ public sealed class GameManifest
             }
             return result.AsReadOnly();
         }
-        return new(files, title, Sources("Rules", true), Sources("Terrain"), Sources("Weapons"),
-            Sources("Models"), Sources("Icons"), Sources("Effects"), GameSettings.Load(Sources("Settings")));
+        return new(files, title, Sources("Rules", true), Sources("Terrain"), ArmorCatalog.Load(Sources("Armor")), Sources("Weapons"),
+            Sources("Models"), Sources("Icons"), Sources("Effects"), GameSettings.Load(Sources("Settings")),
+            fields.TryGetValue("TerrainArtwork", out var artwork) ? yaml.Text(artwork, "TerrainArtwork") : null);
     }
+
+    public ContentSource? ReadTerrainArtwork() => TerrainArtworkPath is { } path ? Files.Read(path) : null;
 
     public UnitCatalog LoadUnits(IEnumerable<ContentSource>? rules = null, IEnumerable<ContentSource>? weapons = null) =>
         UnitCatalog.Load(rules ?? Rules, Terrain.Count == 0 ? null : LocomotionCatalog.Load(Terrain),
-            Weapons.Count == 0 && weapons is null ? null : WeaponCatalog.Load(weapons ?? Weapons));
+            Weapons.Count == 0 && weapons is null ? null : WeaponCatalog.Load(weapons ?? Weapons, Armor), Armor);
 
     public ModelCatalog LoadModels() => ModelCatalog.Load(Models, Icons, Settings.Presentation.ModelOverrides,
         Settings.Presentation.Camera == GameCamera.Isometric ? 0.75f : 1f);

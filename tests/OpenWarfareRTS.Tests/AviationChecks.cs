@@ -8,7 +8,7 @@ using static NavigationChecks;
 internal static class AviationChecks
 {
     private static UnitDefinition Aircraft(FlightDefinition? flight = null, WeaponDefinition? weapon = null, string id = "aircraft") =>
-        new(id, 200, ["idle", "move", "fire"], armor: ArmorKind.Mechanical,
+        new(id, 200, ["idle", "move", "fire"], armor: "Mechanical",
             flight: flight ?? new(), weapons: weapon is null ? [] : [new("main", weapon, FireWhileMoving: true)]);
     private static UnitDefinition Base(int slots = 1, bool runway = false) => new("base", 1000, movable: false,
         footprint: new(8, 8, from y in Enumerable.Range(0, 8) from x in Enumerable.Range(0, 8) select new FootprintCell(x, y, new(false, false), true)),

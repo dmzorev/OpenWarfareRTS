@@ -28,8 +28,11 @@ internal static class MapCompilationChecks
             var plain = MapCompiler.Compile(source, catalog);
             var decorated = MapCompiler.Compile(TerrainDecoration.Apply(source, catalog, 41), catalog);
             var restored = MapCompiler.Read(new("decorated map", decorated.Write()), catalog);
-            NavigationChecks.Check(decorated.Source.Decorations.Select(item => item.Variant).Distinct().Order(StringComparer.Ordinal)
-                .SequenceEqual(TerrainDecoration.Variants.Order(StringComparer.Ordinal)) &&
+            var trees = decorated.Source.Decorations.Where(item => !TerrainDecoration.IsMountainPiece(item.Variant)).ToArray();
+            NavigationChecks.Check(trees.Select(item => item.Variant).Distinct().Count() == 3 &&
+                trees.All(item => item.Scale is >= 0.85 and <= TerrainDecoration.MaximumTreeScale) &&
+                trees.Any(item => item.Scale > 1.15) &&
+                trees.Select(item => item.Direction).Distinct().Count() == TerrainDecoration.DirectionCount &&
                 decorated.DataFingerprint != plain.DataFingerprint && decorated.GameplayFingerprint == plain.GameplayFingerprint &&
                 restored.Write() == decorated.Write() && restored.Map.Decorations.SequenceEqual(decorated.Source.Decorations),
                 "Visual placement changed gameplay or lost variants during serialization.");
@@ -44,11 +47,231 @@ internal static class MapCompilationChecks
             var manual = new GridCell(2, 1);
             var exclusion = new GridCell(5, 1);
             var edited = MapCompiler.Compile(TerrainDecoration.Apply(source, catalog, 41,
-                new Dictionary<GridCell, string> { [manual] = "cliff", [exclusion] = TerrainDecoration.Excluded }), catalog);
-            NavigationChecks.Check(edited.Map.Decorations.Single(item => item.Cell == manual).Variant == "cliff" &&
+                new Dictionary<GridCell, string> { [manual] = "cliff", [exclusion] = TerrainDecoration.Excluded },
+                scales: new Dictionary<GridCell, double> { [manual] = 1.4 }, directions: new Dictionary<GridCell, int> { [manual] = 6 }), catalog);
+            NavigationChecks.Check(edited.Map.Decorations.Single(item => item.Cell == manual) == new MapDecoration(manual, "cliff", 1.4, 6) &&
                 edited.Map.Decorations.All(item => item.Cell != exclusion) &&
                 edited.Map.TerrainAt(manual.X, manual.Y) == "mountains" && plain.Map.TerrainAt(manual.X, manual.Y) == "grass" &&
                 edited.GameplayFingerprint != plain.GameplayFingerprint, "A manual stamp or the exclusion lost priority.");
+            var scaledActor = MapCompiler.Compile(Copy(source, objects: [source.Objects[0] with { Scale = 1.5 }]), catalog);
+            var scaledAgain = MapCompiler.Read(new("scaled object", scaledActor.Write()), catalog);
+            using var scaledWorld = scaledAgain.Map.Prepare(players).CreateWorld();
+            using var unscaledWorld = plain.Map.Prepare(players).CreateWorld();
+            NavigationChecks.Check(scaledAgain.Map.Prepare(players).ObjectScales[new(1)] == 1.5 &&
+                scaledAgain.GameplayFingerprint == plain.GameplayFingerprint && scaledAgain.DataFingerprint != plain.DataFingerprint &&
+                scaledWorld.Report() == unscaledWorld.Report(), "Object scale affected simulation or was lost.");
+        });
+
+        test("Maps compiled: YAML terrain artwork blends corners and preserves authored visual tiles and gameplay", () =>
+        {
+            var catalog = units.Value;
+            const int size = 10;
+            var terrain = new int[size * size];
+            for (int y = 1; y <= 7; y++) terrain[y * size + 4] = 1;
+            terrain[size + 7] = 1;
+            terrain[8 * size + 7] = 2;
+            var visuals = (int[])terrain.Clone();
+            visuals[2 * size + 3] = 3;
+            var source = new MapSource("artwork", false, size, size, new(["grass", "road", "forest"], terrain),
+                new(["grass", "road", "forest", "hand-painted"], visuals), [], []);
+            var yaml = new ContentSource("artwork.yaml", """
+                Version: 1
+                Transitions:
+                  - Base: grass
+                    Accent: road
+                    Atlas: test-edge
+                    Fill: concrete
+                    Variants:
+                      9: {test-east-smooth: 3, test-east-straight: 1}
+                Variations:
+                  grass: {Chance: 100, Brushes: {grass-dry: 1}}
+                Forest: {Chance: 100, Brushes: {trees-small: 1}}
+                """);
+            var palette = TerrainArtwork.Load(yaml, catalog.Locomotion!);
+            var locks = new HashSet<GridCell> { new(3, 5) };
+            var prepared = TerrainDecoration.Apply(source, catalog, 41, artwork: palette, lockedArtwork: locks);
+            var compiled = MapCompiler.Compile(prepared, catalog);
+            var plain = MapCompiler.Compile(source, catalog);
+            var map = compiled.Map;
+            NavigationChecks.Check(map.VisualAt(3, 3) == "test-edge-06" && map.VisualAt(4, 3) == "concrete" &&
+                map.VisualAt(5, 3) is "test-east-smooth" or "test-east-straight" && map.VisualAt(7, 1) == "test-edge-16" &&
+                map.VisualAt(0, 0) == "grass-dry" && map.VisualAt(3, 2) == "hand-painted" && map.VisualAt(3, 5) == "grass" &&
+                map.Decorations.Single().Variant == "trees-small" &&
+                compiled.GameplayFingerprint == plain.GameplayFingerprint && compiled.DataFingerprint != plain.DataFingerprint &&
+                TerrainDecoration.Apply(source, catalog, 41, artwork: palette, lockedArtwork: locks).Write() == prepared.Write(),
+                "Terrain artwork changed gameplay, lost an authored tile or chose the wrong corner brush.");
+        });
+
+        test("Maps compiled: connecting mountain footprints are packed, rotated and validated", () =>
+        {
+            var catalog = units.Value;
+            const int size = 10;
+            var lane = Enumerable.Range(0, size).Select(y => new GridCell(4, y)).ToHashSet();
+            var terrain = new MapLayer(["grass", "mountains"], Enumerable.Range(0, size * size)
+                .Select(i => lane.Contains(new(i % size, i / size)) ? 0 : 1).ToArray());
+            MapSource Source(MapLayer layer, params MapDecoration[] decorations) =>
+                new("mountain-check", false, size, size, layer, layer, [], [], decorations: decorations);
+            var baseMap = MapCompiler.Compile(Source(terrain), catalog);
+            var auto = MapCompiler.Compile(TerrainDecoration.Apply(baseMap.Source, catalog, 41), catalog);
+            var repeated = MapCompiler.Compile(TerrainDecoration.Apply(baseMap.Source, catalog, 41), catalog);
+            var occupied = new Dictionary<GridCell, MapDecoration>();
+            foreach (var piece in auto.Map.Decorations)
+                foreach (var offset in TerrainDecoration.Footprint(piece.Variant, piece.Direction))
+                    occupied.Add(new(piece.Cell.X + offset.X, piece.Cell.Y + offset.Y), piece);
+            NavigationChecks.Check(occupied.Count == size * size - lane.Count && !occupied.Keys.Any(lane.Contains) &&
+                auto.Map.Decorations.Select(piece => TerrainDecoration.Footprint(piece.Variant, piece.Direction).Length).Max() == 24 &&
+                occupied.Any(cell => occupied.TryGetValue(new(cell.Key.X + 1, cell.Key.Y), out var neighbor) && neighbor != cell.Value) &&
+                auto.Write() == repeated.Write() && auto.GameplayFingerprint == baseMap.GameplayFingerprint,
+                "The mountains changed gameplay or left an overlap, gap or nondeterministic placement.");
+
+            var grass = new MapLayer(["grass"], new int[size * size]);
+            var anchor = new GridCell(3, 3);
+            var underPeak = new GridCell(2, 4);
+            var missingCorner = new GridCell(2, 5);
+            var stamps = new Dictionary<GridCell, string> { [anchor] = "mountain-peak" };
+            var turns = new Dictionary<GridCell, int> { [anchor] = 2 };
+            var stamped = MapCompiler.Compile(TerrainDecoration.Apply(Source(grass), catalog, null, stamps, directions: turns), catalog);
+            NavigationChecks.Check(stamped.Map.Decorations.Single() == new MapDecoration(anchor, "mountain-peak", 1, 2) &&
+                stamped.Source.Terrain.Cells.Count(i => i == 1) == 5 && stamped.Map.TerrainAt(underPeak.X, underPeak.Y) == "mountains" &&
+                stamped.Map.TerrainAt(missingCorner.X, missingCorner.Y) == "grass", "The stamp painted the wrong rotated cells.");
+            stamps[underPeak] = TerrainDecoration.Excluded;
+            NavigationChecks.Reject<ContentException>(() => TerrainDecoration.Apply(Source(grass), catalog, 41, stamps, directions: turns));
+            NavigationChecks.Reject<ContentException>(() => MapCompiler.Compile(
+                Source(stamped.Source.Terrain, stamped.Map.Decorations[0], new(underPeak, "mountain-shoulder")), catalog));
+            NavigationChecks.Reject<ContentException>(() => MapCompiler.Compile(Source(terrain, new MapDecoration(new(9, 0), "mountain-ridge")), catalog));
+            NavigationChecks.Reject<ContentException>(() => MapCompiler.Compile(Source(terrain, new MapDecoration(new(3, 0), "mountain-ridge")), catalog));
+            NavigationChecks.Reject<ContentException>(() => MapCompiler.Compile(Source(terrain, new MapDecoration(new(0, 0), "mountain-ridge", 1, 1)), catalog));
+        });
+
+        test("Maps compiled: authored concrete highways link by their own adjacency with decoration disabled", () =>
+        {
+            var catalog = units.Value;
+            const int size = 8;
+            var ground = new MapLayer(["road"], new int[size * size]);
+            var route = new HashSet<GridCell> { new(1, 2), new(2, 2), new(3, 2), new(4, 2),
+                new(3, 1), new(3, 3), new(4, 3), new(4, 1) };
+            var cells = Enumerable.Range(0, size * size).Select(i => route.Contains(new(i % size, i / size)) ? 1 : 0).ToArray();
+            MapSource Source(MapLayer visual) => new("concrete-highway", false, size, size, ground, visual, [], []);
+            var plain = MapCompiler.Compile(Source(new(["concrete"], new int[cells.Length])), catalog);
+            var authored = Source(new(["concrete", TerrainArtwork.HighwayMarker], cells));
+            var compiled = MapCompiler.Compile(authored, catalog);
+            var restored = MapCompiler.Read(new("highway.ortmap.json", compiled.Write()), catalog);
+            var map = compiled.Map;
+            NavigationChecks.Check(map.VisualAt(1, 2) == "highway-02" && map.VisualAt(2, 2) == "highway-10" &&
+                map.VisualAt(3, 2) == "highway-15" && map.VisualAt(4, 2) == "highway-13" &&
+                map.VisualAt(3, 3) == "highway-03" && map.VisualAt(4, 3) == "highway-09" &&
+                map.VisualAt(5, 2) == "concrete" && map.TerrainAt(3, 2) == "road" &&
+                compiled.GameplayFingerprint == plain.GameplayFingerprint && restored.Write() == compiled.Write(),
+                "The highway lost a connection, painted over plain concrete or changed gameplay.");
+
+            cells[2 + 2 * size] = 0;
+            var erased = MapCompiler.Compile(Source(new(["concrete", TerrainArtwork.HighwayMarker], cells)), catalog);
+            NavigationChecks.Check(erased.Map.VisualAt(1, 2) == "highway-00" && erased.Map.VisualAt(3, 2) == "highway-07" &&
+                erased.Map.VisualAt(2, 2) == "concrete", "Removing a highway tile did not rebuild the two neighboring connections.");
+        });
+
+        test("Maps compiled: natural brushes choose the actual neighboring terrain while concrete keeps a straight border", () =>
+        {
+            var manifest = LiveContent.Manifest("isometric/game.yaml");
+            var catalog = manifest.LoadUnits();
+            var artwork = TerrainArtwork.Load(manifest.ReadTerrainArtwork()!, catalog.Locomotion!);
+            const int size = 12;
+            string[] rows = ["gggggggggggg", "gggggggggggg", "rrrrrrrrrrrr", "gggggggggggg", "ggwwmmmggggg", "ggwwmmmggggg",
+                "ggwwmmmggggg", "gggggggggggg", "ggffffggssss", "ggffffggssss", "gggggggggggg", "gggggggggggg"];
+            string[] ids = ["grass", "road", "water", "mud", "forest", "swamp"];
+            var cells = rows.SelectMany(row => row.Select(id => "grwmfs".IndexOf(id))).ToArray();
+            var ground = new MapLayer(ids, cells);
+            var source = new MapSource("natural-boundaries", false, size, size, ground, ground, [], []);
+            var map = MapCompiler.Compile(TerrainDecoration.Apply(source, catalog, 41, artwork: artwork), catalog).Map;
+            NavigationChecks.Check(Enumerable.Range(0, size).All(x =>
+                    map.VisualAt(x, 2) == "concrete" && map.VisualAt(x, 1) == "grass") &&
+                map.VisualIds.Any(id => id.StartsWith("water-grass-", StringComparison.Ordinal)) &&
+                map.VisualIds.Any(id => id.StartsWith("water-mud-", StringComparison.Ordinal)) &&
+                map.VisualIds.Any(id => id.StartsWith("grass-mud-", StringComparison.Ordinal)) &&
+                map.VisualIds.Any(id => id.StartsWith("grass-forest-", StringComparison.Ordinal)) &&
+                map.VisualIds.Any(id => id.StartsWith("grass-swamp-", StringComparison.Ordinal)) &&
+                map.GameplayFingerprint == MapCompiler.Compile(source, catalog).GameplayFingerprint,
+                "Unexpected natural brush palette: " + string.Join(", ", map.VisualIds));
+        });
+
+        test("Maps compiled: short concrete corners bevel and broad or long corners stay square", () =>
+        {
+            var manifest = LiveContent.Manifest("isometric/game.yaml");
+            var catalog = manifest.LoadUnits();
+            var artwork = TerrainArtwork.Load(manifest.ReadTerrainArtwork()!, catalog.Locomotion!);
+            const int size = 14;
+            var cells = new int[size * size];
+            GridCell[] paved = [new(3,3), new(4,3), new(5,3), new(3,4),
+                new(8,3), new(9,3), new(10,3), new(8,4), new(8,5),
+                new(3,8), new(4,8), new(3,9), new(4,9)];
+            foreach (var cell in paved) cells[cell.Y * size + cell.X] = 1;
+            var terrain = new MapLayer(["grass", "road"], cells);
+            var source = new MapSource("concrete-bevels", false, size, size, terrain, new(["grass", "concrete"], cells), [], []);
+            var compiled = MapCompiler.Compile(artwork.Apply(source, 41), catalog);
+            var locked = MapCompiler.Compile(artwork.Apply(source, 41, new HashSet<GridCell> { new(3, 3) }), catalog);
+            NavigationChecks.Check(compiled.Map.VisualAt(3, 3) == "concrete-bevel-01" && compiled.Map.VisualAt(3, 4) == "concrete-bevel-12" &&
+                compiled.Map.VisualAt(8, 3) == "concrete" && compiled.Map.VisualAt(3, 8) == "concrete" &&
+                locked.Map.VisualAt(3, 3) == "concrete" && compiled.GameplayFingerprint == locked.GameplayFingerprint &&
+                compiled.Map.TerrainAt(3, 3) == "road", "A bevel ignored the corner size, an authored surface or the gameplay type.");
+        });
+
+        test("Maps compiled: wide highways share lane markings and meet narrow highway over the same ground", () =>
+        {
+            var catalog = units.Value;
+            const int size = 10;
+            var terrain = new MapLayer(["road"], new int[size * size]);
+            var visual = new int[size * size];
+            for (int x = 1; x <= 8; x++)
+                for (int y = 2; y <= (x <= 5 ? 4 : 3); y++)
+                    visual[y * size + x] = 1;
+            visual[3 * size] = 2;
+            var source = new MapSource("wide-highway", false, size, size, terrain,
+                new(["concrete", TerrainArtwork.WideHighwayMarker, TerrainArtwork.HighwayMarker], visual), [], []);
+            var compiled = MapCompiler.Compile(source, catalog);
+            NavigationChecks.Check(compiled.Map.VisualAt(3, 2) == "highway-wide-14-04" &&
+                compiled.Map.VisualAt(3, 3) == "highway-wide-15-05" && compiled.Map.VisualAt(3, 4) == "highway-wide-11-01" &&
+                compiled.Map.VisualAt(7, 3) == "highway-wide-11-01" && compiled.Map.VisualAt(0, 3) == "highway-02" &&
+                compiled.Map.VisualAt(1, 3) == "highway-wide-15-05" && compiled.Map.TerrainAt(1, 3) == "road" &&
+                MapCompiler.Read(new("wide.ortmap.json", compiled.Write()), catalog).Write() == compiled.Write(),
+                "The road width, lane markings or join between subtypes did not survive compilation.");
+        });
+
+        test("Maps compiled: large mountain shapes leave their passages and coves open in every rotation", () =>
+        {
+            var catalog = units.Value;
+            (string Variant, int Width, int Height, int Count)[] shapes =
+            [
+                ("mountain-range", 6, 6, 36), ("mountain-plateau", 6, 4, 24), ("mountain-saddle", 6, 2, 12),
+                ("mountain-apron", 4, 2, 8), ("mountain-elbow", 5, 4, 14), ("mountain-cirque", 5, 5, 19)
+            ];
+            const int size = 14;
+            var anchor = new GridCell(6, 6);
+            foreach (var (variant, width, height, count) in shapes)
+            {
+                var canonical = TerrainDecoration.Footprint(variant, 0).ToArray();
+                NavigationChecks.Check(canonical.Length == count && canonical.Max(c => c.X) == width - 1 &&
+                    canonical.Max(c => c.Y) == height - 1, $"{variant} has an unexpected footprint.");
+                for (int direction = 0; direction < TerrainDecoration.DirectionCount; direction += 2)
+                {
+                    var cells = new int[size * size];
+                    foreach (var cell in TerrainDecoration.Footprint(variant, direction))
+                        cells[(anchor.Y + cell.Y) * size + anchor.X + cell.X] = 1;
+                    var terrain = new MapLayer(["grass", "mountains"], cells);
+                    var source = new MapSource("large-mountain-shape", false, size, size, terrain, terrain, [], []);
+                    var generated = TerrainDecoration.Apply(source, catalog, 41);
+                    NavigationChecks.Check(generated.Decorations.Count == 1 && generated.Decorations[0].Variant == variant &&
+                        generated.Terrain.Cells.SequenceEqual(source.Terrain.Cells), $"Could not fill rotated {variant} without painting its opening.");
+                }
+            }
+            var slope = new int[size * size];
+            for (int y = 4; y <= 5; y++)
+                for (int x = 4; x <= 7; x++) slope[y * size + x] = 1;
+            slope[6 * size + 4] = slope[6 * size + 7] = 1;
+            var edge = new MapLayer(["grass", "mountains"], slope);
+            var foothill = new MapSource("mountain-apron-transition", false, size, size, edge, edge, [], []);
+            var apron = TerrainDecoration.Apply(foothill, catalog, 41).Decorations.Single(item => item.Variant == "mountain-apron");
+            NavigationChecks.Check(apron.Direction == 4 && apron.Cell == new GridCell(7, 5),
+                "The rocky slope did not face the open side of the formation.");
         });
 
         test("Maps compiled: v2 initial HP, local health variants, and rotated footprints survive read and world initialization", () =>

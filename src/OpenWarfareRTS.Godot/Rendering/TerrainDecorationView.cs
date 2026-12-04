@@ -6,20 +6,26 @@ namespace OpenWarfareRTS.Godot.Rendering;
 internal sealed class TerrainDecorationView
 {
     private const string TreePath = "res://assets/terrain/trees/";
-    internal const float PortraitWorldSize = 2.25f;
+    private const string MountainPath = "res://assets/terrain/mountains/";
+    internal static float Angle(int direction) => direction * (Mathf.Tau / TerrainDecoration.DirectionCount);
     internal Node3D Node { get; } = new() { Name = "TerrainDecorations" };
-    private readonly Dictionary<string, SpriteBatch> _batches = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (MultiMesh Mesh, float[] Buffer)> _treeBatches = new(StringComparer.Ordinal);
-    internal ShaderMaterial? TreeMaterial { get; private set; }
-    internal int MeshVariantCount => _treeBatches.Count;
+    private readonly Dictionary<string, (SpriteBatch Batch, float Width)> _batches = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (MultiMesh Mesh, float[] Buffer)> _meshBatches = new(StringComparer.Ordinal);
+    internal List<ShaderMaterial> Materials { get; } = [];
+    internal int MountainVariantCount => _meshBatches.Keys.Count(TerrainDecoration.IsMountainPiece);
+    internal int TreeVariantCount => _meshBatches.Count - MountainVariantCount;
+    private ShaderMaterial? _treeMaterial, _mountainMaterial;
 
     internal TerrainDecorationView(IReadOnlyList<MapDecoration> layout, GameCamera camera, bool fog)
     {
         foreach (var group in layout.GroupBy(item => item.Variant, StringComparer.Ordinal))
         {
-            if (camera == GameCamera.Isometric && TreeName(group.Key) is { } tree)
+            bool mountain = TerrainDecoration.IsMountainPiece(group.Key);
+            if (MeshPath(group.Key, camera) is { } mesh)
             {
-                AddTrees(group.Key, tree, group, fog);
+                var material = mountain ? _mountainMaterial ??= Material(fog, byCell: true) :
+                    _treeMaterial ??= Material(fog, byCell: false);
+                AddMeshes(group.Key, mesh, group, material);
                 continue;
             }
             var (texture, size) = Artwork(group.Key);
@@ -27,25 +33,43 @@ internal sealed class TerrainDecorationView
             var batch = new SpriteBatch(resolved.Texture, resolved.Region, false);
             batch.Node.Name = group.Key;
             foreach (var item in group)
-                batch.Add(new(item.Cell.X + 0.5f, 0.01f, item.Cell.Y + 0.5f), 0, size, Colors.White, Colors.Transparent);
+                batch.Add(new(item.Cell.X + 0.5f, 0.01f, item.Cell.Y + 0.5f), Angle(item.Direction), size * (float)item.Scale, Colors.White, Colors.Transparent);
             batch.Publish();
             Node.AddChild(batch.Node);
-            _batches.Add(group.Key, batch);
+            _batches.Add(group.Key, (batch, size.X));
         }
     }
 
-    private void AddTrees(string variant, string tree, IEnumerable<MapDecoration> instances, bool fog)
+    private ShaderMaterial Material(bool fog, bool byCell)
     {
-        if (TreeMaterial is null)
-        {
-            TreeMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terrain_tree.gdshader") };
-            TreeMaterial.SetShaderParameter("fog_grid", new Vector3(fog ? -1 : 0, 0, 0));
-        }
+        var material = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terrain_tree.gdshader") };
+        material.SetShaderParameter("fog_grid", new Vector3(fog ? -1 : 0, 0, 0));
+        material.SetShaderParameter("fog_per_cell", byCell);
+        Materials.Add(material);
+        return material;
+    }
+
+    private void AddMeshes(string variant, string mesh, IEnumerable<MapDecoration> instances, ShaderMaterial material)
+    {
         var buffer = new float[instances.Count() * 12];
         int offset = 0;
         foreach (var item in instances)
         {
-            buffer[offset] = buffer[offset + 5] = buffer[offset + 10] = 1;
+            float scale = (float)item.Scale;
+            // Quarter turns land exactly on grid edges, including at the far end of large maps.
+            var (cos, sin) = item.Direction switch
+            {
+                0 => (1f, 0f),
+                2 => (0f, 1f),
+                4 => (-1f, 0f),
+                6 => (0f, -1f),
+                _ => (Mathf.Cos(Angle(item.Direction)), Mathf.Sin(Angle(item.Direction)))
+            };
+            float x = cos * scale, z = sin * scale;
+            buffer[offset] = buffer[offset + 10] = x;
+            buffer[offset + 2] = -z;
+            buffer[offset + 8] = z;
+            buffer[offset + 5] = scale;
             buffer[offset + 3] = item.Cell.X + 0.5f;
             buffer[offset + 11] = item.Cell.Y + 0.5f;
             offset += 12;
@@ -53,55 +77,82 @@ internal sealed class TerrainDecorationView
         var batch = new MultiMesh
         {
             TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-            Mesh = LoadTree(tree),
+            Mesh = LoadMesh(mesh),
             InstanceCount = buffer.Length / 12,
             Buffer = buffer
         };
-        Node.AddChild(new MultiMeshInstance3D { Name = variant, Multimesh = batch, MaterialOverride = TreeMaterial,
+        Node.AddChild(new MultiMeshInstance3D { Name = variant, Multimesh = batch, MaterialOverride = material,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        _treeBatches.Add(variant, (batch, buffer));
+        _meshBatches.Add(variant, (batch, buffer));
     }
 
     internal void VerifyLayout(IReadOnlyList<MapDecoration> layout)
     {
         var rendered = new List<MapDecoration>(layout.Count);
-        foreach (var (variant, batch) in _batches)
+        foreach (var (variant, (batch, width)) in _batches)
         {
             if (batch.Node.Multimesh.VisibleInstanceCount != batch.Count)
                 throw new InvalidOperationException("The decoration batch did not publish every placement.");
             for (int i = 0; i < batch.Count; i++)
             {
                 var position = batch.PositionAt(i);
-                Add(variant, position.X, position.Z);
+                Add(variant, position.X, position.Z, batch.RightAt(i) / width);
             }
         }
-        foreach (var (variant, (mesh, buffer)) in _treeBatches)
+        foreach (var (variant, (mesh, buffer)) in _meshBatches)
         {
             if (mesh.InstanceCount * 12 != buffer.Length || mesh.Mesh.GetAabb().Size.Y < 1)
-                throw new InvalidOperationException("The tree batch did not publish its 3D instances.");
+                throw new InvalidOperationException("The scenery batch did not publish its 3D instances.");
             for (int i = 0; i < buffer.Length; i += 12)
-                Add(variant, buffer[i + 3], buffer[i + 11]);
+                Add(variant, buffer[i + 3], buffer[i + 11], new(buffer[i], buffer[i + 8]));
         }
-        if (!rendered.OrderBy(item => item.Cell.Y).ThenBy(item => item.Cell.X).SequenceEqual(layout))
+        var ordered = rendered.OrderBy(item => item.Cell.Y).ThenBy(item => item.Cell.X).ToArray();
+        if (ordered.Length != layout.Count || ordered.Where((item, index) => item.Cell != layout[index].Cell ||
+            item.Variant != layout[index].Variant || item.Direction != layout[index].Direction ||
+            Math.Abs(item.Scale - layout[index].Scale) > 0.00001).Any())
             throw new InvalidOperationException("The rendered decoration layout differs from the compiled map.");
 
-        void Add(string variant, float px, float py)
+        void Add(string variant, float px, float py, Vector2 right)
         {
             int x = Mathf.FloorToInt(px), y = Mathf.FloorToInt(py);
             if (px != x + 0.5f || py != y + 0.5f)
                 throw new InvalidOperationException("The decoration batch shifted a cell anchor.");
-            rendered.Add(new(new(x, y), variant));
+            int direction = Mathf.PosMod(Mathf.RoundToInt(right.Angle() / Angle(1)), TerrainDecoration.DirectionCount);
+            rendered.Add(new(new(x, y), variant, right.Length(), direction));
         }
     }
 
     internal static void CheckArtwork(string variant, GameCamera camera)
     {
-        if (camera == GameCamera.Isometric && TreeName(variant) is { } tree) LoadTree(tree);
+        if (MeshPath(variant, camera) is { } path) LoadMesh(path);
         else Artwork(variant);
     }
 
-    internal static Texture2D? TreePortrait(string variant, GameCamera camera) =>
-        camera == GameCamera.Isometric && TreeName(variant) is { } tree ? LoadTexture(TreePath + tree + "-isometric.png") : null;
+    internal static float MountainMeshHeight(string variant) =>
+        LoadMesh(MountainPath + variant + ".glb").GetAabb().End.Y;
+
+    internal static (Texture2D Texture, float WorldSize, float PivotY)? Portrait(string variant, int direction, GameCamera camera)
+    {
+        if (MeshPath(variant, camera) is not { } model) return null;
+        bool mountain = TerrainDecoration.IsMountainPiece(variant), isometric = camera == GameCamera.Isometric;
+        string projection = isometric ? "isometric" : "topdown";
+        var atlas = LoadTexture(model[..^4] + "-" + projection + ".png");
+        int side = atlas.GetHeight();
+        int frames = mountain ? 4 : TerrainDecoration.DirectionCount, frame = mountain ? direction / 2 : direction;
+        if (atlas.GetWidth() != frames * side || (uint)frame >= frames)
+            throw new IOException($"Expected {frames} equally sized portraits for {variant}");
+        var image = new AtlasTexture { Atlas = atlas, Region = new(frame * side, 0, side, side), FilterClip = true };
+        float frameSize = !mountain ? 2.25f : TerrainDecoration.Footprint(variant, 0).Length >= 8
+            ? (isometric ? 16.5f : 12f)
+            : (isometric ? 6.25f : 5.25f);
+        return (image, frameSize, isometric ? 0.75f : 0.5f);
+    }
+
+    private static string? MeshPath(string variant, GameCamera camera)
+    {
+        if (TerrainDecoration.IsMountainPiece(variant)) return MountainPath + variant + ".glb";
+        return camera == GameCamera.Isometric && TreeName(variant) is { } tree ? TreePath + tree + ".glb" : null;
+    }
 
     private static string? TreeName(string variant) => variant switch
     {
@@ -111,9 +162,8 @@ internal sealed class TerrainDecorationView
         _ => null
     };
 
-    private static Mesh LoadTree(string tree)
+    private static Mesh LoadMesh(string path)
     {
-        string path = TreePath + tree + ".glb";
         var packed = GD.Load<PackedScene>(path) ?? throw new IOException("Missing decoration model: " + path);
         var root = packed.Instantiate<Node3D>();
         try

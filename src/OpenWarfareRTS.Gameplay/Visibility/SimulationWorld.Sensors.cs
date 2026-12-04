@@ -69,6 +69,8 @@ public sealed partial class SimulationWorld
     public long GrantConcealment(EntityId target, ConcealmentDefinition concealment, int durationTicks = 0)
     {
         ArgumentNullException.ThrowIfNull(concealment);
+        if (concealment.Condition is not null)
+            throw new ArgumentException("Configure named condition requirements on the sensor recipe.", nameof(concealment));
         return AddSensorGrant(target, null, false, concealment, durationTicks);
     }
 
@@ -119,8 +121,8 @@ public sealed partial class SimulationWorld
         bool counter = sensors.Names.TryGetValue("stealth", out int stealth) && counters.Contains(stealth);
         if (FieldSuppresses(entity, channel == sensors.Optical ? SensorDefinition.Optical :
             sensors.Names.TryGetValue("radar", out int radar) && channel == radar ? "radar" : "", counter)) return false;
-        foreach (var gate in recipe.Concealments)
-            if (gate.Channel == channel && !counters.Contains(gate.Counter) && Applies(gate, entity)) return false;
+        foreach (var (gate, condition) in recipe.Concealments)
+            if (gate.Channel == channel && !counters.Contains(gate.Counter) && Applies(gate, entity) && AllowsCondition(entity, condition)) return false;
         if (grants is not null)
             foreach (var grant in grants)
                 if (grant.Concealment is { } gate && gate.Channel == channel && !counters.Contains(gate.Counter) && Applies(gate, entity)) return false;
@@ -301,8 +303,8 @@ public sealed partial class SimulationWorld
     private static ContactClass ClassifyContact(UnitDefinition type)
     {
         if (type.Flight is not null) return ContactClass.Aircraft;
-        if (type.Footprint is not null || type.Armor == ArmorKind.Building || !type.Movable) return ContactClass.Building;
-        return type.Armor == ArmorKind.Living ? ContactClass.Infantry : ContactClass.Vehicle;
+        if (type.Footprint is not null || type.Armor == "Building" || !type.Movable) return ContactClass.Building;
+        return type.Armor is null or "Living" ? ContactClass.Infantry : ContactClass.Vehicle;
     }
 
     private bool TryGetContact(uint viewer, long id, out ContactKnowledge knowledge)

@@ -272,7 +272,11 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
             var catalog = manifest.LoadUnits();
             var source = Extract(edited);
             int decorationSeed = map2D?.DecorationSeed ?? -1;
+            var terrainArtwork = decorationSeed < 0 ? null : manifest.ReadTerrainArtwork();
+            var lockedArtwork = terrainArtwork is not null ? LockedArtwork(map2D!) : null;
             var decorationStamps = map2D is null ? [] : ReadDecorationStamps(map2D);
+            var decorationScales = map2D is null ? [] : ReadDecorationScales(map2D);
+            var decorationDirections = map2D is null ? [] : ReadDecorationDirections(map2D);
             string snapshot = source.Write();
             void CheckInputs()
             {
@@ -281,15 +285,20 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
                     EditorInterface.Singleton.GetEditedSceneRoot() != edited || OutputPath() != outputPath ||
                     ContentPath(edited) != contentPath || Extract(edited).Write() != snapshot ||
                     map2D is not null && (map2D.DecorationSeed != decorationSeed ||
-                        !decorationStamps.SequenceEqual(ReadDecorationStamps(map2D))))
+                        !decorationStamps.SequenceEqual(ReadDecorationStamps(map2D)) ||
+                        !decorationScales.SequenceEqual(ReadDecorationScales(map2D)) ||
+                        !decorationDirections.SequenceEqual(ReadDecorationDirections(map2D)) ||
+                        lockedArtwork is not null && !lockedArtwork.SetEquals(LockedArtwork(map2D))))
                     throw new OperationCanceledException("Scene changed during compilation.");
             }
 
             _status.Text = "Compiling…";
             var (compiled, receipt) = await Task.Run(() =>
             {
+                var palette = terrainArtwork is { } artwork ? TerrainArtwork.Load(artwork, catalog.Locomotion!) : null;
                 var prepared = TerrainDecoration.Apply(source, catalog, ActiveDecorationSeed(decorationSeed),
-                    decorationStamps.ToDictionary(), stop.Token);
+                    decorationStamps.ToDictionary(), stop.Token, decorationScales.ToDictionary(), decorationDirections.ToDictionary(),
+                    palette, lockedArtwork);
                 var result = MapCompiler.Compile(prepared, catalog, stop.Token);
                 LocalMapPlaytest? receipt = null;
                 if (play || verify) receipt = LocalMapPlaytest.Validate(result, manifest, selectedStarts, selectedStartSet);
@@ -301,6 +310,8 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
                 var currentManifest = Manifest();
                 if (currentManifest.LoadUnits().Summary.Fingerprint != catalog.Summary.Fingerprint)
                     throw new OperationCanceledException("Scene/content changed during compilation.");
+                if (decorationSeed >= 0 && currentManifest.ReadTerrainArtwork() != terrainArtwork)
+                    throw new OperationCanceledException("Terrain artwork changed during compilation.");
                 receipt?.ReadStartingSet(currentManifest);
             }
             CheckInputs();

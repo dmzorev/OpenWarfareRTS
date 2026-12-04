@@ -253,7 +253,8 @@ public partial class Sandbox
         foreach (var id in Controlled())
         {
             var unit = _selectionPoses[id]; var type = _catalog!.Units[unit.UnitType];
-            var ability = type.Abilities.FirstOrDefault(a => a.Kind == AbilityKind.Weapon && type.Weapons.First(m => m.Id == a.Mount).Weapon.Effect == WeaponEffect.Repair);
+            var ability = type.Abilities.FirstOrDefault(a => a.Kind == AbilityKind.Weapon &&
+                type.Weapons.First(m => m.Id == a.Mount).Weapon.Effect == WeaponEffect.Repair && AbilityTarget(a, type, target));
             if (ability is null) continue;
             var recipients = Controlled().Where(e => _selectionPoses[e].UnitType == unit.UnitType && _selectionPoses[e].Presentation.Owner == target.Presentation.Owner);
             _session!.Submit(CommandKind.UseAbility, target.Current, targetEntity: target.Id, recipients: new(recipients), action: ability.Id); return true;

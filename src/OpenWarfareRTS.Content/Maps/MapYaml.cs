@@ -66,6 +66,10 @@ internal sealed class MapYaml(ContentSource source)
         long.TryParse(Text(node, path), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long value)
             && value >= min && value <= max ? value : throw Error(node, path, $"Expected an integer in [{min}, {max}].");
 
+    public double VisualScale(YamlNode node, string path) =>
+        double.TryParse(Text(node, path), NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+            && MapCompiler.ValidVisualScale(value) ? value : throw Error(node, path, "Scale must be in [0.25, 4].");
+
     public WorldPosition Pair(YamlNode node, string path, int min, int max)
     {
         var items = Items(node, path);

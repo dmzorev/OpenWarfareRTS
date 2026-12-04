@@ -4,6 +4,8 @@ Rules:
   - common/units
   - topdown/units
 Terrain: [common/terrain.yaml]
+TerrainArtwork: common/terrain-artwork.yaml
+Armor: [common/armor.yaml]
 Weapons: [common/weapons]
 Models: [common/models]
 Effects:

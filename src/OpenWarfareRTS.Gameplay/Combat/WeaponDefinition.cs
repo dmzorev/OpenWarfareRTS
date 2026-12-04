@@ -3,7 +3,6 @@ using OpenWarfareRTS.Core.Visibility;
 
 namespace OpenWarfareRTS.Core.Combat;
 
-public enum ArmorKind { Living, Light, Mechanical, Building }
 public enum ProjectileKind { Hitscan, Cannon, Missile, Grenade }
 public enum ProjectileTrajectory { Planar, Direct, Arc, Ballistic, Cruise }
 public enum WeaponEffect { Damage, Repair }
@@ -39,10 +38,7 @@ public sealed record WeaponDefinition
     public int TravelLimit { get; }
     public int SplashRadius { get; }
     public bool ConsumesSource { get; }
-    public int LivingModifier { get; }
-    public int MechanicalModifier { get; }
-    public int LightModifier { get; }
-    public int BuildingModifier { get; }
+    private readonly SortedList<string, int> _modifiers = new(StringComparer.Ordinal);
     public bool FriendlyFire { get; }
     public int PassengerDamage { get; }
     public bool PassengerDamageSpill { get; }
@@ -50,10 +46,10 @@ public sealed record WeaponDefinition
         string id = "weapon", ProjectileKind projectile = ProjectileKind.Hitscan, WeaponEffect effect = WeaponEffect.Damage,
         int projectileSpeed = 256, int? travelLimit = null, int splashRadius = 0,
         int burst = 1, int burstIntervalTicks = 2, int animationTicks = 4,
-        int livingModifier = 100, int mechanicalModifier = 100, int buildingModifier = 100, bool friendlyFire = false, int passengerDamage = 0, bool passengerDamageSpill = false, TargetCategories? targets = null, bool spatialTrajectory = false, TargetCategories? excludedTargets = null,
+        bool friendlyFire = false, int passengerDamage = 0, bool passengerDamageSpill = false, TargetCategories? targets = null, bool spatialTrajectory = false, TargetCategories? excludedTargets = null,
         SensorDisplay minimumContact = SensorDisplay.Model, ProjectileTrajectory? trajectory = null,
         int? trajectoryHeight = null, bool? homing = null, int scatterRadius = 0, int launchFan = 0,
-        int minRange = 0, int? lightModifier = null, bool consumesSource = false)
+        int minRange = 0, bool consumesSource = false, IReadOnlyDictionary<string, int>? modifiers = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         Targets = targets ?? TargetCategories.Ground; ExcludedTargets = excludedTargets;
@@ -89,32 +85,31 @@ public sealed record WeaponDefinition
             Homing && projectile != ProjectileKind.Missile ||
             (HasFlightProfile ? projectile == ProjectileKind.Hitscan || TrajectoryHeight is < 1 or > 16384 : trajectoryHeight.HasValue) ||
             !Enum.IsDefined(effect) || !Enum.IsDefined(minimumContact) ||
-            livingModifier is < 0 or > 1000 || mechanicalModifier is < 0 or > 1000 || buildingModifier is < 0 or > 1000 || lightModifier is < 0 or > 1000 ||
             effect == WeaponEffect.Repair && (projectile != ProjectileKind.Hitscan || splashRadius != 0 || friendlyFire || passengerDamage != 0 || minimumContact != SensorDisplay.Model))
             throw new ArgumentException("Invalid weapon range, timing, projectile or effect parameters.");
         Id = id; Range = range; MinRange = minRange; AcquireRange = acquireRange; Damage = damage; CooldownTicks = cooldownTicks; WindupTicks = windupTicks;
         Projectile = projectile; Effect = effect; ProjectileSpeed = projectileSpeed; TravelLimit = travel; SplashRadius = splashRadius;
         Burst = burst; BurstIntervalTicks = burstIntervalTicks; AnimationTicks = animationTicks;
-        LivingModifier = livingModifier; MechanicalModifier = mechanicalModifier; BuildingModifier = buildingModifier; FriendlyFire = friendlyFire; PassengerDamage = passengerDamage; PassengerDamageSpill = passengerDamageSpill;
+        FriendlyFire = friendlyFire; PassengerDamage = passengerDamage; PassengerDamageSpill = passengerDamageSpill;
         if (consumesSource && (effect != WeaponEffect.Damage || projectile != ProjectileKind.Hitscan || burst != 1))
             throw new ArgumentException("ConsumesSource requires a single hitscan damage effect.", nameof(consumesSource));
         ConsumesSource = consumesSource;
-        LightModifier = lightModifier ?? mechanicalModifier;
+        if (modifiers is not null)
+            foreach (var (armor, percent) in modifiers)
+            {
+                if (string.IsNullOrWhiteSpace(armor) || percent is < 0 or > 1000)
+                    throw new ArgumentException("Expected an armor name and a modifier in 0..1000.", nameof(modifiers));
+                if (percent != 100) _modifiers.Add(armor, percent);
+            }
     }
-    public int Modifier(ArmorKind armor) => armor switch
-    {
-        ArmorKind.Living => LivingModifier,
-        ArmorKind.Light => LightModifier,
-        ArmorKind.Mechanical => MechanicalModifier,
-        _ => BuildingModifier
-    };
+    public int Modifier(string? armor) => armor is not null && _modifiers.TryGetValue(armor, out int percent) ? percent : 100;
     internal bool BelowMinimum(long distanceSquared) => distanceSquared < (long)MinRange * MinRange;
     public bool CanTarget(TargetCategories categories) => Targets.Intersects(categories) && ExcludedTargets?.Intersects(categories) != true;
     public bool CanAttackContact(SensorDisplay level) => Effect == WeaponEffect.Damage && level >= MinimumContact;
     public void WriteState(BinaryWriter writer)
     {
         if (ConsumesSource) writer.Write(-35);
-        if (MinRange != 0 || LightModifier != MechanicalModifier) { writer.Write(-34); writer.Write(MinRange); writer.Write(LightModifier); }
+        if (MinRange != 0) { writer.Write(-34); writer.Write(MinRange); }
         if (ScatterRadius != 0 || LaunchFan != 0) { writer.Write(-33); writer.Write(ScatterRadius); writer.Write(LaunchFan); }
         if (MinimumContact != SensorDisplay.Model) { writer.Write(-31); writer.Write((byte)MinimumContact); }
         if (HasFlightProfile || Homing != (Projectile == ProjectileKind.Missile))
@@ -122,7 +117,10 @@ public sealed record WeaponDefinition
         Targets.Write(writer); writer.Write(ExcludedTargets is not null); ExcludedTargets?.Write(writer); writer.Write(SpatialTrajectory);
         writer.Write(Id); writer.Write(Range); writer.Write(AcquireRange); writer.Write(Damage); writer.Write(CooldownTicks); writer.Write(WindupTicks);
         writer.Write((int)Projectile); writer.Write((int)Effect); writer.Write(ProjectileSpeed); writer.Write(TravelLimit); writer.Write(SplashRadius);
-        writer.Write(Burst); writer.Write(BurstIntervalTicks); writer.Write(AnimationTicks); writer.Write(LivingModifier); writer.Write(MechanicalModifier); writer.Write(BuildingModifier); writer.Write(FriendlyFire); writer.Write(PassengerDamage); writer.Write(PassengerDamageSpill);
+        writer.Write(Burst); writer.Write(BurstIntervalTicks); writer.Write(AnimationTicks);
+        writer.Write(_modifiers.Count);
+        foreach (var (armor, percent) in _modifiers) { writer.Write(armor); writer.Write(percent); }
+        writer.Write(FriendlyFire); writer.Write(PassengerDamage); writer.Write(PassengerDamageSpill);
     }
 }
 

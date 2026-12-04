@@ -98,6 +98,8 @@ internal static class MapJson
                 writer.WriteNumberValue(item.Cell.X);
                 writer.WriteNumberValue(item.Cell.Y);
                 writer.WriteStringValue(item.Variant);
+                if (item.Scale != 1 || item.Direction != 0) writer.WriteNumberValue(item.Scale);
+                if (item.Direction != 0) writer.WriteNumberValue(item.Direction);
                 writer.WriteEndArray();
                 writer.Flush();
             }
@@ -146,6 +148,7 @@ internal static class MapJson
             stop.ThrowIfCancellationRequested(); writer.WriteStartObject(); writer.WriteString("id", obj.Id); writer.WriteString("type", obj.Type);
             writer.WriteStartArray("position"); writer.WriteNumberValue(obj.Position.X); writer.WriteNumberValue(obj.Position.Y); writer.WriteEndArray();
             writer.WriteString("owner", obj.Owner);
+            if (!gameplayOnly && obj.Scale != 1) writer.WriteNumber("scale", obj.Scale);
             if (obj.QuarterTurns != 0) writer.WriteNumber("quarterTurns", obj.QuarterTurns);
             if (obj.InitialHealth is { } hp) writer.WriteNumber("initialHealth", hp);
             if (obj.HealthVariant is { } variant)
@@ -286,10 +289,10 @@ internal static class MapJson
             {
                 var obj = Fields(node, "objects", version switch
                 {
-                    1 => ["id", "type", "position", "owner"],
-                    6 => ["id", "type", "position", "owner", "quarterTurns", "initialHealth", "healthVariant", "bridge"],
-                    7 => ["id", "type", "position", "owner", "quarterTurns", "initialHealth", "healthVariant", "bridge", "transitNetwork"],
-                    _ => ["id", "type", "position", "owner", "quarterTurns", "initialHealth", "healthVariant"]
+                    1 => ["id", "type", "position", "owner", "scale"],
+                    6 => ["id", "type", "position", "owner", "quarterTurns", "initialHealth", "healthVariant", "bridge", "scale"],
+                    7 => ["id", "type", "position", "owner", "quarterTurns", "initialHealth", "healthVariant", "bridge", "transitNetwork", "scale"],
+                    _ => ["id", "type", "position", "owner", "quarterTurns", "initialHealth", "healthVariant", "scale"]
                 });
                 MapHealthVariant? variant = null;
                 if (obj.TryGetValue("healthVariant", out var healthVariant))
@@ -314,7 +317,8 @@ internal static class MapJson
                     QuarterTurns: obj.TryGetValue("quarterTurns", out var rotation) ? Number(rotation, "objects.quarterTurns") : 0,
                     InitialHealth: obj.TryGetValue("initialHealth", out var hp) ? Number(hp, "objects.initialHealth") : null,
                     HealthVariant: variant, Bridge: deck,
-                    TransitNetwork: obj.TryGetValue("transitNetwork", out var network) ? Text(network, "objects.transitNetwork") : null);
+                    TransitNetwork: obj.TryGetValue("transitNetwork", out var network) ? Text(network, "objects.transitNetwork") : null,
+                    Scale: obj.TryGetValue("scale", out var scale) ? Scale(scale, "objects.scale") : 1);
             }).ToArray();
             MapDecoration[] decorations = [];
             if (map.TryGetValue("decorations", out var section))
@@ -330,15 +334,22 @@ internal static class MapJson
                 int i = 0;
                 foreach (var node in placements.EnumerateArray())
                 {
-                    var item = Array(node, path, 3);
-                    if (item.GetArrayLength() != 3) throw Error(path, "Expected [x, y, variant].");
-                    decorations[i++] = new(new(Number(item[0], path), Number(item[1], path)), Text(item[2], path));
+                    var item = Array(node, path, 5);
+                    int length = item.GetArrayLength();
+                    if (length < 3) throw Error(path, "Expected [x, y, variant] with optional scale and direction.");
+                    decorations[i++] = new(new(Number(item[0], path), Number(item[1], path)), Text(item[2], path),
+                        length >= 4 ? Scale(item[3], "decorations.scale") : 1,
+                        length == 5 ? Number(item[4], "decorations.direction") : 0);
                 }
             }
             var result = new MapSource(Text(Required(map, "id"), "id"), skirmish, size.X, size.Y, Layer("terrain"), Layer("visual"),
                 slots, objects, cellSize, new(source.Name, 1, 1), surface, decorations);
             if (result.FormatVersion != version) throw Error("version", "Map version must match its surface and initializers.");
             return (result, content, gameplay, data, effectiveContent);
+
+            double Scale(JsonElement node, string path) => node.ValueKind == JsonValueKind.Number &&
+                node.TryGetDouble(out double value) && MapCompiler.ValidVisualScale(value)
+                ? value : throw Error(path, "Scale must be a number in [0.25, 4].");
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or ArgumentException or OverflowException)
         { throw Error("JSON", error.Message); }

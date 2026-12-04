@@ -1,0 +1,241 @@
+[gd_resource type="SpriteFrames" load_steps=46 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/buildings/isometric/drone-microfactory-hatch.png" id="1"]
+
+[sub_resource type="AtlasTexture" id="hatch_0_1"]
+atlas = ExtResource("1")
+region = Rect2(0, 0, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_0_21"]
+atlas = ExtResource("1")
+region = Rect2(116, 0, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_0_25"]
+atlas = ExtResource("1")
+region = Rect2(232, 0, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_0_29"]
+atlas = ExtResource("1")
+region = Rect2(348, 0, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_0_33"]
+atlas = ExtResource("1")
+region = Rect2(464, 0, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_0_45"]
+atlas = ExtResource("1")
+region = Rect2(580, 0, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_0_53"]
+atlas = ExtResource("1")
+region = Rect2(696, 0, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_0_57"]
+atlas = ExtResource("1")
+region = Rect2(812, 0, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_0_61"]
+atlas = ExtResource("1")
+region = Rect2(928, 0, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_0_65"]
+atlas = ExtResource("1")
+region = Rect2(1044, 0, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_0_69"]
+atlas = ExtResource("1")
+region = Rect2(1160, 0, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_1_1"]
+atlas = ExtResource("1")
+region = Rect2(0, 116, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_1_21"]
+atlas = ExtResource("1")
+region = Rect2(116, 116, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_1_25"]
+atlas = ExtResource("1")
+region = Rect2(232, 116, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_1_29"]
+atlas = ExtResource("1")
+region = Rect2(348, 116, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_1_33"]
+atlas = ExtResource("1")
+region = Rect2(464, 116, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_1_45"]
+atlas = ExtResource("1")
+region = Rect2(580, 116, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_1_53"]
+atlas = ExtResource("1")
+region = Rect2(696, 116, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_1_57"]
+atlas = ExtResource("1")
+region = Rect2(812, 116, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_1_61"]
+atlas = ExtResource("1")
+region = Rect2(928, 116, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_1_65"]
+atlas = ExtResource("1")
+region = Rect2(1044, 116, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_1_69"]
+atlas = ExtResource("1")
+region = Rect2(1160, 116, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_2_1"]
+atlas = ExtResource("1")
+region = Rect2(0, 232, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_2_21"]
+atlas = ExtResource("1")
+region = Rect2(116, 232, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_2_25"]
+atlas = ExtResource("1")
+region = Rect2(232, 232, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_2_29"]
+atlas = ExtResource("1")
+region = Rect2(348, 232, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_2_33"]
+atlas = ExtResource("1")
+region = Rect2(464, 232, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_2_45"]
+atlas = ExtResource("1")
+region = Rect2(580, 232, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_2_53"]
+atlas = ExtResource("1")
+region = Rect2(696, 232, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_2_57"]
+atlas = ExtResource("1")
+region = Rect2(812, 232, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_2_61"]
+atlas = ExtResource("1")
+region = Rect2(928, 232, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_2_65"]
+atlas = ExtResource("1")
+region = Rect2(1044, 232, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_2_69"]
+atlas = ExtResource("1")
+region = Rect2(1160, 232, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_3_1"]
+atlas = ExtResource("1")
+region = Rect2(0, 348, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_3_21"]
+atlas = ExtResource("1")
+region = Rect2(116, 348, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_3_25"]
+atlas = ExtResource("1")
+region = Rect2(232, 348, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_3_29"]
+atlas = ExtResource("1")
+region = Rect2(348, 348, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_3_33"]
+atlas = ExtResource("1")
+region = Rect2(464, 348, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_3_45"]
+atlas = ExtResource("1")
+region = Rect2(580, 348, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_3_53"]
+atlas = ExtResource("1")
+region = Rect2(696, 348, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_3_57"]
+atlas = ExtResource("1")
+region = Rect2(812, 348, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_3_61"]
+atlas = ExtResource("1")
+region = Rect2(928, 348, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_3_65"]
+atlas = ExtResource("1")
+region = Rect2(1044, 348, 116, 116)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="hatch_3_69"]
+atlas = ExtResource("1")
+region = Rect2(1160, 348, 116, 116)
+filter_clip = true
+
+[resource]
+animations = [{"frames": [{"duration": 1.0, "texture": SubResource("hatch_0_1")}],
+"loop": true, "name": &"stand-0", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("hatch_0_1")}, {"duration": 1.0, "texture": SubResource("hatch_0_21")}, {"duration": 1.0, "texture": SubResource("hatch_0_25")}, {"duration": 1.0, "texture": SubResource("hatch_0_29")}, {"duration": 1.0, "texture": SubResource("hatch_0_33")}, {"duration": 1.0, "texture": SubResource("hatch_0_45")}, {"duration": 1.0, "texture": SubResource("hatch_0_53")}, {"duration": 1.0, "texture": SubResource("hatch_0_57")}, {"duration": 1.0, "texture": SubResource("hatch_0_61")}, {"duration": 1.0, "texture": SubResource("hatch_0_65")}, {"duration": 1.0, "texture": SubResource("hatch_0_69")}],
+"loop": false, "name": &"door-0", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("hatch_1_1")}],
+"loop": true, "name": &"stand-1", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("hatch_1_1")}, {"duration": 1.0, "texture": SubResource("hatch_1_21")}, {"duration": 1.0, "texture": SubResource("hatch_1_25")}, {"duration": 1.0, "texture": SubResource("hatch_1_29")}, {"duration": 1.0, "texture": SubResource("hatch_1_33")}, {"duration": 1.0, "texture": SubResource("hatch_1_45")}, {"duration": 1.0, "texture": SubResource("hatch_1_53")}, {"duration": 1.0, "texture": SubResource("hatch_1_57")}, {"duration": 1.0, "texture": SubResource("hatch_1_61")}, {"duration": 1.0, "texture": SubResource("hatch_1_65")}, {"duration": 1.0, "texture": SubResource("hatch_1_69")}],
+"loop": false, "name": &"door-1", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("hatch_2_1")}],
+"loop": true, "name": &"stand-2", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("hatch_2_1")}, {"duration": 1.0, "texture": SubResource("hatch_2_21")}, {"duration": 1.0, "texture": SubResource("hatch_2_25")}, {"duration": 1.0, "texture": SubResource("hatch_2_29")}, {"duration": 1.0, "texture": SubResource("hatch_2_33")}, {"duration": 1.0, "texture": SubResource("hatch_2_45")}, {"duration": 1.0, "texture": SubResource("hatch_2_53")}, {"duration": 1.0, "texture": SubResource("hatch_2_57")}, {"duration": 1.0, "texture": SubResource("hatch_2_61")}, {"duration": 1.0, "texture": SubResource("hatch_2_65")}, {"duration": 1.0, "texture": SubResource("hatch_2_69")}],
+"loop": false, "name": &"door-2", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("hatch_3_1")}],
+"loop": true, "name": &"stand-3", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("hatch_3_1")}, {"duration": 1.0, "texture": SubResource("hatch_3_21")}, {"duration": 1.0, "texture": SubResource("hatch_3_25")}, {"duration": 1.0, "texture": SubResource("hatch_3_29")}, {"duration": 1.0, "texture": SubResource("hatch_3_33")}, {"duration": 1.0, "texture": SubResource("hatch_3_45")}, {"duration": 1.0, "texture": SubResource("hatch_3_53")}, {"duration": 1.0, "texture": SubResource("hatch_3_57")}, {"duration": 1.0, "texture": SubResource("hatch_3_61")}, {"duration": 1.0, "texture": SubResource("hatch_3_65")}, {"duration": 1.0, "texture": SubResource("hatch_3_69")}],
+"loop": false, "name": &"door-3", "speed": 10.0}]

@@ -13,6 +13,8 @@ public partial class OpenRtsMap2D : Node2D
     [Export] public global::Godot.Collections.Array<TileMapLayer> VisualLayers { get; set; } = [];
     [Export(PropertyHint.Range, "-1,2147483647,1")] public int DecorationSeed { get; set; } = -1;
     [Export] public global::Godot.Collections.Dictionary<Vector2I, string> DecorationStamps { get; set; } = [];
+    [Export] public global::Godot.Collections.Dictionary<Vector2I, double> DecorationScales { get; set; } = [];
+    [Export] public global::Godot.Collections.Dictionary<Vector2I, int> DecorationDirections { get; set; } = [];
     [Export(PropertyHint.File, "*.yaml")] public string ContentManifest { get; set; } = "res://content/topdown/game.yaml";
     [Export(PropertyHint.SaveFile, "*.ortmap.json")] public string CompiledPath { get; set; } = "res://artifacts/maps/map-2d.ortmap.json";
 }

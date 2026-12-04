@@ -32,14 +32,14 @@ public sealed partial class CombatEffectsView
                 var (direction, center) = MountedRocket(actor.UnitType, channel.Mount, mount,
                     Position(actor.Previous).Lerp(Position(actor.Current), alpha),
                     SpriteWorldView.Angle(view.PreviousBodyFacing, view.BodyFacing, alpha),
-                    SpriteWorldView.Angle(channel.PreviousFacing, channel.Facing, alpha), phase, (float)style.Size);
+                    SpriteWorldView.Angle(channel.PreviousFacing, channel.Facing, alpha), phase, (float)style.Size, actor.Id);
                 ProjectileVisual(style, center, direction, eye);
             }
         }
     }
 
     private (Vector3 Direction, Vector3 Center) MountedRocket(int unit, int mountIndex, MountedRocketStyle style,
-        Vector3 position, float body, float mount, float phase, float halfLength)
+        Vector3 position, float body, float mount, float phase, float halfLength, EntityId actor)
     {
         float yaw = style.FollowsBody ? body : mount;
         // A mounted projectile pivots around its tail until departure.
@@ -51,7 +51,7 @@ public sealed partial class CombatEffectsView
             horizontal * (float)style.TailOffset + Vector3.Up * (float)style.Height;
         float pitch = Mathf.DegToRad((float)style.LaunchPitch * phase);
         var direction = horizontal * MathF.Cos(pitch) + Vector3.Up * MathF.Sin(pitch);
-        return (direction, position + tailOffset * ModelScale(unit) + direction * halfLength);
+        return (direction, position + tailOffset * ModelScale(unit, actor) + direction * halfLength);
     }
 
     internal (Vector3 Direction, Vector3 Center)? LaunchVisual(int unit, int mount, ProjectileDeparture launch, EffectStyle style, Vector3 direction)
@@ -60,7 +60,7 @@ public sealed partial class CombatEffectsView
         float weapon = SpriteWorldView.Angle(launch.MountFacing, launch.MountFacing, 1);
         var origin = Position(launch.Origin);
         if (style.MountedRocket is { } rocket)
-            return MountedRocket(unit, mount, rocket, origin, body, weapon, 1, (float)style.Size);
+            return MountedRocket(unit, mount, rocket, origin, body, weapon, 1, (float)style.Size, launch.Source);
         if (LaunchAnimation(unit, mount) is { LaunchLocal: { } local } animation)
         {
             var model = _models[unit]!;
@@ -73,13 +73,14 @@ public sealed partial class CombatEffectsView
             }
             var offset = new Vector2((float)local.X, (float)local.Z).Rotated(angle);
             float height = (float)(local.Y + model.PartHeight(model.Parts.IndexOf(part)));
-            return (direction, origin + new Vector3(offset.X, height, offset.Y) * ModelScale(unit));
+            return (direction, origin + new Vector3(offset.X, height, offset.Y) * ModelScale(unit, launch.Source));
         }
         var socket = MountVisual(unit, mount, body, weapon, spatialOnly: false);
-        return socket is { } anchor ? (direction, origin + anchor.Point * ModelScale(unit)) : null;
+        return socket is { } anchor ? (direction, origin + anchor.Point * ModelScale(unit, launch.Source)) : null;
     }
 
-    private float ModelScale(int unit) => _modelCatalog?.ScaleFor(_units.Units[unit]) ?? 1f;
+    private float ModelScale(int unit, EntityId actor) =>
+        (_modelCatalog?.ScaleFor(_units.Units[unit]) ?? 1f) * (float)(ObjectScales?.GetValueOrDefault(actor, 1) ?? 1);
 
     private ModelAnimation? LaunchAnimation(int unit, int mount) =>
         _models[unit]?.Animations.GetValueOrDefault(_units.Units[unit].Weapons[mount].Animation);

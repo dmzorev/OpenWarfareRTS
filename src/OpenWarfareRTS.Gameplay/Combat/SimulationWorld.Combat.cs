@@ -22,8 +22,8 @@ public sealed partial class SimulationWorld
         if (_underpassNavigation is not null && !IsBridge(id) &&
             BridgeOccludes(_entityHandles[index].Get<SpatialState>().Position, other.Get<SpatialState>().Position)) return false;
         if (_types[otherIdentity.Type].Destruction == DestructionPolicy.Invulnerable) return false;
-        if ((weapon.Damage == 0 || weapon.Modifier(_types[otherIdentity.Type].Armor) == 0) &&
-            (weapon.PassengerDamage == 0 || _transport?.HasPassengers(other) != true)) return false;
+        if (weapon.Modifier(_types[otherIdentity.Type].Armor) == 0 ||
+            weapon.Damage == 0 && (weapon.PassengerDamage == 0 || _transport?.HasPassengers(other) != true)) return false;
         return weapon.Effect == WeaponEffect.Repair
             ? (AreAllied(otherOwnership.Owner, owner) || otherOwnership.Owner == 0 && IsRepairableCrossing(id)) &&
                 other.Get<HealthState>().Current < _types[otherIdentity.Type].MaxHealth
@@ -238,7 +238,10 @@ public sealed partial class SimulationWorld
                     {
                         var order = entityOrders.ActiveOrder;
                         if (AbilityInRange(i, order, weapon, out _))
-                        { ground = order.Target.Value == 0; point = order.Position; if (!ground) ValidTarget(i, order.Target, weapon, out target); }
+                        {
+                            ground = order.Target.Value == 0; point = order.Position;
+                            if (!ground && !ValidTarget(i, order.Target, weapon, out target)) target = -1;
+                        }
                     }
                     else
                     {
@@ -408,7 +411,9 @@ public sealed partial class SimulationWorld
                 Math.Abs((long)entity.Get<SpatialState>().Position.Elevation - position.Elevation) >
                 weapon.SplashRadius + (TypeOf(entity).Flight?.HalfHeight ?? 256)) return;
             if (_types[_entityHandles[i].Get<EntityIdentity>().Type].Destruction == DestructionPolicy.Invulnerable) return;
-            long value = (long)weapon.Damage * weapon.Modifier(_types[entityIdentity.Type].Armor) / 100;
+            int modifier = weapon.Modifier(_types[entityIdentity.Type].Armor);
+            if (modifier == 0) return;
+            long value = (long)weapon.Damage * modifier / 100;
             if (value > 0)
             {
                 var effects = repair ? _healing : _damage;

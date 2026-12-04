@@ -4,6 +4,7 @@ Rules:
   - test/common/units
   - test/isometric/units
 Terrain: [test/common/terrain.yaml]
+Armor: [common/armor.yaml]
 Weapons: [test/common/weapons, test/isometric/weapons]
 Settings:
   - test/common/settings

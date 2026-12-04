@@ -6,8 +6,8 @@ iso-kamikaze-drone:
     Parts:
       body:
         Resource: res://resources/units/isometric/kamikaze-drone.tres
-        Size: [2.64964, 2.64964]
-        Pivot: [0.61570, 0.61570]
+        Size: [3.15328, 3.15328]
+        Pivot: [0.61458, 0.61458]
         Facing: Body
         Facings: 32
     Animations:

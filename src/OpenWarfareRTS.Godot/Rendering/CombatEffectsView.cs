@@ -22,6 +22,7 @@ public sealed partial class CombatEffectsView
     public Node3D Node { get; } = new() { Name = "CombatEffects" };
     public int ProjectileCount { get; private set; }
     public int ActiveEffects => _events.Count;
+    internal IReadOnlyDictionary<EntityId, double>? ObjectScales { get; set; }
     internal void AlignDepthWithCamera(Camera3D camera)
     {
         var back = camera.Basis.Z;

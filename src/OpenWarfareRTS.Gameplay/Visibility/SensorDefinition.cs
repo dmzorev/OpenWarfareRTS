@@ -12,20 +12,22 @@ public enum LiveObservationFields : byte
     All = Health | States
 }
 
-/// <summary>A counter required on a channel, optionally only while standing on a terrain ID.</summary>
+/// <summary>A counter required on a channel when the configured activation checks pass.</summary>
 public sealed record ConcealmentDefinition
 {
     public string Channel { get; }
     public string Counter { get; }
     public byte? Terrain { get; }
+    public ConditionRequirement? Condition { get; }
 
-    public ConcealmentDefinition(string channel, string counter, byte? terrain = null)
+    public ConcealmentDefinition(string channel, string counter, byte? terrain = null, ConditionRequirement? condition = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(channel);
         ArgumentException.ThrowIfNullOrWhiteSpace(counter);
         Channel = channel;
         Counter = counter;
         Terrain = terrain;
+        Condition = condition;
     }
 }
 
@@ -92,6 +94,16 @@ public sealed class SensorDefinition
 
     internal void WriteState(BinaryWriter writer)
     {
+        if (Concealments.Any(concealment => concealment.Condition is not null))
+        {
+            writer.Write(-1);
+            writer.Write(Concealments.Count);
+            foreach (var concealment in Concealments)
+            {
+                writer.Write(concealment.Condition is not null);
+                concealment.Condition?.Write(writer);
+            }
+        }
         if (JamRange != 0 || StealthRange != 0) { writer.Write(-33); writer.Write(JamRange); writer.Write(StealthRange); writer.Write(DeployTicks); }
         writer.Write(Signatures.Count);
         foreach (string name in Signatures) writer.Write(name);

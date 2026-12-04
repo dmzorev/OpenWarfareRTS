@@ -66,6 +66,7 @@ public sealed class MapEditorPreview : IDisposable
         var types = _viewCatalog.Units.Select((unit, i) => (unit.Id, i)).ToDictionary(p => p.Id, p => p.i, StringComparer.Ordinal);
         var owners = source.Slots.OrderBy(s => s.Id, StringComparer.Ordinal).Select((s, i) => (s.Id, Owner: (uint)i + 1)).ToDictionary(p => p.Id, p => p.Owner);
         var poses = new EntityPose[source.Objects.Count];
+        var scales = new Dictionary<EntityId, double>();
         for (int i = 0; i < poses.Length; i++)
         {
             var obj = source.Objects[i];
@@ -75,7 +76,9 @@ public sealed class MapEditorPreview : IDisposable
             var presentation = new EntityPresentation(owners.GetValueOrDefault(obj.Owner), facing, facing, facing, facing,
                 new(unit.IdleAnimation, 0, 0), AnimationPlayback.None, 0);
             poses[i] = new(new((uint)i + 1), type, obj.Position, obj.Position, presentation, Health: obj.InitialHealth ?? unit.MaxHealth) { QuarterTurns = obj.QuarterTurns };
+            if (obj.Scale != 1) scales.Add(poses[i].Id, obj.Scale);
         }
+        _sprites.ObjectScales = scales;
         _sprites.Apply(poses, 1, 0, 25);
     }
     public void Dispose() { if (GodotObject.IsInstanceValid(_node)) _node.Free(); }

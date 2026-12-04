@@ -5,14 +5,14 @@ namespace OpenWarfareRTS.Core;
 public sealed record HealthDefinition
 {
     public int MaxHealth { get; }
-    public ArmorKind Armor { get; }
+    public string? Armor { get; }
     public DestructionPolicy Destruction { get; }
-    public HealthDefinition(int maxHealth, ArmorKind armor = ArmorKind.Living, DestructionPolicy destruction = DestructionPolicy.Destroy)
+    public HealthDefinition(int maxHealth, string? armor = null, DestructionPolicy destruction = DestructionPolicy.Destroy)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxHealth);
         if (!Enum.IsDefined(destruction)) throw new ArgumentException("Unknown destruction policy.");
         Destruction = destruction;
-        if (!Enum.IsDefined(armor)) throw new ArgumentException("Unknown armor class.", nameof(armor));
+        if (armor is not null) ArgumentException.ThrowIfNullOrWhiteSpace(armor);
         MaxHealth = maxHealth; Armor = armor;
     }
 }
@@ -31,19 +31,31 @@ public sealed record SpatialDefinition
     }
 }
 
+public sealed record ConditionalPresentation(string State, ConditionRequirement Condition, string? Idle = null, string? Move = null);
+
 public sealed record PresentationDefinition
 {
     public ReadOnlyCollection<string> Animations { get; }
     public ReadOnlyCollection<string> States { get; }
     public int IdleAnimation { get; }
     public int MoveAnimation { get; }
+    internal (uint Mask, ConditionRequirement Condition, int Idle, int Move)[] ConditionalStates { get; }
     public uint AllowedStateMask => States.Count == 32 ? uint.MaxValue : (1u << States.Count) - 1;
-    public PresentationDefinition(IEnumerable<string>? animations = null, IEnumerable<string>? states = null)
+    public PresentationDefinition(IEnumerable<string>? animations = null, IEnumerable<string>? states = null,
+        IEnumerable<ConditionalPresentation>? conditionalStates = null)
     {
         Animations = Names(animations ?? ["idle", "move"], 64);
         States = Names(states ?? [], 32);
         IdleAnimation = AnimationIndex("idle");
         MoveAnimation = AnimationIndex("move");
+        int Resolve(string? animation) => animation is null ? -1 : AnimationIndex(animation) is var index && index >= 0
+            ? index : throw new ArgumentException("Unknown conditional animation: " + animation);
+        ConditionalStates = (conditionalStates ?? []).OrderBy(rule => rule.State, StringComparer.Ordinal)
+            .Select(rule => (StateMask(rule.State), rule.Condition ?? throw new ArgumentException("Missing presentation condition."),
+                Resolve(rule.Idle), Resolve(rule.Move))).ToArray();
+        if (ConditionalStates.Select(rule => rule.Mask).Distinct().Count() != ConditionalStates.Length ||
+            ConditionalStates.Count(rule => rule.Idle >= 0 || rule.Move >= 0) > 1)
+            throw new ArgumentException("Expected unique conditional states and at most one conditional body-animation rule.");
     }
     public int AnimationIndex(string name) => Animations.IndexOf(name);
     public uint StateMask(string name)

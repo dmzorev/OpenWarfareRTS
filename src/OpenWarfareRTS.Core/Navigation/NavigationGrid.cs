@@ -35,6 +35,8 @@ public sealed partial class NavigationGrid
     private readonly uint[]? _noStop;
     private readonly SurfaceSample[]? _surface;
     private readonly SurfaceRise[]? _rises;
+    private readonly int[]? _flightObstacleHeights;
+    public int MaximumFlightObstacleHeight { get; }
     private readonly Dictionary<int, SurfaceCut>? _cuts;
     private readonly HashSet<int>? _paintedCuts;
     private readonly int _maximumUpperTerrain;
@@ -58,7 +60,8 @@ public sealed partial class NavigationGrid
 
     public NavigationGrid(int width, int height, IEnumerable<GridCell>? blocked = null, int cellSize = WorldPosition.UnitsPerCell,
         IEnumerable<byte>? terrain = null, IEnumerable<SurfaceSample>? surface = null, IEnumerable<WorldBox>? obstacles = null,
-        IEnumerable<SurfaceRise>? rises = null, IReadOnlyDictionary<int, SurfaceCut>? cuts = null, bool solidCliffs = false)
+        IEnumerable<SurfaceRise>? rises = null, IReadOnlyDictionary<int, SurfaceCut>? cuts = null, bool solidCliffs = false,
+        IReadOnlyList<int>? flightObstacleHeights = null)
     {
         if (cellSize < 1 || cellSize > WorldPosition.MaximumExtent) throw new ArgumentOutOfRangeException(nameof(cellSize));
         if (width < 1 || width > WorldPosition.MaximumExtent / cellSize) throw new ArgumentOutOfRangeException(nameof(width));
@@ -111,6 +114,21 @@ public sealed partial class NavigationGrid
             }
             MaximumTerrain = Math.Max(MaximumTerrain, _maximumUpperTerrain);
         }
+        if (flightObstacleHeights is { Count: > 0 } heights)
+        {
+            if (heights.Count > 256 || heights.Any(height => height is < 0 or > 16384) || MaximumTerrain >= heights.Count)
+                throw new ArgumentException("Expected a bounded flight obstacle height for every terrain.", nameof(flightObstacleHeights));
+            if (heights.Any(height => height != 0))
+            {
+                _flightObstacleHeights = heights.ToArray();
+                for (int i = 0; i < CellCount; i++)
+                {
+                    MaximumFlightObstacleHeight = Math.Max(MaximumFlightObstacleHeight, FlightObstacleHeight(i));
+                    if (SurfaceCutAt(i).UpperTerrain is not null)
+                        MaximumFlightObstacleHeight = Math.Max(MaximumFlightObstacleHeight, FlightObstacleHeight(i, upper: true));
+                }
+            }
+        }
         _obstacles = obstacles?.Distinct().OrderBy(b => b.MinY).ThenBy(b => b.MinX).ThenBy(b => b.MaxY).ThenBy(b => b.MaxX).ToArray() ?? [];
         if (_obstacles.Length > 65536 || _obstacles.Any(b => b.MinX < 0 || b.MinY < 0 || b.MaxX > Width * CellSize || b.MaxY > Height * CellSize || b.MinX >= b.MaxX || b.MinY >= b.MaxY)) throw new ArgumentException("Invalid partial obstacles.", nameof(obstacles));
         var obstacleCells = new Dictionary<int, List<int>>();
@@ -138,6 +156,7 @@ public sealed partial class NavigationGrid
         Revision = checked(previous.Revision + 1);
         _terrain = previous._terrain; MaximumTerrain = previous.MaximumTerrain; _noStop = previous._noStop;
         _surface = previous._surface; _rises = previous._rises; _cuts = previous._cuts; _obstacles = previous._obstacles; _obstacleCells = previous._obstacleCells;
+        _flightObstacleHeights = previous._flightObstacleHeights; MaximumFlightObstacleHeight = previous.MaximumFlightObstacleHeight;
         _paintedCuts = previous._paintedCuts; HasSplitTerrain = previous.HasSplitTerrain; _maximumUpperTerrain = previous._maximumUpperTerrain;
         _blocked = (uint[])previous._blocked.Clone();
         uint bit = 1u << (cell & 31);
@@ -153,6 +172,13 @@ public sealed partial class NavigationGrid
         HasSplitTerrain = basis.HasSplitTerrain; _maximumUpperTerrain = basis._maximumUpperTerrain;
         MaximumTerrain = Math.Max(terrain?.Max() ?? 0, _maximumUpperTerrain);
         _surface = basis._surface; _rises = basis._rises; _cuts = basis._cuts; _obstacles = basis._obstacles; _obstacleCells = basis._obstacleCells;
+        _flightObstacleHeights = basis._flightObstacleHeights; MaximumFlightObstacleHeight = basis.MaximumFlightObstacleHeight;
+    }
+    public int FlightObstacleHeight(int cell, bool upper = false)
+    {
+        if (_flightObstacleHeights is not { } heights) return 0;
+        int terrain = TerrainAt(cell, upper);
+        return terrain < heights.Length ? heights[terrain] : 0;
     }
     /// <summary>Overlays valid cell indices on this base grid and compares against the current revision of the same grid.</summary>
     public NavigationGrid Compose(IReadOnlyDictionary<int, CellOverride> patches, NavigationGrid current)
@@ -303,5 +329,11 @@ public sealed partial class NavigationGrid
             }
         }
         writer.Write(_obstacles.Length); foreach (var box in _obstacles) { writer.Write(box.MinX); writer.Write(box.MinY); writer.Write(box.MaxX); writer.Write(box.MaxY); }
+        if (MaximumFlightObstacleHeight > 0)
+        {
+            writer.Write(-1);
+            writer.Write(_flightObstacleHeights!.Length);
+            foreach (int height in _flightObstacleHeights) writer.Write(height);
+        }
     }
 }

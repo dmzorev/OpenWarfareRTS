@@ -2,6 +2,8 @@
 
 import math
 import random
+import tempfile
+from array import array
 from pathlib import Path
 
 import bpy
@@ -10,7 +12,7 @@ from mathutils import Vector
 
 OUTPUT = Path(__file__).resolve().parents[1] / "sandbox/assets/terrain/trees"
 FRAME = 2.25
-UP_IN_IMAGE = math.sqrt(2 / 3)
+VIEWS = 8
 
 
 def linear(channel):
@@ -165,20 +167,58 @@ def pine():
     return tree
 
 
-def export(name, generator, material, scene, camera):
-    obj = generator().mesh(name)
-    obj.data.materials.append(material)
+def export_mesh(obj, path):
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
-    bpy.ops.export_scene.gltf(filepath=str(OUTPUT / (name + ".glb")), use_selection=True,
+    bpy.ops.export_scene.gltf(filepath=str(path), use_selection=True,
                               export_materials="NONE", export_vertex_color="ACTIVE",
                               export_normals=False)
-    target = Vector((0, 0, FRAME / (4 * UP_IN_IMAGE)))
-    camera.location = target + Vector((6, -6, 6))
+
+
+def place_camera(camera, frame, isometric=True, pitch=math.asin(1 / math.sqrt(3))):
+    camera.data.ortho_scale = frame
+    if not isometric:
+        camera.location = (0, 0, 8)
+        camera.rotation_euler = (0, 0, 0)
+        return
+    target = Vector((0, 0, frame / (4 * math.cos(pitch))))
+    camera.location = target + Vector((6, -6, 6 * math.sqrt(2) * math.tan(pitch)))
     camera.rotation_euler = (target - camera.location).to_track_quat("-Z", "Y").to_euler()
-    scene.render.filepath = str(OUTPUT / (name + "-isometric.png"))
-    bpy.ops.render.render(write_still=True)
+
+
+def render_atlas(obj, scene, path, views):
+    # Godot's ground-plane turn is clockwise from above. Blender's Z rotation has the opposite sign.
+    side = scene.render.resolution_x
+    row_length = side * 4
+    pixels = array("f", [0]) * (row_length * side * views)
+    with tempfile.TemporaryDirectory() as temporary:
+        for direction in range(views):
+            obj.rotation_euler.z = -direction * math.tau / views
+            scene.render.filepath = str(Path(temporary) / f"{direction}.png")
+            bpy.ops.render.render(write_still=True)
+            image = bpy.data.images.load(scene.render.filepath)
+            frame = array("f", [0]) * (row_length * side)
+            image.pixels.foreach_get(frame)
+            for y in range(side):
+                start = (y * views + direction) * row_length
+                pixels[start:start + row_length] = frame[y * row_length:(y + 1) * row_length]
+            bpy.data.images.remove(image)
+    atlas = bpy.data.images.new(path.stem, width=side * views, height=side, alpha=True)
+    atlas.pixels.foreach_set(pixels)
+    atlas.filepath_raw = str(path)
+    atlas.file_format = "PNG"
+    atlas.save()
+    bpy.data.images.remove(atlas)
+    obj.rotation_euler.z = 0
+
+
+def export(name, generator, material, scene, camera):
+    obj = generator().mesh(name)
+    obj.data.materials.append(material)
+    export_mesh(obj, OUTPUT / (name + ".glb"))
+    place_camera(camera, FRAME)
+    render_atlas(obj, scene, OUTPUT / (name + "-isometric.png"), VIEWS)
     if name == "pine":
         camera.location = (0, 0, 6)
         camera.rotation_euler = (0, 0, 0)
@@ -189,8 +229,7 @@ def export(name, generator, material, scene, camera):
     bpy.data.objects.remove(obj, do_unlink=True)
 
 
-def main():
-    OUTPUT.mkdir(parents=True, exist_ok=True)
+def artwork_scene():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete()
     scene = bpy.context.scene
@@ -216,8 +255,15 @@ def main():
     colors.layer_name = "SceneryColor"
     material.node_tree.links.new(colors.outputs["Color"], emission.inputs["Color"])
     material.node_tree.links.new(emission.outputs["Emission"], nodes.get("Material Output").inputs["Surface"])
+    return material, scene, camera
+
+
+def main():
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    material, scene, camera = artwork_scene()
     for name, generator in (("oak", oak), ("birch", birch), ("pine", pine)):
         export(name, generator, material, scene, camera)
 
 
-main()
+if __name__ == "__main__":
+    main()

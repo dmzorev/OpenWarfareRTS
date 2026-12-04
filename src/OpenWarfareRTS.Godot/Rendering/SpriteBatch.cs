@@ -80,6 +80,7 @@ internal sealed class SpriteBatch
         int offset = index * 20;
         return new(_buffer[offset + 3], _buffer[offset + 7], _buffer[offset + 11]);
     }
+    internal Vector2 RightAt(int index) => new(_buffer[index * 20], _buffer[index * 20 + 8]);
     internal static (Texture2D Texture, Rect2 Region) Resolve(Texture2D texture)
     {
         if (texture is AtlasTexture atlas)

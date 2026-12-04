@@ -1,12 +1,13 @@
 using DeclarativeContent;
 using OpenWarfareRTS.Core;
+using System.Collections.ObjectModel;
 
 namespace OpenWarfareRTS.Content;
 
 public sealed class MapMatch
 {
     internal sealed record Placement(string Label, int Type, WorldPosition Position, uint Owner, Source Source, bool IsStart = false,
-        int QuarterTurns = 0, int? InitialHealth = null, MapBridgeDeck? Bridge = null, string? TransitNetwork = null);
+        int QuarterTurns = 0, int? InitialHealth = null, MapBridgeDeck? Bridge = null, string? TransitNetwork = null, double Scale = 1);
     private readonly UnitCatalog _catalog;
     private readonly PlayerDefinition[] _players;
     private readonly Placement[] _placements;
@@ -15,6 +16,7 @@ public sealed class MapMatch
     public ulong Seed => _seed;
     public int UnitCount => _placements.Length;
     public IReadOnlyList<(EntityId Actor, MapBridgeDeck Deck)> Bridges { get; }
+    public IReadOnlyDictionary<EntityId, double> ObjectScales { get; }
 
     internal MapMatch(GameMap map, UnitCatalog catalog, PlayerDefinition[] players, Placement[] placements, ulong seed)
     {
@@ -25,6 +27,9 @@ public sealed class MapMatch
         _seed = seed;
         Bridges = Array.AsReadOnly(placements.Select((placement, i) => (placement.Bridge, Id: new EntityId((uint)i + 1)))
             .Where(item => item.Bridge.HasValue).Select(item => (item.Id, item.Bridge!.Value)).ToArray());
+        ObjectScales = new ReadOnlyDictionary<EntityId, double>(placements
+            .Select((placement, i) => (placement.Scale, Id: new EntityId((uint)i + 1)))
+            .Where(item => item.Scale != 1).ToDictionary(item => item.Id, item => item.Scale));
     }
 
     public SimulationWorld CreateWorld(int workers = 1, bool restrictPlayerCommands = false) =>

@@ -164,11 +164,13 @@ try
         // Preserve the positional units.yaml entry point for existing consumers.
         var terrainPath = Path.Combine(Path.GetDirectoryName(path)!, "terrain.yaml");
         var weaponPath = Path.Combine(Path.GetDirectoryName(path)!, "weapons.yaml");
+        var armorPath = Path.Combine(Path.GetDirectoryName(path)!, "armor.yaml");
+        var armor = File.Exists(armorPath) ? ArmorCatalog.Load([new(armorPath, File.ReadAllText(armorPath))]) : null;
         var sources = new List<ContentSource> { new(path, fog ? FogScenario.AddVision(File.ReadAllText(path)) : File.ReadAllText(path)) };
         if (buildings || mapRequested) { var buildingPath = Path.Combine(Path.GetDirectoryName(path)!, "buildings.yaml"); sources.Add(new(buildingPath, File.ReadAllText(buildingPath))); }
         catalog = UnitCatalog.Load(sources,
             File.Exists(terrainPath) ? LocomotionCatalog.Load([new(terrainPath, File.ReadAllText(terrainPath))]) : null,
-            File.Exists(weaponPath) ? WeaponCatalog.Load([new(weaponPath, File.ReadAllText(weaponPath))]) : null);
+            File.Exists(weaponPath) ? WeaponCatalog.Load([new(weaponPath, File.ReadAllText(weaponPath))], armor) : null, armor);
     }
     Console.WriteLine("OPENRTS_CONTENT:" + JsonSerializer.Serialize(catalog.Summary));
     ContentSource ReadMapSource(string file)
@@ -193,8 +195,12 @@ try
             ? MapCompiler.Read(input, catalog)
             : MapCompiler.Compile(input.Name.EndsWith(".mapsource.json", StringComparison.OrdinalIgnoreCase)
                 ? MapSource.Read(input) : MapSource.FromM1(input, catalog), catalog);
-        if (decorationSeed.HasValue)
-            compiled = MapCompiler.Compile(TerrainDecoration.Apply(compiled.Source, catalog, decorationSeed), catalog);
+        if (decorationSeed is { } seed)
+        {
+            var palette = manifest?.ReadTerrainArtwork() is { } artwork ? TerrainArtwork.Load(artwork, catalog.Locomotion!) : null;
+            var decorated = TerrainDecoration.Apply(compiled.Source, catalog, seed, artwork: palette);
+            compiled = MapCompiler.Compile(decorated, catalog);
+        }
         MapCompiler.Save(compiled, compileMapPath);
         Console.WriteLine("OPENRTS_MAP:" + JsonSerializer.Serialize(new { compiled.Map.Id, compiled.GameplayFingerprint,
             compiled.DataFingerprint, compiled.ContentFingerprint, Path = Path.GetFullPath(compileMapPath) }));

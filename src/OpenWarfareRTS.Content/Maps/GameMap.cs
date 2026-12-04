@@ -7,7 +7,7 @@ public sealed class GameMap
 {
     private const string Neutral = "neutral";
     private sealed record Placed(string Id, int Type, WorldPosition Position, string Owner, Source Source, int QuarterTurns,
-        int? InitialHealth, MapBridgeDeck? Bridge, string? TransitNetwork);
+        int? InitialHealth, MapBridgeDeck? Bridge, string? TransitNetwork, double Scale);
     private sealed record Slot(WorldPosition Position, bool Reverse);
     private readonly UnitCatalog _catalog;
     private readonly Dictionary<string, int> _types;
@@ -41,7 +41,7 @@ public sealed class GameMap
         _slots = data.Slots.ToDictionary(s => s.Id, s => new Slot(s.Position is { } point ? OnGround(point) : default, s.Reverse), StringComparer.Ordinal);
         Slots = Array.AsReadOnly(_slots.Keys.Order(StringComparer.Ordinal).ToArray());
         _objects = data.Objects.Select(o => new Placed(o.Id, _types[UnitCatalog.MapTypeId(data.Id, o)], OnGround(o.Position),
-            o.Owner, o.Origin ?? data.Origin, o.QuarterTurns, o.InitialHealth, o.Bridge, o.TransitNetwork)).ToArray();
+            o.Owner, o.Origin ?? data.Origin, o.QuarterTurns, o.InitialHealth, o.Bridge, o.TransitNetwork, o.Scale)).ToArray();
         var terrainNames = terrainIds.Order().Select(i => catalog.Locomotion!.Terrains[i]);
         TerrainIds = Array.AsReadOnly((Grid.HasSplitTerrain
             ? terrainNames.Concat(_surface!.Select(cell => cell.UpperTerrainId).OfType<string>()).Distinct(StringComparer.Ordinal)
@@ -113,7 +113,8 @@ public sealed class GameMap
         // Starting entities keep their IDs in the default skirmish journal and HUD checks.
         foreach (var obj in _objects)
             placements.Add(new($"{Id}.objects.{obj.Id}", obj.Type, obj.Position, obj.Owner == Neutral ? 0 : assigned[obj.Owner].Id,
-                obj.Source, QuarterTurns: obj.QuarterTurns, InitialHealth: obj.InitialHealth, Bridge: obj.Bridge, TransitNetwork: obj.TransitNetwork));
+                obj.Source, QuarterTurns: obj.QuarterTurns, InitialHealth: obj.InitialHealth, Bridge: obj.Bridge, TransitNetwork: obj.TransitNetwork,
+                Scale: obj.Scale));
 
         return new(this, _catalog, players.ToArray(), placements.ToArray(), seed);
     }

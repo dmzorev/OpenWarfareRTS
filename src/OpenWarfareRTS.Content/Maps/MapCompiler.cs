@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Security.Cryptography;
 using System.Text;
 using DeclarativeContent;
@@ -41,6 +42,8 @@ public static class MapCompiler
     public const int MaximumObjects = 1000000;
     public const int MaximumSlots = 256;
     public const int MaximumTextBytes = 1024;
+    public const double MinimumVisualScale = 0.25, MaximumVisualScale = 4;
+    internal static bool ValidVisualScale(double scale) => scale is >= MinimumVisualScale and <= MaximumVisualScale;
 
     /// <summary>Checks static data; physical placement and chosen starting sets are validated by Map.Prepare(...).CreateWorld(...).</summary>
     public static CompiledMap Compile(MapSource source, UnitCatalog catalog, CancellationToken cancellationToken = default)
@@ -124,17 +127,35 @@ public static class MapCompiler
             if (locomotion.Terrains.IndexOf(id) < 0) throw Error("terrain.palette", $"Unknown terrain '{id}'.");
         var terrain = Normalize(source.Terrain, "terrain");
         var visual = Normalize(source.Visual, "visual");
+        var highways = TerrainArtwork.ConnectHighways(visual, source.Width, source.Height, cancellationToken);
+        if (highways != visual) visual = Normalize(highways, "visual");
         var decorations = source.Decorations.OrderBy(item => item.Cell.Y).ThenBy(item => item.Cell.X).ToArray();
-        GridCell? previousDecoration = null;
+        var decorationCells = new BitArray(decorations.Length == 0 ? 0 : cells);
         if (decorations.Length != 0) TerrainDecoration.RequireFlat(source, cancellationToken);
         foreach (var item in decorations)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var cell = item.Cell;
-            if ((uint)cell.X >= source.Width || (uint)cell.Y >= source.Height || cell == previousDecoration ||
-                TerrainDecoration.GroundFor(item.Variant) != terrain.Palette[terrain.Cells[cell.Y * source.Width + cell.X]])
-                throw Error($"decorations cell ({cell.X}, {cell.Y})", "Expected one known decoration on matching terrain inside the map.");
-            previousDecoration = cell;
+            string path = $"decorations cell ({cell.X}, {cell.Y})";
+            string ground = TerrainDecoration.GroundFor(item.Variant) ?? throw Error(path, "Unknown decoration variant.");
+            if ((uint)cell.X >= source.Width || (uint)cell.Y >= source.Height)
+                throw Error(path, "Decoration anchor is outside the map.");
+            if (!ValidVisualScale(item.Scale))
+                throw Error(path + ".scale", "Scale must be in [0.25, 4].");
+            if ((uint)item.Direction >= TerrainDecoration.DirectionCount)
+                throw Error(path + ".direction", "Expected a direction in [0, 7].");
+            if (TerrainDecoration.IsMountainPiece(item.Variant) && (item.Scale != 1 || (item.Direction & 1) != 0))
+                throw Error(path, "Connecting rock models use scale 1 and quarter turns.");
+            foreach (var offset in TerrainDecoration.Footprint(item.Variant, item.Direction))
+            {
+                int x = cell.X + offset.X, y = cell.Y + offset.Y;
+                if ((uint)x >= source.Width || (uint)y >= source.Height)
+                    throw Error(path, "Decoration footprint crosses the map edge.");
+                int index = y * source.Width + x;
+                if (decorationCells[index] || terrain.Palette[terrain.Cells[index]] != ground)
+                    throw Error(path, $"Footprint must cover free, matching terrain at ({x}, {y}).");
+                decorationCells[index] = true;
+            }
         }
         if (source.Surface is { } cuts)
             for (int i = 0; i < cuts.Count; i++)
@@ -168,6 +189,7 @@ public static class MapCompiler
             Text(obj.Id, path, obj.Origin);
             Text(obj.Type, path + ".type", obj.Origin);
             Text(obj.Owner, path + ".owner", obj.Origin);
+            if (!ValidVisualScale(obj.Scale)) throw Error(path + ".scale", "Scale must be in [0.25, 4].", obj.Origin);
             if (!ids.Add(obj.Id)) throw Error(path, "Duplicate object ID.", obj.Origin);
             if (obj.Owner != "neutral" && (source.IsSkirmish || !slots.Contains(obj.Owner)))
                 throw Error(path + ".owner", $"Owner '{obj.Owner}' is not allowed on this map.", obj.Origin);

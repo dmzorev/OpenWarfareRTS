@@ -1,0 +1,14 @@
+drone-microfactory:
+  Inherits: ^building
+  -Capturable:
+  -Economy:
+  Vision: { Radius: 0 }
+  Buildable: { Ticks: 150, Cost: 550 }
+  Health: { HP: 800 }
+  Footprint:
+    Rows: ["###", "###", "###"]
+  Presentation:
+    Model: iso-drone-microfactory
+    Name: Микрозавод дронов
+    Animations: [idle, construct, door]
+    States: [damaged, destroyed, constructing]

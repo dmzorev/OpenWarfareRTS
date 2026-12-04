@@ -59,6 +59,33 @@ internal static class ConfigurationChecks
                 }
             });
         });
+        test("Configuration: shared YAML armor validates unit and weapon references, including templates", () =>
+        {
+            InDirectory((root, write) =>
+            {
+                write("game.yaml", "Version: 1\nTitle: Test\nRules: [units.yaml]\nArmor: [armor.yaml, extra.yaml]\nWeapons: [weapons.yaml]");
+                write("armor.yaml", "Types: [Ceramic]\nDefault: Reinforced");
+                write("extra.yaml", "Types: [Reinforced]");
+                write("units.yaml", "u: {Health: {HP: 1}}\nv: {Health: {HP: 1, Armor: Ceramic}}");
+                write("weapons.yaml", "rifle: {Weapon: {Versus: {Ceramic: 0}}}");
+                UnitCatalog Load() => GameManifest.Load(Path.Combine(root, "game.yaml")).LoadUnits();
+                Check(Load().Units.Select(u => u.Armor).SequenceEqual(["Reinforced", "Ceramic"]), "Manifest did not bind armor from YAML.");
+
+                write("units.yaml", "^unused: {Health: {Armor: Missing}}\nu: {Health: {HP: 1}}");
+                ExpectContent(() => Load(), "[^unused.Health.Armor]: Unknown armor type 'Missing'");
+                write("units.yaml", "u: {Health: {HP: 1, Armor: ceramic}}");
+                ExpectContent(() => Load(), "[u.Health.Armor]: Unknown armor type 'ceramic'");
+                write("units.yaml", "u: {Health: {HP: 1}}");
+                write("weapons.yaml", "^unused: {Weapon: {Versus: {Missing: 0}}}\nrifle: {Weapon: {}}");
+                ExpectContent(() => Load(), "[^unused.Weapon.Versus.Missing]: Unknown armor type 'Missing'");
+                write("weapons.yaml", "rifle: {Weapon: {Versus: {Missing: 100}}}");
+                ExpectContent(() => Load(), "[rifle.Weapon.Versus.Missing]: Unknown armor type 'Missing'");
+                write("extra.yaml", "Types: [Ceramic]");
+                ExpectContent(() => Load(), "Duplicate armor type 'Ceramic'");
+                write("extra.yaml", "Types: [Other]");
+                ExpectContent(() => Load(), "[Default]: Unknown armor type 'Reinforced'");
+            });
+        });
         test("Configuration: settings reject invalid fields, ranges and menu defaults", () =>
         {
             foreach (string text in new[]

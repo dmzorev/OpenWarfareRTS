@@ -154,7 +154,7 @@ internal static class AirSupportChecks
                 UnitDefinition[] types = [new("worker", 100, ["idle", "move", "repair"], constructionRange: 1536,
                     workInterval: 2, flight: new(cruiseAltitude: 3584), weapons: [new("main", repair, "repair")],
                     abilities: [new("repair", "main")]),
-                    new("site", 500, movable: false, footprint: Stamp(), armor: ArmorKind.Building),
+                    new("site", 500, movable: false, footprint: Stamp(), armor: "Building"),
                     new("gun", 100, ["idle", "move", "fire"], weapon: new(8192, 8192, 100, 1000, 0))];
                 using var w = new SimulationWorld(types, 24576, 24576, navigationGrid: new(24, 24));
                 var engineer = w.AddInitialUnit(0, new(12288, 12288, 3584), 1);

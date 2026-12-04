@@ -15,9 +15,10 @@ internal static class EcsMigrationChecks
             {
                 const string fixture = "tests/OpenWarfareRTS.Tests/Fixtures/ecs-baseline";
                 var terrain = LocomotionCatalog.Load([Read("terrain.yaml")]);
-                var weapons = WeaponCatalog.Load([Read("weapons.yaml")]);
-                var units = UnitCatalog.Load([Read("units.yaml")], terrain, weapons);
-                var buildings = UnitCatalog.Load([Read("units.yaml"), Read("buildings.yaml")], terrain, weapons);
+                var armor = ArmorCatalog.Load([Read("armor.yaml")]);
+                var weapons = WeaponCatalog.Load([Read("weapons.yaml")], armor);
+                var units = UnitCatalog.Load([Read("units.yaml")], terrain, weapons, armor);
+                var buildings = UnitCatalog.Load([Read("units.yaml"), Read("buildings.yaml")], terrain, weapons, armor);
                 static ContentSource Read(string file) => new(file, File.ReadAllText(Path.Combine(fixture, file)));
                 using var world = scenario switch
                 {
@@ -54,14 +55,14 @@ internal static class EcsMigrationChecks
             });
     }
 
-    // Rebased on 67851b4 with the frozen fixture catalog, independently of the sandbox YAML.
+    // Frozen fixture catalog with the canonical YAML armor names and modifiers in the state hash.
     private static readonly Dictionary<string, string> Expected = new()
     {
-        ["direct"] = "38110521DF95F075D4BA47714BED2C0CE093D8734DC901A194293EAF44E8243B",
-        ["navigation"] = "76C18CCD4847B48A7493DC2AD2F63EF92ED73023F30D9FF2B72661C8A3BBCB6E",
-        ["combat"] = "D9A10D04CB0B749316BD4A8C30EA35308E32A1A7320D487C6A51584C4FED9134",
-        ["buildings"] = "FB9296B6EEFCD88DB41790F90D2C70A632F8EF3FC4D0B87AAF0726176125507C",
-        ["production"] = "BB67C19BEB67524EF220BFA9925B5822FC16B59F5D60C5D77AD95616CC958FE8"
+        ["direct"] = "09B1216682D6B12AFD1B7F083B482721909DDBE178304A20F24DF5AC519A24E9",
+        ["navigation"] = "10A589EDA4683F696827D82FEEBDF2867A9C0157D3D6C827B0844C58C5F6F08B",
+        ["combat"] = "B1ADBEA09DDC2C44945CD713EA82DFF52486039F4FDF02E3F2AB203021CAFB8E",
+        ["buildings"] = "2155DA114661B536E8C4B3F6E5901C0019FC630E706E09C1480F59B2ACAF2270",
+        ["production"] = "7F074E86E25895DA03C3E7C1B7560F9AD157A06DF1EAAF815953BFA9DC577DE8"
     };
 
     internal static readonly JsonSerializerOptions TraceOptions = new() { Converters = { new EntitySetWriter() } };

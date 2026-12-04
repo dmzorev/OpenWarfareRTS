@@ -24,6 +24,7 @@ script = ExtResource("3")
 ObjectId = "tank"
 TypeId = "tank"
 OwnerSlot = "blue"
+VisualScale = 1.25
 
 [node name="Scout" type="Marker2D" parent="."]
 position = Vector2(128, 160)

@@ -2,6 +2,7 @@ using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Combat;
 using OpenWarfareRTS.Core.Orders;
+using OpenWarfareRTS.Core.Presentation;
 using OpenWarfareRTS.Core.Visibility;
 
 internal static class SensorChecks
@@ -245,6 +246,60 @@ internal static class SensorChecks
             world.Step([new(3, 2, 1, CommandKind.Move, target, Position: new(5120, 1024))]);
             for (int i = 0; i < 8; i++) world.Step([]);
             Check(world.IsVisible(1, target), "leaving the forest did not restore ordinary sight");
+        });
+
+        test("Sensors: named terrain conditions gate independent concealment and animation across movement and snapshots", () =>
+        {
+            var grid = new NavigationGrid(8, 4, terrain: Enumerable.Range(0, 32).Select(i => (byte)((i % 8) switch { 3 => 1, 5 => 2, _ => 0 })));
+            var locomotor = new Locomotor("test", [TerrainRule.Ground, TerrainRule.Ground, TerrainRule.Ground]);
+            var inCover = new ConditionRequirement(["cover"]);
+            var outOfCover = new ConditionRequirement(excluded: ["cover"]);
+            var afloat = new ConditionRequirement(["afloat"], ["cover"]);
+            var cover = new TerrainConditionDefinition(new Dictionary<byte, string[]> { [1] = ["cover"] });
+            UnitDefinition[] types =
+            [
+                new("scout", 100, locomotor: locomotor, body: BodyShape.None, terrainConditions: cover,
+                    sensors: new(concealments: [new("optical", "camouflage", condition: inCover)])),
+                new("amphibian", 100, ["idle", "move", "swim-idle", "swim"], ["swimming"], locomotor, body: BodyShape.None,
+                    terrainConditions: new(new Dictionary<byte, string[]> { [2] = ["afloat"] }),
+                    conditionalStates: [new("swimming", afloat, "swim-idle", "swim")]),
+                new("cover-only", 100, locomotor: locomotor, body: BodyShape.None, terrainConditions: cover)
+            ];
+            SimulationWorld Create()
+            {
+                var world = new SimulationWorld(types, 8192, 4096, navigationGrid: grid, players: Players);
+                world.AddInitialUnit(0, new(3584, 1536), 2);
+                world.AddInitialUnit(1, new(5632, 2560), 2);
+                world.AddInitialUnit(2, new(3584, 2560), 2);
+                return world;
+            }
+            static EntityPose Pose(SimulationWorld world, uint id)
+            {
+                var poses = new EntityPose[world.Count];
+                world.CopyPoses(poses);
+                return poses.Single(pose => pose.Id.Value == id);
+            }
+            using var original = Create();
+            original.Step([]);
+            Check(original.MeetsCondition(new(1), inCover) && !original.MeetsCondition(new(1), outOfCover) &&
+                Pose(original, 1).Cloaked && !original.IsVisible(1, new(1)),
+                "The sensor gate did not conceal the scout.");
+            Check(original.MeetsCondition(new(3), inCover) && original.IsVisible(1, new(3)), "A producer granted concealment on its own.");
+            Check(original.MeetsCondition(new(2), afloat) && Pose(original, 2).Presentation.Body.Animation == types[1].AnimationIndex("swim-idle"),
+                "An amphibian spawned on water without its idle animation.");
+            using var restored = SimulationWorld.RestoreSnapshot(original.CaptureSnapshot(), Create);
+            Check(restored.Report() == original.Report() && Pose(restored, 2) == Pose(original, 2), "Named conditions did not survive restore.");
+            WorldCommand[] leave =
+            [
+                new(2, 2, 1, CommandKind.Move, new(1), Position: new(4608, 1536)),
+                new(2, 2, 2, CommandKind.Move, new(2), Position: new(6656, 2560))
+            ];
+            original.Step(leave); restored.Step(leave);
+            Check(Pose(original, 2).Presentation.Body.Animation == types[1].AnimationIndex("swim"), "Moving in water did not select the swim animation.");
+            for (int i = 0; i < 12; i++) { original.Step([]); restored.Step([]); }
+            Check(!original.MeetsCondition(new(1), inCover) && original.MeetsCondition(new(1), outOfCover) && original.IsVisible(1, new(1)) &&
+                !original.MeetsCondition(new(2), afloat) && Pose(original, 2).Presentation.Body.Animation == types[1].IdleAnimation &&
+                restored.Report() == original.Report(), "Leaving terrain did not revoke the effects on the same timeline.");
         });
 
         test("Sensors: contact attack checks weapon threshold and fires without an entity lock", () =>

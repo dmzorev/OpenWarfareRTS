@@ -35,8 +35,10 @@ public partial class Sandbox3D : Node3D
         {
             _verify = OS.GetCmdlineUserArgs().Contains("--verify");
             var terrain = LocomotionCatalog.Load([ReadContent("res://terrain.yaml")]);
-            var weapons = WeaponCatalog.Load([ReadContent("res://weapons.yaml")]);
-            var catalog = UnitCatalog.Load([ReadContent("res://units.yaml")], terrain, weapons);
+            const string armorPath = "res://armor.yaml";
+            var armor = Godot.FileAccess.FileExists(armorPath) ? ArmorCatalog.Load([ReadContent(armorPath)]) : null;
+            var weapons = WeaponCatalog.Load([ReadContent("res://weapons.yaml")], armor);
+            var catalog = UnitCatalog.Load([ReadContent("res://units.yaml")], terrain, weapons, armor);
             _scenario = new(catalog);
             _terrain = new(_scenario.Grid);
             GetNode<MeshInstance3D>("Ground").Mesh = _terrain.Mesh;

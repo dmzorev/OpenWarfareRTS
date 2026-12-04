@@ -1,0 +1,31 @@
+Version: 1
+Solid: {road: concrete}
+Bevel: {Terrain: road, Surrounding: grass, Atlas: concrete-bevel}
+Transitions:
+  - Base: grass
+    Accent: mud
+    Atlas: grass-mud
+    Fill: mud
+  - Base: water
+    Accent: grass
+    Atlas: water-grass
+    Fill: grass
+  - Base: water
+    Accent: mud
+    Atlas: water-mud
+    Fill: mud
+  - Base: grass
+    Accent: swamp
+    Atlas: grass-swamp
+    Fill: swamp
+  - Base: grass
+    Accent: forest
+    Atlas: grass-forest
+    Fill: forest
+Variations:
+  grass:
+    Chance: 30
+    Brushes: {grass-dry: 1, grass-clover: 2}
+Forest:
+  Chance: 75
+  Brushes: {tree-pine: 1, trees: 1, trees-small: 1}

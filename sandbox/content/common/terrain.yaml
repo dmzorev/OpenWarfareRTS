@@ -5,7 +5,7 @@ mud: {Terrain: {}}
 water: {Terrain: {}}
 forest: {Terrain: {}}
 swamp: {Terrain: {}}
-mountains: {Terrain: {}}
+mountains: {Terrain: {FlightObstacleHeight: 4864}}
 
 infantry:
   Locomotor:

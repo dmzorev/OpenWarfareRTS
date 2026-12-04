@@ -3,6 +3,7 @@ using Godot;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Combat;
+using OpenWarfareRTS.Core.Navigation;
 using OpenWarfareRTS.Godot.Authoring;
 using OpenWarfareRTS.Godot.Rendering;
 
@@ -28,6 +29,7 @@ public partial class MapAuthoringChecks : Node
             CheckDiagonalRelief();
             CheckDiagonalCliffMap();
             CheckAircraftOnReliefMaps();
+            CheckAircraftOverMountainDecorations();
             CheckDirectFire();
             CheckIndirectFireMap();
             CheckIndirectFireMap(isometric: true);
@@ -531,6 +533,66 @@ public partial class MapAuthoringChecks : Node
                 Check(safe && poses[0].Current == expected, $"{scene}: relief flight failed approaching {expected}, current {poses[0].Current}.");
             }
         }
+    }
+
+    private void CheckAircraftOverMountainDecorations()
+    {
+        const int size = WorldPosition.UnitsPerCell;
+        var root = GD.Load<PackedScene>("res://examples/maps/IsometricMountains.tscn").Instantiate<OpenRtsMap2D>();
+        AddChild(root);
+        try
+        {
+            var manifest = GameManifest.Load(ProjectSettings.GlobalizePath(root.ContentManifest));
+            var catalog = manifest.LoadUnits();
+            var source = MapSceneExtractor2D.Extract(root);
+            var compiled = MapCompiler.Compile(TerrainDecoration.Apply(source, catalog, root.DecorationSeed), catalog);
+            var grid = compiled.Map.Grid;
+            int tallest = compiled.Map.Decorations.Where(item => TerrainDecoration.IsMountainPiece(item.Variant))
+                .Select(item => item.Variant).Distinct().Max(variant => Mathf.CeilToInt(TerrainDecorationView.MountainMeshHeight(variant) * size));
+            Check(grid.MaximumFlightObstacleHeight >= tallest && !grid.HasSurface, "Flat mountain terrain must clear the actual rock mesh.");
+            var relief = new FlightRelief(grid.SurfaceElevationAt);
+            relief.Initialize(grid);
+            foreach (string id in new[] { "tiltrotor", "fighter" })
+            {
+                var aircraft = catalog.Units.Single(unit => unit.Id == id);
+                var flight = aircraft.Flight!;
+                var start = new WorldPosition(size / 2, 5 * size + size / 2, flight.CruiseAltitude);
+                var destination = new WorldPosition(grid.Width * size - size / 2, start.Y);
+                SimulationWorld Create(int workers)
+                {
+                    var scenario = new SimulationWorld([aircraft], grid.Width * size, grid.Height * size,
+                        navigationGrid: grid, navigationWorkers: workers);
+                    scenario.AddInitialUnit(0, start, 1);
+                    return scenario;
+                }
+                using var world = Create(1);
+                world.Step([new(1, 0, 1, CommandKind.Move, new EntityId(1), destination)]);
+                using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), () => Create(4));
+                int minimumClearance = int.MaxValue;
+                bool reached = false, respectedClimbRate = true;
+                var poses = new EntityPose[1];
+                for (int tick = 0; tick < 480; tick++)
+                {
+                    world.CopyPoses(poses);
+                    var pose = poses[0];
+                    int peak = relief.Peak(pose.Previous, pose.Current, aircraft.Body);
+                    if (peak >= grid.MaximumFlightObstacleHeight)
+                        minimumClearance = Math.Min(minimumClearance, Math.Min(pose.Previous.Elevation, pose.Current.Elevation) - flight.HalfHeight - tallest);
+                    respectedClimbRate &= Math.Abs(pose.Current.Elevation - pose.Previous.Elevation) <= flight.VerticalSpeed;
+                    if (pose.Current.X >= destination.X - size)
+                    {
+                        reached = true;
+                        break;
+                    }
+                    world.Step();
+                    restored.Step();
+                }
+                Check(reached && respectedClimbRate && minimumClearance is > 0 and < int.MaxValue && world.Report() == restored.Report(),
+                    $"{id}: unsafe, incomplete or divergent mountain crossing.");
+                GD.Print($"OPENRTS_MOUNTAIN_FLIGHT:{id}, clearance={minimumClearance}, tallest={tallest}");
+            }
+        }
+        finally { root.Free(); }
     }
 
     private void Check(bool condition, string message)

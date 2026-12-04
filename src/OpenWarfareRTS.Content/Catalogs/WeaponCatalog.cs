@@ -10,11 +10,19 @@ public sealed class WeaponCatalog
 {
     public ReadOnlyDictionary<string, WeaponDefinition> Weapons { get; }
     private WeaponCatalog(Dictionary<string, WeaponDefinition> weapons) => Weapons = new(weapons);
-    public static WeaponCatalog Load(IEnumerable<ContentSource> sources)
+    public static WeaponCatalog Load(IEnumerable<ContentSource> sources, ArmorCatalog? armor = null)
     {
+        armor ??= ArmorCatalog.Empty;
         var definitions = DefinitionSet.Load(sources);
         var registry = new TraitRegistry<string>().Register<WeaponOptions>("Weapon", (_, _, options) => options, required: true);
         registry.ValidateTemplates(definitions);
+        foreach (var (id, definition) in definitions.All)
+            foreach (var (key, trait) in definition.Map(id))
+                if ((key == "Weapon" || key.StartsWith("Weapon@", StringComparison.Ordinal)) &&
+                    trait.Fields?.GetValueOrDefault("Versus") is { } versus)
+                    foreach (var (name, value) in versus.Map($"{id}.{key}.Versus"))
+                        armor.Require(name, value, $"{id}.{key}.Versus.{name}");
+
         var weapons = new Dictionary<string, WeaponDefinition>(StringComparer.Ordinal);
         foreach (var (id, node) in definitions.Concrete.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
@@ -24,9 +32,9 @@ public sealed class WeaponCatalog
                 throw node.Error(id + ".Weapon.Trajectory", "Trajectory conflicts with SpatialTrajectory.");
             try { weapons.Add(id, new(o.Range, o.AcquireRange ?? Math.Max(8192, o.Range), o.Damage, o.ReloadTicks, o.WindupTicks, id, o.Projectile, o.Effect,
                 o.Speed, o.TravelLimit, o.SplashRadius, o.Burst, o.BurstIntervalTicks, o.AnimationTicks,
-                o.Versus.Living, o.Versus.Mechanical, o.Versus.Building, o.FriendlyFire, o.PassengerDamage, o.PassengerDamageSpill, new TargetCategories(o.Targets), o.SpatialTrajectory ?? false,
+                o.FriendlyFire, o.PassengerDamage, o.PassengerDamageSpill, new TargetCategories(o.Targets), o.SpatialTrajectory ?? false,
                 o.ExcludedTargets.Length == 0 ? null : new TargetCategories(o.ExcludedTargets), o.MinimumContact, o.Trajectory,
-                o.TrajectoryHeight, o.Homing, o.ScatterRadius, o.LaunchFan, o.MinRange, o.Versus.Light, o.ConsumesSource)); }
+                o.TrajectoryHeight, o.Homing, o.ScatterRadius, o.LaunchFan, o.MinRange, o.ConsumesSource, o.Versus)); }
             catch (ArgumentException error) { throw node.Error(id + ".Weapon", error.Message); }
         }
         return new(weapons);
@@ -60,13 +68,6 @@ public sealed class WeaponCatalog
         public bool FriendlyFire { get; set; }
         public int PassengerDamage { get; set; }
         public bool PassengerDamageSpill { get; set; }
-        public ArmorOptions Versus { get; set; } = new();
-    }
-    private sealed class ArmorOptions
-    {
-        public int Living { get; set; } = 100;
-        public int Mechanical { get; set; } = 100;
-        public int? Light { get; set; }
-        public int Building { get; set; } = 100;
+        public Dictionary<string, int> Versus { get; set; } = new();
     }
 }

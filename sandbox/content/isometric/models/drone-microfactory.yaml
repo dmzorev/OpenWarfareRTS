@@ -1,0 +1,26 @@
+iso-drone-microfactory:
+  Inherits: ^building-model
+  Model:
+    Icon: res://assets/icons/isometric-game/iso-drone-microfactory.png
+    Parts:
+      body:
+        Resource: res://resources/buildings/isometric/drone-microfactory-body.tres
+        Size: [5.25547, 5.25547]
+        Pivot: [0.6875, 0.6875]
+        Facings: 4
+      hatch:
+        Parent: body
+        Resource: res://resources/buildings/isometric/drone-microfactory-hatch.tres
+        Size: [2.54015, 2.54015]
+        Pivot: [0.62931, 0.62931]
+        HeightOffset: 1.355
+        Facings: 4
+        Layer: 1
+        HiddenWhen: [destroyed]
+      ruins: { Size: [3, 3] }
+      -workfx:
+    Animations:
+      idle: { Sequence: stand, Parts: [body, hatch, ruins] }
+      construct: { Parts: [body, hatch] }
+      door: { Sequence: door, Parts: [hatch] }
+      -produce:

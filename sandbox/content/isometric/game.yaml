@@ -4,6 +4,8 @@ Rules:
   - common/units
   - isometric/units
 Terrain: [common/terrain.yaml]
+TerrainArtwork: common/terrain-artwork.yaml
+Armor: [common/armor.yaml]
 Weapons: [common/weapons, isometric/weapons]
 Models: [common/models, isometric/models]
 Effects:

@@ -9,11 +9,18 @@
 ```sh
 "$OPENRTS_GODOT" --headless --path sandbox --script "$PWD/tools/prepare_terrain_transitions.gd" -- water grass grass
 "$OPENRTS_GODOT" --headless --path sandbox --script "$PWD/tools/prepare_terrain_transitions.gd" -- --angular water concrete road
+"$OPENRTS_GODOT" --headless --path sandbox --script "$PWD/tools/prepare_terrain_transitions.gd" -- --artwork
+"$OPENRTS_GODOT" --headless --path sandbox --script "$PWD/tools/prepare_terrain_transitions.gd" -- --rough grass swamp grass
+"$OPENRTS_GODOT" --headless --path sandbox --script "$PWD/tools/prepare_terrain_transitions.gd" -- --rough grass forest grass
+"$OPENRTS_GODOT" --headless --path sandbox --script "$PWD/tools/prepare_terrain_transitions.gd" -- --highway
 ```
 
 После `--` передайте две разные фактуры и при необходимости общий игровой `TerrainId`. Если опустить третий аргумент, `TerrainId` берётся из первого ID фактуры. Запуск без аргументов пересобирает штатный `grass-mud` с `TerrainId=grass` и отдельными игровыми тайлами дороги, леса и гор.
 
 Скруглённый контур используется по умолчанию. Флаг `--angular` включает исходный угловатый контур, который подходит для бетона, металла и других искусственных материалов. В обоих режимах сохраняются стыки по граням и четыре ручных тайла с прямыми диагоналями. Повторный запуск для той же пары перезаписывает её атласы и ресурсы.
+
+`--artwork` пересобирает атлас бетонной обочины и два варианта травы для [автоматических кистей](../docs/map-authoring.md#автоматические-кисти-для-грунта).
+`--rough` добавляет неровности внутри перехода, сохраняя стыки на кромках. `--highway` собирает атласы узкого и широкого [ручного шоссе](../docs/map-authoring.md#ручное-шоссе), бетонных скосов и палитры Godot для обоих ракурсов.
 
 ## Использование в Godot
 

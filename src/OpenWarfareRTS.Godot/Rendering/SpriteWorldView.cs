@@ -69,6 +69,8 @@ public sealed class SpriteWorldView
     public int SpriteCount { get; private set; }
     public int Capacity => _batches.Sum(batch => batch.Capacity);
     public int MaximumParts { get; }
+    internal IReadOnlyDictionary<EntityId, double>? ObjectScales { get; set; }
+    private float ObjectScale(EntityId id) => (float)(ObjectScales?.GetValueOrDefault(id, 1) ?? 1);
 
     private readonly Func<uint, Color> _ownerColor;
     private Vector3 _depthAxis = Vector3.Up;
@@ -114,6 +116,7 @@ public sealed class SpriteWorldView
         float angle = _workFlights.Heading(pose, _workTime, Angle(pose.Presentation.PreviousBodyFacing, pose.Presentation.BodyFacing, alpha));
         float squared = 24 * 24;
         var model = _models[pose.UnitType];
+        float scale = model.Scale * ObjectScale(pose.Id);
         foreach (var part in model.Parts)
         {
             var root = part.Definition;
@@ -122,7 +125,8 @@ public sealed class SpriteWorldView
             {
                 var corner = Rotate(new((float)((x - root.PivotX) * root.Width), (float)((y - root.PivotY) * root.Height)),
                     angle + Mathf.DegToRad((float)root.SpriteRotation)) + Rotate(new((float)root.OffsetX, (float)root.OffsetY), angle);
-                squared = Math.Max(squared, center.DistanceSquaredTo(camera.UnprojectPosition(position + new Vector3(corner.X, part.Height, corner.Y) * model.Scale)));
+                squared = Math.Max(squared, center.DistanceSquaredTo(camera.UnprojectPosition(
+                    position + new Vector3(corner.X, part.Height, corner.Y) * scale)));
             }
         }
         return (MathF.Sqrt(squared) + 4) * model.PickScale;
@@ -340,6 +344,7 @@ public sealed class SpriteWorldView
         {
             var pose = _ordered[i];
             var model = _models[pose.UnitType]; var view = pose.Presentation;
+            float baseScale = model.Scale * ObjectScale(pose.Id);
             int anchorIndex = i;
             var anchor = pose;
             var anchorModel = model;
@@ -351,7 +356,7 @@ public sealed class SpriteWorldView
                 anchor = _ordered[anchorIndex];
                 anchorModel = _models[anchor.UnitType];
                 if (anchorModel.CargoOffset is null && pose.CargoDrop.Ticks == 0) continue;
-                cargoOffset = anchorModel.CargoOffset.GetValueOrDefault() * anchorModel.Scale;
+                cargoOffset = anchorModel.CargoOffset.GetValueOrDefault() * anchorModel.Scale * ObjectScale(anchor.Id);
                 view = view with { Body = new(model.Unit.IdleAnimation, 0, 0), Weapon = AnimationPlayback.None };
             }
             if (model.Damaged != 0 && pose.Health > 0 && (long)pose.Health * 2 <= model.Unit.MaxHealth) view = view with { States = view.States | model.Damaged };
@@ -380,21 +385,21 @@ public sealed class SpriteWorldView
                     {
                         var (depth, stride) = _drawDepths[anchorIndex * LayerCount + AirLayer];
                         var chutePosition = new Vector3(origin.X, elevation, origin.Y) + _depthAxis * (depth + .49f * stride) +
-                            _partHeightProjection * (cargoOffset.Y + 1.45f * model.Scale);
+                            _partHeightProjection * (cargoOffset.Y + 1.45f * baseScale);
                         float angle = MathF.Atan2(-_sortAxis.X, _sortAxis.Y);
-                        chute.Add(chutePosition, angle, new Vector2(2.2f, 2.6f) * model.Scale, Colors.White, Colors.Transparent);
+                        chute.Add(chutePosition, angle, new Vector2(2.2f, 2.6f) * baseScale, Colors.White, Colors.Transparent);
                         SpriteCount++;
                     }
                 }
             }
             int construct = pose.Upgrade.Active ? model.Unit.AnimationIndex("construct") : -1;
-            bool moving = view.Body.Animation == model.Unit.MoveAnimation ||
+            bool moving = model.Unit.IsMovementAnimation(view.Body.Animation) ||
                 pose.Order is { Kind: UnitActionKind.Move or UnitActionKind.AttackMove,
                     Phase: OrderPhase.Moving or OrderPhase.Approaching or OrderPhase.Waiting or OrderPhase.Withdrawing };
             Color tint = ghost ? new(0.7f, 0.9f, 1, 0.42f) : pose.Cloaked ? new(0.62f, 0.7f, 0.76f, 0.42f) : Colors.White;
             bool silhouette = silhouetteOwner != 0 && view.Owner == silhouetteOwner && !ghost && pose.Health > 0 &&
                 model.Unit.Movable && model.Unit.Footprint is null;
-            float scale = model.Scale, stateFlash = 0;
+            float scale = baseScale, stateFlash = 0;
             for (int state = 0; state < model.States.Length; state++) if ((view.States & (1u << state)) != 0)
             {
                 var style = model.States[state]; stateFlash = Math.Max(stateFlash, (float)style.Pulse * (0.5f + 0.5f * MathF.Sin((float)time * MathF.Tau * 2 / tickRate))); tint *= new Color((float)style.Red, (float)style.Green, (float)style.Blue, (float)style.Opacity); scale *= (float)style.Scale;
@@ -505,7 +510,7 @@ public sealed class SpriteWorldView
                 float pulse = playback.DurationTicks > 0 ? MathF.Sin(MathF.PI * Math.Clamp(progress * 3, 0, 1)) : 0;
                 float bob = (float)effect.Bob * MathF.Sin((float)(time - playback.StartTick) * MathF.Tau * 3 / tickRate);
                 mount += Rotate(new(bob + (float)effect.SlideX * MathF.Sin((float)(time - playback.StartTick) / tickRate * MathF.Tau),
-                    Math.Max((float)effect.Recoil * pulse, extraRecoil) + (float)effect.SlideY * MathF.Sin((float)(time - playback.StartTick) / tickRate * MathF.Tau)), angle) * model.Scale;
+                    Math.Max((float)effect.Recoil * pulse, extraRecoil) + (float)effect.SlideY * MathF.Sin((float)(time - playback.StartTick) / tickRate * MathF.Tau)), angle) * baseScale;
                 pivots[p] = mount;
                 float buildScale = playback.DurationTicks > 0 ? Mathf.Lerp((float)effect.ScaleFrom, 1, progress) : 1;
                 Vector2 size = new((float)part.Width * scale * buildScale, (float)part.Height * scale * buildScale);

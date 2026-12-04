@@ -51,7 +51,7 @@ internal static class TransportChecks
             foreach (int workers in new[] { 1, 4 })
             {
                 using var world = new SimulationWorld([new("infantry", 100, passenger: Infantry),
-                    new("apc", 250, armor: ArmorKind.Mechanical, transport: new(["infantry"], 6, unloadDistance: 768))],
+                    new("apc", 250, armor: "Mechanical", transport: new(["infantry"], 6, unloadDistance: 768))],
                     32 * 1024, 24 * 1024, navigationGrid: new NavigationGrid(32, 24), navigationWorkers: workers);
                 var first = world.AddInitialUnit(1, new(12 * 1024, 9 * 1024), 1);
                 var second = world.AddInitialUnit(1, new(20 * 1024, 9 * 1024), 1);
@@ -77,7 +77,7 @@ internal static class TransportChecks
             var footprint = new FootprintDefinition(2, 2, [new(0, 0, new(false, false)), new(1, 0, new(false, false)),
                 new(0, 1, new(false, false)), new(1, 1, new(false, false))]);
             var building = new UnitDefinition("house", 500, states: ["garrisoned"], movable: false,
-                armor: ArmorKind.Building, footprint: footprint, transport: new(["infantry"], 3));
+                armor: "Building", footprint: footprint, transport: new(["infantry"], 3));
             using var world = new SimulationWorld([heavy, building], 16384, 16384, navigationGrid: new NavigationGrid(16, 16));
             var center = new WorldPosition(5120, 5120);
             var house = world.AddInitialUnit(1, center);
@@ -98,14 +98,15 @@ internal static class TransportChecks
         });
         test("Transport: firing ports filter mounts and sniper damage spills independently of hull damage", () =>
         {
-            foreach (bool spill in new[] { false, true })
+            foreach (var (spill, immune) in new[] { (false, false), (true, false), (true, true) })
             {
                 var rifle = new WeaponDefinition(4096, 4096, 4, 20, 0, id: "rifle");
                 var forbidden = new WeaponDefinition(4096, 4096, 400, 20, 0, id: "forbidden");
-                var sniper = new WeaponDefinition(4096, 4096, 1, 20, 0, mechanicalModifier: 0, passengerDamage: 150, passengerDamageSpill: spill);
+                var sniper = new WeaponDefinition(4096, 4096, 0, 20, 0, passengerDamage: 150, passengerDamageSpill: spill,
+                    modifiers: immune ? new Dictionary<string, int> { ["Mechanical"] = 0 } : null);
                 using var world = new SimulationWorld([
                     new("infantry", 100, animations: ["idle", "move", "fire"], weapons: [new("rifle", rifle, FireFromTransport: true), new("forbidden", forbidden)], passenger: Infantry),
-                    new("apc", 250, armor: ArmorKind.Mechanical, transport: new(["infantry"], 6, fireFromInside: true)),
+                    new("apc", 250, armor: "Mechanical", transport: new(["infantry"], 6, fireFromInside: true)),
                     new("sniper", 1000, animations: ["idle", "move", "fire"], weapon: sniper)], 16000, 16000);
                 var carrier = world.AddInitialUnit(1, new(5000, 5000), 1);
                 var a = world.AddInitialUnit(0, new(4300, 5000), 1);
@@ -114,6 +115,12 @@ internal static class TransportChecks
                 world.Step([new(1, 1, 1, CommandKind.Enter, TargetEntity: carrier, Recipients: new([a, b]))]);
                 world.Step([new(2, 2, 1, CommandKind.AttackTarget, enemy, TargetEntity: carrier)]);
                 var poses = Poses(world);
+                if (immune)
+                {
+                    NavigationChecks.Check(poses.Single(p => p.Id == a).Health == 100 && poses.Single(p => p.Id == b).Health == 100 &&
+                        world.Events.ToArray().Any(e => e.Kind == WorldEventKind.InvalidOrder), "Zero armor modifier allowed a shot at passengers.");
+                    continue;
+                }
                 NavigationChecks.Check(poses.All(p => p.Id != a) && poses.Single(p => p.Id == b).Health == (spill ? 50 : 100) &&
                     poses.Single(p => p.Id == carrier).Health == 250, "Sniper did not damage cargo independently");
                 Advance(world, 8);

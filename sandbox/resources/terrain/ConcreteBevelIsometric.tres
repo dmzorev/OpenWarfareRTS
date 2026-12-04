@@ -1,0 +1,67 @@
+[gd_resource type="TileSet" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/terrain/concrete-bevel-isometric.png" id="1"]
+
+[sub_resource type="TileSetAtlasSource" id="Atlas"]
+texture = ExtResource("1")
+margins = Vector2i(2, 2)
+separation = Vector2i(4, 4)
+texture_region_size = Vector2i(64, 32)
+0:0/0 = 0
+0:0/0/custom_data_0 = "concrete-bevel-00"
+0:0/0/custom_data_1 = true
+1:0/0 = 0
+1:0/0/custom_data_0 = "concrete-bevel-01"
+1:0/0/custom_data_1 = true
+2:0/0 = 0
+2:0/0/custom_data_0 = "concrete-bevel-02"
+2:0/0/custom_data_1 = true
+3:0/0 = 0
+3:0/0/custom_data_0 = "concrete-bevel-03"
+3:0/0/custom_data_1 = true
+4:0/0 = 0
+4:0/0/custom_data_0 = "concrete-bevel-04"
+4:0/0/custom_data_1 = true
+5:0/0 = 0
+5:0/0/custom_data_0 = "concrete-bevel-05"
+5:0/0/custom_data_1 = true
+6:0/0 = 0
+6:0/0/custom_data_0 = "concrete-bevel-06"
+6:0/0/custom_data_1 = true
+7:0/0 = 0
+7:0/0/custom_data_0 = "concrete-bevel-07"
+7:0/0/custom_data_1 = true
+8:0/0 = 0
+8:0/0/custom_data_0 = "concrete-bevel-08"
+8:0/0/custom_data_1 = true
+9:0/0 = 0
+9:0/0/custom_data_0 = "concrete-bevel-09"
+9:0/0/custom_data_1 = true
+10:0/0 = 0
+10:0/0/custom_data_0 = "concrete-bevel-10"
+10:0/0/custom_data_1 = true
+11:0/0 = 0
+11:0/0/custom_data_0 = "concrete-bevel-11"
+11:0/0/custom_data_1 = true
+12:0/0 = 0
+12:0/0/custom_data_0 = "concrete-bevel-12"
+12:0/0/custom_data_1 = true
+13:0/0 = 0
+13:0/0/custom_data_0 = "concrete-bevel-13"
+13:0/0/custom_data_1 = true
+14:0/0 = 0
+14:0/0/custom_data_0 = "concrete-bevel-14"
+14:0/0/custom_data_1 = true
+15:0/0 = 0
+15:0/0/custom_data_0 = "concrete-bevel-15"
+15:0/0/custom_data_1 = true
+
+[resource]
+tile_shape = 1
+tile_layout = 5
+tile_size = Vector2i(64, 32)
+custom_data_layer_0/name = "VisualId"
+custom_data_layer_0/type = 4
+custom_data_layer_1/name = "DirectionalVisual"
+custom_data_layer_1/type = 1
+sources/0 = SubResource("Atlas")

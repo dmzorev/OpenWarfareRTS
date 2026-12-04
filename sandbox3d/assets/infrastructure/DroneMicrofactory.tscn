@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/infrastructure/drone-microfactory-body.glb" id="1_body"]
+[ext_resource type="PackedScene" path="res://assets/infrastructure/drone-microfactory-hatch.glb" id="2_hatch"]
+
+[node name="DroneMicrofactory" type="Node3D"]
+
+[node name="Body" parent="." instance=ExtResource("1_body")]
+
+[node name="Hatch" parent="." instance=ExtResource("2_hatch")]
+position = Vector3(0, 1.355, 0)
