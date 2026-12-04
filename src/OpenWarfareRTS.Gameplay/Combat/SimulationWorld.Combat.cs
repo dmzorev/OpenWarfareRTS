@@ -9,7 +9,7 @@ public sealed partial class SimulationWorld
     private readonly Dictionary<EntityId, long> _damage = new(), _healing = new();
     private readonly List<EntityId> _dead = [], _affected = [], _disabledTransports = [];
     private readonly List<EntityId> _combatCandidates = [];
-    private bool ValidTarget(int index, EntityId id, WeaponDefinition weapon, out int target, bool explicitOrder = false)
+    private bool ValidTarget(int index, EntityId id, WeaponDefinition weapon, out int target, bool explicitOrder = false, bool allowRadar = false)
     {
         target = -1;
         if (weapon.Effect == WeaponEffect.Designate)
@@ -17,7 +17,8 @@ public sealed partial class SimulationWorld
                 ValidTarget(index, id, payload, out target, explicitOrder) && WeaponAccepts(weapon, _entityHandles[target]);
         if (!_indices.TryGetValue(id, out target) || index == target || !IsOnMap(_entityHandles[target])) return false;
         uint owner = _entityHandles[index].Get<OwnershipState>().Owner;
-        if (!IsVisible(owner, id)) return false;
+        if (!IsVisible(owner, id) && !(allowRadar && weapon.TrackRadar && Airborne(_entityHandles[target]) &&
+            RadarTracksAircraft(owner, id, weapon.MinimumContact))) return false;
         if (owner == 0 || !WeaponAccepts(weapon, _entityHandles[target])) return false;
         ref var other = ref _entityHandles[target];
         var otherIdentity = other.Get<EntityIdentity>();
@@ -152,11 +153,11 @@ public sealed partial class SimulationWorld
         return range != 0 && squared <= (long)range * range && !weapon.BelowMinimum(squared);
     }
 
-    private int AcquireWeaponTarget(int index, WeaponDefinition weapon, int range = -1, bool guard = false, EntityId escort = default)
+    private int AcquireWeaponTarget(int index, WeaponDefinition weapon, int range = -1, bool guard = false, EntityId escort = default, bool radarOnly = false)
     {
         var origin = _entityHandles[index];
         uint owner = origin.Get<OwnershipState>().Owner;
-        if (owner == 0) return -1;
+        if (owner == 0 || radarOnly && (_sensors is null || _sensors.Current.Count == 0)) return -1;
         if (range < 0) range = weapon.Range;
         if (range == 0) return -1;
         var position = origin.Get<SpatialState>().Position;
@@ -178,7 +179,8 @@ public sealed partial class SimulationWorld
         long bestScore = 0, bestDistance = 0;
         foreach (var candidateId in _combatCandidates)
         {
-            if (!ValidTarget(index, candidateId, weapon, out int candidate)) continue;
+            if (!ValidTarget(index, candidateId, weapon, out int candidate, allowRadar: radarOnly) || radarOnly &&
+                (!Airborne(_entityHandles[candidate]) || IsVisible(owner, candidateId))) continue;
             long distance;
             if (escort != default)
             {
@@ -260,10 +262,15 @@ public sealed partial class SimulationWorld
                 bool manual = !stored && ability >= 0 && entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Ability && entityOrders.ActiveOrder.Ability == ability;
                 bool allowed = manual || ability < 0 || state.AutoCast || repairOrder && weapon.Effect == WeaponEffect.Repair;
                 int target = -1; bool ground = false; WorldPosition point = default;
+                long intercept = 0;
+                int radarAircraft = -1;
                 if (allowed && (!ordinaryMove || mount.FireWhileMoving) && (!entityMotion.Moving || mount.FireWhileMoving) &&
                     (weapon.Effect != WeaponEffect.Repair || repairOrder || manual || state.AutoCast))
                 {
-                    if (droneController != default && TryEscortContact(i, droneController, weapon, out var escortPoint))
+                    if (weapon.TrackRadar && !stored && !contactOrder && !manual &&
+                        (!entityOrders.HasOrder || entityOrders.ActiveOrder.Kind != UnitActionKind.Attack) &&
+                        (intercept = AcquireMunition(origin, weapon, out point)) != 0) ground = true;
+                    else if (droneController != default && TryEscortContact(i, droneController, weapon, out var escortPoint))
                     {
                         ground = ContactInRange(i, escortPoint, weapon, out _);
                         point = ContactWeaponPoint(escortPoint, weapon);
@@ -273,10 +280,12 @@ public sealed partial class SimulationWorld
                     else if (contactOrder)
                     {
                         if (!stored && TryGetContact(entityOwnership.Owner, entityOrders.ActiveOrder.ContactId, out var contact) &&
-                            weapon.CanAttackContact(contact.Level) && ContactInRange(origin, contact.Position, weapon, out _))
+                            CanEngageContact(origin, weapon, contact) && ContactInRange(origin, contact.Position, weapon, out _))
                         {
                             ground = true;
-                            point = ContactWeaponPoint(contact.Position, weapon);
+                            if (contact.Class == ContactClass.Munition) intercept = contact.Id - MunitionContactBase;
+                            else if (TryRadarAircraft(origin, contact.Id, weapon, out int tracked)) radarAircraft = tracked;
+                            point = intercept != 0 || radarAircraft >= 0 ? contact.Position : ContactWeaponPoint(contact.Position, weapon);
                             entityPresentation.AimPoint = point;
                         }
                     }
@@ -294,7 +303,7 @@ public sealed partial class SimulationWorld
                         var preferred = repairOrder ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget;
                         bool explicitOrder = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Attack &&
                             entityOrders.ActiveOrder.Target == preferred;
-                        int range = !stored && (!entityOrders.HasOrder || entityOrders.ActiveOrder.Kind == UnitActionKind.AttackMove)
+                        int range = !weapon.TrackRadar && !stored && (!entityOrders.HasOrder || entityOrders.ActiveOrder.Kind == UnitActionKind.AttackMove)
                             ? Math.Min(weapon.Range, sourceType.GuardRadius ?? weapon.AcquireRange) : weapon.Range;
                         if (!ValidTarget(origin, preferred, weapon, out target, explicitOrder) || !InWeaponRange(origin, target, range, weapon))
                         {
@@ -306,6 +315,10 @@ public sealed partial class SimulationWorld
                             }
                         }
                     }
+                    if (target < 0 && !ground && weapon.TrackRadar && !stored && !contactOrder && !manual &&
+                        (!entityOrders.HasOrder || entityOrders.ActiveOrder.Kind != UnitActionKind.Attack) &&
+                        (radarAircraft = AcquireWeaponTarget(origin, weapon, weapon.Range, radarOnly: true)) >= 0)
+                    { ground = true; point = _entityHandles[radarAircraft].Get<SpatialState>().Position; }
                 }
                 if (droneController != default)
                 {
@@ -368,8 +381,8 @@ public sealed partial class SimulationWorld
                                 }
                                 Impact(weapon, entityOwnership.Owner, hit, impactPoint, entityIdentity.Id, entityIdentity.Type, mountIndex);
                             }
-                            else Launch(origin, target, mountIndex, weapon, muzzle, impactPoint, entityIdentity.Type, hover, departure, fan,
-                                _events[^1].Visibility?.Entities ?? 0);
+                            else Launch(origin, radarAircraft >= 0 ? radarAircraft : target, mountIndex, weapon, muzzle, impactPoint, entityIdentity.Type, hover, departure, fan,
+                                _events[^1].Visibility?.Entities ?? 0, intercept);
                             if (weapon.ConsumesSource)
                             {
                                 EmitEvent(new(Tick, WorldEventKind.ProjectileImpact, entityIdentity.Id, impactPoint,

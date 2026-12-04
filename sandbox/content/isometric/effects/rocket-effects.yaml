@@ -12,9 +12,6 @@ ballistic-missile:
     ProjectileModel: res://assets/effects/indirect-fire/military-truck-ballistic-missile.glb
     Size: 0.705
 
-anti-air-missile:
-  Inherits: missile
-
 iso-rocketeer-missile:
   Inherits: missile
 

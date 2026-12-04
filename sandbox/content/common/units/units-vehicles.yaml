@@ -147,6 +147,7 @@ tank-mixed:
   Sensors:
     Detectors:
       [
+        { Channel: radar, Signature: radar.air, Range: 16384, Display: Classified },
         {
           Channel: radar,
           Signature: radar.ground,
@@ -205,6 +206,7 @@ scout-drone:
     Signatures: [visual, radar.air]
     Detectors:
       [
+        { Channel: radar, Signature: radar.air, Range: 18432, Display: Classified },
         {
           Channel: radar,
           Signature: radar.ground,

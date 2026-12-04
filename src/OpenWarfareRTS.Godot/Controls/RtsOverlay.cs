@@ -55,6 +55,14 @@ public partial class RtsOverlay : Control
             float tile = atlas.GetWidth() / 5f;
             foreach (var (contact, position) in RadarContacts)
             {
+                if (contact.Class == ContactClass.Munition)
+                {
+                    var tint = new Color("#9de2ff");
+                    DrawLine(position + new Vector2(-5, 5), position + new Vector2(5, -5), tint, 2, true);
+                    DrawLine(position + new Vector2(5, 0), position + new Vector2(5, -5), tint, 1.5f, true);
+                    DrawLine(position + new Vector2(0, -5), position + new Vector2(5, -5), tint, 1.5f, true);
+                    continue;
+                }
                 if (ContactDisplay.ShowsModel(contact, RadarStyle)) continue;
                 const float size = 44;
                 var center = position;

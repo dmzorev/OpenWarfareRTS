@@ -18,7 +18,8 @@ public sealed partial class SimulationWorld
         RequireCompletedBoundary(); CheckSnapshotMechanics();
         string hash = Report().StateHash;
         _snapshotOrigin ??= hash;
-        int version = _escortSorties.Count != 0 ? 10 : _escorts.Count != 0 ? 9 : HasGlobalMoveState() ? 8 : _transitTopology != 0 ? 7 : _underpassNavigation is not null ? 6 : _bridgeDecks.Count != 0 ? 5 : _projectiles.Any(shot => shot.LaunchAnchor.HasValue) ? 4 :
+        int version = _projectiles.Any(shot => shot.Weapon.Interceptable is not null || shot.InterceptTarget != 0) ? 11 :
+            _escortSorties.Count != 0 ? 10 : _escorts.Count != 0 ? 9 : HasGlobalMoveState() ? 8 : _transitTopology != 0 ? 7 : _underpassNavigation is not null ? 6 : _bridgeDecks.Count != 0 ? 5 : _projectiles.Any(shot => shot.LaunchAnchor.HasValue) ? 4 :
             _projectiles.Any(shot => shot.FanDirection != default) ? 3 :
             _projectiles.Any(shot => shot.Departure != default) ? 2 : 1;
         using var payload = new SnapshotBuffer(MaximumSnapshotBytes);
@@ -46,7 +47,7 @@ public sealed partial class SimulationWorld
         if (!reader.ReadBytes(13).AsSpan().SequenceEqual(new byte[] { 12, (byte)'O', (byte)'R', (byte)'T', (byte)'S', (byte)'-', (byte)'R', (byte)'U', (byte)'N', (byte)'T', (byte)'I', (byte)'M', (byte)'E' }))
             throw new InvalidDataException("Unknown runtime snapshot format.");
         int version = reader.ReadInt32();
-        if (version is < 1 or > 10) throw new InvalidDataException("Unknown runtime snapshot format.");
+        if (version is < 1 or > 11) throw new InvalidDataException("Unknown runtime snapshot format.");
         int length = reader.ReadInt32(); byte[] digest = reader.ReadBytes(32);
         if (length < 130 || length > MaximumSnapshotBytes || length != stream.Length - stream.Position ||
             !CryptographicOperations.FixedTimeEquals(digest, SHA256.HashData(snapshot[^length..])))
@@ -130,17 +131,27 @@ public sealed partial class SimulationWorld
         }
         a.Fields(this, "_airSlots", "_runways");
         int shots = a.Count(_projectiles.Count);
-        if (a.Reading) _projectiles.Clear();
+        if (a.Reading) { _projectiles.Clear(); _guidedInterceptors = 0; _refreshInterceptableShots = true; }
+        long previousProjectile = 0;
         for (int i = 0; i < shots; i++)
         {
             var shot = a.Value(a.Reading ? default : _projectiles[i]);
             if (version >= 2) shot.Departure = a.Value(shot.Departure);
             if (version >= 3) shot.FanDirection = a.Value(shot.FanDirection);
             if (version >= 4) shot.LaunchAnchor = a.Value(shot.LaunchAnchor);
+            if (version >= 11) { shot.Health = a.Value(shot.Health); shot.InterceptTarget = a.Value(shot.InterceptTarget); }
             if (a.Reading)
             {
                 ValidateType(shot.UnitType);
+                if ((uint)shot.Mount >= _types[shot.UnitType].Weapons.Count || shot.Id <= previousProjectile || shot.Id >= _nextProjectileId)
+                    throw new InvalidDataException("Invalid projectile mount or sequence.");
                 shot.Weapon = _types[shot.UnitType].Weapons[shot.Mount].Weapon;
+                previousProjectile = shot.Id;
+                if (shot.Weapon.Interceptable is { } profile ? shot.Health <= 0 || shot.Health > profile.Health : shot.Health != 0)
+                    throw new InvalidDataException("Invalid interceptable projectile health.");
+                if (shot.InterceptTarget < 0 || shot.InterceptTarget >= shot.Id || shot.InterceptTarget != 0 && !shot.Weapon.TrackRadar)
+                    throw new InvalidDataException("Invalid interception target.");
+                if (shot.InterceptTarget != 0) _guidedInterceptors++;
                 if (shot.Departure != default && (shot.Departure.Tick != shot.BornTick || shot.Departure.Source != shot.Source))
                     throw new InvalidDataException("Projectile departure does not match the active shot.");
                 if (shot.LaunchAnchor is { } launch && (shot.Departure == default || launch.Distance < 1))
@@ -167,6 +178,7 @@ public sealed partial class SimulationWorld
             _production.InvalidateProducerOrder(); _economy.InvalidatePower(); _orderDirty = true;
             _visionSources.Clear(); _nextVisionSources.Clear(); _commandVision.Clear();
             RebuildMotionIndex();
+            if (version >= 11) RestoreMunitionRadar();
         }
     }
 
@@ -190,7 +202,7 @@ public sealed partial class SimulationWorld
         a.Layout<UpgradeState>("Completed", "Project", "Work", "Support", "Payer");
         a.Layout<ProjectileDeparture>("Tick", "Source", "Origin", "BodyFacing", "MountFacing");
         a.Layout<ProjectileLaunch>("Origin", "Distance", "Observers");
-        a.LayoutOmitting<ProjectileState>(["Weapon", "Departure", "FanDirection", "LaunchAnchor"], "Id", "BornTick", "Source", "Target", "Owner", "UnitType", "Mount", "Remaining", "InitialDistance", "Previous", "Position", "Destination", "Hover", "LaunchElevation");
+        a.LayoutOmitting<ProjectileState>(["Weapon", "Departure", "FanDirection", "LaunchAnchor", "Health", "InterceptTarget"], "Id", "BornTick", "Source", "Target", "Owner", "UnitType", "Mount", "Remaining", "InitialDistance", "Previous", "Position", "Destination", "Hover", "LaunchElevation");
         a.Layout<TransformationClip>("Animation", "Ticks", "Facing"); a.Layout<TransformationRecipe>("Target", "Before", "After", "AllowRotation");
         a.Layout<PendingTransformation>("Recipe", "Position", "Turns", "MoveAfter", "Phase", "UntilTick", "LastProgress", "NextClearance", "LastPosition");
     }

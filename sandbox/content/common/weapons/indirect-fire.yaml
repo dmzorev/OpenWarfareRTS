@@ -38,6 +38,7 @@ salvo-rocket:
 
 cruise-missile:
   Weapon:
+    Interceptable: { Health: 80, Armor: Missile, Categories: [munition] }
     Projectile: Missile
     MinimumContact: Contact
     Trajectory: Cruise
@@ -55,6 +56,7 @@ cruise-missile:
 
 ballistic-missile:
   Weapon:
+    Interceptable: { Health: 125, Armor: Missile, Categories: [munition] }
     Projectile: Missile
     MinimumContact: Contact
     Trajectory: Ballistic

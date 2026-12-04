@@ -19,6 +19,7 @@ public partial class Sandbox
         "firing-ports" => "Бойницы для пехоты",
         "expanded" => "Гарнизон на 8 мест",
         "mixed" => "Пулемёт и ракеты",
+        "air-defense" => "Зенитная установка",
         "heavy" => "Тяжёлое производство",
         _ => id
     };

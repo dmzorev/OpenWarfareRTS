@@ -52,6 +52,7 @@ awacs:
   Sensors:
     Detectors:
       - { Channel: radar, Signature: radar.ground, Range: 24576, Display: Classified }
+      - { Channel: radar, Signature: radar.air, Range: 24576, Display: Classified }
   Presentation: { Model: awacs, Name: Разведчик AWACS, Animations: [idle, move] }
 
 bomber:

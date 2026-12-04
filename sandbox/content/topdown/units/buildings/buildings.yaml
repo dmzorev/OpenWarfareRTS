@@ -178,6 +178,7 @@ headquarters:
     Detectors:
       [
         { Channel: radar, Signature: radar.ground, Range: 32768 },
+        { Channel: radar, Signature: radar.air, Range: 32768, Display: Classified },
         {
           Channel: optical,
           Signature: visual,

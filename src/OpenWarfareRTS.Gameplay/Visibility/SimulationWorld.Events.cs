@@ -13,7 +13,7 @@ public sealed partial class SimulationWorld
         {
             ulong audience = 0, entities = 0, targets = 0;
             bool spatial = value.Kind is WorldEventKind.Spawned or WorldEventKind.Destroyed or WorldEventKind.Removed or
-                WorldEventKind.WeaponFired or WorldEventKind.ProjectileImpact or WorldEventKind.ProjectileExpired or
+                WorldEventKind.WeaponFired or WorldEventKind.ProjectileImpact or WorldEventKind.ProjectileExpired or WorldEventKind.ProjectileIntercepted or
                 WorldEventKind.Damaged or WorldEventKind.Repaired or WorldEventKind.AnimationPlayed or WorldEventKind.OwnerChanged or
                 WorldEventKind.ActorTransformed or WorldEventKind.TransformationCompleted or
                 WorldEventKind.BridgeCollapsed or WorldEventKind.BridgeRestored or WorldEventKind.TransitClosed or WorldEventKind.TransitRestored;

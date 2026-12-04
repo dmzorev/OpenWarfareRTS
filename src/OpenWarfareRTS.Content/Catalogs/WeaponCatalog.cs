@@ -34,7 +34,8 @@ public sealed class WeaponCatalog
                 o.Speed, o.TravelLimit, o.SplashRadius, o.Burst, o.BurstIntervalTicks, o.AnimationTicks,
                 o.FriendlyFire, o.PassengerDamage, o.PassengerDamageSpill, new TargetCategories(o.Targets), o.SpatialTrajectory ?? false,
                 o.ExcludedTargets.Length == 0 ? null : new TargetCategories(o.ExcludedTargets), o.MinimumContact, o.Trajectory,
-                o.TrajectoryHeight, o.Homing, o.ScatterRadius, o.LaunchFan, o.MinRange, o.ConsumesSource, o.Versus)); }
+                o.TrajectoryHeight, o.Homing, o.ScatterRadius, o.LaunchFan, o.MinRange, o.ConsumesSource, o.Versus,
+                o.Interceptable?.Compile(armor, node, id), o.TrackRadar)); }
             catch (ArgumentException error) { throw node.Error(id + ".Weapon", error.Message); }
         }
         return new(weapons);
@@ -50,6 +51,8 @@ public sealed class WeaponCatalog
         public int ScatterRadius { get; set; }
         public int LaunchFan { get; set; }
         public SensorDisplay MinimumContact { get; set; } = SensorDisplay.Model;
+        public bool TrackRadar { get; set; }
+        public InterceptableOptions? Interceptable { get; set; }
         public int Range { get; set; } = 4096;
         public int MinRange { get; set; }
         public int? AcquireRange { get; set; }
@@ -69,5 +72,20 @@ public sealed class WeaponCatalog
         public int PassengerDamage { get; set; }
         public bool PassengerDamageSpill { get; set; }
         public Dictionary<string, int> Versus { get; set; } = new();
+    }
+
+    private sealed class InterceptableOptions
+    {
+        public int Health { get; set; }
+        public string Armor { get; set; } = "";
+        public string[] Categories { get; set; } = ["munition"];
+        public int Radius { get; set; } = 128;
+        public string RadarSignature { get; set; } = "radar.air";
+
+        public InterceptableProjectile Compile(ArmorCatalog armor, ContentNode node, string id)
+        {
+            armor.Require(Armor, node, id + ".Weapon.Interceptable.Armor");
+            return new(Health, Armor, new(Categories), Radius, RadarSignature);
+        }
     }
 }

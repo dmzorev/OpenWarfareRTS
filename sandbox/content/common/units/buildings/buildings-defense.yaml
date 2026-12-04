@@ -21,6 +21,7 @@ bunker:
       cannon: { Weapon: cannon }
       machinegun: { Weapon: autocanon }
       missiles: { Weapon: missile }
+      air-defense: { Weapon: anti-air-missile, Animation: fire-aa }
   Upgrades:
     Variants:
       expanded:
@@ -28,11 +29,13 @@ bunker:
       cannon: { Cost: 350, Ticks: 125, Support: true, Mounts: [cannon] }
       mixed:
         { Cost: 400, Ticks: 140, Support: true, Mounts: [machinegun, missiles] }
+      air-defense:
+        { Cost: 450, Ticks: 140, Support: true, Mounts: [air-defense] }
   Footprint: { Rows: ["##", "##"] }
   Presentation:
     Model: bunker-upgradable
     Name: Бункер
-    Animations: [idle, construct, produce, fire]
+    Animations: [idle, construct, produce, fire, fire-aa]
     States:
       [
         damaged,
@@ -43,6 +46,7 @@ bunker:
         expanded,
         cannon,
         mixed,
+        air-defense,
         garrisoned,
       ]
 

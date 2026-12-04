@@ -496,6 +496,7 @@ bunker-upgradable:
       expanded: {}
       cannon: {}
       mixed: {}
+      air-defense: {}
       garrisoned: {Pulse: 0.08}
     Parts:
       body:
@@ -537,10 +538,22 @@ bunker-upgradable:
         Layer: 1
         VisibleWhen: [mixed]
         HiddenWhen: [destroyed]
+      air-defense:
+        Facing: Weapon
+        Mount: air-defense
+        Resource: res://resources/units/isometric/wheeled-artillery-air-defense.tres
+        Size: [2.4, 2.4]
+        Pivot: [0.94030, 0.94030]
+        Facings: 32
+        Layer: 3
+        MuzzleLocal: [0.368, 1.548, -0.665]
+        VisibleWhen: [air-defense]
+        HiddenWhen: [destroyed]
     Animations:
-      idle: {Sequence: stand, Parts: [body, expanded, ruins, workfx, cannon, machinegun, missiles]}
-      construct: {Sequence: stand, Parts: [body, expanded, cannon, machinegun, missiles], ScaleFrom: 0.86, OpacityFrom: 0.28}
+      idle: {Sequence: stand, Parts: [body, expanded, ruins, workfx, cannon, machinegun, missiles, air-defense]}
+      construct: {Sequence: stand, Parts: [body, expanded, cannon, machinegun, missiles, air-defense], ScaleFrom: 0.86, OpacityFrom: 0.28}
       fire: {Sequence: shoot, Parts: [cannon, machinegun, missiles], Flash: 0.32}
+      fire-aa: {Sequence: stand, Parts: [air-defense], Flash: 0.28}
 
 airfield:
   Inherits: ^building-model

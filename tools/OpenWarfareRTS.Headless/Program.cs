@@ -5,6 +5,7 @@ using DeclarativeContent;
 using OpenWarfareRTS.AI;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Visibility;
 
 try
 {
@@ -32,6 +33,7 @@ try
         else if (argument == "--fog") { fog = simulate = true; }
         else if (argument == "--aviation") { aviation = simulate = true; mapPath = AviationScenario.Map; }
         else if (argument == "--drones") { simulate = true; mapPath = MapScenario.DroneMap; }
+        else if (argument == "--interception") { simulate = true; mapPath = InterceptionScenario.Map; }
         else if (argument == "--bridges") bridges = true;
         else if (argument == "--transit") transit = true;
         else if (argument == "--skirmish") { skirmish = simulate = true; }
@@ -209,16 +211,21 @@ try
     }
     if (simulate)
     {
+        bool interception = mapPath == InterceptionScenario.Map;
         var map = localPlaytest is not null ? localPlaytest.Load(mapPath!, ReadMapSource, catalog, manifest!)
             : aviation ? AviationScenario.Load(catalog, ReadMapSource)
+            : interception ? InterceptionScenario.Load(catalog, ReadMapSource)
             : mapRequested ? MapScenario.Load(catalog, ReadMapSource, mapPath ?? settings.Match.DefaultMap, startSetPath, settings.Match.DefaultStartSet)
             : null;
         SimulationWorld Create() => fog ? FogScenario.Create(catalog) : map is not null
-            ? map.CreateWorld(new() { UseCoarseCorridors = coarseCorridors, UseGlobalRoutes = globalRoutes }, speedPerTick: settings.Simulation.SpeedPerTick, workers: workers, tickRate: settings.Simulation.TickRate)
+            ? map.CreateWorld(new() { UseCoarseCorridors = coarseCorridors, UseGlobalRoutes = globalRoutes,
+                FogCellSize = interception ? 1024 : null, FogMode = interception ? FogMode.Hidden : default },
+                speedPerTick: settings.Simulation.SpeedPerTick, workers: workers, tickRate: settings.Simulation.TickRate)
             : buildings ? BuildingScenario.Create(catalog, workers) : showcase ? ShowcaseScenario.Create(catalog)
             : navigation ? NavigationScenario.Create(catalog, count, workers, reverseJobs, coarseCorridors, globalRoutes) : DiagnosticScenario.Create(catalog, count);
         using var world = Create();
-        var commands = fog ? [] : skirmish && startSetPath is null ? SkirmishScenario.Commands() : aviation ? AviationScenario.Commands : map is not null ? [] : production ? ProductionScenario.Commands(catalog) : buildings ? BuildingScenario.Commands(catalog) : showcase ? ShowcaseScenario.VerificationCommands(catalog) : navigation ? NavigationScenario.Commands(count, ticks) : benchmark
+        var commands = fog ? [] : skirmish && startSetPath is null ? SkirmishScenario.Commands() : aviation ? AviationScenario.Commands :
+            interception ? InterceptionScenario.Commands : map is not null ? [] : production ? ProductionScenario.Commands(catalog) : buildings ? BuildingScenario.Commands(catalog) : showcase ? ShowcaseScenario.VerificationCommands(catalog) : navigation ? NavigationScenario.Commands(count, ticks) : benchmark
             ? new WorldCommand[] { new(1, 0, 1, CommandKind.MoveAll, Position: new(world.Width, world.Depth)) }
             : DiagnosticScenario.Commands(count, ticks);
         SimulationReport report;

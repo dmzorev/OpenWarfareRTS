@@ -9,9 +9,11 @@ public sealed partial class SimulationWorld
     private struct ProjectileState
     {
         public long Id, BornTick;
+        public long InterceptTarget;
         public EntityId Source, Target;
         public uint Owner;
         public int UnitType, Mount, Remaining, InitialDistance;
+        public int Health;
         public WorldPosition Previous, Position, Destination;
         public WeaponDefinition Weapon;
         public HoverEndpoints Hover;
@@ -62,10 +64,11 @@ public sealed partial class SimulationWorld
     }
 
     private void Launch(int source, int target, int mount, WeaponDefinition weapon, WorldPosition muzzle, WorldPosition destination,
-        int weaponUnitType, HoverEndpoints hover, ProjectileDeparture departure, FacingDirection fan, ulong observers)
+        int weaponUnitType, HoverEndpoints hover, ProjectileDeparture departure, FacingDirection fan, ulong observers, long interceptTarget = 0)
     {
         var actor = _entityHandles[source];
         _projectiles.Add(new() { Id = checked(_nextProjectileId++), BornTick = Tick, Source = actor.Get<EntityIdentity>().Id,
+            InterceptTarget = interceptTarget, Health = weapon.Interceptable?.Health ?? 0,
             Target = target < 0 ? default : _entityHandles[target].Get<EntityIdentity>().Id,
             Owner = actor.Get<OwnershipState>().Owner, UnitType = weaponUnitType, Mount = mount, Previous = muzzle, Position = muzzle,
             Destination = destination, Weapon = weapon, Remaining = weapon.TravelLimit, Hover = hover, LaunchElevation = muzzle.Elevation,
@@ -73,6 +76,7 @@ public sealed partial class SimulationWorld
             LaunchAnchor = departure == default ? null :
                 new(muzzle, Math.Max(1, ProjectileTravel(muzzle, destination, weapon.SpatialTrajectory)), observers),
             InitialDistance = Math.Max(1, (int)SquareRoot((ulong)DistanceSquared(muzzle, destination))) });
+        if (interceptTarget != 0) _guidedInterceptors++;
     }
 
     private static int ProjectileTravel(WorldPosition from, WorldPosition to, bool spatial)
@@ -84,25 +88,28 @@ public sealed partial class SimulationWorld
 
     private void UpdateProjectiles()
     {
+        StepInterceptors();
+        bool reindex = _interceptableShots.Count != 0;
         int write = 0;
         for (int read = 0; read < _projectiles.Count; read++)
         {
             StepCancellation.ThrowIfCancellationRequested();
-            var shot = _projectiles[read]; var weapon = shot.Weapon; shot.Previous = shot.Position;
-            if (shot.BornTick == Tick) { _projectiles[write++] = shot; continue; }
-            if (weapon.Homing && shot.Target != default)
+            var shot = _projectiles[read]; var weapon = shot.Weapon;
+            if (shot.InterceptTarget != 0)
             {
-                // shortcut: steering is instantaneous; add turn limits when missiles need inertia.
-                if (!_indices.TryGetValue(shot.Target, out int target) || !IsOnMap(_entityHandles[target])) { Expire(shot); continue; }
-                var entity = _entityHandles[target];
-                var aim = TargetContact(target, shot.Position);
-                if (!IsBridge(shot.Target)) aim = aim with { Elevation = entity.Get<SpatialState>().Position.Elevation };
-                shot.Destination = WeaponPoint(aim, weapon, Airborne(entity));
+                if (shot.Remaining > 0) _projectiles[write++] = shot; else _guidedInterceptors--;
+                continue;
             }
-            int budget = Math.Min(shot.Remaining, weapon.ProjectileSpeed);
+            if (weapon.Interceptable is not null)
+            {
+                reindex = true;
+                if (shot.Health == 0) continue;
+            }
+            shot.Previous = shot.Position;
+            if (shot.BornTick == Tick) { _projectiles[write++] = shot; continue; }
+            if (!UpdateProjectileAim(ref shot)) { Expire(shot); continue; }
             bool spatial = weapon.SpatialTrajectory || _underpassNavigation is not null;
-            var next = weapon.HasFlightProfile ? ProfileStep(shot, shot.Remaining) :
-                spatial ? SpatialStep(shot.Position, shot.Destination, budget) : StepTowards(shot.Position, shot.Destination, budget);
+            var next = ProjectileStep(shot);
             // Round distance upwards so rounding cannot extend a missile's fuel budget.
             shot.Remaining -= Math.Max(1, ProjectileTravel(shot.Position, next, spatial));
             // shortcut: wall effects use the segment start; calculate exact entry when impact placement matters.
@@ -131,6 +138,7 @@ public sealed partial class SimulationWorld
             _projectiles[write++] = shot;
         }
         if (write < _projectiles.Count) _projectiles.RemoveRange(write, _projectiles.Count - write);
+        _refreshInterceptableShots |= reindex;
         void Hit(ProjectileState shot, EntityId target, WorldPosition point)
         {
             var hover = target != default && _indices.TryGetValue(target, out int index) && TypeOf(_entityHandles[index]).Flight?.Mode == FlightMode.Hover
@@ -140,6 +148,27 @@ public sealed partial class SimulationWorld
             Impact(shot.Weapon, shot.Owner, target, point, shot.Source, shot.UnitType, shot.Mount);
         }
         void Expire(ProjectileState shot) => EmitEvent(new(Tick, WorldEventKind.ProjectileExpired, shot.Source, shot.Position, shot.UnitType, Mount: shot.Mount, ProjectileId: shot.Id));
+    }
+
+    private bool UpdateProjectileAim(ref ProjectileState shot)
+    {
+        if (!shot.Weapon.Homing || shot.Target == default) return true;
+        if (!_indices.TryGetValue(shot.Target, out int target) || !IsOnMap(_entityHandles[target])) return false;
+        if (shot.Weapon.TrackRadar && !IsVisible(shot.Owner, shot.Target) &&
+            !RadarTracksAircraft(shot.Owner, shot.Target, shot.Weapon.MinimumContact)) return false;
+        var entity = _entityHandles[target];
+        var aim = TargetContact(target, shot.Position);
+        if (!IsBridge(shot.Target)) aim = aim with { Elevation = entity.Get<SpatialState>().Position.Elevation };
+        shot.Destination = WeaponPoint(aim, shot.Weapon, Airborne(entity));
+        return true;
+    }
+
+    private WorldPosition ProjectileStep(ProjectileState shot)
+    {
+        var weapon = shot.Weapon;
+        int budget = Math.Min(shot.Remaining, weapon.ProjectileSpeed);
+        return weapon.HasFlightProfile ? ProfileStep(shot, shot.Remaining) : weapon.SpatialTrajectory || _underpassNavigation is not null
+            ? SpatialStep(shot.Position, shot.Destination, budget) : StepTowards(shot.Position, shot.Destination, budget);
     }
     private EntityId TraceProjectileHit(WeaponDefinition weapon, EntityId source, uint owner,
         WorldPosition from, WorldPosition to, bool swept, out int fraction)
@@ -252,6 +281,8 @@ public sealed partial class SimulationWorld
             writer.Write(shot.Destination.X); writer.Write(shot.Destination.Y); writer.Write(shot.Destination.Elevation);
             if (shot.Weapon.HasFlightProfile) writer.Write(shot.LaunchElevation);
             if (shot.Weapon.LaunchFan > 0) { writer.Write(shot.FanDirection.X); writer.Write(shot.FanDirection.Y); }
+            if (shot.Weapon.Interceptable is not null) writer.Write(shot.Health);
+            if (shot.Weapon.TrackRadar) writer.Write(shot.InterceptTarget);
         }
     }
 }

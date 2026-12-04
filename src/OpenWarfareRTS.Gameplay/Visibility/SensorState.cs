@@ -15,7 +15,7 @@ internal sealed partial class SensorState
 
     internal readonly Dictionary<string, int> Names;
     internal readonly Recipe[] Recipes;
-    internal readonly int Optical, Visual;
+    internal readonly int Optical, Visual, RadarAir;
     internal readonly IReadOnlyList<uint> Players;
     internal readonly Dictionary<EntityId, List<Grant>> Grants = [];
     internal readonly MotionIndex Index = new(0);
@@ -51,6 +51,7 @@ internal sealed partial class SensorState
         Names = names.Select((name, id) => (name, id)).ToDictionary(p => p.name, p => p.id, StringComparer.Ordinal);
         Optical = Names[SensorDefinition.Optical];
         Visual = Names[SensorDefinition.Visual];
+        RadarAir = Names.GetValueOrDefault("radar.air", -1);
         Recipes = types.Select(type => type.Sensors is not { } s
             ? new Recipe([Visual], [], [])
             : new Recipe(s.Signatures.Select(NameId).ToArray(), s.Concealments.Select(c => new ConcealmentRule(Compile(c), c.Condition)).ToArray(),

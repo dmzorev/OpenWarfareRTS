@@ -120,6 +120,7 @@ public partial class Sandbox : Node3D
                 }
                 if (arg == "--aviation") { mapPath = AviationScenario.Map; continue; }
                 if (arg == "--drones") { mapPath = MapScenario.DroneMap; continue; }
+                if (arg == "--interception") { mapPath = InterceptionScenario.Map; continue; }
                 if (arg == "--verify-drones") { _verifyDrones = _verifySimulation = true; mapPath = MapScenario.DroneMap; continue; }
                 if (arg == "--verify-aviation") { _verifyAviation = _verifySimulation = true; mapPath = AviationScenario.Map; _ticks = AviationScenario.Ticks; continue; }
                 if (arg == "--verify-actions") { _verifyActions = _buildings = _showcase = _paused = true; continue; }
@@ -255,10 +256,11 @@ public partial class Sandbox : Node3D
                 }
                 else _mapMatch = SceneMapBundle.IsPath(selectedPath)
                     ? MapScenario.PrepareDefault(LoadSceneMap(selectedPath, _catalog), ReadMapSource, startSetPath, _manifest.Settings.Match.DefaultStartSet)
-                    : mapPath == AviationScenario.Map ? AviationScenario.Load(_catalog, ReadMapSource) : MapScenario.Load(_catalog, ReadMapSource, mapPath ?? _manifest.Settings.Match.DefaultMap, startSetPath, _manifest.Settings.Match.DefaultStartSet);
-                if (_sensorScenario) _matchFogMode = OpenWarfareRTS.Core.Visibility.FogMode.Hidden;
+                    : mapPath == AviationScenario.Map ? AviationScenario.Load(_catalog, ReadMapSource) : mapPath == InterceptionScenario.Map
+                        ? InterceptionScenario.Load(_catalog, ReadMapSource) : MapScenario.Load(_catalog, ReadMapSource, mapPath ?? _manifest.Settings.Match.DefaultMap, startSetPath, _manifest.Settings.Match.DefaultStartSet);
+                if (_sensorScenario || mapPath == InterceptionScenario.Map) _matchFogMode = OpenWarfareRTS.Core.Visibility.FogMode.Hidden;
                 if (_recordPlaytest) BindLocalRecording(localPlaytest!);
-                _skirmish = _mapMatch.Map.IsSkirmish || mapPath is AviationScenario.Map or MapScenario.DroneMap;
+                _skirmish = _mapMatch.Map.IsSkirmish || mapPath is AviationScenario.Map or MapScenario.DroneMap or InterceptionScenario.Map;
                 if (_mapMatch.Map.Grid.HasSurface && !_skirmish) _buildings = false;
                 if (_verifyRamps && !_mapMatch.Map.Grid.HasSlopedSurface)
                     throw new ArgumentException("--verify-ramps requires a reference map with ramps.");
@@ -384,7 +386,9 @@ public partial class Sandbox : Node3D
         _opponent = offlineAis.FirstOrDefault();
         var recorder = _recordPlaytest ? CreateLocalRecorder() : null;
         _session = new SandboxSession(new SimulationSession(() => _bridges ? CreateBridgeWorld(catalog) : _rampScenario is { } ramps ? ramps.CreateWorld(_workers) : _jammingScenario ? JammingScenario.Create(catalog) : _fogScenario && (!_sensorScenario || map is null) ? FogScenario.Create(catalog, _fogHoldTicks, _sensorScenario) : map is not null ? _configuredOptions is { } selectedOptions ? CreateConfiguredWorld(map, selectedOptions) : CreateDefaultMapWorld(map, _workers, restrictPlayerCommands: offlineAis.Length != 0) : _buildings ? BuildingScenario.Create(catalog, _workers) : _showcase ? ShowcaseScenario.Create(catalog) : _navigation ? NavigationScenario.Create(catalog, _count, _workers, _reverseJobs, globalRoutes: _navigationL2) : DiagnosticScenario.Create(catalog, _count),
-            _verifySensors ? FogScenario.RadarCommands : _verifyFog ? FogScenario.Commands : _verifyAviation ? AviationScenario.Commands.Where(c => c.Tick <= _ticks).ToArray() : _bridges || map is not null ? [] : _productionScenario ? ProductionScenario.Commands(catalog) : _buildings ? BuildingScenario.Commands(catalog) : _showcase ? (_verifyPresentation ? ShowcaseScenario.VerificationCommands(catalog) : []) : _navigation ? (_verifySimulation ? NavigationScenario.Commands(_count, _ticks) : [])
+            _verifySensors ? FogScenario.RadarCommands : _verifyFog ? FogScenario.Commands : _verifyAviation ? AviationScenario.Commands.Where(c => c.Tick <= _ticks).ToArray() :
+                map?.Map.Id == InterceptionScenario.Id ? InterceptionScenario.Commands.Where(c => !_verifySimulation || c.Tick <= _ticks).ToArray() :
+                _bridges || map is not null ? [] : _productionScenario ? ProductionScenario.Commands(catalog) : _buildings ? BuildingScenario.Commands(catalog) : _showcase ? (_verifyPresentation ? ShowcaseScenario.VerificationCommands(catalog) : []) : _navigation ? (_verifySimulation ? NavigationScenario.Commands(_count, _ticks) : [])
                 : DiagnosticScenario.Commands(_count, _verifySimulation ? _ticks : long.MaxValue),
             _verifySimulation ? _ticks : null, realtime: !_verifySimulation || _pacedVerification,
             maximumEventBacklog: Math.Max(65536, _count + 1024),
@@ -494,6 +498,7 @@ public partial class Sandbox : Node3D
                     WorldEventKind.TaskAdded when _selection.Contains(value.Entity) => "Заказ добавлен в очередь.",
                     WorldEventKind.TaskCancelled when _selection.Contains(value.Entity) => "Задача отменена.",
                     WorldEventKind.InvalidOrder => "Действие недоступно выбранному юниту.",
+                    WorldEventKind.ProjectileIntercepted when value.Owner == CommandOwner => "Ракета перехвачена.",
                     WorldEventKind.BridgeCollapsed => "Мост разрушен. Инженер может восстановить проезд.",
                     WorldEventKind.BridgeRestored => "Мост восстановлен. Проезд открыт.",
                     WorldEventKind.CommandDenied when value.Owner == CommandOwner => "Команда отклонена: проверьте владельца юнитов.",
@@ -559,7 +564,9 @@ public partial class Sandbox : Node3D
             if (_verifySimulation && completed && _mapMatch is not null)
             {
                 var report = _session.Completion.GetAwaiter().GetResult();
-                if (frame.Tick != report.Tick || frame.Poses.Length != report.EntityCount)
+                using var fullFrame = PlayerFog ? _session.Frames.AcquireLatest() : null;
+                var published = fullFrame ?? frame;
+                if (published.Tick != report.Tick || published.Poses.Length != report.EntityCount)
                     throw new InvalidOperationException("Не опубликован конечный кадр карты.");
                 if (_verifyDrones) VerifyDroneControls(frame);
                 _verificationDone = true;

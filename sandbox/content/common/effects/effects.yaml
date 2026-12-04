@@ -1,3 +1,6 @@
+anti-air-missile:
+  Inherits: missile
+
 rifle:
   Effect:
     {

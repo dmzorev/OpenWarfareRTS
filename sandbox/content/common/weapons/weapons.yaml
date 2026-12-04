@@ -1,3 +1,17 @@
+anti-air-missile:
+  Inherits: missile
+  Weapon:
+    Targets: [air, munition]
+    MinimumContact: Contact
+    TrackRadar: true
+    Range: 12192
+    AcquireRange: 12192
+    Speed: 420
+    TravelLimit: 16384
+    Damage: 100
+    ReloadTicks: 26
+    Versus: { Missile: 100 }
+
 rifle:
   Weapon:
     Range: 4096

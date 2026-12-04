@@ -43,10 +43,11 @@ public sealed partial class SimulationWorld
         }
     }
 
-    private bool FieldSuppresses(Frent.Entity target, string channel, bool detectsStealth)
+    private bool FieldSuppresses(Frent.Entity target, string channel, bool detectsStealth) =>
+        FieldSuppresses(target.Get<OwnershipState>().Owner, target.Get<SpatialState>().Position, channel, detectsStealth);
+
+    private bool FieldSuppresses(uint owner, WorldPosition p, string channel, bool detectsStealth)
     {
-        uint owner = target.Get<OwnershipState>().Owner;
-        var p = target.Get<SpatialState>().Position;
         foreach (var field in _sensorFields)
         {
             if (owner != field.Owner) continue;
@@ -107,7 +108,8 @@ public sealed partial class SimulationWorld
     {
         var identity = entity.Get<EntityIdentity>();
         var recipe = sensors.Recipes[identity.Type];
-        bool present = Array.BinarySearch(recipe.Signatures, signature) >= 0;
+        bool present = Array.BinarySearch(recipe.Signatures, signature) >= 0 ||
+            signature == sensors.RadarAir && Airborne(entity);
         if (sensors.Grants.TryGetValue(identity.Id, out var grants))
         {
             foreach (var grant in grants)
@@ -164,6 +166,8 @@ public sealed partial class SimulationWorld
 
     private void RefreshSensors(CancellationToken cancellationToken)
     {
+        RefreshInterceptionIndex();
+        _projectileRadar.Clear();
         if (_sensors is not { } sensors) return;
         sensors.Pending.Clear();
         sensors.Targets.Clear();
@@ -192,6 +196,7 @@ public sealed partial class SimulationWorld
             var from = source.Get<SpatialState>().Position;
             foreach (var detector in recipe.Detectors)
             {
+                ObserveMunitions(sensors, player, detector, from);
                 long bins = 2L * detector.Range / 1024 + 3;
                 var candidates = sensors.Targets;
                 if (bins * bins <= 4L * candidates.Count)
@@ -309,6 +314,7 @@ public sealed partial class SimulationWorld
 
     private bool TryGetContact(uint viewer, long id, out ContactKnowledge knowledge)
     {
+        if (id >= MunitionContactBase) return MunitionContact(viewer, id, out knowledge);
         if (_sensors is { } sensors && sensors.ContactKeys.TryGetValue((sensors.PlayerSlot(viewer), id), out var key))
             return sensors.Knowledge.TryGetValue(key, out knowledge);
         knowledge = default;
@@ -319,6 +325,8 @@ public sealed partial class SimulationWorld
     {
         destination.Clear();
         if (_sensors is not { } sensors) return;
+        foreach (var (id, _) in _interceptableShots)
+            if (MunitionContact(sensors.Players[player], MunitionContactBase + id, out var shot)) destination.Add(new(shot, null, null));
         foreach (var key in sensors.Keys)
         {
             if (key.Player != player || ModelObservation(sensors.Players[player], key.Entity).HasValue) continue;

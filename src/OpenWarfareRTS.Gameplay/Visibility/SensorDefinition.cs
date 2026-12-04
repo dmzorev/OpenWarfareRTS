@@ -1,7 +1,7 @@
 namespace OpenWarfareRTS.Core.Visibility;
 
 public enum SensorDisplay : byte { Contact, Classified, Identified, Model }
-public enum ContactClass : byte { Unknown, Infantry, Vehicle, Aircraft, Building }
+public enum ContactClass : byte { Unknown, Infantry, Vehicle, Aircraft, Building, Munition }
 
 [Flags]
 public enum LiveObservationFields : byte

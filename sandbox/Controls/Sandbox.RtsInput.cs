@@ -25,7 +25,8 @@ public partial class Sandbox
     private bool _canMove, _canAttack, _canAttackMove, _canRepair, _canControl;
     private readonly HashSet<(Locomotor Profile, int Component)> _cursorProfiles = [];
     private readonly List<Control> _rtsPanels = [];
-    private readonly Dictionary<EntityId, SensorDisplay> _radarWeapons = [];
+    private static readonly TargetCategories MunitionCategory = new(["munition"]);
+    private readonly Dictionary<EntityId, (SensorDisplay Area, SensorDisplay Aircraft, SensorDisplay Munition)> _radarWeapons = [];
 
     private void CreateSelectionRing()
     {
@@ -68,17 +69,23 @@ public partial class Sandbox
             if (!_selectionPoses.TryGetValue(id, out var pose) || !Controls(pose.Presentation.Owner) ||
                 pose.Construction.Active || pose.Upgrade.Active) continue;
             var type = _catalog!.Units[pose.UnitType];
-            var threshold = SensorDisplay.Model;
+            var area = SensorDisplay.Model;
+            var aircraft = SensorDisplay.Model;
+            var munition = SensorDisplay.Model;
             for (int m = 0; m < type.Weapons.Count; m++)
             {
                 var mount = type.Weapons[m];
-                if (mount.Weapon.MinimumContact >= threshold || !type.MountEnabled(m, pose.Upgrade.Completed) ||
+                if (mount.Weapon.MinimumContact == SensorDisplay.Model || !type.MountEnabled(m, pose.Upgrade.Completed) ||
                     mount.Weapon.Effect == WeaponEffect.Designate && !pose.EscortArmed) continue;
                 bool autoCast = m < pose.WeaponCount && frame.Weapons[pose.WeaponOffset + m].AutoCast;
                 if (!autoCast && type.Abilities.Any(a => a.Kind == AbilityKind.Weapon && a.Mount == mount.Id)) continue;
-                threshold = mount.Weapon.MinimumContact;
+                var threshold = mount.Weapon.MinimumContact;
+                if (!mount.Weapon.TrackRadar && threshold < area) area = threshold;
+                if (mount.Weapon.TrackRadar && threshold < aircraft) aircraft = threshold;
+                if (mount.Weapon.TrackRadar && mount.Weapon.CanTarget(MunitionCategory) && threshold < munition) munition = threshold;
             }
-            if (threshold < SensorDisplay.Model) _radarWeapons.Add(id, threshold);
+            if (area < SensorDisplay.Model || aircraft < SensorDisplay.Model || munition < SensorDisplay.Model)
+                _radarWeapons.Add(id, (area, aircraft, munition));
         }
     }
 
@@ -91,6 +98,7 @@ public partial class Sandbox
         {
             if (contact.Id == 0) continue;
             float distance = pixel.DistanceSquaredTo(position);
+            if (contact.Class == ContactClass.Munition && distance > 12 * 12) continue;
             if (distance >= best) continue;
             best = distance;
             picked = contact;
@@ -98,10 +106,20 @@ public partial class Sandbox
         return picked;
     }
 
+    private bool CanAttackRadarContact(EntityId id, ContactKnowledge contact) => _selection.Contains(id) &&
+        _radarWeapons.TryGetValue(id, out var thresholds) && (contact.Class switch
+        {
+            ContactClass.Munition => thresholds.Munition,
+            ContactClass.Aircraft or ContactClass.Unknown => thresholds.Aircraft < thresholds.Area ? thresholds.Aircraft : thresholds.Area,
+            _ => thresholds.Area
+        }) <= contact.Level;
+
+    private bool TakesRadarClick(ContactKnowledge contact, EntityPose? picked) => picked is null ||
+        contact.Class == ContactClass.Munition && _radarWeapons.Keys.Any(id => CanAttackRadarContact(id, contact));
+
     private bool IssueRadarAttack(ContactKnowledge contact, bool queued)
     {
-        var ids = _radarWeapons.Where(pair => pair.Value <= contact.Level && _selection.Contains(pair.Key))
-            .Select(pair => pair.Key).ToArray();
+        var ids = _radarWeapons.Keys.Where(id => CanAttackRadarContact(id, contact)).ToArray();
         if (ids.Length == 0)
         {
             _notice = "Оружию выбранных юнитов нужно точнее опознать цель.";
@@ -387,8 +405,8 @@ public partial class Sandbox
         if (HandleCustomTarget(click, point, picked)) return;
         if (click.ButtonIndex == MouseButton.Left && _armedAction is { } armed)
         {
-            if (armed is UnitActionKind.Attack or UnitActionKind.AttackMove && picked is null &&
-                PickRadarContact(click.Position) is { } contact)
+            if (armed is UnitActionKind.Attack or UnitActionKind.AttackMove &&
+                PickRadarContact(click.Position) is { } contact && TakesRadarClick(contact, picked))
             {
                 if (IssueRadarAttack(contact, click.ShiftPressed || _queueArmed) && !click.ShiftPressed) _armedAction = null;
                 UpdateRtsCursor();
@@ -416,7 +434,7 @@ public partial class Sandbox
         if (!CanIssue(UnitActionKind.Stop)) { _notice = "Выберите свои юниты."; return; }
         if (click.AltPressed && Selected() is { } unit)
         { _session!.Submit(CommandKind.Aim, point, unit.Id, targetEntity: picked?.Id ?? default); return; }
-        if (!click.CtrlPressed && picked is null && PickRadarContact(click.Position) is { } radar)
+        if (!click.CtrlPressed && PickRadarContact(click.Position) is { } radar && TakesRadarClick(radar, picked))
         { IssueRadarAttack(radar, click.ShiftPressed); return; }
         if (picked is { } airbase && Ally(airbase) && _catalog!.Units[airbase.UnitType].Airbase is not null && CanIssue(UnitActionKind.ReturnToBase))
         { IssueAction(UnitActionKind.ReturnToBase, point, airbase.Id, click.ShiftPressed); return; }
@@ -537,10 +555,10 @@ public partial class Sandbox
             else if (_armedAction == UnitActionKind.Pickup)
                 cursor = hovered is { } pickup && PickupCarrier(pickup) != default ? RtsCursor.Enter : RtsCursor.Unavailable;
             else if (_armedCustom is null && (_armedAction is null or UnitActionKind.Attack or UnitActionKind.AttackMove) &&
-                hovered is null && !Input.IsPhysicalKeyPressed(Key.Ctrl) && !Input.IsPhysicalKeyPressed(Key.Alt) &&
-                PickRadarContact(_pointer) is { } contact)
+                !Input.IsPhysicalKeyPressed(Key.Ctrl) && !Input.IsPhysicalKeyPressed(Key.Alt) &&
+                PickRadarContact(_pointer) is { } contact && TakesRadarClick(contact, hovered))
                 cursor = !CanIssue(UnitActionKind.Stop) ? RtsCursor.Inspect :
-                    _radarWeapons.Any(pair => pair.Value <= contact.Level && _selection.Contains(pair.Key)) ? RtsCursor.Attack : RtsCursor.Unavailable;
+                    _radarWeapons.Keys.Any(id => CanAttackRadarContact(id, contact)) ? RtsCursor.Attack : RtsCursor.Unavailable;
             else if (_armedAction is null && _armedCustom is null && !Input.IsPhysicalKeyPressed(Key.Ctrl) && !Input.IsPhysicalKeyPressed(Key.Alt) && hovered is { } host && CanUnload(host))
                 cursor = RtsCursor.Unload;
             else if (_armedAction is null && _armedCustom is null && !Input.IsPhysicalKeyPressed(Key.Ctrl) && !Input.IsPhysicalKeyPressed(Key.Alt) && hovered is { } transport &&

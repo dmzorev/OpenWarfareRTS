@@ -7,12 +7,16 @@ public enum ProjectileKind { Hitscan, Cannon, Missile, Grenade }
 public enum ProjectileTrajectory { Planar, Direct, Arc, Ballistic, Cruise }
 public enum WeaponEffect { Damage, Repair, Designate }
 
+public sealed record InterceptableProjectile(int Health, string Armor, TargetCategories Categories, int Radius, string RadarSignature);
+
 /// <summary>Gameplay only. Distances are fixed world units, durations are simulation ticks, modifiers are percent.</summary>
 public sealed record WeaponDefinition
 {
     public const int MaximumRange = WorldPosition.MaximumExtent;
     public const int MaximumTravelLimit = 2 * MaximumRange;
     public string Id { get; }
+    public InterceptableProjectile? Interceptable { get; }
+    public bool TrackRadar { get; }
     public TargetCategories Targets { get; }
     public TargetCategories? ExcludedTargets { get; }
     public ProjectileTrajectory Trajectory { get; }
@@ -49,7 +53,8 @@ public sealed record WeaponDefinition
         bool friendlyFire = false, int passengerDamage = 0, bool passengerDamageSpill = false, TargetCategories? targets = null, bool spatialTrajectory = false, TargetCategories? excludedTargets = null,
         SensorDisplay minimumContact = SensorDisplay.Model, ProjectileTrajectory? trajectory = null,
         int? trajectoryHeight = null, bool? homing = null, int scatterRadius = 0, int launchFan = 0,
-        int minRange = 0, bool consumesSource = false, IReadOnlyDictionary<string, int>? modifiers = null)
+        int minRange = 0, bool consumesSource = false, IReadOnlyDictionary<string, int>? modifiers = null,
+        InterceptableProjectile? interceptable = null, bool trackRadar = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         Targets = targets ?? TargetCategories.Ground; ExcludedTargets = excludedTargets;
@@ -95,6 +100,14 @@ public sealed record WeaponDefinition
         if (consumesSource && (effect != WeaponEffect.Damage || projectile != ProjectileKind.Hitscan || burst != 1))
             throw new ArgumentException("ConsumesSource requires a single hitscan damage effect.", nameof(consumesSource));
         ConsumesSource = consumesSource;
+        if (interceptable is not null && (projectile == ProjectileKind.Hitscan || interceptable.Health is <= 0 or > 1000000 ||
+            interceptable.Radius is <= 0 or > 4096 || string.IsNullOrWhiteSpace(interceptable.Armor) || string.IsNullOrWhiteSpace(interceptable.RadarSignature)))
+            throw new ArgumentException("Interceptable projectiles need health, armor, a collision radius and a radar signature.", nameof(interceptable));
+        if (trackRadar && (Effect != WeaponEffect.Damage || projectile != ProjectileKind.Missile || !Homing || !SpatialTrajectory ||
+            MinimumContact == SensorDisplay.Model || HasFlightProfile || interceptable is not null))
+            throw new ArgumentException("Radar tracking requires a guided spatial missile capable of attacking contacts.", nameof(trackRadar));
+        Interceptable = interceptable;
+        TrackRadar = trackRadar;
         if (modifiers is not null)
             foreach (var (armor, percent) in modifiers)
             {
@@ -109,6 +122,12 @@ public sealed record WeaponDefinition
     public bool CanAttackContact(SensorDisplay level) => Effect != WeaponEffect.Repair && level >= MinimumContact;
     public void WriteState(BinaryWriter writer)
     {
+        if (TrackRadar) writer.Write(-36);
+        if (Interceptable is { } shot)
+        {
+            writer.Write(-37); writer.Write(shot.Health); writer.Write(shot.Armor); shot.Categories.Write(writer);
+            writer.Write(shot.Radius); writer.Write(shot.RadarSignature);
+        }
         if (ConsumesSource) writer.Write(-35);
         if (MinRange != 0) { writer.Write(-34); writer.Write(MinRange); }
         if (ScatterRadius != 0 || LaunchFan != 0) { writer.Write(-33); writer.Write(ScatterRadius); writer.Write(LaunchFan); }

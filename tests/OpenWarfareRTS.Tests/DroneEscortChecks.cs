@@ -242,7 +242,10 @@ internal static class DroneEscortChecks
         var units = LiveContent.Manifest("isometric/game.yaml").LoadUnits().Units;
         var buggy = units.First(u => u.Id == "radar-buggy");
         var wing = units.First(u => u.Id == "scout-drone");
-        NavigationChecks.Check(buggy.Sensors!.Detectors.Count == 0 && wing.Sensors!.Detectors.Count == 2, "The radar and detector must follow the scout");
+        var detectors = wing.Sensors!.Detectors;
+        NavigationChecks.Check(buggy.Sensors!.Detectors.Count == 0 && detectors.Any(d => d.Channel == SensorDefinition.Optical) &&
+            detectors.Any(d => d.Signature == "radar.ground") && detectors.Any(d => d.Signature == "radar.air"),
+            "The optical detector and both radar signatures must follow the scout");
         using var world = new SimulationWorld([buggy, wing], 48000, 36000);
         var origin = new WorldPosition(19000, 19000);
         var vehicle = world.AddInitialUnit(0, origin, 1);

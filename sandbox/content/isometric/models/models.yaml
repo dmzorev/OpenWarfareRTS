@@ -750,11 +750,11 @@ iso-bunker:
         Facings: 16
         Layer: 3
     Animations:
-      idle: { Sequence: stand, Parts: [body, ruins, workfx, cannon, missiles] }
+      idle: { Sequence: stand, Parts: [body, ruins, workfx, cannon, missiles, air-defense] }
       construct:
         {
           Sequence: stand,
-          Parts: [body, cannon, missiles],
+          Parts: [body, cannon, missiles, air-defense],
           ScaleFrom: 0.86,
           OpacityFrom: 0.28,
         }

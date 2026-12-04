@@ -35,7 +35,7 @@ public sealed partial class SimulationWorld
         for (int m = 0; m < type.Weapons.Count; m++)
         {
             var weapon = type.Weapons[m].Weapon;
-            if ((enabled & (1 << m)) == 0 || !weapon.CanAttackContact(contact.Level) ||
+            if ((enabled & (1 << m)) == 0 || !CanEngageContact(index, weapon, contact) ||
                 MountAbility(actor.Get<EntityIdentity>().Type, m) >= 0 && !mounts[m].AutoCast) continue;
             if (weapon.Effect == WeaponEffect.Designate && EscortDesignationWeapon(actor)?.CanAttackContact(contact.Level) != true) continue;
             if (!inRange && (!outsideMinimum || weapon.MinRange == 0)) return true;
@@ -44,6 +44,10 @@ public sealed partial class SimulationWorld
         }
         return false;
     }
+
+    private bool CanEngageContact(int index, WeaponDefinition weapon, ContactKnowledge contact) => weapon.CanAttackContact(contact.Level) &&
+        (contact.Class == ContactClass.Munition ? MunitionWeapon(weapon, contact.Id - MunitionContactBase) :
+            !weapon.TrackRadar || TryRadarAircraft(index, contact.Id, weapon, out _));
 
     private bool ContactInRange(int index, WorldPosition point, WeaponDefinition weapon, out bool tooClose)
     {

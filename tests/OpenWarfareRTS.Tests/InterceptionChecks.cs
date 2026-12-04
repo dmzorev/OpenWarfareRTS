@@ -1,0 +1,141 @@
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Orders;
+using OpenWarfareRTS.Core.Visibility;
+using OpenWarfareRTS.Samples;
+
+internal static class InterceptionChecks
+{
+    private static readonly PlayerDefinition[] Players = [new(1, "Blue"), new(2, "Red"), new(3, "Observer")];
+
+    internal static void Run(Action<string, Action> test)
+    {
+        test("Interception: cruise and ballistic projectiles can be stopped before their payload lands", () =>
+        {
+            foreach (string launcher in new[] { "tomahawk", "scud" })
+                if (RunIntercept(launcher, radar: true) >= RunIntercept(launcher, radar: false))
+                    throw new InvalidOperationException("Radar must let AA start engaging earlier than optical coverage alone.");
+        });
+        test("Interception: AA tracks an aircraft via radar without revealing its entity lock", RadarAircraft);
+        test("Interception: the sandbox's mobile and upgraded bunker AA protect the target", SandboxDefense);
+    }
+
+    private static long RunIntercept(string launcher, bool radar)
+    {
+        var catalog = LiveContent.Manifest("isometric/game.yaml").LoadUnits();
+        var aa = catalog.Units.Single(unit => unit.Id == "mobile-aa").Weapon!;
+        var missile = catalog.Units.Single(unit => unit.Id == launcher).Weapon!;
+        SimulationWorld Create()
+        {
+            var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024, FogMode = FogMode.Hidden },
+                [new("aa", 250, ["idle", "move", "fire"], weapon: aa, visionRadius: 3072),
+                    new("launcher", 200, ["idle", "move", "fire"], weapon: missile, visionRadius: 24000),
+                    new("payload-target", 1000),
+                    new("radar", 150, sensors: new(detectors: [new("radar", "radar.air", 24000, SensorDisplay.Classified)]))],
+                30000, 20000, players: Players);
+            world.AddInitialUnit(0, new(17500, 11000), 1);
+            world.AddInitialUnit(1, new(2200, 9000), 2);
+            world.AddInitialUnit(2, new(19200, 9000), 1);
+            if (radar) world.AddInitialUnit(3, new(11000, 6300), 1);
+            world.RestrictCommandsToPlayers();
+            world.SynchronizeVisibility();
+            return world;
+        }
+
+        using var world = Create();
+        world.Step([new(1, 2, 1, CommandKind.AttackTarget, new(2), TargetEntity: new(3))]);
+        long first = long.MaxValue;
+        bool intercepted = false, observed = false, ordered = false;
+        var timeline = new List<string>();
+        SimulationWorld? restored = null;
+        try
+        {
+            var frames = new FrameExchange();
+            for (int i = 0; i < 145; i++)
+            {
+                WorldCommand[] commands = [];
+                if (radar && !ordered && first == long.MaxValue)
+                {
+                    frames.TryPublish(world);
+                    using var blue = frames.AcquireLatest(1)!;
+                    using var enemy = frames.AcquireLatest(3)!;
+                    var contact = blue.Contacts.ToArray().SingleOrDefault(p => p.Knowledge.Class == ContactClass.Munition);
+                    if (contact.Knowledge.Id != 0 && blue.Projectiles.IsEmpty && contact.Knowledge.Position.X >= 5800)
+                    {
+                        if (!enemy.Contacts.IsEmpty || contact.Health.HasValue || contact.Knowledge.UnitType.HasValue)
+                            throw new InvalidOperationException("Radar exposed unsensed ordnance or detailed hidden stats.");
+                        observed = true;
+                        ordered = true;
+                        commands = [new WorldCommand(world.Tick + 1, 1, 1, CommandKind.AttackContact, new(1)) { ContactId = contact.Knowledge.Id }];
+                    }
+                }
+                world.Step(commands); restored?.Step(commands);
+                foreach (var shot in world.Events)
+                {
+                    if (shot.Kind is WorldEventKind.WeaponFired or WorldEventKind.ProjectileImpact or WorldEventKind.ProjectileIntercepted)
+                        timeline.Add($"{shot.Tick}/{shot.Kind}/{shot.Entity.Value}/{shot.ProjectileId}");
+                    if (shot.Kind == WorldEventKind.WeaponFired && shot.Entity.Value == 1) first = Math.Min(first, shot.Tick);
+                    if (shot.Kind == WorldEventKind.ProjectileIntercepted) intercepted = true;
+                    if (shot.Kind == WorldEventKind.Damaged && shot.Entity.Value == 3 && radar)
+                        throw new InvalidOperationException($"{launcher} applied payload damage: {string.Join(", ", timeline)}.");
+                }
+                if (radar && restored is null && first != long.MaxValue && world.ProjectileCount >= 2)
+                    restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
+                if (restored is not null && restored.Report().StateHash != world.Report().StateHash)
+                    throw new InvalidOperationException("An interception changed after snapshot restore.");
+            }
+            if (radar && (!observed || !intercepted || restored is null))
+                throw new InvalidOperationException($"{launcher} did not complete radar interception. Contact {observed}, interception {intercepted}, first shot {first}.");
+        }
+        finally { restored?.Dispose(); }
+        return first;
+    }
+
+    private static void RadarAircraft()
+    {
+        var catalog = LiveContent.Manifest("isometric/game.yaml").LoadUnits();
+        var aa = catalog.Units.Single(unit => unit.Id == "mobile-aa").Weapon!;
+        using var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024, FogMode = FogMode.Hidden },
+            [new("aa", 250, ["idle", "move", "fire"], weapon: aa, visionRadius: 2048),
+                new("plane", 250, flight: new(cruiseAltitude: 2048)),
+                new("radar", 150, sensors: new(detectors: [new("radar", "radar.air", 20000, SensorDisplay.Classified)]))],
+            26000, 16000, players: Players);
+        var gun = world.AddInitialUnit(0, new(5000, 7000), 1);
+        var plane = world.AddInitialUnit(1, new(14000, 7000, 2048), 2);
+        world.AddInitialUnit(2, new(4300, 5000), 1);
+        bool shot = false, damaged = false;
+        for (int i = 0; i < 60; i++)
+        {
+            world.Step();
+            foreach (var e in world.Events)
+            {
+                if (e.Kind == WorldEventKind.WeaponFired && e.Entity == gun && e.ForViewer(1) is { TargetEntity.Value: 0 }) shot = true;
+                if (e.Kind == WorldEventKind.Damaged && e.Entity == plane) damaged = true;
+            }
+        }
+        if (!shot || !damaged) throw new InvalidOperationException($"AA did not track and damage the aircraft on radar. Shot {shot}, damaged {damaged}.");
+    }
+
+    private static void SandboxDefense()
+    {
+        var catalog = LiveContent.Manifest("isometric/game.yaml").LoadUnits();
+        var map = InterceptionScenario.Load(catalog, LiveContent.Read);
+        using var world = map.CreateWorld(new GameplayMechanics { FogCellSize = 1024, FogMode = FogMode.Hidden });
+        var commands = InterceptionScenario.Commands.Append(new WorldCommand(200, 0, 1, CommandKind.Remove, new(2))).ToLookup(c => c.Tick);
+        var defenders = new HashSet<uint>();
+        var timeline = new List<string>();
+        for (int tick = 1; tick <= 340; tick++)
+        {
+            world.Step(commands[tick].ToArray());
+            foreach (var e in world.Events)
+            {
+                if (e.Kind == WorldEventKind.ProjectileIntercepted) defenders.Add(e.Entity.Value);
+                if (e.Kind is WorldEventKind.WeaponFired or WorldEventKind.ProjectileIntercepted or WorldEventKind.InvalidOrder)
+                    timeline.Add($"{tick}/{e.Kind}/{e.Entity.Value}");
+            }
+        }
+        var poses = NavigationChecks.Poses(world);
+        if (poses.Single(p => p.Id.Value == 3).Upgrade.Completed != "air-defense" || !defenders.Contains(2) || !defenders.Contains(3) ||
+            poses.Single(p => p.Id.Value == 5).Health != catalog.Units.Single(u => u.Id == "power-plant").MaxHealth)
+            throw new InvalidOperationException($"The fixture did not demonstrate both defenses: {string.Join(", ", timeline)}.");
+    }
+}
