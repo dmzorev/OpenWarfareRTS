@@ -18,8 +18,8 @@ public partial class Sandbox
         var lowGoal = diagonal ? highGoal with { Y = 20 * size + 384, Elevation = 0 } : RampScenario.LowGoal;
         if (frame.Tick == 0)
         {
-            Require(frame.Poses.Length == (diagonal ? 2 : RampScenario.UnitCount) && grid.HasSlopedSurface &&
-                _rampTerrain!.Mesh.GetSurfaceCount() == (diagonal ? 4 : 3), "The ramp scenario or its terrain materials did not load.");
+            Require(frame.Poses.Length == (diagonal ? 8 : RampScenario.UnitCount) && grid.HasSlopedSurface && grid.HasCliffs &&
+                _rampTerrain!.Mesh.GetSurfaceCount() >= 4, "The ramp scenario or its terrain materials did not load.");
             foreach (var pose in frame.Poses)
                 Require(pose.Current.Elevation == grid.SurfaceElevationAt(pose.Current), "A unit started off its surface.");
             Require(CommandPoint(Pixel(highGoal)) == highGoal, "Plateau picking lost height or position.");
@@ -27,8 +27,8 @@ public partial class Sandbox
             var ramp = new WorldPosition(rampCell * size + 256, rampCell * size + 256);
             ramp = ramp with { Elevation = grid.SurfaceElevationAt(ramp) };
             Require(CommandPoint(Pixel(ramp)) == ramp, "Picking the ramp lost the sub-cell position.");
-            var cliff = diagonal ? new WorldPosition(highGoal.X, 17 * size, size / 2)
-                : new WorldPosition(8 * size + 256, RampScenario.PlateauSouth * size, size);
+            var cliff = diagonal ? new WorldPosition(highGoal.X, 17 * size + size / 2, size)
+                : new WorldPosition(8 * size + 256, RampScenario.PlateauSouth * size + size / 2, RampScenario.PlateauElevation);
             Require(CommandPoint(Pixel(cliff)) is null, "An exposed cliff face accepted a ground order.");
             var cameraPosition = _camera!.Position;
             float cameraSize = _camera.Size;
@@ -80,7 +80,7 @@ public partial class Sandbox
                 Require(!diagonal || _climbedDiagonally && _detouredAroundCliff,
                     "The route did not climb a two-axis ramp and detour around the cliff.");
                 using var replay = _mapMatch is { } match
-                    ? match.CreateWorld(new(), speedPerTick: _manifest.Settings.Simulation.SpeedPerTick, tickRate: _manifest.Settings.Simulation.TickRate)
+                    ? CreateDefaultMapWorld(match, 1)
                     : _rampScenario!.CreateWorld(1);
                 var log = session.GetCommandLog();
                 int begin = 0;
@@ -91,9 +91,11 @@ public partial class Sandbox
                     replay.Step(log.AsSpan(begin, end - begin));
                     begin = end;
                 }
-                var poses = new EntityPose[frame.Poses.Length];
-                replay.CopyPoses(poses);
-                Require(frame.Poses.SequenceEqual(poses), "Replaying the same orders produced different poses.");
+                var replayFrames = new FrameExchange();
+                Require(replayFrames.TryPublish(replay), "The replay frame could not be published.");
+                using var replayFrame = replayFrames.AcquireLatest(PlayerFog ? _fogViewer : 0);
+                Require(replayFrame is not null && frame.Poses.SequenceEqual(replayFrame.Poses),
+                    "Replaying the same orders produced different poses for the same viewer.");
                 _verificationDone = true;
                 string route = diagonal ? "diagonal ascent, descent and cliff detour" : "ascent and descent";
                 GD.Print($"OPENRTS_RAMPS:PASS exact clicks, rock occlusion, {route} and replay at tick {frame.Tick}");

@@ -287,8 +287,11 @@ public partial class Sandbox : Node3D
         }
     }
 
+    private int[] _playerColors = [];
+
     private void BuildBattleScene(UnitCatalog catalog)
     {
+        _playerColors = _configuredOptions?.ResolveColors() ?? [];
         switch (_manifest.Settings.Presentation.Renderer)
         {
             case GameRenderer.Godot3D:
@@ -350,6 +353,15 @@ public partial class Sandbox : Node3D
         BuildScene(_count, catalog);
     }
 
+    private SimulationWorld CreateDefaultMapWorld(MapMatch map, int workers, bool restrictPlayerCommands = false) =>
+        map.CreateWorld(new GameplayMechanics
+        {
+            FogCellSize = _matchFogMode == OpenWarfareRTS.Core.Visibility.FogMode.Visible ? null : 1024,
+            FogMode = _matchFogMode,
+            FogVisibilityHoldTicks = _fogHoldTicks
+        }, speedPerTick: _manifest.Settings.Simulation.SpeedPerTick, workers: workers,
+            restrictPlayerCommands: restrictPlayerCommands, tickRate: _manifest.Settings.Simulation.TickRate);
+
     private void StartSession()
     {
         _session?.Dispose();
@@ -371,7 +383,7 @@ public partial class Sandbox : Node3D
                 .Select(p => SkirmishAiScenario.Create(catalog, _opponentProfile, map.Map, (uint)p.i + 1, _opponentStarts, opponents: configured.Opponents((uint)p.i + 1))).ToArray() : [];
         _opponent = offlineAis.FirstOrDefault();
         var recorder = _recordPlaytest ? CreateLocalRecorder() : null;
-        _session = new SandboxSession(new SimulationSession(() => _bridges ? CreateBridgeWorld(catalog) : _rampScenario is { } ramps ? ramps.CreateWorld(_workers) : _jammingScenario ? JammingScenario.Create(catalog) : _fogScenario && (!_sensorScenario || map is null) ? FogScenario.Create(catalog, _fogHoldTicks, _sensorScenario) : map is not null ? _configuredOptions is { } selectedOptions ? CreateConfiguredWorld(map, selectedOptions) : map.CreateWorld(new GameplayMechanics { FogCellSize = _matchFogMode == OpenWarfareRTS.Core.Visibility.FogMode.Visible ? null : 1024, FogMode = _matchFogMode, FogVisibilityHoldTicks = _fogHoldTicks }, speedPerTick: _manifest.Settings.Simulation.SpeedPerTick, workers: _workers, restrictPlayerCommands: offlineAis.Length != 0, tickRate: _manifest.Settings.Simulation.TickRate) : _buildings ? BuildingScenario.Create(catalog, _workers) : _showcase ? ShowcaseScenario.Create(catalog) : _navigation ? NavigationScenario.Create(catalog, _count, _workers, _reverseJobs, globalRoutes: _navigationL2) : DiagnosticScenario.Create(catalog, _count),
+        _session = new SandboxSession(new SimulationSession(() => _bridges ? CreateBridgeWorld(catalog) : _rampScenario is { } ramps ? ramps.CreateWorld(_workers) : _jammingScenario ? JammingScenario.Create(catalog) : _fogScenario && (!_sensorScenario || map is null) ? FogScenario.Create(catalog, _fogHoldTicks, _sensorScenario) : map is not null ? _configuredOptions is { } selectedOptions ? CreateConfiguredWorld(map, selectedOptions) : CreateDefaultMapWorld(map, _workers, restrictPlayerCommands: offlineAis.Length != 0) : _buildings ? BuildingScenario.Create(catalog, _workers) : _showcase ? ShowcaseScenario.Create(catalog) : _navigation ? NavigationScenario.Create(catalog, _count, _workers, _reverseJobs, globalRoutes: _navigationL2) : DiagnosticScenario.Create(catalog, _count),
             _verifySensors ? FogScenario.RadarCommands : _verifyFog ? FogScenario.Commands : _verifyAviation ? AviationScenario.Commands.Where(c => c.Tick <= _ticks).ToArray() : _bridges || map is not null ? [] : _productionScenario ? ProductionScenario.Commands(catalog) : _buildings ? BuildingScenario.Commands(catalog) : _showcase ? (_verifyPresentation ? ShowcaseScenario.VerificationCommands(catalog) : []) : _navigation ? (_verifySimulation ? NavigationScenario.Commands(_count, _ticks) : [])
                 : DiagnosticScenario.Commands(_count, _verifySimulation ? _ticks : long.MaxValue),
             _verifySimulation ? _ticks : null, realtime: !_verifySimulation || _pacedVerification,
@@ -381,16 +393,21 @@ public partial class Sandbox : Node3D
             validateTurn: recorder is null ? null : recorder.ValidateTurn, observeTick: recorder is null ? null : recorder.ObserveTick), recorder);
     }
 
-    private static Color TeamColor(uint owner) => owner switch
+    private int ConfiguredColor(uint owner) => owner != 0 && owner <= _playerColors.Length ? _playerColors[owner - 1] : 0;
+
+    private string DisplayPlayerName(uint owner, string fallback) =>
+        ConfiguredColor(owner) is int color and > 0 ? $"Игрок {owner} · {PlayerPalette.Name(color)}" : fallback;
+
+    private Color TeamColor(uint owner) => ConfiguredColor(owner) is int color and > 0 ? PlayerPalette.Paint(color) : owner switch
     {
         1 => new(0.14f, 0.52f, 1), 2 => new(1, 0.20f, 0.16f), 3 => new("#66bf53"), 4 => new("#ffc149"),
         5 => new("#39d4c5"), 6 => new("#a688f4"), 7 => new("#fa872d"), 8 => new("#ee8cb9"),
         _ => new(0.72f, 0.78f, 0.80f)
     };
 
-    internal static Color TeamMarkerColor(uint owner) => owner switch
+    private Color TeamMarkerColor(uint owner) => ConfiguredColor(owner) is int color and > 0 ? PlayerPalette.Marker(color) : owner switch
     {
-        1 => new("#70baff"), 2 => new("#ff6651"), 0 => new("#c2bea4"), _ => TeamColor(owner)
+        1 => new("#70baff"), 2 => new("#ff6651"), 0 => PlayerPalette.NeutralMarker, _ => TeamColor(owner)
     };
 
     public override void _Process(double delta)

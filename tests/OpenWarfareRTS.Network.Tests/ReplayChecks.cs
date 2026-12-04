@@ -83,7 +83,29 @@ internal static class ReplayChecks
                 var restored = MatchSetupOptions.Parse(options.Serialize());
                 Check(restored.Seats.SequenceEqual(seats) && restored.PlayerSlots(map).SequenceEqual(map.Slots));
                 Check(restored.Prepare(map, set).UnitCount == active * set.Units.Count);
+                Check(!options.Serialize().Contains("\"Color\"", StringComparison.Ordinal) && options.WithPlayerColor(1, 2) is null &&
+                    options.WithPlayerColor(1, 17) is null && (options.WithPlayerColor(8, 15) is not null) == (active == 8));
+                var colored = options.WithPlayerColor(1, 15)!;
+                restored = MatchSetupOptions.Parse(colored.Serialize());
+                Check(restored.Seats[0].ColorFor(0) == 15 && restored.PlayerSlots(map).SequenceEqual(map.Slots));
+                Check(restored.WithPlayerColor(2, 15) is null);
+                Reject(() => MatchSetupOptions.Parse(colored.Serialize().Replace("\"Color\":15", "\"Color\":2", StringComparison.Ordinal)));
+                using var originalWorld = options.CreateWorld(options.Prepare(map, set), 1, restrict: true);
+                using var coloredWorld = restored.CreateWorld(restored.Prepare(map, set), 1, restrict: true);
+                Check(originalWorld.Report() == coloredWorld.Report(), "Paint changed the simulation.");
             }
+        });
+        test("Lobby random colors are drawn without replacement and restored from the recipe", () =>
+        {
+            var seats = Enumerable.Range(0, 8).Select(i => new MatchSeat(SlotController.Human, i,
+                Color: i == 0 ? 16 : MatchSeat.RandomColor)).ToArray();
+            var options = new MatchSetupOptions("map", "supply", 2, 1, 25, seats, ColorSeed: 42);
+            int[] colors = options.ResolveColors();
+            Check(colors[0] == 16 && colors.Distinct().Count() == seats.Length && colors.All(c => c is >= 1 and <= MatchSeat.ColorCount));
+            Check(colors.SequenceEqual(MatchSetupOptions.Parse(options.Serialize()).ResolveColors()));
+            Check(!colors.SequenceEqual((options with { ColorSeed = 43 }).ResolveColors()));
+            Check(colors.SequenceEqual((options with { Seats = seats.Select((seat, i) => seat with { Start = 7 - i }).ToArray() }).ResolveColors()));
+            Reject(() => MatchSetupOptions.Parse((options with { ColorSeed = 0 }).Serialize()));
         });
         test("B6 gameplay recipe binds a compiled map, starting set and committed local playtest", () =>
         {
@@ -106,7 +128,7 @@ internal static class ReplayChecks
                 """);
             var set = StartingSet.Load(setInput);
             var options = new MatchSetupOptions(source.Id, set.Id, 2, 1, 25,
-                [new(SlotController.Human, 1), new(SlotController.None, 0), new(SlotController.None, 0), new(SlotController.None, 0)],
+                [new(SlotController.Human, 1, Color: 15), new(SlotController.None, 0), new(SlotController.None, 0), new(SlotController.None, 0)],
                 Local: true).Bind(compiled.Map, set);
             var match = options.Prepare(compiled.Map, set);
             var descriptor = options.Describe(catalog.Summary.Fingerprint, match.Seed);
@@ -144,8 +166,12 @@ internal static class ReplayChecks
                 var recorded = recorder.Complete();
                 Check(recorded.Tick == 1 && session.GetCommandLog().Length == 1);
                 using var complete = File.OpenRead(journal);
-                Check(StarJournal.Replay(complete, info => MatchSetupOptions.ReadReplay(info, catalog.Summary.Fingerprint)
-                    .CreateWorld(options.Prepare(restyled.Map, set), 2, restrict: true)) == recorded);
+                Check(StarJournal.Replay(complete, info =>
+                {
+                    var replayOptions = MatchSetupOptions.ReadReplay(info, catalog.Summary.Fingerprint);
+                    Check(replayOptions.Seats[0].ColorFor(0) == 15, "The replay lost the player's color.");
+                    return replayOptions.CreateWorld(options.Prepare(restyled.Map, set), 2, restrict: true);
+                }) == recorded);
                 byte[] bytes = File.ReadAllBytes(journal);
                 Reject(() => StarJournal.Replay(new MemoryStream(bytes[..^1]), _ => World()));
                 Reject(() => StarJournal.Replay(new MemoryStream(bytes), info =>
@@ -159,10 +185,14 @@ internal static class ReplayChecks
                 Check(initial.Tick == 0 && Directory.EnumerateFiles(directory).SequenceEqual([journal]),
                     "A rejected turn advanced the world or published a replay.");
 
-                foreach (string legacy in new[] { "openrts-lobby-v2", "openrts-lobby-v3" })
+                foreach (string legacy in new[] { "openrts-lobby-v2", "openrts-lobby-v3", "openrts-lobby-v4" })
                 {
-                    string recipe = System.Text.Json.JsonSerializer.Serialize(new { Map = source.Id, Mode = set.Id, Fog = 2, Delay = 6, TickRate = 25, options.Seats });
-                    var oldDescriptor = descriptor with { Rules = legacy, InputDelay = 6 };
+                    var legacySeats = options.Seats.Select(seat => seat with { Color = 0 }).ToArray();
+                    var defaults = options with { Seats = legacySeats };
+                    string recipe = legacy == "openrts-lobby-v4" ? defaults.Serialize() :
+                        System.Text.Json.JsonSerializer.Serialize(new { Map = source.Id, Mode = set.Id, Fog = 2, Delay = 6, TickRate = 25, Seats = legacySeats });
+                    var oldDescriptor = legacy == "openrts-lobby-v4" ? defaults.Describe(catalog.Summary.Fingerprint, match.Seed) with { Rules = legacy }
+                        : descriptor with { Rules = legacy, InputDelay = 6 };
                     using var oldHistory = new MemoryStream();
                     var state = new MatchState(Guid.NewGuid(), 1, 0, MatchPhase.Playing,
                         [new(1, SlotController.Human, true, true), new(2, SlotController.None, false, false)], "start");
@@ -175,6 +205,7 @@ internal static class ReplayChecks
                     Check(StarJournal.Replay(oldHistory, info =>
                     {
                         var old = MatchSetupOptions.ReadReplay(info, catalog.Summary.Fingerprint);
+                        Check(old.Seats[0].ColorFor(0) == 1, "A replay without custom colors lost its defaults.");
                         return old.CreateWorld(old.Prepare(compiled.Map, set), 1, restrict: true);
                     }) == initial.Report());
                 }

@@ -22,7 +22,7 @@ internal sealed class AddressedClearance
         _vertical = new byte[nodeCount];
         _paddingX = (profile.Body.HalfWidth + terrain.CellSize - 1) / terrain.CellSize;
         _paddingY = (profile.Body.HalfHeight + terrain.CellSize - 1) / terrain.CellSize;
-        _tiles = terrain.HasGeometry || terrain.SolidCliffs || terrain.CellSize < RouteGeometry.ExactStep
+        _tiles = terrain.HasGeometry || terrain.CellSize < RouteGeometry.ExactStep
             ? [] : new byte[terrain.CellCount];
         _ticks = Stopwatch.GetTimestamp() - started;
     }

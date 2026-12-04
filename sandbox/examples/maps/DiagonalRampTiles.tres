@@ -1,6 +1,6 @@
-[gd_resource type="TileSet" format=3]
+[gd_resource type="TileSet" format=3 uid="uid://ct2b8rcr1h3yo"]
 
-[ext_resource type="Texture2D" path="res://examples/maps/DiagonalRampTiles.png" id="1_23lq1"]
+[ext_resource type="Texture2D" uid="uid://cnhsst6h3tfwy" path="res://examples/maps/DiagonalRampTiles.png" id="1_23lq1"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_05wwb"]
 texture = ExtResource("1_23lq1")
@@ -8,8 +8,6 @@ texture_region_size = Vector2i(64, 96)
 0:0/0 = 0
 0:0/0/custom_data_0 = "grass"
 0:0/0/custom_data_1 = "grass"
-0:0/0/custom_data_2 = 0
-0:0/0/custom_data_3 = Vector2i(0, 0)
 1:0/0 = 0
 1:0/0/custom_data_0 = "road"
 1:0/0/custom_data_1 = "rock-ramp"
@@ -34,7 +32,6 @@ texture_region_size = Vector2i(64, 96)
 5:0/0/custom_data_0 = "grass"
 5:0/0/custom_data_1 = "grass"
 5:0/0/custom_data_2 = 512
-5:0/0/custom_data_3 = Vector2i(0, 0)
 6:0/0 = 0
 6:0/0/custom_data_0 = "road"
 6:0/0/custom_data_1 = "rock-ramp"
@@ -134,12 +131,43 @@ texture_region_size = Vector2i(64, 96)
 1:3/0/custom_data_0 = "grass"
 1:3/0/custom_data_1 = "grass"
 1:3/0/custom_data_2 = 1024
-1:3/0/custom_data_3 = Vector2i(0, 0)
+2:3/next_alternative_id = 9
 2:3/0 = 0
 2:3/0/custom_data_0 = "grass"
 2:3/0/custom_data_1 = "mountains"
 2:3/0/custom_data_2 = 1024
-2:3/0/custom_data_3 = Vector2i(0, 0)
+2:3/1 = 1
+2:3/1/custom_data_0 = "mountains"
+2:3/1/custom_data_1 = "mountains"
+2:3/1/custom_data_2 = 128
+2:3/2 = 2
+2:3/2/custom_data_0 = "mountains"
+2:3/2/custom_data_1 = "mountains"
+2:3/2/custom_data_2 = 256
+2:3/3 = 3
+2:3/3/custom_data_0 = "mountains"
+2:3/3/custom_data_1 = "mountains"
+2:3/3/custom_data_2 = 384
+2:3/4 = 4
+2:3/4/custom_data_0 = "mountains"
+2:3/4/custom_data_1 = "mountains"
+2:3/4/custom_data_2 = 512
+2:3/5 = 5
+2:3/5/custom_data_0 = "mountains"
+2:3/5/custom_data_1 = "mountains"
+2:3/5/custom_data_2 = 640
+2:3/6 = 6
+2:3/6/custom_data_0 = "mountains"
+2:3/6/custom_data_1 = "mountains"
+2:3/6/custom_data_2 = 768
+2:3/7 = 7
+2:3/7/custom_data_0 = "mountains"
+2:3/7/custom_data_1 = "mountains"
+2:3/7/custom_data_2 = 896
+2:3/8 = 8
+2:3/8/custom_data_0 = "mountains"
+2:3/8/custom_data_1 = "mountains"
+2:3/8/custom_data_2 = 1024
 
 [resource]
 tile_shape = 1

@@ -318,15 +318,16 @@ internal static class AviationChecks
                 catalog.Units.Single().Flight!.TerrainLookaheadRadius == 5000, "The default or authored radius was lost.");
             NavigationChecks.Reject<ArgumentException>(() => new FlightDefinition(terrainLookaheadRadius: -1));
         });
-        test("Aviation relief: Hover and ForwardFlight climb before a cut, clear a higher ridge and descend beyond the ramp", () =>
+        test("Aviation relief: Hover and ForwardFlight climb before a cliff, clear a higher ridge and descend beyond the ramp", () =>
         {
             const int width = 32, height = 24, size = 1024;
             var surface = new SurfaceSample[width * height];
             var rises = new SurfaceRise[surface.Length];
-            var cuts = new Dictionary<int, SurfaceCut>();
+            var cliffs = new List<GridCell>();
             for (int y = 0; y < height; y++)
             {
-                cuts[y * width + 11] = new(SurfaceCorner.NorthEast, 1024);
+                cliffs.Add(new(11, y));
+                surface[y * width + 11] = new(1024);
                 surface[y * width + 12] = new(1024);
                 surface[y * width + 13] = new(1536);
                 for (int x = 14; x < 18; x++)
@@ -336,7 +337,7 @@ internal static class AviationChecks
                     rises[cell] = new(-384, 0);
                 }
             }
-            var grid = new NavigationGrid(width, height, surface: surface, rises: rises, cuts: cuts);
+            var grid = new NavigationGrid(width, height, surface: surface, rises: rises, cliffs: cliffs);
             foreach (var mode in new[] { FlightMode.Hover, FlightMode.ForwardFlight })
             {
                 var flight = new FlightDefinition(mode, speed: 192, turnRate: 32, verticalSpeed: 128);
@@ -370,10 +371,12 @@ internal static class AviationChecks
         {
             const int side = 16, size = 1024, cliff = 4096;
             var grid = new NavigationGrid(side, side, surface: Enumerable.Range(0, side * side)
-                .Select(i => new SurfaceSample(i % side >= 8 ? cliff : 0)));
+                .Select(i => new SurfaceSample(i % side >= 8 ? cliff : 0)),
+                cliffs: Enumerable.Range(0, side).Select(y => new GridCell(8, y)));
             var flight = new FlightDefinition(speed: 256, cruiseAltitude: 768, verticalSpeed: 64, terrainLookaheadRadius: 0);
             using var world = new SimulationWorld([Aircraft(flight)], side * size, side * size, navigationGrid: grid);
             NavigationChecks.Reject<ArgumentException>(() => world.AddInitialUnit(0, new(8 * size - 64, 6 * size, 1024), 1));
+            NavigationChecks.Reject<ArgumentException>(() => world.AddInitialUnit(0, new(8 * size + size / 2, 6 * size, cliff), 1));
             var air = world.AddInitialUnit(0, new(6 * size, 6 * size, flight.CruiseAltitude), 1);
             var goal = new WorldPosition(10 * size, 6 * size, cliff);
             world.Step([new(1, 0, 1, CommandKind.Land, air, goal)]);

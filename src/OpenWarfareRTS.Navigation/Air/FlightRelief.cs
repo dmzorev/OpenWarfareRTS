@@ -19,19 +19,21 @@ public sealed class FlightRelief(Func<WorldPosition, int> groundHeight)
             int elevation = grid.SurfaceAt(cell).Elevation;
             int rise = HalfRise(grid.SurfaceRiseAt(cell));
             floor = Math.Min(floor, elevation - rise);
-            peak = Math.Max(peak, elevation + rise + grid.FlightObstacleHeight(cell));
-            var cut = grid.SurfaceCutAt(cell);
-            if (cut != default) peak = Math.Max(peak, cut.UpperElevation + grid.FlightObstacleHeight(cell, upper: true));
+            peak = Math.Max(peak, elevation + rise + ObstacleHeight(grid, cell));
         }
-        if (peak == floor) return;
+        if (peak == floor && !grid.HasCliffs) return;
         _flightTerrain = grid;
         _flightTerrainFloor = floor;
     }
 
+    private static int ObstacleHeight(NavigationGrid grid, int cell) => grid.HasSplitTerrain
+        ? Math.Max(grid.FlightObstacleHeight(cell), grid.FlightObstacleHeight(cell, upper: true))
+        : grid.FlightObstacleHeight(cell);
+
     private static int HalfRise(SurfaceRise rise) => (Math.Abs(rise.X) + Math.Abs(rise.Y) + 1) / 2;
 
     public bool SupportClear(WorldPosition point, BodyShape body) =>
-        _flightTerrain is null || point.Elevation == groundHeight(point) && Peak(point, point, body) <= point.Elevation;
+        _flightTerrain is null || !_flightTerrain.IsCliff(_flightTerrain.CellAt(point)) && point.Elevation == groundHeight(point) && Peak(point, point, body) <= point.Elevation;
 
     public int CruiseAt(WorldPosition point, BodyShape body, FlightMotion flight)
     {
@@ -53,15 +55,8 @@ public sealed class FlightRelief(Func<WorldPosition, int> groundHeight)
             {
                 int cell = y * grid.Width + x;
                 long u = point.X - x * size, v = point.Y - y * size;
-                var cut = grid.SurfaceCutAt(cell);
-                Consider(grid.SurfaceAt(cell).Elevation + HalfRise(grid.SurfaceRiseAt(cell)) + grid.FlightObstacleHeight(cell),
+                Consider(grid.SurfaceAt(cell).Elevation + HalfRise(grid.SurfaceRiseAt(cell)) + ObstacleHeight(grid, cell),
                     BoxDistanceSquared(u, v, size));
-                if (cut != default)
-                {
-                    if (cut.UpperCorner is SurfaceCorner.NorthEast or SurfaceCorner.SouthEast) u = size - u;
-                    if (cut.UpperCorner is SurfaceCorner.SouthWest or SurfaceCorner.SouthEast) v = size - v;
-                    Consider(cut.UpperElevation + grid.FlightObstacleHeight(cell, upper: true), TriangleDistanceSquared(u, v, size));
-                }
             }
         return surface + flight.CruiseAltitude;
 
@@ -80,16 +75,6 @@ public sealed class FlightRelief(Func<WorldPosition, int> groundHeight)
         return dx * dx + dy * dy;
     }
 
-    private static long TriangleDistanceSquared(long x, long y, int size)
-    {
-        if (Math.Clamp(x, 0, size) + Math.Clamp(y, 0, size) <= size)
-            return BoxDistanceSquared(x, y, size);
-        if (x - y >= size) return (x - size) * (x - size) + y * y;
-        if (y - x >= size) return x * x + (y - size) * (y - size);
-        long diagonal = x + y - size;
-        return diagonal * diagonal / 2;
-    }
-
     public int Peak(WorldPosition from, WorldPosition to, BodyShape body)
     {
         var grid = _flightTerrain!;
@@ -102,13 +87,7 @@ public sealed class FlightRelief(Func<WorldPosition, int> groundHeight)
                 int cell = y * grid.Width + x;
                 var bounds = new WorldBox(x * size, y * size, (x + 1) * size, (y + 1) * size);
                 if (!BodyGeometry.SweptBox(from, to, bounds, body)) continue;
-                peak = Math.Max(peak, grid.SurfaceAt(cell).Elevation + HalfRise(grid.SurfaceRiseAt(cell)) + grid.FlightObstacleHeight(cell));
-                var cut = grid.SurfaceCutAt(cell);
-                if (cut != default)
-                {
-                    int upper = cut.UpperElevation + grid.FlightObstacleHeight(cell, upper: true);
-                    if (upper > peak && BodyGeometry.SweptTriangle(from, to, bounds, cut.UpperCorner, body)) peak = upper;
-                }
+                peak = Math.Max(peak, grid.SurfaceAt(cell).Elevation + HalfRise(grid.SurfaceRiseAt(cell)) + ObstacleHeight(grid, cell));
             }
         return peak;
     }

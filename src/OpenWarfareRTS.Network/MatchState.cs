@@ -25,7 +25,7 @@ public sealed record MatchChat(uint Player, string Text);
 
 internal static class StarProtocol
 {
-    internal const int Version = 6;
+    internal const int Version = 7;
     internal const byte PasswordChallenge = 42, PasswordProof = 43, SeatAssigned = 44;
     internal const uint AnySeat = uint.MaxValue;
     internal const byte Waiting = 39, Pong = 41;
@@ -55,7 +55,7 @@ internal static class StarProtocol
     internal const byte Settings = 30, SettingsAck = 31;
     internal const byte State = 20, Hello = 21, Request = 22, Chat = 23, Turn = 24,
         Hash = 25, Finish = 26, Ack = 27, Complete = 28, Ping = 29;
-    internal enum Operation : byte { Ready, Start, Pause, Leave, Ai, Stop }
+    internal enum Operation : byte { Ready, Start, Pause, Leave, Ai, Stop, LobbyColor }
     internal static byte[] WriteState(MatchState s) => Wire.Pack(w => {
         w.Write(State); w.Write(s.Match.ToByteArray()); w.Write(s.Revision); w.Write(s.Tick); w.Write((byte)s.Phase);
         w.Write((byte)s.Slots.Count);
@@ -82,14 +82,14 @@ internal static class StarProtocol
         int spectators = r.ReadByte(); if (spectators > 8) throw new InvalidDataException("Spectator limit.");
         return new MatchState(id, revision, tick, phase, slots, Wire.Text(r), spectators);
     });
-    internal static byte[] RequestFrame(Operation op, long revision, uint player = 0, bool enabled = false) =>
-        Wire.Pack(w => { w.Write(Request); w.Write((byte)op); w.Write(revision); w.Write(player); w.Write(enabled); });
-    internal static (Operation Op, long Revision, uint Player, bool Enabled) ReadRequest(byte[] bytes) => Wire.Unpack(bytes, r => {
+    internal static byte[] RequestFrame(Operation op, long revision, uint value = 0, bool enabled = false) =>
+        Wire.Pack(w => { w.Write(Request); w.Write((byte)op); w.Write(revision); w.Write(value); w.Write(enabled); });
+    internal static (Operation Op, long Revision, uint Value, bool Enabled) ReadRequest(byte[] bytes) => Wire.Unpack(bytes, r => {
         if (r.ReadByte() != Request) throw new InvalidDataException("Expected request.");
-        var op = (Operation)r.ReadByte(); long revision = r.ReadInt64(); uint player = r.ReadUInt32(); byte enabled = r.ReadByte();
-        if (!Enum.IsDefined(op) || revision < 1 || enabled > 1 || op != Operation.Ai && player != 0 ||
+        var op = (Operation)r.ReadByte(); long revision = r.ReadInt64(); uint value = r.ReadUInt32(); byte enabled = r.ReadByte();
+        if (!Enum.IsDefined(op) || revision < 1 || enabled > 1 || op is not (Operation.Ai or Operation.LobbyColor) && value != 0 ||
             op is not (Operation.Ai or Operation.Pause) && enabled != 0) throw new InvalidDataException("Invalid request.");
-        return (op, revision, player, enabled != 0);
+        return (op, revision, value, enabled != 0);
     });
     internal static byte[] Check(byte kind, long tick, string hash) => Wire.Pack(w => { w.Write(kind); w.Write(tick); Wire.Text(w, hash); });
     internal static (long Tick, string Hash) ReadCheck(byte[] frame, byte kind) => Wire.Unpack(frame, r => {

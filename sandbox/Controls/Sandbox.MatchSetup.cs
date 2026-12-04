@@ -43,7 +43,8 @@ public partial class Sandbox
         foreach (var choice in mapChoices)
         {
             try { availableMaps.Add((choice, Map(choice.Path))); }
-            catch (Exception error) when ((SceneMapBundle.IsPath(choice.Path) || choice.Path.EndsWith(".ortmap.json", StringComparison.OrdinalIgnoreCase)) &&
+            catch (Exception error) when ((SceneMapBundle.IsPath(choice.Path) || choice.Path.EndsWith(".ortmap.json", StringComparison.OrdinalIgnoreCase) ||
+                choice.Path.EndsWith(".mapsource.json", StringComparison.OrdinalIgnoreCase)) &&
                 error is IOException or InvalidDataException or ContentException or System.Text.Json.JsonException)
             {
                 GD.PushWarning($"Карта {choice.Title} недоступна. {error.Message}");

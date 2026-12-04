@@ -89,9 +89,8 @@ public static class MapCompiler
                 if (cell.Cut.UpperTerrain.HasValue || cell.Cut == default && cell.UpperTerrainId is not null ||
                     cell.Cut != default && (cell.Rise != default ||
                     cell.Cut.UpperCorner is < SurfaceCorner.NorthWest or > SurfaceCorner.SouthWest ||
-                    cell.Cut.UpperElevation < cell.Elevation || cell.Cut.UpperElevation > 1048576 ||
-                    cell.Cut.UpperElevation == cell.Elevation && cell.UpperTerrainId is null))
-                    throw Error($"surface[{i}]", "A cut requires an upper corner and two bounded flat surfaces.");
+                    cell.Cut.UpperElevation != cell.Elevation || cell.UpperTerrainId is null))
+                    throw Error($"surface[{i}]", "Split terrain needs two ground types at the same flat elevation. Use a mountains tile for a cliff.");
             }
         }
         MapLayer Normalize(MapLayer layer, string path)
@@ -159,9 +158,13 @@ public static class MapCompiler
         }
         if (source.Surface is { } cuts)
             for (int i = 0; i < cuts.Count; i++)
-                if (cuts[i].UpperTerrainId is { } id && cuts[i].Cut.UpperElevation == cuts[i].Elevation &&
-                    id == terrain.Palette[terrain.Cells[i]])
-                    throw Error($"surface[{i}].upperTerrain", "A cut at equal elevation requires a different terrain.");
+            {
+                string ground = terrain.Palette[terrain.Cells[i]];
+                if (cuts[i].UpperTerrainId == ground)
+                    throw Error($"surface[{i}].upperTerrain", "Split terrain requires two different ground types.");
+                if (ground == "mountains" && (cuts[i].Cut != default || cuts[i].Rise != default))
+                    throw Error($"surface[{i}]", "A cliff occupies the whole cell and needs one crest elevation.");
+            }
         var slots = new HashSet<string>(StringComparer.Ordinal);
         foreach (var slot in source.Slots)
         {

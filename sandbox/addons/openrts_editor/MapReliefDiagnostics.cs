@@ -30,18 +30,21 @@ internal static class MapReliefDiagnostics
 
         Edge? Compare(int first, int second, Vector2I cell, Vector2I direction, WorldPosition from, WorldPosition to)
         {
-            long a = Height(first, from, to) - Height(second, from, to);
-            long b = Height(first, to, from) - Height(second, to, from);
-            if (a == 0 && b == 0) return null;
+            bool firstCliff = grid.IsCliff(first), secondCliff = grid.IsCliff(second);
+            if (firstCliff && secondCliff) return null;
+            long a = Height(first, from) - Height(second, from);
+            long b = Height(first, to) - Height(second, to);
+            // A cliff can meet a lower neighbor anywhere up to its own crest.
+            if (firstCliff ? a >= 0 && b >= 0 : secondCliff ? a <= 0 && b <= 0 : a == 0 && b == 0) return null;
             var left = grid.SurfaceRiseAt(first); var right = grid.SurfaceRiseAt(second);
             bool ramp = direction.X != 0 ? left.X != 0 || right.X != 0 : left.Y != 0 || right.Y != 0;
             return new(cell, cell + direction, from, to, a, b, ramp);
         }
 
-        long Height(int index, WorldPosition end, WorldPosition other)
+        long Height(int index, WorldPosition end)
         {
             var rise = grid.SurfaceRiseAt(index);
-            if (rise == default) return 2L * grid.SurfaceElevationAtEdge(index, end.X, end.Y, other.X, other.Y);
+            if (rise == default) return 2L * grid.SurfaceAt(index).Elevation;
             int x = end.X - index % grid.Width * size, y = end.Y - index / grid.Width * size;
             // Edge endpoints sit on cell corners. Doubled heights retain half-unit seams.
             return 2L * grid.SurfaceAt(index).Elevation + (x == 0 ? -(long)rise.X : rise.X) + (y == 0 ? -(long)rise.Y : rise.Y);

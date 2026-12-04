@@ -28,6 +28,7 @@ public partial class MapAuthoringChecks : Node
             CheckVisualLayers2D();
             CheckDiagonalRelief();
             CheckDiagonalCliffMap();
+            CheckDiagonalRampsRocketeers();
             CheckAircraftOnReliefMaps();
             CheckAircraftOverMountainDecorations();
             CheckDirectFire();
@@ -218,11 +219,21 @@ public partial class MapAuthoringChecks : Node
         AddChild(cliff);
         var cliffCatalog = GameManifest.Load(ProjectSettings.GlobalizePath(cliff.ContentManifest)).LoadUnits();
         var before = MapCompiler.Compile(MapSceneExtractor2D.Extract(cliff), cliffCatalog);
-        var cut = cliff.Terrain!.GetUsedCells().First(cell => cliff.Terrain.GetCellTileData(cell).GetCustomData("UpperTerrainId").AsString() == "mud");
-        cliff.VisualLayers = [Overlay(cliff, cut, new(6, 0))];
-        var after = MapCompiler.Compile(MapSceneExtractor2D.Extract(cliff), cliffCatalog);
-        Check(after.Map.UpperVisualAt(cut.X, cut.Y) == "water" && after.GameplayFingerprint == before.GameplayFingerprint &&
-            after.DataFingerprint != before.DataFingerprint, "Visual styling of the upper triangle changed gameplay.");
+        var cut = cliff.Terrain!.GetUsedCells().First(cell => cliff.Terrain.GetCellTileData(cell).GetCustomData("UpperTerrainId").AsString() == "water");
+        var shoreAtlas = (TileSetAtlasSource)cliff.Terrain.TileSet!.GetSource(0);
+        var shoreTile = cliff.Terrain.GetCellAtlasCoords(cut);
+        int shoreAlternative = shoreAtlas.CreateAlternativeTile(shoreTile);
+        try
+        {
+            shoreAtlas.GetTileData(shoreTile, shoreAlternative).SetCustomData("UpperVisualId", "mud");
+            var overlay = Overlay(cliff, cut, shoreTile);
+            overlay.SetCell(cut, 0, shoreTile, shoreAlternative);
+            cliff.VisualLayers = [overlay];
+            var after = MapCompiler.Compile(MapSceneExtractor2D.Extract(cliff), cliffCatalog);
+            Check(after.Map.UpperVisualAt(cut.X, cut.Y) == "mud" && after.GameplayFingerprint == before.GameplayFingerprint &&
+                after.DataFingerprint != before.DataFingerprint, "Visual styling of the upper triangle changed gameplay.");
+        }
+        finally { shoreAtlas.RemoveAlternativeTile(shoreTile, shoreAlternative); }
     }
 
     private void CheckDirectFire()
@@ -494,8 +505,8 @@ public partial class MapAuthoringChecks : Node
         const int size = WorldPosition.UnitsPerCell;
         (string Scene, WorldPosition Start, WorldPosition Target)[] routes =
         [
-            ("RockyPass", new(15 * size + 512, 24 * size + 512), new(15 * size + 512, 8 * size + 512)),
-            ("DiagonalRamps", new(2 * size + 512, 2 * size + 512), new(14 * size + 512, 14 * size + 512)),
+            ("RockyPass", new(22 * size + 512, 24 * size + 512), new(22 * size + 512, 8 * size + 512)),
+            ("DiagonalRamps", new(14 * size + 512, 23 * size + 512), new(14 * size + 512, 14 * size + 512)),
             ("DiagonalCliffs", new(size / 2, 8 * size + 512), new(8 * size + 512, 8 * size + 512)),
         ];
         var poses = new EntityPose[1];
@@ -511,6 +522,8 @@ public partial class MapAuthoringChecks : Node
             using var world = new SimulationWorld([aircraft], grid.Width * size, grid.Height * size, navigationGrid: grid);
             var departure = start with { Elevation = grid.SurfaceElevationAt(start) + flight.CruiseAltitude };
             var id = world.AddInitialUnit(0, departure, owner: 1);
+            var relief = new FlightRelief(grid.SurfaceElevationAt);
+            relief.Initialize(grid);
             FlyTo(target);
             FlyTo(departure);
             Check(poses[0].Current == departure, $"{scene}: aircraft did not settle back at its original altitude.");
@@ -520,17 +533,25 @@ public partial class MapAuthoringChecks : Node
             {
                 world.Step([new(world.Tick + 1, 0, 1, CommandKind.Move, id, goal)]);
                 var expected = goal with { Elevation = grid.SurfaceElevationAt(goal) + flight.CruiseAltitude };
-                bool safe = true;
+                bool safe = true, overCliff = false;
+                int clearance = int.MaxValue;
                 for (int tick = 0; tick < 240; tick++)
                 {
                     world.CopyPoses(poses);
                     var pose = poses[0];
-                    safe &= pose.Current.Elevation - flight.HalfHeight >= grid.SurfaceElevationAt(pose.Current) &&
-                        Math.Abs(pose.Current.Elevation - pose.Previous.Elevation) <= flight.VerticalSpeed;
+                    int peak = relief.Peak(pose.Previous, pose.Current, aircraft.Body);
+                    int gap = Math.Min(pose.Previous.Elevation, pose.Current.Elevation) - flight.HalfHeight - peak;
+                    safe &= gap >= 0 && Math.Abs(pose.Current.Elevation - pose.Previous.Elevation) <= flight.VerticalSpeed;
+                    if (grid.IsCliff(grid.CellAt(pose.Current)))
+                    {
+                        overCliff = true;
+                        clearance = Math.Min(clearance, gap);
+                    }
                     if (pose.Current == expected) break;
                     world.Step();
                 }
-                Check(safe && poses[0].Current == expected, $"{scene}: relief flight failed approaching {expected}, current {poses[0].Current}.");
+                Check(safe && overCliff && poses[0].Current == expected, $"{scene}: relief flight failed approaching {expected}, current {poses[0].Current}.");
+                GD.Print($"OPENRTS_CLIFF_FLIGHT:{scene} clearance={clearance}");
             }
         }
     }
@@ -640,8 +661,6 @@ public partial class MapAuthoringChecks : Node
             var point = new WorldPosition(28 * size + 256, 21 * size + 768, 928);
             Check(terrain.Pick(camera, camera.UnprojectPosition(new(28.25f, 928f / size, 21.75f))) == point,
                 "Picking the diagonal surface lost exact XY or height.");
-            Check(terrain.Pick(camera, camera.UnprojectPosition(new(28.5f, 0.5f, 22))) is null,
-                "An exposed diagonal ramp cliff accepted a ground order.");
             camera.Projection = Camera3D.ProjectionType.Perspective;
             Check(terrain.Pick(camera, camera.UnprojectPosition(new(28.25f, 928f / size, 21.75f))) == point,
                 "Perspective picking lost the diagonal ramp position.");
@@ -664,8 +683,9 @@ public partial class MapAuthoringChecks : Node
         var compiled = MapCompiler.Compile(MapSource.Read(new("diagonal cliffs source", source.Write())), catalog);
         var game = MapCompiler.Read(new("diagonal cliffs artifact", compiled.Write()), catalog).Map;
         var grid = game.Grid;
-        Check(source.Surface!.Where(cell => cell.Cut != default).Select(cell => cell.Cut.UpperCorner).Distinct().Count() == 4 &&
-            grid.HasSurfaceCuts && !grid.HasSlopedSurface, "The four diagonal cliff tiles did not round-trip.");
+        Check(grid.HasCliffs && grid.HasSplitTerrain && !grid.HasSlopedSurface &&
+            Enumerable.Range(0, grid.CellCount).Count(grid.IsCliff) == 16 &&
+            MapReliefDiagnostics.Scan(grid).Count() == 0, "Whole cliff cells or the split shore did not round-trip.");
 
         var terrain = new TerrainSurface(grid);
         using var mesh = terrain.Mesh;
@@ -674,15 +694,18 @@ public partial class MapAuthoringChecks : Node
         camera.Position = new(8, 15, 8);
         camera.RotationDegrees = new(-90, 0, 0);
         const int size = WorldPosition.UnitsPerCell;
-        var low = new WorldPosition(6 * size + 256, 5 * size + 256);
-        var high = new WorldPosition(6 * size + 768, 5 * size + 768, size);
-        Check(Pick(low) == low && Pick(high) == high, "Picking the two halves lost XY or selected the wrong floor.");
+        var low = new WorldPosition(5 * size + 512, 5 * size + 512);
+        var high = new WorldPosition(7 * size + 512, 5 * size + 512, size);
+        var crest = new WorldPosition(6 * size + 512, 5 * size + 512, size);
+        Check(Pick(low) == low && Pick(high) == high && Pick(crest) is null,
+            "Picking lost an open surface or accepted the blocked cliff cell.");
         var shore = new WorldPosition(size + 256, size + 768);
         var water = new WorldPosition(size + 768, size + 256);
         var infantry = catalog.Units.Single(type => type.Id == "ramp-rifleman");
         var resolver = new OpenWarfareRTS.Core.Navigation.DestinationResolver(grid, infantry.Locomotor);
         Check(grid.TerrainAt(low) == catalog.Locomotion!.TerrainIndex("grass") &&
-            grid.TerrainAt(high) == catalog.Locomotion.TerrainIndex("mud") && game.UpperVisualAt(6, 5) == "mud" &&
+            grid.TerrainAt(high) == catalog.Locomotion.TerrainIndex("mud") &&
+            grid.TerrainAt(crest) == catalog.Locomotion.TerrainIndex("mountains") &&
             grid.SurfaceElevationAt(shore) == grid.SurfaceElevationAt(water) && resolver.CanStop(shore) &&
             !resolver.CanStop(water) && game.UpperVisualAt(1, 1) == "water",
             "The two terrain IDs and visual IDs did not survive the compiler or flat shore clearance.");
@@ -712,64 +735,89 @@ public partial class MapAuthoringChecks : Node
             detoured |= Math.Abs(poses[0].Current.Y - goal.Y) >= 3 * size;
         }
         Check(grounded && detoured && poses[0].Current == goal && poses[1].Current == high &&
-            world.Report() == replay.Report(), "Movement across the plateau outline, either half, or replay was incorrect.");
-        CheckDiagonalCliffCombat(grid, infantry.Locomotor);
+            world.Report() == replay.Report(), "The scouts did not stay on their respective levels and replay the cliff detour.");
 
         WorldPosition? Pick(WorldPosition position) => terrain.Pick(camera,
             camera.UnprojectPosition(new Vector3(position.X, position.Elevation, position.Y) / size));
     }
 
-    private void CheckDiagonalCliffCombat(NavigationGrid grid, OpenWarfareRTS.Core.Navigation.Locomotor locomotor)
+    private void CheckDiagonalRampsRocketeers()
     {
-        var low = new WorldPosition(4608, 4608);
-        var highNearEdge = new WorldPosition(6710, 5686);
-        var highBehindRock = new WorldPosition(7680, 6656);
-        var direct = new WeaponDefinition(6144, 6144, 25, 1000, 0, projectile: ProjectileKind.Cannon,
-            projectileSpeed: 512, trajectory: ProjectileTrajectory.Direct);
-        foreach (bool uphill in new[] { true, false })
-        {
-            var blocked = uphill ? Fire(direct, low, highBehindRock) : Fire(direct, highBehindRock, low);
-            var clear = uphill ? Fire(direct, low, highNearEdge) : Fire(direct, highNearEdge, low);
-            Check(!blocked.Fired && blocked.Health == 100 && clear.Fired && clear.Health == 75,
-                $"Direct fire {(uphill ? "uphill" : "downhill")} failed to distinguish rock from a clear ray.");
-        }
-        var planar = new WeaponDefinition(6144, 6144, 25, 1000, 0, projectile: ProjectileKind.Cannon);
-        Check(Fire(planar, low, highBehindRock).Health == 75, "Planar weapon behavior changed on the cliff map.");
-        Check(Fire(direct, new(6400, 5376), new(5632, 5632)).Health == 75,
-            "The upper half of a cut incorrectly obstructed a ray entirely on low ground.");
-        var missile = new WeaponDefinition(6144, 6144, 25, 1000, 0, projectile: ProjectileKind.Missile,
-            projectileSpeed: 96, trajectory: ProjectileTrajectory.Direct);
-        var redirected = Fire(missile, low, highNearEdge, moveTarget: true);
-        Check(redirected.Fired && redirected.Health == 100 && redirected.Impact is { } impact &&
-            impact.TargetEntity == default && impact.Position.Elevation is > 0 and < 1024 &&
-            Math.Abs(impact.Position.X + impact.Position.Y - 12 * 1024) <= 2,
-            $"A missile steered into rock instead of striking the diagonal wall: {redirected}.");
+        var scene = GD.Load<PackedScene>("res://examples/maps/DiagonalRamps.tscn").Instantiate<OpenRtsMap2D>();
+        AddChild(scene);
+        var catalog = GameManifest.Load(ProjectSettings.GlobalizePath(scene.ContentManifest)).LoadUnits();
+        var source = MapSceneExtractor2D.Extract(scene);
+        var grid = MapCompiler.Compile(source, catalog).Map.Grid;
+        Check(!MapReliefDiagnostics.Scan(grid).Any(), "DiagonalRamps has a height gap outside the authored cliffs.");
+        var rocketeer = catalog.Units.Single(type => type.Id == "rocketeer");
+        var weapon = rocketeer.Weapon!;
+        Check(weapon.Trajectory == ProjectileTrajectory.Direct, "The cliff lab must use the actual direct-fire missile.");
+        var ridge = source.Objects.Where(obj => obj.Type == "rocketeer" && obj.Owner == "blue").Select(obj => OnGround(obj.Position)).ToArray();
+        var valley = source.Objects.Where(obj => obj.Type == "rocketeer" && obj.Owner == "red").Select(obj => OnGround(obj.Position)).ToArray();
+        Check(ridge.Length == 3 && valley.Length == 3 && ridge.All(p => p.Elevation == 1024) && valley.All(p => p.Elevation == 0),
+            "The two rocketeer groups must be on opposite levels.");
 
-        (bool Fired, int Health, WorldEvent? Impact) Fire(WeaponDefinition weapon, WorldPosition from, WorldPosition to,
-            bool moveTarget = false)
+        var positions = new DestinationResolver(grid, rocketeer.Locomotor);
+        foreach (var point in ridge.Concat(valley))
+            Check(positions.CanStop(point), $"A rocketeer has an invalid starting point: {point}, body {rocketeer.Body}, cell {grid.CellAt(point)}.");
+        var attacker = new UnitDefinition("test-rocketeer", rocketeer.MaxHealth, ["idle", "fire"],
+            body: rocketeer.Body, weapon: weapon, movable: false, locomotor: rocketeer.Locomotor);
+        var target = new UnitDefinition("test-target", rocketeer.MaxHealth,
+            body: rocketeer.Body, armor: rocketeer.Armor, movable: false, locomotor: rocketeer.Locomotor);
+        foreach (bool uphill in new[] { false, true })
         {
-            var body = BodyShape.Circle(64);
-            using var shotWorld = new SimulationWorld([
-                new("test-gun", 100, ["idle", "fire"], body: body, weapon: weapon, movable: false, locomotor: locomotor),
-                new("test-target", 100, body: body, locomotor: locomotor)
-            ], grid.Width * grid.CellSize, grid.Height * grid.CellSize, navigationGrid: grid);
-            shotWorld.AddInitialUnit(0, from, owner: 1);
-            shotWorld.AddInitialUnit(1, to, owner: 2);
-            shotWorld.Step([new(1, 0, 1, CommandKind.AttackTarget, new(1), TargetEntity: new(2))]);
+            int blocked = 0, rockHits = 0, targetHits = 0;
+            foreach (var high in ridge)
+                foreach (var low in valley)
+                {
+                    var (from, to) = uphill ? (low, high) : (high, low);
+                    var result = Fire(from, to);
+                    if (!result.Fired) blocked++;
+                    else if (result.Impact is { } impact && grid.IsCliff(grid.CellAt(impact.Position))) rockHits++;
+                    else if (result.Health < target.MaxHealth) targetHits++;
+                    else throw new InvalidOperationException($"A direct missile missed without hitting rock from {from} to {to}.");
+                }
+            Check(blocked > 0 && targetHits > 0 && blocked + rockHits + targetHits == 9,
+                $"Expected both blocked and open shots, got blocked={blocked}, rock={rockHits}, hits={targetHits}.");
+            GD.Print($"OPENRTS_CLIFF_FIRE:{(uphill ? "uphill" : "downhill")} blocked={blocked}, rock={rockHits}, target={targetHits}");
+        }
+
+        var redirected = Fire(valley[0], ridge[0], moveTarget: true);
+        Check(redirected.Fired && redirected.Health == target.MaxHealth && redirected.Impact is { } hit &&
+            grid.IsCliff(grid.CellAt(hit.Position)), $"Redirected missile did not strike rock: {redirected}.");
+
+        WorldPosition OnGround(WorldPosition point) => point with { Elevation = grid.SurfaceElevationAt(point) };
+
+        (bool Fired, int Health, WorldEvent? Impact) Fire(WorldPosition from, WorldPosition to, bool moveTarget = false)
+        {
+            long dx = (long)to.X - from.X, dy = (long)to.Y - from.Y, dz = (long)to.Elevation - from.Elevation;
+            Check(dx * dx + dy * dy + dz * dz <= (long)weapon.Range * weapon.Range, "Rocketeer pair is out of weapon range.");
+            var victim = moveTarget ? new UnitDefinition(target.Id, target.MaxHealth,
+                body: target.Body, armor: target.Armor, locomotor: target.Locomotor) : target;
+            using var world = new SimulationWorld([attacker, victim], grid.Width * grid.CellSize, grid.Height * grid.CellSize,
+                navigationGrid: grid);
+            var first = world.AddInitialUnit(0, from, owner: 1);
+            var second = world.AddInitialUnit(1, to, owner: 2);
+            world.Step([new(1, 0, 1, CommandKind.AttackTarget, first, TargetEntity: second)]);
             bool fired = false;
             WorldEvent? impact = null;
             for (int tick = 1; tick <= 96; tick++)
             {
-                foreach (var e in shotWorld.Events)
-                    if (e.Kind == WorldEventKind.WeaponFired) fired = true;
+                bool launched = false;
+                foreach (var e in world.Events)
+                    if (e.Kind == WorldEventKind.WeaponFired) launched = true;
                     else if (e.Kind == WorldEventKind.ProjectileImpact) impact = e;
                 if (impact.HasValue) break;
-                if (tick == 1 && moveTarget)
-                    shotWorld.Step([new(2, 0, 2, CommandKind.Move, new(2), new(8704, 7680, 1024))]);
-                else shotWorld.Step();
+                if (moveTarget && !fired && launched)
+                {
+                    var inland = to with { Y = to.Y - 4 * grid.CellSize };
+                    world.Step([new(world.Tick + 1, 0, 2, CommandKind.Move, second, inland)]);
+                }
+                else world.Step();
+                fired |= launched;
             }
             var poses = new EntityPose[2];
-            shotWorld.CopyPoses(poses);
+            world.CopyPoses(poses);
             return (fired, poses[1].Health, impact);
         }
     }

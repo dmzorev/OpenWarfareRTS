@@ -19,10 +19,10 @@ public sealed partial class SimulationWorld
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(deck);
         ArgumentNullException.ThrowIfNull(lower);
-        if (_underpassNavigation is not null || _baseGrid is not { HasSurface: true, SolidCliffs: true } upper ||
-            !lower.HasSurface || !lower.SolidCliffs || upper.Width != lower.Width || upper.Height != lower.Height ||
+        if (_underpassNavigation is not null || _baseGrid is not { HasSurface: true } upper ||
+            !lower.HasSurface || upper.Width != lower.Width || upper.Height != lower.Height ||
             upper.CellSize != lower.CellSize || _mechanics.GridPathfinder is not null)
-            throw new ArgumentException("A single underpass requires matching relief grids with solid cliffs and built-in navigation.", nameof(lower));
+            throw new ArgumentException("A single underpass requires matching relief grids and built-in navigation.", nameof(lower));
 
         int[] cells = deck.Select(upper.Index).Distinct().Order().ToArray();
         if (cells.Length == 0) throw new ArgumentException("An underpass must have a deck.", nameof(deck));
@@ -35,12 +35,13 @@ public sealed partial class SimulationWorld
             {
                 if (upper.SurfaceAt(i).Elevation != level || upper.SurfaceRiseAt(i) != default ||
                     upper.SurfaceCutAt(i) != default || lower.SurfaceRiseAt(i) != default || lower.SurfaceCutAt(i) != default ||
-                    lower.SurfaceAt(i).Elevation > level - 1024)
+                    !lower.IsCliff(i) && lower.SurfaceAt(i).Elevation > level - 1024)
                     throw new ArgumentException("The deck and lower floor must be flat with at least 1024 units of height difference.", nameof(lower));
                 hasFloor |= !lower.IsBlocked(i);
             }
             else if (upper.SurfaceAt(i) != lower.SurfaceAt(i) || upper.SurfaceRiseAt(i) != lower.SurfaceRiseAt(i) ||
-                upper.SurfaceCutAt(i) != lower.SurfaceCutAt(i) || upper.IsBlocked(i) != lower.IsBlocked(i) ||
+                upper.SurfaceCutAt(i) != lower.SurfaceCutAt(i) || upper.IsCliff(i) != lower.IsCliff(i) ||
+                upper.IsBlocked(i) != lower.IsBlocked(i) ||
                 upper.CanStop(i) != lower.CanStop(i) || upper.TerrainAt(i) != lower.TerrainAt(i))
                 throw new ArgumentException("The two projections must agree outside the deck.", nameof(lower));
         }

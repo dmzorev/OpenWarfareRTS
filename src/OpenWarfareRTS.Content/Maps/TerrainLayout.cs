@@ -57,12 +57,20 @@ public sealed class TerrainLayout
     }
 
     public NavigationGrid CreateGrid() => CreateGrid(null, null);
-    internal NavigationGrid CreateGrid(IReadOnlyList<MapSurfaceCell>? surface, LocomotionCatalog? locomotion, IEnumerable<GridCell>? blocked = null) =>
-        new(Width, Height, blocked, terrain: _terrain, surface: surface?.Select(cell => cell.Sample), rises: surface?.Select(cell => cell.Rise),
+    internal NavigationGrid CreateGrid(IReadOnlyList<MapSurfaceCell>? surface, LocomotionCatalog? locomotion, IEnumerable<GridCell>? blocked = null)
+    {
+        // An authored relief cliff uses its absolute crest. Flat mountains use the terrain's obstacle offset.
+        int mountain = locomotion?.Terrains.IndexOf("mountains") ?? -1;
+        if (mountain >= 0 && surface?.Any(cell => cell.Elevation != 0 || cell.Rise != default) != true) mountain = -1;
+        var cliffs = mountain < 0 ? null : Enumerable.Range(0, _terrain.Length)
+            .Where(index => _terrain[index] == mountain).Select(index => new GridCell(index % Width, index / Width));
+        return new(Width, Height, blocked, terrain: _terrain, surface: surface?.Select(cell => cell.Sample), rises: surface?.Select(cell => cell.Rise),
             cuts: surface?.Select((cell, index) => (cell, index)).Where(pair => pair.cell.Cut != default)
                 .ToDictionary(pair => pair.index, pair => pair.cell.Cut with
                     { UpperTerrain = pair.cell.UpperTerrainId is { } id ? locomotion!.TerrainIndex(id) : null }),
-            flightObstacleHeights: locomotion?.FlightObstacleHeights);
+            cliffs: cliffs, flightObstacleHeights: locomotion?.FlightObstacleHeights);
+    }
+
     public byte TerrainAt(int x, int y) => _terrain[Index(x, y)];
     public string VisualAt(int x, int y) => _visual[Index(x, y)];
     public string[] VisualIds() => _visual.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();

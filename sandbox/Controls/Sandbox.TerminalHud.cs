@@ -326,8 +326,9 @@ public partial class Sandbox
         foreach (var player in frame.Players)
             if (player.Id == _constructionViewer)
             {
-                _terminalResources!.Text = $"{player.Name}  ·  {player.Credits:N0} кр.  ·  ⚡ {player.EnergyProduced}/{player.EnergyConsumed}";
-                _terminalResources.TooltipText = $"{player.Name}\nКредиты: {player.Credits:N0}\nЭнергия: {player.EnergyProduced} / {player.EnergyConsumed}";
+                string playerName = DisplayPlayerName(player.Id, player.Name);
+                _terminalResources!.Text = $"{playerName}  ·  {player.Credits:N0} кр.  ·  ⚡ {player.EnergyProduced}/{player.EnergyConsumed}";
+                _terminalResources.TooltipText = $"{playerName}\nКредиты: {player.Credits:N0}\nЭнергия: {player.EnergyProduced} / {player.EnergyConsumed}";
                 _terminalResources.Modulate = player.LowPower ? TerminalAmber : Colors.White;
                 break;
             }

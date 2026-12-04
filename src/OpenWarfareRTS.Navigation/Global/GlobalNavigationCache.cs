@@ -269,6 +269,6 @@ public sealed class GlobalNavigationCache
             options.Owner, options.Network ?? "", options.PortalState ?? "", options.AllyMask);
 
     private static string ProfileKey(Locomotor profile) =>
-        $"{profile.NavigationKey}:{profile.MaximumSlope}:{profile.MaximumStep}:{profile.MaximumDepth}:" +
+        $"{profile.NavigationKey}:{profile.MaximumDepth}:" +
         string.Join(',', profile.Rules.Select(rule => $"{rule.Traverse}:{rule.CanStop}:{rule.Speed}:{rule.Cost}"));
 }

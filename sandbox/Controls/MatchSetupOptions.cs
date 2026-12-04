@@ -1,5 +1,6 @@
 using System;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Security.Cryptography;
 using System.Text;
 using OpenWarfareRTS.Content;
@@ -8,12 +9,29 @@ using OpenWarfareRTS.Core.Visibility;
 using OpenWarfareRTS.Network;
 using OpenWarfareRTS.Samples;
 
-public sealed record MatchSeat(SlotController Controller, int Start, uint Team = 0);
+public sealed record MatchSeat(SlotController Controller, int Start, uint Team = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Color = 0)
+{
+    public const int ColorCount = 16;
+    public const int RandomColor = 255;
+    public int ColorFor(int seat) => Color == 0 ? seat + 1 : Color;
+
+    public static bool ColorAvailable(MatchSeat[] seats, int seat, int color)
+    {
+        if (color == RandomColor) return true;
+        if (color is < 1 or > ColorCount) return false;
+        for (int i = 0; i < seats.Length; i++)
+            if (i != seat && seats[i].Controller != SlotController.None && seats[i].ColorFor(i) == color) return false;
+        return true;
+    }
+}
 public sealed record MatchSetupOptions(string Map, string Mode, int Fog, int Delay, int TickRate, MatchSeat[] Seats,
     int SpeedPerTick = 128, int FogHoldTicks = 0, string? MapFingerprint = null, string? StartingSetFingerprint = null,
-    string? EffectiveContentFingerprint = null, bool Local = false)
+    string? EffectiveContentFingerprint = null, bool Local = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ulong ColorSeed = 0)
 {
-    public const string Rules = "openrts-lobby-v4";
+    public const string Rules = "openrts-lobby-v5";
+    private const string MapIdentityRules = "openrts-lobby-v4";
     public const int LegacySeatCount = 4;
 
     public static bool SupportsSeatCount(int count) => count is LegacySeatCount or MapScenario.MaximumPlayers;
@@ -31,10 +49,10 @@ public sealed record MatchSetupOptions(string Map, string Mode, int Fog, int Del
 
     public static MatchSetupOptions ReadReplay(ReplayInfo info, string content)
     {
-        if (info.Descriptor.Rules is not ("openrts-lobby-v2" or "openrts-lobby-v3" or Rules) || info.Descriptor.ContentHash != content)
+        if (info.Descriptor.Rules is not ("openrts-lobby-v2" or "openrts-lobby-v3" or MapIdentityRules or Rules) || info.Descriptor.ContentHash != content)
             throw new InvalidDataException("Правила или версия контента повтора не совпадают с установленными.");
         var options = Parse(info.Recipe);
-        if (info.Descriptor.Rules == Rules)
+        if (info.Descriptor.Rules is Rules or MapIdentityRules)
         {
             options.RequireIdentity();
             if (info.Descriptor.ScenarioHash != Digest(info.Recipe) || info.Descriptor.TickRate != options.TickRate ||
@@ -92,6 +110,34 @@ public sealed record MatchSetupOptions(string Map, string Mode, int Fog, int Del
     }
     public System.Collections.Generic.IReadOnlySet<uint> Opponents(uint player) => Seats.Select((s, i) => (s, i)).Where(p => p.s.Controller != SlotController.None && p.i + 1 != player &&
         (Seats[player - 1].Team == 0 || Seats[player - 1].Team != p.s.Team)).Select(p => (uint)p.i + 1).ToHashSet();
+
+    public MatchSetupOptions? WithPlayerColor(uint player, int color)
+    {
+        if (player == 0 || player > Seats.Length) return null;
+        int seat = (int)player - 1;
+        if (Seats[seat].Controller == SlotController.None || Seats[seat].ColorFor(seat) == color ||
+            color == MatchSeat.RandomColor && ColorSeed == 0 || !MatchSeat.ColorAvailable(Seats, seat, color)) return null;
+        var seats = (MatchSeat[])Seats.Clone();
+        seats[seat] = seats[seat] with { Color = color == seat + 1 ? 0 : color };
+        return this with { Seats = seats };
+    }
+
+    public int[] ResolveColors()
+    {
+        var colors = Seats.Select((seat, index) => seat.Controller == SlotController.None ? 0 : seat.ColorFor(index)).ToArray();
+        if (!colors.Contains(MatchSeat.RandomColor)) return colors;
+        var available = Enumerable.Range(1, MatchSeat.ColorCount).Where(color => !colors.Contains(color)).ToList();
+        var random = new DeterministicRandom(ColorSeed);
+        for (int i = 0; i < colors.Length; i++)
+        {
+            if (colors[i] != MatchSeat.RandomColor) continue;
+            int choice = random.NextInt(available.Count);
+            colors[i] = available[choice];
+            available.RemoveAt(choice);
+        }
+        return colors;
+    }
+
     public string Serialize() => JsonSerializer.Serialize(this);
     public static MatchSetupOptions Parse(string data)
     {
@@ -100,9 +146,13 @@ public sealed record MatchSetupOptions(string Map, string Mode, int Fog, int Del
             (options.Mode.Length != 0 ? string.IsNullOrWhiteSpace(options.Mode) : !options.Local) || options.Fog is < 0 or > 2 ||
             options.Delay is < 1 or > 16 || (options.Local ? options.TickRate is < 1 or > 1000 : options.TickRate is not (15 or 25 or 40)) ||
             options.Seats is null || !SupportsSeatCount(options.Seats.Length) ||
-            options.Seats.Any(s => s is null || !Enum.IsDefined(s.Controller) || s.Start is < 0 or >= MapCompiler.MaximumSlots || s.Team > MapScenario.MaximumPlayers) ||
+            options.Seats.Any(s => s is null || !Enum.IsDefined(s.Controller) || s.Start is < 0 or >= MapCompiler.MaximumSlots ||
+                s.Team > MapScenario.MaximumPlayers || (s.Color == MatchSeat.RandomColor ? options.ColorSeed == 0 : s.Color is < 0 or > MatchSeat.ColorCount)) ||
             options.Seats[0].Controller != SlotController.Human || options.SpeedPerTick is < 1 or > 1024 || options.FogHoldTicks is < 0 or > 250)
             throw new ArgumentException("Неверные настройки матча.");
+        for (int i = 0; i < options.Seats.Length; i++)
+            if (options.Seats[i].Controller != SlotController.None && !MatchSeat.ColorAvailable(options.Seats, i, options.Seats[i].ColorFor(i)))
+                throw new ArgumentException("У игровых мест должны быть разные цвета.");
         return options;
     }
 }

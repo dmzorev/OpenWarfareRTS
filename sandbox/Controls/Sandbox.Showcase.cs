@@ -47,12 +47,12 @@ public partial class Sandbox
         if (Selected() is { } pose)
         {
             uint owner = pose.Presentation.Owner;
-            string side = owner switch
+            string side = DisplayPlayerName(owner, owner switch
             {
                 0 => "Нейтральный объект",
                 <= MapScenario.MaximumPlayers => MapScenario.PlayerName((int)owner - 1),
                 _ => $"Игрок {owner}"
-            };
+            });
             selection = (_selection.Count > 1 ? $"Выбрано: {_selection.Count} · " : "") + side + " · " + _catalog!.Presentations[pose.UnitType].Name;
             var type = _catalog.Units[pose.UnitType];
             if (_displayGrid is { } grid && _catalog.Locomotion is { } locomotion)

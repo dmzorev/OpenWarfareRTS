@@ -9,6 +9,7 @@ uav-operator:
   Presentation: { Model: uav-operator, Animations: [idle, move] }
 rocketeer:
   Inherits: scout
+  Guard: { Radius: 0 }
   Armaments:
     Mounts:
       main: { Weapon: rocketeer-missile }

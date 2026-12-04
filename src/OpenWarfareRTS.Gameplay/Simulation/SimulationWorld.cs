@@ -657,7 +657,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
     {
         ValidateVisionOwner(owner);
         if (_types[unitType].Flight is not null) InitializeFlightTerrain();
-        else if (_navigation?.Grid is { } grid && (grid.HasSlopedSurface || grid.HasSurfaceCuts))
+        else if (_navigation?.Grid is { } grid && (grid.HasSlopedSurface || grid.HasCliffs))
             position = GroundPosition(position, position.Elevation);
         if (id.Value == 0) id = AllocateEntityId();
         Frent.Entity state;

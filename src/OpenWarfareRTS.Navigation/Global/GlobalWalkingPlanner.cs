@@ -57,7 +57,7 @@ internal sealed class GlobalWalkingPlanner(NavigationGrid grid)
         long columns = ((long)grid.Width * grid.CellSize + step - 1) / step;
         long rows = ((long)grid.Height * grid.CellSize + step - 1) / step;
         bool terrainFirst = !grid.HasGeometry && grid.CellSize >= 514 && profile.Body == BodyShape.Default &&
-            profile.MaximumSlope == int.MaxValue && profile.MaximumStep == int.MaxValue && profile.MaximumDepth == int.MaxValue;
+            profile.MaximumDepth == int.MaxValue;
         var result = terrainFirst ? Search(profile, from, to, terrainSamples: true, token) : null;
         if (result is null && columns * rows <= NavigationGrid.MaximumCells)
             result = Search(profile, from, to, terrainSamples: false, token);

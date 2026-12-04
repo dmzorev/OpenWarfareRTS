@@ -71,7 +71,7 @@ TypeId = "range-target"
 OwnerSlot = "red"
 
 [node name="SouthTarget" type="Marker2D" parent="."]
-position = Vector2(-16, 312)
+position = Vector2(32, 304)
 script = ExtResource("3_yvvs5")
 ObjectId = "southtarget"
 Order = 5

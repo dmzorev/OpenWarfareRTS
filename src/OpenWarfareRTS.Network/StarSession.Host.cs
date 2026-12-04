@@ -66,6 +66,19 @@ public sealed partial class StarSession
             var state = Snapshot(reason); SetState(state);
             var frame = StarProtocol.WriteState(state); log?.Write(frame); Broadcast(frame);
         }
+        void ChangeSettings(string data, string reason, SlotController[]? controllers = null)
+        {
+            world = PrepareSettings(data);
+            window = 2 * Descriptor.InputDelay + Descriptor.HashInterval;
+            if (controllers is not null)
+                for (int i = 0; i < count; i++) slots[i] = slots[i] with { Controller = controllers[i] };
+            foreach (var pair in peers)
+            {
+                pair.Value.SettingsDigest = null;
+                pair.Value.Inbox = new TickInbox(State.Match, pair.Key, Descriptor.InputDelay, window);
+            }
+            Broadcast(SettingsFrame()); Change(reason, resetReady: true);
+        }
         void WaitFinal(Peer peer)
         {
             var deadline = Stopwatch.StartNew();
@@ -158,6 +171,12 @@ public sealed partial class StarSession
             if (request.Revision != revision) return; // A stale Ready/config/pause cannot authorize the current revision.
             switch (request.Op)
             {
+                case StarProtocol.Operation.LobbyColor when phase == MatchPhase.Lobby && request.Value is > 0 and <= int.MaxValue:
+                    if (slots[player - 1] is { Connected: true, Controller: SlotController.Human } &&
+                        (player == 1 || peers[player].SettingsDigest == SettingsDigest) &&
+                        _applyLobbyColor?.Invoke(LobbySettings, player, (int)request.Value) is { } settings)
+                        ChangeSettings(settings, $"Игрок {player}: выбран цвет");
+                    break;
                 case StarProtocol.Operation.Ready when phase == MatchPhase.Lobby:
                     if (_prepare is not null && player != 1 && peers[player].SettingsDigest != SettingsDigest) break;
                     slots[player - 1] = slots[player - 1] with { Ready = true }; Change("Готовность", increment: false); break;
@@ -173,7 +192,7 @@ public sealed partial class StarSession
                     if (phase != desired) { phase = desired; Change($"Игрок {player}"); nextDue = clock.Elapsed.TotalMilliseconds + 1000.0 / Descriptor.TickRate; }
                     break;
                 case StarProtocol.Operation.Ai:
-                    uint target = request.Player;
+                    uint target = request.Value;
                     if (target < 2 || target > count || request.Enabled && _planAi is null) throw new InvalidDataException("Invalid AI assignment.");
                     if (recovering.Count != 0 || slots[target - 1].Connected || phase is MatchPhase.Playing or MatchPhase.Finished) break;
                     slots[target - 1] = slots[target - 1] with { Controller = request.Enabled ? SlotController.Ai : phase == MatchPhase.Lobby ? SlotController.Human : SlotController.None };
@@ -214,15 +233,7 @@ public sealed partial class StarSession
                 if (phase != MatchPhase.Lobby) continue;
                 if (configuration.Slots.Where((controller, i) => slots[i].Connected && controller != SlotController.Human).Any())
                 { Volatile.Write(ref _status, "Сначала освободите занятый слот."); continue; }
-                world = PrepareSettings(configuration.Data);
-                window = 2 * Descriptor.InputDelay + Descriptor.HashInterval;
-                for (int i = 0; i < count; i++) slots[i] = slots[i] with { Controller = configuration.Slots[i] };
-                foreach (var pair in peers)
-                {
-                    pair.Value.SettingsDigest = null;
-                    pair.Value.Inbox = new TickInbox(State.Match, pair.Key, Descriptor.InputDelay, window);
-                }
-                Broadcast(SettingsFrame()); Change("Хост изменил настройки", resetReady: true);
+                ChangeSettings(configuration.Data, "Хост изменил настройки", configuration.Slots);
             }
             int requests = Interlocked.CompareExchange(ref _requestCount, 0, 0);
             for (int i = 0; i < requests && _requests.TryDequeue(out var frame); i++)

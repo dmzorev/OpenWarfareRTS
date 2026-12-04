@@ -52,7 +52,7 @@ public sealed partial class SimulationWorld
         return ClipAxis(from.Elevation, (long)to.Elevation - from.Elevation, -height, height, ref low, ref high) ? low : 65537;
     }
 
-    private bool TracesCliffRelief(WeaponDefinition weapon) => weapon.SpatialTrajectory && _baseGrid?.HasSurfaceCuts == true;
+    private bool TracesCliffRelief(WeaponDefinition weapon) => weapon.SpatialTrajectory && _baseGrid?.HasCliffs == true;
 
     // Ground poses give the support height. Fire from inside the existing ground hit volume.
     private WorldPosition WeaponPoint(WorldPosition point, WeaponDefinition weapon, bool airborne = false) =>
@@ -72,7 +72,7 @@ public sealed partial class SimulationWorld
         long ax = Math.Abs(dx), ay = Math.Abs(dy);
         long tx = sx > 0 ? (long)(x + 1) * size - from.X : from.X - (long)x * size;
         long ty = sy > 0 ? (long)(y + 1) * size - from.Y : from.Y - (long)y * size;
-        bool relief = grid.HasSurfaceCuts || profile || _underpassNavigation is not null;
+        bool relief = grid.HasCliffs || profile || _underpassNavigation is not null;
         int first = BridgeSlabHit(from, to);
         while (true)
         {
@@ -91,10 +91,14 @@ public sealed partial class SimulationWorld
             int cell = cy * grid.Width + cx;
             var bounds = new WorldBox(cx * size, cy * size, (cx + 1) * size, (cy + 1) * size);
             int surface = grid.SurfaceAt(cell).Elevation;
+            if (grid.IsCliff(cell))
+            {
+                first = Math.Min(first, CliffHit(from, to, bounds, surface, dx, dy));
+                return;
+            }
             // shortcut: binary terrain blockers have a 512-unit height; author obstacle heights when a game needs tall air obstacles.
             int extra = grid.IsBlocked(cell) ? 512 : -1;
-            var cut = grid.SurfaceCutAt(cell);
-            var rise = profile || _underpassNavigation is not null ? grid.SurfaceRiseAt(cell) : default;
+            var rise = relief ? grid.SurfaceRiseAt(cell) : default;
             if (rise == default)
                 first = Math.Min(first, SpatialBoxHit(from, to, bounds, -WorldPosition.MaximumExtent, surface + extra));
             else
@@ -112,22 +116,25 @@ public sealed partial class SimulationWorld
                     - (2L * (point.X - bounds.MinX) - size) * rise.X
                     - (2L * (point.Y - bounds.MinY) - size) * rise.Y;
             }
-            if (cut.UpperElevation > surface && cut.UpperCorner != SurfaceCorner.None)
-            {
-                // The low slab covers the square. Only the upper triangle adds rock above it.
-                int low = 0, high = Math.Min(first, 65536);
-                long start = cut.SignedDistance(from.X - bounds.MinX, from.Y - bounds.MinY, size);
-                long end = cut.SignedDistance(to.X - bounds.MinX, to.Y - bounds.MinY, size);
-                if (ClipAxis(from.X, dx, bounds.MinX, bounds.MaxX, ref low, ref high) &&
-                    ClipAxis(from.Y, dy, bounds.MinY, bounds.MaxY, ref low, ref high) &&
-                    ClipAxis(start, end - start, 0, size, ref low, ref high) &&
-                    ClipAxis(from.Elevation, (long)to.Elevation - from.Elevation,
-                        -WorldPosition.MaximumExtent, cut.UpperElevation + extra, ref low, ref high))
-                    first = Math.Min(first, low);
-            }
             foreach (int obstacle in grid.ObstaclesAt(cell))
                 first = Math.Min(first, SpatialBoxHit(from, to, grid.Obstacle(obstacle), surface, surface + 512));
         }
+    }
+
+    private static int CliffHit(WorldPosition from, WorldPosition to, WorldBox bounds, int crest, long dx, long dy)
+    {
+        if (dx == 0 && dy == 0)
+            return SpatialBoxHit(from, to, bounds, -WorldPosition.MaximumExtent, crest - 1);
+
+        // Use the entire chord through this cell so the test is independent of where a projectile tick ends.
+        int enter = int.MinValue, exit = int.MaxValue;
+        if (!ClipAxis(from.X, dx, bounds.MinX, bounds.MaxX, ref enter, ref exit) ||
+            !ClipAxis(from.Y, dy, bounds.MinY, bounds.MaxY, ref enter, ref exit) || enter >= exit)
+            return 65537;
+        int midpoint = (int)(((long)enter + exit) / 2);
+        if ((uint)midpoint > 65536) return 65537;
+        long elevation = from.Elevation * 65536L + (to.Elevation - (long)from.Elevation) * midpoint;
+        return elevation < crest * 65536L ? midpoint : 65537;
     }
 
     private static bool AtMost(long start, long delta, long ceiling, ref int low, ref int high)

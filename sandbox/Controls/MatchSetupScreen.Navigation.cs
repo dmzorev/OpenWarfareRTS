@@ -87,7 +87,7 @@ public sealed partial class MatchSetupScreen
         _playerCountRow.AddChild(_count);
         left.AddChild(_players);
         var fill = new Control { CustomMinimumSize = new(0, 150), SizeFlagsVertical = Control.SizeFlags.ExpandFill }; left.AddChild(fill);
-        left.AddChild(new Label { Text = "Одинаковый альянс — союзники. Фракция пока одна: OpenWarfare RTS.", Modulate = new("#9ba98e") });
+        left.AddChild(new Label { Text = "Цвет следует за игроком при смене старта.\nИгроки одного альянса — союзники.", Modulate = new("#9ba98e") });
         left.AddChild(_status);
         var right = new VBoxContainer { CustomMinimumSize = new(260, 0) }; body.AddChild(right);
         right.AddChild(_preview); _preview.GuiInput += input => { if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && Editable) ShowPage("maps"); };

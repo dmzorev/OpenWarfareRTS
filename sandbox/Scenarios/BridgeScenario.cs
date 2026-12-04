@@ -288,7 +288,7 @@ internal static class BridgeScenario
         var lower = top with { Elevation = 0 };
         var beneath = UnderpassScenario.Point(12.5f, 8.5f);
         var outside = UnderpassScenario.Point(10.5f, 4.5f);
-        var cliff = UnderpassScenario.Point(16.375f, 8.5f, UnderpassScenario.CliffLevel);
+        var cliff = UnderpassScenario.Point(17.375f, 8.5f, UnderpassScenario.CliffLevel);
         var openCliff = cliff with { Y = outside.Y };
         foreach (var projectile in new[] { ProjectileKind.Hitscan, ProjectileKind.Cannon })
         {
@@ -297,19 +297,19 @@ internal static class BridgeScenario
             CheckCombat(top, lower, expected: false, projectile, fog: false);
             CheckCombat(lower, beneath, expected: true, projectile, fog: true);
             CheckCombat(lower, outside, expected: true, projectile, fog: true);
-            CheckCombat(openCliff, outside, expected: true, projectile, fog: true);
-            CheckCombat(openCliff, lower, expected: true, projectile, fog: true);
+            CheckCombat(openCliff, outside, expected: false, projectile, fog: true, visible: true);
+            CheckCombat(openCliff, lower, expected: false, projectile, fog: true, visible: true);
         }
 
-        static void CheckCombat(WorldPosition from, WorldPosition to, bool expected, ProjectileKind projectile, bool fog)
+        static void CheckCombat(WorldPosition from, WorldPosition to, bool expected, ProjectileKind projectile, bool fog, bool? visible = null)
         {
-            var weapon = new WeaponDefinition(8192, 8192, 20, 12, 0, projectile: projectile, projectileSpeed: 1024);
-            var defender = new UnitDefinition("ranger", 100, ["idle", "fire"], weapon: weapon, movable: false, visionRadius: 8192);
+            var weapon = new WeaponDefinition(12288, 12288, 20, 12, 0, projectile: projectile, projectileSpeed: 1024);
+            var defender = new UnitDefinition("ranger", 100, ["idle", "fire"], weapon: weapon, movable: false, visionRadius: 12288);
             using var world = UnderpassScenario.Create([Types[1], defender], 0, out _, fog);
             var first = world.AddInitialUnit(1, from, 1);
             var second = world.AddInitialUnit(1, to, 2);
             world.SynchronizeVisibility();
-            if (fog) Check(world.IsVisible(1, second) == expected && world.IsVisible(2, first) == expected,
+            if (fog) Check(world.IsVisible(1, second) == (visible ?? expected) && world.IsVisible(2, first) == (visible ?? expected),
                 $"Bridge visibility did not match the segment {from} → {to}.");
             world.Step([new(1, 0, 1, CommandKind.AttackTarget, first, TargetEntity: second),
                 new(1, 0, 2, CommandKind.AttackTarget, second, TargetEntity: first)]);
@@ -448,10 +448,13 @@ internal static class UnderpassScenario
     internal static NavigationGrid Grid(bool lower, byte road = 0, byte grass = 0)
     {
         var cells = from y in Enumerable.Range(0, Depth) from x in Enumerable.Range(0, Width) select (x, y);
-        return new(Width, Depth, lower ? null : Deck, terrain: cells.Select(p => LowLane(p.x) || p.y is >= North and < South ? road : grass),
-            surface: cells.Select(p => new SurfaceSample(LowLane(p.x) ?
-                !lower && OnDeck(p.x, p.y) ? DeckLevel : 0 : p.x >= 16 ? CliffLevel : DeckLevel)),
-            solidCliffs: true);
+        bool Bank(int x, int y) => (x == West || x == East - 1) && (lower || !OnDeck(x, y));
+        bool Cliff(int x, int y) => x == 16 || Bank(x, y);
+        return new(Width, Depth, lower ? null : Deck,
+            terrain: cells.Select(p => LowLane(p.x) || p.y is >= North and < South ? road : grass),
+            surface: cells.Select(p => new SurfaceSample(p.x >= 16 ? CliffLevel :
+                !LowLane(p.x) || Bank(p.x, p.y) || !lower && OnDeck(p.x, p.y) ? DeckLevel : 0)),
+            cliffs: cells.Where(p => Cliff(p.x, p.y)).Select(p => new GridCell(p.x, p.y)));
     }
 
     internal static SimulationWorld Create(UnitDefinition[] types, int anchorType, out EntityId bridge, bool fog = true,

@@ -18,7 +18,7 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 	private static readonly (string Type, float X, float Y)[] Starts =
 	[
 		("scout", 5, 7.5f), ("scout", 5, 10), ("scout", 3, 8.5f),
-		("tank", 7.5f, 6), ("apc", 7.5f, 9), ("engineer", 6, 12), ("uav-operator", 4, 5), ("sniper", 3.5f, 11.5f),
+		("tank", 7.5f, 6), ("apc", 8.5f, 8.0f), ("engineer", 6, 12), ("uav-operator", 4, 5), ("sniper", 3.5f, 11.5f),
 		("rocketeer", 2.75f, 5.25f)
 	];
 
@@ -40,7 +40,26 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 					rises[cell] = new(RampRise, 0);
 				}
 			}
-		return new NavigationGrid(Width, Depth, surface: samples, rises: rises);
+		var cliffs = new List<GridCell>();
+		for (int x = PlateauStartX; x < ReliefEndX; x++)
+			AddCliff(x, PlateauStartY - 1, PlateauElevation);
+		for (int y = PlateauStartY; y < ReliefEndY; y++)
+		{
+			if (y < RampStartY) AddCliff(PlateauStartX - 1, y, PlateauElevation);
+			AddCliff(ReliefEndX, y, PlateauElevation);
+		}
+		for (int x = RampStartX; x < ReliefEndX; x++)
+		{
+			if (x < PlateauStartX) AddCliff(x, RampStartY - 1, (x - RampStartX + 1) * RampRise);
+			AddCliff(x, ReliefEndY, Math.Min(x - RampStartX + 1, PlateauStartX - RampStartX) * RampRise);
+		}
+		return new NavigationGrid(Width, Depth, surface: samples, rises: rises, cliffs: cliffs);
+
+		void AddCliff(int x, int y, int crest)
+		{
+			cliffs.Add(new(x, y));
+			samples[y * Width + x] = new(crest);
+		}
 	}
 
 	public SimulationWorld CreateWorld()

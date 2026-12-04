@@ -120,10 +120,8 @@ internal static partial class NavigationBaselineBenchmark
         var partial = new NavigationGrid(9, 7, obstacles: [new WorldBox(3820, 0, 4380, 2800)]);
         var slopes = new SurfaceSample[8 * 6];
         slopes[12] = new(Elevation: 300);
-        var cut = new NavigationGrid(8, 6, surface: slopes, cuts: new Dictionary<int, SurfaceCut>
-        {
-            [14] = new(SurfaceCorner.NorthEast, 600, UpperTerrain: 1)
-        }, solidCliffs: true);
+        slopes[14] = new(Elevation: 600);
+        var cliff = new NavigationGrid(8, 6, surface: slopes, cliffs: [new(6, 1)]);
         var smallSamples = new NavigationGrid(10, 9, [new(5, 4)], cellSize: 350);
         var profiles = new[]
         {
@@ -131,9 +129,9 @@ internal static partial class NavigationBaselineBenchmark
             NavigationBaselineScenario.Vehicle.Locomotor,
             NavigationBaselineScenario.Heavy.Locomotor,
             new Locomotor("transit-only", [TerrainRule.Ground, new(true, false, 1024, 1024)],
-                body: BodyShape.Circle(256), maximumStep: 128)
+                body: BodyShape.Circle(256))
         };
-        foreach (var grid in new[] { separated, transitOnly, partial, cut, smallSamples })
+        foreach (var grid in new[] { separated, transitOnly, partial, cliff, smallSamples })
             foreach (var profile in profiles)
                 VerifyPreparation(grid, profile);
     }

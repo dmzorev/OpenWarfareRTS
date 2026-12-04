@@ -89,7 +89,8 @@ public partial class Sandbox
             aiPlayers: host ? _networkAiPlayers : null, planAi: Plan, lobbySettings: ownerOptions.Serialize(), prepareSettings: Prepare,
             closedPlayers: host ? ownerOptions.Seats.Select((s, i) => (s, i)).Where(p => p.s.Controller == SlotController.None).Select(p => (uint)p.i + 1).ToArray() : null,
             resumeCredential: _networkResume,
-            endpoints: lobby.Endpoints, password: lobby.Password, requestSeat: _networkResume is null && lobby.RequestSeat);
+            endpoints: lobby.Endpoints, password: lobby.Password, requestSeat: _networkResume is null && lobby.RequestSeat,
+            applyLobbyColor: host ? (settings, player, color) => MatchSetupOptions.Parse(settings).WithPlayerColor(player, color)?.Serialize() : null);
         _session = new SandboxSession(network);
         ClosePublications();
         string Map() => MatchSetupOptions.Parse(network.LobbySettings).Map;

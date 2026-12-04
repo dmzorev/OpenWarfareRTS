@@ -19,10 +19,12 @@ public sealed partial class MatchSetupPreview : Control
         QueueRedraw();
     }
 
-    public void SetAssignments(IReadOnlyList<int> slots)
+    public void SetAssignments(MatchSeat[] seats, int count)
     {
         _assigned = new int[_points.Length];
-        for (int i = 0; i < slots.Count; i++) _assigned[slots[i]] = i + 1;
+        for (int i = 0; i < count; i++)
+            if (seats[i].Controller != OpenWarfareRTS.Network.SlotController.None)
+                _assigned[seats[i].Start] = seats[i].ColorFor(i);
         QueueRedraw();
     }
 
@@ -38,16 +40,16 @@ public sealed partial class MatchSetupPreview : Control
         foreach (var obj in _objects)
         {
             var point = map.Position + obj * map.Size;
-            DrawRect(new Rect2(point - Vector2.One * 2, Vector2.One * 4), Sandbox.TeamMarkerColor(0));
+            DrawRect(new Rect2(point - Vector2.One * 2, Vector2.One * 4), PlayerPalette.NeutralMarker);
         }
         var font = GetThemeDefaultFont();
         for (int i = 0; i < _points.Length; i++)
         {
-            uint owner = (uint)_assigned[i];
+            int color = _assigned[i];
             var center = map.Position + _points[i] * map.Size;
             var label = (i + 1).ToString("00");
             var badge = new Rect2(center - new Vector2(15, 11), new(30, 22));
-            var ink = Sandbox.TeamMarkerColor(owner);
+            var ink = color is 0 or MatchSeat.RandomColor ? PlayerPalette.NeutralMarker : PlayerPalette.Marker(color);
             DrawRect(badge, new("#121a13"));
             DrawRect(badge, ink, filled: false, width: 1.5f);
             float textWidth = font.GetStringSize(label, fontSize: 13).X;

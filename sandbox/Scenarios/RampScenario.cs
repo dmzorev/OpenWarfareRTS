@@ -47,7 +47,29 @@ internal sealed class RampScenario(UnitCatalog catalog)
                 rises[cell] = new(0, -RisePerCell);
                 kinds[cell] = road;
             }
-        return new NavigationGrid(Width, Depth, terrain: kinds, surface: samples, rises: rises);
+        var cliffs = new List<GridCell>();
+        byte rock = terrain.TerrainIndex("mountains");
+        (int X, int Y)[] directions = [(-1, 0), (1, 0), (0, -1), (0, 1)];
+        for (int y = 0; y < Depth; y++)
+            for (int x = 0; x < Width; x++)
+            {
+                int cell = y * Width + x;
+                if (samples[cell] != default) continue;
+                int crest = 0;
+                foreach (var (dx, dy) in directions)
+                {
+                    if ((uint)(x + dx) >= Width || (uint)(y + dy) >= Depth) continue;
+                    int neighbor = cell + dx + dy * Width;
+                    bool rampFoot = y == RampFoot && dy == -1 && rises[neighbor] != default;
+                    if (kinds[neighbor] != rock && !rampFoot)
+                        crest = Math.Max(crest, samples[neighbor].Elevation + Math.Abs(rises[neighbor].Y) / 2);
+                }
+                if (crest == 0) continue;
+                cliffs.Add(new(x, y));
+                kinds[cell] = rock;
+                samples[cell] = new(crest);
+            }
+        return new NavigationGrid(Width, Depth, terrain: kinds, surface: samples, rises: rises, cliffs: cliffs);
     }
 
     public SimulationWorld CreateWorld(int workers)

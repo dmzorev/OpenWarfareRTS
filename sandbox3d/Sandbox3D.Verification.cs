@@ -117,7 +117,9 @@ public partial class Sandbox3D
                 }
                 Check(_rocketRan && _rocketAimed && weapon.Animation.IsActive(frame.Tick) &&
                     animation.CurrentAnimation == "RpgFire" && _rockets.VisibleInstanceCount == 1,
-                    "The rocketeer skipped a movement, windup, firing, or projectile frame.");
+                    $"Rocketeer at tick {frame.Tick}: run={_rocketRan}, windup={_rocketAimed}, " +
+                    $"firing={weapon.Animation.IsActive(frame.Tick)}, animation={animation.CurrentAnimation}, " +
+                    $"visible rockets={_rockets.VisibleInstanceCount}.");
                 VerifyReplay(frame);
                 GD.Print($"Sandbox3D verified: cameras, RTS controls, ramp detour, rocketeer run and attack, and replay parity at tick {frame.Tick}.");
                 SetProcess(false);
@@ -227,7 +229,7 @@ public partial class Sandbox3D
 
     private void VerifyReliefPicking()
     {
-        var cliff = new WorldPosition(19 * CellSize + 384, TerrainScenario.ReliefEndY * CellSize, CellSize);
+        var cliff = new WorldPosition(19 * CellSize + 384, TerrainScenario.ReliefEndY * CellSize + CellSize / 2, TerrainScenario.PlateauElevation);
         Check(_terrain.Pick(_camera, Pixel(cliff)) is null, "The ray picked terrain behind a visible cliff face.");
         Click(MouseButton.Right, Pixel(cliff));
         var cursor = Pixel(FirstGoal);

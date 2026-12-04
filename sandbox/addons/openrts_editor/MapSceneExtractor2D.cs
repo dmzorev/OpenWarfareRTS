@@ -56,7 +56,7 @@ internal static class MapSceneExtractor2D
         if (hasCuts && (upperCornerLayer < 0 || upperElevationLayer < 0 ||
             tiles.GetCustomDataLayerType(upperCornerLayer) != Variant.Type.Int ||
             tiles.GetCustomDataLayerType(upperElevationLayer) != Variant.Type.Int))
-            throw Error(layer, "TileSet", "Diagonal cliff tiles require integer UpperCorner and UpperElevation custom data.");
+            throw Error(layer, "TileSet", "Split terrain requires integer UpperCorner and UpperElevation custom data.");
         if ((upperTerrainLayer >= 0 || upperVisualLayer >= 0) && (!hasCuts || upperTerrainLayer < 0 ||
             tiles.GetCustomDataLayerType(upperTerrainLayer) != Variant.Type.String ||
             upperVisualLayer >= 0 && tiles.GetCustomDataLayerType(upperVisualLayer) != Variant.Type.String))
@@ -124,6 +124,10 @@ internal static class MapSceneExtractor2D
                 string? upperVisual = OptionalId(upperVisualLayer);
                 if (upperTerrain is not null && cut == default || upperVisual is not null && upperTerrain is null)
                     throw Error(layer, $"cell {cell}.UpperTerrainId", "Upper terrain requires a cut; upper visuals require upper terrain.");
+                if (cut != default && (cut.UpperElevation != elevation || upperTerrain is null || rise != default))
+                    throw Error(layer, $"cell {cell}.UpperCorner", "Split terrain needs two ground types at the same flat elevation. Use a mountains tile with its crest in Elevation for a cliff.");
+                if (ground == "mountains" && (rise != default || cut != default))
+                    throw Error(layer, $"cell {cell}.Elevation", "A cliff occupies the whole cell and needs one crest elevation.");
                 surface[i] = new((int)elevation, rise.X, rise.Y, cut, upperTerrain, upperVisual);
 
                 string? OptionalId(int index)

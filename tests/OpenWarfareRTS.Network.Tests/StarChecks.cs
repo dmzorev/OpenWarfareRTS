@@ -351,46 +351,73 @@ internal static class StarChecks
             foreach (var session in match.Sessions) { Check(session.Completion.Result == host.Completion.Result); match.Replay(session); }
             Check(File.ReadAllBytes(host.JournalPath).AsSpan().SequenceEqual(File.ReadAllBytes(three.JournalPath)));
         });
-        test("Lobby host configuration replaces guest defaults; NET4.3 restores the host recipe", () => {
+        test("Lobby synchronizes guest colors, ready state and the recipe through reconnect", () => {
             string directory = Path.Combine(Path.GetTempPath(), "openrts-lobby-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
             int port = Port();
+            MatchSetupOptions Setup(string map) => new(map, "supply", 2, 1, 25,
+                [new(SlotController.Human, 0), new(SlotController.Human, 1), new(SlotController.Ai, 2), new(SlotController.None, 3)], ColorSeed: 42);
+            var options = Setup("host");
+            string initial = options.Serialize();
+            var revised = options with { Map = "host-revised", Seats = [options.Seats[0] with { Start = 1 }, options.Seats[1] with { Start = 0 }, options.Seats[2], options.Seats[3]] };
+            string updated = revised.Serialize(), randomized = revised.WithPlayerColor(2, MatchSeat.RandomColor)!.Serialize(),
+                colored = revised.WithPlayerColor(2, 16)!.Serialize();
+            string guestDefaults = Setup("different-local-map").Serialize();
+            MatchDescriptor Describe(string settings) => Descriptor with { ScenarioHash = Wire.Hash(System.Text.Encoding.UTF8.GetBytes(settings)) };
             (MatchDescriptor Descriptor, SimulationWorld World) Prepare(string data)
             {
                 var world = World();
-                if (data == "host-revised") world.SetInitialTeams(new Dictionary<uint, uint> { [1] = 1, [2] = 1 });
-                return (Descriptor with { ScenarioHash = data }, world);
+                if (MatchSetupOptions.Parse(data).Map == "host-revised") world.SetInitialTeams(new Dictionary<uint, uint> { [1] = 1, [2] = 1 });
+                return (Describe(data), world);
             }
             try
             {
-                using var host = new StarSession(true, "127.0.0.1", port, null, Descriptor with { ScenarioHash = "host" }, () => World(), Path.Combine(directory, "host"),
-                    playerCount: 4, aiPlayers: [3], closedPlayers: [4], planAi: (_, _) => [], lobbySettings: "host", prepareSettings: Prepare);
+                using var host = new StarSession(true, "127.0.0.1", port, null, Describe(initial), () => World(), Path.Combine(directory, "host"),
+                    playerCount: 4, aiPlayers: [3], closedPlayers: [4], planAi: (_, _) => [], lobbySettings: initial, prepareSettings: Prepare,
+                    applyLobbyColor: (data, player, color) => MatchSetupOptions.Parse(data).WithPlayerColor(player, color)?.Serialize());
                 Wait(() => host.Status.StartsWith("Лобби", StringComparison.Ordinal), host);
-                using var guest = new StarSession(false, "127.0.0.1", port, host.Fingerprint, Descriptor with { ScenarioHash = "different-local-map" }, () => World(), Path.Combine(directory, "guest"),
-                    playerCount: 4, player: 2, lobbySettings: "different-local-map", prepareSettings: Prepare);
-                using var spectator = new StarSession(false, "127.0.0.1", port, host.Fingerprint, Descriptor, () => World(), Path.Combine(directory, "spectator"),
-                    playerCount: 4, player: 0, lobbySettings: "default", prepareSettings: Prepare);
-                Wait(() => guest.LobbySettings == "host" && spectator.LobbySettings == "host" && host.State.Spectators == 1, host, guest, spectator);
-                host.ConfigureLobby("host-revised", [SlotController.Human, SlotController.Human, SlotController.Ai, SlotController.None]);
-                Wait(() => guest.LobbySettings == "host-revised" && spectator.LobbySettings == "host-revised" && guest.State.Revision == host.State.Revision, host, guest, spectator);
+                using var guest = new StarSession(false, "127.0.0.1", port, host.Fingerprint, Describe(guestDefaults), () => World(), Path.Combine(directory, "guest"),
+                    playerCount: 4, player: 2, lobbySettings: guestDefaults, prepareSettings: Prepare);
+                using var spectator = new StarSession(false, "127.0.0.1", port, host.Fingerprint, Describe(guestDefaults), () => World(), Path.Combine(directory, "spectator"),
+                    playerCount: 4, player: 0, lobbySettings: guestDefaults, prepareSettings: Prepare);
+                Wait(() => guest.LobbySettings == initial && spectator.LobbySettings == initial && host.State.Spectators == 1, host, guest, spectator);
+                host.ConfigureLobby(updated, [SlotController.Human, SlotController.Human, SlotController.Ai, SlotController.None]);
+                Wait(() => guest.LobbySettings == updated && spectator.LobbySettings == updated && guest.State.Revision == host.State.Revision, host, guest, spectator);
                 void Reject(Action action) { try { action(); } catch (InvalidOperationException) { return; } throw new Exception("Expected role rejection"); }
                 Reject(() => guest.ConfigureLobby("foreign", [SlotController.Human, SlotController.Human, SlotController.Ai, SlotController.None]));
                 Reject(() => spectator.Ready(spectator.State.Revision)); Reject(() => spectator.Pause(true));
+                Reject(() => spectator.SelectLobbyColor(14));
                 Reject(() => spectator.Submit(new(0, 0, 0, CommandKind.Stop, new(1))));
                 host.Ready(host.State.Revision); guest.Ready(guest.State.Revision);
-                Wait(() => host.State.Slots.Take(2).All(p => p.Ready), host, guest, spectator); host.Start();
+                Wait(() => host.State.Slots.Take(2).All(p => p.Ready), host, guest, spectator);
+                long oldRevision = host.State.Revision;
+                guest.SelectLobbyColor(MatchSeat.RandomColor);
+                Wait(() => guest.LobbySettings == randomized && spectator.LobbySettings == randomized &&
+                    host.State.Revision > oldRevision && guest.State.Revision == host.State.Revision, host, guest, spectator);
+                Check(host.LobbySettings == randomized && host.State.Slots.Take(2).All(p => !p.Ready), "A random color change kept Ready or altered another setting.");
+                oldRevision = host.State.Revision;
+                guest.SelectLobbyColor(16);
+                Wait(() => guest.LobbySettings == colored && spectator.LobbySettings == colored &&
+                    host.State.Revision > oldRevision && guest.State.Revision == host.State.Revision, host, guest, spectator);
+                Check(host.LobbySettings == colored && host.State.Slots.Take(2).All(p => !p.Ready), "A color change kept Ready or altered another setting.");
+                guest.SelectLobbyColor(1);
+                guest.SelectLobbyColor(17);
+                host.Ready(host.State.Revision); guest.Ready(guest.State.Revision);
+                Wait(() => host.State.Slots.Take(2).All(p => p.Ready), host, guest, spectator);
+                Check(host.LobbySettings == colored, "An occupied or invalid color replaced the guest's choice.");
+                host.Start();
                 Wait(() => Tick(spectator) >= 12 && guest.ResumeCredential is not null, host, guest, spectator);
                 var credential = guest.ResumeCredential!; guest.Dispose();
                 Wait(() => host.State.Phase == MatchPhase.Paused && !host.State.Slots[1].Connected, host, spectator);
-                using var returned = new StarSession(false, "127.0.0.1", port, host.Fingerprint, Descriptor with { ScenarioHash = "different-local-map" }, () => World(), Path.Combine(directory, "returned"),
-                    playerCount: 4, player: 2, lobbySettings: "different-local-map", prepareSettings: Prepare, resumeCredential: credential);
+                using var returned = new StarSession(false, "127.0.0.1", port, host.Fingerprint, Describe(guestDefaults), () => World(), Path.Combine(directory, "returned"),
+                    playerCount: 4, player: 2, lobbySettings: guestDefaults, prepareSettings: Prepare, resumeCredential: credential);
                 Wait(() => returned.ResumeCredential?.Epoch == 2 && returned.State.Revision == host.State.Revision, host, returned, spectator);
-                Check(returned.LobbySettings == "host-revised", "Rejoin lost authoritative recipe");
+                Check(returned.LobbySettings == colored, "Rejoin lost authoritative recipe and colors");
                 long boundary = Tick(host); host.Pause(false); Wait(() => Tick(returned) >= boundary + 8, host, returned, spectator); host.Stop();
                 Wait(() => host.Completion.IsCompleted && returned.Completion.IsCompleted && spectator.Completion.IsCompleted, host, returned, spectator);
                 foreach (var session in new[] { host, returned, spectator })
                 {
                     Check(session.Completion.Result == host.Completion.Result);
-                    using var log = File.OpenRead(session.JournalPath); Check(StarJournal.Replay(log, session.Descriptor, () => Prepare("host-revised").World) == host.Completion.Result);
+                    using var log = File.OpenRead(session.JournalPath); Check(StarJournal.Replay(log, session.Descriptor, () => Prepare(colored).World) == host.Completion.Result);
                     Check(File.ReadAllBytes(session.JournalPath).AsSpan().SequenceEqual(File.ReadAllBytes(host.JournalPath)));
                 }
             }

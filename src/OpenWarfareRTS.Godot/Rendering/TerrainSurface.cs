@@ -41,7 +41,9 @@ internal sealed class TerrainSurface
                     var color = texture is null ? rising ? new Color("#64854c") : raised ? new Color("#527256") : new Color("#394950") :
                         raised && !rising ? new Color("#c3cdaf") : Colors.White;
                     var surface = Surface(texture);
-                    if (cut == default)
+                    if (grid.IsCliff(cell))
+                        CliffCell(x, y, left, top, grid.SurfaceAt(cell).Elevation, surface, color);
+                    else if (cut == default)
                     {
                         var a = Vertex(cell, left, top);
                         var b = Vertex(cell, right, top);
@@ -57,34 +59,28 @@ internal sealed class TerrainSurface
                         var b = VertexAt(right, top, lower);
                         var c = VertexAt(left, bottom, lower);
                         var d = VertexAt(right, bottom, lower);
-                        var lift = Vector3.Up * ((cut.UpperElevation - lower) / (float)WorldPosition.UnitsPerCell);
                         var upperTexture = upperTextureAt?.Invoke(x, y);
                         var upperSurface = upperTexture is null ? surface : Surface(upperTexture);
                         if (cut.DescendingDiagonal)
                         {
                             Top(a, b, d, cut.UpperCorner == SurfaceCorner.NorthEast);
                             Top(a, d, c, cut.UpperCorner == SurfaceCorner.SouthWest);
-                            AddCliff(a, d, a + lift, d + lift);
                         }
                         else
                         {
                             Top(a, b, c, cut.UpperCorner == SurfaceCorner.NorthWest);
                             Top(b, d, c, cut.UpperCorner == SurfaceCorner.SouthEast);
-                            AddCliff(b, c, b + lift, c + lift);
                         }
 
                         void Top(Vector3 p, Vector3 q, Vector3 r, bool upper)
                         {
-                            var offset = upper ? lift : Vector3.Zero;
-                            var shade = upper && upperTexture is not null ? Colors.White :
-                                upper && lift != Vector3.Zero ? color.Darkened(0.14f) : color;
-                            Add(upper ? upperSurface : surface, p + offset, q + offset, r + offset, cell, shade);
+                            Add(upper ? upperSurface : surface, p, q, r, cell,
+                                upper && upperTexture is not null ? Colors.White : color);
                         }
                     }
-                    if (x + 1 < grid.Width)
-                        Join(cell, cell + 1, right, top, right, bottom);
-                    if (y + 1 < grid.Height)
-                        Join(cell, cell + grid.Width, left, bottom, right, bottom);
+                    // Water in the bridge lab is a visual plane below its navigation surface.
+                    if (x + 1 < grid.Width) JoinVisualOverride(cell, cell + 1, right, top, right, bottom);
+                    if (y + 1 < grid.Height) JoinVisualOverride(cell, cell + grid.Width, left, bottom, right, bottom);
                 }
             if (hasUntextured) Finish(untextured);
             if (hasCliffs && untexturedCliffs is not null) Finish(untexturedCliffs);
@@ -99,15 +95,79 @@ internal sealed class TerrainSurface
 
         Vector3 Vertex(int cell, int x, int y) => VertexAt(x, y, visualElevations?[cell] ?? grid.SurfaceElevationAt(cell, x, y));
         static Vector3 VertexAt(int x, int y, int elevation) => new Vector3(x, elevation, y) / WorldPosition.UnitsPerCell;
-        Vector3 Edge(int cell, int x, int y, int towardX, int towardY) =>
-            VertexAt(x, y, visualElevations?[cell] ?? grid.SurfaceElevationAtEdge(cell, x, y, towardX, towardY));
-        void Join(int cell, int neighbor, int x0, int y0, int x1, int y1)
+        void JoinVisualOverride(int cell, int neighbor, int x0, int y0, int x1, int y1)
         {
-            AddCliff(
-                Edge(cell, x0, y0, x1, y1),
-                Edge(cell, x1, y1, x0, y0),
-                Edge(neighbor, x0, y0, x1, y1),
-                Edge(neighbor, x1, y1, x0, y0));
+            if (visualElevations?[cell] is null && visualElevations?[neighbor] is null ||
+                grid.IsCliff(cell) || grid.IsCliff(neighbor)) return;
+            AddCliff(Vertex(cell, x0, y0), Vertex(cell, x1, y1), Vertex(neighbor, x0, y0), Vertex(neighbor, x1, y1));
+        }
+
+        void CliffCell(int x, int y, int left, int top, int crest, SurfaceTool surface, Color color)
+        {
+            Span<Vector3> corners = stackalloc Vector3[4]
+            {
+                VertexAt(left, top, crest), VertexAt(left + size, top, crest),
+                VertexAt(left + size, top + size, crest), VertexAt(left, top + size, crest)
+            };
+            Span<(int X, int Y)> neighbors = [(x, y - 1), (x + 1, y), (x, y + 1), (x - 1, y)];
+            Span<Vector3> edgeStart = stackalloc Vector3[4];
+            Span<Vector3> edgeEnd = stackalloc Vector3[4];
+            for (int side = 0; side < 4; side++)
+            {
+                var (nx, ny) = neighbors[side];
+                int x0 = left + (side is 1 or 2 ? size : 0), y0 = top + (side >= 2 ? size : 0);
+                int next = (side + 1) % 4;
+                int x1 = left + (next is 1 or 2 ? size : 0), y1 = top + (next >= 2 ? size : 0);
+                if ((uint)nx < grid.Width && (uint)ny < grid.Height)
+                {
+                    int neighbor = ny * grid.Width + nx;
+                    edgeStart[side] = Vertex(neighbor, x0, y0);
+                    edgeEnd[side] = Vertex(neighbor, x1, y1);
+                    edgeStart[side].Y = Math.Min(edgeStart[side].Y, corners[side].Y);
+                    edgeEnd[side].Y = Math.Min(edgeEnd[side].Y, corners[side].Y);
+                }
+                else
+                {
+                    edgeStart[side] = corners[side];
+                    edgeEnd[side] = corners[next];
+                }
+            }
+
+            // Two adjacent low edges can share one face along the diagonal through the center.
+            for (int side = 0; side < 4; side++)
+            {
+                int next = (side + 1) % 4, opposite = (side + 2) % 4, previous = (side + 3) % 4;
+                float low = edgeStart[side].Y, high = corners[side].Y;
+                if (low >= high || edgeEnd[side].Y != low || edgeStart[next].Y != low || edgeEnd[next].Y != low ||
+                    edgeStart[opposite].Y != high || edgeEnd[opposite].Y != high ||
+                    edgeStart[previous].Y != high || edgeEnd[previous].Y != high) continue;
+                Add(surface, edgeStart[side], edgeEnd[side], edgeEnd[next], -1, color);
+                Add(surface, corners[side], corners[opposite], corners[previous], -1, color);
+                AddCliff(edgeStart[side], edgeEnd[next], corners[side], corners[opposite]);
+                return;
+            }
+
+            var center = (corners[0] + corners[2]) * 0.5f;
+            Span<Vector3> inner = stackalloc Vector3[4];
+            Span<Vector3> shoulderStart = stackalloc Vector3[4];
+            Span<Vector3> shoulderEnd = stackalloc Vector3[4];
+            for (int side = 0; side < 4; side++) inner[side] = corners[side].Lerp(center, 0.5f);
+            for (int side = 0; side < 4; side++)
+            {
+                int next = (side + 1) % 4;
+                shoulderStart[side] = inner[side] with { Y = edgeStart[side].Y };
+                shoulderEnd[side] = inner[next] with { Y = edgeEnd[side].Y };
+                Add(surface, edgeStart[side], edgeEnd[side], shoulderStart[side], -1, color);
+                Add(surface, edgeEnd[side], shoulderEnd[side], shoulderStart[side], -1, color);
+                AddCliff(shoulderStart[side], shoulderEnd[side], inner[side], inner[next]);
+            }
+            for (int side = 0; side < 4; side++)
+            {
+                int previous = (side + 3) % 4;
+                AddCliff(edgeStart[side], shoulderStart[side], edgeEnd[previous], shoulderEnd[previous]);
+            }
+            Add(surface, inner[0], inner[1], inner[3], -1, color);
+            Add(surface, inner[1], inner[2], inner[3], -1, color);
         }
 
         SurfaceTool Surface(Texture2D? texture)
@@ -131,7 +191,7 @@ internal sealed class TerrainSurface
             builder.Commit(Mesh);
         }
 
-        void Add(SurfaceTool builder, Vector3 a, Vector3 b, Vector3 c, int cell, Color color, bool wallAlongX = false)
+        void Add(SurfaceTool builder, Vector3 a, Vector3 b, Vector3 c, int cell, Color color, bool wallAlongX = false, bool wall = false)
         {
             if (a == b || b == c || a == c) return;
             faces.Add(new(a, b, c, cell));
@@ -140,7 +200,7 @@ internal sealed class TerrainSurface
 
             void Vertex(Vector3 point)
             {
-                var uv = cell >= 0 ? new Vector2(point.X, point.Z)
+                var uv = !wall ? new Vector2(point.X, point.Z)
                     : new Vector2((wallAlongX ? point.X : point.Z) * 0.5f, -point.Y * 0.5f);
                 builder.SetUV(uv);
                 builder.AddVertex(point);
@@ -158,13 +218,13 @@ internal sealed class TerrainSurface
             if (start * end < 0)
             {
                 var crossing = a.Lerp(b, start / (start - end));
-                Add(surface, a, c, crossing, -1, rock, alongX);
-                Add(surface, crossing, d, b, -1, rock, alongX);
+                Add(surface, a, c, crossing, -1, rock, alongX, wall: true);
+                Add(surface, crossing, d, b, -1, rock, alongX, wall: true);
             }
             else
             {
-                Add(surface, a, c, b, -1, rock, alongX);
-                Add(surface, b, c, d, -1, rock, alongX);
+                Add(surface, a, c, b, -1, rock, alongX, wall: true);
+                Add(surface, b, c, d, -1, rock, alongX, wall: true);
             }
         }
     }
@@ -254,27 +314,7 @@ internal sealed class TerrainSurface
         // Keep rounding on the surface we hit even when the next cell starts at a cliff.
         int x = Math.Clamp((int)MathF.Round(hit.X * WorldPosition.UnitsPerCell), left, left + size - 1);
         int y = Math.Clamp((int)MathF.Round(hit.Z * WorldPosition.UnitsPerCell), top, top + size - 1);
-        var cut = _grid.SurfaceCutAt(cell);
-        int elevation = _grid.SurfaceElevationAt(cell, x, y);
-        if (cut == default) return new WorldPosition(x, y, elevation);
-        int pickedHeight = hit.Y * WorldPosition.UnitsPerCell > (cut.UpperElevation + _grid.SurfaceAt(cell).Elevation) * 0.5f
-            ? cut.UpperElevation : _grid.SurfaceAt(cell).Elevation;
-        if (elevation == pickedHeight) return new WorldPosition(x, y, elevation);
-
-        // Rounding adjacent to the diagonal can land on the other triangle.
-        WorldPosition? corrected = null;
-        float error = float.PositiveInfinity;
-        foreach (var offset in new[] { Vector2I.Left, Vector2I.Right, Vector2I.Up, Vector2I.Down })
-        {
-            int px = x + offset.X, py = y + offset.Y;
-            if ((uint)(px - left) >= size || (uint)(py - top) >= size ||
-                _grid.SurfaceElevationAt(cell, px, py) != pickedHeight) continue;
-            float distance = new Vector2(px, py).DistanceSquaredTo(new Vector2(hit.X, hit.Z) * WorldPosition.UnitsPerCell);
-            if (distance >= error) continue;
-            corrected = new(px, py, pickedHeight);
-            error = distance;
-        }
-        return corrected;
+        return new WorldPosition(x, y, _grid.SurfaceElevationAt(cell, x, y));
 
         void TestFaces(FaceGroup group)
         {

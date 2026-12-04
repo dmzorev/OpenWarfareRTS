@@ -566,7 +566,7 @@ public partial class Sandbox
                             var pose = _selectionPoses[id]; var type = _catalog!.Units[pose.UnitType];
                             if (!type.Movable || type.Flight is not null) continue;
                             var profile = type.Locomotor;
-                            if (!_cursorResolvers.TryGetValue(profile, out var resolver)) { resolver = new(grid, profile, grid.HasGeometry || grid.CellSize < 514 || profile.Body != BodyShape.Default || profile.MaximumStep != int.MaxValue || profile.MaximumSlope != int.MaxValue || profile.MaximumDepth != int.MaxValue); _cursorResolvers.Add(profile, resolver); }
+                            if (!_cursorResolvers.TryGetValue(profile, out var resolver)) { resolver = new(grid, profile, grid.HasGeometry || grid.CellSize < 514 || profile.Body != BodyShape.Default || profile.MaximumDepth != int.MaxValue); _cursorResolvers.Add(profile, resolver); }
                             if (!_cursorProfiles.Add((profile, resolver.ComponentAt(pose.Current)))) continue;
                             if (!resolver.HasStoppingTerrain(pose.Current)) { cursor = RtsCursor.Unavailable; break; }
                             if (!resolver.CanStop(point) || !resolver.CanReach(pose.Current, point)) cursor = RtsCursor.AdjustedMove;
@@ -670,7 +670,7 @@ public partial class Sandbox
             _ringBuffer[at + 3] = position.X;
             _ringBuffer[at + 7] = position.Y + (isometric ? SpriteWorldView.GroundMarkerHeight : SpriteWorldView.OverlayHeight);
             _ringBuffer[at + 11] = position.Z;
-            var color = p.Presentation.Owner switch
+            var color = ConfiguredColor(p.Presentation.Owner) is int configured and > 0 ? PlayerPalette.Marker(configured) : p.Presentation.Owner switch
             {
                 1 => new Color(0.6f, 1, 0.6f),
                 >= 3 and <= MapScenario.MaximumPlayers => TeamMarkerColor(p.Presentation.Owner),

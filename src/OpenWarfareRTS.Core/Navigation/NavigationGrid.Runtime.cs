@@ -24,6 +24,10 @@ public sealed partial class NavigationGrid
         if (revision < 0) throw new InvalidDataException("Invalid grid revision.");
         uint[] blocked = new uint[_blocked.Length];
         for (int i = 0; i < blocked.Length; i++) blocked[i] = reader.ReadUInt32();
+        if (_cliffs is not null)
+            for (int i = 0; i < _cliffs.Length; i++)
+                if ((blocked[i] & _cliffs[i]) != _cliffs[i])
+                    throw new InvalidDataException("A cliff cell must remain blocked.");
         bool Flag() { byte value = reader.ReadByte(); if (value > 1) throw new InvalidDataException("Invalid grid flag."); return value != 0; }
         byte[]? terrain = Flag() ? reader.ReadBytes(CellCount) : null;
         if (terrain is not null && terrain.Length != CellCount) throw new EndOfStreamException();

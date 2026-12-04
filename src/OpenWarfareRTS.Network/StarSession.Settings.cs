@@ -6,11 +6,22 @@ namespace OpenWarfareRTS.Network;
 public sealed partial class StarSession
 {
     private readonly Func<string, (MatchDescriptor Descriptor, SimulationWorld World)>? _prepare;
+    private readonly Func<string, uint, int, string?>? _applyLobbyColor;
     private readonly System.Collections.Concurrent.ConcurrentQueue<(string Data, SlotController[] Slots)> _configuration = new();
     private string _settings = "", _initialHash = "";
     private SimulationWorld? _ownedWorld;
     private MatchDescriptor _descriptor = null!;
     public string LobbySettings => Volatile.Read(ref _settings);
+
+    public void SelectLobbyColor(int color)
+    {
+        RequirePlayer();
+        var state = State;
+        if (_prepare is null || state.Match == Guid.Empty || state.Phase != MatchPhase.Lobby)
+            throw new InvalidOperationException("Выбор цвета доступен в лобби.");
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(color);
+        Enqueue(StarProtocol.RequestFrame(StarProtocol.Operation.LobbyColor, state.Revision, (uint)color));
+    }
 
     /// <summary>Game-owned bounded recipe. Only the host can change it, only before Start.</summary>
     public void ConfigureLobby(string settings, IReadOnlyList<SlotController> slots)

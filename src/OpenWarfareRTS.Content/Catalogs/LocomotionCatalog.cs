@@ -59,7 +59,7 @@ public sealed class LocomotionCatalog
                     if (rule.Speed == 0) return TerrainRule.Blocked;
                     return new TerrainRule(rule.Traverse, rule.CanStop ?? rule.Traverse,
                         rule.Speed ?? (rule.Traverse ? 1024 : 0), rule.Cost ?? (rule.Traverse ? 1024 : 0));
-                }), maximumSlope: profile.MaximumSlope, maximumStep: profile.MaximumStep, maximumDepth: profile.MaximumDepth, pathfinding: profile.Pathfinding));
+                }), maximumDepth: profile.MaximumDepth, pathfinding: profile.Pathfinding));
             }
             catch (ArgumentException error) { throw node.Error(id + ".Locomotor", error.Message); }
         }
@@ -74,8 +74,6 @@ public sealed class LocomotionCatalog
     private sealed class LocomotorOptions
     {
         public Dictionary<string, RuleOptions> Terrain { get; set; } = new();
-        public int MaximumSlope { get; set; } = int.MaxValue;
-        public int MaximumStep { get; set; } = int.MaxValue;
         public int MaximumDepth { get; set; } = int.MaxValue;
         public PathfindingStrategy Pathfinding { get; set; } = PathfindingStrategy.Default;
     }

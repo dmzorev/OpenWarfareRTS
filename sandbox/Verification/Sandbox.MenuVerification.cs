@@ -24,9 +24,37 @@ public partial class Sandbox
             }
             CheckSkirmish(_session is null && ((Control)screen.FindChild("MainMenu", owned: false)).Visible, "Main menu started a world.");
             await CaptureMenu("main"); Click("MainSkirmish"); Click("ChooseMap"); await CaptureMenu("maps"); Click("SelectMap1");
-            Choose("Role2", 1); Choose("Role3", 1); Choose("Role4", 2); Choose("Team1", 1); Choose("Team2", 1);
+            Choose("Role2", 1); Choose("Role3", 1); Choose("Role4", 1); Choose("Team1", 1); Choose("Team2", 1);
+            var colors = (OptionButton)screen.FindChild("Color1", owned: false);
+            var popup = colors.GetPopup();
+            CheckSkirmish(colors.Selected == 0 && colors.GetItemId(0) == MatchSeat.RandomColor &&
+                colors.ItemCount == 17 && colors.GetItemText(PlayerPalette.Black) == "Чёрный" &&
+                Enumerable.Range(0, colors.ItemCount).All(i => colors.GetItemIcon(i) is not null &&
+                    !popup.IsItemRadioCheckable(i) && !popup.IsItemCheckable(i) && !colors.IsItemDisabled(i)),
+                "The lobby palette should default to Random and show swatches without radio buttons.");
+            Choose("Color2", 2); Choose("Color4", 4); Choose("Role4", 2);
+            colors = (OptionButton)screen.FindChild("Color1", owned: false);
+            CheckSkirmish(colors.IsItemDisabled(2) && colors.GetItemIcon(2) == PlayerPalette.Swatch(2, muted: true) &&
+                !colors.IsItemDisabled(4) && colors.GetItemIcon(4) == PlayerPalette.Swatch(4),
+                "The palette should mute occupied colors and restore freed colors.");
+            if (_menuCaptures is not null && DisplayServer.GetName() != "headless")
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                colors.ShowPopup();
+                await CaptureMenu("lobby-colors");
+                colors.GetPopup().Hide();
+            }
+            Choose("Color1", 2);
+            CheckSkirmish(colors.Selected == 0, "A disabled color was selected.");
+            Choose("Color1", 4);
+            Choose("Role4", 1);
+            CheckSkirmish(screen.Options.Seats[0].ColorFor(0) == 4 && screen.Options.Seats[3].ColorFor(3) == MatchSeat.RandomColor,
+                "Reopening a seat overrode a selected color.");
+            Choose("Role4", 2); Choose("Color1", PlayerPalette.Black);
             Choose("Start1", 1);
             CheckSkirmish(((OptionButton)screen.FindChild("Start2", owned: false)).Selected == 0, "Occupied starts did not swap.");
+            CheckSkirmish(screen.Options.Seats[0].ColorFor(0) == PlayerPalette.Black && screen.Options.Seats[1].ColorFor(1) == 2,
+                "Exchanging starts exchanged colors.");
             await CaptureMenu("lobby"); Click("AdvancedOptions"); await CaptureMenu("advanced"); Back("advanced"); Back("lobby");
             Click("MainSettings"); await CaptureMenu("settings"); Back("settings");
             Click("MainMultiplayer"); await CaptureMenu("multiplayer"); Back("browser"); Click("MainSkirmish");
@@ -35,7 +63,24 @@ public partial class Sandbox
             CheckSkirmish(_matchSetup is null && _session is not null && _configuredOptions!.Seats[2].Controller == OpenWarfareRTS.Network.SlotController.Ai, "Shell did not launch the selected setup.");
             using var frame = _session!.Frames.AcquireLatest();
             CheckSkirmish(frame is not null && !frame.Poses.ToArray().Any(p => p.Presentation.Owner == 4) && frame.Poses.ToArray().Any(p => p.Presentation.Owner == 3), "Closed slot spawned units or the third AI was lost.");
-            GD.Print("OPENRTS_MENU_PASS: main, skirmish, multiplayer, map catalog, advanced/settings, start exchange, AI and closed slots");
+            var expectedPaint = PlayerPalette.Paint(PlayerPalette.Black);
+            CheckSkirmish(TeamMarkerColor(1) == PlayerPalette.Marker(PlayerPalette.Black) && _configuredOptions!.Seats[0].Start == 1 &&
+                ConfiguredColor(3) is >= 1 and <= MatchSeat.ColorCount and not (2 or PlayerPalette.Black),
+                "The match lost the selected color or start, or reused an occupied color.");
+            foreach (string unit in new[] { "supply-center", "supply-truck" })
+            {
+                var pose = frame!.Poses.ToArray().Single(p => p.Presentation.Owner == 1 && _catalog!.Units[p.UnitType].Id == unit);
+                _sprites!.Apply([pose], 1, frame.Tick, frame.TickRate);
+                CheckSkirmish(_sprites.Node.GetChildren().OfType<MultiMeshInstance3D>().Any(batch =>
+                {
+                    if (batch.Multimesh.VisibleInstanceCount == 0 || !batch.Multimesh.UseCustomData) return false;
+                    var buffer = batch.Multimesh.Buffer;
+                    return buffer.Length >= 20 && SameChannel(buffer[16], expectedPaint.R) &&
+                        SameChannel(buffer[17], expectedPaint.G) && SameChannel(buffer[18], expectedPaint.B);
+                }), "Sprite instances lost the selected color for " + unit);
+            }
+            static bool SameChannel(float actual, float expected) => Mathf.Abs(actual - expected) <= 1f / 255;
+            GD.Print("OPENRTS_MENU_PASS: main, skirmish, multiplayer, map catalog, palette, independent starts, painted buildings and vehicles, AI and closed slots");
             GetTree().Quit();
         }
         catch (Exception error) { GD.PushError(error.ToString()); GetTree().Quit(1); }

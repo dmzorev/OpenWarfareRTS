@@ -13,12 +13,8 @@ public static class TerrainGeometry
         if (minX < body.HalfWidth || minY < body.HalfHeight ||
             maxX > width - body.HalfWidth || maxY > height - body.HalfHeight) return false;
         int size = grid.CellSize;
-        bool graded = (grid.HasSlopedSurface || grid.HasSurfaceCuts || grid.SolidCliffs) && locomotor is not null;
-        int maximumStep = grid.SolidCliffs ? Math.Min(256, locomotor?.MaximumStep ?? 256) : locomotor?.MaximumStep ?? int.MaxValue;
-        var sweep = new WorldBox(minX - body.HalfWidth, minY - body.HalfHeight, maxX + body.HalfWidth, maxY + body.HalfHeight);
-        // Include edges owned by the cell just beyond a tangent on a grid line.
-        int reachX = (body.HalfWidth + size - (graded ? 0 : 1)) / size;
-        int reachY = (body.HalfHeight + size - (graded ? 0 : 1)) / size;
+        int reachX = (body.HalfWidth + size - 1) / size;
+        int reachY = (body.HalfHeight + size - 1) / size;
         int x = Math.Min(from.X / size, grid.Width - 1), y = Math.Min(from.Y / size, grid.Height - 1);
         int endX = Math.Min(to.X / size, grid.Width - 1), endY = Math.Min(to.Y / size, grid.Height - 1);
         long dx = (long)to.X - from.X, dy = (long)to.Y - from.Y;
@@ -26,64 +22,21 @@ public static class TerrainGeometry
         long ax = Math.Abs(dx), ay = Math.Abs(dy);
         long tx = sx > 0 ? (long)(x + 1) * size - from.X : from.X - (long)x * size;
         long ty = sy > 0 ? (long)(y + 1) * size - from.Y : from.Y - (long)y * size;
-        int previous = y * grid.Width + x;
         while (true)
         {
-            int current = y * grid.Width + x;
-            if (!graded && locomotor is not null && Math.Abs((long)grid.SurfaceAt(current).Elevation - grid.SurfaceAt(previous).Elevation) > locomotor.MaximumStep) return false;
-            previous = current;
             for (int cy = Math.Max(0, y - reachY); cy <= Math.Min(grid.Height - 1, y + reachY); cy++)
                 for (int cx = Math.Max(0, x - reachX); cx <= Math.Min(grid.Width - 1, x + reachX); cx++)
                 {
                     int cell = cy * grid.Width + cx;
                     var bounds = new WorldBox(cx * size, cy * size, (cx + 1) * size, (cy + 1) * size);
-                    if ((grid.IsBlocked(cell) || locomotor is not null && !graded &&
-                        Math.Abs((long)grid.SurfaceAt(cell).Elevation - grid.SurfaceAt(current).Elevation) > locomotor.MaximumStep) &&
-                        BodyGeometry.SweptBox(from, to, bounds, body)) return false;
+                    if (grid.IsBlocked(cell) && BodyGeometry.SweptBox(from, to, bounds, body)) return false;
                     if (locomotor is not null && TouchesRestrictedTerrain(grid, cell, bounds, from, to, body, locomotor, stopping: false))
                         return false;
-                    // A tangent still touches the cliff, including edges owned by neighboring cells.
-                    if (graded && sweep.MinX <= bounds.MaxX && sweep.MaxX >= bounds.MinX &&
-                        sweep.MinY <= bounds.MaxY && sweep.MaxY >= bounds.MinY &&
-                        TouchesCliff(grid, cx, cy, cell, bounds, sweep, maximumStep, from, to, body)) return false;
                     foreach (int obstacle in grid.ObstaclesAt(cell)) if (BodyGeometry.SweptBox(from, to, grid.Obstacle(obstacle), body)) return false;
                 }
             if (x == endX && y == endY) return true;
             if (x != endX && (y == endY || tx * ay <= ty * ax)) { x += sx; tx += size; }
             else { y += sy; ty += size; }
-        }
-    }
-
-    private static bool TouchesCliff(NavigationGrid grid, int x, int y, int cell, WorldBox bounds, WorldBox sweep,
-        int maximumStep, WorldPosition from, WorldPosition to, BodyShape body)
-    {
-        int size = grid.CellSize, left = bounds.MinX, top = bounds.MinY, right = bounds.MaxX, bottom = bounds.MaxY;
-        var cut = grid.SurfaceCutAt(cell);
-        if (cut != default && cut.UpperElevation - grid.SurfaceAt(cell).Elevation > maximumStep &&
-            BodyGeometry.SweptSegment(from, to, new(left, cut.DescendingDiagonal ? top : bottom),
-                new(right, cut.DescendingDiagonal ? bottom : top), body)) return true;
-
-        // A flat edge can meet a ramp at the same height. Test the shared edge, keeping the full body clear of a cliff.
-        return sweep.MaxX >= right && x + 1 < grid.Width && Blocks(cell + 1, right, top, right, bottom) ||
-            sweep.MaxY >= bottom && y + 1 < grid.Height && Blocks(cell + grid.Width, left, bottom, right, bottom);
-
-        bool Blocks(int neighbor, int x0, int y0, int x1, int y1)
-        {
-            int start = grid.SurfaceElevationAtEdge(cell, x0, y0, x1, y1) - grid.SurfaceElevationAtEdge(neighbor, x0, y0, x1, y1);
-            int end = grid.SurfaceElevationAtEdge(cell, x1, y1, x0, y0) - grid.SurfaceElevationAtEdge(neighbor, x1, y1, x0, y0);
-            return BlocksAbove(start, end) || BlocksAbove(-start, -end);
-
-            bool BlocksAbove(int a, int b)
-            {
-                if (a <= maximumStep && b <= maximumStep) return false;
-                int low = 0, high = size;
-                // Round toward the traversable part to keep clearance at fractional wall endpoints.
-                if (a <= maximumStep) low = (int)((long)size * (maximumStep - a) / (b - a));
-                else if (b <= maximumStep) high = size - (int)((long)size * (maximumStep - b) / (a - b));
-                return BodyGeometry.SweptBox(from, to, x0 == x1
-                    ? new(x0, y0 + low, x1, y0 + high)
-                    : new(x0 + low, y0, x0 + high, y1), body);
-            }
         }
     }
 

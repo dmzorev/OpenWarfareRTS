@@ -56,11 +56,14 @@ public sealed partial class StarSession : IDisposable
         TimeSpan? timeout = null, string lobbySettings = "",
         Func<string, (MatchDescriptor Descriptor, SimulationWorld World)>? prepareSettings = null,
         IReadOnlyList<uint>? closedPlayers = null, MatchResumeCredential? resumeCredential = null, MatchAdmissionPolicy? admissionPolicy = null,
-        MatchJoinGrant? admission = null, DirectoryIdentity? accountIdentity = null, IReadOnlyList<MatchEndpoint>? endpoints = null, string password = "", bool requestSeat = false)
+        MatchJoinGrant? admission = null, DirectoryIdentity? accountIdentity = null, IReadOnlyList<MatchEndpoint>? endpoints = null, string password = "", bool requestSeat = false,
+        Func<string, uint, int, string?>? applyLobbyColor = null)
     {
         if (password.Length > 64 || password.Any(char.IsControl)) throw new ArgumentException("Пароль матча — до 64 символов.");
         if (requestSeat && (host || player == 0 || resumeCredential is not null || admission is not null))
             throw new ArgumentException("Новое место запрашивает только подключающийся игрок.");
+        if (applyLobbyColor is not null && (!host || prepareSettings is null))
+            throw new ArgumentException("Цвета утверждаются хостом в лобби с настраиваемыми параметрами.");
         _requestSeat = requestSeat;
         _password = password;
         playerCount = admission?.PlayerCount ?? playerCount;
@@ -88,6 +91,7 @@ public sealed partial class StarSession : IDisposable
         _admissionGate = admissionPolicy is null ? null : new(admissionPolicy); _joinGrant = admission; _accountIdentity = accountIdentity;
         _resumeCredential = resumeCredential;
         IsHost = host; _player = host ? 1u : player; _descriptor = descriptor; _prepare = prepareSettings; _settings = lobbySettings;
+        _applyLobbyColor = applyLobbyColor;
         if (prepareSettings is not null) ValidateSettings(lobbySettings); JournalPath = journalPath; _planAi = planAi;
         _state = new(host ? Guid.NewGuid() : Guid.Empty, 1, 0, MatchPhase.Lobby,
             Enumerable.Range(1, playerCount).Select(p => new MatchSlot((uint)p, closedPlayers?.Contains((uint)p) == true ? SlotController.None : ai.Contains((uint)p) ? SlotController.Ai : SlotController.Human, host && p == 1, false)), "Лобби");

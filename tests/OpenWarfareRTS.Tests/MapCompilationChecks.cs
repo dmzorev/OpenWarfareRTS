@@ -356,24 +356,26 @@ internal static class MapCompilationChecks
             NavigationChecks.Reject<ContentException>(() => MapCompiler.Compile(Source(cells), catalog));
         });
 
-        test("Maps compiled: v4 diagonal cuts affect identity and reject invalid surfaces", () =>
+        test("Maps compiled: whole cliff cells use the authored crest and reject old cliff cuts", () =>
         {
-            var catalog = units.Value;
+            var catalog = LiveContent.Manifest("topdown/game.yaml").LoadUnits();
             var grass = new MapLayer(["grass"], new int[4]);
+            var ground = new MapLayer(["grass", "mountains"], [1, 0, 0, 0]);
             var cells = new MapSurfaceCell[4];
-            MapSource Source() => new("cuts", false, 2, 2, grass, grass, [], [], surface: cells);
+            MapSource Source() => new("cliffs", false, 2, 2, ground, grass, [], [], surface: cells);
             var flat = MapCompiler.Compile(Source(), catalog);
-            cells[0] = new(0, Cut: new(OpenWarfareRTS.Core.Navigation.SurfaceCorner.NorthWest, 1024));
-            var cut = MapCompiler.Compile(Source(), catalog);
-            cells[0] = cells[0] with { Cut = cells[0].Cut with { UpperCorner = OpenWarfareRTS.Core.Navigation.SurfaceCorner.SouthEast } };
-            var opposite = MapCompiler.Compile(Source(), catalog);
-            NavigationChecks.Check(flat.GameplayFingerprint != cut.GameplayFingerprint &&
-                cut.GameplayFingerprint != opposite.GameplayFingerprint &&
-                MapCompiler.Read(new("cut map", cut.Write()), catalog).Write() == cut.Write(),
-                "A diagonal cut or its orientation was lost in the map identity.");
-            cells[0] = cells[0] with { RiseX = 128 };
+            NavigationChecks.Check(!flat.Map.Grid.HasCliffs && flat.Map.Grid.FlightObstacleHeight(0) > 0,
+                "A flat authored surface disabled clearance for decorative mountains.");
+            cells[0] = new(1024);
+            var cliff = MapCompiler.Compile(Source(), catalog);
+            var restored = MapCompiler.Read(new("cliff map", cliff.Write()), catalog);
+            var grid = restored.Map.Grid;
+            NavigationChecks.Check(flat.GameplayFingerprint != cliff.GameplayFingerprint && restored.Write() == cliff.Write() &&
+                grid.IsCliff(0) && grid.IsBlocked(0) && grid.SurfaceAt(0).Elevation == 1024 && grid.FlightObstacleHeight(0) == 0,
+                "The authored cliff was lost, or the flight obstacle offset was added again.");
+            cells[0] = new(1024, RiseX: 128);
             NavigationChecks.Reject<ContentException>(() => MapCompiler.Compile(Source(), catalog));
-            cells[0] = new(1024, Cut: cells[0].Cut);
+            cells[1] = new(0, Cut: new(OpenWarfareRTS.Core.Navigation.SurfaceCorner.SouthEast, 1024), UpperTerrainId: "mud");
             NavigationChecks.Reject<ContentException>(() => MapCompiler.Compile(Source(), catalog));
         });
 

@@ -119,20 +119,20 @@ internal static class FootprintChecks
             world.AddInitialUnit(0, new(3072 - 190, 3072 - 190)); NavigationChecks.Check(world.Count == 1, "Valid point outside rounded corner was rejected");
             NavigationChecks.Reject<ArgumentException>(() => world.AddInitialUnit(0, new(3072 - 180, 3072 - 180)));
         });
-        test("N2: locomotor slope, step and depth limits constrain geometry and elevation follows the surface", () =>
+        test("N2: depth limits constrain traversal and elevation follows the surface", () =>
         {
-            foreach (string kind in new[] { "slope", "step", "depth" })
-            {
-                var surface = Enumerable.Range(0, 128).Select(c => c % 16 == 7 ? kind switch { "slope" => new SurfaceSample(Slope: 2000), "step" => new SurfaceSample(Elevation: 1024), _ => new SurfaceSample(Depth: 512) } : default).ToArray();
-                var profile = new Locomotor(kind, [TerrainRule.Ground], maximumSlope: 1000, maximumStep: 128, maximumDepth: 256);
-                using var w = new SimulationWorld([Mover(profile: profile)], 16384, 8192, navigationGrid: new(16, 8, surface: surface)); w.AddInitialUnit(0, new(2048, 4096)); Move(w, 1, new(14336, 4096)); Finish(w);
-                NavigationChecks.Check(Pose(w, 1).Current.X < 7168, "Ignored " + kind + " limit");
-            }
+            var surface = Enumerable.Range(0, 128).Select(c => c % 16 == 7 ? new SurfaceSample(Depth: 512) : default);
+            var profile = new Locomotor("shallow", [TerrainRule.Ground], maximumDepth: 256);
+            using var w = new SimulationWorld([Mover(profile: profile)], 16384, 8192, navigationGrid: new(16, 8, surface: surface));
+            w.AddInitialUnit(0, new(2048, 4096));
+            Move(w, 1, new(14336, 4096));
+            Finish(w);
+            NavigationChecks.Check(Pose(w, 1).Current.X < 7168, "Ignored depth limit");
             var ramp = new NavigationGrid(12, 8, surface: Enumerable.Range(0, 96).Select(c => new SurfaceSample(Elevation: c % 12 * 64)));
             using var raised = new SimulationWorld([Mover()], 12288, 8192, navigationGrid: ramp); raised.AddInitialUnit(0, new(2048, 4096, 128)); Move(raised, 1, new(10240, 4096)); Finish(raised);
             NavigationChecks.Check(raised.MovingCount == 0 && Pose(raised, 1).Current.Elevation == 640, "Ground elevation broke waypoint completion");
         });
-        test("N2: ramp planes keep a large body grounded and a shared cliff edge blocks it", () =>
+        test("N2: ramp planes keep a large body grounded and a full cliff cell blocks it", () =>
         {
             const int size = WorldPosition.UnitsPerCell, width = 12, depth = 6, rise = 128;
             var samples = Enumerable.Range(0, width * depth).Select(cell =>
@@ -142,8 +142,9 @@ internal static class FootprintChecks
                     new SurfaceSample(x < 8 ? 4 * rise : size);
             }).ToArray();
             var slopes = Enumerable.Range(0, samples.Length).Select(cell => cell % width < 4 ? new SurfaceRise(rise) : default);
-            var grid = new NavigationGrid(width, depth, surface: samples, rises: slopes);
-            var profile = new Locomotor("ramp", [TerrainRule.Ground], maximumSlope: rise, maximumStep: 0);
+            var grid = new NavigationGrid(width, depth, surface: samples, rises: slopes,
+                cliffs: Enumerable.Range(0, depth).Select(y => new GridCell(8, y)));
+            var profile = new Locomotor("ramp", [TerrainRule.Ground]);
             using var world = new SimulationWorld([Mover(radius: 384, profile: profile)], width * size, depth * size, navigationGrid: grid);
             var start = new WorldPosition(size + 377, 3 * size + 128, -500);
             world.AddInitialUnit(0, start);
@@ -159,13 +160,13 @@ internal static class FootprintChecks
                 previous = current.Elevation;
                 world.Step();
             }
-            NavigationChecks.Check(Pose(world, 1).Current == goal, "A zero-step profile failed to follow connected ramp cells");
+            NavigationChecks.Check(Pose(world, 1).Current == goal, "A grounded unit failed to follow connected ramp cells");
             Move(world, 1, new(9 * size + 128, start.Y, size));
             Finish(world);
             NavigationChecks.Check(Pose(world, 1).Current is { X: < 8 * size - 384, Elevation: 4 * rise }, "Body crossed or touched the cliff");
-            var wide = new DestinationResolver(grid, new Locomotor("wide", [TerrainRule.Ground], BodyShape.Box(size, 384), maximumStep: 0));
-            NavigationChecks.Check(!wide.CanStop(new(9 * size, start.Y)) && wide.CanStop(new(9 * size + 1, start.Y)),
-                "A body tangent to the cliff from the high side was not kept clear");
+            var wide = new DestinationResolver(grid, new Locomotor("wide", [TerrainRule.Ground], BodyShape.Box(size, 384)));
+            NavigationChecks.Check(!wide.CanStop(new(10 * size - 1, start.Y)) && wide.CanStop(new(10 * size + 1, start.Y)),
+                "A large body clipped the full cliff cell from the high side");
 
             using var state = new MemoryStream();
             using var writer = new BinaryWriter(state, System.Text.Encoding.UTF8, leaveOpen: true);
@@ -174,10 +175,10 @@ internal static class FootprintChecks
             state.Position = 0;
             using var reader = new BinaryReader(state);
             var restored = grid.ReadRuntimeState(reader);
-            NavigationChecks.Check(restored.IsBlocked(editedCell) && restored.SurfaceElevationAt(start) == grid.SurfaceElevationAt(start),
+            NavigationChecks.Check(restored.IsBlocked(editedCell) && restored.IsCliff(8) && restored.SurfaceElevationAt(start) == grid.SurfaceElevationAt(start),
                 "Runtime grid restore lost the immutable ramp geometry");
         });
-        test("Diagonal ramp: zero-step locomotor ascends and descends at exact XY", () =>
+        test("Diagonal ramp: ground mover ascends and descends at exact XY", () =>
         {
             const int size = WorldPosition.UnitsPerCell, side = 10, rise = 128;
             var samples = new SurfaceSample[side * side];
@@ -190,9 +191,7 @@ internal static class FootprintChecks
                     rises[i] = new(AxisRise(x), AxisRise(y));
                 }
             var grid = new NavigationGrid(side, side, surface: samples, rises: rises);
-            var profile = new Locomotor("diagonal", [TerrainRule.Ground], maximumSlope: 182, maximumStep: 0);
-            var steep = new DestinationResolver(grid, new Locomotor("steep", [TerrainRule.Ground], maximumSlope: 181));
-            NavigationChecks.Check(!steep.CanStop(new(4 * size + 512, 4 * size + 512)), "Steep diagonal slope accepted a weaker locomotor.");
+            var profile = new Locomotor("diagonal", [TerrainRule.Ground]);
             using var world = new SimulationWorld([Mover(profile: profile)], side * size, side * size, navigationGrid: grid);
             var low = new WorldPosition(1501, 1713);
             var high = new WorldPosition(8451, 8687, 10 * rise);
@@ -220,51 +219,26 @@ internal static class FootprintChecks
             static int AxisRise(int cell) => cell is >= 2 and < 7 ? rise : 0;
             static int Height(int cell) => Math.Clamp(cell - 2, 0, 5) * rise + AxisRise(cell) / 2;
         });
-        test("Diagonal cliff: a traversable section between two cliff faces preserves body clearance", () =>
-        {
-            var grid = new NavigationGrid(2, 1, surface: [new(32), new(64)], rises: [new(64, 256), default]);
-            foreach (var body in new[] { BodyShape.Circle(128), BodyShape.Box(128, 128) })
-            {
-                var profile = new Locomotor("step", [TerrainRule.Ground], body, maximumStep: 64);
-                var resolver = new DestinationResolver(grid, profile);
-                NavigationChecks.Check(resolver.CanStop(new(1024, 512)) && resolver.CanReach(new(512, 512), new(1536, 512)),
-                    "A shallow crossing between the cliffs is blocked.");
-                NavigationChecks.Check(!resolver.CanStop(new(1024, 160)) && !resolver.CanStop(new(1024, 864)) &&
-                    !resolver.CanStop(new(1024, 350)), "Cliffs or swept body clearance were ignored.");
-                NavigationChecks.Check(!resolver.CanStop(new(1024 - body.HalfWidth, 160)) &&
-                    resolver.CanStop(new(1023 - body.HalfWidth, 160)), "Cliff clearance did not distinguish tangency from a gap.");
-                using var world = new SimulationWorld([new("unit", 100, body: body, locomotor: profile)], 2048, 1024, navigationGrid: grid);
-                world.AddInitialUnit(0, new(500, 512));
-                var goal = new WorldPosition(1513, 512, 64);
-                Move(world, 1, goal);
-                Finish(world);
-                NavigationChecks.Check(Pose(world, 1).Current == goal, "The route follower could not move through the shallow crossing.");
-            }
-        });
-        test("Diagonal cliff halves: height, clearance and step limit apply within one cell", () =>
+        test("Cliff cells: diagonal contact closes the corner and height seams do not block empty cells", () =>
         {
             const int size = WorldPosition.UnitsPerCell;
-            var grid = new NavigationGrid(1, 1, surface: [default],
-                cuts: new Dictionary<int, SurfaceCut> { [0] = new(SurfaceCorner.NorthEast, size) });
-            var high = new WorldPosition(768, 256, size);
-            var low = new WorldPosition(256, 768);
-            NavigationChecks.Check(grid.SurfaceElevationAt(high) == size && grid.SurfaceElevationAt(low) == 0 &&
-                grid.SurfaceElevationAt(new WorldPosition(512, 512)) == size, "A triangle or diagonal tie used the wrong height.");
+            var grid = new NavigationGrid(2, 2, surface: [new(size), default, new(size), new(size)],
+                cliffs: [new(0, 0), new(1, 1)]);
+            var left = grid.Center(2);
+            var right = grid.Center(1);
             foreach (var body in new[] { BodyShape.Circle(128), BodyShape.Box(128, 64) })
             {
-                var strict = new Locomotor("strict", [TerrainRule.Ground], body, maximumStep: size - 1);
-                var resolver = new DestinationResolver(grid, strict);
-                NavigationChecks.Check(resolver.CanStop(high) && resolver.CanStop(low) && !resolver.CanReach(high, low) &&
-                    !resolver.CanStop(new(560, 512)), "One triangle was blocked or a swept body crossed the wall.");
-
-                var stepping = new Locomotor("step", [TerrainRule.Ground], body, maximumStep: size);
-                using var world = new SimulationWorld([new("unit", 100, body: body, locomotor: stepping)], size, size, navigationGrid: grid);
-                world.AddInitialUnit(0, high with { Elevation = -1 });
-                NavigationChecks.Check(Pose(world, 1).Current == high, "Spawn did not select the upper triangle.");
-                Move(world, 1, low);
-                Finish(world);
-                NavigationChecks.Check(Pose(world, 1).Current == low, "A locomotor with sufficient step could not cross the wall.");
+                var resolver = new DestinationResolver(grid, Locomotor.Default.WithBody(body));
+                NavigationChecks.Check(!resolver.CanStop(grid.Center(0)) && !resolver.CanStop(grid.Center(3)) &&
+                    !resolver.CanReach(left, right) && !TerrainGeometry.Clear(grid, left, right, body),
+                    "A diagonal gap appeared between closed cliff cells.");
             }
+            NavigationChecks.Check(grid.WithBlocked(0, false).IsBlocked(0) &&
+                grid.Compose(new Dictionary<int, CellOverride> { [0] = new(Traverse: true) }, grid).IsBlocked(0),
+                "A runtime patch reopened a cliff.");
+            var seam = new NavigationGrid(2, 1, surface: [default, new(size)]);
+            NavigationChecks.Check(!seam.HasGeometry && TerrainGeometry.Clear(seam, seam.Center(0), seam.Center(1), BodyShape.Default),
+                "Navigation recreated an implicit wall from elevation alone.");
         });
         test("Split terrain: both body shapes respect half-cell traversal and stopping", () =>
         {

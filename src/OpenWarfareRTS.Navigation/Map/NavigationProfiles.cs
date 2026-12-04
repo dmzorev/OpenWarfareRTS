@@ -27,8 +27,7 @@ public sealed class NavigationProfiles
         ArgumentNullException.ThrowIfNull(types);
         int maximum = Math.Max(grid.MaximumTerrain, maxFootprintTerrain);
         bool useClearance = grid.HasGeometry || grid.CellSize < 514 || types.Any(t => !t.Aircraft && !t.HasFootprint &&
-            (t.Locomotor.Body != BodyShape.Default || t.Locomotor.MaximumStep != int.MaxValue ||
-                t.Locomotor.MaximumSlope != int.MaxValue || t.Locomotor.MaximumDepth != int.MaxValue));
+            (t.Locomotor.Body != BodyShape.Default || t.Locomotor.MaximumDepth != int.MaxValue));
         foreach (var type in types)
             if (!type.Aircraft && !type.HasFootprint && type.Locomotor.Rules.Count <= maximum)
                 throw new ArgumentException("Unit locomotor does not define every terrain in this grid.");
@@ -41,8 +40,7 @@ public sealed class NavigationProfiles
                 .Select(g =>
                 {
                     var first = g.First();
-                    if (g.Any(p => !p.Rules.SequenceEqual(first.Rules) || p.MaximumDepth != first.MaximumDepth ||
-                        p.MaximumSlope != first.MaximumSlope || p.MaximumStep != first.MaximumStep))
+                    if (g.Any(p => !p.Rules.SequenceEqual(first.Rules) || p.MaximumDepth != first.MaximumDepth))
                         throw new ArgumentException("Conflicting locomotors share an ID.");
                     return first;
                 }).ToArray();
