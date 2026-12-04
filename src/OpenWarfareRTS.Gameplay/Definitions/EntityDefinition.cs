@@ -13,6 +13,7 @@ public sealed record EntityDefinition
     public FlightDefinition? Flight { get; }
     public AirbaseDefinition? Airbase { get; }
     public DroneEscortDefinition? DroneEscort { get; }
+    public int? GuardRadius { get; }
     public HealthDefinition? Health { get; }
     public SpatialDefinition? Spatial { get; }
     public PresentationDefinition? Presentation { get; }
@@ -33,12 +34,12 @@ public sealed record EntityDefinition
         var health = Health ?? throw new InvalidOperationException("A health variant requires a Health capability.");
         return new(id, new(maxHealth, health.Armor, health.Destruction), Spatial, Presentation, Armament,
             Production, Build, Economy, Capturable, Passenger, Transport, ConstructionRange, Supply, Upgrades,
-            TargetCategories, Flight, Airbase, VisionRadius, Sensors, WorkInterval, Transit, TerrainConditions, DroneEscort);
+            TargetCategories, Flight, Airbase, VisionRadius, Sensors, WorkInterval, Transit, TerrainConditions, DroneEscort, GuardRadius);
     }
 
     public EntityDefinition(string id, HealthDefinition? health = null, SpatialDefinition? spatial = null,
         PresentationDefinition? presentation = null, ArmamentDefinition? armament = null,
-        ProducerDefinition? production = null, BuildDefinition? build = null, EconomyDefinition? economy = null, CapturableDefinition? capturable = null, PassengerDefinition? passenger = null, TransportDefinition? transport = null, int constructionRange = 0, SupplyDefinition? supply = null, IEnumerable<UpgradeDefinition>? upgrades = null, TargetCategories? targetCategories = null, FlightDefinition? flight = null, AirbaseDefinition? airbase = null, int visionRadius = 0, SensorDefinition? sensors = null, int workInterval = 1, TransitDefinition? transit = null, TerrainConditionDefinition? terrainConditions = null, DroneEscortDefinition? droneEscort = null)
+        ProducerDefinition? production = null, BuildDefinition? build = null, EconomyDefinition? economy = null, CapturableDefinition? capturable = null, PassengerDefinition? passenger = null, TransportDefinition? transport = null, int constructionRange = 0, SupplyDefinition? supply = null, IEnumerable<UpgradeDefinition>? upgrades = null, TargetCategories? targetCategories = null, FlightDefinition? flight = null, AirbaseDefinition? airbase = null, int visionRadius = 0, SensorDefinition? sensors = null, int workInterval = 1, TransitDefinition? transit = null, TerrainConditionDefinition? terrainConditions = null, DroneEscortDefinition? droneEscort = null, int? guardRadius = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         if (visionRadius < 0 || visionRadius > WorldPosition.MaximumExtent || visionRadius > 0 && spatial is null) throw new ArgumentOutOfRangeException(nameof(visionRadius));
@@ -52,6 +53,8 @@ public sealed record EntityDefinition
         TerrainConditions = terrainConditions;
         if (droneEscort is not null && spatial is null) throw new ArgumentException("Drone escorts require a spatial controller.", nameof(droneEscort));
         DroneEscort = droneEscort;
+        if (guardRadius is < 0 or > WorldPosition.MaximumExtent) throw new ArgumentOutOfRangeException(nameof(guardRadius));
+        GuardRadius = guardRadius;
         TargetCategories = targetCategories ?? TargetCategories.Ground; Flight = flight; Airbase = airbase;
         if (flight is not null && (spatial?.Movable != true || spatial.Footprint is not null || health is null || passenger is not null || airbase is not null ||
             supply is not null && supply.Role != SupplyRole.Truck || flight.Mode != FlightMode.Hover &&

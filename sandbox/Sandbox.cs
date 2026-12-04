@@ -45,7 +45,7 @@ public partial class Sandbox : Node3D
     private Camera3D? _camera;
     private Label? _label;
     private int _count = 10000, _ticks = DiagnosticScenario.DefaultTicks;
-    private bool _verifySimulation, _pacedVerification, _verificationDone;
+    private bool _verifySimulation, _verifyDrones, _pacedVerification, _verificationDone;
     private bool _verifyControls, _verifyRtsControls;
     private bool _buildings, _verifyBuildings, _skirmish, _verifySkirmish;
     private bool _navigation, _navigationL2, _reverseJobs, _leftGoal;
@@ -120,6 +120,7 @@ public partial class Sandbox : Node3D
                 }
                 if (arg == "--aviation") { mapPath = AviationScenario.Map; continue; }
                 if (arg == "--drones") { mapPath = MapScenario.DroneMap; continue; }
+                if (arg == "--verify-drones") { _verifyDrones = _verifySimulation = true; mapPath = MapScenario.DroneMap; continue; }
                 if (arg == "--verify-aviation") { _verifyAviation = _verifySimulation = true; mapPath = AviationScenario.Map; _ticks = AviationScenario.Ticks; continue; }
                 if (arg == "--verify-actions") { _verifyActions = _buildings = _showcase = _paused = true; continue; }
                 if (arg == "--verify-production") { _productionScenario = _buildings = _showcase = _verifySimulation = true; _ticks = 160; continue; }
@@ -453,7 +454,7 @@ public partial class Sandbox : Node3D
                             _selected = _displayPoses[i].Id;
                             break;
                         }
-                RefreshSelection(); UpdateBridgeArtwork(); UpdateRadarContacts(frame); UpdateConstructionView(frame); UpdateCommandPanel(frame);
+                RefreshSelection(); UpdateBridgeArtwork(); UpdateRangeOverlays(frame); UpdateRadarContacts(frame); UpdateConstructionView(frame); UpdateCommandPanel(frame);
                 UpdateSelection(alpha); UpdateRtsCursor(); UpdateFootprintPreview();
             }
             _obstacles?.Apply(frame.Grid);
@@ -543,6 +544,7 @@ public partial class Sandbox : Node3D
                 var report = _session.Completion.GetAwaiter().GetResult();
                 if (frame.Tick != report.Tick || frame.Poses.Length != report.EntityCount)
                     throw new InvalidOperationException("Не опубликован конечный кадр карты.");
+                if (_verifyDrones) VerifyDroneControls(frame);
                 _verificationDone = true;
                 if (_recordPlaytest) SaveLocalReplay();
                 GD.Print("OPENRTS_SIMULATION:" + JsonSerializer.Serialize(report));

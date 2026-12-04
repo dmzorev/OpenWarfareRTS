@@ -29,6 +29,7 @@ iso-quad-drone:
 iso-quad-drone-grenade:
   Inherits: iso-quad-drone
   Model:
+    Scale: 0.75
     States:
       spent: { Tint: [1, 1, 1] }
     Parts:

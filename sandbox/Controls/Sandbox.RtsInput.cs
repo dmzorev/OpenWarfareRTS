@@ -53,44 +53,6 @@ public partial class Sandbox
     {
         var overlay = _rtsOverlay!;
         overlay.RadarContacts.Clear();
-        overlay.FieldRingCount = 0;
-        overlay.FieldBounds = Playfield();
-        foreach (var pose in frame.Poses)
-        {
-            uint owner = pose.Presentation.Owner;
-            var audience = owner == 0 ? RangeOwners.Neutral : Controls(owner) ? RangeOwners.Own : RangeOwners.Enemies;
-            bool selected = _selection.Contains(pose.Id);
-            if (pose.Carrier.Value != 0 || pose.Construction.Active ||
-                !(_rangeStyles[0].Shows(selected, audience) || _rangeStyles[1].Shows(selected, audience) ||
-                  _rangeStyles[2].Shows(selected, audience))) continue;
-            void Ring(int radius, RangeStyle style, bool preparing = false)
-            {
-                if (radius <= 0 || !style.Shows(selected, audience)) return;
-                var color = style.Color;
-                if (preparing) color.A *= 0.33f;
-                int at = overlay.FieldRingCount++;
-                if (at == overlay.FieldRings.Count) overlay.FieldRings.Add((new Vector2[97], color));
-                var points = overlay.FieldRings[at].Points;
-                var center = _sprites!.DisplayPosition(pose, _displayAlpha);
-                for (int i = 0; i < points.Length; i++)
-                {
-                    double angle = i * Math.Tau / 96;
-                    points[i] = _camera!.UnprojectPosition(center + new Vector3(
-                        (float)Math.Cos(angle) * radius / 1024, 0, (float)Math.Sin(angle) * radius / 1024));
-                }
-                overlay.FieldRings[at] = (points, color);
-            }
-            var sensors = _catalog!.Units[pose.UnitType].Sensors;
-            if (sensors is null) continue;
-            // Enemy rings use the known type's nominal ranges, never hidden actors or contacts.
-            Ring(sensors.JamRange, _rangeStyles[0]);
-            bool deployed = !pose.Emitter.Moving && frame.Tick - pose.Emitter.DeployStartTick >= pose.Emitter.DeployTicks;
-            Ring(sensors.StealthRange, _rangeStyles[1], !deployed);
-            int radar = 0;
-            foreach (var detector in sensors.Detectors)
-                if (detector.Channel == "radar") radar = Math.Max(radar, detector.Range);
-            Ring(radar, _rangeStyles[2]);
-        }
         _radarWeapons.Clear();
         if (frame.Contacts.IsEmpty) return;
         var field = Playfield();
@@ -234,7 +196,8 @@ public partial class Sandbox
         var categories = target.Flight is { } flight && victim.Flight.Airborne ? flight.Categories : target.TargetCategories;
         foreach (var id in _selection.Ids)
         {
-            if (!_selectionPoses.TryGetValue(id, out var source) || source.Construction.Active || source.DroneController != default) continue;
+            if (!_selectionPoses.TryGetValue(id, out var source) || source.Construction.Active ||
+                !CanControlPose(source) || !InEscortCommandRange(source, victim.Current)) continue;
             var type = _catalog.Units[source.UnitType];
             if (type.Movable && source.Upgrade.Active) continue;
             if (CanHit(source, fromTransport: false)) return true;
@@ -271,7 +234,34 @@ public partial class Sandbox
             target.Health < _catalog!.Units[target.UnitType].MaxHealth && weapon.Modifier(_catalog.Units[target.UnitType].Armor) > 0
             : Enemy(target) && weapon.Modifier(_catalog!.Units[target.UnitType].Armor) > 0;
     }
-    private EntityId[] Controlled() => _selection.Snapshot().Where(id => _selectionPoses.TryGetValue(id, out var pose) && Controls(pose.Presentation.Owner) && pose.DroneController == default).ToArray();
+    private bool CanControlPose(EntityPose pose) => Controls(pose.Presentation.Owner) &&
+        (pose.DroneController == default || _catalog!.Units[pose.UnitType].Flight?.Ammo == 0);
+
+    private bool InEscortCommandRange(EntityPose pose, WorldPosition point)
+    {
+        if (pose.DroneController == default) return true;
+        if (!_selectionPoses.TryGetValue(pose.DroneController, out var controller) ||
+            _catalog!.Units[controller.UnitType].DroneEscort is not { } escort) return false;
+        long squared = (long)escort.Radius * escort.Radius;
+        return MovementMath.DistanceSquared(controller.Current, point) <= squared &&
+            MovementMath.DistanceSquared(controller.Current, pose.Current) <= squared;
+    }
+
+    private EntityId[] Controlled() => _selection.Snapshot().Where(id => _selectionPoses.TryGetValue(id, out var pose) && CanControlPose(pose)).ToArray();
+
+    private bool CanMoveSelectionTo(WorldPosition point)
+    {
+        if (!CanIssue(UnitActionKind.Move)) return false;
+        foreach (var id in _selection.Ids)
+            if (_selectionPoses.TryGetValue(id, out var pose) && CanControlPose(pose) && InEscortCommandRange(pose, point)) return true;
+        return false;
+    }
+
+    private string SelectionType(EntityPose pose)
+    {
+        var binding = _catalog!.Presentations[pose.UnitType];
+        return binding.SelectionType ?? binding.UnitId;
+    }
     private bool HasAttackMount(EntityPose pose, UnitDefinition type) =>
         !(type.Movable && pose.Upgrade.Active) &&
         (type.Weapons.Where((m, i) => type.MountEnabled(i, pose.Upgrade.Completed)).Any(m => m.Weapon.Effect == WeaponEffect.Damage) ||
@@ -286,19 +276,20 @@ public partial class Sandbox
             _canMove = _canAttack = _canAttackMove = _canRepair = _canControl = false;
             foreach (var id in _selection.Ids)
             {
-                if (!_selectionPoses.TryGetValue(id, out var pose) || !Controls(pose.Presentation.Owner)) { _canControl = false; break; }
-                if (pose.DroneController != default) continue;
+                if (!_selectionPoses.TryGetValue(id, out var pose) || !CanControlPose(pose)) { _canControl = false; break; }
                 _canControl = true;
                 if (pose.Construction.Active) continue;
                 var type = _catalog.Units[pose.UnitType];
                 _canMove |= type.Movable && !pose.Upgrade.Active || type.TaskQueues.Count > 0;
                 bool damage = HasAttackMount(pose, type);
-                _canAttack |= damage || pose.EscortArmed && !(type.Movable && pose.Upgrade.Active); _canAttackMove |= damage && type.Movable;
+                _canAttack |= damage || pose.EscortArmed && !(type.Movable && pose.Upgrade.Active);
+                _canAttackMove |= damage && type.Movable && pose.DroneController == default;
                 _canRepair |= type.Weapons.Any(m => m.Weapon.Effect == WeaponEffect.Repair);
             }
             _availabilityRevision = _selection.Revision;
         }
-        if (kind is UnitActionKind.Land or UnitActionKind.ReturnToBase) return _canControl && Controlled().Any(id => _catalog.Units[_selectionPoses[id].UnitType].Flight is { } flight && (kind != UnitActionKind.Land || !flight.NeedsRunway));
+        if (kind is UnitActionKind.Land or UnitActionKind.ReturnToBase) return _canControl && Controlled().Any(id => _selectionPoses[id].DroneController == default &&
+            _catalog.Units[_selectionPoses[id].UnitType].Flight is { } flight && (kind != UnitActionKind.Land || !flight.NeedsRunway));
         if (kind == UnitActionKind.Enter) return Controlled().Any(id => _catalog.Units[_selectionPoses[id].UnitType].Passenger is not null);
         if (kind == UnitActionKind.Pickup) return CanPickupWithSelection();
         if (kind is UnitActionKind.Unload or UnitActionKind.UnloadAt) return SelectedTransports().Length > 0;
@@ -343,10 +334,11 @@ public partial class Sandbox
         {
             var type = _catalog!.Units[_selectionPoses[id].UnitType];
             return kind switch {
-                UnitActionKind.Move => type.Movable && !_selectionPoses[id].Upgrade.Active || type.TaskQueues.Count > 0,
-                UnitActionKind.AttackMove => type.Movable && HasAttackMount(_selectionPoses[id], type),
+                UnitActionKind.Move => InEscortCommandRange(_selectionPoses[id], point) && (type.Movable && !_selectionPoses[id].Upgrade.Active || type.TaskQueues.Count > 0),
+                UnitActionKind.AttackMove => type.Movable && _selectionPoses[id].DroneController == default && HasAttackMount(_selectionPoses[id], type),
                 UnitActionKind.Attack => HasAttackMount(_selectionPoses[id], type) || _selectionPoses[id].EscortArmed && !(type.Movable && _selectionPoses[id].Upgrade.Active),
-                UnitActionKind.Land => type.Flight is { NeedsRunway: false }, UnitActionKind.ReturnToBase => type.Flight is not null,
+                UnitActionKind.Land => _selectionPoses[id].DroneController == default && type.Flight is { NeedsRunway: false },
+                UnitActionKind.ReturnToBase => _selectionPoses[id].DroneController == default && type.Flight is not null,
                 UnitActionKind.Repair => type.Weapons.Any(m => m.Weapon.Effect == WeaponEffect.Repair), _ => true };
         });
         if (kind == UnitActionKind.Attack)
@@ -360,7 +352,7 @@ public partial class Sandbox
         { _notice = "Выберите повреждённую союзную технику, здание или мост для ремонта."; return false; }
         var recipients = ids.Where(id => target.Value == 0 || !_selectionPoses.TryGetValue(target, out var victim) ||
             (kind == UnitActionKind.Repair ? IsBridgeTarget(victim) || _selectionPoses[id].Presentation.Owner == victim.Presentation.Owner :
-                kind != UnitActionKind.Attack || _selectionPoses[id].Presentation.Owner != victim.Presentation.Owner)).ToArray();
+                kind != UnitActionKind.Attack || _selectionPoses[id].Presentation.Owner != victim.Presentation.Owner && InEscortCommandRange(_selectionPoses[id], victim.Current))).ToArray();
         if (recipients.Length == 0) return false;
         _session.Issue(new(kind, new EntitySet(recipients), point, target, queued)); _notice = ""; return true;
     }
@@ -410,7 +402,9 @@ public partial class Sandbox
         {
             if ((click.DoubleClick || click.CtrlPressed) && picked is { } same)
             {
-                var ids = _displayPoses.Take(_displayCount).Where(p => p.UnitType == same.UnitType && p.Presentation.Owner == same.Presentation.Owner && OnScreen(p)).Select(p => p.Id);
+                string selectionType = SelectionType(same);
+                var ids = _displayPoses.Take(_displayCount).Where(p => _catalog!.Presentations[p.UnitType].Selectable &&
+                    SelectionType(p) == selectionType && p.Presentation.Owner == same.Presentation.Owner && OnScreen(p)).Select(p => p.Id);
                 if (!click.ShiftPressed || Controls(same.Presentation.Owner)) _selection.Change(ids, click.ShiftPressed && CanIssue(UnitActionKind.Stop) ? SelectionChange.Add : SelectionChange.Replace);
                 _pointerDown = false; RefreshSelection(); return;
             }
@@ -464,7 +458,10 @@ public partial class Sandbox
         if (_dragStart.DistanceTo(end) >= 6)
         {
             var box = new Rect2(_dragStart, end - _dragStart).Abs();
-            var ids = _displayPoses.Take(_displayCount).Where(p => Controls(p.Presentation.Owner) && _catalog!.Presentations[p.UnitType].Selectable && OnScreen(p) && box.HasPoint(Screen(p))).Select(p => p.Id);
+            var candidates = _displayPoses.Take(_displayCount).Where(p => Controls(p.Presentation.Owner) &&
+                _catalog!.Presentations[p.UnitType].Selectable && OnScreen(p) && box.HasPoint(Screen(p))).ToArray();
+            int priority = candidates.Select(p => _catalog!.Presentations[p.UnitType].SelectionPriority).DefaultIfEmpty().Max();
+            var ids = candidates.Where(p => _catalog!.Presentations[p.UnitType].SelectionPriority == priority).Select(p => p.Id);
             _selection.Change(ids, _dragAdd && CanIssue(UnitActionKind.Stop) ? SelectionChange.Add : SelectionChange.Replace);
         }
         else if (CommandPoint(end) is { } point)
@@ -556,7 +553,7 @@ public partial class Sandbox
                 if (attack) cursor = CanIssue(UnitActionKind.Attack) && (_armedAction != UnitActionKind.Attack || hovered is { } attackHover && ExplicitAttackTarget(attackHover)) &&
                     (_armedAction == UnitActionKind.AttackMove || hovered is { } victim && CanDamageSelected(victim)) ? RtsCursor.Attack : RtsCursor.Unavailable;
                 else if (_armedAction is null && hovered is { } allyHover && Ally(allyHover)) cursor = RtsCursor.Select;
-                else cursor = CanIssue(UnitActionKind.Move) ? RtsCursor.Move : RtsCursor.Unavailable;
+                else cursor = CanMoveSelectionTo(point) ? RtsCursor.Move : RtsCursor.Unavailable;
                 if (cursor is RtsCursor.Move or RtsCursor.Attack &&
                     (_pickUnderpassFloor ? _underpassFloor : _displayGrid) is { } grid && Selected() is { } primary)
                 {

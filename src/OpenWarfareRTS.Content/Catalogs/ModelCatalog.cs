@@ -17,7 +17,7 @@ public sealed record ModelState(double Red, double Green, double Blue, double Sc
 public sealed record ModelDefinition(string Id, ReadOnlyCollection<ModelPart> Parts,
     ReadOnlyDictionary<string, ModelAnimation> Animations, ReadOnlyDictionary<string, ModelState> States, string? DamagedState = null, string? DestroyedState = null,
     ModelDrawLayer DrawLayer = ModelDrawLayer.World, double SortOffset = 0, string? Icon = null,
-    (double X, double Y, double Z)? CargoOffset = null, double PickScale = 1, string? CargoParachute = null)
+    (double X, double Y, double Z)? CargoOffset = null, double PickScale = 1, string? CargoParachute = null, double Scale = 1)
 {
     public double PartHeight(int index)
     {
@@ -39,7 +39,7 @@ public sealed class ModelCatalog
         _unitScale = unitScale;
     }
 
-    public float ScaleFor(UnitDefinition unit) => unit.Movable ? _unitScale : 1f;
+    public float ScaleFor(UnitDefinition unit, ModelDefinition? model = null) => (unit.Movable ? _unitScale : 1f) * (float)(model?.Scale ?? 1);
     public static ModelCatalog Load(IEnumerable<ContentSource> sources) => Load(sources, null, null);
 
     internal static ModelCatalog Load(IEnumerable<ContentSource> sources, IEnumerable<ContentSource>? icons,
@@ -136,7 +136,7 @@ public sealed class ModelCatalog
                 throw node.Error(id + ".Model.CargoParachute", "Requires a res:// texture path.");
             models.Add(id, new(id, Array.AsReadOnly(ordered.ToArray()), new(animations), new(states), options.DamagedState, options.DestroyedState,
                 options.DrawLayer, options.SortOffset, options.Icon, options.CargoOffset is { } anchor ? (anchor[0], anchor[1], anchor[2]) : null,
-                options.PickScale, options.CargoParachute));
+                options.PickScale, options.CargoParachute, options.Scale));
             void ValidateVector(double[] value, double min, double max, string name)
             {
                 if (value.Length != 2 || value.Any(v => v < min || v > max)) throw node.Error(id + ".Model.Parts." + name, $"Requires two values in {min}..{max}.");
@@ -192,6 +192,7 @@ public sealed class ModelCatalog
         public string? Icon { get; set; }
         public double[]? CargoOffset { get; set; }
         [Range(0.1, 2.0)] public double PickScale { get; set; } = 1;
+        [Range(0.1, 10.0)] public double Scale { get; set; } = 1;
         public string? CargoParachute { get; set; }
         public string? DamagedState { get; set; }
         public string? DestroyedState { get; set; }

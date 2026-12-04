@@ -12,27 +12,35 @@ public partial class Sandbox
         public readonly string Id = id, Label = label;
         public readonly Color DefaultColor = defaults.Color is null ? fallback : new(defaults.Color);
         public readonly RangeMode DefaultMode = (RangeMode)defaults.Mode;
-        public Color Color = defaults.Color is null ? fallback : new(defaults.Color);
-        public RangeMode Mode = (RangeMode)defaults.Mode;
+        public Color? ColorOverride;
+        public RangeMode? ModeOverride;
+        public Color Color { get => ColorOverride ?? DefaultColor; set => ColorOverride = value; }
+        public RangeMode Mode { get => ModeOverride ?? DefaultMode; set => ModeOverride = value; }
         public readonly RangeOwners Owners = defaults.Owners.Aggregate((RangeOwners)0, (mask, owner) => mask | (RangeOwners)owner);
         public bool Shows(bool selected, RangeOwners owner) => Mode != RangeMode.Hidden &&
             (Mode == RangeMode.Always || selected) && (Owners & owner) != 0;
     }
     private RangeStyle[] _rangeStyles = [];
-    private void LoadRangeDefaults(SensorRangeSettings defaults) => _rangeStyles =
-    [
-        new("jam", "Глушение", new(1f, 0.72f, 0.25f, 0.65f), defaults.Jam),
-        new("stealth", "Невидимость", new(0.2f, 0.95f, 1f, 0.75f), defaults.Stealth),
-        new("radar", "Радар", new(0.45f, 1f, 0.4f, 0.65f), defaults.Radar)
-    ];
+    private void LoadRangeDefaults(SensorRangeSettings defaults)
+    {
+        var styles = new Dictionary<string, RangeStyle>(StringComparer.Ordinal)
+        {
+            ["jam"] = new("jam", "Глушение", new(1f, 0.72f, 0.25f, 0.65f), defaults.Jam),
+            ["stealth"] = new("stealth", "Невидимость", new(0.2f, 0.95f, 1f, 0.75f), defaults.Stealth),
+            ["radar"] = new("radar", "Радар", new(0.45f, 1f, 0.4f, 0.65f), defaults.Radar)
+        };
+        foreach (var (id, style) in defaults.Types.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            styles[id] = new(id, style.Label ?? id, styles.TryGetValue(id, out var previous) ? previous.DefaultColor : Colors.White, style);
+        _rangeStyles = [.. styles.Values];
+    }
 
     private void LoadRangeSettings(ConfigFile settings)
     {
         foreach (var style in _rangeStyles)
         {
             string section = "range_" + style.Id;
-            style.Mode = (RangeMode)Math.Clamp((int)settings.GetValue(section, "mode", (int)style.Mode), 0, 2);
-            style.Color = (Color)settings.GetValue(section, "color", style.Color);
+            if (settings.HasSectionKey(section, "mode")) style.Mode = (RangeMode)Math.Clamp((int)settings.GetValue(section, "mode"), 0, 2);
+            if (settings.HasSectionKey(section, "color")) style.Color = (Color)settings.GetValue(section, "color");
         }
     }
 
@@ -41,8 +49,8 @@ public partial class Sandbox
         foreach (var style in _rangeStyles)
         {
             string section = "range_" + style.Id;
-            if (style.Mode != style.DefaultMode) settings.SetValue(section, "mode", (int)style.Mode);
-            if (style.Color != style.DefaultColor) settings.SetValue(section, "color", style.Color);
+            if (style.ModeOverride is { } mode) settings.SetValue(section, "mode", (int)mode);
+            if (style.ColorOverride is { } color) settings.SetValue(section, "color", color);
         }
     }
 

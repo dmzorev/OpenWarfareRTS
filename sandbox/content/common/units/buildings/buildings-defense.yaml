@@ -71,6 +71,7 @@ bunker-cannon:
   Presentation:
     Model: bunker-cannon
     Name: ДОТ · пушка
+    SelectionPriority: 0
     States: [damaged, working, destroyed, lowpower, constructing]
 
 bunker-mixed:
@@ -98,4 +99,5 @@ bunker-mixed:
   Presentation:
     Model: bunker-mixed
     Name: ДОТ · пушка и ракеты
+    SelectionPriority: 0
     States: [damaged, working, destroyed, lowpower, constructing]

@@ -10,7 +10,8 @@ using OpenWarfareRTS.Core.Visibility;
 namespace OpenWarfareRTS.Content;
 
 public sealed record ActionButtonBinding(string Id, string Label, string? Icon, string Hotkey, string Cursor);
-public sealed record UnitPresentationBinding(string UnitId, string? Model, string Name, ReadOnlyCollection<ActionButtonBinding>? Actions = null, bool Selectable = true);
+public sealed record UnitPresentationBinding(string UnitId, string? Model, string Name, ReadOnlyCollection<ActionButtonBinding>? Actions = null,
+    bool Selectable = true, int SelectionPriority = 0, string? SelectionType = null, ReadOnlyCollection<RangeOverlaySettings>? Ranges = null);
 
 public sealed record CatalogSummary(int DefinitionCount, string Fingerprint);
 
@@ -67,6 +68,7 @@ public sealed partial class UnitCatalog
             .Register<FlightOptions>("Aircraft", (_, _, options) => options)
             .Register<AirbaseOptions>("Airbase", (_, _, options) => options)
             .Register<DroneEscortOptions>("DroneEscort", (_, _, options) => options)
+            .Register<GuardOptions>("Guard", (_, _, options) => options)
             .Register<MovementOptions>("Movement", (_, _, options) => options)
             .Register<BodyOptions>("Body", (_, _, options) => options)
             .Register<FootprintOptions>("Footprint", (_, _, options) => options)
@@ -137,8 +139,11 @@ public sealed partial class UnitCatalog
                 var queues = (traits.All<QueueOptions>().SingleOrDefault()?.Queues ?? new()).OrderBy(q => q.Key, StringComparer.Ordinal).Select(q => q.Value.Compile(q.Key)).ToArray();
                 var (abilities, products, buttons) = CompileActions(traits.All<ActionsOptions>().SingleOrDefault(), traits.All<ActionPanelOptions>().SingleOrDefault(), queues, buildDefaults);
                 units[i] = new(id, health.HP, visual?.Animations, visual?.States, profile, weapons: mounts, armor: health.Armor ?? armor.Default, movable: movement?.Enabled ?? stamp is null, body: shape, footprint: stamp, abilities: abilities, taskQueues: queues, products: products, build: build, economy: traits.All<EconomyOptions>().SingleOrDefault()?.Compile(), capturable: traits.All<CapturableOptions>().SingleOrDefault()?.Compile(), destruction: health.Destruction, passenger: traits.All<PassengerOptions>().SingleOrDefault()?.Compile(), transport: traits.All<TransportOptions>().SingleOrDefault()?.Compile(), constructionRange: traits.All<BuilderOptions>().SingleOrDefault()?.Range ?? 0, supply: traits.All<SupplyOptions>().SingleOrDefault()?.Compile(), upgrades: traits.All<UpgradesOptions>().SingleOrDefault()?.Variants.Select(p => p.Value.Compile(p.Key)), targetCategories: new TargetCategories(traits.All<TargetOptions>().SingleOrDefault()?.Categories ?? ["ground"]), flight: traits.All<FlightOptions>().SingleOrDefault()?.Compile(), airbase: traits.All<AirbaseOptions>().SingleOrDefault()?.Compile(), visionRadius: traits.All<VisionOptions>().SingleOrDefault()?.Radius ?? 0, sensors: traits.All<SensorOptions>().SingleOrDefault()?.Compile(locomotion), workInterval: traits.All<BuilderOptions>().SingleOrDefault()?.WorkInterval ?? 1, transit: traits.All<TransitOptions>().SingleOrDefault()?.Compile(),
-                    terrainConditions: traits.All<TerrainConditionOptions>().SingleOrDefault()?.Compile(locomotion), conditionalStates: visual?.CompileStates(), droneEscort: traits.All<DroneEscortOptions>().SingleOrDefault()?.Compile());
-                bindings[i] = new(id, visual?.Model, visual?.Name ?? id, Array.AsReadOnly(buttons), visual?.Selectable ?? true);
+                    terrainConditions: traits.All<TerrainConditionOptions>().SingleOrDefault()?.Compile(locomotion), conditionalStates: visual?.CompileStates(), droneEscort: traits.All<DroneEscortOptions>().SingleOrDefault()?.Compile(), guardRadius: traits.All<GuardOptions>().SingleOrDefault()?.Radius);
+                var ranges = visual?.Ranges ?? [];
+                foreach (var range in ranges) range.Validate();
+                bindings[i] = new(id, visual?.Model, visual?.Name ?? id, Array.AsReadOnly(buttons), visual?.Selectable ?? true,
+                    visual?.SelectionPriority ?? 0, visual?.SelectionType, Array.AsReadOnly(ranges));
             }
             catch (ArgumentException error) { throw definition.Error(id, error.Message); }
 
@@ -158,12 +163,18 @@ public sealed partial class UnitCatalog
         return new(units, bindings, locomotion);
     }
 
+    private sealed class GuardOptions
+    {
+        public int Radius { get; set; }
+    }
+
     private sealed class DroneEscortOptions
     {
         [Required] public string Unit { get; set; } = "";
         public int Count { get; set; } = 1;
         public int Radius { get; set; } = 8192;
-        public DroneEscortDefinition Compile() => new(Unit, Count, Radius);
+        public int ReloadTicks { get; set; }
+        public DroneEscortDefinition Compile() => new(Unit, Count, Radius, ReloadTicks);
     }
 
     private sealed class PresentationOptions
@@ -171,6 +182,9 @@ public sealed partial class UnitCatalog
         [Required] public string Model { get; set; } = "";
         public string? Name { get; set; }
         public bool Selectable { get; set; } = true;
+        public int SelectionPriority { get; set; }
+        [MinLength(1)] public string? SelectionType { get; set; }
+        public RangeOverlaySettings[] Ranges { get; set; } = [];
         public string[] Animations { get; set; } = ["idle", "move"];
         public string[] States { get; set; } = [];
         public Dictionary<string, ConditionalPresentationOptions> ConditionStates { get; set; } = new();

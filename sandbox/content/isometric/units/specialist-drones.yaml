@@ -6,7 +6,7 @@ construction-drone:
   Aircraft:
     CruiseAltitude: 1536
     Categories: [air, drone]
-  Presentation: { Model: iso-construction-drone, Name: Строительный дрон }
+  Presentation: { Model: iso-construction-drone, Name: Строительный дрон, SelectionPriority: 10 }
 
 kamikaze-drone:
   Inherits: ^unit

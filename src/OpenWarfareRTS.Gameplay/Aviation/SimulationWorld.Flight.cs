@@ -314,6 +314,7 @@ public sealed partial class SimulationWorld
             StepCancellation.ThrowIfCancellationRequested();
             var actor = _entityHandles[_indices[id]]; var f = actor.Get<FlightState>();
             ref var motion = ref actor.Get<MotionState>(); motion.Moving = f.MovementRequested;
+            if (_droneControllers.TryGetValue(id, out var escort)) UpdateEscortOrder(_indices[id], escort.Controller, escort.Slot);
             var definition = TypeOf(actor).Flight!;
             if (f.Base.Value != 0 && (!TryGetEntity(f.Base, out var host) || !CompatibleAirbase(actor, host)))
             {

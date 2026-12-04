@@ -80,7 +80,7 @@ public sealed partial class CombatEffectsView
     }
 
     private float ModelScale(int unit, EntityId actor) =>
-        (_modelCatalog?.ScaleFor(_units.Units[unit]) ?? 1f) * (float)(ObjectScales?.GetValueOrDefault(actor, 1) ?? 1);
+        (_modelCatalog?.ScaleFor(_units.Units[unit], _models[unit]) ?? 1f) * (float)(ObjectScales?.GetValueOrDefault(actor, 1) ?? 1);
 
     private ModelAnimation? LaunchAnimation(int unit, int mount) =>
         _models[unit]?.Animations.GetValueOrDefault(_units.Units[unit].Weapons[mount].Animation);

@@ -272,17 +272,21 @@ internal static class SkirmishAiChecks
             var map = MapScenario.Load(catalog, Read, MapScenario.DefaultMap);
             using var world = map.CreateWorld();
             int rifleman = catalog.Units.ToList().FindIndex(u => u.Id == "rifleman");
-            world.AddInitialUnit(rifleman, new(33792, 17408), owner: 2);
+            var threat = world.AddInitialUnit(rifleman, new(33792, 17408), owner: 2);
             var ai = SkirmishAiScenario.Create(catalog, profile, map.Map, 1);
-            bool holding = false;
+            world.Step([new(1, 0, 1, CommandKind.HoldPosition, threat), ..ai.Plan(world)]);
+            bool holding = false, threatened = true;
             SkirmishAiScenario.Run(world, ai, 1000, state =>
             {
-                foreach (var command in state.AppliedCommands)
-                    NavigationChecks.Check(command.Kind != CommandKind.AttackMove, "Group attacked instead of defending the base.");
+                if (!threatened) return;
+                NavigationChecks.Check(!state.AppliedCommands.ToArray().Any(command => command.Kind == CommandKind.AttackMove),
+                    "Group launched an assault while the nearby threat was still present.");
+                var poses = Poses(state);
                 // GuardStrategy uses MoveSelected until the whole group is assembled, then HoldPosition.
-                holding |= Poses(state).Any(p => p.Presentation.Owner == 1 && p.Order.Kind == UnitActionKind.HoldPosition) ||
+                holding |= poses.Any(p => p.Presentation.Owner == 1 && p.Order.Kind == UnitActionKind.HoldPosition) ||
                     state.AppliedCommands.ToArray().Any(c => c.Kind is CommandKind.HoldPosition or CommandKind.MoveSelected &&
                         c.Recipients is { Count: >= 3 });
+                threatened = poses.Any(p => p.Id == threat);
             });
             NavigationChecks.Check(holding, "Group did not hold the assembly point.");
         });

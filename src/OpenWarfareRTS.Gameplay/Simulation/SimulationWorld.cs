@@ -307,6 +307,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             }
             if (IsAircraft(entity) && type.States.Contains("airborne"))
                 states = Airborne(entity) ? states | type.StateMask("airborne") : states & ~type.StateMask("airborne");
+            if (IsAircraft(entity) && type.Flight!.Ammo > 0 && type.States.Contains("spent") && entity.Get<FlightState>().Ammo == 0)
+                states |= type.StateMask("spent");
             var carrier = TransportSystem.Project(_transport, entity, type, ref states, out var spatial);
             var facing = entityPresentation;
             CargoDescent drop = default;
@@ -339,7 +341,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                     externalCargo ? facing.PreviousBodyFacing : facing.PreviousWeaponFacing, externalCargo ? facing.BodyFacing : facing.WeaponFacing,
                     bodyAnimation, entityPresentation.WeaponAnimation, states),
                 new(entityOrders.ActiveOrder.Kind, entityOrders.OrderPhase,
-                    entityOrders.HasOrder && entityOrders.ActiveOrder.GlobalRoute ? entityOrders.ActiveOrder.Position : entityMotion.Target, entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Build or UnitActionKind.UpgradeSupport or UnitActionKind.Capture or UnitActionKind.Pickup ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget, entityOrders.PendingOrders?.Count ?? 0, entityCombat.WeaponReadyTick, capture.Progress, capture.Duration), health, weaponOffset, entityCombat.Weapons.Length, GroundMovement.IsStranded(entity), rally.HasRally, rally.Rally, carrier, construction, entityOrders.AutoBuild, supply, upgrade, captureTarget)
+                    entityOrders.HasOrder && (entityOrders.ActiveOrder.GlobalRoute || entityOrders.ActiveOrder.Kind == UnitActionKind.AttackMove) ? entityOrders.ActiveOrder.Position : entityMotion.Target, entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Build or UnitActionKind.UpgradeSupport or UnitActionKind.Capture or UnitActionKind.Pickup ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget, entityOrders.PendingOrders?.Count ?? 0, entityCombat.WeaponReadyTick, capture.Progress, capture.Duration), health, weaponOffset, entityCombat.Weapons.Length, GroundMovement.IsStranded(entity), rally.HasRally, rally.Rally, carrier, construction, entityOrders.AutoBuild, supply, upgrade, captureTarget)
                 { Cloaked = IsOpticallyConcealed(entity), UnderBridge = underBridge, Emitter = ReadEmitterVisual(entity), QuarterTurns = type.Footprint is not null ? RotationOf(entity) : 0, Transformation = transformation,
                     ExternalCargo = externalCargo, Transit = ReadTransitPose(entityIdentity.Id),
                     TransitEndpoint = ReadTransitEndpointPose(entityIdentity.Id, type),
@@ -382,6 +384,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             WriteBridges(writer);
             WriteTransit(writer);
             if (_escorts.Count != 0) { writer.Write(-41); WriteEscorts(writer); }
+            if (_escortSorties.Count != 0) { writer.Write(-43); WriteEscortSorties(writer); }
             writer.Write(Tick); writer.Write(Width); writer.Write(Depth);
             writer.Write(TickRate); writer.Write(SpeedPerTick); writer.Write(NextEntityId); writer.Write(_random.State);
             writer.Write(_types.Length);
@@ -476,7 +479,13 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             {
                 var flying = members.Where(i => IsAircraft(_entityHandles[i])).ToArray();
                 AirMovement.AssignGroup(command.Position, flying, action is UnitActionKind.Move or UnitActionKind.AttackMove, Width, Depth,
-                    (index, target) => IssueOrder(index, new(action, target, command.TargetEntity), command.Queued));
+                    (index, target) =>
+                    {
+                        var order = new UnitOrder(action, target, command.TargetEntity);
+                        if (action == UnitActionKind.Move && target != command.Position && !EscortOrderAllowed(index, order))
+                            order = order with { Position = command.Position };
+                        IssueOrder(index, order, command.Queued);
+                    });
                 members = members.Where(i => !IsAircraft(_entityHandles[i])).ToArray();
             }
             if (members.Length == 0) return;

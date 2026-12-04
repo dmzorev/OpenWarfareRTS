@@ -110,6 +110,8 @@ internal static class ConfigurationChecks
                 SensorRanges:
                   Jam: {Mode: Always, Color: "#ff000080", Owners: [Own, Neutral]}
                   Radar: {Mode: Hidden, Owners: []}
+                  Types:
+                    custom: {Label: Рабочая зона, Mode: Always, Color: "#1100ff80"}
                 """)]).SensorRanges;
             Check(settings.Jam.Mode == SensorRangeMode.Always && settings.Jam.Color == "#ff000080" &&
                 settings.Jam.Owners.SequenceEqual([SensorRangeOwner.Own, SensorRangeOwner.Neutral]), "Custom range defaults lost");
@@ -117,6 +119,21 @@ internal static class ConfigurationChecks
                 "Explicitly empty policy must prohibit all owners");
             Check(settings.Stealth.Mode == SensorRangeMode.Selected &&
                 settings.Stealth.Owners.SequenceEqual([SensorRangeOwner.Own, SensorRangeOwner.Allies]), "Safe defaults changed");
+            Check(settings.Types["custom"] is { Label: "Рабочая зона", Mode: SensorRangeMode.Always, Color: "#1100ff80" },
+                "A general-purpose range type was lost");
+            var basic = UnitCatalog.Load([new("unit.yaml", "unit: {Health: {HP: 100}, Presentation: {Model: actor}}")]);
+            var visual = UnitCatalog.Load([new("unit.yaml", """
+                unit:
+                  Health: {HP: 100}
+                  Presentation:
+                    Model: actor
+                    SelectionPriority: 90
+                    SelectionType: apc
+                    Ranges: [{Type: custom, Source: Attack, Radius: 5120, Color: "#00ff0080"}]
+                """)]);
+            Check(basic.Summary == visual.Summary && visual.Presentations[0] is { SelectionPriority: 90, SelectionType: "apc" } &&
+                visual.Presentations[0].Ranges!.Single() is { Type: "custom", Source: RangeOverlaySource.Attack, Radius: 5120 },
+                "Selection and circle metadata must load independently of gameplay fingerprints");
             var manifest = LiveContent.Manifest("topdown/game.yaml");
             Check(manifest.Settings.SensorRanges.Jam.Color == "#ffb840a6" &&
                 manifest.Settings.SensorRanges.Radar.Mode == SensorRangeMode.Selected, "Sandbox YAML defaults not loaded");

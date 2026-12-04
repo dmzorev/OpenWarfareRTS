@@ -138,7 +138,12 @@ public sealed partial class SimulationWorld
                 !TryGetContact(owner, orders.ActiveOrder.ContactId, out _)) EndContactOrder(i);
             if (orders.HasOrder && orders.ActiveOrder.Target.Value != 0 && !IsVisible(owner, orders.ActiveOrder.Target))
             { orders.HasOrder = false; orders.CombatTarget = default; orders.OrderPhase = OrderPhase.Idle; Halt(i); CancelWindups(i); }
-            if (orders.CombatTarget.Value != 0 && !IsVisible(owner, orders.CombatTarget)) { orders.CombatTarget = default; CancelWindups(i); }
+            if (orders.CombatTarget.Value != 0 && !IsVisible(owner, orders.CombatTarget))
+            {
+                // The attack-move order consumes the lost target when it restores its route.
+                if (!orders.HasOrder || orders.ActiveOrder.Kind != UnitActionKind.AttackMove) orders.CombatTarget = default;
+                CancelWindups(i);
+            }
             if (visual.AimEntity.Value != 0 && !IsVisible(owner, visual.AimEntity)) { visual.HasAim = false; visual.AimEntity = default; }
         }
     }

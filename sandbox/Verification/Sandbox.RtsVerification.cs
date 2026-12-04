@@ -8,6 +8,30 @@ using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox
 {
+    private void VerifyDroneControls(FrameExchange.FrameLease frame)
+    {
+        var drone = _selectionPoses.Values.First(pose => pose.DroneController != default &&
+            Controls(pose.Presentation.Owner) && _catalog!.Units[pose.UnitType].Id == "ring-drone");
+        var controller = _selectionPoses[drone.DroneController];
+        int radius = _catalog!.Units[controller.UnitType].DroneEscort!.Radius;
+        _selected = drone.Id;
+        if (!CanIssue(UnitActionKind.Attack) || !CanMoveSelectionTo(controller.Current) ||
+            CanMoveSelectionTo(controller.Current with { X = controller.Current.X + radius + 1 }))
+            throw new InvalidOperationException("Ring drone command availability must respect the controller's radius.");
+
+        var style = _rangeStyles.Single(entry => entry.Id == "drone-escort");
+        style.Mode = RangeMode.Selected;
+        style.Color = Colors.Magenta;
+        UpdateRangeOverlays(frame);
+        if (_rtsOverlay!.FieldRingCount != 1 || _rtsOverlay.FieldRings[0].Color != Colors.Magenta)
+            throw new InvalidOperationException("Selecting a ring drone must show the controller's range using the player's style.");
+        style.Mode = RangeMode.Hidden;
+        UpdateRangeOverlays(frame);
+        if (_rtsOverlay.FieldRingCount != 0)
+            throw new InvalidOperationException("The player must be able to hide the drone escort range.");
+        GD.Print("OPENRTS_DRONE_CONTROLS:PASS direct commands, selected controller circle, color and visibility");
+    }
+
     private int _rtsCheck;
     private void VerifyRtsControls(long tick)
     {
@@ -26,13 +50,38 @@ public partial class Sandbox
                 _Input(new InputEventMouseMotion { Position = end, Relative = end - start, ButtonMask = MouseButtonMask.Left });
                 Check(_rtsOverlay!.Marquee is not null, "Drag marquee");
                 _Input(new InputEventMouseButton { Pressed = false, ButtonIndex = MouseButton.Left, Position = end });
-                Check(_selection.Count == 10 && Controlled().Length == 10, "Box must select only owned units");
-                Click(6, shift: true); Check(_selection.Count == 10, "Shift cannot mix an enemy into an owned selection");
+                var boxIds = _selection.Snapshot().Select(id => id.Value).Order().ToArray();
+                Check(boxIds.SequenceEqual(new uint[] { 1, 2, 3, 4, 5, 11, 13 }),
+                    $"Box must select only the highest-priority owned units. Selected {string.Join(", ", boxIds)}");
+                Click(6, shift: true); Check(_selection.Count == 7, "Shift cannot mix an enemy into an owned selection");
                 var originals = _displayPoses.Take(_displayCount).ToArray();
+                int grenade = Array.FindIndex(_catalog!.Units.ToArray(), unit => unit.Id == "grenade-drone");
+                if (grenade >= 0)
+                {
+                    var grenadePose = originals[0] with { Id = new(100002), UnitType = grenade };
+                    _displayPoses = [.. originals, grenadePose];
+                    _displayCount = _displayPoses.Length;
+                    RefreshSelection(); Click(1);
+                    Check(_selected.Value == 1, "A non-selectable drone intercepted the click on its operator");
+                    _displayPoses = [grenadePose]; _displayCount = 1; RefreshSelection();
+                    var center = Screen(grenadePose);
+                    _dragStart = center - new Vector2(10, 10); _dragAdd = false;
+                    FinishSelection(center + new Vector2(10, 10));
+                    Check(_selection.Count == 0, "Marquee selected a non-selectable grenade drone");
+                }
                 _displayPoses = [.. originals, originals[0] with { Id = new(100001), Current = originals[0].Current with { X = originals[0].Current.X + 2048 } }];
-                _displayCount++; RefreshSelection(); Click(1, doubleClick: true);
+                _displayCount = _displayPoses.Length; RefreshSelection(); Click(1, doubleClick: true);
                 Check(_selection.Count == 3 && _selection.Contains(new(100001)), "Double click selects visible same-type units");
                 Click(2, ctrl: true); Check(_selection.Count == 1 && _selected.Value == 2, "Ctrl-click type filter");
+                var apc = originals.Single(p => p.Id.Value == 3);
+                var rocketApc = originals.Single(p => p.Id.Value == 4);
+                _displayPoses = [.. originals.Where(p => p.Id.Value is not (1 or 2 or 3 or 4)),
+                    apc with { Current = originals[0].Current, Previous = originals[0].Previous },
+                    rocketApc with { Current = originals[1].Current, Previous = originals[1].Previous }];
+                _displayCount = _displayPoses.Length; RefreshSelection();
+                Click(3, doubleClick: true);
+                Check(_selection.Count == 2 && _selection.Contains(new(3)) && _selection.Contains(new(4)),
+                    $"Double click must select APC variants 3 and 4. Selected {string.Join(", ", _selection.Snapshot().Select(id => id.Value))}");
                 _displayPoses = originals; _displayCount = originals.Length; RefreshSelection();
                 Click(1); Click(2, shift: true); KeyInput(Key.Key1, ctrl: true);
                 _selection.Change([], SelectionChange.Replace); KeyInput(Key.Key1);

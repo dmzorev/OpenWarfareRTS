@@ -171,7 +171,7 @@ internal partial class MapEditorPreview2D : Node2D
                 _heights.Add((_projection.Project(point) + new Vector2(5, -4), elevation));
             var tint = new Color(paint, start ? 0.55f : valid ? 1 : 0.8f);
             if (catalog.Presentations[index].Model is { } model && models.Models.TryGetValue(model, out var definition))
-                AddModel(definition, type, point, turns, tint, models.ScaleFor(type) * (float)scale);
+                AddModel(definition, type, point, turns, tint, models.ScaleFor(type, definition) * (float)scale);
             AddLines(point, MapPreviewGeometry.Body(type.Body), !valid ? Colors.OrangeRed : Colors.Cyan);
             if (type.Footprint is not { } footprint) continue;
             foreach (var cell in footprint.Cells)

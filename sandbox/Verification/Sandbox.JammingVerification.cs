@@ -18,15 +18,15 @@ public partial class Sandbox
             if (!red.Poses.ToArray().Any(p => p.Cloaked && p.Emitter.HasStealthRotor && !p.Emitter.Moving))
                 throw new InvalidOperationException("The owner's visual frame must contain a deployed cloaked emitter.");
             _selection.Reset();
-            UpdateRadarContacts(frame);
+            UpdateRangeOverlays(frame);
             if (_rtsOverlay!.FieldRingCount != 0) throw new InvalidOperationException("Unselected sources must not show rings.");
             _selected = frame.Poses.ToArray().Single(p => _catalog!.Units[p.UnitType].Id == "headquarters").Id;
-            UpdateRadarContacts(frame);
+            UpdateRangeOverlays(frame);
             if (_rtsOverlay.FieldRingCount != 1) throw new InvalidOperationException("HQ must show one primary radar ring, without secondary detection rings.");
             var radarStyle = _rangeStyles[2];
             var restricted = GameSettings.Load([new("range-test.yaml", "SensorRanges: {Radar: {Owners: []}}")]);
             _rangeStyles[2] = new("radar", "Радар", radarStyle.Color, restricted.SensorRanges.Radar);
-            UpdateRadarContacts(frame);
+            UpdateRangeOverlays(frame);
             if (_rtsOverlay.FieldRingCount != 0) throw new InvalidOperationException("Range owner filter failed.");
             _rangeStyles[2] = radarStyle;
             var preferences = new ConfigFile();
@@ -41,13 +41,13 @@ public partial class Sandbox
             if (savedPreferences.HasSectionKey("range_radar", "owners"))
                 throw new InvalidOperationException("Owner policy must not be saved as a local preference.");
             _selection.Reset();
-            UpdateRadarContacts(frame);
+            UpdateRangeOverlays(frame);
             if (_rtsOverlay.FieldRingCount != 3) throw new InvalidOperationException("Always mode must show three blue primary radars.");
             _rangeStyles[2].Mode = RangeMode.Selected;
             _rangeStyles[2].Color = _rangeStyles[2].DefaultColor;
             _fogViewer = 2;
             _selected = red.Poses.ToArray().First(p => p.Emitter.HasStealthRotor).Id;
-            UpdateRadarContacts(red);
+            UpdateRangeOverlays(red);
             if (_rtsOverlay.FieldRingCount != 2) throw new InvalidOperationException("Selected stealth source must show jamming and stealth rings.");
             if (((CanvasLayer)_matchMenu!.GetParent()).Layer <= ((CanvasLayer)_rtsOverlay.GetParent()).Layer)
                 throw new InvalidOperationException("Pause menu must render above battlefield overlays.");
@@ -68,7 +68,7 @@ public partial class Sandbox
                 _focusStartingBase = false;
                 _fogView!.Apply(red, _fogStyle);
                 _sprites!.Apply(red.Poses, 1, red.Tick, red.TickRate, red.Weapons, contacts: red.Contacts);
-                UpdateRadarContacts(red);
+                UpdateRangeOverlays(red);
                 UpdateTerminal(red, 1);
                 await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                 await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);

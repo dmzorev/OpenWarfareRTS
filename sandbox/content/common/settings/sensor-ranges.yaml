@@ -15,3 +15,14 @@ SensorRanges:
     Mode: Selected
     Color: "#73ff66a6"
     Owners: [Own, Allies]
+  Types:
+    detector:
+      Label: Детекторы
+      Mode: Selected
+      Color: "#d8a7ffb0"
+      Owners: [Own, Allies]
+    drone-escort:
+      Label: Зона управления дронами
+      Mode: Selected
+      Color: "#70baffb0"
+      Owners: [Own, Allies]

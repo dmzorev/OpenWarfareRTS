@@ -7,6 +7,7 @@
   Presentation:
     Animations: [idle, move, fire]
     States: [damaged]
+    SelectionPriority: 100
 
 engineer:
   Passenger: { Type: vehicle, Slots: 6 }
@@ -40,6 +41,8 @@ engineer:
       main: { Weapon: repair, Animation: repair }
   Presentation:
     Model: engineer
+    SelectionPriority: 40
+    Ranges: [{Type: detector, Source: Detector}]
     Animations: [idle, move, repair]
     States: [damaged, swimming]
     Name: Инженерная машина
@@ -75,6 +78,7 @@ supply-truck:
     Name: Грузовик снабжения
     Animations: [idle, move]
     States: [damaged, loaded]
+    SelectionPriority: 30
 
 ^apc:
   Inherits: ^unit
@@ -118,6 +122,7 @@ apc-mg:
     Animations: [idle, move, fire, construct]
     States: [damaged, swimming, cannon, firing-ports]
     Name: БТР · пулемёт
+    SelectionType: apc
 
 apc-rocket:
   Inherits: ^apc
@@ -125,7 +130,7 @@ apc-rocket:
   Armaments:
     Mounts:
       main: { Weapon: missile }
-  Presentation: { Model: apc-missiles, Name: БТР · ракеты }
+  Presentation: { Model: apc-missiles, Name: БТР · ракеты, SelectionType: apc }
 
 tank:
   Inherits: ^apc

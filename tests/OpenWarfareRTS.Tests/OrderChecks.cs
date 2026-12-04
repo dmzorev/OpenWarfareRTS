@@ -73,6 +73,35 @@ internal static class OrderChecks
             for (int i = 0; i < 220; i++) { shots += world.Events.ToArray().Count(e => e.Kind == WorldEventKind.WeaponFired); world.Step(); }
             NavigationChecks.Check(shots == 3 && world.Count == 1 && Pose(world, 1).Current == new WorldPosition(18432, 4096), "AttackMove failed to engage/resume");
         });
+        test("Orders: guard radius controls pursuit and AttackMove resumes after consecutive kills in fog", () =>
+        {
+            SimulationWorld Create(int guardRadius)
+            {
+                var soldier = new UnitDefinition("guard", 100, ["idle", "move", "fire"], weapon: new(1536, 4096, 50, 2),
+                    visionRadius: 8192, guardRadius: guardRadius);
+                var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024 }, [soldier, new("dummy", 30)],
+                    20480, 8192, navigationGrid: new(20, 8), players: [new(1, "Blue"), new(2, "Red")]);
+                world.AddInitialUnit(0, new(2048, 4096), 1);
+                world.AddInitialUnit(1, new(6144, 4096), 2);
+                world.AddInitialUnit(1, new(12288, 4096), 2);
+                return world;
+            }
+            using var guard = Create(5120);
+            using var shortGuard = Create(1024);
+            using var hold = Create(5120);
+            hold.Step([new(1, 0, 1, CommandKind.HoldPosition, new(1))]);
+            for (int tick = 0; tick < 48; tick++) { guard.Step(); shortGuard.Step(); hold.Step(); }
+            NavigationChecks.Check(guard.Count == 2 && Pose(guard, 1).Current.X > 2048, "Idle defense did not pursue into weapon range");
+            NavigationChecks.Check(shortGuard.Count == 3 && Pose(shortGuard, 1).Current.X == 2048 &&
+                hold.Count == 3 && Pose(hold, 1).Current.X == 2048, "Small guard radius or Hold wrongly permitted a pursuit");
+
+            using var attackMove = Create(5120);
+            var destination = new WorldPosition(17408, 4096);
+            attackMove.Step([new(1, 0, 1, CommandKind.AttackMove, new(1), destination)]);
+            for (int tick = 0; tick < 180; tick++) attackMove.Step();
+            NavigationChecks.Check(attackMove.Count == 1 && Pose(attackMove, 1).Current == destination,
+                "AttackMove did not resume and reach its destination after two fights in fog");
+        });
         test("Orders: moving cancels windup and never resets a fired weapon's cooldown", () =>
         {
             using var world = Battle(false); world.AddInitialUnit(0, new(2048, 4096), 1); world.AddInitialUnit(1, new(3584, 4096), 2);

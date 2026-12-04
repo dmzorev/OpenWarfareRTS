@@ -129,16 +129,30 @@ public sealed partial class SimulationWorld
         IsBridge(_entityHandles[target].Get<EntityIdentity>().Id) ? TargetContact(target, source) :
             _entityHandles[target].Get<SpatialState>().Position;
 
-    private int AcquireWeaponTarget(int index, WeaponDefinition weapon, int range = -1, EntityId withinEscort = default)
+    private bool InGuardRange(int index, int target, int range, WeaponDefinition weapon, out long distance)
+    {
+        long squared = WeaponDistance(index, target, weapon, out _, out _, out _, out distance);
+        return range != 0 && squared <= (long)range * range && !weapon.BelowMinimum(squared);
+    }
+
+    private int AcquireWeaponTarget(int index, WeaponDefinition weapon, int range = -1, bool guard = false, EntityId escort = default)
     {
         var origin = _entityHandles[index];
         uint owner = origin.Get<OwnershipState>().Owner;
         if (owner == 0) return -1;
         if (range < 0) range = weapon.Range;
+        if (range == 0) return -1;
         var position = origin.Get<SpatialState>().Position;
         var identity = origin.Get<EntityIdentity>();
         var type = TypeOf(origin);
         int x = type.Footprint?.HalfWidth ?? type.Body.HalfWidth, y = type.Footprint?.HalfHeight ?? type.Body.HalfHeight;
+        if (escort != default)
+        {
+            var controller = _entityHandles[_indices[escort]];
+            position = controller.Get<SpatialState>().Position;
+            range = Math.Min(range, TypeOf(controller).DroneEscort!.Radius);
+            x = y = 0;
+        }
         (_combatIndex ?? _motion)!.Query(new(position.X - x, position.Y - y), new(position.X + x, position.Y + y), range, _combatCandidates);
         var rule = _combatTargetRule;
         var query = new CombatTargetQuery(identity.Id, owner, type, weapon, range);
@@ -147,9 +161,14 @@ public sealed partial class SimulationWorld
         long bestScore = 0, bestDistance = 0;
         foreach (var candidateId in _combatCandidates)
         {
-            if (!ValidTarget(index, candidateId, weapon, out int candidate) ||
-                withinEscort != default && !InEscortRadius(_entityHandles[_indices[withinEscort]], _entityHandles[candidate].Get<SpatialState>().Position) ||
-                !InWeaponRange(index, candidate, range, weapon, out long distance)) continue;
+            if (!ValidTarget(index, candidateId, weapon, out int candidate)) continue;
+            long distance;
+            if (escort != default)
+            {
+                distance = DistanceSquared(position, _entityHandles[candidate].Get<SpatialState>().Position);
+                if (distance > (long)range * range || !guard && !InWeaponRange(index, candidate, weapon.Range, weapon)) continue;
+            }
+            else if (!(guard ? InGuardRange(index, candidate, range, weapon, out distance) : InWeaponRange(index, candidate, range, weapon, out distance))) continue;
             long score = 0;
             if (rule is not null)
             {
@@ -227,7 +246,7 @@ public sealed partial class SimulationWorld
                     (weapon.Effect != WeaponEffect.Repair || repairOrder || manual || state.AutoCast))
                 {
                     if (droneController != default)
-                        target = EscortWeaponTarget(i, droneController, weapon, state.Target);
+                        target = EscortWeaponTarget(i, droneController, weapon);
                     else if (contactOrder)
                     {
                         if (!stored && TryGetContact(entityOwnership.Owner, entityOrders.ActiveOrder.ContactId, out var contact) &&
@@ -252,29 +271,30 @@ public sealed partial class SimulationWorld
                         var preferred = repairOrder ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget;
                         bool explicitOrder = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Attack &&
                             entityOrders.ActiveOrder.Target == preferred;
-                        if (!ValidTarget(origin, preferred, weapon, out target, explicitOrder) || !InWeaponRange(origin, target, weapon.Range, weapon))
+                        int range = !stored && (!entityOrders.HasOrder || entityOrders.ActiveOrder.Kind == UnitActionKind.AttackMove)
+                            ? Math.Min(weapon.Range, sourceType.GuardRadius ?? weapon.AcquireRange) : weapon.Range;
+                        if (!ValidTarget(origin, preferred, weapon, out target, explicitOrder) || !InWeaponRange(origin, target, range, weapon))
                         {
                             target = -1;
                             if (!repairOrder && (weapon.Effect == WeaponEffect.Damage || state.AutoCast))
                             {
-                                if (ValidTarget(origin, state.Target, weapon, out int previous) && InWeaponRange(origin, previous, weapon.Range, weapon)) target = previous;
-                                else if ((Tick + entityIdentity.Id.Value + mountIndex) % 4 == 0 || entityOrders.OrderStarted == Tick) target = AcquireWeaponTarget(origin, weapon);
+                                if (ValidTarget(origin, state.Target, weapon, out int previous) && InWeaponRange(origin, previous, range, weapon)) target = previous;
+                                else if ((Tick + entityIdentity.Id.Value + mountIndex) % 4 == 0 || entityOrders.OrderStarted == Tick) target = AcquireWeaponTarget(origin, weapon, range);
                             }
                         }
                     }
                 }
                 if (droneController != default)
                 {
-                    entityOrders.CombatTarget = target < 0 ? default : _entityHandles[target].Get<EntityIdentity>().Id;
                     entityPresentation.HasAim = target >= 0;
-                    entityPresentation.AimEntity = entityOrders.CombatTarget;
+                    entityPresentation.AimEntity = target < 0 ? default : _entityHandles[target].Get<EntityIdentity>().Id;
                 }
                 if (target < 0 && !ground) { state.Target = state.ChargingTarget = default; state.FireAtTick = 0; }
                 else
                 {
                     state.Target = ground ? default : _entityHandles[target].Get<EntityIdentity>().Id;
                     var aim = ground ? point : AimPoint(origin, target); state.Facing = new(aim.X - entitySpatial.Position.X, aim.Y - entitySpatial.Position.Y);
-                    if (Tick >= state.ReadyTick && (weapon.ConsumesSource || FlightFiringArc(entity, aim)))
+                    if (Tick >= state.ReadyTick && (weapon.ConsumesSource || droneController != default && !_escortSorties.ContainsKey(entityIdentity.Id) || FlightFiringArc(entity, aim)))
                     {
                         if (state.FireAtTick == 0 || state.ChargingTarget != state.Target)
                         { state.ChargingTarget = state.Target; state.FireAtTick = Tick + (state.BurstRemaining == 0 ? weapon.WindupTicks : 0); }
@@ -284,7 +304,8 @@ public sealed partial class SimulationWorld
                             if (IsAircraft(entity) && sourceType.Flight!.Ammo > 0)
                             {
                                 var flight = carrier.Get<FlightState>(); flight.Ammo--;
-                                if (flight.Ammo == 0) { flight.ReturnRequested = true; flight.RequestTick = Tick; }
+                                if (droneController != default) EscortGrenadeReleased(entityIdentity.Id, aim, entitySpatial.Position, flight.Ammo);
+                                else if (flight.Ammo == 0) { flight.ReturnRequested = true; flight.RequestTick = Tick; }
                             }
                             state.BurstRemaining--; state.ReadyTick = Tick + (state.BurstRemaining > 0 ? weapon.BurstIntervalTicks : weapon.CooldownTicks);
                             state.ChargingTarget = default; state.FireAtTick = 0;

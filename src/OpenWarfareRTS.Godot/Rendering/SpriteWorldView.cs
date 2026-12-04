@@ -176,7 +176,7 @@ public sealed class SpriteWorldView
                 foreach (var part in definition.Parts) drawLayers |= 1 << (int)(part.DrawLayer ?? definition.DrawLayer);
                 _models[i] = new(type, parts, type.States.Select(name => definition.States[name]).ToArray(), definition.DamagedState is null ? 0 : type.StateMask(definition.DamagedState), definition.DestroyedState is null ? 0 : type.StateMask(definition.DestroyedState), type.States.Contains("nearly-destroyed") ? type.StateMask("nearly-destroyed") : 0,
                     definition.DrawLayer, drawLayers, definition.SortOffset,
-                    definition.Parts.Max(part => Math.Max(part.Layer, part.FarLayer ?? 0)) + 1, models.ScaleFor(type),
+                    definition.Parts.Max(part => Math.Max(part.Layer, part.FarLayer ?? 0)) + 1, models.ScaleFor(type, definition),
                     definition.CargoOffset is { } cargo ? new Vector3((float)cargo.X, (float)cargo.Y, (float)cargo.Z) : null,
                     (float)definition.PickScale, definition.CargoParachute is { } chute ? Batch(GD.Load<Texture2D>(chute) ??
                         throw new ArgumentException($"Missing cargo parachute: {chute}.")) : null);
