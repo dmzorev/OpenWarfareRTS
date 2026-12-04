@@ -28,6 +28,9 @@ func _initialize():
 	if args == PackedStringArray(["--highway"]):
 		quit(prepare_highway())
 		return
+	if args == PackedStringArray(["--dry-ground"]):
+		quit(prepare_dry_ground())
+		return
 	var uneven := args.has("--rough")
 	if uneven:
 		args.remove_at(args.find("--rough"))
@@ -168,11 +171,19 @@ func prepare_highway() -> Error:
 	var concrete := load_ground("concrete")
 	if concrete == null:
 		return ERR_FILE_NOT_FOUND
-	var square := "res://assets/terrain/highway-top-down.png"
-	var diamond := "res://assets/terrain/highway-isometric.png"
+	var error := prepare_narrow_highway(concrete, "highway", "Highway", false)
+	if error == OK:
+		error = prepare_narrow_highway(concrete, "highway-marked", "HighwayMarked", true)
+	if error == OK:
+		error = prepare_wide_highway(concrete)
+	return prepare_bevels(concrete) if error == OK else error
+
+func prepare_narrow_highway(concrete: Image, marker: String, tile_set: String, marked: bool) -> Error:
+	var square := "res://assets/terrain/%s-top-down.png" % marker
+	var diamond := "res://assets/terrain/%s-isometric.png" % marker
 	var ground: Array[Image] = []
 	for links in range(16):
-		ground.append(highway_tile(concrete, links))
+		ground.append(highway_tile(concrete, links, marked))
 	var size := Vector2i(SIDE, SIDE)
 	var error := write_atlas(square, ground, size, false)
 	if error != OK:
@@ -182,11 +193,35 @@ func prepare_highway() -> Error:
 		return error
 	for links in range(16):
 		var origin := tile_origin(links, size)
-		write_runtime_tile("highway-%02d" % links, square, origin)
-	write_highway_tileset("HighwayTopDown", square, size, false)
-	write_highway_tileset("HighwayIsometric", diamond, Vector2i(SIDE, SIDE / 2), true)
-	error = prepare_wide_highway(concrete)
-	return prepare_bevels(concrete) if error == OK else error
+		write_runtime_tile("%s-%02d" % [marker, links], square, origin)
+	write_highway_tileset(tile_set + "TopDown", square, size, false, marker)
+	write_highway_tileset(tile_set + "Isometric", diamond, Vector2i(SIDE, SIDE / 2), true, marker)
+	return OK
+
+func prepare_dry_ground() -> Error:
+	for brush in [
+		["sand", "mud", Color("#b38e58"), 0.68],
+		["sand-ramp", "rock-ramp", Color("#c4a06a"), 0.58],
+		["salt-crust", "mud", Color("#c4b998"), 0.86],
+	]:
+		var id: String = brush[0]
+		var image := load_ground(brush[1])
+		if image == null:
+			return ERR_FILE_NOT_FOUND
+		var tint: Color = brush[2]
+		var blend: float = brush[3]
+		for y in range(SIDE):
+			for x in range(SIDE):
+				var source := image.get_pixel(x, y)
+				var highlight := (source.get_luminance() - 0.42) * 0.48
+				var color := tint.lightened(highlight) if highlight > 0 else tint.darkened(-highlight)
+				image.set_pixel(x, y, source.lerp(color, blend))
+		var path := "res://assets/terrain/" + id + ".png"
+		var error := image.save_png(path)
+		if error != OK:
+			return error
+		write_runtime_tile(id, path, Vector2i.ZERO)
+	return OK
 
 func write_runtime_tile(id: String, atlas: String, origin: Vector2i):
 	save_text(ROOT + id + ".tres",
@@ -268,16 +303,18 @@ func prepare_bevels(concrete: Image) -> Error:
 	write_bevel_tileset("ConcreteBevelIsometric", diamond, Vector2i(SIDE, SIDE / 2), true)
 	return OK
 
-func highway_tile(concrete: Image, links: int) -> Image:
+func highway_tile(concrete: Image, links: int, marked: bool) -> Image:
 	var image := concrete.duplicate() as Image
 	var sides := [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]
+	var corner := links in [3, 6, 9, 12]
+	var junction := links in [7, 11, 13, 14, 15]
+	var center := Vector2(0.5 if links & 2 else -0.5, 0.5 if links & 4 else -0.5)
 	for y in range(SIDE):
 		for x in range(SIDE):
 			var point := Vector2(x, y) / (SIDE - 1) - Vector2(0.5, 0.5)
 			var distance := point.length()
-			if links in [3, 6, 9, 12]:
+			if corner:
 				# The arc reaches both edges perpendicular to the joint, at the same width as a straight tile.
-				var center := Vector2(0.5 if links & 2 else -0.5, 0.5 if links & 4 else -0.5)
 				distance = absf(point.distance_to(center) - 0.5)
 			else:
 				for direction in range(4):
@@ -293,6 +330,20 @@ func highway_tile(concrete: Image, links: int) -> Image:
 			if links != 0 and dash > 0.30 and dash < 0.44:
 				var center_line := 1.0 - smoothstep(0.009, 0.031, distance)
 				pavement = pavement.lerp(Color(0.86, 0.74, 0.44), center_line * 0.94)
+			if marked and corner:
+				var lines := 1.0 - smoothstep(0.008, 0.023, absf(distance - 0.025))
+				pavement = pavement.lerp(Color(0.91, 0.79, 0.46), lines * (1.0 - smoothstep(0.36, 0.47, dash)))
+			elif marked and junction:
+				for direction in range(4):
+					if (links & (1 << direction)) == 0:
+						continue
+					var axis: Vector2 = sides[direction]
+					var along := point.dot(axis)
+					var across := point.cross(axis)
+					# Stop bars mark the incoming lane and leave the middle open.
+					if across > 0.07 and across < 0.30:
+						var bar := 1.0 - smoothstep(0.012, 0.030, absf(along - 0.30))
+						pavement = pavement.lerp(Color(0.88, 0.86, 0.77), bar * 0.9)
 			image.set_pixel(x, y, base.lerp(pavement, 1.0 - smoothstep(0.393, 0.415, distance)))
 	return image
 

@@ -47,4 +47,4 @@ tunnel-entrance:
   Inherits: teleport-gate
   -Buildable:
   Transit: { Network: tunnels, Kind: Tunnel, SpeedMode: Normal, Speed: 0 }
-  Presentation: { Name: Вход в туннель }
+  Presentation: { Model: tunnel-entrance, Name: Вход в туннель }

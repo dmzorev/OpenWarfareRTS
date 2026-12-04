@@ -164,6 +164,7 @@ internal static class MapJson
                 writer.WriteNumberValue(deck.X); writer.WriteNumberValue(deck.Y);
                 writer.WriteNumberValue(deck.Length); writer.WriteNumberValue(deck.Width);
                 writer.WriteStringValue(deck.AlongY ? "y" : "x");
+                if (!gameplayOnly && deck.Suspension) writer.WriteStringValue("suspension");
                 writer.WriteEndArray();
             }
             writer.WriteEndObject(); writer.Flush();
@@ -304,13 +305,16 @@ internal static class MapJson
                 if (obj.TryGetValue("bridge", out var bridge))
                 {
                     const string path = "objects.bridge";
-                    var values = Array(bridge, path, 5);
-                    if (values.GetArrayLength() != 5) throw Error(path, "Expected [x, y, length, width, axis].");
+                    var values = Array(bridge, path, 6);
+                    if (values.GetArrayLength() < 5) throw Error(path, "Expected [x, y, length, width, axis] with optional 'suspension' style.");
                     bool alongY = Text(values[4], path) switch
                     {
                         "x" => false, "y" => true, _ => throw Error(path, "Expected axis 'x' or 'y'.")
                     };
-                    deck = new(Number(values[0], path), Number(values[1], path), Number(values[2], path), Number(values[3], path), alongY);
+                    bool suspension = values.GetArrayLength() == 6;
+                    if (suspension && Text(values[5], path) != "suspension") throw Error(path, "Expected bridge style 'suspension'.");
+                    deck = new(Number(values[0], path), Number(values[1], path), Number(values[2], path), Number(values[3], path),
+                        alongY, suspension);
                 }
                 return new MapObjectSource(Text(Required(obj, "id"), "objects.id"), Text(Required(obj, "type"), "objects.type"),
                     Pair(Required(obj, "position"), "objects.position"), Text(Required(obj, "owner"), "objects.owner"),

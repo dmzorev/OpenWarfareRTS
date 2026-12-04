@@ -347,7 +347,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                     TransitEndpoint = ReadTransitEndpointPose(entityIdentity.Id, type),
                     CargoDrop = drop,
                     DroneController = _droneControllers.Count == 0 ? default : _droneControllers.GetValueOrDefault(entityIdentity.Id).Controller,
-                    EscortArmed = type.DroneEscort is not null && _escorts.TryGetValue(entityIdentity.Id.Value, out var escorts) && Array.Exists(escorts.Drones, id => id != default),
+                    EscortArmed = type.DroneEscort is not null && _types[_escortTypes[entityIdentity.Type]].Weapon is not null &&
+                        _escorts.TryGetValue(entityIdentity.Id.Value, out var escorts) && Array.Exists(escorts.Drones, id => id != default),
                     Flight = IsAircraft(entity) ? new(entity.Get<FlightState>().Phase, entity.Get<FlightState>().Ammo, type.Flight!.Ammo, entity.Get<FlightState>().Base, entity.Get<FlightState>().Slot, Airborne(entity)) : default };
             weaponOffset += entityCombat.Weapons.Length;
         }

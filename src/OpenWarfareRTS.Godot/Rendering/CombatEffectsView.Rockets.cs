@@ -24,6 +24,7 @@ public sealed partial class CombatEffectsView
             {
                 if (channel.Reloading) continue;
                 var weapon = mounts[channel.Mount].Weapon;
+                if (weapon.Effect == WeaponEffect.Designate) continue;
                 var style = _effects.Weapons[weapon.Id];
                 if (style.MountedRocket is not { } mount) continue;
                 float phase = channel.WindupEndTick > 0 && weapon.WindupTicks > 0

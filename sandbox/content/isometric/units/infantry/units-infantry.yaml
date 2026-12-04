@@ -81,8 +81,13 @@ uav-operator:
   Inherits: ^unit
   Passenger: { Type: infantry }
   DroneEscort: { Unit: grenade-drone, Radius: 18192, ReloadTicks: 45 }
+  Guard: { Radius: 14336 }
+  Armaments:
+    Mounts:
+      designator: { Weapon: drone-designator, Animation: idle, FireWhileMoving: true }
+      pistol: { Weapon: operator-pistol, FireWhileMoving: true }
   Presentation:
-    { Model: iso-uav-operator, Name: Оператор БПЛА, Animations: [idle, move], SelectionPriority: 100 }
+    { Model: iso-uav-operator, Name: Оператор БПЛА, Animations: [idle, move, fire], SelectionPriority: 100 }
 
 ring-drone:
   Inherits: ^unit

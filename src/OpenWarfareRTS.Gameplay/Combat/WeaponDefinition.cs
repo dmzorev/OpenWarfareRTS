@@ -5,7 +5,7 @@ namespace OpenWarfareRTS.Core.Combat;
 
 public enum ProjectileKind { Hitscan, Cannon, Missile, Grenade }
 public enum ProjectileTrajectory { Planar, Direct, Arc, Ballistic, Cruise }
-public enum WeaponEffect { Damage, Repair }
+public enum WeaponEffect { Damage, Repair, Designate }
 
 /// <summary>Gameplay only. Distances are fixed world units, durations are simulation ticks, modifiers are percent.</summary>
 public sealed record WeaponDefinition
@@ -76,7 +76,7 @@ public sealed record WeaponDefinition
         int travel = travelLimit ?? Math.Max(16384, 2 * range);
         if (travel < range || travel > MaximumTravelLimit)
             throw new ArgumentOutOfRangeException(nameof(travelLimit), $"Projectile travel limit must be in {range}..{MaximumTravelLimit}.");
-        if (damage is < 0 or > 1000000 || damage == 0 && passengerDamage == 0 ||
+        if (damage is < 0 or > 1000000 || damage == 0 && passengerDamage == 0 && effect != WeaponEffect.Designate ||
             cooldownTicks is < 1 or > 1000000 || windupTicks is < 0 or > 1000 || burst is < 1 or > 64 ||
             burstIntervalTicks is < 1 or > 10000 || animationTicks is < 1 or > 1000 ||
             projectileSpeed is < 1 or > 4096 || splashRadius is < 0 or > 8192 ||
@@ -85,6 +85,7 @@ public sealed record WeaponDefinition
             Homing && projectile != ProjectileKind.Missile ||
             (HasFlightProfile ? projectile == ProjectileKind.Hitscan || TrajectoryHeight is < 1 or > 16384 : trajectoryHeight.HasValue) ||
             !Enum.IsDefined(effect) || !Enum.IsDefined(minimumContact) ||
+            effect == WeaponEffect.Designate && (damage != 0 || passengerDamage != 0 || minRange != 0 || projectile != ProjectileKind.Hitscan) ||
             effect == WeaponEffect.Repair && (projectile != ProjectileKind.Hitscan || splashRadius != 0 || friendlyFire || passengerDamage != 0 || minimumContact != SensorDisplay.Model))
             throw new ArgumentException("Invalid weapon range, timing, projectile or effect parameters.");
         Id = id; Range = range; MinRange = minRange; AcquireRange = acquireRange; Damage = damage; CooldownTicks = cooldownTicks; WindupTicks = windupTicks;
@@ -105,7 +106,7 @@ public sealed record WeaponDefinition
     public int Modifier(string? armor) => armor is not null && _modifiers.TryGetValue(armor, out int percent) ? percent : 100;
     internal bool BelowMinimum(long distanceSquared) => distanceSquared < (long)MinRange * MinRange;
     public bool CanTarget(TargetCategories categories) => Targets.Intersects(categories) && ExcludedTargets?.Intersects(categories) != true;
-    public bool CanAttackContact(SensorDisplay level) => Effect == WeaponEffect.Damage && level >= MinimumContact;
+    public bool CanAttackContact(SensorDisplay level) => Effect != WeaponEffect.Repair && level >= MinimumContact;
     public void WriteState(BinaryWriter writer)
     {
         if (ConsumesSource) writer.Write(-35);

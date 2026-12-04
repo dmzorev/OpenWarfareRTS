@@ -180,13 +180,17 @@ public sealed partial class MapSource
             {
                 string bridgePath = path + ".bridge";
                 var values = yaml.Items(bridge, bridgePath);
-                if (values.Count != 5) throw yaml.Error(bridge, bridgePath, "Expected [x, y, length, width, axis].");
+                if (values.Count is < 5 or > 6)
+                    throw yaml.Error(bridge, bridgePath, "Expected [x, y, length, width, axis] with optional 'suspension' style.");
                 bool alongY = yaml.Text(values[4], bridgePath) switch
                 {
                     "x" => false, "y" => true, _ => throw yaml.Error(values[4], bridgePath, "Expected axis 'x' or 'y'.")
                 };
                 int Cell(int i) => (int)yaml.Integer(values[i], bridgePath, 0, Math.Max(size.X, size.Y));
-                deck = new(Cell(0), Cell(1), Cell(2), Cell(3), alongY);
+                bool suspension = values.Count == 6;
+                if (suspension && yaml.Text(values[5], bridgePath) != "suspension")
+                    throw yaml.Error(values[5], bridgePath, "Expected bridge style 'suspension'.");
+                deck = new(Cell(0), Cell(1), Cell(2), Cell(3), alongY, suspension);
             }
             objects.Add(new(name, type, Position(yaml.Required(entry, "position", node, path), path + ".position"),
                 owner, yaml.Location(node), Bridge: deck,

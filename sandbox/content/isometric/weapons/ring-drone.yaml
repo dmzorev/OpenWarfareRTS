@@ -14,3 +14,22 @@ drone-dropped-grenade:
     ReloadTicks: 12
     WindupTicks: 0
     SpatialTrajectory: true
+    MinimumContact: Contact
+
+drone-designator:
+  Weapon:
+    Effect: Designate
+    Range: 14336
+    AcquireRange: 14336
+    Damage: 0
+    MinimumContact: Contact
+
+operator-pistol:
+  Inherits: rifleman
+  Weapon:
+    Range: 2048
+    AcquireRange: 2048
+    Damage: 4
+    Burst: 1
+    ReloadTicks: 20
+    Versus: { Living: 100, Light: 50, Mechanical: 25, Building: 25 }

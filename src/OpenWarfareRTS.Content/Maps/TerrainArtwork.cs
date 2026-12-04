@@ -11,6 +11,7 @@ public sealed class TerrainArtwork
 {
     public const string HighwayMarker = "highway";
     public const string WideHighwayMarker = "highway-wide";
+    public const string MarkedHighwayMarker = "highway-marked";
     private static readonly GridCell[] Sides = [new(0, -1), new(1, 0), new(0, 1), new(-1, 0)];
     private sealed record Brush(string Visual, int Weight);
     private sealed record Transition(string Base, string Accent, string Atlas, string Fill, Dictionary<int, Brush[]> Variants);
@@ -106,7 +107,6 @@ public sealed class TerrainArtwork
 
     public MapSource Apply(MapSource source, int seed, IReadOnlySet<GridCell>? locked = null, CancellationToken stop = default)
     {
-        if (source.Surface?.Any(cell => cell != default) == true) return source;
         int width = source.Width, height = source.Height;
         var terrain = source.Terrain;
         var visual = source.Visual;
@@ -126,6 +126,7 @@ public sealed class TerrainArtwork
             for (int x = 0; x < width; x++)
             {
                 int index = y * width + x, current = terrain.Cells[index];
+                if (!TerrainDecoration.SupportsPlacement(source, index)) continue;
                 string old = visual.Palette[visual.Cells[index]];
                 if (old != terrain.Palette[current] && old != solids[current] || locked?.Contains(new(x, y)) == true) continue;
                 string? chosen = current == bevelTerrain && bevelSurrounding >= 0 ? PavementBevel(x, y) : null;
@@ -217,7 +218,8 @@ public sealed class TerrainArtwork
     {
         int marker = visual.Palette.IndexOf(HighwayMarker);
         int wideMarker = visual.Palette.IndexOf(WideHighwayMarker);
-        if (marker < 0 && wideMarker < 0) return visual;
+        int markedMarker = visual.Palette.IndexOf(MarkedHighwayMarker);
+        if (marker < 0 && wideMarker < 0 && markedMarker < 0) return visual;
         var palette = visual.Palette.ToList();
         var frames = new Dictionary<(int Marker, int Links, int Markings), int>();
         var axes = wideMarker < 0 ? [] : WideAxes();
@@ -229,7 +231,7 @@ public sealed class TerrainArtwork
             {
                 int cell = y * width + x;
                 int current = visual.Cells[cell];
-                if (current != marker && current != wideMarker) continue;
+                if (!IsHighway(current)) continue;
                 bool wide = current == wideMarker;
                 int links = 0, markings = 0;
                 for (int side = 0; side < Sides.Length; side++)
@@ -238,7 +240,7 @@ public sealed class TerrainArtwork
                     int u = x + delta.X, v = y + delta.Y, neighbor = v * width + u;
                     if ((uint)u >= width || (uint)v >= height) continue;
                     int neighborType = visual.Cells[neighbor];
-                    if (neighborType != marker && neighborType != wideMarker) continue;
+                    if (!IsHighway(neighborType)) continue;
                     links |= 1 << side;
                     if (wide && axes[cell] == (side % 2 + 1) && axes[neighbor] == axes[cell])
                         markings |= 1 << side;
@@ -246,7 +248,7 @@ public sealed class TerrainArtwork
                 var key = (current, links, markings);
                 if (!frames.TryGetValue(key, out int index))
                 {
-                    string visualId = Frame(wide ? WideHighwayMarker : HighwayMarker, links);
+                    string visualId = Frame(visual.Palette[current], links);
                     if (wide) visualId = Frame(visualId, markings);
                     index = palette.IndexOf(visualId);
                     if (index < 0)
@@ -261,6 +263,8 @@ public sealed class TerrainArtwork
             }
         }
         return cells is null ? visual : new(palette, cells);
+
+        bool IsHighway(int index) => index == marker || index == wideMarker || index == markedMarker;
 
         byte[] WideAxes()
         {

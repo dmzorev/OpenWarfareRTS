@@ -29,7 +29,14 @@ public partial class Sandbox
         UpdateRangeOverlays(frame);
         if (_rtsOverlay.FieldRingCount != 0)
             throw new InvalidOperationException("The player must be able to hide the drone escort range.");
-        GD.Print("OPENRTS_DRONE_CONTROLS:PASS direct commands, selected controller circle, color and visibility");
+
+        var scout = _selectionPoses.Values.Single(pose => pose.DroneController != default &&
+            Controls(pose.Presentation.Owner) && _catalog.Units[pose.UnitType].Id == "scout-drone");
+        var vehicle = _selectionPoses[scout.DroneController];
+        _selected = scout.Id;
+        if (!_catalog.Presentations[scout.UnitType].Selectable || !CanMoveSelectionTo(vehicle.Current) || CanIssue(UnitActionKind.Attack))
+            throw new InvalidOperationException("The scout must be selectable and accept movement orders without offering an attack.");
+        GD.Print("OPENRTS_DRONE_CONTROLS:PASS ring and scout commands, selected controller circle, color and visibility");
     }
 
     private int _rtsCheck;

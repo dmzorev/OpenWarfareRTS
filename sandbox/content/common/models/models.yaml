@@ -7,6 +7,22 @@
       damaged: { Tint: [0.64, 0.48, 0.40] }
       swimming: { Tint: [0.64, 0.86, 1.0], Scale: 0.94, Opacity: 0.88 }
 
+scout-flying-wing:
+  Inherits: ^sprite
+  Model:
+    States:
+      airborne: { Tint: [1, 1, 1] }
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/flying-wing-drone.tres
+        Size: [3.02190, 3.02190]
+        Pivot: [0.57609, 0.57609]
+        Facing: Body
+        Facings: 32
+    Animations:
+      idle: { Sequence: stand, Parts: [body] }
+      move: { Sequence: stand, Parts: [body] }
+
 infantry-rifle:
   Inherits: ^sprite
   Model:

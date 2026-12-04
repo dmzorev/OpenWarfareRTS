@@ -1,5 +1,7 @@
 using Godot;
 using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Navigation;
 
 namespace OpenWarfareRTS.Godot.Rendering;
 
@@ -15,9 +17,14 @@ internal sealed class TerrainDecorationView
     internal int MountainVariantCount => _meshBatches.Keys.Count(TerrainDecoration.IsMountainPiece);
     internal int TreeVariantCount => _meshBatches.Count - MountainVariantCount;
     private ShaderMaterial? _treeMaterial, _mountainMaterial;
+    private readonly NavigationGrid _grid;
 
-    internal TerrainDecorationView(IReadOnlyList<MapDecoration> layout, GameCamera camera, bool fog)
+    private float Elevation(GridCell cell) =>
+        _grid.SurfaceAt(_grid.Index(cell)).Elevation / (float)WorldPosition.UnitsPerCell;
+
+    internal TerrainDecorationView(IReadOnlyList<MapDecoration> layout, GameCamera camera, bool fog, NavigationGrid grid)
     {
+        _grid = grid;
         foreach (var group in layout.GroupBy(item => item.Variant, StringComparer.Ordinal))
         {
             bool mountain = TerrainDecoration.IsMountainPiece(group.Key);
@@ -33,7 +40,7 @@ internal sealed class TerrainDecorationView
             var batch = new SpriteBatch(resolved.Texture, resolved.Region, false);
             batch.Node.Name = group.Key;
             foreach (var item in group)
-                batch.Add(new(item.Cell.X + 0.5f, 0.01f, item.Cell.Y + 0.5f), Angle(item.Direction), size * (float)item.Scale, Colors.White, Colors.Transparent);
+                batch.Add(new(item.Cell.X + 0.5f, Elevation(item.Cell) + 0.01f, item.Cell.Y + 0.5f), Angle(item.Direction), size * (float)item.Scale, Colors.White, Colors.Transparent);
             batch.Publish();
             Node.AddChild(batch.Node);
             _batches.Add(group.Key, (batch, size.X));
@@ -71,6 +78,7 @@ internal sealed class TerrainDecorationView
             buffer[offset + 8] = z;
             buffer[offset + 5] = scale;
             buffer[offset + 3] = item.Cell.X + 0.5f;
+            buffer[offset + 7] = Elevation(item.Cell);
             buffer[offset + 11] = item.Cell.Y + 0.5f;
             offset += 12;
         }
@@ -96,7 +104,7 @@ internal sealed class TerrainDecorationView
             for (int i = 0; i < batch.Count; i++)
             {
                 var position = batch.PositionAt(i);
-                Add(variant, position.X, position.Z, batch.RightAt(i) / width);
+                Add(variant, position.X, position.Y - 0.01f, position.Z, batch.RightAt(i) / width);
             }
         }
         foreach (var (variant, (mesh, buffer)) in _meshBatches)
@@ -104,7 +112,7 @@ internal sealed class TerrainDecorationView
             if (mesh.InstanceCount * 12 != buffer.Length || mesh.Mesh.GetAabb().Size.Y < 1)
                 throw new InvalidOperationException("The scenery batch did not publish its 3D instances.");
             for (int i = 0; i < buffer.Length; i += 12)
-                Add(variant, buffer[i + 3], buffer[i + 11], new(buffer[i], buffer[i + 8]));
+                Add(variant, buffer[i + 3], buffer[i + 7], buffer[i + 11], new(buffer[i], buffer[i + 8]));
         }
         var ordered = rendered.OrderBy(item => item.Cell.Y).ThenBy(item => item.Cell.X).ToArray();
         if (ordered.Length != layout.Count || ordered.Where((item, index) => item.Cell != layout[index].Cell ||
@@ -112,10 +120,10 @@ internal sealed class TerrainDecorationView
             Math.Abs(item.Scale - layout[index].Scale) > 0.00001).Any())
             throw new InvalidOperationException("The rendered decoration layout differs from the compiled map.");
 
-        void Add(string variant, float px, float py, Vector2 right)
+        void Add(string variant, float px, float height, float py, Vector2 right)
         {
             int x = Mathf.FloorToInt(px), y = Mathf.FloorToInt(py);
-            if (px != x + 0.5f || py != y + 0.5f)
+            if (px != x + 0.5f || py != y + 0.5f || Math.Abs(height - Elevation(new(x, y))) > 0.00001f)
                 throw new InvalidOperationException("The decoration batch shifted a cell anchor.");
             int direction = Mathf.PosMod(Mathf.RoundToInt(right.Angle() / Angle(1)), TerrainDecoration.DirectionCount);
             rendered.Add(new(new(x, y), variant, right.Length(), direction));

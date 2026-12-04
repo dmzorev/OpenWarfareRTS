@@ -530,9 +530,12 @@ public sealed partial class SimulationWorld
         WorldPosition? aim = !forward && !go && orders.CombatTarget.Value != 0 && TryGetEntity(orders.CombatTarget, out var aimed)
             ? aimed.Get<SpatialState>().Position : null;
         var separation = AirSeparation(actor);
-        var next = AirMovement.Step(p, target, go, aim, definition.Motion, type.Body, Width, Depth,
+        var flight = definition.Motion;
+        if (_escortSorties.TryGetValue(actor.Get<EntityIdentity>().Id, out var sortie) && sortie.Phase == SortiePhase.Reloading)
+            flight = flight with { CruiseAltitude = EscortReloadAltitude };
+        var next = AirMovement.Step(p, target, go, aim, flight, type.Body, Width, Depth,
             separation, ref f.Heading, ref f.Speed);
-        next = FollowFlightRelief(p, next, type);
+        next = FlightRelief.Follow(p, next, type.Body, flight, FlightGroundContactHeight);
         actor.Get<SpatialState>().Position = next;
         motion.Moving = go && !AirMovement.Reached(p, next, target, forward, f.Speed);
         f.Phase = go ? FlightPhase.Flying : forward ? FlightPhase.Loitering : FlightPhase.Hovering;

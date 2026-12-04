@@ -56,12 +56,15 @@ public sealed class TerrainLayout
         }
     }
 
+    internal static bool HasRelief(IReadOnlyList<MapSurfaceCell>? surface) =>
+        surface?.Any(cell => cell.Elevation != 0 || cell.Rise != default) == true;
+
     public NavigationGrid CreateGrid() => CreateGrid(null, null);
     internal NavigationGrid CreateGrid(IReadOnlyList<MapSurfaceCell>? surface, LocomotionCatalog? locomotion, IEnumerable<GridCell>? blocked = null)
     {
         // An authored relief cliff uses its absolute crest. Flat mountains use the terrain's obstacle offset.
         int mountain = locomotion?.Terrains.IndexOf("mountains") ?? -1;
-        if (mountain >= 0 && surface?.Any(cell => cell.Elevation != 0 || cell.Rise != default) != true) mountain = -1;
+        if (mountain >= 0 && !HasRelief(surface)) mountain = -1;
         var cliffs = mountain < 0 ? null : Enumerable.Range(0, _terrain.Length)
             .Where(index => _terrain[index] == mountain).Select(index => new GridCell(index % Width, index / Width));
         return new(Width, Height, blocked, terrain: _terrain, surface: surface?.Select(cell => cell.Sample), rises: surface?.Select(cell => cell.Rise),

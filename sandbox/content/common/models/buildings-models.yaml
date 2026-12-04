@@ -592,3 +592,20 @@ teleport-gate:
       construct: { Parts: [body, arch] }
       -produce:
       -door:
+
+
+tunnel-entrance:
+  Inherits: ^building-model
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/buildings/isometric/tunnels/tunnel-shallow.tres
+        Size: [5.93431, 5.97810]
+        Pivot: [0.60517, 0.60440]
+        Facings: 4
+      ruins: { Size: [4.25, 4.25] }
+      -workfx:
+    Animations:
+      idle: { Sequence: stand, Parts: [body, ruins] }
+      -produce:
+      -door:

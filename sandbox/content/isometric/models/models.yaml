@@ -89,6 +89,7 @@ iso-uav-operator:
     Animations:
       idle: { Sequence: stand, Parts: [body] }
       move: { Sequence: travel, Parts: [body] }
+      fire: { Sequence: stand, Parts: [body], Facing: Weapon }
 
 iso-fighter:
   Inherits: fighter

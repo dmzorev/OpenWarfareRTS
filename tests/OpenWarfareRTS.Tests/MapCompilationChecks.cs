@@ -102,6 +102,28 @@ internal static class MapCompilationChecks
                 "Terrain artwork changed gameplay, lost an authored tile or chose the wrong corner brush.");
         });
 
+        test("Maps compiled: relief foliage keeps the terrain identity and stays off slopes and cliff cells", () =>
+        {
+            var catalog = units.Value;
+            var terrain = new MapLayer(["grass", "forest", "mountains"], [0, 0, 0, 0, 0, 1, 1, 2, 0, 0, 0, 0]);
+            var surfaces = new MapSurfaceCell[12];
+            surfaces[5] = new(1024);
+            surfaces[6] = new(896, RiseX: -256);
+            surfaces[7] = new(1024);
+            var source = new MapSource("terrace-forest", false, 4, 3, terrain, terrain, [], [], surface: surfaces);
+            var grove = new GridCell(1, 1);
+            var decorated = TerrainDecoration.Apply(source, catalog, 41,
+                new Dictionary<GridCell, string> { [grove] = "tree-pine" });
+            var baseline = MapCompiler.Compile(source, catalog);
+            var compiled = MapCompiler.Compile(decorated, catalog);
+            NavigationChecks.Check(compiled.Map.Decorations.Single().Cell == grove &&
+                compiled.Map.Grid.SurfaceAt(compiled.Map.Grid.Index(grove)).Elevation == 1024 &&
+                compiled.Map.Grid.IsCliff(7) && compiled.GameplayFingerprint == baseline.GameplayFingerprint &&
+                compiled.DataFingerprint != baseline.DataFingerprint, "Decorating relief changed gameplay or placed scenery on a wall or ramp.");
+            NavigationChecks.Reject<ContentException>(() => TerrainDecoration.Apply(source, catalog, null,
+                new Dictionary<GridCell, string> { [new(2, 1)] = "trees" }));
+        });
+
         test("Maps compiled: connecting mountain footprints are packed, rotated and validated", () =>
         {
             var catalog = units.Value;
@@ -168,6 +190,13 @@ internal static class MapCompilationChecks
             var erased = MapCompiler.Compile(Source(new(["concrete", TerrainArtwork.HighwayMarker], cells)), catalog);
             NavigationChecks.Check(erased.Map.VisualAt(1, 2) == "highway-00" && erased.Map.VisualAt(3, 2) == "highway-07" &&
                 erased.Map.VisualAt(2, 2) == "concrete", "Removing a highway tile did not rebuild the two neighboring connections.");
+
+            cells[3 + 2 * size] = cells[3 + 3 * size] = 2;
+            var marked = MapCompiler.Compile(Source(new(["concrete", TerrainArtwork.HighwayMarker, TerrainArtwork.MarkedHighwayMarker], cells)), catalog);
+            NavigationChecks.Check(marked.Map.VisualAt(3, 2) == "highway-marked-07" &&
+                marked.Map.VisualAt(3, 3) == "highway-marked-03" && marked.Map.VisualAt(4, 3) == "highway-09" &&
+                marked.GameplayFingerprint == plain.GameplayFingerprint,
+                "Marked turns and junctions must link to the ordinary highway with identical gameplay.");
         });
 
         test("Maps compiled: natural brushes choose the actual neighboring terrain while concrete keeps a straight border", () =>
@@ -441,6 +470,17 @@ internal static class MapCompilationChecks
                 var source = file.EndsWith(".yaml", StringComparison.Ordinal) ? MapSource.FromM1(input, rules) : MapSource.Read(input);
                 var compiled = MapCompiler.Compile(MapSource.Read(new("bridge source", source.Write())), rules);
                 var loaded = MapCompiler.Read(new("bridge artifact", compiled.Write()), rules);
+                bool suspension = file == "lake-escarpment.mapsource.json";
+                if (suspension)
+                {
+                    var plain = new MapSource(source.Id, source.IsSkirmish, source.Width, source.Height, source.Terrain,
+                        source.Visual, source.Slots, source.Objects.Select(obj => obj.Bridge is { } deck
+                            ? obj with { Bridge = deck with { Suspension = false } } : obj).ToArray(),
+                        source.CellSize, source.Origin, source.Surface, source.Decorations);
+                    var standard = MapCompiler.Compile(plain, rules);
+                    NavigationChecks.Check(standard.GameplayFingerprint == compiled.GameplayFingerprint &&
+                        standard.DataFingerprint != compiled.DataFingerprint, "Suspension artwork changed bridge gameplay.");
+                }
                 var assignments = loaded.Map.Slots.Take(2).Select((slot, i) => (slot, player: new PlayerDefinition((uint)i + 1, $"Player {i + 1}")))
                     .ToDictionary(item => item.slot, item => item.player);
                 var set = StartingSet.Load(LiveContent.Read(live.Settings.Match.DefaultStartSet));
@@ -461,6 +501,8 @@ internal static class MapCompilationChecks
                     var from = new WorldPosition(start.X - delta.X, start.Y - delta.Y);
                     var to = new WorldPosition(finish.X + delta.X, finish.Y + delta.Y);
                     int level = grid.SurfaceAt(grid.Index(new(deck.X, deck.Y))).Elevation;
+                    NavigationChecks.Check(deck.Suspension == suspension && (!suspension || level == 4096),
+                        $"Bridge {id.Value} lost its style or clearance in {file}.");
                     NavigationChecks.Check(world.TryGetBridge(id, out bool open) && open &&
                         deck.Cells().All(cell => !grid.IsBlocked(grid.Index(cell)) && grid.TerrainAt(grid.Index(cell)) == road) &&
                         grid.SurfaceElevationAt(grid.CellAt(from), start.X, start.Y) == level &&
@@ -475,6 +517,48 @@ internal static class MapCompilationChecks
                     match.Bridges.Skip(1).All(bridge => world.TryGetBridge(bridge.Actor, out bool otherOpen) && otherOpen),
                     $"Closing one bridge affected another in {file}.");
             }
+        });
+
+        test("Maps shipped: Tunnel Divide keeps two independent tunnel routes and two bridge crossings", () =>
+        {
+            var manifest = LiveContent.Manifest("topdown/game.yaml");
+            var rules = manifest.LoadUnits();
+            const string path = "common/maps/tunnel-divide.mapsource.json";
+            var map = GameMap.Load(manifest.Files.Read(path), rules);
+            var set = StartingSet.Load(manifest.Files.Read(manifest.Settings.Match.DefaultStartSet));
+            var assignments = new Dictionary<string, PlayerDefinition> { ["west"] = new(1, "West"), ["east"] = new(2, "East") };
+            var match = map.Prepare(assignments, set);
+            using var world = match.CreateWorld();
+            NavigationChecks.Check(match.Bridges.Count == 2 && match.Bridges.All(bridge =>
+                world.TryGetBridge(bridge.Actor, out bool open) && open), "An authored bridge is missing or closed.");
+            var initial = new EntityPose[world.Count];
+            world.CopyPoses(initial);
+            var north = initial.Where(pose => pose.TransitEndpoint.Network == "north-ridge").OrderBy(pose => pose.Current.X).ToArray();
+            var south = initial.Where(pose => pose.TransitEndpoint.Network == "south-ridge").OrderBy(pose => pose.Current.X).ToArray();
+            NavigationChecks.Check(north.Length == 2 && south.Length == 2 &&
+                world.TransitLinks(north[0].Id).Single().Endpoint == north[1].Id &&
+                world.TransitLinks(south[0].Id).Single().Endpoint == south[1].Id, "A tunnel links to the wrong exit.");
+
+            int tank = rules.Units.ToList().FindIndex(type => type.Id == "tank");
+            var destination = new WorldPosition(68 * 1024 + 512, 22 * 1024 + 512);
+            var actor = world.AddInitialUnit(tank, destination with { X = 19 * 1024 + 512 }, owner: 1);
+            world.Step([new(1, 0, 1, CommandKind.Move, actor, destination)]);
+            bool entered = false, exited = false;
+            var poses = new EntityPose[world.Count];
+            for (int tick = 0; tick < 800; tick++)
+            {
+                foreach (var e in world.Events)
+                {
+                    if (e.Entity != actor) continue;
+                    entered |= e.Kind == WorldEventKind.TransitEntered && e.TargetEntity == north[0].Id;
+                    exited |= e.Kind == WorldEventKind.TransitExited && e.TargetEntity == north[1].Id;
+                }
+                world.CopyPoses(poses);
+                if (poses[^1].Current == destination) break;
+                world.Step();
+            }
+            NavigationChecks.Check(entered && exited && poses[^1].Current == destination,
+                "The tank did not take the north tunnel or lost its destination.");
         });
 
         test("Maps compiled: canonical palettes and slots ignore authoring layout but retain placement order", () =>

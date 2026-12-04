@@ -76,16 +76,8 @@ public static class TerrainDecoration
         _ => null
     };
 
-    internal static void RequireFlat(MapSource source, CancellationToken stop)
-    {
-        if (source.Surface is not { } surface) return;
-        foreach (var cell in surface)
-        {
-            stop.ThrowIfCancellationRequested();
-            if (cell != default)
-                throw new ContentException(source.Origin, "decorations", "The decoration palette requires a flat map at ground level.");
-        }
-    }
+    internal static bool SupportsPlacement(MapSource source, int index) =>
+        source.Surface?[index] is not { } cell || cell.Rise == default && cell.Cut == default;
 
     /// <summary>A null seed disables automatic placement. Stamps and exclusions are still applied.</summary>
     public static MapSource Apply(MapSource source, UnitCatalog catalog, int? seed,
@@ -106,8 +98,9 @@ public static class TerrainDecoration
             throw new ContentException(source.Origin, "decorations", "Use a nonnegative seed and an undecorated source within the stamp budget.");
 
         MapCompiler.ValidateDimensions(source.Width, source.Height, source.CellSize, source.Origin);
-        RequireFlat(source, stop);
+        bool hasRelief = TerrainLayout.HasRelief(source.Surface);
         int forest = source.Terrain.Palette.IndexOf("forest"), mountain = source.Terrain.Palette.IndexOf("mountains");
+        if (hasRelief) mountain = -1; // Authored cliff cells already supply their own geometry.
         if (stamps is not { Count: > 0 } && forest < 0 && mountain < 0) return PaintArtwork(source);
         int width = source.Width, height = source.Height, size = source.CellSize;
         var reserved = new BitArray(width * height);
@@ -161,6 +154,8 @@ public static class TerrainDecoration
                 stop.ThrowIfCancellationRequested();
                 if (variant == Excluded) continue;
                 string ground = GroundFor(variant) ?? throw Error(cell, "Unknown decoration variant.");
+                if (hasRelief && ground == "mountains")
+                    throw Error(cell, "Use a cliff tile with an authored crest on relief maps.");
                 double scale = scales?.GetValueOrDefault(cell, 1) ?? 1;
                 int direction = directions?.GetValueOrDefault(cell) ?? 0;
                 if (IsMountainPiece(variant) && (scale != 1 || (direction & 1) != 0))
@@ -197,7 +192,7 @@ public static class TerrainDecoration
                 for (int x = 0; x < width; x++)
                 {
                     int index = y * width + x;
-                    if (reserved[index]) continue;
+                    if (reserved[index] || !SupportsPlacement(source, index)) continue;
                     if (source.Terrain.Cells[index] == mountain)
                     {
                         int direction = (int)(Roll((uint)value ^ 0xA24BAED5u, x, y) & 3) * 2;
@@ -249,7 +244,8 @@ public static class TerrainDecoration
             foreach (var offset in footprint)
             {
                 int x = cell.X + offset.X, y = cell.Y + offset.Y;
-                if (!Inside(x, y) || reserved[y * width + x] || terrain >= 0 && source.Terrain.Cells[y * width + x] != terrain)
+                if (!Inside(x, y) || reserved[y * width + x] || !SupportsPlacement(source, y * width + x) ||
+                    terrain >= 0 && source.Terrain.Cells[y * width + x] != terrain)
                     return false;
             }
             return true;

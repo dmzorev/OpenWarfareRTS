@@ -19,8 +19,9 @@ public sealed record DroneEscortDefinition
         ReloadTicks = reloadTicks;
     }
 
-    public bool CanUse(UnitDefinition drone) => drone.DroneEscort is null && drone.Flight is { Mode: FlightMode.Hover } flight &&
-        drone.Weapons.Count == 1 && drone.Weapon is { Effect: WeaponEffect.Damage, MinRange: 0, ConsumesSource: false } &&
-        (ReloadTicks == 0 ? flight.Ammo == 0 : flight.Ammo == 2 && drone.Weapon.Burst == 1) &&
-        drone.Abilities.Count == 0 && drone.Upgrades.Count == 0 && drone.Capturable is null;
+    public bool CanUse(UnitDefinition drone) => drone.DroneEscort is null && drone.Abilities.Count == 0 &&
+        drone.Upgrades.Count == 0 && drone.Capturable is null && drone.Flight is { NeedsRunway: false } flight &&
+        (flight.Mode == FlightMode.ForwardFlight ? ReloadTicks == 0 && flight.Ammo == 0 && drone.Weapons.Count == 0 :
+            drone.Weapons.Count == 1 && drone.Weapon is { Effect: WeaponEffect.Damage, MinRange: 0, ConsumesSource: false } &&
+            (ReloadTicks == 0 ? flight.Ammo == 0 : flight.Ammo == 2 && drone.Weapon.Burst == 1));
 }

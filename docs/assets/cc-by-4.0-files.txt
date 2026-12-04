@@ -188,6 +188,8 @@ sandbox/assets/terrain/grass-swamp-isometric.png
 sandbox/assets/terrain/grass-swamp-top-down.png
 sandbox/assets/terrain/grass.png
 sandbox/assets/terrain/highway-isometric.png
+sandbox/assets/terrain/highway-marked-isometric.png
+sandbox/assets/terrain/highway-marked-top-down.png
 sandbox/assets/terrain/highway-top-down.png
 sandbox/assets/terrain/highway-wide-isometric.png
 sandbox/assets/terrain/highway-wide-top-down.png
@@ -227,6 +229,9 @@ sandbox/assets/terrain/mud-concrete-top-down.png
 sandbox/assets/terrain/mud.png
 sandbox/assets/terrain/road.png
 sandbox/assets/terrain/rock-ramp.png
+sandbox/assets/terrain/salt-crust.png
+sandbox/assets/terrain/sand-ramp.png
+sandbox/assets/terrain/sand.png
 sandbox/assets/terrain/swamp.png
 sandbox/assets/terrain/trees/birch-isometric.png
 sandbox/assets/terrain/trees/birch.glb

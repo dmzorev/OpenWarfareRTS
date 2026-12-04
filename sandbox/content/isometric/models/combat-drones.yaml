@@ -72,23 +72,6 @@ iso-ring-drone:
         Offset: [0, -0.195]
         HeightOffset: 0.248
 
-iso-flying-wing-drone:
-  Inherits: ^sprite
-  Model:
-    States:
-      airborne: { Tint: [1, 1, 1] }
-    Parts:
-      body:
-        Resource: res://resources/units/isometric/flying-wing-drone.tres
-        Size: [3.02190, 3.02190]
-        Pivot: [0.57609, 0.57609]
-        Facing: Body
-        Facings: 32
-    Animations:
-      idle: { Sequence: stand, Parts: [body] }
-      move: { Sequence: stand, Parts: [body] }
-      fire: { Sequence: stand, Parts: [body] }
-
 iso-twin-duct-drone:
   Inherits: ^sprite
   Model:

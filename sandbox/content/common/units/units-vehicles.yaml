@@ -183,9 +183,26 @@ radar-buggy:
   Inherits: ^unit
   Armaments: { Mounts: { main: { Weapon: autocanon, FireWhileMoving: true } } }
   Health: { HP: 180, Armor: Light }
+  DroneEscort: { Unit: scout-drone, Radius: 13312 }
+  Vision: { Radius: 5120 }
+  Sensors: { JamRange: 4096 }
+  Presentation: { Model: radar-buggy, Name: Разведывательная машина }
+
+scout-drone:
+  Inherits: ^unit
+  Movement: { Locomotor: air }
+  Health: { HP: 75, Armor: Light }
+  Body: { Radius: 192 }
+  Aircraft:
+    Mode: ForwardFlight
+    Speed: 200
+    MinimumSpeed: 128
+    TurnRate: 54
+    CruiseAltitude: 2560
+    Categories: [air, plane, drone]
   Vision: { Radius: 10144 }
   Sensors:
-    JamRange: 4096
+    Signatures: [visual, radar.air]
     Detectors:
       [
         {
@@ -202,7 +219,13 @@ radar-buggy:
           Counters: [stealth],
         },
       ]
-  Presentation: { Model: radar-buggy, Name: Разведывательная машина }
+  Presentation:
+    Model: scout-flying-wing
+    Name: Разведывательный дрон
+    SelectionPriority: 10
+    Animations: [idle, move]
+    States: [airborne]
+    Ranges: [{ Type: detector, Source: Detector }]
 
 howitzer:
   Inherits: tank

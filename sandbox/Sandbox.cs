@@ -328,7 +328,7 @@ public partial class Sandbox : Node3D
             IReadOnlyList<ShaderMaterial> sceneryMaterials = [];
             if (map is { Decorations.Count: > 0 })
             {
-                var decoration = new TerrainDecorationView(map.Decorations, _manifest.Settings.Presentation.Camera, PlayerFog);
+                var decoration = new TerrainDecorationView(map.Decorations, _manifest.Settings.Presentation.Camera, PlayerFog, map.Grid);
                 sceneryMaterials = decoration.Materials;
                 AddChild(decoration.Node);
                 if (_verifySimulation)

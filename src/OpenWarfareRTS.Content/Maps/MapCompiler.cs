@@ -130,13 +130,15 @@ public static class MapCompiler
         if (highways != visual) visual = Normalize(highways, "visual");
         var decorations = source.Decorations.OrderBy(item => item.Cell.Y).ThenBy(item => item.Cell.X).ToArray();
         var decorationCells = new BitArray(decorations.Length == 0 ? 0 : cells);
-        if (decorations.Length != 0) TerrainDecoration.RequireFlat(source, cancellationToken);
+        bool decorateRelief = decorations.Length > 0 && TerrainLayout.HasRelief(source.Surface);
         foreach (var item in decorations)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var cell = item.Cell;
             string path = $"decorations cell ({cell.X}, {cell.Y})";
             string ground = TerrainDecoration.GroundFor(item.Variant) ?? throw Error(path, "Unknown decoration variant.");
+            if (decorateRelief && ground == "mountains")
+                throw Error(path, "Use a cliff tile with an authored crest on relief maps.");
             if ((uint)cell.X >= source.Width || (uint)cell.Y >= source.Height)
                 throw Error(path, "Decoration anchor is outside the map.");
             if (!ValidVisualScale(item.Scale))
@@ -151,7 +153,7 @@ public static class MapCompiler
                 if ((uint)x >= source.Width || (uint)y >= source.Height)
                     throw Error(path, "Decoration footprint crosses the map edge.");
                 int index = y * source.Width + x;
-                if (decorationCells[index] || terrain.Palette[terrain.Cells[index]] != ground)
+                if (decorationCells[index] || terrain.Palette[terrain.Cells[index]] != ground || !TerrainDecoration.SupportsPlacement(source, index))
                     throw Error(path, $"Footprint must cover free, matching terrain at ({x}, {y}).");
                 decorationCells[index] = true;
             }

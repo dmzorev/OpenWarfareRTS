@@ -26,7 +26,7 @@ public sealed record MapSlotSource(string Id, WorldPosition? Position = null, bo
 public sealed record MapHealthVariant(string Id, int MaxHealth);
 public readonly record struct MapDecoration(GridCell Cell, string Variant, double Scale = 1, int Direction = 0);
 
-public readonly record struct MapBridgeDeck(int X, int Y, int Length, int Width, bool AlongY = false)
+public readonly record struct MapBridgeDeck(int X, int Y, int Length, int Width, bool AlongY = false, bool Suspension = false)
 {
     public int Columns => AlongY ? Width : Length;
     public int Rows => AlongY ? Length : Width;

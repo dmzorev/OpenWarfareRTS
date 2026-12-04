@@ -35,6 +35,7 @@ public sealed partial class CombatEffectsView
         _models = units.Presentations.Select(binding => binding.Model is { } id ? models?.Models.GetValueOrDefault(id) : null).ToArray();
         foreach (var type in units.Units) foreach (var mount in type.Weapons)
         {
+            if (mount.Weapon.Effect == WeaponEffect.Designate) continue;
             if (!effects.Weapons.TryGetValue(mount.Weapon.Id, out var style)) throw new ArgumentException("Missing effect: " + mount.Weapon.Id);
             if (style.ProjectileModel is { } modelPath && !_projectileModels.ContainsKey(modelPath))
                 AddProjectileModel(modelPath);

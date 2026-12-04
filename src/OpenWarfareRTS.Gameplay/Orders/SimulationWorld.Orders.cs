@@ -89,7 +89,7 @@ public sealed partial class SimulationWorld
         if (order.Kind == UnitActionKind.AttackContact &&
             (!TryGetContact(entity.Get<OwnershipState>().Owner, order.ContactId, out var contact) ||
                 !HasContactWeapon(index, contact))) return false;
-        var weapon = OrderWeapon(index, repair, order.Target);
+        var weapon = OrderWeapon(index, repair, order.Target, designate: order.Kind is UnitActionKind.Attack or UnitActionKind.AttackMove);
         bool bridgeWaiting = false;
         if (order.Kind is UnitActionKind.Move or UnitActionKind.AttackMove && !_types[entityIdentity.Type].Movable ||
             order.Kind == UnitActionKind.AttackMove && weapon is null ||
@@ -228,7 +228,8 @@ public sealed partial class SimulationWorld
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Ability) { UpdateAbilityOrder(i); continue; }
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.AttackContact) { UpdateContactOrder(i); continue; }
             bool repair = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Repair;
-            var weapon = OrderWeapon(i, repair, entityOrders.HasOrder ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget);
+            var weapon = OrderWeapon(i, repair, entityOrders.HasOrder ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget,
+                designate: entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Attack or UnitActionKind.AttackMove);
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Attack && TypeOf(entity).DroneEscort is not null &&
                 (weapon is null || !ValidTarget(i, entityOrders.ActiveOrder.Target, weapon, out _, explicitOrder: true)))
             {
@@ -246,7 +247,9 @@ public sealed partial class SimulationWorld
             bool aggressive = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.AttackMove;
             bool autoDefending = aggressive || !entityOrders.HasOrder;
             bool landedTrap = !entityOrders.HasOrder && weapon.ConsumesSource && IsAircraft(entity) && entity.Get<FlightState>().Phase == FlightPhase.Landed;
-            bool guard = autoDefending && TypeOf(entity).Movable && !landedTrap;
+            bool closeDefense = weapon.Effect != WeaponEffect.Designate && TypeOf(entity).DroneEscort is { ReloadTicks: > 0 } &&
+                DesignationMount(entity) is not null;
+            bool guard = autoDefending && TypeOf(entity).Movable && !landedTrap && !closeDefense;
             int range = autoDefending ? TypeOf(entity).GuardRadius ?? weapon.AcquireRange : weapon.Range;
             if (!guard) range = Math.Min(weapon.Range, range);
             if (attack) entityOrders.CombatTarget = entityOrders.ActiveOrder.Target;
@@ -288,6 +291,11 @@ public sealed partial class SimulationWorld
                     Halt(i);
                     entityOrders.OrderPhase = OrderPhase.Waiting;
                 }
+            }
+            else if (attack && !repair && closeDefense)
+            {
+                Halt(i);
+                entityOrders.OrderPhase = OrderPhase.Waiting;
             }
             else if ((guard || attack) && _types[entityIdentity.Type].Movable)
             {

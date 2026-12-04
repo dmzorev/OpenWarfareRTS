@@ -26,6 +26,9 @@ drone-dropped-grenade:
   Inherits: iso-grenade
   Effect: { ProjectileModel: res://assets/effects/drone-grenade.glb }
 
+operator-pistol:
+  Inherits: rifle
+
 iso-drone-impact:
   Inherits: grenade
   Effect: { ImpactSize: 1.2, DurationTicks: 10 }

@@ -12,6 +12,9 @@ public sealed partial class SimulationWorld
     private bool ValidTarget(int index, EntityId id, WeaponDefinition weapon, out int target, bool explicitOrder = false)
     {
         target = -1;
+        if (weapon.Effect == WeaponEffect.Designate)
+            return EscortDesignationWeapon(_entityHandles[index]) is { } payload &&
+                ValidTarget(index, id, payload, out target, explicitOrder) && WeaponAccepts(weapon, _entityHandles[target]);
         if (!_indices.TryGetValue(id, out target) || index == target || !IsOnMap(_entityHandles[target])) return false;
         uint owner = _entityHandles[index].Get<OwnershipState>().Owner;
         if (!IsVisible(owner, id)) return false;
@@ -30,7 +33,7 @@ public sealed partial class SimulationWorld
             : !IsClosedCrossing(id) && (otherOwnership.Owner != 0 || explicitOrder && IsRepairableCrossing(id)) &&
                 !AreAllied(otherOwnership.Owner, owner);
     }
-    private WeaponDefinition? OrderWeapon(int index, bool repair = false, EntityId target = default)
+    private WeaponDefinition? OrderWeapon(int index, bool repair = false, EntityId target = default, bool designate = false)
     {
         WeaponDefinition? best = null, compatible = null, outsideMinimum = null;
         var actor = _entityHandles[index];
@@ -43,6 +46,12 @@ public sealed partial class SimulationWorld
             if ((enabled & (1 << m)) == 0) continue;
             var mount = mounts[m];
             if (MountAbility(_entityHandles[index].Get<EntityIdentity>().Type, m) >= 0 && !repair && !_entityHandles[index].Get<CombatState>().Weapons[m].AutoCast) continue;
+            if (mount.Weapon.Effect == WeaponEffect.Designate)
+            {
+                if (designate && EscortDesignationWeapon(actor) is not null &&
+                    (target == default || ValidTarget(index, target, mount.Weapon, out _, explicitOrder: true))) return mount.Weapon;
+                continue;
+            }
             if ((mount.Weapon.Effect == WeaponEffect.Repair) != repair) continue;
             if (best is null || mount.Weapon.Range < best.Range) best = mount.Weapon;
             ConsiderTarget(mount.Weapon);
@@ -78,6 +87,13 @@ public sealed partial class SimulationWorld
     private bool InWeaponRange(int index, int target, int range, WeaponDefinition weapon, out long distanceSquared,
         WorldPosition? sourcePosition = null)
     {
+        if (weapon.Effect == WeaponEffect.Designate)
+        {
+            distanceSquared = DistanceSquared(sourcePosition ?? _entityHandles[index].Get<SpatialState>().Position,
+                _entityHandles[target].Get<SpatialState>().Position);
+            long radius = DesignationRange(_entityHandles[index], range);
+            return distanceSquared <= radius * radius;
+        }
         long distance = WeaponDistance(index, target, weapon, out var from, out var to, out bool spatial, out distanceSquared, sourcePosition);
         return !weapon.BelowMinimum(distance) && distance <= (long)range * range &&
             (!BridgeOccludes(from, to) && (weapon.HasFlightProfile || CombatTerrain() is not { } grid || (spatial || _underpassNavigation is not null
@@ -131,6 +147,7 @@ public sealed partial class SimulationWorld
 
     private bool InGuardRange(int index, int target, int range, WeaponDefinition weapon, out long distance)
     {
+        if (weapon.Effect == WeaponEffect.Designate) return InWeaponRange(index, target, range, weapon, out distance);
         long squared = WeaponDistance(index, target, weapon, out _, out _, out _, out distance);
         return range != 0 && squared <= (long)range * range && !weapon.BelowMinimum(squared);
     }
@@ -226,6 +243,7 @@ public sealed partial class SimulationWorld
             for (int mountIndex = 0; mountIndex < type.Weapons.Count; mountIndex++)
             {
                 var mount = type.Weapons[mountIndex]; var weapon = mount.Weapon; ref var state = ref entityCombat.Weapons[mountIndex];
+                if (weapon.Effect == WeaponEffect.Designate) continue;
                 if (IsAircraft(entity) && sourceType.Flight!.Ammo > 0 && carrier.Get<FlightState>().Ammo == 0)
                 { state.Target = state.ChargingTarget = default; state.FireAtTick = 0; continue; }
                 if ((enabled & (1 << mountIndex)) == 0 ||
@@ -245,7 +263,12 @@ public sealed partial class SimulationWorld
                 if (allowed && (!ordinaryMove || mount.FireWhileMoving) && (!entityMotion.Moving || mount.FireWhileMoving) &&
                     (weapon.Effect != WeaponEffect.Repair || repairOrder || manual || state.AutoCast))
                 {
-                    if (droneController != default)
+                    if (droneController != default && TryEscortContact(i, droneController, weapon, out var escortPoint))
+                    {
+                        ground = ContactInRange(i, escortPoint, weapon, out _);
+                        point = ContactWeaponPoint(escortPoint, weapon);
+                    }
+                    else if (droneController != default)
                         target = EscortWeaponTarget(i, droneController, weapon);
                     else if (contactOrder)
                     {
@@ -286,8 +309,9 @@ public sealed partial class SimulationWorld
                 }
                 if (droneController != default)
                 {
-                    entityPresentation.HasAim = target >= 0;
+                    entityPresentation.HasAim = target >= 0 || ground;
                     entityPresentation.AimEntity = target < 0 ? default : _entityHandles[target].Get<EntityIdentity>().Id;
+                    if (ground) entityPresentation.AimPoint = point;
                 }
                 if (target < 0 && !ground) { state.Target = state.ChargingTarget = default; state.FireAtTick = 0; }
                 else

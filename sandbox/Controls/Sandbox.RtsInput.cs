@@ -72,7 +72,8 @@ public partial class Sandbox
             for (int m = 0; m < type.Weapons.Count; m++)
             {
                 var mount = type.Weapons[m];
-                if (mount.Weapon.MinimumContact >= threshold || !type.MountEnabled(m, pose.Upgrade.Completed)) continue;
+                if (mount.Weapon.MinimumContact >= threshold || !type.MountEnabled(m, pose.Upgrade.Completed) ||
+                    mount.Weapon.Effect == WeaponEffect.Designate && !pose.EscortArmed) continue;
                 bool autoCast = m < pose.WeaponCount && frame.Weapons[pose.WeaponOffset + m].AutoCast;
                 if (!autoCast && type.Abilities.Any(a => a.Kind == AbilityKind.Weapon && a.Mount == mount.Id)) continue;
                 threshold = mount.Weapon.MinimumContact;
@@ -217,7 +218,7 @@ public partial class Sandbox
             {
                 var mount = type.Weapons[i];
                 if ((!fromTransport || mount.FireFromTransport) && type.MountEnabled(i, source.Upgrade.Completed) &&
-                    mount.Weapon.Effect == WeaponEffect.Damage && mount.Weapon.CanTarget(categories) &&
+                    (mount.Weapon.Effect == WeaponEffect.Damage || !fromTransport && source.EscortArmed && mount.Weapon.Effect == WeaponEffect.Designate) && mount.Weapon.CanTarget(categories) &&
                     mount.Weapon.Modifier(target.Armor) > 0) return true;
             }
             return false;
@@ -264,7 +265,8 @@ public partial class Sandbox
     }
     private bool HasAttackMount(EntityPose pose, UnitDefinition type) =>
         !(type.Movable && pose.Upgrade.Active) &&
-        (type.Weapons.Where((m, i) => type.MountEnabled(i, pose.Upgrade.Completed)).Any(m => m.Weapon.Effect == WeaponEffect.Damage) ||
+        (type.Weapons.Where((m, i) => type.MountEnabled(i, pose.Upgrade.Completed)).Any(m => m.Weapon.Effect == WeaponEffect.Damage ||
+            pose.EscortArmed && m.Weapon.Effect == WeaponEffect.Designate) ||
         type.TransportFor(pose.Upgrade.Completed) is { FireFromInside: true } && _loadedTransports.Contains(pose.Id) &&
         _storedPoses.Any(cargo => cargo.Carrier == pose.Id && _catalog!.Units[cargo.UnitType].Weapons.Any(m => m.FireFromTransport && m.Weapon.Effect == WeaponEffect.Damage)));
 

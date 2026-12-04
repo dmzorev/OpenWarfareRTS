@@ -41,7 +41,63 @@ internal sealed class BridgeArtwork(Texture2D atlas)
             int column = i == 0 ? 0 : i == count - 1 ? 2 : 1;
             states[2].AddChild(RuinedSection(start, end, column));
         }
+        if (deck.Suspension)
+        {
+            var suspension = Suspension();
+            states[0].AddChild(Instance(suspension));
+            states[1].AddChild(Instance(suspension));
+        }
         return states;
+
+        Mesh Suspension()
+        {
+            using var surface = Begin(_concrete);
+            var steel = new Color("#657776");
+            var wire = new Color("#b5b8a0");
+            float first = Math.Min(1.2f, deck.Length * 0.18f);
+            float last = deck.Length - first;
+            float tower = top + Math.Clamp(deck.Length * 0.22f, 1.4f, 4.6f);
+            float saddle = top + 0.42f;
+            float inset = rail * 0.5f;
+            foreach (float along in new[] { first, last })
+            {
+                Beam(Point(along, inset, -0.3f), Point(along, inset, tower + 0.24f), rail * 0.8f, steel);
+                Beam(Point(along, deck.Width - inset, -0.3f), Point(along, deck.Width - inset, tower + 0.24f), rail * 0.8f, steel);
+                Beam(Point(along, inset, tower - 0.48f), Point(along, deck.Width - inset, tower - 0.48f), rail * 0.70f, steel);
+            }
+            int segments = Math.Max(4, Mathf.CeilToInt(last - first));
+            foreach (float across in new[] { inset, deck.Width - inset })
+            {
+                var previous = Point(first, across, tower);
+                Beam(Point(0, across, saddle), previous, 0.055f, wire);
+                for (int i = 1; i <= segments; i++)
+                {
+                    float fraction = i / (float)segments;
+                    float along = Mathf.Lerp(first, last, fraction);
+                    float offset = 2 * fraction - 1;
+                    var point = Point(along, across, Mathf.Lerp(saddle, tower, offset * offset));
+                    Beam(previous, point, 0.055f, wire);
+                    if (i < segments)
+                        Beam(Point(along, across, top + 0.14f), point, 0.022f, wire.Darkened(0.18f));
+                    previous = point;
+                }
+                Beam(previous, Point(deck.Length, across, saddle), 0.055f, wire);
+            }
+            return surface.Commit();
+
+            void Beam(Vector3 start, Vector3 end, float halfWidth, Color color)
+            {
+                var direction = (end - start).Normalized();
+                var axis = Math.Abs(direction.Y) > 0.99f ? Vector3.Right : Vector3.Up;
+                var side = direction.Cross(axis).Normalized() * halfWidth;
+                var depth = direction.Cross(side).Normalized() * halfWidth;
+                Quad(surface, color, start + side + depth, end + side + depth, end - side + depth, start - side + depth);
+                Quad(surface, color.Darkened(0.22f), start - side - depth, end - side - depth, end + side - depth, start + side - depth);
+                Quad(surface, color.Darkened(0.12f), start + side - depth, end + side - depth, end + side + depth, start + side + depth);
+                Quad(surface, color.Darkened(0.3f), start - side + depth, end - side + depth, end - side - depth, start - side - depth);
+                Quad(surface, color, end + side + depth, end + side - depth, end - side - depth, end - side + depth);
+            }
+        }
 
         MeshInstance3D DeckSection(float start, float end, int row, bool reverseTexture)
         {
@@ -71,7 +127,7 @@ internal sealed class BridgeArtwork(Texture2D atlas)
                 float pierStart = first ? start : start - 0.22f;
                 float pierEnd = first ? start + 0.72f : start + 0.22f;
                 float inset = first ? rail : deck.Width * 0.19f;
-                if (!underpass)
+                if (!underpass && !deck.Suspension)
                 {
                     Sides(concrete, pierStart, pierEnd, inset, deck.Width - inset, pierBase, top - slab, cement.Darkened(0.16f));
                     if (last) Sides(concrete, end - 0.72f, end, rail, deck.Width - rail, pierBase, top - slab, cement.Darkened(0.16f));

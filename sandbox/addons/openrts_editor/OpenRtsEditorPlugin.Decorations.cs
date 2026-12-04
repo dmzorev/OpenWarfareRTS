@@ -16,6 +16,7 @@ public partial class OpenRtsEditorPlugin
     {
         Button("Generate terrain decorations", () => GenerateDecorations((OpenRtsMap2D)EditedMap()), _tools2D);
         Button("Paint highway", () => SelectHighwayLayer((OpenRtsMap2D)EditedMap()), _tools2D);
+        Button("Paint marked highway", () => SelectRoadArtworkLayer((OpenRtsMap2D)EditedMap(), "HighwayMarked"), _tools2D);
         Button("Paint wide highway", () => SelectHighwayLayer((OpenRtsMap2D)EditedMap(), wide: true), _tools2D);
         Button("Paint concrete bevels", () => SelectRoadArtworkLayer((OpenRtsMap2D)EditedMap(), "ConcreteBevel"), _tools2D);
         _paintDecoration = new() { Text = "Stamp decorations (left click)" };

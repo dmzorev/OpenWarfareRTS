@@ -37,6 +37,7 @@ public sealed partial class SimulationWorld
             var weapon = type.Weapons[m].Weapon;
             if ((enabled & (1 << m)) == 0 || !weapon.CanAttackContact(contact.Level) ||
                 MountAbility(actor.Get<EntityIdentity>().Type, m) >= 0 && !mounts[m].AutoCast) continue;
+            if (weapon.Effect == WeaponEffect.Designate && EscortDesignationWeapon(actor)?.CanAttackContact(contact.Level) != true) continue;
             if (!inRange && (!outsideMinimum || weapon.MinRange == 0)) return true;
             bool canFire = ContactInRange(index, contact.Position, weapon, out bool tooClose);
             if (inRange ? canFire : !tooClose) return true;
@@ -48,6 +49,12 @@ public sealed partial class SimulationWorld
     {
         var actor = _entityHandles[index];
         var from = actor.Get<SpatialState>().Position;
+        if (weapon.Effect == WeaponEffect.Designate)
+        {
+            tooClose = false;
+            long radius = DesignationRange(actor, weapon.Range);
+            return DistanceSquared(from, point) <= radius * radius;
+        }
         var muzzle = WeaponPoint(ObjectGeometry.ClosestPoint(TypeOf(actor), from, point) with { Elevation = from.Elevation },
             weapon, Airborne(actor));
         if (BridgeOccludes(from, point)) { tooClose = false; return false; }
