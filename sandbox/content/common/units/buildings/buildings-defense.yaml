@@ -22,8 +22,8 @@ bunker:
       machinegun: { Weapon: autocanon }
       missiles: { Weapon: missile }
       air-defense: { Weapon: anti-air-missile, Animation: fire-aa, TurnRate: 32 }
-  Upgrades:
-    Variants:
+  Production@upgrades:
+    Upgrades:
       expanded:
         { Cost: 250, Ticks: 100, Support: true, Default: true, Seats: 8 }
       cannon: { Cost: 350, Ticks: 125, Support: true, Mounts: [cannon] }

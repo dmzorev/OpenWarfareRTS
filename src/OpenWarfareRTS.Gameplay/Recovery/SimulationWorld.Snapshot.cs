@@ -18,7 +18,8 @@ public sealed partial class SimulationWorld
         RequireCompletedBoundary(); CheckSnapshotMechanics();
         string hash = Report().StateHash;
         _snapshotOrigin ??= hash;
-        int extensionVersion = _production.HasObjectRally(ExistingStorage) ? 17 :
+        int extensionVersion = _reconFields.Count != 0 || _reconCooldowns.Count != 0 ? 18 :
+            _production.HasObjectRally(ExistingStorage) ? 17 :
             _projectiles.Any(shot => shot.Forced) ? 16 : OrderSnapshotVersion();
         int baseVersion = _escortReplacements.Count != 0 ? 13 :
             _aircraft.Any(id => _entityHandles[_indices[id]].Get<FlightState>().ServiceResume.HasValue) ? 12 :
@@ -52,7 +53,7 @@ public sealed partial class SimulationWorld
         if (!reader.ReadBytes(13).AsSpan().SequenceEqual(new byte[] { 12, (byte)'O', (byte)'R', (byte)'T', (byte)'S', (byte)'-', (byte)'R', (byte)'U', (byte)'N', (byte)'T', (byte)'I', (byte)'M', (byte)'E' }))
             throw new InvalidDataException("Unknown runtime snapshot format.");
         int version = reader.ReadInt32();
-        if (version is < 1 or > 17) throw new InvalidDataException("Unknown runtime snapshot format.");
+        if (version is < 1 or > 18) throw new InvalidDataException("Unknown runtime snapshot format.");
         int length = reader.ReadInt32(); byte[] digest = reader.ReadBytes(32);
         if (length < 130 || length > MaximumSnapshotBytes || length != stream.Length - stream.Position ||
             !CryptographicOperations.FixedTimeEquals(digest, SHA256.HashData(snapshot[^length..])))
@@ -95,6 +96,7 @@ public sealed partial class SimulationWorld
             if (a.Reading) _navigation!.UpdateGrid(grid); else grid.WriteRuntimeState(a.Writer!);
         }
         a.Fields(this, "_orderGroupSequence", "_restrictPlayerCommands", "_nextProjectileId");
+        if (orderVersion >= 18) a.Fields(this, "_reconFields", "_reconCooldowns");
         _groundMovement.SnapshotGroup(a);
         a.Fields(this, "_teams", "_fieldDeployment", "_transformations");
         _economy.Snapshot(a); _production.Snapshot(a); _capture?.Snapshot(a); a.Custom(_endOfTick); _construction?.Snapshot(a); _transport?.Snapshot(a);
@@ -232,6 +234,7 @@ public sealed partial class SimulationWorld
         a.LayoutOmitting<WeaponState>(["Aiming"], "Target", "ChargingTarget", "ReadyTick", "FireAtTick", "BurstRemaining", "AutoCast", "PreviousFacing", "Facing", "Animation");
         a.Layout<CombatState>("Weapons", "WeaponReadyTick");
         a.Layout<PresentationState>("VisualStates", "BodyFacing", "PreviousBodyFacing", "WeaponFacing", "PreviousWeaponFacing", "BodyAnimation", "WeaponAnimation", "BodyAnimationOverride", "HasAim", "AimPoint", "AimEntity");
+        if (orderVersion >= 18) a.Layout<ReconField>("Id", "Owner", "Position", "Radius", "Expires");
         if (orderVersion >= 17) a.Layout<ProducerState>("Queues", "HasRally", "Rally", "RallyTarget");
         else a.LayoutOmitting<ProducerState>(["RallyTarget"], "Queues", "HasRally", "Rally");
         a.Layout<ProductionTask>("Id", "Product", "Progress", "Paid", "Remainder", "Payer", "Repeat", "Ready", "Blocked");

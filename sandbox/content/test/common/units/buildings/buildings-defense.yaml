@@ -21,8 +21,8 @@ bunker:
       cannon: { Weapon: cannon }
       machinegun: { Weapon: autocanon }
       missiles: { Weapon: missile }
-  Upgrades:
-    Variants:
+  Production@upgrades:
+    Upgrades:
       expanded:
         { Cost: 250, Ticks: 100, Support: true, Default: true, Seats: 8 }
       cannon: { Cost: 350, Ticks: 125, Support: true, Mounts: [cannon] }

@@ -154,13 +154,14 @@ public sealed partial class SimulationWorld
             if (player < 0) return null;
             if (entity.Get<OwnershipState>().Owner == viewer || OwnsUpgradeProject(entity, viewer)) return LiveObservationFields.All;
             if (!IsOnMap(entity)) return null;
+            if (ReconDetects(viewer, entity)) return LiveObservationFields.All;
             var ordinary = OrdinaryObservation(viewer, entity);
             if (sensors.Current.TryGetValue(new(player, id), out var observation) && observation.Display == SensorDisplay.Model)
                 return (ordinary ?? LiveObservationFields.None) | observation.Fields;
             return ordinary;
         }
         if (_fog!.PlayerSlot(viewer) < 0) return null;
-        return entity.Get<OwnershipState>().Owner == viewer || OwnsUpgradeProject(entity, viewer) || IsOnMap(entity) && InOpticalCoverage(viewer, entity)
+        return entity.Get<OwnershipState>().Owner == viewer || OwnsUpgradeProject(entity, viewer) || IsOnMap(entity) && (ReconDetects(viewer, entity) || InOpticalCoverage(viewer, entity))
             ? LiveObservationFields.All : null;
     }
 

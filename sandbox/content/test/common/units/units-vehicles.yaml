@@ -48,12 +48,9 @@ construction-engineer:
   Inherits: engineer
   Inherits@recipes: ^structure-recipes
   Buildable: { Ticks: 250, Cost: 550 }
-  Actions:
-    Definitions:
-      site-crane: { Unit: crane, OnSite: true }
-  ActionPanel:
-    Buttons:
-      site-crane: { Label: Кран, Order: 15 }
+  Production@sites:
+    Products:
+      site-crane: {Unit: crane, OnSite: true, Label: Кран, Order: 15}
   Presentation: { Name: Инженер }
 
 supply-truck:
@@ -92,8 +89,8 @@ apc-mg:
       main: { Weapon: missile, FireWhileMoving: true }
       option-mg: { Weapon: rifle, FireWhileMoving: true }
       option-cannon: { Weapon: cannon }
-  Upgrades:
-    Variants:
+  Production@upgrades:
+    Upgrades:
       # rockets:
       #   Cost: 200
       #   Ticks: 90

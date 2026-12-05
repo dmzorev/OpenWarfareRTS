@@ -35,6 +35,8 @@ public sealed partial class SimulationWorld
             var p = e.Get<SpatialState>().Position;
             _nextVisionSources.Add(new(e.Get<EntityIdentity>().Id, e.Get<OwnershipState>().Owner, p.X, p.Y, type.VisionRadius));
         }
+        foreach (var field in _reconFields)
+            _nextVisionSources.Add(new(field.Id, field.Owner, field.Position.X, field.Position.Y, field.Radius));
         if (CollectionsMarshal.AsSpan(_visionSources).SequenceEqual(CollectionsMarshal.AsSpan(_nextVisionSources))) return;
         (_visionSources, _nextVisionSources) = (_nextVisionSources, _visionSources);
         _fog.Update(CollectionsMarshal.AsSpan(_visionSources), cancellationToken);

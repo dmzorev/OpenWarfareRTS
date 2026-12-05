@@ -21,6 +21,11 @@ public sealed partial class SimulationWorld
             int ability = AbilityIndex(eIdentity.Type, command.Action);
             if (ability < 0 || eOwnership.Owner == 0 || UpgradeImmobilizes(e) || (ReadLocalConditions(e) & GameplayConditions.Constructing) != 0) continue;
             var action = _types[eIdentity.Type].Abilities[ability];
+            if (action.Kind == AbilityKind.Recon)
+            {
+                if (!toggling && command.TargetEntity == default && TryRecon(eIdentity.Id, eOwnership.Owner, ability, action, command.Position)) return;
+                continue;
+            }
             if (action.Kind == AbilityKind.Harvest)
             {
                 issuedOrder |= ApplyHarvest(i, command);

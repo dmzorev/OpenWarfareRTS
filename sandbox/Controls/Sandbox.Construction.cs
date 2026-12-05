@@ -160,10 +160,10 @@ public partial class Sandbox
         return false;
     }
 
-    private bool HarvestTarget(EntityPose pose) => _catalog!.Units[pose.UnitType].Supply?.Role switch
+    private bool HarvestTarget(EntityPose pose, uint? owner = null) => _catalog!.Units[pose.UnitType].Supply?.Role switch
     {
-        SupplyRole.Mine => pose.Presentation.Owner == 0 || Ally(pose),
-        SupplyRole.Depot => Ally(pose) && !pose.Construction.Active,
+        SupplyRole.Mine => pose.Presentation.Owner == 0 || pose.Presentation.Owner == (owner ?? CommandOwner),
+        SupplyRole.Depot => pose.Presentation.Owner != 0 && pose.Presentation.Owner == (owner ?? CommandOwner) && !pose.Construction.Active,
         _ => false
     };
 

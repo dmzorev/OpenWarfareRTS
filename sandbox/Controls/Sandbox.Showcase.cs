@@ -89,6 +89,7 @@ public partial class Sandbox
     private void AddShowcaseFooter()
     {
         var layer = new CanvasLayer { Layer = 2 }; AddChild(layer);
+        AddGlobalActionPanel(layer);
         var panel = new PanelContainer { AnchorTop = 1, AnchorBottom = 1, AnchorRight = 1,
             OffsetTop = _buildings ? -230 : -158, OffsetBottom = -18, OffsetLeft = 24, OffsetRight = -24, MouseFilter = Control.MouseFilterEnum.Stop };
         layer.AddChild(panel);

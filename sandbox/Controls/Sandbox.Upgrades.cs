@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Content;
 
 public partial class Sandbox
 {
@@ -74,15 +75,26 @@ public partial class Sandbox
         _notice = "Апгрейд недоступен для выбранных юнитов.";
     }
 
+    private ActionButtonBinding? UpgradeBinding(string id) =>
+        _catalog!.Presentations[_activeType].UpgradeButtons.FirstOrDefault(b => b.Id == id);
+
+    private string UpgradeButtonLabel(string id) =>
+        UpgradeBinding(id)?.Label is { Length: > 0 } label ? label : UpgradeLabel(id);
+
     private void AddUpgradeButtons()
     {
         var row = (Container?)_terminalBuildCards ?? _customRow!;
-        foreach (var upgrade in _catalog!.Units[_activeType].Upgrades)
+        foreach (var upgrade in _catalog!.Units[_activeType].Upgrades.OrderBy(u => UpgradeBinding(u.Id)?.Order ?? 0))
         {
-            var button = _terminal is null ? IconButton(UpgradeLabel(upgrade.Id), null, 120)
-                : CatalogueTile($"{UpgradeLabel(upgrade.Id)}\n{upgrade.Cost:N0}", HudGlyph("action-upgrade"));
+            var binding = UpgradeBinding(upgrade.Id);
+            if (binding?.Hidden == true) continue;
+            string label = UpgradeButtonLabel(upgrade.Id);
+            var icon = binding?.Icon is { } path ? GD.Load<Texture2D>(path) : HudGlyph("action-upgrade");
+            var button = _terminal is null ? IconButton(label, icon, 120)
+                : CatalogueTile($"{label}\n{upgrade.Cost:N0}", icon);
             button.Pressed += () => ActivateUpgrade(upgrade);
-            button.TooltipText = $"{UpgradeLabel(upgrade.Id)} · {upgrade.Cost:N0} кр.\n" +
+            string hotkey = string.IsNullOrEmpty(binding?.Hotkey) ? "" : $" [{binding.Hotkey}]";
+            button.TooltipText = $"{label}{hotkey} · {upgrade.Cost:N0} кр.\n" +
                 (upgrade.DroneEscort is not null ? "Оператор заменяет дрон. Время подготовки равно времени производства дрона." :
                     upgrade.Support ? "Разместить оплаченный проект. Свободный инженер подъедет автоматически; другого можно назначить по проекту." : "Выполняется самостоятельно.");
             row.AddChild(button);
@@ -97,6 +109,16 @@ public partial class Sandbox
             if (Selected() is { } pose && pose.Upgrade.Project is not null && Controls(pose.Upgrade.Payer))
                 CancelUpgrade(pose.Id, pose.Upgrade.Payer);
         };
+        if (_terminalBuildCards is not null)
+        {
+            var presentation = _catalog.Presentations[_activeType];
+            var ordered = presentation.Production.Select(binding => (Binding: binding, Buttons: _customButtons))
+                .Concat(presentation.UpgradeButtons.Select(binding => (Binding: binding, Buttons: _upgradeButtons)))
+                .OrderBy(x => x.Binding.Order).ThenBy(x => x.Binding.Id, StringComparer.Ordinal);
+            int index = 0;
+            foreach (var (binding, buttons) in ordered)
+                if (buttons.TryGetValue(binding.Id, out var button)) row.MoveChild(button, index++);
+        }
         row.AddChild(cancel);
         _upgradeButtons.Add("", cancel);
     }
@@ -109,7 +131,7 @@ public partial class Sandbox
             var poses = UpgradeTargets();
             button.Disabled = !poses.Any(p => UpgradeAvailable(p, upgrade, UpgradeOwner));
             var building = poses.FirstOrDefault(p => p.Upgrade.Project == upgrade.Id);
-            string label = UpgradeLabel(upgrade.Id);
+            string label = UpgradeButtonLabel(upgrade.Id);
             button.Text = _terminal is not null
                 ? $"{label}\n{(building.Id == default ? upgrade.Cost.ToString("N0") : $"{100 * building.Upgrade.Work / building.Upgrade.Required}%")}"
                 : building.Id == default ? label : $"{label} {100 * building.Upgrade.Work / building.Upgrade.Required}%";
@@ -127,7 +149,7 @@ public partial class Sandbox
     private ConstructionProjectPose? UpgradePreview()
     {
         if (_activeType < 0 || _activeRecipients.Length == 0 || _catalog!.Units[_activeType].ConstructionRange <= 0 ||
-            _sitePlacement is not null || _placing || _armedAction is not null || _armedCustom is not null ||
+            _sitePlacement is not null || _placing || _armedAction is not null || _armedCustom is not null || _armedGlobal is not null ||
             CommandPoint(_pointer) is not { } point || Pick(point) is not { } target ||
             ContextUpgrade(target) is not { } command) return null;
         return UpgradeGhost(target, command.Upgrade.Id, CommandOwner);

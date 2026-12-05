@@ -324,15 +324,22 @@ public partial class Sandbox
         }
     }
     private bool CapturableTarget(EntityPose pose) => !SetupAllied(pose.Presentation.Owner, CommandOwner) && _catalog!.Units[pose.UnitType].Capturable is not null;
-    private bool AbilityTarget(AbilityDefinition ability, UnitDefinition type, EntityPose target)
+    private bool AbilityTarget(AbilityDefinition ability, UnitDefinition type, EntityPose target, uint? owner = null)
     {
-        if (ability.Kind == AbilityKind.Capture) return CapturableTarget(target);
-        if (ability.Kind == AbilityKind.Build) return Ally(target) && target.Construction.Active;
-        if (ability.Kind == AbilityKind.Harvest) return HarvestTarget(target);
+        uint commander = owner ?? CommandOwner;
+        uint targetOwner = target.Presentation.Owner;
+        bool own = targetOwner != 0 && targetOwner == commander;
+        if (ability.Kind == AbilityKind.Recon) return false;
+        if (ability.Kind == AbilityKind.Capture)
+            return !SetupAllied(targetOwner, commander) && _catalog!.Units[target.UnitType].Capturable is not null;
+        if (ability.Kind == AbilityKind.Build) return own && target.Construction.Active;
+        if (ability.Kind == AbilityKind.Harvest) return HarvestTarget(target, commander);
+        var targetType = _catalog!.Units[target.UnitType];
         var weapon = type.Weapons.First(m => m.Id == ability.Mount).Weapon;
-        return weapon.Effect == WeaponEffect.Repair ? (Ally(target) || IsBridgeTarget(target)) &&
-            target.Health < _catalog!.Units[target.UnitType].MaxHealth && weapon.Modifier(_catalog.Units[target.UnitType].Armor) > 0
-            : Enemy(target) && weapon.Modifier(_catalog!.Units[target.UnitType].Armor) > 0;
+        if (weapon.Modifier(targetType.Armor) <= 0) return false;
+        return weapon.Effect == WeaponEffect.Repair
+            ? (own || IsBridgeTarget(target)) && target.Health < targetType.MaxHealth
+            : targetOwner != 0 && !SetupAllied(targetOwner, commander) && targetType.Destruction != DestructionPolicy.Invulnerable;
     }
     private bool CanControlPose(EntityPose pose) => Controls(pose.Presentation.Owner) &&
         (pose.DroneController == default || !pose.EscortReturning && (pose.Flight.Capacity == 0 || pose.Flight.Ammo > 0));
@@ -420,7 +427,7 @@ public partial class Sandbox
     public bool ActivateAction(UnitActionKind kind, bool queued = false)
     {
         ResetPlacementRotation();
-        _armedCustom = null; _panelDirty = true; _placing = false; _productionPlacement = null; _sitePlacement = null;
+        _armedCustom = null; _armedGlobal = null; _panelDirty = true; _placing = false; _productionPlacement = null; _sitePlacement = null;
         if (!CanIssue(kind)) { _notice = "Действие недоступно текущему выбору."; return false; }
         if (kind is UnitActionKind.Move or UnitActionKind.Defend or UnitActionKind.Follow or UnitActionKind.Patrol or UnitActionKind.AttackMove or UnitActionKind.Attack or UnitActionKind.ForceFire or UnitActionKind.Repair or UnitActionKind.Enter or UnitActionKind.Pickup or UnitActionKind.UnloadAt or UnitActionKind.Land)
         { _armedAction = kind; _queueArmed = queued; _patrolPointPlaced = false; _pointerDown = false; if (_rtsOverlay is not null) _rtsOverlay.Marquee = null; }
@@ -603,8 +610,8 @@ public partial class Sandbox
         if (_armedAction == UnitActionKind.Patrol && _patrolPointPlaced &&
             (click.ButtonIndex == MouseButton.Left && !click.ShiftPressed || click.ButtonIndex == MouseButton.Right && click.ShiftPressed))
             _armedAction = null;
-        if (click.ButtonIndex != MouseButton.Right || (_armedAction is null && _armedCustom is null && !_pointerDown)) return false;
-        _armedAction = null; _armedCustom = null; _panelDirty = true; _pointerDown = false;
+        if (click.ButtonIndex != MouseButton.Right || (_armedAction is null && _armedCustom is null && _armedGlobal is null && !_pointerDown)) return false;
+        _armedAction = null; _armedCustom = null; _armedGlobal = null; _panelDirty = true; _pointerDown = false;
         if (_rtsOverlay is not null) _rtsOverlay.Marquee = null;
         UpdateRtsCursor();
         return true;
@@ -612,6 +619,7 @@ public partial class Sandbox
 
     private bool HandleTargetClick(InputEventMouseButton click, WorldPosition point, EntityPose? picked, ContactKnowledge? radar)
     {
+        if (HandleGlobalTarget(click, point, picked)) return true;
         if (click.ButtonIndex == MouseButton.Right && !click.AltPressed && IssueRallyClick(click, point, picked, radar))
             return true;
         if (HandleConstructionClick(click, point, picked)) return true;
@@ -733,7 +741,7 @@ public partial class Sandbox
         }
         RefreshSelection(); UpdateSelection(1); UpdateRtsCursor();
     }
-    private bool HasTargetingMode() => _sitePlacement is not null || _placing || _armedAction is not null || _armedCustom is not null || _pointerDown;
+    private bool HasTargetingMode() => _sitePlacement is not null || _placing || _armedAction is not null || _armedCustom is not null || _armedGlobal is not null || _pointerDown;
 
     private bool HandleRtsKey(InputEventKey key, Key code)
     {
@@ -763,11 +771,11 @@ public partial class Sandbox
             return ActivateAction(UnitActionKind.ForceFire, key.ShiftPressed);
         if (code == Key.G && !key.CtrlPressed && !key.AltPressed && !key.MetaPressed && CanIssue(UnitActionKind.Patrol))
             return ActivateAction(UnitActionKind.Patrol, key.ShiftPressed);
-        if (HandleCustomKey(key, code)) return true;
+        if (HandleCustomKey(key, code) || HandleGlobalKey(key, code)) return true;
         if (code == Key.Tab) return CycleCommandType(key.ShiftPressed);
         if (HandleBuildingKey(code)) return true;
         if (code == Key.Escape)
-        { if (_armedAction is not null || _armedCustom is not null || _pointerDown) { _armedAction = null; _armedCustom = null; _panelDirty = true; _pointerDown = false; } else _selection.Change([], SelectionChange.Replace);
+        { if (_armedAction is not null || _armedCustom is not null || _armedGlobal is not null || _pointerDown) { _armedAction = null; _armedCustom = null; _armedGlobal = null; _panelDirty = true; _pointerDown = false; } else _selection.Change([], SelectionChange.Replace);
             if (_rtsOverlay is not null) _rtsOverlay.Marquee = null; RefreshSelection(); UpdateRtsCursor(); return true; }
         if (code >= Key.Key1 && code <= Key.Key9)
         {
@@ -911,6 +919,11 @@ public partial class Sandbox
                 _rtsOverlay.CustomCursor = null;
                 cursor = RtsCursor.Rally;
             }
+        }
+        if (_armedGlobal is { } global && _globalBindings.TryGetValue(global, out var bindingGlobal))
+        {
+            cursor = pointerPoint.HasValue ? RtsCursor.Default : RtsCursor.Unavailable;
+            _rtsOverlay.CustomCursor = pointerPoint.HasValue ? bindingGlobal.Cursor : null;
         }
         if (OverRtsPanel(_pointer))
         { _rtsOverlay.CustomCursor = null; cursor = _actionButtons.Values.Any(button => button.IsVisibleInTree() && button.Disabled && button.GetGlobalRect().HasPoint(_pointer)) ? RtsCursor.Unavailable : RtsCursor.Default; }

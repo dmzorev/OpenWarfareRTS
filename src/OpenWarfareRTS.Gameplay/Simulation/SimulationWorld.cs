@@ -187,6 +187,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
 
     protected override void Update(CancellationToken cancellationToken)
     {
+        AdvanceRecon();
         CapturePreviousFacings();
         CompleteTransformations();
         PrepareUpgrades();
@@ -398,6 +399,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             WriteMechanics(writer);
             WriteBridges(writer);
             WriteTransit(writer);
+            WriteRecon(writer);
             if (_escorts.Count != 0) { writer.Write(-41); WriteEscorts(writer); }
             if (_escortSorties.Count != 0) { writer.Write(-43); WriteEscortSorties(writer); }
             if (_escortReplacements.Count != 0) { writer.Write(-44); WriteEscortReplacements(writer); }
@@ -618,6 +620,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             _transitOverrides.Remove(id); _closedTransit.Remove(id); _transitTopology++;
         }
         _journeys.Remove(id.Value);
+        _reconCooldowns.Remove(id);
         if (IsAircraft(actor)) ReleaseAirAssignment(id, actor.Get<FlightState>(), true);
         if (_airbases.Contains(id)) DetachAirbase(id);
         _aircraft.Remove(id); _flightOrder = null; _airbases.Remove(id);

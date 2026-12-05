@@ -9,16 +9,18 @@ using DeclarativeContent;
 
 public partial class Sandbox
 {
-    private int _actionsCheck; private bool _checkingActions; private EntityId _firstSite, _secondSite;
+    private int _actionsCheck, _grenadeWindupDelay; private bool _checkingActions; private EntityId _firstSite, _secondSite;
     private async void VerifyActions(FrameExchange.FrameLease lease)
     {
         if (_checkingActions) return; _checkingActions = true;
         try
         {
-            long tick = lease.Tick; if (_label is not null) _label.Text = ShowcaseLabel(tick); var tasks = lease.Tasks.ToArray(); var poses = lease.Poses.ToArray();
+            long tick = lease.Tick - _grenadeWindupDelay; if (_label is not null) _label.Text = ShowcaseLabel(lease.Tick); var tasks = lease.Tasks.ToArray(); var poses = lease.Poses.ToArray();
             if (_actionsCheck == 0)
             {
                 Check(tick == 0 && _session!.IsPaused, "Action fixture must start paused");
+                Check(_globalTiles.TryGetValue("satellite-recon", out var recon) && recon.Badge.Text == "×1",
+                    "The starting radar did not add its action to the showcase panel");
                 SelectTypes(12, 16, 3, 1); Check(_panelTypes.Length == 4 && _catalog!.Presentations[_activeType].Actions!.Count > 0, "Custom types did not sort first");
                 int first = _activeType; HandleRtsKey(new InputEventKey(), Key.Tab); Check(_activeType != first, "Tab did not cycle types");
                 HandleRtsKey(new InputEventKey { ShiftPressed = true }, Key.Tab); Check(_activeType == first, "Shift+Tab did not cycle backwards");
@@ -27,7 +29,10 @@ public partial class Sandbox
                 var engineerPoint = Pixel(poses.Single(p => p.Id.Value == 16).Current);
                 HandleShowcaseClick(new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Left, Position = engineerPoint });
                 HandleShowcaseClick(new InputEventMouseButton { Pressed = false, ButtonIndex = MouseButton.Left, Position = engineerPoint });
-                Check(_activeType == poses.Single(p => p.Id.Value == 16).UnitType && HandleCustomKey(new InputEventKey(), Key.Q) && _armedCustom == "repair", "A same-frame selection left the previous action panel active");
+                Check(_activeType == poses.Single(p => p.Id.Value == 16).UnitType && _customButtons.ContainsKey("repair"),
+                    "A same-frame selection left the previous action panel active");
+                ClickAction("repair");
+                Check(_armedCustom == "repair", "The selected engineer's repair button did not arm targeting");
                 SelectTypes(12);
                 var original = _catalog!;
                 _catalog = _manifest.LoadUnits(_manifest.Rules.Select(rule => rule with
@@ -48,7 +53,17 @@ public partial class Sandbox
             if (_actionsCheck == 1 && tick >= 5)
             {
                 var weapon = AbilityPose(new(12), "grenade");
-                Check(weapon is { AutoCast: true } && weapon.Value.ReadyTick > tick && _cooldowns["grenade"].Value > 0, "Cooldown/autocast feedback missing");
+                if (weapon is { AutoCast: true, Busy: true, ReadyTick: 0 } && _grenadeWindupDelay < 40)
+                {
+                    Check(_customButtons["grenade"].Text.Contains("Занято", StringComparison.Ordinal),
+                        "The action tile considered an ongoing grenade throw ready");
+                    _grenadeWindupDelay++;
+                    Steps(1);
+                    return;
+                }
+                Check(weapon is { AutoCast: true } && weapon.Value.ReadyTick > lease.Tick &&
+                    _cooldowns["grenade"].Value > 0 && _customButtons["grenade"].Text.Contains("с", StringComparison.Ordinal),
+                    "Cooldown/autocast feedback missing");
                 HandleRtsKey(new InputEventKey(), Key.Q); _pointer = Pixel(new(11 * 1024, 32 * 1024)); UpdateRtsCursor();
                 await CaptureActions("actions-grenade.png"); _armedCustom = null;
                 SelectTypes(2); ClickAction("rifleman", shift: true); ClickAction("rocketeer", right: true, shift: true);
@@ -148,8 +163,9 @@ public partial class Sandbox
                 var apc = poses.Single(p => _catalog!.Units[p.UnitType].Id == "medium-apc");
                 SelectTypes(apc.Id.Value);
                 UpdateCommandPanel(lease);
-                Check(!_upgradeButtons["rockets"].Disabled && _upgradeButtons.Count == 4, "Supported APC variants are missing");
-                _upgradeButtons["rockets"].EmitSignal(BaseButton.SignalName.Pressed);
+                Check(_upgradeButtons.TryGetValue("firing-ports", out var firingPorts) && !firingPorts.Disabled &&
+                    _upgradeButtons.ContainsKey("cannon"), "Supported APC variants are missing");
+                firingPorts!.EmitSignal(BaseButton.SignalName.Pressed);
                 // Earlier builders are across the map, outside the automatic support radius.
                 _session!.Submit(CommandKind.Spawn, apc.Current with { X = apc.Current.X + 2048 },
                     unitType: _catalog!.Units.ToList().FindIndex(u => u.Id == "construction-engineer"), owner: 1);
@@ -158,7 +174,7 @@ public partial class Sandbox
             if (_actionsCheck == 12 && tick >= 749)
             {
                 var apc = poses.Single(p => _catalog!.Units[p.UnitType].Id == "medium-apc");
-                Check(apc.Upgrade.Completed == "rockets", $"An engineer did not complete the selected APC variant: {apc.Upgrade}");
+                Check(apc.Upgrade.Completed == "firing-ports", $"An engineer did not complete the selected APC variant: {apc.Upgrade}");
                 GD.Print("OPENRTS_ACTIONS:PASS command panel, production, factory and APC upgrades, boarding and unload");
                 _verificationDone = true; GetTree().Quit();
             }

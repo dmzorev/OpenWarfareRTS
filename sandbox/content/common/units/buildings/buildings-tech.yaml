@@ -3,8 +3,8 @@ mine:
   -Buildable:
   -Capturable:
   Supply: { Role: Mine, Capacity: 300000 }
-  Upgrades:
-    Variants:
+  Production@upgrades:
+    Upgrades:
       owned:
         {
           Cost: 1200,

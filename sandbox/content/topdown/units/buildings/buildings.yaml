@@ -17,32 +17,19 @@
       "=": { Traverse: true, CanStop: true, Terrain: road, Targetable: false }
 
 ^structure-recipes:
-  Actions:
-    Definitions:
-      site-power: { Unit: power-plant, OnSite: true }
-      site-barracks: { Unit: barracks, OnSite: true }
-      site-factory: { Unit: factory, OnSite: true }
-      site-bunker: { Unit: bunker, OnSite: true }
-      site-supply: { Unit: supply-center, OnSite: true }
-      site-airfield: { Unit: airfield, OnSite: true }
-      site-helipad: { Unit: helipad, OnSite: true }
-      site-radar: { Unit: headquarters, OnSite: true }
-      site-stealth: { Unit: stealth-generator, OnSite: true }
-      site-teleport: { Unit: teleport-gate, OnSite: true }
-      # site-shield: { Unit: shield-generator, OnSite: true }
-  ActionPanel:
-    Buttons:
-      site-power: { Label: Электростанция, Hotkey: E, Order: 1 }
-      site-barracks: { Label: Бараки, Hotkey: Q, Order: 2 }
-      site-factory: { Label: Завод, Hotkey: W, Order: 3 }
-      site-supply: { Label: Центр снабжения, Hotkey: I, Order: 4 }
-      site-radar: { Label: Радар, Order: 5 }
-      site-helipad: { Label: Вертолётная площадка, Order: 6 }
-      site-airfield: { Label: Аэродром, Order: 7 }
-      site-bunker: { Label: Бункер, Hotkey: B, Order: 8 }
-      site-stealth: { Label: Стелс-генератор, Order: 9 }
-      site-teleport: { Label: Телепорт, Order: 10 }
-      # site-shield: { Label: Генератор щита, Order: 14 }
+  Production@sites:
+    Products:
+      site-power: {Unit: power-plant, OnSite: true, Label: Электростанция, Hotkey: E, Order: 1}
+      site-barracks: {Unit: barracks, OnSite: true, Label: Бараки, Hotkey: Q, Order: 2}
+      site-factory: {Unit: factory, OnSite: true, Label: Завод, Hotkey: W, Order: 3}
+      site-bunker: {Unit: bunker, OnSite: true, Label: Бункер, Hotkey: B, Order: 8}
+      site-supply: {Unit: supply-center, OnSite: true, Label: Центр снабжения, Hotkey: I, Order: 4}
+      site-airfield: {Unit: airfield, OnSite: true, Label: Аэродром, Order: 7}
+      site-helipad: {Unit: helipad, OnSite: true, Label: Вертолётная площадка, Order: 6}
+      site-radar: {Unit: headquarters, OnSite: true, Label: Радар, Order: 5}
+      site-stealth: {Unit: stealth-generator, OnSite: true, Label: Стелс-генератор, Order: 9}
+      site-teleport: {Unit: teleport-gate, OnSite: true, Label: Телепорт, Order: 10}
+      # site-shield: {Unit: shield-generator, OnSite: true, Label: Генератор щита, Order: 14}
 
 crane:
   Inherits: ^building
@@ -68,24 +55,11 @@ supply-center:
   Buildable: { Ticks: 175, Cost: 800 }
   Economy: { Energy: 0 }
   Supply: { Role: Depot }
-  TaskQueues:
-    Queues:
-      vehicles:
-        {
-          Capacity: 5,
-          Payment: Upfront,
-          WorkingState: working,
-          ExitAnimation: door,
-          Exit: [1536, 2560],
-        }
-  Actions:
-    Definitions:
-      engineer: { Unit: construction-engineer, Queue: vehicles }
-      truck: { Unit: supply-truck, Queue: vehicles }
-  ActionPanel:
-    Buttons:
-      truck: { Label: Грузовик снабжения, Order: 0 }
-      engineer: { Label: Инженер, Order: 1 }
+  Production@vehicles:
+    Queue: {Capacity: 5, Payment: Upfront, WorkingState: working, ExitAnimation: door, Exit: [1536, 2560]}
+    Products:
+      engineer: {Unit: construction-engineer, Label: Инженер, Order: 1}
+      truck: {Unit: supply-truck, Label: Грузовик снабжения, Order: 0}
   Footprint: { Rows: ["#####", "###==", "###==", "###++"] }
   Presentation: { Model: supply-center, Name: Центр снабжения }
 
@@ -97,71 +71,42 @@ power-plant:
 
 barracks:
   Inherits: ^building
-  TaskQueues:
-    Queues:
-      infantry:
-        {
-          Capacity: 20,
-          Payment: Upfront,
-          WorkingState: working,
-          ExitAnimation: door,
-          Exit: [0, 1024],
-        }
-  Actions:
-    Definitions:
-      rifleman: { Unit: rifleman }
-      sniper: { Unit: sniper }
-      rocketeer: { Unit: rocketeer }
-  ActionPanel:
-    Buttons:
-      rifleman: { Label: Автоматчик }
-      sniper: { Label: Снайпер }
-      rocketeer: { Label: Ракетчик }
+  Production@infantry:
+    Queue: {Capacity: 20, Payment: Upfront, WorkingState: working, ExitAnimation: door, Exit: [0, 1024]}
+    Products:
+      rifleman: {Unit: rifleman, Label: Автоматчик}
+      sniper: {Unit: sniper, Label: Снайпер}
+      rocketeer: {Unit: rocketeer, Label: Ракетчик}
   Footprint: { Rows: ["####", "#++#", "#++#"] }
   Presentation: { Model: barracks, Name: Бараки }
 
 factory:
   Inherits: ^building
-  TaskQueues:
-    Queues:
-      vehicles:
-        Capacity: 12
-        Payment: Progressive
-        WorkingState: working
-        ExitAnimation: door
-        Exit: [1536, 1536]
-  Actions:
-    Definitions:
-      truck: { Unit: supply-truck, Queue: vehicles }
-      engineer: { Unit: construction-engineer }
-      apc: { Unit: apc-mg, Cost: 500, Ticks: 250 }
-      tank: { Unit: tank, Cost: 800, Ticks: 350 }
-      stealth-truck: { Unit: stealth-truck, Cost: 1500, Ticks: 450 }
-      radar-buggy: { Unit: radar-buggy, Cost: 300, Ticks: 150 }
-      mixed-tank: { Unit: tank-mixed, Cost: 850, Ticks: 350 }
-      howitzer: { Unit: howitzer, Cost: 1200, Ticks: 250 }
-      mlrs: { Unit: mlrs, Cost: 1500, Ticks: 300 }
-      tomahawk: { Unit: tomahawk, Cost: 2000, Ticks: 400 }
-      # repair: { Mount: repair, AutoCast: true }
-  ActionPanel:
-    Buttons:
-      truck: { Label: Грузовик снабжения, Order: 0 }
-      engineer: { Label: Инженер, Order: 1 }
-      radar-buggy: { Label: Разведчик, Order: 2 }
-      apc: { Label: БТР, Order: 3 }
-      tank: { Label: Танк, Order: 4 }
-      mixed-tank: { Label: Мобильный радар, Order: 5 }
-      howitzer: { Label: Самоходная гаубица, Order: 6 }
-      mlrs: { Label: Реактивная установка залпового огня, Order: 7 }
-      tomahawk: { Label: Установка крылатой ракеты, Order: 8 }
-      stealth-truck: { Label: Стелс-генератор, Order: 9 }
-      # repair: { Label: Ремонт, Cursor: repair, Order: 4 }
+  Production@vehicles:
+    Queue: {Capacity: 12, Payment: Progressive, WorkingState: working, ExitAnimation: door, Exit: [1536, 1536]}
+    Products:
+      truck: {Unit: supply-truck, Label: Грузовик снабжения, Order: 0}
+      engineer: {Unit: construction-engineer, Label: Инженер, Order: 1}
+      apc: {Unit: apc-mg, Cost: 500, Ticks: 250, Label: БТР, Order: 3}
+      tank: {Unit: tank, Cost: 800, Ticks: 350, Label: Танк, Order: 4}
+      stealth-truck: {Unit: stealth-truck, Cost: 1500, Ticks: 450, Label: Стелс-генератор, Order: 9}
+      radar-buggy: {Unit: radar-buggy, Cost: 300, Ticks: 150, Label: Разведчик, Order: 2}
+      mixed-tank: {Unit: tank-mixed, Cost: 850, Ticks: 350, Label: Мобильный радар, Order: 5}
+      howitzer: {Unit: howitzer, Cost: 1200, Ticks: 250, Label: Самоходная гаубица, Order: 6}
+      mlrs: {Unit: mlrs, Cost: 1500, Ticks: 300, Label: Реактивная установка залпового огня, Order: 7}
+      tomahawk: {Unit: tomahawk, Cost: 2000, Ticks: 400, Label: Установка крылатой ракеты, Order: 8}
+  # Actions:
+  #   Definitions:
+  #     repair: {Mount: repair, AutoCast: true}
+  # ActionPanel:
+  #   Buttons:
+  #     repair: {Label: Ремонт, Cursor: repair, Order: 4}
   Footprint: { Rows: ["#####", "###++", "###++", "###++"] }
   Armaments:
     Mounts:
       repair: { Weapon: factory-repair, Animation: produce }
-  Upgrades:
-    Variants:
+  Production@upgrades:
+    Upgrades:
       heavy:
         Cost: 600
         Ticks: 175
@@ -173,6 +118,12 @@ factory:
 
 headquarters:
   Inherits: ^building
+  Actions:
+    Definitions:
+      satellite-recon: { Recon: { Radius: 6144, DurationTicks: 150, CooldownTicks: 500 } }
+  GlobalActionPanel:
+    Buttons:
+      satellite-recon: { Label: Спутниковая разведка }
   Sensors:
     Signatures: [visual, radar.ground]
     Detectors:
@@ -207,29 +158,15 @@ helipad:
     Accepts: [rotorcraft]
     ReloadTicks: 10
     RepairPerTick: 2
-  TaskQueues:
-    Queues:
-      rotorcraft: { Capacity: 8, Payment: Upfront, WorkingState: working }
-  Actions:
-    Definitions:
-      tiltrotor: { Unit: tiltrotor }
-      missile-tiltrotor: { Unit: missile-tiltrotor }
-      engineer-air: { Unit: engineering-tiltrotor }
-      supply-air: { Unit: supply-tiltrotor }
-      heavy-transport: { Unit: heavy-air-transport }
-      carryall: { Unit: carryall }
-  ActionPanel:
-    Buttons:
-      tiltrotor:
-        {
-          Label: Конвертоплан поддержки,
-          Icon: "res://assets/units/tiltrotor.png",
-        }
-      missile-tiltrotor: { Label: Ракетный конвертоплан }
-      engineer-air: { Label: Воздушный инженер }
-      supply-air: { Label: Воздушное снабжение }
-      heavy-transport: { Label: Тяжёлый транспорт }
-      carryall: { Label: Carryall }
+  Production@rotorcraft:
+    Queue: {Capacity: 8, Payment: Upfront, WorkingState: working}
+    Products:
+      tiltrotor: {Unit: tiltrotor, Label: Конвертоплан поддержки, Icon: 'res://assets/units/tiltrotor.png'}
+      missile-tiltrotor: {Unit: missile-tiltrotor, Label: Ракетный конвертоплан}
+      engineer-air: {Unit: engineering-tiltrotor, Label: Воздушный инженер}
+      supply-air: {Unit: supply-tiltrotor, Label: Воздушное снабжение}
+      heavy-transport: {Unit: heavy-air-transport, Label: Тяжёлый транспорт}
+      carryall: {Unit: carryall, Label: Carryall}
   Presentation: { Model: helipad, Name: Вертолётная площадка }
 
 airfield:
@@ -260,25 +197,15 @@ airfield:
     KeepsParking: true
     ReloadTicks: 12
     RepairPerTick: 2
-  TaskQueues:
-    Queues:
-      aircraft: { Capacity: 8, Payment: Upfront, WorkingState: working }
-  Actions:
-    Definitions:
-      fighter: { Unit: fighter }
-      interceptor: { Unit: interceptor }
-      attack-aircraft: { Unit: attack-aircraft }
-      awacs: { Unit: awacs }
-      bomber: { Unit: bomber }
-      transport: { Unit: transport-aircraft }
-  ActionPanel:
-    Buttons:
-      fighter: { Label: Истребитель, Icon: "res://assets/units/fighter.png" }
-      interceptor: { Label: Перехватчик }
-      attack-aircraft: { Label: Штурмовик }
-      awacs: { Label: Разведчик AWACS }
-      bomber: { Label: Бомбардировщик }
-      transport: { Label: Транспортный самолёт }
+  Production@aircraft:
+    Queue: {Capacity: 8, Payment: Upfront, WorkingState: working}
+    Products:
+      fighter: {Unit: fighter, Label: Истребитель, Icon: 'res://assets/units/fighter.png'}
+      interceptor: {Unit: interceptor, Label: Перехватчик}
+      attack-aircraft: {Unit: attack-aircraft, Label: Штурмовик}
+      awacs: {Unit: awacs, Label: Разведчик AWACS}
+      bomber: {Unit: bomber, Label: Бомбардировщик}
+      transport: {Unit: transport-aircraft, Label: Транспортный самолёт}
   Presentation: { Model: airfield, Name: Аэродром · 4 самолёта }
 
 stealth-generator:

@@ -80,8 +80,8 @@ sniper:
 uav-operator:
   Inherits: ^unit
   Passenger: { Type: infantry }
-  Upgrades:
-    Variants:
+  Production@upgrades:
+    Upgrades:
       drone-grenade:
         {
           Ticks: 125,

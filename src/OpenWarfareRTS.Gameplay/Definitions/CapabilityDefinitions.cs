@@ -92,6 +92,14 @@ public sealed record ArmamentDefinition
             throw new ArgumentException("Abilities require unique IDs, known distinct mounts and bounded counts.");
         foreach (var a in skills)
         {
+            if (a.Kind == AbilityKind.Recon)
+            {
+                if (!a.GroundTarget || a.AutoCast || a.Mount != "" ||
+                    a.Range is < 1 or > WorldPosition.MaximumExtent ||
+                    a.DurationTicks is < 1 or > 1000000 || a.CooldownTicks is < 1 or > 1000000)
+                    throw new ArgumentException("Recon requires a ground target and bounded radius, duration and cooldown.");
+                continue;
+            }
             if (!Enum.IsDefined(a.Kind) || a.Range is < 256 or > 8192) throw new ArgumentException("Invalid ability kind/range.");
             if (a.Kind == AbilityKind.Capture) { if (a.AutoCast || a.GroundTarget || a.Mount is null || a.Mount.Length != 0) throw new ArgumentException("Capture requires an entity target and no mount/autocast."); continue; }
             if (a.Kind is AbilityKind.Build or AbilityKind.Harvest)

@@ -54,8 +54,59 @@ internal static class DefinitionChecks
             var hidden = Load(Gameplay); var visible = Load(Gameplay + panel);
             var other = Load(Gameplay + panel.Replace("Throw", "Grenade").Replace("Hotkey: A", "Hotkey: E").Replace("Order: 1", "Order: -1"));
             Check(hidden.Summary == visible.Summary && hidden.Summary == other.Summary, "UI affected gameplay fingerprint");
-            Check(hidden.Units[0].Abilities.Count == 1 && hidden.Units[0].Products.Count == 1 && hidden.Presentations[0].Actions!.Count == 0, "Hidden panel removed gameplay actions");
-            Check(visible.Presentations[0].Actions!.Select(b => b.Id).SequenceEqual(new[] { "train", "grenade" }), "Panel order was not applied independently");
+            Check(hidden.Units[0].Abilities.Count == 1 && hidden.Units[0].Products.Count == 1 && hidden.Presentations[0].Actions!.Count == 0 && hidden.Presentations[0].Production.Count == 0, "Hidden panel removed gameplay actions");
+            Check(visible.Presentations[0].Actions!.Single() is { Id: "grenade", Order: 1 } &&
+                visible.Presentations[0].Production.Single() is { Id: "train", Order: 0 }, "Panel order was not applied independently");
+        });
+        test("Definitions: Production merges multiple queues, products and upgrades independently of action panels", () =>
+        {
+            const string yaml = """
+                factory:
+                  Health: {HP: 100}
+                  Presentation: {Model: arbitrary, States: [armor]}
+                  Production@vehicles:
+                    Queue: {Capacity: 3, Payment: Upfront}
+                    Products:
+                      car: {Unit: unit, Cost: 44, Ticks: 8, Label: Car, Hotkey: I, Order: 2}
+                  Production@infantry:
+                    Queue: {Capacity: 7, Payment: Progressive}
+                    Products:
+                      hidden: {Unit: unit, Hidden: true, Hotkey: H, Order: -1}
+                      soldier: {Unit: unit, Order: 1, Icon: soldier.svg}
+                    Upgrades:
+                      armor: {Cost: 70, Ticks: 5, Label: Armor, Hotkey: U, Order: 3}
+                  Actions:
+                    Definitions:
+                      sweep: {Recon: {Radius: 4000, DurationTicks: 8, CooldownTicks: 30}}
+                      capture: {Capture: true}
+                  ActionPanel:
+                    Buttons:
+                      capture: {Hotkey: C}
+                  GlobalActionPanel:
+                    Buttons:
+                      sweep: {Label: Satellite, Icon: satellite.svg}
+                unit:
+                  Health: {HP: 100}
+                  Buildable: {Cost: 15, Ticks: 10}
+                """;
+            var catalog = Load(yaml);
+            var factory = catalog.Units[0];
+            var binding = catalog.Presentations[0];
+            Check(factory.TaskQueues.Any(q => q.Id == "vehicles" && q.Capacity == 3 && q.Payment == PaymentPolicy.Upfront) &&
+                factory.TaskQueues.Any(q => q.Id == "infantry" && q.Capacity == 7 && q.Payment == PaymentPolicy.Progressive), "Production queues lost their settings");
+            Check(factory.Products.Single(p => p.Id == "car") is { Queue: "vehicles", Override: { Ticks: 8, Cost: 44 } } &&
+                factory.Products.Single(p => p.Id == "soldier").Queue == "infantry", "Wrong product recipe or queue");
+            Check(binding.Production.Select(b => b.Id).SequenceEqual(["hidden", "soldier", "car"]) &&
+                binding.Production[0] is { Hidden: true, Hotkey: "H" } && binding.Production[1].Icon == "soldier.svg" &&
+                binding.Production[2] is { Label: "Car", Hotkey: "I" }, "Production buttons did not merge or lost UI metadata");
+            Check(binding.UpgradeButtons.Single() is { Id: "armor", Label: "Armor", Hotkey: "U" } &&
+                factory.Upgrades.Single().Cost == 70, "Upgrade lost production metadata");
+            Check(binding.Actions!.Single().Id == "capture" && binding.GlobalActions.Single() is { Id: "sweep", Label: "Satellite" },
+                "Action leaked into an unrelated panel");
+            Check(Load(yaml.Replace("Hidden: true", "Hidden: false").Replace("Label: Satellite", "Label: Scan")).Summary == catalog.Summary,
+                "UI metadata entered the gameplay fingerprint");
+            NavigationChecks.Reject<ContentException>(() => Load(yaml.Replace("sweep: {Label", "car: {Label")));
+            NavigationChecks.Reject<ContentException>(() => Load(yaml.Replace("capture: {Hotkey", "soldier: {Hotkey")));
         });
         test("Definitions: hidden actions execute through the public command boundary", () =>
         {
@@ -92,9 +143,9 @@ internal static class DefinitionChecks
             string modern = "unit: {Health: {HP: 100}, Buildable: {Ticks: 2}}\nfactory: {Health: {HP: 100}, TaskQueues: {Queues: {q: {}}}, Actions: {Definitions: {train: {Unit: unit}}}, ActionPanel: {Buttons: {train: {Label: Train, Hotkey: A}}}}";
             var c = Load(modern);
             Check(a.Summary == c.Summary, "Legacy/new declarations changed gameplay");
-            Check(a.Presentations[0].Actions!.SequenceEqual(c.Presentations[0].Actions!), "Legacy panel mapping changed");
+            Check(a.Presentations[0].Production.SequenceEqual(c.Presentations[0].Production), "Legacy panel mapping changed");
             var hidden = Load(old.Replace("Actions: {Buttons:", "ActionPanel: {Buttons: {}}, Actions: {Buttons:"));
-            Check(hidden.Summary == a.Summary && hidden.Presentations[0].Actions!.Count == 0, "Replacement panel changed legacy gameplay");
+            Check(hidden.Summary == a.Summary && hidden.Presentations[0].Actions!.Count == 0 && hidden.Presentations[0].Production.Count == 0, "Replacement panel changed legacy gameplay");
             NavigationChecks.Reject<ContentException>(() => Load(old.Replace("Actions: {Buttons:", "Actions: {Definitions: {train: {Unit: unit}}, Buttons:")));
         });
         test("Definitions: shared recipes do not share mutable production state", () =>
@@ -121,9 +172,9 @@ internal static class DefinitionChecks
                 """;
             var catalog = Load(yaml);
             Check(catalog.Definitions.Count == catalog.Units.Count && ReferenceEquals(catalog.Definitions[0], catalog.Units[0].Definition) && catalog.Units[0].Products.Count == 1, "Inheritance lost compiled gameplay");
-            Check(catalog.Presentations[0].Actions!.Count == 1, "Empty map unexpectedly erased inherited bindings");
+            Check(catalog.Presentations[0].Production.Count == 1, "Empty map unexpectedly erased inherited bindings");
             var hidden = Load(yaml.Replace("ActionPanel: {Buttons: {}}", "-ActionPanel:"));
-            Check(hidden.Summary == catalog.Summary && hidden.Presentations[0].Actions!.Count == 0 && hidden.Units[0].Products.Count == 1, "Panel removal changed inherited gameplay");
+            Check(hidden.Summary == catalog.Summary && hidden.Presentations[0].Actions!.Count == 0 && hidden.Presentations[0].Production.Count == 0 && hidden.Units[0].Products.Count == 1, "Panel removal changed inherited gameplay");
             NavigationChecks.Reject<ContentException>(() => Load(yaml.Replace("Unit: unit", "Unit: unit, Label: Wrong layer")));
         });
     }

@@ -323,7 +323,7 @@ internal static class SkirmishAiChecks
             foreach (var payment in new[] { PaymentPolicy.Progressive, PaymentPolicy.OnCompletion })
             {
                 var definitions = manifest.LoadUnits(manifest.Rules.Select(rule => rule.Name.EndsWith("/buildings.yaml", StringComparison.Ordinal)
-                    ? rule with { Text = rule.Text.Replace("Capacity: 20,\n          Payment: Upfront", $"Capacity: 20,\n          Payment: {payment}", StringComparison.Ordinal) }
+                    ? rule with { Text = rule.Text.Replace("Queue: {Capacity: 20, Payment: Upfront", $"Queue: {{Capacity: 20, Payment: {payment}", StringComparison.Ordinal) }
                     : rule));
                 int Type(string id) => definitions.Units.ToList().FindIndex(u => u.Id == id);
                 int barracksType = Type("barracks"), powerType = Type("power-plant");

@@ -25,7 +25,45 @@ public partial class Sandbox
                 commands[1].Recipients!.Ids.SequenceEqual([MinimapTruck]) &&
                 frame.Poses.ToArray().Single(p => p.Id.Value == 1).RallyTarget == MinimapTruck,
                 "Mixed selection did not assign the object to the producer and a move to the truck");
-            GD.Print("OPENRTS_SKIRMISH:players, capture bar, construction, supply truck, mine blueprint, layout parity, minimap, camera focus and object rally passed");
+            int radar = _catalog!.Units.ToList().FindIndex(u => u.Id == "headquarters");
+            var footprint = _catalog.Units[radar].Footprint!;
+            WorldPosition RadarAt(int x) => new(x * 1024 + footprint.HalfWidth, 3 * 1024 + footprint.HalfHeight);
+            _session.Submit(CommandKind.Spawn, RadarAt(6), unitType: radar, owner: 1);
+            _session.Submit(CommandKind.Spawn, RadarAt(22), unitType: radar, owner: 1);
+            _session.Submit(CommandKind.Spawn, RadarAt(54), unitType: radar, owner: 2);
+            _selection.Change([], SelectionChange.Replace);
+            RefreshSelection();
+            _skirmishRallyTick = frame.Tick;
+            _skirmishCheck = 8;
+            _session.StepOnce();
+            return;
+        }
+        if (_skirmishCheck is >= 8 and <= 10)
+        {
+            if (frame.Tick <= _skirmishRallyTick || _verificationDone) return;
+            CheckSkirmish(_globalPanel!.Visible && _globalTiles.TryGetValue("satellite-recon", out _),
+                "Satellite recon did not appear without a selection");
+            var tile = _globalTiles["satellite-recon"];
+            if (_skirmishCheck < 10)
+            {
+                int expected = 10 - _skirmishCheck;
+                CheckSkirmish(!tile.Button.Disabled && tile.Badge.Text == $"×{expected}" &&
+                    frame.AbilityCooldowns.Length == 2 - expected,
+                    "Global HUD did not count ready local radars individually");
+                tile.Button.EmitSignal(BaseButton.SignalName.Pressed);
+                CheckSkirmish(_armedGlobal == "satellite-recon" && HasTargetingMode(), "Global tile did not arm targeting");
+                var point = new WorldPosition(64512, (_skirmishCheck == 8 ? 12 : 23) * 1024);
+                CheckSkirmish(HandleTargetClick(new() { ButtonIndex = MouseButton.Left, Pressed = true }, point, null, null) &&
+                    _armedGlobal is null, "Map click did not cast satellite recon");
+                _skirmishRallyTick = frame.Tick;
+                _skirmishCheck++;
+                _session!.StepOnce();
+                return;
+            }
+            CheckSkirmish(tile.Button.Disabled && frame.AbilityCooldowns.Length == 2 &&
+                tile.Badge.Text == $"{(frame.AbilityCooldowns[0].ReadyTick - frame.Tick) / (double)frame.TickRate:0.0}с",
+                "Global HUD did not display the shortest remaining cooldown");
+            GD.Print("OPENRTS_SKIRMISH:players, capture bar, construction, supply truck, mine blueprint, layout parity, minimap, camera focus, object rally and satellite recon HUD passed");
             _verificationDone = true;
             if (_capturePath is null || DisplayServer.GetName() == "headless") GetTree().Quit();
             else CaptureTerminal();

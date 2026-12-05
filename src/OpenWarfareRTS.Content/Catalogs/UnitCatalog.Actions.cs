@@ -20,6 +20,12 @@ public sealed partial class UnitCatalog
         [Range(1, 256)] public int WorkInterval { get; set; } = 1;
     }
     private sealed class QueueOptions { public Dictionary<string, QueueSettings> Queues { get; set; } = new(); }
+    private sealed class ProductionOptions
+    {
+        public QueueSettings? Queue { get; set; }
+        public Dictionary<string, ProductOptions> Products { get; set; } = new();
+        public Dictionary<string, UpgradeOptions> Upgrades { get; set; } = new();
+    }
     private sealed class QueueSettings
     {
         [Range(1, 256)] public int Capacity { get; set; } = 20;
@@ -46,8 +52,18 @@ public sealed partial class UnitCatalog
         public int Range { get; set; } = 1024;
         public bool GroundTarget { get; set; }
         public bool AutoCast { get; set; }
+        public ReconOptions? Recon { get; set; }
         public string? Unit { get; set; }
         public string? Queue { get; set; }
+        [Range(1, 1000000)] public int? Ticks { get; set; }
+        [Range(0, 1000000000)] public int? Cost { get; set; }
+        [Range(0, WorldPosition.MaximumExtent)] public int? PlacementRadius { get; set; }
+        [Range(1, 100)] public int? InitialHealthPercent { get; set; }
+    }
+    private sealed class ProductOptions : ButtonOptions
+    {
+        public string Unit { get; set; } = "";
+        public bool OnSite { get; set; }
         [Range(1, 1000000)] public int? Ticks { get; set; }
         [Range(0, 1000000000)] public int? Cost { get; set; }
         [Range(0, WorldPosition.MaximumExtent)] public int? PlacementRadius { get; set; }
@@ -60,29 +76,55 @@ public sealed partial class UnitCatalog
         public string? Hotkey { get; set; }
         public string Cursor { get; set; } = "ability";
         public int Order { get; set; }
+        public bool Hidden { get; set; }
+    }
+    private sealed class ReconOptions
+    {
+        public int Radius { get; set; }
+        public int DurationTicks { get; set; }
+        public int CooldownTicks { get; set; }
     }
     private sealed class ActionPanelOptions { public Dictionary<string, ButtonOptions> Buttons { get; set; } = new(); }
-    private sealed class ButtonOptions
+    private sealed class GlobalActionPanelOptions { public Dictionary<string, ButtonOptions> Buttons { get; set; } = new(); }
+    private class ButtonOptions
     {
         public string? Label { get; set; }
         public string? Icon { get; set; }
         public string? Hotkey { get; set; }
         public string Cursor { get; set; } = "ability";
         public int Order { get; set; }
+        public bool Hidden { get; set; }
     }
 
-    private static (AbilityDefinition[] Abilities, ProductionDefinition[] Products, ActionButtonBinding[] Buttons) CompileActions(
-        ActionsOptions? actions, ActionPanelOptions? panel, TaskQueueDefinition[] queues, IReadOnlyDictionary<string, BuildDefinition?> buildDefaults)
+    private static (AbilityDefinition[] Abilities, ProductionDefinition[] Products, ActionButtonBinding[] Buttons,
+        ActionButtonBinding[] Production, ActionButtonBinding[] Global) CompileActions(
+        ActionsOptions? actions, ActionPanelOptions? panel, GlobalActionPanelOptions? globalPanel,
+        (string Id, ProductionOptions Options)[] production, TaskQueueDefinition[] queues,
+        IReadOnlyDictionary<string, BuildDefinition?> buildDefaults)
     {
         var declarations = new Dictionary<string, GameplayActionOptions>(StringComparer.Ordinal);
         foreach (var (name, action) in actions?.Definitions ?? new()) declarations.Add(name, action);
         foreach (var (name, action) in actions?.Buttons ?? new())
             if (!declarations.TryAdd(name, action)) throw new ArgumentException("Action declared in both Definitions and legacy Buttons: " + name);
+        var productPanels = new Dictionary<string, ButtonOptions>(StringComparer.Ordinal);
+        foreach (var (id, block) in production)
+            foreach (var (name, product) in block.Products)
+            {
+                var recipe = new GameplayActionOptions
+                {
+                    Unit = product.Unit, Queue = product.OnSite ? null : id, OnSite = product.OnSite,
+                    Ticks = product.Ticks, Cost = product.Cost, PlacementRadius = product.PlacementRadius,
+                    InitialHealthPercent = product.InitialHealthPercent
+                };
+                if (string.IsNullOrWhiteSpace(product.Unit) || !declarations.TryAdd(name, recipe))
+                    throw new ArgumentException("Production requires a unique product ID and Unit: " + name);
+                productPanels.Add(name, product);
+            }
         var abilities = new List<AbilityDefinition>(); var products = new List<ProductionDefinition>();
         foreach (var (name, action) in declarations.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
             int kinds = (action.Mount is not null ? 1 : 0) + (action.Unit is not null ? 1 : 0) +
-                (action.Capture ? 1 : 0) + (action.Build ? 1 : 0) + (action.Harvest ? 1 : 0);
+                (action.Capture ? 1 : 0) + (action.Build ? 1 : 0) + (action.Harvest ? 1 : 0) + (action.Recon is not null ? 1 : 0);
             if (string.IsNullOrWhiteSpace(name) || kinds != 1) throw new ArgumentException("An action requires exactly one kind.");
             if (action.Unit is null && (action.OnSite || action.InitialHealthPercent is not null)) throw new ArgumentException("OnSite and InitialHealthPercent require a construction product.");
             if (action.Capture || action.Build || action.Harvest)
@@ -98,6 +140,13 @@ public sealed partial class UnitCatalog
                     throw new ArgumentException("An ability cannot specify production settings: " + name);
                 abilities.Add(new(name, mount, action.GroundTarget, action.AutoCast));
             }
+            if (action.Recon is { } recon)
+            {
+                if (action.AutoCast || action.Queue is not null || action.Ticks is not null || action.Cost is not null || action.PlacementRadius is not null)
+                    throw new ArgumentException("Recon requires explicit activation and cannot specify production settings.");
+                abilities.Add(new(name, "", GroundTarget: true, Kind: AbilityKind.Recon, Range: recon.Radius,
+                    DurationTicks: recon.DurationTicks, CooldownTicks: recon.CooldownTicks));
+            }
             if (action.Unit is { } target)
             {
                 if (action.GroundTarget || action.AutoCast) throw new ArgumentException("Production cannot specify weapon ability settings: " + name);
@@ -111,18 +160,36 @@ public sealed partial class UnitCatalog
                 products.Add(new(name, target, queue, settings, action.OnSite));
             }
         }
-        var bindings = panel?.Buttons ?? (actions?.Buttons ?? new()).ToDictionary(p => p.Key,
-            p => new ButtonOptions { Label = p.Value.Label, Icon = p.Value.Icon, Hotkey = p.Value.Hotkey, Cursor = p.Value.Cursor, Order = p.Value.Order }, StringComparer.Ordinal);
-        var buttons = new List<ActionButtonBinding>();
-        foreach (var (name, button) in bindings.OrderBy(p => p.Value.Order).ThenBy(p => p.Key, StringComparer.Ordinal))
+        var bindings = panel?.Buttons ?? (actions?.Buttons ?? new()).ToDictionary(p => p.Key, p => Binding(p.Value), StringComparer.Ordinal);
+        if (bindings.Keys.Any(productPanels.ContainsKey))
+            throw new ArgumentException("Products declared in Production already define their own buttons.");
+        var selected = Buttons(bindings.Concat(productPanels).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal));
+        var global = Buttons(globalPanel?.Buttons ?? new(), global: true);
+        return (abilities.ToArray(), products.ToArray(), selected.Where(b => declarations[b.Id].Unit is null).ToArray(),
+            selected.Where(b => declarations[b.Id].Unit is not null).ToArray(), global);
+
+        static ButtonOptions Binding(LegacyActionOptions value) => new()
         {
-            if (!declarations.TryGetValue(name, out var action)) throw new ArgumentException("Panel references unknown action: " + name);
-            string key = button.Hotkey ?? (buttons.Count < DefaultHotkeys.Length ? DefaultHotkeys[buttons.Count] : "");
-            if (key.Length > 32 || buttons.Any(b => key.Length > 0 && string.Equals(b.Hotkey, key, StringComparison.OrdinalIgnoreCase)))
-                throw new ArgumentException("Action hotkeys must be unique within a type.");
-            buttons.Add(new(name, button.Label ?? action.Unit ?? name, button.Icon, key, button.Cursor));
+            Label = value.Label, Icon = value.Icon, Hotkey = value.Hotkey, Cursor = value.Cursor,
+            Order = value.Order, Hidden = value.Hidden
+        };
+
+        ActionButtonBinding[] Buttons(Dictionary<string, ButtonOptions> source, bool global = false)
+        {
+            var buttons = new List<ActionButtonBinding>();
+            int visible = 0;
+            foreach (var (name, button) in source.OrderBy(p => p.Value.Order).ThenBy(p => p.Key, StringComparer.Ordinal))
+            {
+                if (!declarations.TryGetValue(name, out var action) || global && action.Unit is not null)
+                    throw new ArgumentException("Panel references unknown action: " + name);
+                string key = button.Hotkey ?? (!global && !button.Hidden && visible < DefaultHotkeys.Length ? DefaultHotkeys[visible] : "");
+                if (key.Length > 32 || buttons.Any(b => key.Length > 0 && string.Equals(b.Hotkey, key, StringComparison.OrdinalIgnoreCase)))
+                    throw new ArgumentException("Action hotkeys must be unique within a type.");
+                if (!button.Hidden) visible++;
+                buttons.Add(new(name, button.Label ?? action.Unit ?? name, button.Icon, key, button.Cursor, button.Hidden, button.Order));
+            }
+            return buttons.ToArray();
         }
-        return (abilities.ToArray(), products.ToArray(), buttons.ToArray());
     }
     private static readonly string[] DefaultHotkeys = ["Q", "W", "E", "R", "T", "Y"];
 }

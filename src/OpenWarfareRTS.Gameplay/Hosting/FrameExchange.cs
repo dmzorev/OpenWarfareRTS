@@ -22,6 +22,7 @@ public sealed partial class FrameExchange
         public uint Viewer;
         public readonly Dictionary<uint, Slot> Views = [];
         public WeaponPose[] Weapons = [];
+        public readonly List<AbilityCooldownPose> AbilityCooldowns = [];
         public ProjectilePose[] Projectiles = [];
         public TaskPose[] Tasks = [];
         public PlayerPose[] Players = [];
@@ -68,6 +69,7 @@ public sealed partial class FrameExchange
             if (slot.Projects.Length < slot.ProjectCount) Array.Resize(ref slot.Projects, slot.ProjectCount);
             world.CopyConstructionProjects(slot.Projects);
             world.CopyTaskPoses(slot.Tasks);
+            world.CopyAbilityCooldowns(slot.AbilityCooldowns);
             world.CopyWeaponPoses(slot.Weapons); world.CopyProjectilePoses(slot.Projectiles);
             slot.Count = world.Count;
             slot.Tick = world.Tick;
@@ -145,6 +147,7 @@ public sealed partial class FrameExchange
         public ReadOnlySpan<PlayerPose> Players => Data.Players.AsSpan(0, Data.PlayerCount);
         public ReadOnlySpan<ConstructionProjectPose> ConstructionProjects => Data.Projects.AsSpan(0, Data.ProjectCount);
         public ReadOnlySpan<TaskPose> Tasks => Data.Tasks.AsSpan(0, Data.TaskCount);
+        public ReadOnlySpan<AbilityCooldownPose> AbilityCooldowns => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(Data.AbilityCooldowns);
         public ReadOnlySpan<WeaponPose> Weapons => Data.Weapons.AsSpan(0, Data.WeaponCount);
         public ReadOnlySpan<ProjectilePose> Projectiles => Data.Projectiles.AsSpan(0, Data.ProjectileCount);
         public ReadOnlySpan<EntityPose> Poses => Data.Poses.AsSpan(0, Data.Count);

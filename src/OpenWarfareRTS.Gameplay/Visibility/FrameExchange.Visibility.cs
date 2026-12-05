@@ -118,6 +118,8 @@ public sealed partial class FrameExchange
                 Flight = p.Flight with { Airbase = visible.Contains(p.Flight.Airbase) ? p.Flight.Airbase : default, Ammo = mine ? p.Flight.Ammo : 0, Capacity = mine ? p.Flight.Capacity : 0 } };
             poses.Add(p);
         }
+        foreach (var cooldown in source.AbilityCooldowns)
+            if (own.Contains(cooldown.Actor)) result.AbilityCooldowns.Add(cooldown);
         bool At(WorldPosition p) => player >= 0 && (source.FogCellSize == 0 || p.X >= 0 && p.X < source.FogWidth && p.Y >= 0 && p.Y < source.FogDepth &&
             result.FogStates[p.Y / source.FogCellSize * source.FogColumns + p.X / source.FogCellSize] == CellVisibility.Visible);
         result.Poses = poses.ToArray(); result.Count = poses.Count; result.Weapons = weapons.ToArray(); result.WeaponCount = weapons.Count;

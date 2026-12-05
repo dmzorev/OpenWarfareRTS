@@ -115,6 +115,7 @@ public partial class Sandbox
         _rtsPanels.Add(_bottomResources);
 
         AddTerminalUnitPanel();
+        AddGlobalActionPanel(_terminal);
         AddTerminalProduction();
         _terminalNotice = new Label { Position = new(12, 12), Size = new(360, 0), MouseFilter = Control.MouseFilterEnum.Ignore,
             AutowrapMode = TextServer.AutowrapMode.WordSmart, MaxLinesVisible = 2, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };

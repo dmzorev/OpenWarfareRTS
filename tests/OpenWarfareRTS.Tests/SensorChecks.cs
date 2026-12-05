@@ -105,6 +105,68 @@ internal static class SensorChecks
                 "inspection did not retire the old snapshot or changed an old lease");
         });
 
+        test("Sensors: satellite recon stacks per radar, reveals stealth and survives snapshots", () =>
+        {
+            WorldPosition first = new(15872, 4608), second = new(15872, 10752);
+            EntityId radarA = new(1), radarB = new(2), concealed = new(3), enemyRadar = new(4), spectatorUnit = new(5);
+            SimulationWorld Create()
+            {
+                var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024 },
+                    [
+                        new("radar", 100, movable: false, body: BodyShape.None,
+                            abilities: [new("sweep", "", GroundTarget: true, Kind: AbilityKind.Recon, Range: 2048, DurationTicks: 3, CooldownTicks: 6)]),
+                        new("stealth", 100, movable: false, body: BodyShape.None, sensors: new(stealthRange: 3072)),
+                        new("scout", 100, movable: false, body: BodyShape.None)
+                    ], 24576, 16384, players: Players);
+                world.AddInitialUnit(0, new(1536, 1536), 1);
+                world.AddInitialUnit(0, new(2560, 1536), 1);
+                world.AddInitialUnit(1, first, 2);
+                world.AddInitialUnit(0, new(1536, 2560), 2);
+                world.AddInitialUnit(2, second, 2);
+                world.RestrictCommandsToPlayers();
+                return world;
+            }
+
+            WorldCommand Cast(long tick, WorldPosition point) =>
+                new(tick, 1, 1, CommandKind.UseAbility, radarB, point,
+                    Recipients: new([radarB, radarA]), Action: "sweep");
+
+            using var world = Create();
+            world.Step([Cast(1, first) with { Entity = enemyRadar, Recipients = null }]);
+            Check(!world.IsVisible(1, concealed) && world.VisionSources.IsEmpty,
+                "An enemy radar supplied vision to an unauthorized actor");
+            world.Step([Cast(2, first)]);
+            var frames = new FrameExchange();
+            frames.TryPublish(world);
+            using (var blue = frames.AcquireLatest(1)!)
+                Check(blue.AbilityCooldowns.SequenceEqual([new(radarA, 0, 8)]) &&
+                    blue.Poses.ToArray().Any(p => p.Id == concealed) &&
+                    blue.FogStates[(first.Y / 1024) * blue.FogColumns + first.X / 1024] == CellVisibility.Visible,
+                    "First cast did not spend exactly one radar, reveal a concealed unit and expose terrain");
+            using (var red = frames.AcquireLatest(2)!)
+                Check(red.AbilityCooldowns.IsEmpty, "Another player's frame exposed the cooldown");
+            Check(!world.IsVisible(3, concealed) && !world.IsVisible(1, spectatorUnit), "Reveal escaped its owner or radius");
+
+            world.Step([Cast(3, second)]);
+            world.Step([Cast(4, new(20992, 4608))]);
+            frames.TryPublish(world);
+            using (var blue = frames.AcquireLatest(1)!)
+                Check(blue.AbilityCooldowns.SequenceEqual([new(radarA, 0, 8), new(radarB, 0, 9)]) &&
+                    blue.VisionSources.Length == 2 && blue.Poses.ToArray().Any(p => p.Id == spectatorUnit),
+                    "The second caster or cooldown exhaustion was not honored");
+            Check(world.Count == 5 && world.Events.ToArray().Any(e => e.Kind == WorldEventKind.ActionUnavailable),
+                "Recon created a gameplay actor or accepted an unavailable cast");
+            using var copy = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
+            Check(copy.Report().StateHash == world.Report().StateHash && copy.IsVisible(1, concealed),
+                "Active recon or its cooldown did not survive restore");
+            for (int tick = 5; tick < 8; tick++) { world.Step(); copy.Step(); }
+            Check(!world.IsVisible(1, concealed) && !world.IsVisible(1, spectatorUnit) &&
+                world.Fog!.At(1, first) == CellVisibility.Explored, "Expired reveal did not restore fog and stealth");
+            world.Step([Cast(8, first)]); copy.Step([Cast(8, first)]);
+            Check(world.IsVisible(1, concealed) && copy.Report().StateHash == world.Report().StateHash,
+                "The earliest radar did not become ready at the same tick after recovery");
+        });
+
         test("Sensors: an HQ built by the crane reveals a distant radar contact until removal", () =>
         {
             var catalog = TestContent.Manifest("topdown/game.yaml").LoadUnits();

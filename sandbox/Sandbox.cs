@@ -376,7 +376,7 @@ public partial class Sandbox : Node3D
         _session?.Dispose();
         _session = null;
         _leftGoal = false; _networkEnded = false;
-        if (_showcase) { _selection.Reset(); _selected = _skirmish || _bridges ? default : new(1); _armedAction = null; _armedCustom = null; _productionPlacement = null; _placing = false; _panelRevision = -1; _panelTick = -1; _panelDirty = true; _pointerDown = false; }
+        if (_showcase) { _selection.Reset(); _selected = _skirmish || _bridges ? default : new(1); _armedAction = null; _armedCustom = null; _armedGlobal = null; _productionPlacement = null; _placing = false; _panelRevision = -1; _panelTick = -1; _panelDirty = true; _pointerDown = false; }
         _notice = "";
         _focusStartingBase = _terminal is not null;
         ResetPlacementRotation();
