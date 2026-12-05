@@ -132,6 +132,8 @@ MainTest("canonical codec, large selection, all supported intents, unsupported f
     {
         var c = new WorldCommand(2, 1, 1, kind, new(1), new(2000, 3000, 4), TargetEntity: new(2),
             Recipients: new EntitySet(Enumerable.Range(1, 10000).Select(n => new EntityId((uint)n))), Queued: true);
+        if (kind == CommandKind.SetStance)
+            c = SimulationSession.StanceCommand(c.Recipients!, UnitStance.ReturnFire).WithStamp(2, 1, 1);
         var b = Wire.Batch(id, 1, 2, [c]); var decoded = Wire.ReadBatch(b);
         Check(decoded.Commands[0].Recipients!.Count == 10000 && Wire.Batch(id, 1, 2, decoded.Commands).SequenceEqual(b));
     }
@@ -139,6 +141,20 @@ MainTest("canonical codec, large selection, all supported intents, unsupported f
     Reject(() => Wire.Batch(id, 1, 2, [new(2, 1, 1, CommandKind.Stop, Owner: 2)]));
     Reject(() => Wire.ReadBatch([3]));
     var valid = Batch(2).Item2; Reject(() => Wire.ReadBatch(valid.Concat(new byte[] { 0 }).ToArray()));
+});
+MainTest("Defend, Follow and Stance preserve target, queue and policy across the wire", () => {
+    var match = Guid.NewGuid();
+    var ids = new EntitySet([new(1), new(2)]);
+    WorldCommand[] commands = [
+        SimulationSession.ToCommand(new(UnitActionKind.Defend, ids, Target: new(3), Queued: true)).WithStamp(2, 1, 1),
+        SimulationSession.ToCommand(new(UnitActionKind.Follow, ids, Target: new(4))).WithStamp(2, 1, 2),
+        SimulationSession.StanceCommand(ids, UnitStance.MaintainFormation).WithStamp(2, 1, 3)
+    ];
+    var read = Wire.ReadBatch(Wire.Batch(match, 1, 2, commands)).Commands;
+    for (int i = 0; i < commands.Length; i++)
+        Check(commands[i] == read[i] with { Recipients = ids } && read[i].Recipients!.Ids.SequenceEqual(ids.Ids));
+    Reject(() => Wire.Batch(match, 1, 2, [commands[2] with { Amount = 99 }]));
+    Reject(() => Wire.Batch(match, 1, 2, [commands[2] with { Queued = true }]));
 });
 MainTest("future reorder, identical/conflicting duplicate, expired identity and sequence gap", () => {
     var (id, b) = Batch(2); var inbox = new TickInbox(id, 1, 2);

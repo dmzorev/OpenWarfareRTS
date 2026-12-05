@@ -155,9 +155,25 @@ public partial class Sandbox
         _terminalOrders = new GridContainer { Columns = 5 };
         controls.AddChild(_terminalOrders);
         AddOrderButtons(_terminalOrders);
+        var stances = new HBoxContainer { Name = "Stances" };
+        controls.AddChild(stances);
+        AddStance(UnitStance.Aggressive, "A", "Преследовать", "stance-aggressive");
+        AddStance(UnitStance.Defensive, "S", "Охранять зону", "stance-defensive");
+        AddStance(UnitStance.MaintainFormation, "D", "Держать строй", "stance-maintain-formation");
+        AddStance(UnitStance.ReturnFire, "F", "Ответный огонь", "stance-return-fire");
+        AddStance(UnitStance.HoldFire, "G", "Не атаковать", "stance-hold-fire");
         AddSelectionExtras(_terminalUnit);
         _rtsPanels.Add(_storedScroll!);
         _rtsPanels.Add(_cancelProject!);
+
+        void AddStance(UnitStance stance, string key, string label, string icon)
+        {
+            var button = HudTile(HudGlyph(icon), label, $"Alt+{key}", 44, 18);
+            button.TooltipText = $"{label} · Alt/Cmd+{key}";
+            button.Pressed += () => SetSelectedStance(stance);
+            _stanceButtons.Add(stance, button);
+            stances.AddChild(button);
+        }
     }
 
     private void AddTerminalProduction()

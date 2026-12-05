@@ -136,12 +136,14 @@ public sealed partial class SimulationWorld
             ref var orders = ref e.Get<OrderState>(); ref var visual = ref e.Get<PresentationState>();
             if (orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.AttackContact &&
                 !TryGetContact(owner, orders.ActiveOrder.ContactId, out _)) EndContactOrder(i);
-            if (orders.HasOrder && orders.ActiveOrder.Target.Value != 0 && !IsVisible(owner, orders.ActiveOrder.Target))
+            if (orders.HasOrder && orders.ActiveOrder.Target.Value != 0 &&
+                orders.ActiveOrder.Kind is not (UnitActionKind.Defend or UnitActionKind.Follow) &&
+                !IsVisible(owner, orders.ActiveOrder.Target))
             { orders.HasOrder = false; orders.CombatTarget = default; orders.OrderPhase = OrderPhase.Idle; Halt(i); CancelWindups(i); }
             if (orders.CombatTarget.Value != 0 && !IsVisible(owner, orders.CombatTarget))
             {
                 // The attack-move order consumes the lost target when it restores its route.
-                if (!orders.HasOrder || orders.ActiveOrder.Kind != UnitActionKind.AttackMove) orders.CombatTarget = default;
+                // The order update releases lost targets and resumes movement or returns to the defensive anchor.
                 CancelWindups(i);
             }
             if (visual.AimEntity.Value != 0 && !IsVisible(owner, visual.AimEntity)) { visual.HasAim = false; visual.AimEntity = default; }

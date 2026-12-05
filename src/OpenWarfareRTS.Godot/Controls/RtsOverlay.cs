@@ -4,7 +4,7 @@ using OpenWarfareRTS.Godot.Rendering;
 
 namespace OpenWarfareRTS.Godot.Controls;
 
-public enum RtsCursor { Default, Select, Inspect, Move, AdjustedMove, Attack, Unavailable, Repair, Enter, Unload }
+public enum RtsCursor { Default, Select, Inspect, Move, AdjustedMove, Attack, Unavailable, Repair, Enter, Unload, Defend }
 
 /// <summary>Animated vector cursors and marquee; UI time intentionally continues while the match is paused.</summary>
 public partial class RtsOverlay : Control
@@ -114,7 +114,14 @@ public partial class RtsOverlay : Control
         { RtsCursor.Repair => new Color(0.2f, 1, 0.6f), RtsCursor.Attack => new Color(1, 0.25f, 0.18f), RtsCursor.Unavailable => new Color(1, 0.35f, 0.3f),
             RtsCursor.AdjustedMove => new Color(1, 0.77f, 0.25f), RtsCursor.Move => new Color(0.35f, 1, 0.55f),
             RtsCursor.Select => new Color(0.3f, 0.85f, 1), _ => Colors.White };
-        if (Cursor is RtsCursor.Enter or RtsCursor.Unload)
+        if (Cursor == RtsCursor.Defend)
+        {
+            DrawPolyline([p + new Vector2(0, -10), p + new Vector2(8, -7), p + new Vector2(8, 1),
+                p + new Vector2(5, 6), p + new Vector2(0, 10), p + new Vector2(-5, 6),
+                p + new Vector2(-8, 1), p + new Vector2(-8, -7), p + new Vector2(0, -10)],
+                new Color(0.35f, 0.9f, 1), 2, true);
+        }
+        else if (Cursor is RtsCursor.Enter or RtsCursor.Unload)
         {
             color = Cursor == RtsCursor.Enter ? new(0.3f, 0.95f, 0.75f) : new(1, 0.78f, 0.28f);
             DrawRect(new Rect2(p - new Vector2(8, 9), new Vector2(16, 18)), color, false, 2);

@@ -17,7 +17,8 @@ internal static class Wire
         CommandKind.SetRally, CommandKind.Enter, CommandKind.Unload, CommandKind.UnloadAt,
         CommandKind.PlanConstruction, CommandKind.BuildSite, CommandKind.CancelConstruction,
         CommandKind.StartUpgrade, CommandKind.CancelUpgrade, CommandKind.Transform, CommandKind.Land,
-        CommandKind.ReturnToBase, CommandKind.AttackContact, CommandKind.Aim, CommandKind.ClearAim, CommandKind.Pickup];
+        CommandKind.ReturnToBase, CommandKind.AttackContact, CommandKind.Aim, CommandKind.ClearAim, CommandKind.Pickup,
+        CommandKind.Defend, CommandKind.Follow, CommandKind.SetStance];
     internal static byte[] Pack(Action<BinaryWriter> write)
     {
         using var s = new MemoryStream();
@@ -68,6 +69,11 @@ internal static class Wire
                 if (c.Owner != 0 && (c.Owner != player || c.Kind is not (CommandKind.CancelConstruction or
                     CommandKind.CancelUpgrade or CommandKind.StartUpgrade or CommandKind.AttackContact)))
                     throw new InvalidDataException("Invalid player field.");
+                if (c.Kind == CommandKind.SetStance && (!Enum.IsDefined((UnitStance)c.Amount) ||
+                    c.Queued || c.TargetEntity != default || c.Position != default))
+                    throw new InvalidDataException("Invalid stance intent.");
+                if (c.Kind == CommandKind.Follow && c.TargetEntity == default)
+                    throw new InvalidDataException("Follow requires an actor target.");
                 if (kind < 0 || c != supported || c.Tick != tick || c.Issuer != player || c.Sequence <= 0)
                     throw new InvalidDataException("Unsupported player intent or stamp.");
                 w.Write((byte)(kind + 1)); w.Write(c.Sequence); w.Write(c.Entity.Value);

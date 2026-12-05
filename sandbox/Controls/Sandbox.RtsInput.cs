@@ -19,6 +19,7 @@ public partial class Sandbox
     private readonly HashSet<EntityId> _recallableDroneOperators = [];
     private float _displayAlpha = 1;
     private readonly Dictionary<UnitActionKind, Button> _actionButtons = new();
+    private readonly Dictionary<UnitStance, Button> _stanceButtons = new();
     private readonly Dictionary<Locomotor, DestinationResolver> _cursorResolvers = new();
     private NavigationGrid? _cursorGrid;
     private float[] _ringBuffer = [];
@@ -195,6 +196,30 @@ public partial class Sandbox
                 button.Visible = !button.Disabled;
             button.Modulate = _armedAction == action ? ActiveButtonColor : Colors.White;
         }
+        if (_stanceButtons.Count > 0)
+        {
+            var stances = StanceRecipients().Select(id => _selectionPoses[id].Stance).Distinct().Take(2).ToArray();
+            foreach (var (stance, button) in _stanceButtons)
+            {
+                button.Disabled = stances.Length == 0;
+                button.Modulate = stances.Length == 1 && stances[0] == stance ? ActiveButtonColor : Colors.White;
+            }
+        }
+    }
+
+    private IEnumerable<EntityId> StanceRecipients() => Controlled().Where(id =>
+    {
+        var pose = _selectionPoses[id];
+        var type = _catalog!.Units[pose.UnitType];
+        return pose.DroneController == default && (type.Movable || type.Weapons.Count > 0);
+    });
+
+    private bool SetSelectedStance(UnitStance stance)
+    {
+        var recipients = StanceRecipients().ToArray();
+        if (_session is null || recipients.Length == 0) return false;
+        _session.Submit(SimulationSession.StanceCommand(new EntitySet(recipients), stance));
+        return true;
     }
     private EntityPose? Selected() => _selectionPoses.TryGetValue(_activeRecipients.Length > 0 ? _activeRecipients[0] : _selection.Primary, out var pose) ? pose : null;
     private EntityPose? Pick(WorldPosition point)
@@ -368,14 +393,17 @@ public partial class Sandbox
         if (kind == UnitActionKind.Enter) return Controlled().Any(id => _catalog.Units[_selectionPoses[id].UnitType].Passenger is not null);
         if (kind == UnitActionKind.Pickup) return CanPickupWithSelection();
         if (kind is UnitActionKind.Unload or UnitActionKind.UnloadAt) return SelectedTransports().Length > 0;
-        return _canControl && kind switch { UnitActionKind.Attack => _canAttack, UnitActionKind.AttackMove => _canAttackMove, UnitActionKind.Repair => _canRepair, UnitActionKind.Move => _canMove, _ => true };
+        return _canControl && kind switch { UnitActionKind.Attack => _canAttack, UnitActionKind.AttackMove => _canAttackMove,
+            UnitActionKind.Repair => _canRepair, UnitActionKind.Move => _canMove,
+            UnitActionKind.Follow => Controlled().Any(id => CanFollow(id, default)),
+            UnitActionKind.Defend => StanceRecipients().Any(), _ => true };
     }
     public bool ActivateAction(UnitActionKind kind, bool queued = false)
     {
         ResetPlacementRotation();
         _armedCustom = null; _panelDirty = true; _placing = false; _productionPlacement = null; _sitePlacement = null;
         if (!CanIssue(kind)) { _notice = "Действие недоступно текущему выбору."; return false; }
-        if (kind is UnitActionKind.Move or UnitActionKind.AttackMove or UnitActionKind.Attack or UnitActionKind.Repair or UnitActionKind.Enter or UnitActionKind.Pickup or UnitActionKind.UnloadAt or UnitActionKind.Land)
+        if (kind is UnitActionKind.Move or UnitActionKind.Defend or UnitActionKind.Follow or UnitActionKind.AttackMove or UnitActionKind.Attack or UnitActionKind.Repair or UnitActionKind.Enter or UnitActionKind.Pickup or UnitActionKind.UnloadAt or UnitActionKind.Land)
         { _armedAction = kind; _queueArmed = queued; _pointerDown = false; if (_rtsOverlay is not null) _rtsOverlay.Marquee = null; }
         else IssueAction(kind, default, default, queued);
         UpdateRtsCursor(); return true;
@@ -383,6 +411,7 @@ public partial class Sandbox
     private bool IssueAction(UnitActionKind kind, WorldPosition point, EntityId target, bool queued)
     {
         if (_session is null) return false;
+        if (kind == UnitActionKind.Follow && target == default) return false;
         if (kind == UnitActionKind.Pickup)
         {
             if (!_selectionPoses.TryGetValue(target, out var vehicle) || PickupCarrier(vehicle) is not { Value: > 0 } pickup) return false;
@@ -410,6 +439,9 @@ public partial class Sandbox
             var type = _catalog!.Units[_selectionPoses[id].UnitType];
             return kind switch {
                 UnitActionKind.Move => InEscortCommandRange(_selectionPoses[id], point) && (type.Movable && !_selectionPoses[id].Upgrade.Active || type.TaskQueues.Count > 0),
+                UnitActionKind.Follow => CanFollow(id, target),
+                UnitActionKind.Defend => id != target && !_selectionPoses[id].Upgrade.Active && _selectionPoses[id].DroneController == default &&
+                    (type.Movable || target == default && HasAttackMount(_selectionPoses[id], type)),
                 UnitActionKind.AttackMove => type.Movable && _selectionPoses[id].DroneController == default && HasAttackMount(_selectionPoses[id], type),
                 UnitActionKind.Attack => HasAttackMount(_selectionPoses[id], type) || _selectionPoses[id].EscortArmed && !(type.Movable && _selectionPoses[id].Upgrade.Active),
                 UnitActionKind.Land => type.Flight is { NeedsRunway: false } && (_selectionPoses[id].DroneController == default ||
@@ -433,6 +465,13 @@ public partial class Sandbox
         if (recipients.Length == 0) return false;
         _session.Issue(new(kind, new EntitySet(recipients), point, target, queued)); _notice = ""; return true;
     }
+
+    private bool CanFollow(EntityId id, EntityId target)
+    {
+        var pose = _selectionPoses[id];
+        return id != target && _catalog!.Units[pose.UnitType].Movable && !pose.Upgrade.Active && pose.DroneController == default;
+    }
+
     private WorldPosition? CommandPoint(Vector2 pixel)
     {
         if (_terminal is not null && (!Playfield().HasPoint(pixel) || OverRtsPanel(pixel))) return null;
@@ -469,8 +508,12 @@ public partial class Sandbox
                 UpdateRtsCursor();
                 return;
             }
-            var kind = armed == UnitActionKind.AttackMove && picked is { } armedTarget && ExplicitAttackTarget(armedTarget) ? UnitActionKind.Attack : armed;
-            if (IssueAction(kind, point, kind is UnitActionKind.Attack or UnitActionKind.Repair or UnitActionKind.Enter or UnitActionKind.Pickup ? picked?.Id ?? default : default, click.ShiftPressed || _queueArmed) && !click.ShiftPressed)
+            bool actorAnchor = picked is { Presentation.Owner: > 0 };
+            var kind = armed == UnitActionKind.AttackMove && picked is { } armedTarget && ExplicitAttackTarget(armedTarget) ? UnitActionKind.Attack :
+                armed == UnitActionKind.Move && actorAnchor ? UnitActionKind.Follow : armed;
+            bool actorTarget = kind is UnitActionKind.Attack or UnitActionKind.Repair or UnitActionKind.Enter or UnitActionKind.Pickup ||
+                kind is UnitActionKind.Defend or UnitActionKind.Follow && actorAnchor;
+            if (IssueAction(kind, point, actorTarget ? picked?.Id ?? default : default, click.ShiftPressed || _queueArmed) && !click.ShiftPressed)
                 _armedAction = null;
             UpdateRtsCursor(); return;
         }
@@ -571,6 +614,17 @@ public partial class Sandbox
         if (code == Key.Escape && _sitePlacement is not null) { ResetPlacementRotation(); _sitePlacement = null; _panelDirty = true; return true; }
         if (code == Key.Escape && _placing) { ResetPlacementRotation(); _placing = false; _productionPlacement = null; _panelDirty = true; return true; }
         if (code == Key.Escape && _selectedProject.Value != 0) { _selectedProject = default; RefreshProjectButton(); return true; }
+        if (key.AltPressed || key.MetaPressed)
+        {
+            UnitStance? stance = code switch
+            {
+                Key.A => UnitStance.Aggressive, Key.S => UnitStance.Defensive, Key.D => UnitStance.MaintainFormation,
+                Key.F => UnitStance.ReturnFire, Key.G => UnitStance.HoldFire, _ => null
+            };
+            if (stance is { } requested) return SetSelectedStance(requested);
+        }
+        if (code == Key.D && !key.CtrlPressed && !key.AltPressed && !key.MetaPressed && CanIssue(UnitActionKind.Defend))
+            return ActivateAction(UnitActionKind.Defend, key.ShiftPressed);
         if (HandleCustomKey(key, code)) return true;
         if (code == Key.Tab) return CycleCommandType(key.ShiftPressed);
         if (HandleBuildingKey(code)) return true;
@@ -593,7 +647,7 @@ public partial class Sandbox
                 CenterCamera(new((float)poses.Average(p => p.Current.X) / 1024, (float)poses.Average(p => p.Current.Y) / 1024));
             return true;
         }
-        var action = code switch { Key.A => CanIssue(UnitActionKind.AttackMove) ? UnitActionKind.AttackMove : UnitActionKind.Attack, Key.M => UnitActionKind.Move, Key.Enter => DefaultBoardingAction(), Key.J => UnitActionKind.ReturnToBase, Key.L => UnitActionKind.Land, Key.S => UnitActionKind.Stop, Key.H => UnitActionKind.HoldPosition, _ => (UnitActionKind?)null };
+        var action = code switch { Key.A => CanIssue(UnitActionKind.AttackMove) ? UnitActionKind.AttackMove : UnitActionKind.Attack, Key.M => UnitActionKind.Move, Key.Enter => DefaultBoardingAction(), Key.J => UnitActionKind.ReturnToBase, Key.L => UnitActionKind.Land, Key.S => UnitActionKind.Stop, Key.H when _terminal is null => UnitActionKind.HoldPosition, _ => (UnitActionKind?)null };
         return action is { } kind && ActivateAction(kind, key.ShiftPressed);
     }
     private void UpdateRtsCursor()
@@ -606,6 +660,12 @@ public partial class Sandbox
         if (pointerPoint is { } point)
         {
             if (_armedAction is not null && !CanIssue(_armedAction.Value)) cursor = RtsCursor.Unavailable;
+            else if (_armedAction == UnitActionKind.Defend)
+                cursor = hovered is { Presentation.Owner: > 0 } anchor && !Controlled().Any(id => CanFollow(id, anchor.Id))
+                    ? RtsCursor.Unavailable : RtsCursor.Defend;
+            else if (_armedAction == UnitActionKind.Follow)
+                cursor = hovered is { Presentation.Owner: > 0 } ward && Controlled().Any(id => CanFollow(id, ward.Id))
+                    ? RtsCursor.Move : RtsCursor.Unavailable;
             else if (_armedAction == UnitActionKind.UnloadAt) cursor = RtsCursor.Unload;
             else if (_armedAction == UnitActionKind.Enter)
                 cursor = hovered is { } entry && CanBoardSelected(entry) ? RtsCursor.Enter : RtsCursor.Unavailable;

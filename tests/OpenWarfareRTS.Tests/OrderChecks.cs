@@ -90,8 +90,14 @@ internal static class OrderChecks
             using var shortGuard = Create(1024);
             using var hold = Create(5120);
             hold.Step([new(1, 0, 1, CommandKind.HoldPosition, new(1))]);
-            for (int tick = 0; tick < 48; tick++) { guard.Step(); shortGuard.Step(); hold.Step(); }
-            NavigationChecks.Check(guard.Count == 2 && Pose(guard, 1).Current.X > 2048, "Idle defense did not pursue into weapon range");
+            bool pursued = false;
+            for (int tick = 0; tick < 72; tick++)
+            {
+                guard.Step(); shortGuard.Step(); hold.Step();
+                pursued |= Pose(guard, 1).Current.X > 2048;
+            }
+            NavigationChecks.Check(pursued && guard.Count == 2 && Pose(guard, 1).Current.X == 2048,
+                "Idle defense did not pursue into weapon range and return to its original position");
             NavigationChecks.Check(shortGuard.Count == 3 && Pose(shortGuard, 1).Current.X == 2048 &&
                 hold.Count == 3 && Pose(hold, 1).Current.X == 2048, "Small guard radius or Hold wrongly permitted a pursuit");
 

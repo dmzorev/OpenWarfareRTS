@@ -50,6 +50,8 @@ public sealed partial class SimulationWorld
         orders.SuspendedOrder = null;
         orders.PendingOrders?.Clear();
         orders.CombatTarget = default;
+        orders.DefenseOrigin = orders.LastAnchor = null;
+        orders.Attackers = orders.ProtectedAttackers = null;
         Halt(index);
         CancelWindups(index);
         ref var visual = ref entity.Get<PresentationState>();

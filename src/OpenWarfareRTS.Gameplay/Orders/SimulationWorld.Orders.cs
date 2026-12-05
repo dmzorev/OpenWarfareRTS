@@ -83,6 +83,8 @@ public sealed partial class SimulationWorld
             if (order.Kind == UnitActionKind.Land && IsAmbushDrone(TypeOf(entity))) DetachEscort(entityIdentity.Id);
             entityOrders.SuspendedOrder = null;
             entityOrders.ActiveOrder = order; entityOrders.HasOrder = true; entityOrders.OrderStarted = Tick;
+            entityOrders.DefenseOrigin = entityOrders.LastAnchor = null;
+            entityOrders.ProtectedAttackers = null;
             entityOrders.CombatTarget = default; CancelWindups(index); entityOrders.OrderPhase = OrderPhase.Approaching;
             return true;
         }
@@ -92,6 +94,10 @@ public sealed partial class SimulationWorld
                 !HasContactWeapon(index, contact))) return false;
         var weapon = OrderWeapon(index, repair, order.Target, designate: order.Kind is UnitActionKind.Attack or UnitActionKind.AttackMove);
         bool bridgeWaiting = false;
+        bool anchorOrder = order.Kind is UnitActionKind.Defend or UnitActionKind.Follow;
+        if (anchorOrder && order.Target != default &&
+            (!TypeOf(entity).Movable || !CanTrackAnchor(index, order.Target, out int anchor) || StartsAnchorCycle(index, anchor)))
+        { EmitEvent(new(Tick, WorldEventKind.InvalidOrder, entityIdentity.Id)); return false; }
         if (order.Kind is UnitActionKind.Move or UnitActionKind.AttackMove && !_types[entityIdentity.Type].Movable ||
             order.Kind == UnitActionKind.AttackMove && weapon is null ||
             order.Kind == UnitActionKind.Repair && (weapon is null || !ValidTarget(index, order.Target, weapon, out _, explicitOrder: true)) ||
@@ -140,6 +146,20 @@ public sealed partial class SimulationWorld
                 }
             }
         }
+        else if (anchorOrder && order.Target == default)
+        {
+            if (TypeOf(entity).Movable)
+            {
+                if (!SetTarget(index, order.Position)) return false;
+                order = order with { Position = entityMotion.Target };
+            }
+            else
+            {
+                long radius = TypeOf(entity).GuardRadius ?? CombatRange(index);
+                if (weapon is null || DistanceSquared(entity.Get<SpatialState>().Position, order.Position) > radius * radius)
+                    return false;
+            }
+        }
         else if (order.Kind == UnitActionKind.UnloadAt)
         {
             if (!_transport!.PrepareUnloadOrder(entity, order.Position)) return false;
@@ -153,6 +173,9 @@ public sealed partial class SimulationWorld
         if (entityOrders.CombatTarget.Value != 0 || order.Kind is UnitActionKind.Stop or UnitActionKind.HoldPosition)
         { entityPresentation.HasAim = false; entityPresentation.AimEntity = default; }
         entityOrders.CombatTarget = default; CancelWindups(index);
+        entityOrders.DefenseOrigin = null;
+        entityOrders.LastAnchor = anchorOrder && order.Target == default ? order.Position : null;
+        entityOrders.ProtectedAttackers = null;
         _capture?.Reset(entity);
         entityOrders.SuspendedOrder = null;
         entityOrders.ActiveOrder = order; entityOrders.HasOrder = order.Kind != UnitActionKind.Stop || entityMotion.Moving;
@@ -176,6 +199,8 @@ public sealed partial class SimulationWorld
             var entityIdentity = entity.Get<EntityIdentity>();
             ref var entityOrders = ref entity.Get<OrderState>();
             ref var entityMotion = ref entity.Get<MotionState>();
+            AgeAttackers(i, ref entityOrders.Attackers);
+            AgeAttackers(i, ref entityOrders.ProtectedAttackers);
             if (!IsOnMap(entity) || (ReadLocalConditions(entity) & GameplayConditions.Constructing) != 0) continue;
             if (_droneControllers.ContainsKey(entityIdentity.Id)) continue;
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Transform) continue;
@@ -202,13 +227,21 @@ public sealed partial class SimulationWorld
             if (!entityOrders.HasOrder && entityOrders.SuspendedOrder is { } suspended)
             {
                 entityOrders.SuspendedOrder = null;
-                StartOrder(i, suspended, resumed: true);
+                if (suspended.Kind != UnitActionKind.Defend || entityOrders.PendingOrders is not { Count: > 0 })
+                    StartOrder(i, suspended, resumed: true);
+                else
+                {
+                    while (!entityOrders.HasOrder && entityOrders.PendingOrders.Count > 0)
+                        StartOrder(i, entityOrders.PendingOrders.Dequeue());
+                    if (!entityOrders.HasOrder) StartOrder(i, suspended, resumed: true);
+                }
             }
             while (!entityOrders.HasOrder && entityOrders.PendingOrders is { Count: > 0 }) StartOrder(i, entityOrders.PendingOrders.Dequeue());
             if (!entityOrders.HasOrder && entityOrders.CombatTarget.Value == 0)
             {
                 entityOrders.OrderPhase = OrderPhase.Idle;
-                if (entityOrders.AutoBuild && !entityMotion.Moving) _construction!.AddIdleBuilder(entityIdentity.Id);
+                if (entityOrders.AutoBuild && !entityMotion.Moving && entityOrders.Stance != UnitStance.HoldFire)
+                    _construction!.AddIdleBuilder(entityIdentity.Id);
             }
             if (_types[entityIdentity.Type].Supply?.Role == SupplyRole.Truck)
             {
@@ -231,6 +264,8 @@ public sealed partial class SimulationWorld
             bool repair = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Repair;
             var weapon = OrderWeapon(i, repair, entityOrders.HasOrder ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget,
                 designate: entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Attack or UnitActionKind.AttackMove);
+            if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Defend or UnitActionKind.Follow)
+            { UpdateAnchorOrder(i, weapon); continue; }
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Attack && EscortProfile(entity) is not null &&
                 (weapon is null || !ValidTarget(i, entityOrders.ActiveOrder.Target, weapon, out _, explicitOrder: true)))
             {
@@ -252,33 +287,52 @@ public sealed partial class SimulationWorld
             bool landedTrap = !entityOrders.HasOrder && weapon.ConsumesSource && landed && !planted;
             bool closeDefense = weapon.Effect != WeaponEffect.Designate && EscortProfile(entity) is not null &&
                 DesignationMount(entity) is not null;
-            bool guard = autoDefending && TypeOf(entity).Movable && !landedTrap && !closeDefense;
-            int range = autoDefending ? TypeOf(entity).GuardRadius ?? weapon.AcquireRange : weapon.Range;
+            bool guard = autoDefending && CanPursue(entityOrders.Stance) && TypeOf(entity).Movable && !landedTrap && !closeDefense;
+            int range = guard ? TypeOf(entity).GuardRadius ?? weapon.AcquireRange : weapon.Range;
+            if (!guard && entityOrders.Stance == UnitStance.Defensive && !attack)
+                range = TypeOf(entity).GuardRadius ?? weapon.AcquireRange;
             if (!guard) range = Math.Min(weapon.Range, range);
             if (attack) entityOrders.CombatTarget = entityOrders.ActiveOrder.Target;
+            var origin = entityOrders.DefenseOrigin;
+            bool anchored = !attack && guard && entityOrders.Stance == UnitStance.Defensive;
             if (!ValidTarget(i, entityOrders.CombatTarget, weapon, out int target, explicitOrder: attack) || !attack &&
-                !(guard ? InGuardRange(i, target, range, weapon, out _) : InWeaponRange(i, target, range, weapon)))
+                (!AllowsAutomaticTarget(i, target, weapon) || !(guard
+                    ? anchored && origin.HasValue ? WithinAnchor(target, origin.Value, range) :
+                        InGuardRange(i, target, range, weapon, out _) || entityOrders.Stance == UnitStance.Aggressive
+                    : InWeaponRange(i, target, range, weapon))))
             {
                 if (entityOrders.CombatTarget.Value != 0 || interruptedAttackMove)
                 {
                     entityOrders.CombatTarget = default; entityPresentation.HasAim = false; entityPresentation.AimEntity = default;
                     if (attack) { entityOrders.HasOrder = false; Halt(i); entityOrders.OrderPhase = OrderPhase.Idle; continue; }
-                    if (aggressive)
+                    if (aggressive) ResumeAttackMove(i);
+                    else if (origin is { } home && !entityOrders.HasOrder)
                     {
-                        if (_journeys.ContainsKey(entityIdentity.Id.Value)) ResumeTransitMove(i);
-                        else
-                        {
-                            SetTarget(i, entityOrders.ActiveOrder.Position);
-                            GroundMovement.AssignCohort(entity, entityOrders.ActiveOrder.Group, entityOrders.ActiveOrder.Cohort);
-                            entityOrders.OrderPhase = entityMotion.Moving ? OrderPhase.Moving : OrderPhase.Idle;
-                        }
+                        SetTarget(i, home);
+                        entityOrders.OrderPhase = entityMotion.Moving ? OrderPhase.Moving : OrderPhase.Idle;
                     }
-                    else entityOrders.OrderPhase = entityOrders.HasOrder ? OrderPhase.Holding : OrderPhase.Idle;
+                    else
+                    {
+                        if (!entityOrders.HasOrder) Halt(i);
+                        entityOrders.OrderPhase = entityOrders.HasOrder ? OrderPhase.Holding : OrderPhase.Idle;
+                    }
                 }
+                if (!entityOrders.HasOrder && entityOrders.DefenseOrigin.HasValue)
+                {
+                    if (entityMotion.Moving) continue;
+                    entityOrders.DefenseOrigin = null;
+                }
+                if (entityOrders.Stance == UnitStance.HoldFire) continue;
                 if ((Tick + entityIdentity.Id.Value) % 4 != 0 && entityOrders.OrderStarted != Tick) continue;
-                target = AcquireWeaponTarget(i, weapon, range, guard);
+                target = AcquireWeaponTarget(i, weapon, range, guard, automatic: true);
                 if (target < 0) continue;
                 entityOrders.CombatTarget = _entityHandles[target].Get<EntityIdentity>().Id;
+                if (anchored) entityOrders.DefenseOrigin = entity.Get<SpatialState>().Position;
+            }
+            if (!attack && !planted && !(landedTrap || closeDefense) && (aggressive || !entityOrders.HasOrder))
+            {
+                EngageAutomatic(i, target, weapon, guard, keepMoving: aggressive && !guard);
+                continue;
             }
             entityPresentation.HasAim = true; entityPresentation.AimEntity = entityOrders.CombatTarget;
             if (repair && !PrepareAirWork(entity, DisplayAimPoint(target, entity.Get<SpatialState>().Position)))
@@ -325,6 +379,30 @@ public sealed partial class SimulationWorld
             writer.Write(entityOrders.AutoBuild);
         writer.Write(entityOrders.PendingOrders?.Count ?? 0);
         if (entityOrders.PendingOrders is not null) foreach (var order in entityOrders.PendingOrders) Write(order);
+        if (HasStanceState(entityOrders))
+        {
+            writer.Write(-43);
+            writer.Write((int)entityOrders.Stance);
+            WritePoint(entityOrders.DefenseOrigin);
+            WritePoint(entityOrders.LastAnchor);
+            WriteMemory(entityOrders.Attackers);
+            WriteMemory(entityOrders.ProtectedAttackers);
+        }
         void Write(UnitOrder order) { writer.Write((int)order.Kind); writer.Write(order.Position.X); writer.Write(order.Position.Y); writer.Write(order.Position.Elevation); writer.Write(order.Target.Value); writer.Write(order.Group); writer.Write(order.Cohort); writer.Write(order.Ability); if (order.Kind == UnitActionKind.AttackContact) writer.Write(order.ContactId); if (order.Kind == UnitActionKind.Enter) writer.Write(order.BoardingRevision); if (order.GlobalRoute) writer.Write(-41); }
+        void WritePoint(WorldPosition? point)
+        {
+            writer.Write(point.HasValue);
+            if (point is not { } p) return;
+            writer.Write(p.X); writer.Write(p.Y); writer.Write(p.Elevation);
+        }
+        void WriteMemory(Dictionary<EntityId, AttackerMemory>? memory)
+        {
+            writer.Write(memory?.Count ?? 0);
+            if (memory is not null) foreach (var (id, entry) in memory.OrderBy(pair => pair.Key.Value))
+            { writer.Write(id.Value); writer.Write(entry.LastHit); writer.Write(entry.LastContact); }
+        }
     }
+
+    private static bool HasStanceState(in OrderState orders) => orders.Stance != default || orders.DefenseOrigin.HasValue ||
+        orders.LastAnchor.HasValue || orders.Attackers is not null || orders.ProtectedAttackers is not null;
 }

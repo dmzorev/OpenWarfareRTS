@@ -18,7 +18,8 @@ public sealed partial class SimulationWorld
         RequireCompletedBoundary(); CheckSnapshotMechanics();
         string hash = Report().StateHash;
         _snapshotOrigin ??= hash;
-        int version = _escortReplacements.Count != 0 ? 13 :
+        bool stances = ContainsStanceState();
+        int baseVersion = _escortReplacements.Count != 0 ? 13 :
             _aircraft.Any(id => _entityHandles[_indices[id]].Get<FlightState>().ServiceResume.HasValue) ? 12 :
             _projectiles.Any(shot => shot.Weapon.Interceptable is not null || shot.InterceptTarget != 0) ? 11 :
             _escortSorties.Count != 0 ? 10 : _escorts.Count != 0 ? 9 : HasGlobalMoveState() ? 8 : _transitTopology != 0 ? 7 : _underpassNavigation is not null ? 6 : _bridgeDecks.Count != 0 ? 5 : _projectiles.Any(shot => shot.LaunchAnchor.HasValue) ? 4 :
@@ -29,11 +30,12 @@ public sealed partial class SimulationWorld
         {
             writer.Write(_snapshotOrigin); writer.Write(hash);
             WriteRuntimeCore(writer);
-            SnapshotState(new(null, writer, cancellationToken), version);
+            if (stances) writer.Write(baseVersion);
+            SnapshotState(new(null, writer, cancellationToken), baseVersion, stances);
         }
         if (payload.Length > MaximumSnapshotBytes) throw new InvalidDataException("Runtime snapshot exceeds 64 MiB.");
         using var output = new MemoryStream(); using var envelope = new BinaryWriter(output);
-        envelope.Write("ORTS-RUNTIME"); envelope.Write(version); envelope.Write((int)payload.Length);
+        envelope.Write("ORTS-RUNTIME"); envelope.Write(stances ? 14 : baseVersion); envelope.Write((int)payload.Length);
         envelope.Write(SHA256.HashData(payload.GetBuffer().AsSpan(0, (int)payload.Length)));
         payload.WriteTo(output); return output.ToArray();
     }
@@ -49,7 +51,7 @@ public sealed partial class SimulationWorld
         if (!reader.ReadBytes(13).AsSpan().SequenceEqual(new byte[] { 12, (byte)'O', (byte)'R', (byte)'T', (byte)'S', (byte)'-', (byte)'R', (byte)'U', (byte)'N', (byte)'T', (byte)'I', (byte)'M', (byte)'E' }))
             throw new InvalidDataException("Unknown runtime snapshot format.");
         int version = reader.ReadInt32();
-        if (version is < 1 or > 13) throw new InvalidDataException("Unknown runtime snapshot format.");
+        if (version is < 1 or > 14) throw new InvalidDataException("Unknown runtime snapshot format.");
         int length = reader.ReadInt32(); byte[] digest = reader.ReadBytes(32);
         if (length < 130 || length > MaximumSnapshotBytes || length != stream.Length - stream.Position ||
             !CryptographicOperations.FixedTimeEquals(digest, SHA256.HashData(snapshot[^length..])))
@@ -63,7 +65,9 @@ public sealed partial class SimulationWorld
             world = createWorld(); world.RequireCompletedBoundary(); world.CheckSnapshotMechanics();
             if (world.Tick != 0 || world.Report().StateHash != origin) throw new InvalidDataException("Snapshot scenario, content or rules mismatch.");
             world.RestoreRuntimeCore(reader); world._snapshotOrigin = origin;
-            world.SnapshotState(new(reader, null, cancellationToken), version);
+            int baseVersion = version == 14 ? reader.ReadInt32() : version;
+            if (baseVersion is < 1 or > 13) throw new InvalidDataException("Unknown base runtime snapshot format.");
+            world.SnapshotState(new(reader, null, cancellationToken), baseVersion, version == 14);
             if (stream.Position != stream.Length) throw new InvalidDataException("Trailing runtime snapshot bytes.");
             cancellationToken.ThrowIfCancellationRequested();
             if (world.Report().StateHash != hash) throw new InvalidDataException("Restored runtime state hash mismatch.");
@@ -80,9 +84,9 @@ public sealed partial class SimulationWorld
             throw new NotSupportedException("Custom stateful mechanics need their own runtime snapshot schema; replay recovery remains available.");
     }
 
-    private void SnapshotState(RuntimeArchive a, int version)
+    private void SnapshotState(RuntimeArchive a, int version, bool stances)
     {
-        RegisterSnapshotLayouts(a, version >= 8, version >= 12);
+        RegisterSnapshotLayouts(a, version >= 8, version >= 12, stances);
         if (_baseGrid is not null)
         {
             if (a.Reading) _baseGrid = _baseGrid.ReadRuntimeState(a.Reader!); else _baseGrid.WriteRuntimeState(a.Writer!);
@@ -188,7 +192,14 @@ public sealed partial class SimulationWorld
         }
     }
 
-    private static void RegisterSnapshotLayouts(RuntimeArchive a, bool globalRoutes, bool serviceResume)
+    private bool ContainsStanceState()
+    {
+        for (int i = 0; i < Count; i++)
+            if (HasStanceState(_entityHandles[i].Get<OrderState>())) return true;
+        return false;
+    }
+
+    private static void RegisterSnapshotLayouts(RuntimeArchive a, bool globalRoutes, bool serviceResume, bool stances)
     {
         a.Layout<EntityId>("Value"); a.Layout<EntityIdentity>("Id", "Type");
         a.Layout<WorldPosition>("X", "Y", "Elevation"); a.Layout<FacingDirection>("X", "Y");
@@ -198,7 +209,11 @@ public sealed partial class SimulationWorld
         string[] order = ["Kind", "Position", "Target", "Group", "Cohort", "Ability", "ContactId", "BoardingRevision"];
         if (globalRoutes) a.Layout<UnitOrder>([.. order, "GlobalRoute"]);
         else a.LayoutOmitting<UnitOrder>(["GlobalRoute"], order);
-        a.Layout<OrderState>("ActiveOrder", "SuspendedOrder", "HasOrder", "AutoBuild", "OrderPhase", "PendingOrders", "CombatTarget", "OrderStarted");
+        string[] orders = ["ActiveOrder", "SuspendedOrder", "HasOrder", "AutoBuild", "OrderPhase", "PendingOrders", "CombatTarget", "OrderStarted"];
+        string[] stanceFields = ["Stance", "DefenseOrigin", "LastAnchor", "Attackers", "ProtectedAttackers"];
+        if (stances) a.Layout<OrderState>([.. orders, .. stanceFields]);
+        else a.LayoutOmitting<OrderState>(stanceFields, orders);
+        a.Layout<AttackerMemory>("LastHit", "LastContact");
         a.LayoutOmitting<WeaponState>(["Aiming"], "Target", "ChargingTarget", "ReadyTick", "FireAtTick", "BurstRemaining", "AutoCast", "PreviousFacing", "Facing", "Animation");
         a.Layout<CombatState>("Weapons", "WeaponReadyTick");
         a.Layout<PresentationState>("VisualStates", "BodyFacing", "PreviousBodyFacing", "WeaponFacing", "PreviousWeaponFacing", "BodyAnimation", "WeaponAnimation", "BodyAnimationOverride", "HasAim", "AimPoint", "AimEntity");

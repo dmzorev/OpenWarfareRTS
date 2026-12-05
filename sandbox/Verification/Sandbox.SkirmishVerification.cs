@@ -48,14 +48,19 @@ public partial class Sandbox
                 !OverRtsPanel(GetViewport().GetVisibleRect().End - new Vector2(20, 20)), "Empty HUD blocks still occupy the playfield");
             _selection.Change([new(1)], SelectionChange.Replace);
             RefreshSelection();
-            CheckSkirmish(_customButtons["truck"].GetParent() == _terminalBuildCards && _actionButtons[UnitActionKind.Move] is { Text: "", Icon: not null },
+            CheckSkirmish(_customButtons["truck"].GetParent() == _terminalBuildCards && _actionButtons[UnitActionKind.Defend] is { Text: "", Icon: not null } &&
+                _stanceButtons.Count == 5 && _stanceButtons.Values.All(button => button is { Text: "", Icon: not null }),
                 "Production and icon-only orders are missing from their own HUD blocks");
             for (int i = 0; i < 3; i++) ActivateCustom("truck", false, false);
             _selection.Change([new(5)], SelectionChange.Replace); RefreshSelection();
             CheckSkirmish(Controlled().Single().Value == 5 && CanIssue(UnitActionKind.Move), "Red player cannot be controlled");
-            _actionButtons[UnitActionKind.Move].EmitSignal(BaseButton.SignalName.Pressed);
-            CheckSkirmish(_armedAction == UnitActionKind.Move && _customButtons["capture"].GetParent() == _terminalActions,
-                "The unit HUD did not arm movement or separate abilities from production");
+            CheckSkirmish(HandleRtsKey(new InputEventKey(), Key.M) && _armedAction == UnitActionKind.Move &&
+                !_actionButtons.ContainsKey(UnitActionKind.Move), "The M shortcut did not arm hidden movement");
+            _actionButtons[UnitActionKind.Defend].EmitSignal(BaseButton.SignalName.Pressed);
+            _stanceButtons[UnitStance.HoldFire].EmitSignal(BaseButton.SignalName.Pressed);
+            CheckSkirmish(HandleRtsKey(new InputEventKey { AltPressed = true }, Key.F), "Alt+F did not request Return Fire");
+            CheckSkirmish(_armedAction == UnitActionKind.Defend && _customButtons["capture"].GetParent() == _terminalActions,
+                "The unit HUD did not arm Defend or separate abilities from production");
             ActivateCustom("capture", false, false);
             var target = frame.Poses.ToArray().Single(p => p.Id.Value == 9);
             CenterCamera(new Vector2(target.Current.X, target.Current.Y) / WorldPosition.UnitsPerCell);
@@ -78,6 +83,8 @@ public partial class Sandbox
         if (_skirmishCheck == 1)
         {
             if (frame.Tick < 1) return;
+            CheckSkirmish(frame.Poses.ToArray().Single(p => p.Id.Value == 5).Stance == UnitStance.ReturnFire,
+                "The stance button or shortcut did not reach the simulation");
             var queue = frame.Tasks.ToArray().Where(t => t.Producer.Value == 1).ToArray();
             var players = frame.Players.ToArray();
             CheckSkirmish(queue.Length == 3 && queue.All(t => t.Payer == 1) &&

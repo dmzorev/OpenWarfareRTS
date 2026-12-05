@@ -25,7 +25,7 @@ public sealed record MatchChat(uint Player, string Text);
 
 internal static class StarProtocol
 {
-    internal const int Version = 7;
+    internal const int Version = 8;
     internal const byte PasswordChallenge = 42, PasswordProof = 43, SeatAssigned = 44;
     internal const uint AnySeat = uint.MaxValue;
     internal const byte Waiting = 39, Pong = 41;

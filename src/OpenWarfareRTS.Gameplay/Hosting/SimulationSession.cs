@@ -47,6 +47,13 @@ public sealed class SimulationSession : SimulationSession<SimulationWorld, World
 
     public long Issue(UnitAction action) => Submit(ToCommand(action));
 
+    public static WorldCommand StanceCommand(EntitySet recipients, UnitStance stance)
+    {
+        ArgumentNullException.ThrowIfNull(recipients);
+        if (!Enum.IsDefined(stance)) throw new ArgumentOutOfRangeException(nameof(stance));
+        return new(0, 0, 0, CommandKind.SetStance, recipients.Ids[0], Recipients: recipients, Amount: (int)stance);
+    }
+
     public static WorldCommand ToCommand(UnitAction action)
     {
         ArgumentNullException.ThrowIfNull(action.Recipients);
@@ -56,6 +63,8 @@ public sealed class SimulationSession : SimulationSession<SimulationWorld, World
             UnitActionKind.ReturnToBase => CommandKind.ReturnToBase,
             UnitActionKind.ReloadDrone => CommandKind.ReloadDrone,
             UnitActionKind.Move => action.Recipients.Count == 1 ? CommandKind.Move : CommandKind.MoveSelected,
+            UnitActionKind.Defend => CommandKind.Defend,
+            UnitActionKind.Follow => CommandKind.Follow,
             UnitActionKind.AttackMove => CommandKind.AttackMove,
             UnitActionKind.Attack => CommandKind.AttackTarget,
             UnitActionKind.Repair => CommandKind.RepairTarget,

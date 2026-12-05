@@ -95,6 +95,7 @@ CombatTargetRuleChecks.Run(Test);
 ConditionGrantChecks.Run(Test);
 FootprintChecks.Run(Test);
 ActionProductionChecks.Run(Test);
+StanceChecks.Run(Test);
 DefinitionChecks.Run(Test);
 TransportChecks.Run(Test);
 EcsMigrationChecks.Run(Test);
