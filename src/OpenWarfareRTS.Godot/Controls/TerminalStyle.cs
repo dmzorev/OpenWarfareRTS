@@ -19,7 +19,7 @@ public static class TerminalStyle
     public static Theme CreateTheme()
     {
         var theme = new Theme { DefaultFontSize = 13 };
-        theme.SetStylebox("panel", "PanelContainer", Box(new(0.055f, 0.095f, 0.11f, 0.95f), TerminalBorder, 8));
+        theme.SetStylebox("panel", "PanelContainer", Box(new(0.055f, 0.095f, 0.11f), TerminalBorder, 8));
         theme.SetStylebox("normal", "Button", Box(new(0.083f, 0.16f, 0.18f, 0.96f), TerminalBorder, 4));
         theme.SetStylebox("hover", "Button", Box(new("#20424a"), TerminalCyan, 4));
         theme.SetStylebox("pressed", "Button", Box(new("#105565"), TerminalCyan, 4));

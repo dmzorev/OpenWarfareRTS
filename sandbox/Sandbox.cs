@@ -861,7 +861,7 @@ public partial class Sandbox : Node3D
 
     private Label AddOverlay(string text)
     {
-        var layer = new CanvasLayer { Layer = _skirmish || _fogScenario ? 3 : 1 };
+        var layer = new CanvasLayer { Layer = _showcase ? 3 : 1 };
         AddChild(layer);
         var panel = new PanelContainer { Position = new Vector2(24, 24) };
         layer.AddChild(panel);

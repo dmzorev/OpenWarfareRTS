@@ -9,20 +9,22 @@ namespace OpenWarfareRTS.Godot.Controls;
 
 public partial class TerminalMinimap : Control
 {
-    private readonly List<(Vector2 Position, Color Color, bool Neutral)> _markers = [];
-    private readonly List<(Vector2 Position, bool Identified)> _contacts = [];
+    private readonly List<(Vector2 Position, Color Color, bool Neutral, EntityId Id)> _markers = [];
+    private readonly List<(Vector2 Position, ContactKnowledge Knowledge)> _contacts = [];
     private NavigationGrid? _grid;
     private Texture2D? _terrain;
-    private Rect2 _camera;
+    private Transform2D _projection;
+    private Rect2 _viewport;
     private long _tick = -1;
     private bool _dragging;
     private Texture2D? _fog;
     private uint _fogViewer;
 
     public event Action<Vector2>? Navigate;
+    public event Action<Vector2, InputEventMouseButton>? Order;
     public required Func<uint, Color> TeamColor { get; init; }
 
-    public void UpdateMap(NavigationGrid grid, LocomotionCatalog locomotion, ReadOnlySpan<EntityPose> poses, long tick, Rect2 camera,
+    public void UpdateMap(NavigationGrid grid, LocomotionCatalog locomotion, ReadOnlySpan<EntityPose> poses, long tick, Camera3D camera,
         ReadOnlySpan<ContactPose> contacts = default)
     {
         bool changed = !ReferenceEquals(_grid, grid);
@@ -39,19 +41,25 @@ public partial class TerminalMinimap : Control
             {
                 var color = TeamColor(pose.Presentation.Owner);
                 _markers.Add((new Vector2(pose.Current.X, pose.Current.Y) / WorldPosition.UnitsPerCell, color,
-                    pose.Presentation.Owner == 0));
+                    pose.Presentation.Owner == 0, pose.Id));
             }
             _contacts.Clear();
             foreach (var contact in contacts)
             {
                 var knowledge = contact.Knowledge;
-                _contacts.Add((new Vector2(knowledge.Position.X, knowledge.Position.Y) / WorldPosition.UnitsPerCell,
-                    knowledge.Level >= SensorDisplay.Classified));
+                _contacts.Add((new Vector2(knowledge.Position.X, knowledge.Position.Y) / WorldPosition.UnitsPerCell, knowledge));
             }
             changed = true;
         }
-        if (changed || _camera != camera) QueueRedraw();
-        _camera = camera;
+        var size = MapSize;
+        var origin = camera.UnprojectPosition(Vector3.Zero);
+        var projection = new Transform2D(
+            (camera.UnprojectPosition(new(size.X, 0, 0)) - origin) / size.X,
+            (camera.UnprojectPosition(new(0, 0, size.Y)) - origin) / size.Y, origin);
+        var viewport = camera.GetViewport().GetVisibleRect();
+        if (changed || _projection != projection || _viewport != viewport) QueueRedraw();
+        _projection = projection;
+        _viewport = viewport;
     }
 
     public void UpdateFog(FrameExchange.FrameLease frame, Texture2D? visual = null)
@@ -91,62 +99,98 @@ public partial class TerminalMinimap : Control
 
     private Vector2 MapSize => new Vector2(_grid!.Width, _grid.Height) * (_grid.CellSize / (float)WorldPosition.UnitsPerCell);
 
-    private Rect2 MapRect()
+    internal (Transform2D Map, Rect2 Camera) Layout()
     {
-        var world = MapSize;
-        float scale = Mathf.Min(Size.X / world.X, Size.Y / world.Y);
-        return new((Size - world * scale) / 2, world * scale);
+        var bounds = _projection * new Rect2(Vector2.Zero, MapSize);
+        float scale = Mathf.Min(Size.X / bounds.Size.X, Size.Y / bounds.Size.Y);
+        var offset = (Size - bounds.Size * scale) / 2 - bounds.Position * scale;
+        var fit = new Transform2D(Vector2.Right * scale, Vector2.Down * scale, offset);
+        return (fit * _projection, fit * _viewport);
     }
 
     public override void _Draw()
     {
         DrawRect(new Rect2(Vector2.Zero, Size), new Color("#090e09"));
         if (_terrain is null) return;
-        var map = MapRect();
-        if (!map.HasArea()) return;
-        var scale = map.Size / MapSize;
-        DrawTextureRect(_terrain, map, false);
-        if (_fog is not null) DrawTextureRect(_fog, map, false);
-        foreach (var (world, color, neutral) in _markers)
+        if (Size.X <= 0 || Size.Y <= 0) return;
+        var (map, camera) = Layout();
+        var ground = new Rect2(Vector2.Zero, MapSize);
+        DrawSetTransformMatrix(map);
+        DrawTextureRect(_terrain, ground, false);
+        if (_fog is not null) DrawTextureRect(_fog, ground, false);
+        DrawSetTransformMatrix(Transform2D.Identity);
+        foreach (var (world, color, neutral, _) in _markers)
         {
-            var point = map.Position + world * scale;
+            var point = map * world;
             var marker = new Rect2(point - Vector2.One * 2, Vector2.One * 4);
             if (neutral) DrawRect(marker, color, false);
             else DrawRect(marker, color);
         }
         var radar = new Color("#ffcc6e");
-        foreach (var (world, identified) in _contacts)
+        foreach (var (world, knowledge) in _contacts)
         {
-            var point = map.Position + world * scale;
-            if (identified) DrawRect(new Rect2(point - Vector2.One * 3, Vector2.One * 6), radar, false, 1.5f);
+            var point = map * world;
+            if (knowledge.Level >= SensorDisplay.Classified) DrawRect(new Rect2(point - Vector2.One * 3, Vector2.One * 6), radar, false, 1.5f);
             else DrawCircle(point, 2.5f, radar);
         }
-        var camera = new Rect2(map.Position + _camera.Position * scale, _camera.Size * scale);
-        var visible = map.Intersection(camera);
-        if (visible.HasArea()) DrawRect(visible, new Color("#f3e5b5"), false, 1.5f);
+        foreach (var visible in Geometry2D.IntersectPolygons(Corners(camera), map * Corners(ground)))
+            DrawPolyline([.. visible, visible[0]], new Color("#f3e5b5"), 1.5f, antialiased: true);
+    }
+
+    private static Vector2[] Corners(Rect2 rect) =>
+        [rect.Position, new(rect.End.X, rect.Position.Y), rect.End, new(rect.Position.X, rect.End.Y)];
+
+    internal (EntityId Entity, ContactKnowledge? Contact) Pick(Vector2 world, Func<EntityId, bool> selectable)
+    {
+        var (map, _) = Layout();
+        EntityId entity = default;
+        ContactKnowledge? contact = null;
+        float actorDistance = 16, contactDistance = 16;
+        foreach (var marker in _markers)
+        {
+            float distance = map.BasisXform(marker.Position - world).LengthSquared();
+            if (distance >= actorDistance || !selectable(marker.Id)) continue;
+            actorDistance = distance;
+            entity = marker.Id;
+        }
+        foreach (var mark in _contacts)
+        {
+            float distance = map.BasisXform(mark.Position - world).LengthSquared();
+            if (distance >= contactDistance || mark.Knowledge.Id == 0) continue;
+            contactDistance = distance;
+            contact = mark.Knowledge;
+        }
+        return (entity, contact);
     }
 
     public override void _GuiInput(InputEvent input)
     {
-        if (_grid is null) return;
-        var map = MapRect();
-        if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left } click)
+        if (_grid is null || Size.X <= 0 || Size.Y <= 0) return;
+        if (input is InputEventMouseButton click && click.ButtonIndex is MouseButton.Left or MouseButton.Right)
         {
-            _dragging = click.Pressed && map.HasPoint(click.Position);
-            if (_dragging) NavigateTo(click.Position);
             AcceptEvent();
+            if (!click.Pressed)
+            {
+                if (click.ButtonIndex == MouseButton.Left) _dragging = false;
+                return;
+            }
+            var world = WorldPoint(click.Position);
+            var clamped = world.Clamp(Vector2.Zero, MapSize);
+            if (world.DistanceSquaredTo(clamped) > 0.000001f) return;
+            if (click.ButtonIndex == MouseButton.Left && click.GetModifiersMask() == 0)
+            {
+                _dragging = true;
+                Navigate?.Invoke(clamped);
+            }
+            else Order?.Invoke(clamped, click);
         }
         else if (_dragging && input is InputEventMouseMotion move)
         {
             _dragging = (move.ButtonMask & MouseButtonMask.Left) != 0;
-            if (_dragging) NavigateTo(move.Position);
+            if (_dragging) Navigate?.Invoke(WorldPoint(move.Position).Clamp(Vector2.Zero, MapSize));
             AcceptEvent();
         }
     }
 
-    private void NavigateTo(Vector2 point)
-    {
-        var map = MapRect();
-        if (map.HasArea()) Navigate?.Invoke(((point - map.Position) / map.Size).Clamp(Vector2.Zero, Vector2.One) * MapSize);
-    }
+    private Vector2 WorldPoint(Vector2 pixel) => Layout().Map.AffineInverse() * pixel;
 }

@@ -94,8 +94,9 @@ public partial class Sandbox
         _terminalResources = new Label { Text = "Кредиты · Энергия", TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
         radar.AddChild(_terminalResources);
         _minimap = new TerminalMinimap { TeamColor = TeamMarkerColor, CustomMinimumSize = new(0, 144), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-        _minimap.TooltipText = "ЛКМ или перетаскивание · переместить камеру";
+        _minimap.TooltipText = "ЛКМ без модификаторов или перетаскивание · переместить камеру\nПКМ или ЛКМ с модификатором · приказ\nShift + клик · добавить в очередь";
         _minimap.Navigate += CenterCamera;
+        _minimap.Order += HandleMinimapOrder;
         radar.AddChild(_minimap);
         var nav = _terminalNav = new HBoxContainer();
         radar.AddChild(nav);
@@ -436,10 +437,8 @@ public partial class Sandbox
             _camera!.Size = _baseCameraSize;
             CenterCamera(new Vector2(startBase.Current.X, startBase.Current.Y) / WorldPosition.UnitsPerCell);
         }
-        var field = Playfield();
-        if (_displayBaseGrid is { } grid && GroundPoint(field.Position) is { } start && GroundPoint(field.End) is { } end)
-            _minimap!.UpdateMap(grid, _catalog!.Locomotion!, _displayPoses.AsSpan(0, _displayCount), frame.Tick,
-                new Rect2(start.X, start.Z, end.X - start.X, end.Z - start.Z), frame.Contacts);
+        if (_displayBaseGrid is { } grid && _camera is not null)
+            _minimap!.UpdateMap(grid, _catalog!.Locomotion!, _displayPoses.AsSpan(0, _displayCount), frame.Tick, _camera, frame.Contacts);
 
         foreach (var player in frame.Players)
             if (player.Id == _constructionViewer)
@@ -478,7 +477,7 @@ public partial class Sandbox
             _terminalSelection.TooltipText = "";
         }
         _terminalHealth!.Visible = pose is not null;
-        UpdateHealthBars(alpha, field);
+        UpdateHealthBars(alpha, Playfield());
     }
 
     private void UpdateHealthBars(float alpha, Rect2 field)

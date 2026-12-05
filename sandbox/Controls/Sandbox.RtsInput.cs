@@ -40,8 +40,13 @@ public partial class Sandbox
         _selectionRing = new() { Name = "Selection", Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
             UseColors = true, Mesh = new PlaneMesh { Size = new(2, 2), Material = material } } };
         AddChild(_selectionRing);
-        var layer = new CanvasLayer { Layer = 20 }; AddChild(layer);
-        _rtsOverlay = new(); layer.AddChild(_rtsOverlay);
+        _rtsOverlay = new();
+        var annotations = new CanvasLayer { Layer = 1 };
+        AddChild(annotations);
+        annotations.AddChild(_rtsOverlay.WorldAnnotations);
+        var cursor = new CanvasLayer { Layer = 20 };
+        AddChild(cursor);
+        cursor.AddChild(_rtsOverlay);
         if (_sensorVisibility)
             _rtsOverlay.RadarAtlas = GD.Load<Texture2D>("res://resources/ui/radar-contacts.png");
         _rtsOverlay.RegisterCursor("ability", new Color(1, 0.7f, 0.2f));
@@ -539,11 +544,7 @@ public partial class Sandbox
         { if (click.ButtonIndex == MouseButton.Left && _pointerDown) FinishSelection(click.Position); return; }
         if (_sitePlacement is not null && click.ButtonIndex == MouseButton.Right) { ResetPlacementRotation(); _sitePlacement = null; _panelDirty = true; return; }
         if (_placing && click.ButtonIndex == MouseButton.Right) { ResetPlacementRotation(); _placing = false; _productionPlacement = null; return; }
-        if (_armedAction == UnitActionKind.Patrol && _patrolPointPlaced &&
-            (click.ButtonIndex == MouseButton.Left && !click.ShiftPressed || click.ButtonIndex == MouseButton.Right && click.ShiftPressed))
-            _armedAction = null;
-        if (click.ButtonIndex == MouseButton.Right && (_armedAction is not null || _armedCustom is not null || _pointerDown))
-        { _armedAction = null; _armedCustom = null; _panelDirty = true; _pointerDown = false; if (_rtsOverlay is not null) _rtsOverlay.Marquee = null; UpdateRtsCursor(); return; }
+        if (CancelTargetingClick(click)) return;
         if (CommandPoint(click.Position) is not { } point) { _notice = "Точка вне карты."; return; }
         if (IsPlacingBuilding)
         {
@@ -552,30 +553,8 @@ public partial class Sandbox
             return;
         }
         var picked = Pick(point);
-        if (HandleConstructionClick(click, point, picked)) return;
-        if (HandleCustomTarget(click, point, picked)) return;
-        if (click.ButtonIndex == MouseButton.Left && _armedAction is { } armed)
-        {
-            if (armed is UnitActionKind.Attack or UnitActionKind.AttackMove &&
-                PickRadarContact(click.Position) is { } contact && TakesRadarClick(contact, picked))
-            {
-                if (IssueRadarAttack(contact, click.ShiftPressed || _queueArmed) && !click.ShiftPressed) _armedAction = null;
-                UpdateRtsCursor();
-                return;
-            }
-            bool actorAnchor = picked is { Presentation.Owner: > 0 };
-            var kind = armed == UnitActionKind.AttackMove && picked is { } armedTarget && ExplicitAttackTarget(armedTarget) ? UnitActionKind.Attack :
-                armed == UnitActionKind.Move && actorAnchor ? UnitActionKind.Follow : armed;
-            bool actorTarget = kind is UnitActionKind.Attack or UnitActionKind.ForceFire or UnitActionKind.Repair or UnitActionKind.Enter or UnitActionKind.Pickup ||
-                kind is UnitActionKind.Defend or UnitActionKind.Follow && actorAnchor;
-            if (IssueAction(kind, point, actorTarget ? picked?.Id ?? default : default, click.ShiftPressed || _queueArmed))
-            {
-                if (kind == UnitActionKind.Patrol) _patrolPointPlaced = true;
-                else if (!click.ShiftPressed) _armedAction = null;
-            }
-            UpdateRtsCursor(); return;
-        }
-        if (HandleTransportClick(click, picked)) return;
+        var radar = PickRadarContact(click.Position);
+        if (HandleTargetClick(click, point, picked, radar)) return;
         if (click.ButtonIndex == MouseButton.Left)
         {
             if ((click.DoubleClick || click.CtrlPressed) && picked is { } same)
@@ -589,11 +568,72 @@ public partial class Sandbox
             _pointerDown = true; _dragStart = click.Position; _dragAdd = click.ShiftPressed;
             return;
         }
+        IssueContextOrder(click, point, picked, radar);
+    }
+
+    private void HandleMinimapOrder(Vector2 world, InputEventMouseButton click)
+    {
+        if (_verifySimulation || _session is not { Replay: null } || _matchMenu?.Visible == true || IsPlacingBuilding) return;
+        if (CancelTargetingClick(click)) return;
+        var point = new WorldPosition(Mathf.RoundToInt(world.X * WorldPosition.UnitsPerCell),
+            Mathf.RoundToInt(world.Y * WorldPosition.UnitsPerCell));
+        if (_rampTerrain is not null && _displayGrid is { } grid)
+            point = point with { Elevation = grid.SurfaceElevationAt(point) };
+        var (entity, radar) = _minimap!.Pick(world, id => _selectionPoses.TryGetValue(id, out var pose) &&
+            _catalog!.Presentations[pose.UnitType].Selectable);
+        EntityPose? picked = _selectionPoses.TryGetValue(entity, out var target) ? target : null;
+        if (!HandleTargetClick(click, point, picked, radar))
+            IssueContextOrder(click, point, picked, radar);
+    }
+
+    private bool CancelTargetingClick(InputEventMouseButton click)
+    {
+        if (_armedAction == UnitActionKind.Patrol && _patrolPointPlaced &&
+            (click.ButtonIndex == MouseButton.Left && !click.ShiftPressed || click.ButtonIndex == MouseButton.Right && click.ShiftPressed))
+            _armedAction = null;
+        if (click.ButtonIndex != MouseButton.Right || (_armedAction is null && _armedCustom is null && !_pointerDown)) return false;
+        _armedAction = null; _armedCustom = null; _panelDirty = true; _pointerDown = false;
+        if (_rtsOverlay is not null) _rtsOverlay.Marquee = null;
+        UpdateRtsCursor();
+        return true;
+    }
+
+    private bool HandleTargetClick(InputEventMouseButton click, WorldPosition point, EntityPose? picked, ContactKnowledge? radar)
+    {
+        if (HandleConstructionClick(click, point, picked)) return true;
+        if (HandleCustomTarget(click, point, picked)) return true;
+        if (click.ButtonIndex == MouseButton.Left && _armedAction is { } armed)
+        {
+            if (armed is UnitActionKind.Attack or UnitActionKind.AttackMove &&
+                radar is { } contact && TakesRadarClick(contact, picked))
+            {
+                if (IssueRadarAttack(contact, click.ShiftPressed || _queueArmed) && !click.ShiftPressed) _armedAction = null;
+                UpdateRtsCursor();
+                return true;
+            }
+            bool actorAnchor = picked is { Presentation.Owner: > 0 };
+            var kind = armed == UnitActionKind.AttackMove && picked is { } armedTarget && ExplicitAttackTarget(armedTarget) ? UnitActionKind.Attack :
+                armed == UnitActionKind.Move && actorAnchor ? UnitActionKind.Follow : armed;
+            bool actorTarget = kind is UnitActionKind.Attack or UnitActionKind.ForceFire or UnitActionKind.Repair or UnitActionKind.Enter or UnitActionKind.Pickup ||
+                kind is UnitActionKind.Defend or UnitActionKind.Follow && actorAnchor;
+            if (IssueAction(kind, point, actorTarget ? picked?.Id ?? default : default, click.ShiftPressed || _queueArmed))
+            {
+                if (kind == UnitActionKind.Patrol) _patrolPointPlaced = true;
+                else if (!click.ShiftPressed) _armedAction = null;
+            }
+            UpdateRtsCursor();
+            return true;
+        }
+        return HandleTransportClick(click, picked);
+    }
+
+    private void IssueContextOrder(InputEventMouseButton click, WorldPosition point, EntityPose? picked, ContactKnowledge? radar)
+    {
         if (!CanIssue(UnitActionKind.Stop)) { _notice = "Выберите свои юниты."; return; }
         if (click.AltPressed && Selected() is { } unit)
         { _session!.Submit(CommandKind.Aim, point, unit.Id, targetEntity: picked?.Id ?? default); return; }
-        if (!click.CtrlPressed && PickRadarContact(click.Position) is { } radar && TakesRadarClick(radar, picked))
-        { IssueRadarAttack(radar, click.ShiftPressed); return; }
+        if (!click.CtrlPressed && radar is { } contact && TakesRadarClick(contact, picked))
+        { IssueRadarAttack(contact, click.ShiftPressed); return; }
         if (picked is { } airbase && Ally(airbase) && _catalog!.Units[airbase.UnitType].Airbase is not null && CanIssue(UnitActionKind.ReturnToBase))
         { IssueAction(UnitActionKind.ReturnToBase, point, airbase.Id, click.ShiftPressed); return; }
         if (!click.CtrlPressed && picked is { } supply && (TryContextUpgrade(supply, click.ShiftPressed) || ContextSupply(supply))) return;

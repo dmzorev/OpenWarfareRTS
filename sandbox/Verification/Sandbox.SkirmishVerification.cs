@@ -9,6 +9,8 @@ using OpenWarfareRTS.Godot.Controls;
 public partial class Sandbox
 {
     private static void CheckSkirmish(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+    private static readonly EntityId MinimapTruck = new(3);
+    private static readonly Vector2 MinimapMove = new(25, 8), MinimapQueuedMove = new(34, 10), MinimapThirdMove = new(44, 13);
     private int _skirmishCheck;
     private long _skirmishBlueCredits, _skirmishRedCredits;
     private void VerifySkirmish(FrameExchange.FrameLease frame)
@@ -31,12 +33,7 @@ public partial class Sandbox
                 WindowEdgeDirection(new(-200, 750), window) == new Vector2I(1, 1) &&
                 WindowEdgeDirection(new(-1300, 50), window) == new Vector2I(-1, -1) &&
                 WindowEdgeDirection(new(-500, 550), window) == Vector2I.Zero, "Edge scroll ignored window bounds or an outside pointer");
-            var radarCenter = _minimap!.GetGlobalRect().GetCenter();
-            foreach (bool pressed in new[] { true, false })
-                GetViewport().PushInput(new InputEventMouseButton { Position = radarCenter, ButtonIndex = MouseButton.Left, Pressed = pressed }, inLocalCoords: true);
-            var mapCenter = GroundPoint(Playfield().GetCenter())!.Value;
-            CheckSkirmish(Mathf.IsEqualApprox(mapCenter.X, _mapWidth / 2) && Mathf.IsEqualApprox(mapCenter.Z, _mapDepth / 2),
-                $"Minimap click at {radarCenter} in {_minimap.GetGlobalRect()} moved the camera to {mapCenter}");
+            VerifyMinimap(frame);
             ToggleMatchMenu();
             CheckSkirmish(_matchMenu!.Visible && _session!.IsPaused, "Match menu did not pause input and playback");
             ToggleMatchMenu();
@@ -83,6 +80,18 @@ public partial class Sandbox
         if (_skirmishCheck == 1)
         {
             if (frame.Tick < 1) return;
+            var minimapCommands = _session!.GetCommandLog().Where(c => c.Entity == MinimapTruck)
+                .Select(c => (c.Kind, c.Position, c.Queued)).ToArray();
+            var minimapOrder = frame.Poses.ToArray().Single(p => p.Id == MinimapTruck).Order;
+            CheckSkirmish(minimapCommands.SequenceEqual([
+                (CommandKind.Aim, FixedPoint(MinimapThirdMove), false),
+                (CommandKind.Move, FixedPoint(MinimapMove), false),
+                (CommandKind.Move, FixedPoint(MinimapMove), false),
+                (CommandKind.Move, FixedPoint(MinimapQueuedMove), true),
+                (CommandKind.Move, FixedPoint(MinimapThirdMove), true)
+            ]) &&
+                minimapOrder is { Kind: UnitActionKind.Move, QueuedCount: 2 },
+                $"Minimap journal: {string.Join(", ", minimapCommands)}. Order: {minimapOrder.Kind}, queue: {minimapOrder.QueuedCount}");
             CheckSkirmish(frame.Poses.ToArray().Single(p => p.Id.Value == 5).Stance == UnitStance.ReturnFire,
                 "The stance button or shortcut did not reach the simulation");
             var queue = frame.Tasks.ToArray().Where(t => t.Producer.Value == 1).ToArray();
@@ -244,10 +253,61 @@ public partial class Sandbox
             _rtsOverlay!.CaptureBars.Any(bar => bar.Color == TeamMarkerColor(2) &&
                 Mathf.IsEqualApprox(bar.Fraction, oil.Capture.Progress / (float)oil.Capture.Duration)),
             "The capture bar is missing without selecting the target or engineer");
-        GD.Print("OPENRTS_SKIRMISH:players, capture bar, construction, supply truck, mine blueprint, layout parity and camera focus passed");
+        GD.Print("OPENRTS_SKIRMISH:players, capture bar, construction, supply truck, mine blueprint, layout parity, minimap and camera focus passed");
         _verificationDone = true;
         if (_capturePath is null || DisplayServer.GetName() == "headless") GetTree().Quit();
         else CaptureTerminal();
+    }
+
+    private static WorldPosition FixedPoint(Vector2 point) =>
+        new((int)point.X * WorldPosition.UnitsPerCell, (int)point.Y * WorldPosition.UnitsPerCell);
+
+    private void VerifyMinimap(FrameExchange.FrameLease frame)
+    {
+        var minimap = _minimap!;
+        var (map, view) = minimap.Layout();
+        bool isometric = _manifest.Settings.Presentation.Camera == OpenWarfareRTS.Content.GameCamera.Isometric;
+        CheckSkirmish(isometric ? map.X.X > 0 && map.Y.X < 0 && map.X.Y > 0 && map.Y.Y > 0 :
+            Mathf.IsZeroApprox(map.X.Y) && Mathf.IsZeroApprox(map.Y.X), "Minimap map axes do not match the camera");
+        CheckSkirmish(Mathf.IsEqualApprox(view.Size.Aspect(), Playfield().Size.Aspect()), "Minimap view did not preserve the screen aspect ratio");
+
+        _selection.Change([MinimapTruck], SelectionChange.Replace);
+        RefreshSelection();
+        var destination = new Vector2(60, 18);
+        Click(map * destination);
+        var focus = GroundPoint(Playfield().GetCenter())!.Value;
+        CheckSkirmish(new Vector2(focus.X, focus.Z).DistanceTo(destination) < 0.001f, "Minimap single click did not move to the projected coordinates");
+
+        float zoom = _camera!.Size;
+        _camera.Size *= 1.25f;
+        UpdateTerminal(frame, 1);
+        var (zoomedMap, zoomedView) = minimap.Layout();
+        CheckSkirmish(zoomedView.GetCenter().DistanceTo(zoomedMap * destination) < 0.001f &&
+            Mathf.IsEqualApprox(zoomedView.Size.X, view.Size.X * 1.25f) &&
+            zoomedMap.Origin.DistanceTo(map.Origin) < 0.001f, "Minimap outline did not follow pan and zoom independently of the map");
+        _camera.Size = zoom;
+        UpdateTerminal(frame, 1);
+
+        if (isometric) Click(Vector2.One, MouseButton.Right);
+        Click(map * MinimapThirdMove, modifier: KeyModifierMask.MaskAlt);
+        Click(map * MinimapMove, modifier: KeyModifierMask.MaskMeta);
+        Click(map * MinimapMove, modifier: KeyModifierMask.MaskCtrl);
+        Click(map * MinimapQueuedMove, modifier: KeyModifierMask.MaskShift);
+        Click(map * MinimapThirdMove, MouseButton.Right, KeyModifierMask.MaskShift);
+        CheckSkirmish(GroundPoint(Playfield().GetCenter())!.Value.DistanceTo(focus) < 0.001f, "Minimap orders moved the camera");
+        _selection.Change([new(1)], SelectionChange.Replace);
+        RefreshSelection();
+
+        void Click(Vector2 local, MouseButton button = MouseButton.Left, KeyModifierMask modifier = 0)
+        {
+            foreach (bool pressed in new[] { true, false })
+                GetViewport().PushInput(new InputEventMouseButton
+                {
+                    Position = minimap.GetGlobalRect().Position + local, ButtonIndex = button, Pressed = pressed,
+                    ShiftPressed = modifier == KeyModifierMask.MaskShift, AltPressed = modifier == KeyModifierMask.MaskAlt,
+                    CtrlPressed = modifier == KeyModifierMask.MaskCtrl, MetaPressed = modifier == KeyModifierMask.MaskMeta
+                }, inLocalCoords: true);
+        }
     }
 
     private void VerifyRallyProjection()
@@ -285,7 +345,7 @@ public partial class Sandbox
             foreach (var name in new[] { "terminal-right.png", "terminal-bottom.png" })
             {
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                RenderingServer.ForceDraw(false);
                 using var image = GetViewport().GetTexture().GetImage();
                 if (image.SavePng(Path.Combine(directory, name)) != Error.Ok)
                     throw new IOException("Failed to capture terminal HUD.");

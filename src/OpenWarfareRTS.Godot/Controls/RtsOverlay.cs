@@ -9,6 +9,7 @@ public enum RtsCursor { Default, Select, Inspect, Move, AdjustedMove, Attack, Un
 /// <summary>Animated vector cursors and marquee; UI time intentionally continues while the match is paused.</summary>
 public partial class RtsOverlay : Control
 {
+    internal Control WorldAnnotations { get; } = new() { Name = "WorldAnnotations", MouseFilter = MouseFilterEnum.Ignore };
     public Vector2 Pointer { get; set; }
     public RtsCursor Cursor { get; set; }
     public Rect2? Marquee { get; set; }
@@ -34,22 +35,35 @@ public partial class RtsOverlay : Control
     public int FieldRingCount { get; set; }
     public Rect2 FieldBounds { get; set; }
     private float _time;
-    public override void _Ready() { MouseFilter = MouseFilterEnum.Ignore; SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); }
-    public override void _Process(double delta) { _time += (float)delta; QueueRedraw(); }
-    private void DrawProgressBar(Rect2 bounds, float fraction, Color color)
+    public override void _Ready()
     {
-        DrawRect(bounds, new Color("#101710"));
-        var fill = bounds.Grow(-1);
-        fill.Size *= new Vector2(fraction, 1);
-        if (fill.HasArea()) DrawRect(fill, color);
+        MouseFilter = MouseFilterEnum.Ignore;
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        WorldAnnotations.Draw += DrawWorldAnnotations;
     }
 
-    public override void _Draw()
+    public override void _Process(double delta)
     {
+        _time += (float)delta;
+        WorldAnnotations.QueueRedraw();
+        QueueRedraw();
+    }
+
+    private void DrawProgressBar(Rect2 bounds, float fraction, Color color)
+    {
+        WorldAnnotations.DrawRect(bounds, new Color("#101710"));
+        var fill = bounds.Grow(-1);
+        fill.Size *= new Vector2(fraction, 1);
+        if (fill.HasArea()) WorldAnnotations.DrawRect(fill, color);
+    }
+
+    private void DrawWorldAnnotations()
+    {
+        var world = WorldAnnotations;
         for (int i = 0; i < FieldRingCount; i++)
             for (int segment = 1; segment < FieldRings[i].Points.Length; segment++)
                 if (FieldBounds.HasPoint(FieldRings[i].Points[segment - 1]) && FieldBounds.HasPoint(FieldRings[i].Points[segment]))
-                    DrawLine(FieldRings[i].Points[segment - 1], FieldRings[i].Points[segment], FieldRings[i].Color, 1.5f, true);
+                    world.DrawLine(FieldRings[i].Points[segment - 1], FieldRings[i].Points[segment], FieldRings[i].Color, 1.5f, true);
         if (RadarAtlas is { } atlas)
         {
             float tile = atlas.GetWidth() / 5f;
@@ -58,42 +72,45 @@ public partial class RtsOverlay : Control
                 if (contact.Class == ContactClass.Munition)
                 {
                     var tint = new Color("#9de2ff");
-                    DrawArc(position, 11, 0, Mathf.Tau, 24, tint, 1, true);
-                    DrawColoredPolygon([position + new Vector2(-3, -6), position + new Vector2(3, -6),
+                    world.DrawArc(position, 11, 0, Mathf.Tau, 24, tint, 1, true);
+                    world.DrawColoredPolygon([position + new Vector2(-3, -6), position + new Vector2(3, -6),
                         position + new Vector2(6, -4), position + new Vector2(3, 0), position + new Vector2(2, 4),
                         position + new Vector2(0, 7), position + new Vector2(-2, 4), position + new Vector2(-3, 0),
                         position + new Vector2(-6, -4)], tint);
                     foreach (var axis in new Vector2[] { Vector2.Up, Vector2.Down, Vector2.Left, Vector2.Right })
-                        DrawLine(position + axis * 8, position + axis * 13, tint, 1, true);
+                        world.DrawLine(position + axis * 8, position + axis * 13, tint, 1, true);
                     continue;
                 }
                 if (ContactDisplay.ShowsModel(contact, RadarStyle)) continue;
                 const float size = 44;
                 var center = position;
                 var region = new Rect2((int)contact.Class * tile, (atlas.GetHeight() - tile) / 2, tile, tile);
-                DrawTextureRectRegion(atlas, new Rect2(center - Vector2.One * size / 2, Vector2.One * size), region);
+                world.DrawTextureRectRegion(atlas, new Rect2(center - Vector2.One * size / 2, Vector2.One * size), region);
             }
         }
         foreach (var (bounds, fraction) in HealthBars)
         {
-            DrawRect(bounds, new Color("#101710"));
-            var fill = bounds.Grow(-1);
-            fill.Size *= new Vector2(fraction, 1);
-            if (fill.HasArea())
-                DrawRect(fill, fraction > 0.5f ? new Color("#91cf56") : fraction > 0.25f ? new Color("#e6bb53") : new Color("#e36548"));
+            DrawProgressBar(bounds, fraction, fraction > 0.5f ? new Color("#91cf56") : fraction > 0.25f ? new Color("#e6bb53") : new Color("#e36548"));
         }
         foreach (var (bounds, fraction) in UpgradeBars)
             DrawProgressBar(bounds, fraction, new Color("#75c8ff"));
         foreach (var (bounds, fraction, team) in CaptureBars)
             DrawProgressBar(bounds, fraction, team);
         if (Marquee is { } box)
-        { DrawRect(box, new Color(0.2f, 0.8f, 1, 0.12f)); DrawRect(box, new Color(0.4f, 0.9f, 1), false, 1.5f); }
+        {
+            world.DrawRect(box, new Color(0.2f, 0.8f, 1, 0.12f));
+            world.DrawRect(box, new Color(0.4f, 0.9f, 1), false, 1.5f);
+        }
         if (Rally is { } rally)
         {
-            if (RallyExit is { } exit) DrawLine(exit, rally, new Color(0.3f, 1, 0.3f, 0.7f), 1.5f, true);
-            DrawLine(rally, rally + new Vector2(0, -24), Colors.LimeGreen, 2);
-            DrawColoredPolygon([rally + new Vector2(0, -24), rally + new Vector2(15, -18), rally + new Vector2(0, -12)], Colors.LimeGreen);
+            if (RallyExit is { } exit) world.DrawLine(exit, rally, new Color(0.3f, 1, 0.3f, 0.7f), 1.5f, true);
+            world.DrawLine(rally, rally + new Vector2(0, -24), Colors.LimeGreen, 2);
+            world.DrawColoredPolygon([rally + new Vector2(0, -24), rally + new Vector2(15, -18), rally + new Vector2(0, -12)], Colors.LimeGreen);
         }
+    }
+
+    public override void _Draw()
+    {
         if (!ShowCursor) return;
         if (CustomCursor is { } id && _custom.TryGetValue(id, out var custom))
         {

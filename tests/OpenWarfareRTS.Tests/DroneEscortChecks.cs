@@ -9,6 +9,7 @@ internal static class DroneEscortChecks
         test("Drone escorts follow, focus fire and retain links across recovery", FollowAndSortie);
         test("Drone escorts accept direct orders in range and recall when the controller moves away", DirectOrders);
         test("Drone escorts designate moving attack targets and keep the pistol for close targets", DesignatedAttackMove);
+        test("Drone escorts skip bridges on AttackMove and attack explicitly targeted bridges", DesignatedBridge);
         test("Drone escorts strike radar points without locking hidden entities", DesignatedRadarContact);
         test("Drone escorts circle reconnaissance waypoints and return when the leash moves", ScoutOrbit);
         test("Drone escorts recall a partly armed grenade drone without releasing a second grenade", RecallForReload);
@@ -453,6 +454,39 @@ internal static class DroneEscortChecks
         }
         NavigationChecks.Check(distantShot && closeShot && Poses(world).Single(p => p.Id == controller).Current == goal,
             "AttackMove did not use both ranges and resume its original route");
+    }
+
+    private static void DesignatedBridge()
+    {
+        var units = LiveContent.Manifest("isometric/game.yaml").LoadUnits().Units;
+        var bridgeType = units.Single(unit => unit.Id == "road-bridge");
+        GridCell[] deck = [new(14, 9), new(14, 10)];
+        var grid = new NavigationGrid(32, 24, deck);
+        using var world = new SimulationWorld([.. OperatorTypes(units), bridgeType], 32 * 1024, 24 * 1024, navigationGrid: grid);
+        var controller = world.AddInitialUnit(0, new(6144, 10752), 1);
+        var bridge = world.AddInitialUnit(4, new(12800, 10752), 0);
+        world.AddInitialBridge(bridge, deck);
+        var goal = new WorldPosition(20480, 10752);
+        world.Step([new(1, 1, 1, CommandKind.AttackMove, controller, goal)]);
+        for (int tick = 0; tick < 300; tick++)
+        {
+            var poses = Poses(world);
+            NavigationChecks.Check(poses.All(p => p.Order.Target != bridge) && poses.Single(p => p.Id == bridge).Health == bridgeType.MaxHealth,
+                "AttackMove acquired the neutral bridge");
+            if (poses.Single(p => p.Id == controller).Current == goal) break;
+            world.Step();
+        }
+        NavigationChecks.Check(Poses(world).Single(p => p.Id == controller).Current == goal, "The operator did not finish its AttackMove route");
+
+        world.Step([new(world.Tick + 1, 1, 2, CommandKind.AttackTarget, controller, TargetEntity: bridge)]);
+        var drone = Poses(world).Single(p => p.DroneController == controller).Id;
+        for (int tick = 0; tick < 160; tick++)
+        {
+            if (world.Events.ToArray().Any(e => e.Kind == WorldEventKind.WeaponFired && e.Entity == drone && e.TargetEntity == bridge))
+                return;
+            world.Step();
+        }
+        throw new InvalidOperationException("The drone did not fire at the explicitly targeted bridge");
     }
 
     private static void DesignatedRadarContact()
