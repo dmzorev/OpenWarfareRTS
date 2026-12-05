@@ -13,14 +13,16 @@ public sealed class UpgradeDefinition
     public IReadOnlyList<string> Products { get; }
     public int? Seats { get; }
     public bool? PassengerFire { get; }
+    public DroneEscortDefinition? DroneEscort { get; }
 
     public UpgradeDefinition(string id, int cost, int ticks, bool support = false, bool @default = false,
         bool claimNeutral = false, bool replaceWeapons = false, IEnumerable<string>? mounts = null,
-        IEnumerable<string>? products = null, int? seats = null, bool? passengerFire = null)
+        IEnumerable<string>? products = null, int? seats = null, bool? passengerFire = null, DroneEscortDefinition? droneEscort = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         if (id.Length > 128 || cost is < 0 or > 1000000000 || ticks is < 1 or > 1000000 ||
-            seats is < 1 or > 256 || claimNeutral && !support)
+            seats is < 1 or > 256 || claimNeutral && !support ||
+            droneEscort is not null && (cost != 0 || support || droneEscort.Count != 1 || droneEscort.RespawnTicks != ticks))
             throw new ArgumentException("Invalid upgrade settings.");
         Id = id;
         Cost = cost;
@@ -33,6 +35,7 @@ public sealed class UpgradeDefinition
         Products = Array.AsReadOnly((products ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray());
         Seats = seats;
         PassengerFire = passengerFire;
+        DroneEscort = droneEscort;
     }
 
     internal void Write(BinaryWriter writer)
@@ -43,6 +46,10 @@ public sealed class UpgradeDefinition
         writer.Write(Products.Count); foreach (string product in Products) writer.Write(product);
         writer.Write(Seats ?? 0); writer.Write(PassengerFire.HasValue);
         if (PassengerFire is { } fire) writer.Write(fire);
+        if (DroneEscort is { } escort)
+        {
+            writer.Write(-44); writer.Write(escort.Unit); writer.Write(escort.Radius); writer.Write(escort.ReloadTicks);
+        }
     }
 }
 

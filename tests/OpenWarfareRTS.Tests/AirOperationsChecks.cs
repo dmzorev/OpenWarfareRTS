@@ -117,13 +117,15 @@ internal static class AirOperationsChecks
     private static void KamikazeAmbush()
     {
         var units = LiveContent.Manifest("isometric/game.yaml").LoadUnits().Units;
-        var hostType = units.Single(u => u.Id == "uav-kamikaze-operator");
+        var types = DroneEscortChecks.OperatorTypes(units);
+        var upgrade = types[0].Upgrades.Single(u => u.Id == "drone-kamikaze");
         var droneType = units.Single(u => u.Id == "kamikaze-drone");
         foreach (bool land in new[] { false, true })
         {
-            using var world = new SimulationWorld([hostType, droneType, new("dummy", 300)], 26000, 21000);
+            using var world = new SimulationWorld([.. types, new("dummy", 300)], 26000, 21000);
             var host = world.AddInitialUnit(0, new(7200, 10000), 1);
-            world.Step();
+            world.Step([new(1, 1, 1, CommandKind.StartUpgrade, host, TargetEntity: host, Action: upgrade.Id)]);
+            for (int i = 1; i < upgrade.Ticks; i++) world.Step();
             var drone = Poses(world).Single(p => p.DroneController == host).Id;
             var spot = new WorldPosition(12288, 10000);
             world.Step([new(world.Tick + 1, 1, 1, land ? CommandKind.Land : CommandKind.Move, drone, spot)]);
@@ -132,7 +134,7 @@ internal static class AirOperationsChecks
             if (waiting.Flight.Airborne == land || (waiting.DroneController == default) != land ||
                 MovementMath.DistanceSquared(spot, waiting.Current) > 384L * 384 || !land && waiting.Current.Elevation < 2048)
                 throw new InvalidOperationException("The drone did not wait at the ordered spot with the expected attachment and altitude.");
-            world.Step([new(world.Tick + 1, 0, 1, CommandKind.Spawn, Position: spot with { X = spot.X + 2800 }, UnitType: 2, Owner: 2)]);
+            world.Step([new(world.Tick + 1, 0, 1, CommandKind.Spawn, Position: spot with { X = spot.X + 2800 }, UnitType: 4, Owner: 2)]);
             bool flew = false, struck = false, dived = false, accelerated = false, replaced = false;
             for (int i = 0; i < 70; i++)
             {
@@ -149,7 +151,7 @@ internal static class AirOperationsChecks
             }
             if (!flew || !struck || !dived || !accelerated || Poses(world).Any(p => p.Id == drone))
                 throw new InvalidOperationException($"Kamikaze ambush (landed: {land}) failed: flew {flew}, fired {struck}, dived {dived}, accelerated {accelerated}.");
-            for (int i = 0; i < hostType.DroneEscort!.RespawnTicks && !replaced; i++)
+            for (int i = 0; i < upgrade.Ticks && !replaced; i++)
             {
                 world.Step();
                 replaced = HasReplacement();

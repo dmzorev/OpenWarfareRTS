@@ -1,3 +1,4 @@
+using Frent;
 using OpenWarfareRTS.Core.Simulation;
 using OpenWarfareRTS.Core.Visibility;
 
@@ -37,12 +38,30 @@ public sealed partial class SimulationWorld
             var weapon = type.Weapons[m].Weapon;
             if ((enabled & (1 << m)) == 0 || !CanEngageContact(index, weapon, contact) ||
                 MountAbility(actor.Get<EntityIdentity>().Type, m) >= 0 && !mounts[m].AutoCast) continue;
-            if (weapon.Effect == WeaponEffect.Designate && EscortDesignationWeapon(actor)?.CanAttackContact(contact.Level) != true) continue;
+            if (weapon.Effect == WeaponEffect.Designate)
+            {
+                if (HasDesignator(actor, weapon)) return true;
+                continue;
+            }
             if (!inRange && (!outsideMinimum || weapon.MinRange == 0)) return true;
             bool canFire = ContactInRange(index, contact.Position, weapon, out bool tooClose);
             if (inRange ? canFire : !tooClose) return true;
         }
+        if (_transport is { } transport)
+            foreach (var passenger in transport.FiringPassengers(actor))
+            {
+                var controller = _entityHandles[_indices[passenger]];
+                if (DesignationMount(controller) is { } marker && HasDesignator(controller, marker))
+                    return true;
+            }
         return false;
+
+        bool HasDesignator(Entity controller, WeaponDefinition marker)
+        {
+            if (!CanEngageContact(index, marker, contact)) return false;
+            long radius = DesignationRangeFor(index, controller, marker, contact: contact);
+            return radius > 0 && (!inRange || DistanceSquared(actor.Get<SpatialState>().Position, contact.Position) <= radius * radius);
+        }
     }
 
     private bool CanEngageContact(int index, WeaponDefinition weapon, ContactKnowledge contact) => weapon.CanAttackContact(contact.Level) &&
@@ -56,8 +75,8 @@ public sealed partial class SimulationWorld
         if (weapon.Effect == WeaponEffect.Designate)
         {
             tooClose = false;
-            long radius = DesignationRange(actor, weapon.Range);
-            return DistanceSquared(from, point) <= radius * radius;
+            long radius = OrderDesignationRange(index, weapon);
+            return radius > 0 && DistanceSquared(from, point) <= radius * radius;
         }
         var muzzle = WeaponPoint(ObjectGeometry.ClosestPoint(TypeOf(actor), from, point) with { Elevation = from.Elevation },
             weapon, Airborne(actor));

@@ -40,4 +40,6 @@ public readonly record struct EntityPose(EntityId Id, int UnitType, WorldPositio
     public EntityId DroneController { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool EscortArmed { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EscortReturning { get; init; }
 }

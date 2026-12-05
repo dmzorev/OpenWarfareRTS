@@ -40,10 +40,10 @@
       site-radar: { Label: Радар, Order: 5 }
       site-helipad: { Label: Вертолётная площадка, Order: 6 }
       site-airfield: { Label: Аэродром, Order: 7 }
-      site-bunker: { Label: Бункер, Hotkey: B, Order: 8 }
-      site-stealth: { Label: Стелс-генератор, Order: 9 }
-      site-teleport: { Label: Телепорт, Order: 10 }
-      site-microfactory: { Label: Оборонительный пост дронов, Order: 11 }
+      site-teleport: { Label: Телепорт, Order: 9 }
+      site-bunker: { Label: Бункер, Hotkey: B, Order: 0 }
+      site-microfactory: { Label: Оборонительный пост дронов, Order: 10 }
+      site-stealth: { Label: Стелс-генератор, Order: 11 }
       # site-shield: { Label: Генератор щита, Order: 12 }
 
 crane:
@@ -115,14 +115,12 @@ barracks:
       sniper: { Unit: sniper }
       rocketeer: { Unit: rocketeer }
       uav-operator: { Unit: uav-operator }
-      uav-kamikaze-operator: { Unit: uav-kamikaze-operator }
   ActionPanel:
     Buttons:
       rifleman: { Label: Автоматчик }
       sniper: { Label: Снайпер }
       rocketeer: { Label: Ракетчик }
       uav-operator: { Label: Оператор БПЛА }
-      uav-kamikaze-operator: { Label: Оператор дрона-камикадзе }
   Footprint: { Rows: ["####", "#++#", "#++#"] }
   Presentation: { Model: barracks, Name: Бараки }
 
@@ -189,7 +187,12 @@ headquarters:
     Detectors:
       [
         { Channel: radar, Signature: radar.ground, Range: 32768 },
-        { Channel: radar, Signature: radar.air, Range: 32768, Display: Classified },
+        {
+          Channel: radar,
+          Signature: radar.air,
+          Range: 32768,
+          Display: Classified,
+        },
         {
           Channel: optical,
           Signature: visual,
@@ -212,7 +215,11 @@ helipad:
   Health: { HP: 900 }
   Buildable: { Ticks: 425, Cost: 800 }
   Economy: { Energy: -10 }
-  Footprint: { Rows: ["++++", "++++", "++++", "++++"], Types: { "+": { Traverse: true, CanStop: false, Targetable: true } } }
+  Footprint:
+    {
+      Rows: ["++++", "++++", "++++", "++++"],
+      Types: { "+": { Traverse: true, CanStop: false, Targetable: true } },
+    }
   Airbase:
     Slots: [[0, 0]]
     Accepts: [rotorcraft]
@@ -228,19 +235,19 @@ helipad:
       engineer-air: { Unit: engineering-tiltrotor }
       supply-air: { Unit: supply-tiltrotor }
       heavy-transport: { Unit: heavy-air-transport }
-      carryall: { Unit: carryall }
-      construction-drone: { Unit: construction-drone }
-      kamikaze-drone: { Unit: kamikaze-drone }
+      # carryall: { Unit: carryall }
+      # construction-drone: { Unit: construction-drone }
+      # kamikaze-drone: { Unit: kamikaze-drone }
   ActionPanel:
     Buttons:
-      tiltrotor: { Label: Конвертоплан поддержки }
-      missile-tiltrotor: { Label: Ракетный конвертоплан }
-      engineer-air: { Label: Воздушный инженер }
-      supply-air: { Label: Воздушное снабжение }
-      heavy-transport: { Label: Тяжёлый транспорт }
-      carryall: { Label: Carryall }
-      construction-drone: { Label: Строительный дрон }
-      kamikaze-drone: { Label: Дрон-камикадзе }
+      supply-air: { Label: Грузовой конвертоплан, Order: 0 }
+      engineer-air: { Label: Инженерный конвертоплан, Order: 1 }
+      tiltrotor: { Label: Конвертоплан поддержки, Order: 2 }
+      missile-tiltrotor: { Label: Ракетный конвертоплан, Order: 3 }
+      heavy-transport: { Label: Тяжёлый транспорт, Order: 4 }
+      # carryall: { Label: Carryall, Order: 5 }
+      # construction-drone: { Label: Строительный дрон }
+      # kamikaze-drone: { Label: Дрон-камикадзе }
   Presentation: { Model: helipad, Name: Вертолётная площадка }
 
 airfield:
@@ -285,12 +292,12 @@ airfield:
       transport: { Unit: transport-aircraft }
   ActionPanel:
     Buttons:
-      fighter: { Label: Истребитель }
-      interceptor: { Label: Перехватчик }
-      attack-aircraft: { Label: Штурмовик }
-      awacs: { Label: Разведчик AWACS }
-      bomber: { Label: Бомбардировщик }
-      transport: { Label: Транспортный самолёт }
+      fighter: { Label: Истребитель, Order: 0 }
+      interceptor: { Label: Перехватчик, Order: 1 }
+      attack-aircraft: { Label: Штурмовик, Order: 2 }
+      bomber: { Label: Бомбардировщик, Order: 3 }
+      awacs: { Label: Разведчик AWACS, Order: 4 }
+      transport: { Label: Транспортный самолёт, Order: 5 }
   Presentation: { Model: airfield, Name: Аэродром · 4 самолёта }
 
 stealth-generator:

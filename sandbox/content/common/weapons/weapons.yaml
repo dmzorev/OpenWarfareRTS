@@ -160,3 +160,19 @@ interceptor-missile:
     Targets: [air, munition]
     MinimumContact: Contact
     TrackRadar: true
+
+attack-aircraft-rockets:
+  Inherits: missile
+  Weapon:
+    Range: 6168
+    Targets: [ground]
+    SpatialTrajectory: true
+    Burst: 4
+    BurstIntervalTicks: 2
+    Speed: 640
+    Damage: 60
+    SplashRadius: 120
+    ReloadTicks: 12
+    WindupTicks: 0
+    TravelLimit: 24576
+    Versus: { Living: 40, Light: 120, Mechanical: 120, Building: 80 }

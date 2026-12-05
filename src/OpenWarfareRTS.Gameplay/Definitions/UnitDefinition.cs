@@ -14,6 +14,10 @@ public sealed record UnitDefinition
     public FlightDefinition? Flight => Definition.Flight;
     public AirbaseDefinition? Airbase => Definition.Airbase;
     public DroneEscortDefinition? DroneEscort => Definition.DroneEscort;
+    public bool CanSwitchDrones => DefaultUpgrade?.DroneEscort is not null;
+    public DroneEscortDefinition? EscortFor(string? upgrade) =>
+        DroneEscort ?? (CanSwitchDrones && upgrade is not null ? EscortFor(UpgradeIndex(upgrade)) : null);
+    internal DroneEscortDefinition? EscortFor(int upgrade) => upgrade >= 0 ? Upgrades[upgrade].DroneEscort ?? DroneEscort : DroneEscort;
     public int? GuardRadius => Definition.GuardRadius;
     public string Id => Definition.Id;
     public int MaxHealth => Definition.Health!.MaxHealth;
@@ -81,6 +85,9 @@ public sealed record UnitDefinition
                 return variants;
             });
         DefaultUpgrade = Upgrades.FirstOrDefault(u => u.Default) ?? (Upgrades.Count == 1 ? Upgrades[0] : null);
+        if (Upgrades.Any(upgrade => upgrade.DroneEscort is not null) &&
+            (!CanSwitchDrones || DroneEscort is not null || Upgrades.Any(upgrade => upgrade.DroneEscort is null)))
+            throw new ArgumentException("Switchable drone upgrades require a default drone and must be the unit's only upgrades.");
         _baseMounts = (1 << Weapons.Count) - 1;
         _baseProducts = Products.Count == 64 ? ulong.MaxValue : (1ul << Products.Count) - 1;
         if (Upgrades.Count > 0)

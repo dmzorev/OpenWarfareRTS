@@ -14,8 +14,8 @@ public sealed partial class SimulationWorld
     {
         target = -1;
         if (weapon.Effect == WeaponEffect.Designate)
-            return EscortDesignationWeapon(_entityHandles[index]) is { } payload &&
-                ValidTarget(index, id, payload, out target, explicitOrder) && WeaponAccepts(weapon, _entityHandles[target]);
+            return _indices.TryGetValue(id, out target) && OrderDesignationRange(index, weapon, id) > 0 &&
+                WeaponAccepts(weapon, _entityHandles[target]);
         if (!_indices.TryGetValue(id, out target) || index == target || !IsOnMap(_entityHandles[target])) return false;
         uint owner = _entityHandles[index].Get<OwnershipState>().Owner;
         if (!IsVisible(owner, id) && !(allowRadar && weapon.TrackRadar && Airborne(_entityHandles[target]) &&
@@ -64,6 +64,10 @@ public sealed partial class SimulationWorld
             {
                 var passenger = _entityHandles[_indices[id]];
                 var passengerType = TypeOf(passenger);
+                if (designate && DesignationMount(passenger) is { } marker &&
+                    DesignationRangeFor(index, passenger, marker, target) > 0 &&
+                    (target == default || _indices.TryGetValue(target, out int marked) && WeaponAccepts(marker, _entityHandles[marked])))
+                    return marker;
                 int enabledPassengerMounts = passengerType.EnabledMounts(CompletedUpgrade(passenger));
                 for (int m = 0; m < passengerType.Weapons.Count; m++)
                 {
@@ -93,8 +97,8 @@ public sealed partial class SimulationWorld
         {
             distanceSquared = DistanceSquared(sourcePosition ?? _entityHandles[index].Get<SpatialState>().Position,
                 _entityHandles[target].Get<SpatialState>().Position);
-            long radius = DesignationRange(_entityHandles[index], range);
-            return distanceSquared <= radius * radius;
+            long radius = Math.Min(range, OrderDesignationRange(index, weapon, _entityHandles[target].Get<EntityIdentity>().Id));
+            return radius > 0 && distanceSquared <= radius * radius;
         }
         long distance = WeaponDistance(index, target, weapon, out var from, out var to, out bool spatial, out distanceSquared, sourcePosition);
         return !weapon.BelowMinimum(distance) && distance <= (long)range * range &&
@@ -169,8 +173,8 @@ public sealed partial class SimulationWorld
         if (escort != default)
         {
             var controller = _entityHandles[_indices[escort]];
-            position = guardCenter ?? controller.Get<SpatialState>().Position;
-            range = Math.Min(range, TypeOf(controller).DroneEscort!.Radius);
+            position = guardCenter ?? EscortPosition(controller);
+            range = Math.Min(range, EscortProfile(controller)!.Radius);
             x = y = 0;
         }
         (_combatIndex ?? _motion)!.Query(new(position.X - x, position.Y - y), new(position.X + x, position.Y + y), range, _combatCandidates);
@@ -277,6 +281,7 @@ public sealed partial class SimulationWorld
                         (intercept = AcquireMunition(origin, weapon, out point)) != 0) ground = true;
                     else if (droneController != default && TryEscortContact(i, droneController, weapon, out var escortPoint))
                     {
+                        contactOrder = true;
                         ground = ContactInRange(i, escortPoint, weapon, out _);
                         point = ContactWeaponPoint(escortPoint, weapon);
                     }

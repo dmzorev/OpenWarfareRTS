@@ -91,7 +91,7 @@ public sealed record EntityDefinition
             throw new ArgumentException("Up to eight unique upgrades and one default are allowed.");
         foreach (var variant in variants)
         {
-            if (presentation?.States.Contains(variant.Id) != true ||
+            if (variant.DroneEscort is null && presentation?.States.Contains(variant.Id) != true ||
                 variant.Mounts.Any(id => armament?.Weapons.Any(w => w.Id == id) != true) ||
                 variant.Products.Any(id => production?.Products.Any(p => p.Id == id) != true) ||
                 (variant.Seats is not null || variant.PassengerFire is not null) && transport is null ||

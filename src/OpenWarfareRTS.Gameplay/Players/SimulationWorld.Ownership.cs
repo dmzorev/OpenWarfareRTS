@@ -27,7 +27,7 @@ public sealed partial class SimulationWorld
         {
             if (previous == 0)
             {
-                if (_types[identity.Type].DroneEscort!.RespawnTicks > 0) escorts.NextSlot = 0;
+                if (EscortProfile(entity)!.RespawnTicks > 0) escorts.NextSlot = 0;
                 _escortsNeedDeployment = true;
             }
             else _lostEscortControllers.Add(identity.Id.Value);

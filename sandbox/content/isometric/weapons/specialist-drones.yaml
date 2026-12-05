@@ -5,6 +5,7 @@ iso-drone-impact:
     ConsumesSource: true
     SpatialTrajectory: true
     Targets: [ground, air]
+    MinimumContact: Contact
     Damage: 125
     SplashRadius: 900
     WindupTicks: 0

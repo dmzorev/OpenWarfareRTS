@@ -21,11 +21,15 @@ public partial class Sandbox
         "mixed" => "Пулемёт и ракеты",
         "air-defense" => "Зенитная установка",
         "heavy" => "Тяжёлое производство",
+        "drone-machinegun" => "Пулемётный дрон",
+        "drone-grenade" => "Гранатный дрон",
+        "drone-kamikaze" => "Дрон-камикадзе",
         _ => id
     };
 
     private bool UpgradeAvailable(EntityPose target, UpgradeDefinition upgrade, uint owner) =>
-        owner != 0 && !target.Construction.Active && target.Upgrade is { Completed: null, Project: null } &&
+        owner != 0 && !target.Construction.Active && target.Upgrade.Project is null &&
+        (target.Upgrade.Completed is null || upgrade.DroneEscort is not null && target.Upgrade.Completed != upgrade.Id) &&
         (upgrade.ClaimNeutral ? target.Presentation.Owner == 0 &&
             (_catalog!.Units[target.UnitType].Supply?.Role != SupplyRole.Mine || target.Supply.Amount > 0) : target.Presentation.Owner == owner);
 
@@ -67,7 +71,7 @@ public partial class Sandbox
             SubmitUpgrade(target.Id, target.Id, variant.Id, owner: owner);
             return;
         }
-        _notice = "Апгрейд недоступен для этого здания или владельца.";
+        _notice = "Апгрейд недоступен для выбранных юнитов.";
     }
 
     private void AddUpgradeButtons()
@@ -77,7 +81,8 @@ public partial class Sandbox
             var button = IconButton(UpgradeLabel(upgrade.Id), null, 120);
             button.Pressed += () => ActivateUpgrade(upgrade);
             button.TooltipText = $"{UpgradeLabel(upgrade.Id)} · {upgrade.Cost:N0} кр.\n" +
-                (upgrade.Support ? "Разместить оплаченный проект. Свободный инженер подъедет автоматически; другого можно назначить по проекту." : "Выполняется самостоятельно.");
+                (upgrade.DroneEscort is not null ? "Оператор заменяет дрон. Время подготовки равно времени производства дрона." :
+                    upgrade.Support ? "Разместить оплаченный проект. Свободный инженер подъедет автоматически; другого можно назначить по проекту." : "Выполняется самостоятельно.");
             _customRow!.AddChild(button);
             _upgradeButtons.Add(upgrade.Id, button);
         }
@@ -102,6 +107,9 @@ public partial class Sandbox
             var building = poses.FirstOrDefault(p => p.Upgrade.Project == upgrade.Id);
             button.Text = building.Id == default ? UpgradeLabel(upgrade.Id) :
                 $"{UpgradeLabel(upgrade.Id)} {100 * building.Upgrade.Work / building.Upgrade.Required}%";
+            if (upgrade.DroneEscort is not null)
+                button.Modulate = poses.Any(p => p.Upgrade.Completed == upgrade.Id || p.Upgrade.Project == upgrade.Id)
+                    ? ActiveButtonColor : Colors.White;
         }
         if (_upgradeButtons.TryGetValue("", out var cancel))
             cancel.Visible = Selected() is { } pose && pose.Upgrade.Project is not null && Controls(pose.Upgrade.Payer);

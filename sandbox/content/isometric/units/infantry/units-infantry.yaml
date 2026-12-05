@@ -80,19 +80,36 @@ sniper:
 uav-operator:
   Inherits: ^unit
   Passenger: { Type: infantry }
-  DroneEscort: { Unit: grenade-drone, Radius: 18192, ReloadTicks: 45, RespawnTicks: 125 }
+  Upgrades:
+    Variants:
+      drone-grenade:
+        {
+          Ticks: 125,
+          Default: true,
+          DroneEscort: { Unit: grenade-drone, Radius: 18192, ReloadTicks: 45 },
+        }
+      drone-machinegun:
+        { Ticks: 125, DroneEscort: { Unit: ring-drone, Radius: 18192 } }
+      drone-kamikaze:
+        { Ticks: 85, DroneEscort: { Unit: kamikaze-drone, Radius: 18192 } }
   Guard: { Radius: 14336 }
   Armaments:
     Mounts:
-      designator: { Weapon: drone-designator, Animation: idle, FireWhileMoving: true }
+      designator:
+        {
+          Weapon: drone-designator,
+          Animation: idle,
+          FireWhileMoving: true,
+          FireFromTransport: true,
+        }
       pistol: { Weapon: operator-pistol, FireWhileMoving: true }
   Presentation:
-    { Model: iso-uav-operator, Name: Оператор БПЛА, Animations: [idle, move, fire], SelectionPriority: 100 }
-
-uav-kamikaze-operator:
-  Inherits: uav-operator
-  DroneEscort: { Unit: kamikaze-drone, Radius: 12288, ReloadTicks: 0, RespawnTicks: 100 }
-  Presentation: { Name: Оператор дрона-камикадзе }
+    {
+      Model: iso-uav-operator,
+      Name: Оператор БПЛА,
+      Animations: [idle, move, fire],
+      SelectionPriority: 100,
+    }
 
 ring-drone:
   Inherits: ^unit
@@ -128,5 +145,4 @@ grenade-drone:
   Presentation:
     Model: iso-quad-drone-grenade
     Name: Дрон с гранатами
-    Selectable: false
     States: [airborne, spent]

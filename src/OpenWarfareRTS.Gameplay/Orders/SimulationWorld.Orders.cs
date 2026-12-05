@@ -26,7 +26,7 @@ public sealed partial class SimulationWorld
     private bool CanReceiveOrders(Frent.Entity actor, bool escortCommand)
     {
         var id = actor.Get<EntityIdentity>().Id;
-        return IsOnMap(actor) && (!_droneControllers.ContainsKey(id) || escortCommand && !_escortSorties.ContainsKey(id));
+        return IsOnMap(actor) && (!_droneControllers.ContainsKey(id) || escortCommand);
     }
 
     private void IssueOrder(int index, UnitOrder order, bool queued)
@@ -231,7 +231,7 @@ public sealed partial class SimulationWorld
             bool repair = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Repair;
             var weapon = OrderWeapon(i, repair, entityOrders.HasOrder ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget,
                 designate: entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Attack or UnitActionKind.AttackMove);
-            if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Attack && TypeOf(entity).DroneEscort is not null &&
+            if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Attack && EscortProfile(entity) is not null &&
                 (weapon is null || !ValidTarget(i, entityOrders.ActiveOrder.Target, weapon, out _, explicitOrder: true)))
             {
                 bool active = CanEscortAttack(entity, entityOrders.ActiveOrder.Target);
@@ -250,7 +250,7 @@ public sealed partial class SimulationWorld
             bool landed = IsAircraft(entity) && entity.Get<FlightState>().Phase == FlightPhase.Landed;
             bool planted = landed && IsAmbushDrone(TypeOf(entity)) && entityOrders.ActiveOrder.Kind == UnitActionKind.Land;
             bool landedTrap = !entityOrders.HasOrder && weapon.ConsumesSource && landed && !planted;
-            bool closeDefense = weapon.Effect != WeaponEffect.Designate && TypeOf(entity).DroneEscort is { ReloadTicks: > 0 } &&
+            bool closeDefense = weapon.Effect != WeaponEffect.Designate && EscortProfile(entity) is not null &&
                 DesignationMount(entity) is not null;
             bool guard = autoDefending && TypeOf(entity).Movable && !landedTrap && !closeDefense;
             int range = autoDefending ? TypeOf(entity).GuardRadius ?? weapon.AcquireRange : weapon.Range;

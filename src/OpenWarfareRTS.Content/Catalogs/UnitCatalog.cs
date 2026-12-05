@@ -158,8 +158,9 @@ public sealed partial class UnitCatalog
                 throw compiled[i].Node.Error(units[i].Id + ".Actions." + product.Id, "PlaceBuilding requires a footprint; Unit production cannot spawn footprints.");
         }
         for (int i = 0; i < units.Length; i++)
-            if (units[i].DroneEscort is { } escort && (!targets.TryGetValue(escort.Unit, out var drone) || !escort.CanUse(drone)))
-                throw compiled[i].Node.Error(units[i].Id + ".DroneEscort.Unit", "An escort requires a dedicated hover drone with one damage weapon.");
+            foreach (var escort in units[i].Upgrades.Select(u => u.DroneEscort).Prepend(units[i].DroneEscort).OfType<DroneEscortDefinition>())
+                if (!targets.TryGetValue(escort.Unit, out var drone) || !escort.CanUse(drone))
+                    throw compiled[i].Node.Error(units[i].Id + ".DroneEscort.Unit", "An escort requires a dedicated armed hover drone or unarmed forward-flight drone.");
         return new(units, bindings, locomotion);
     }
 
@@ -175,7 +176,7 @@ public sealed partial class UnitCatalog
         public int Radius { get; set; } = 8192;
         public int ReloadTicks { get; set; }
         public int RespawnTicks { get; set; }
-        public DroneEscortDefinition Compile() => new(Unit, Count, Radius, ReloadTicks, RespawnTicks);
+        public DroneEscortDefinition Compile(int? productionTicks = null) => new(Unit, Count, Radius, ReloadTicks, productionTicks ?? RespawnTicks);
     }
 
     private sealed class PresentationOptions
@@ -246,8 +247,9 @@ public sealed partial class UnitCatalog
         public string[] Products { get; set; } = [];
         public int? Seats { get; set; }
         public bool? PassengerFire { get; set; }
+        public DroneEscortOptions? DroneEscort { get; set; }
         public UpgradeDefinition Compile(string id) => new(id, Cost, Ticks, Support, Default, ClaimNeutral,
-            ReplaceWeapons, Mounts, Products, Seats, PassengerFire);
+            ReplaceWeapons, Mounts, Products, Seats, PassengerFire, DroneEscort?.Compile(Ticks));
     }
     private sealed class SupplyOptions
     {

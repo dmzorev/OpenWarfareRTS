@@ -36,10 +36,11 @@ attack-aircraft:
   Inherits: fighter
   Health: { HP: 360 }
   Buildable: { Ticks: 475, Cost: 1350 }
-  Aircraft: { Speed: 224, MinimumSpeed: 152, Ammo: 30 }
+  Aircraft: { Speed: 224, MinimumSpeed: 152, Ammo: 12 } # Ammo 30
   Armaments:
     Mounts:
-      main: { Weapon: attack-aircraft-autocannon, FireWhileMoving: true }
+      # main: { Weapon: attack-aircraft-autocannon, FireWhileMoving: true }
+      main: { Weapon: attack-aircraft-rockets, FireWhileMoving: true }
   Presentation: { Model: attack-aircraft, Name: Штурмовик }
 
 awacs:
@@ -51,9 +52,20 @@ awacs:
   Vision: { Radius: 8192 }
   Sensors:
     Detectors:
-      - { Channel: radar, Signature: radar.ground, Range: 24576, Display: Classified }
-      - { Channel: radar, Signature: radar.air, Range: 24576, Display: Classified }
-  Presentation: { Model: awacs, Name: Разведчик AWACS, Animations: [idle, move] }
+      - {
+          Channel: radar,
+          Signature: radar.ground,
+          Range: 24576,
+          Display: Classified,
+        }
+      - {
+          Channel: radar,
+          Signature: radar.air,
+          Range: 24576,
+          Display: Classified,
+        }
+  Presentation:
+    { Model: awacs, Name: Разведчик AWACS, Animations: [idle, move] }
 
 bomber:
   Inherits: fighter
@@ -77,7 +89,12 @@ transport-aircraft:
     Slots: 16
     UnloadDistance: 768
     Unloading: { Mode: parachute, VerticalSpeed: 120 }
-  Presentation: { Model: transport-aircraft, Name: Транспортный самолёт, Animations: [idle, move] }
+  Presentation:
+    {
+      Model: transport-aircraft,
+      Name: Транспортный самолёт,
+      Animations: [idle, move],
+    }
 
 tiltrotor:
   Inherits: ^unit

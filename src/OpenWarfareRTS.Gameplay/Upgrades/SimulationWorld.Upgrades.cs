@@ -48,7 +48,8 @@ public sealed partial class SimulationWorld
         uint owner = selectedTarget && command.Owner != 0 ? command.Owner : actor.Get<OwnershipState>().Owner;
         uint previousOwner = target.Get<OwnershipState>().Owner;
         if (variant < 0 || owner == 0 || !IsOnMap(actor) || !IsOnMap(target) || IsConstructing(actor) ||
-            IsConstructing(target) || target.Get<UpgradeState>().Completed >= 0)
+            IsConstructing(target) || target.Get<UpgradeState>().Completed is >= 0 and var completed &&
+                (!type.CanSwitchDrones || completed == variant))
         { RejectAction(command.TargetEntity); return; }
 
         var upgrade = type.Upgrades[variant];
@@ -66,6 +67,11 @@ public sealed partial class SimulationWorld
         { RejectAction(command.TargetEntity); return; }
 
         CancelTransformation(target.Get<EntityIdentity>().Id);
+        if (upgrade.DroneEscort is { } escort)
+        {
+            RemoveEscortLinks(command.TargetEntity, wreck: true);
+            _escorts.Add(command.TargetEntity.Value, new(escort.Count) { NextSlot = escort.Count });
+        }
         ref var project = ref target.Get<UpgradeState>();
         project.Project = variant;
         project.Payer = owner;
@@ -216,6 +222,11 @@ public sealed partial class SimulationWorld
         uint payer = state.Payer;
         state.Completed = state.Project;
         ClearUpgradeProject(identity.Id, ref state);
+        if (upgrade.DroneEscort is not null)
+        {
+            _escorts[identity.Id.Value].NextSlot = 0;
+            _escortsNeedDeployment = true;
+        }
         if (upgrade.ClaimNeutral) target.Get<HealthState>().Current = type.MaxHealth;
         EmitUpgradeEvent(target, WorldEventKind.ConstructionCompleted, payer);
     }
@@ -231,6 +242,8 @@ public sealed partial class SimulationWorld
         bool rollback = restoreNeutral && upgrade.ClaimNeutral && state.Work > 0;
         ClearUpgradeProject(identity.Id, ref state);
         _economy.Credit(payer, upgrade.Cost);
+        if (upgrade.DroneEscort is not null && _escorts.TryGetValue(identity.Id.Value, out var escorts) && EscortProfile(target) is { } escort)
+            ScheduleEscortReplacement(identity.Id.Value, escorts, 0, Tick + escort.RespawnTicks);
         if (rollback) ChangeOwner(_indices[identity.Id], 0, upgradeTransition: true);
         EmitUpgradeEvent(target, WorldEventKind.ConstructionCancelled, payer);
     }
@@ -254,10 +267,10 @@ public sealed partial class SimulationWorld
     {
         if (type.Upgrades.Count == 0) return default;
         var state = actor.Get<UpgradeState>();
-        var completed = state.Completed < 0 ? null : type.Upgrades[state.Completed];
+        var completed = state.Completed < 0 || type.CanSwitchDrones && state.Project >= 0 ? null : type.Upgrades[state.Completed];
         var project = state.Project < 0 ? null : type.Upgrades[state.Project];
         var visual = completed;
-        if (visual is not null) visualStates |= type.StateMask(visual.Id);
+        if (visual is not null && (visual.DroneEscort is null || type.States.Contains(visual.Id))) visualStates |= type.StateMask(visual.Id);
         return new(completed?.Id, project?.Id, state.Payer, state.Work, project?.Ticks ?? 0);
     }
 

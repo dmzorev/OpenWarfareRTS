@@ -27,7 +27,8 @@ public partial class Sandbox
     private readonly HashSet<(Locomotor Profile, int Component)> _cursorProfiles = [];
     private readonly List<Control> _rtsPanels = [];
     private static readonly TargetCategories MunitionCategory = new(["munition"]);
-    private readonly Dictionary<EntityId, (SensorDisplay Area, SensorDisplay Aircraft, SensorDisplay Munition)> _radarWeapons = [];
+    private static readonly TargetCategories AircraftCategory = new(["air"]);
+    private readonly Dictionary<EntityId, (SensorDisplay Area, SensorDisplay Aircraft, SensorDisplay Munition, SensorDisplay DroneGround)> _radarWeapons = [];
 
     private void CreateSelectionRing()
     {
@@ -68,16 +69,17 @@ public partial class Sandbox
         foreach (var id in _selection.Ids)
         {
             if (!_selectionPoses.TryGetValue(id, out var pose) || !Controls(pose.Presentation.Owner) ||
-                pose.Construction.Active || pose.Upgrade.Active) continue;
+                pose.DroneController != default || pose.Construction.Active || pose.Upgrade.Active) continue;
             var type = _catalog!.Units[pose.UnitType];
             var area = SensorDisplay.Model;
             var aircraft = SensorDisplay.Model;
             var munition = SensorDisplay.Model;
+            var droneGround = SensorDisplay.Model;
             for (int m = 0; m < type.Weapons.Count; m++)
             {
                 var mount = type.Weapons[m];
                 if (mount.Weapon.MinimumContact == SensorDisplay.Model || !type.MountEnabled(m, pose.Upgrade.Completed) ||
-                    mount.Weapon.Effect == WeaponEffect.Designate && !pose.EscortArmed) continue;
+                    mount.Weapon.Effect == WeaponEffect.Designate) continue;
                 bool autoCast = m < pose.WeaponCount && frame.Weapons[pose.WeaponOffset + m].AutoCast;
                 if (!autoCast && type.Abilities.Any(a => a.Kind == AbilityKind.Weapon && a.Mount == mount.Id)) continue;
                 var threshold = mount.Weapon.MinimumContact;
@@ -85,9 +87,33 @@ public partial class Sandbox
                 if (mount.Weapon.TrackRadar && threshold < aircraft) aircraft = threshold;
                 if (mount.Weapon.TrackRadar && mount.Weapon.CanTarget(MunitionCategory) && threshold < munition) munition = threshold;
             }
-            if (area < SensorDisplay.Model || aircraft < SensorDisplay.Model || munition < SensorDisplay.Model)
-                _radarWeapons.Add(id, (area, aircraft, munition));
+            IncludeDesignator(pose);
+            if (type.TransportFor(pose.Upgrade.Completed) is { FireFromInside: true })
+                foreach (var passenger in _storedPoses)
+                    if (passenger.Carrier == id) IncludeDesignator(passenger);
+            if (area < SensorDisplay.Model || aircraft < SensorDisplay.Model || munition < SensorDisplay.Model || droneGround < SensorDisplay.Model)
+                _radarWeapons.Add(id, (area, aircraft, munition, droneGround));
+
+            void IncludeDesignator(EntityPose operatorPose)
+            {
+                var (level, attacksAircraft) = DesignationContactLevel(operatorPose);
+                if (level < droneGround) droneGround = level;
+                if (attacksAircraft && level < aircraft) aircraft = level;
+            }
         }
+    }
+
+    private (SensorDisplay Level, bool AttacksAircraft) DesignationContactLevel(EntityPose pose)
+    {
+        var type = _catalog!.Units[pose.UnitType];
+        if (!pose.EscortArmed || type.EscortFor(pose.Upgrade.Completed) is not { } escort ||
+            _catalog.Units.First(unit => unit.Id == escort.Unit).Weapon is not { } payload)
+            return (SensorDisplay.Model, false);
+        var level = SensorDisplay.Model;
+        foreach (var mount in type.Weapons)
+            if (mount.Weapon.Effect == WeaponEffect.Designate && (pose.Carrier == default || mount.FireFromTransport))
+                level = (SensorDisplay)Math.Max((int)mount.Weapon.MinimumContact, (int)payload.MinimumContact);
+        return (level, payload.CanTarget(AircraftCategory));
     }
 
     private ContactKnowledge? PickRadarContact(Vector2 pixel)
@@ -111,8 +137,9 @@ public partial class Sandbox
         _radarWeapons.TryGetValue(id, out var thresholds) && (contact.Class switch
         {
             ContactClass.Munition => thresholds.Munition,
-            ContactClass.Aircraft or ContactClass.Unknown => thresholds.Aircraft < thresholds.Area ? thresholds.Aircraft : thresholds.Area,
-            _ => thresholds.Area
+            ContactClass.Aircraft => (SensorDisplay)Math.Min((int)thresholds.Aircraft, (int)thresholds.Area),
+            ContactClass.Unknown => (SensorDisplay)Math.Min((int)thresholds.Aircraft, Math.Min((int)thresholds.DroneGround, (int)thresholds.Area)),
+            _ => (SensorDisplay)Math.Min((int)thresholds.DroneGround, (int)thresholds.Area)
         }) <= contact.Level;
 
     private bool TakesRadarClick(ContactKnowledge contact, EntityPose? picked) => picked is null ||
@@ -147,7 +174,7 @@ public partial class Sandbox
         {
             if (kind == UnitActionKind.ReloadDrone)
                 button.Visible = _selection.Ids.ToArray().Any(id => _selectionPoses.TryGetValue(id, out var pose) &&
-                    _catalog!.Units[pose.UnitType].DroneEscort is { ReloadTicks: > 0 });
+                    _catalog!.Units[pose.UnitType].EscortFor(pose.Upgrade.Completed) is { ReloadTicks: > 0 });
             if (kind == UnitActionKind.Land)
                 button.Text = _selection.Ids.ToArray().Any(id => _selectionPoses.TryGetValue(id, out var pose) &&
                     _catalog!.Units[pose.UnitType].Weapon?.ConsumesSource == true) ? "L · Засада" : "L · Посадка";
@@ -233,7 +260,7 @@ public partial class Sandbox
             var type = _catalog.Units[source.UnitType];
             if (type.Movable && source.Upgrade.Active) continue;
             if (CanHit(source, fromTransport: false)) return true;
-            if (source.EscortArmed && type.DroneEscort is { } escort &&
+            if (source.EscortArmed && type.EscortFor(source.Upgrade.Completed) is { } escort &&
                 MovementMath.DistanceSquared(source.Current, victim.Current) <= (long)escort.Radius * escort.Radius &&
                 _catalog.Units.First(unit => unit.Id == escort.Unit).Weapon is { } droneWeapon &&
                 droneWeapon.CanTarget(categories) && droneWeapon.Modifier(target.Armor) > 0) return true;
@@ -248,9 +275,11 @@ public partial class Sandbox
             for (int i = 0; i < type.Weapons.Count; i++)
             {
                 var mount = type.Weapons[i];
-                if ((!fromTransport || mount.FireFromTransport) && type.MountEnabled(i, source.Upgrade.Completed) &&
-                    (mount.Weapon.Effect == WeaponEffect.Damage || !fromTransport && source.EscortArmed && mount.Weapon.Effect == WeaponEffect.Designate) && mount.Weapon.CanTarget(categories) &&
-                    mount.Weapon.Modifier(target.Armor) > 0) return true;
+                if (fromTransport && !mount.FireFromTransport || !type.MountEnabled(i, source.Upgrade.Completed)) continue;
+                var weapon = mount.Weapon;
+                if (weapon.Effect == WeaponEffect.Designate && source.EscortArmed && type.EscortFor(source.Upgrade.Completed) is { } escort)
+                    weapon = _catalog.Units.First(unit => unit.Id == escort.Unit).Weapon!;
+                if (weapon.Effect == WeaponEffect.Damage && weapon.CanTarget(categories) && weapon.Modifier(target.Armor) > 0) return true;
             }
             return false;
         }
@@ -267,13 +296,15 @@ public partial class Sandbox
             : Enemy(target) && weapon.Modifier(_catalog!.Units[target.UnitType].Armor) > 0;
     }
     private bool CanControlPose(EntityPose pose) => Controls(pose.Presentation.Owner) &&
-        (pose.DroneController == default || _catalog!.Units[pose.UnitType].Flight?.Ammo == 0);
+        (pose.DroneController == default || !pose.EscortReturning && (pose.Flight.Capacity == 0 || pose.Flight.Ammo > 0));
 
     private bool InEscortCommandRange(EntityPose pose, WorldPosition point)
     {
         if (pose.DroneController == default) return true;
-        if (!_selectionPoses.TryGetValue(pose.DroneController, out var controller) ||
-            _catalog!.Units[controller.UnitType].DroneEscort is not { } escort) return false;
+        if (!_selectionPoses.TryGetValue(pose.DroneController, out var controller))
+            controller = _storedPoses.FirstOrDefault(cargo => cargo.Id == pose.DroneController);
+        if (controller.Id == default || controller.Carrier != default && !controller.EscortArmed ||
+            _catalog!.Units[controller.UnitType].EscortFor(controller.Upgrade.Completed) is not { } escort) return false;
         long squared = (long)escort.Radius * escort.Radius;
         return MovementMath.DistanceSquared(controller.Current, point) <= squared &&
             MovementMath.DistanceSquared(controller.Current, pose.Current) <= squared;
@@ -299,7 +330,8 @@ public partial class Sandbox
         (type.Weapons.Where((m, i) => type.MountEnabled(i, pose.Upgrade.Completed)).Any(m => m.Weapon.Effect == WeaponEffect.Damage ||
             pose.EscortArmed && m.Weapon.Effect == WeaponEffect.Designate) ||
         type.TransportFor(pose.Upgrade.Completed) is { FireFromInside: true } && _loadedTransports.Contains(pose.Id) &&
-        _storedPoses.Any(cargo => cargo.Carrier == pose.Id && _catalog!.Units[cargo.UnitType].Weapons.Any(m => m.FireFromTransport && m.Weapon.Effect == WeaponEffect.Damage)));
+        _storedPoses.Any(cargo => cargo.Carrier == pose.Id && _catalog!.Units[cargo.UnitType].Weapons.Any(m =>
+            m.FireFromTransport && (m.Weapon.Effect == WeaponEffect.Damage || cargo.EscortArmed && m.Weapon.Effect == WeaponEffect.Designate))));
 
     private bool CanIssue(UnitActionKind kind)
     {

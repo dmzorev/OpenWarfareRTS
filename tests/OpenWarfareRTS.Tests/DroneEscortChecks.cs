@@ -13,6 +13,127 @@ internal static class DroneEscortChecks
         test("Drone escorts circle reconnaissance waypoints and return when the leash moves", ScoutOrbit);
         test("Drone escorts recall a partly armed grenade drone without releasing a second grenade", RecallForReload);
         test("Drone escorts replace a lost scout after the configured delay across recovery", ReplaceScout);
+        test("Drone escorts switch freely between all three variants and recover mid-production", SwitchDrones);
+        test("Drone escorts accept direct grenade orders and ignore commands when empty", DirectGrenadeOrders);
+        test("Drone escorts follow long-range attack orders from firing transports and garrisons", GarrisonOrders);
+    }
+
+    internal static UnitDefinition[] OperatorTypes(IReadOnlyList<UnitDefinition> units) =>
+        new[] { "uav-operator", "grenade-drone", "ring-drone", "kamikaze-drone" }
+            .Select(id => units.Single(unit => unit.Id == id)).ToArray();
+
+    private static void SwitchDrones()
+    {
+        var types = OperatorTypes(LiveContent.Manifest("isometric/game.yaml").LoadUnits().Units);
+        SimulationWorld Create()
+        {
+            var scenario = new SimulationWorld(types, 27000, 20000, players: [new(1, "Blue", 0)]);
+            scenario.AddInitialUnit(0, new(11000, 10000), 1);
+            return scenario;
+        }
+        using var world = Create();
+        var host = Poses(world).Single().Id;
+        world.Step();
+        var previous = Poses(world).Single(p => p.DroneController == host);
+        NavigationChecks.Check(previous.UnitType == 1 && Poses(world).Single(p => p.Id == host).Upgrade.Completed == "drone-grenade",
+            "The operator must enter with the grenade upgrade and an armed drone");
+        foreach (var (variant, expectedType) in new[] { ("drone-machinegun", 2), ("drone-kamikaze", 3), ("drone-grenade", 1) })
+        {
+            var upgrade = types[0].Upgrades.Single(u => u.Id == variant);
+            world.Step([new(world.Tick + 1, 1, 1, CommandKind.StartUpgrade, host, TargetEntity: host, Action: upgrade.Id)]);
+            using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
+            for (int tick = 1; tick < upgrade.Ticks; tick++)
+            {
+                var poses = Poses(world);
+                var pilot = poses.Single(p => p.Id == host);
+                NavigationChecks.Check(pilot.Upgrade.Completed is null && pilot.Upgrade.Project == variant &&
+                    !poses.Any(p => p.DroneController == host || p.Id == previous.Id), "The old drone or upgrade survived a switch");
+                world.Step(); restored.Step();
+            }
+            previous = Poses(world).Single(p => p.DroneController == host);
+            NavigationChecks.Check(previous.UnitType == expectedType && Poses(world).Single(p => p.Id == host).Upgrade.Completed == variant &&
+                world.Report().StateHash == restored.Report().StateHash, "Wrong drone or duration after completing the switch");
+        }
+    }
+
+    private static void DirectGrenadeOrders()
+    {
+        var types = OperatorTypes(LiveContent.Manifest("isometric/game.yaml").LoadUnits().Units);
+        using var world = new SimulationWorld([.. types, new("dummy", 1000)], 30000, 22000);
+        var host = world.AddInitialUnit(0, new(8000, 10000), 1);
+        var target = world.AddInitialUnit(4, new(14500, 10000), 2);
+        world.Step();
+        var drone = Poses(world).Single(p => p.DroneController == host).Id;
+        var waypoint = new WorldPosition(10000, 12500);
+        world.Step([new(world.Tick + 1, 1, 1, CommandKind.Move, drone, waypoint)]);
+        for (int i = 0; i < 40; i++) world.Step();
+        var at = Poses(world).Single(p => p.Id == drone);
+        NavigationChecks.Check(at.Current.X == waypoint.X && at.Current.Y == waypoint.Y && at.Order.Kind == UnitActionKind.Move,
+            "The grenade drone did not obey the independent waypoint");
+        world.Step([new(world.Tick + 1, 1, 2, CommandKind.AttackTarget, drone, TargetEntity: target)]);
+        int shots = 0;
+        for (int i = 0; i < 120 && shots < 2; i++)
+        {
+            shots += world.Events.ToArray().Count(e => e.Kind == WorldEventKind.WeaponFired && e.Entity == drone && e.TargetEntity == target);
+            if (shots < 2) world.Step();
+        }
+        NavigationChecks.Check(shots == 2, "The grenade drone did not run two passes against its own target");
+        world.Step([new(world.Tick + 1, 1, 3, CommandKind.Move, drone, waypoint)]);
+        for (int i = 0; i < 130; i++) world.Step();
+        var ready = Poses(world).Single(p => p.Id == drone);
+        NavigationChecks.Check(ready.Flight.Ammo == 2 && ready.Order.Kind != UnitActionKind.Move &&
+            MovementMath.DistanceSquared(ready.Current, Poses(world).Single(p => p.Id == host).Current) <= 2304L * 2304,
+            $"An empty drone accepted a new waypoint or did not reload. Ammo {ready.Flight.Ammo}, order {ready.Order.Kind}, position {ready.Current}");
+    }
+
+    private static void GarrisonOrders()
+    {
+        var units = LiveContent.Manifest("isometric/game.yaml").LoadUnits().Units;
+        var types = OperatorTypes(units);
+        foreach (var (mobile, firing, radar) in new[] { (false, true, false), (true, true, false), (true, true, true), (true, false, false) })
+        {
+            var carrierType = units.Single(u => u.Id == (mobile ? "apc-mg" : "bunker"));
+            using var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = radar ? 1024 : null },
+                [.. types, carrierType, new("enemy", 1000, sensors: new(signatures: ["visual", "radar.ground"])),
+                    new("radar", 100, body: BodyShape.None, sensors: new(detectors: [new("radar", "radar.ground", 18432, SensorDisplay.Contact)])),
+                    new("engineer", 100, constructionRange: 3072)],
+                30000, 22000, players: [new(1, "Blue", 500), new(2, "Red")]);
+            var origin = new WorldPosition(8000, 10000);
+            var carrier = world.AddInitialUnit(4, origin, 1);
+            var host = world.AddInitialUnit(0, new(5500, 10000), 1);
+            var enemy = world.AddInitialUnit(5, new(17408, 10240), 2);
+            if (radar) world.AddInitialUnit(6, new(6500, 8000), 1);
+            if (mobile && firing)
+            {
+                var engineer = world.AddInitialUnit(7, new(8000, 8000), 1);
+                world.Step([new(1, 1, 1, CommandKind.StartUpgrade, engineer, TargetEntity: carrier, Action: "firing-ports")]);
+                for (int i = 0; i < 170 && Poses(world).Single(p => p.Id == carrier).Upgrade.Completed != "firing-ports"; i++) world.Step();
+                NavigationChecks.Check(Poses(world).Single(p => p.Id == carrier).Upgrade.Completed == "firing-ports", "The APC needs its firing ports");
+            }
+            world.Step([new(world.Tick + 1, 1, 1, CommandKind.Enter, host, TargetEntity: carrier)]);
+            for (int i = 0; i < 80 && Poses(world).Single(p => p.Id == host).Carrier != carrier; i++) world.Step();
+            NavigationChecks.Check(Poses(world).Single(p => p.Id == host).Carrier == carrier, "The test operator must be inside the carrier");
+            var drone = Poses(world).Single(p => p.DroneController == host).Id;
+            WorldCommand order = new(world.Tick + 1, 1, 2, CommandKind.AttackTarget, carrier, TargetEntity: enemy);
+            if (radar)
+            {
+                var frames = new FrameExchange();
+                frames.TryPublish(world);
+                using var frame = frames.AcquireLatest(1)!;
+                var mark = frame.Contacts.ToArray().Single().Knowledge;
+                order = new WorldCommand(world.Tick + 1, 1, 2, CommandKind.AttackContact, carrier) { ContactId = mark.Id };
+            }
+            world.Step([order]);
+            bool fired = false;
+            for (int tick = 0; tick < 95; tick++)
+            {
+                fired |= world.Events.ToArray().Any(e => e.Kind == WorldEventKind.WeaponFired && e.Entity == drone &&
+                    e.TargetEntity == (radar ? default : enemy));
+                world.Step();
+            }
+            NavigationChecks.Check(fired == firing && (!firing || Poses(world).Single(p => p.Id == carrier).Current == origin),
+                $"Passenger designation did not respect carrier permissions or range. Mobile {mobile}, firing {firing}, radar {radar}");
+        }
     }
 
     private static void FollowAndSortie()
@@ -124,10 +245,9 @@ internal static class DroneEscortChecks
     private static void RecallForReload()
     {
         var units = LiveContent.Manifest("isometric/game.yaml").LoadUnits().Units;
-        using var world = new SimulationWorld([units.First(u => u.Id == "uav-operator"),
-            units.First(u => u.Id == "grenade-drone"), new("dummy", 1000)], 30000, 20000);
+        using var world = new SimulationWorld([.. OperatorTypes(units), new("dummy", 1000)], 30000, 20000);
         var host = world.AddInitialUnit(0, new(6000, 10000), 1);
-        var target = world.AddInitialUnit(2, new(12000, 10000), 2);
+        var target = world.AddInitialUnit(4, new(12000, 10000), 2);
         world.Step([new(1, 1, 1, CommandKind.AttackTarget, host, TargetEntity: target)]);
         var drone = Poses(world).Single(p => p.DroneController == host).Id;
         int Ammo() => Poses(world).Single(p => p.Id == drone).Flight.Ammo;
@@ -216,13 +336,12 @@ internal static class DroneEscortChecks
     private static void DesignatedAttackMove()
     {
         var units = LiveContent.Manifest("isometric/game.yaml").LoadUnits().Units;
-        using var world = new SimulationWorld([units.First(u => u.Id == "uav-operator"), units.First(u => u.Id == "grenade-drone"),
-            new("target", 30, armor: "Living")], 36000, 24000);
+        using var world = new SimulationWorld([.. OperatorTypes(units), new("target", 30, armor: "Living")], 36000, 24000);
         var start = new WorldPosition(6000, 10000);
         var goal = new WorldPosition(26000, 10000);
         var controller = world.AddInitialUnit(0, start, 1);
-        var distant = world.AddInitialUnit(2, new(17500, 10000), 2);
-        var nearby = world.AddInitialUnit(2, new(7100, 10000), 2);
+        var distant = world.AddInitialUnit(4, new(17500, 10000), 2);
+        var nearby = world.AddInitialUnit(4, new(7100, 10000), 2);
         world.Step([new(1, 1, 1, CommandKind.AttackMove, controller, goal)]);
         var drone = Poses(world).Single(p => p.DroneController == controller).Id;
         bool distantShot = false, closeShot = false;
@@ -252,42 +371,58 @@ internal static class DroneEscortChecks
     private static void DesignatedRadarContact()
     {
         var units = LiveContent.Manifest("isometric/game.yaml").LoadUnits().Units;
-        using var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024 },
-            [units.First(u => u.Id == "uav-operator"), units.First(u => u.Id == "grenade-drone"),
-                new("radar", 100, body: BodyShape.None, sensors: new(detectors: [new("radar", "radar.ground", 18432, SensorDisplay.Contact)])),
-                new("target", 1000, sensors: new(signatures: ["visual", "radar.ground"]))], 30000, 16000,
-            players: [new(1, "Blue"), new(2, "Red")]);
-        var start = new WorldPosition(4096, 4096);
-        var controller = world.AddInitialUnit(0, start, 1);
-        var radar = world.AddInitialUnit(2, new(4096, 6144), 1);
-        var target = world.AddInitialUnit(3, new(14000, 4096), 2);
-        var frames = new FrameExchange();
-        frames.TryPublish(world);
-        using var frame = frames.AcquireLatest(1)!;
-        var contact = frame.Contacts.ToArray().Single().Knowledge;
-        NavigationChecks.Check(!frame.Poses.ToArray().Any(p => p.Id == target), "Radar test requires a hidden target");
-        world.Step([new WorldCommand(1, 1, 1, CommandKind.AttackContact, controller) { ContactId = contact.Id }]);
-        var drone = Poses(world).Single(p => p.DroneController == controller).Id;
-        int passes = 0;
-        for (int i = 0; i < 120 && passes < 2; i++)
+        foreach (var (variant, expectedPasses) in new[] { ("drone-grenade", 2), ("drone-machinegun", 1), ("drone-kamikaze", 1) })
+            CheckContact(variant, expectedPasses);
+
+        void CheckContact(string variant, int expectedPasses)
         {
-            foreach (var shot in world.Events.ToArray().Where(e => e.Kind == WorldEventKind.WeaponFired))
+            using var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024 },
+                [.. OperatorTypes(units), new("radar", 100, body: BodyShape.None, sensors: new(detectors: [new("radar", "radar.ground", 18432, SensorDisplay.Contact)])),
+                    new("target", 1000, sensors: new(signatures: ["visual", "radar.ground"]))], 30000, 16000,
+                players: [new(1, "Blue"), new(2, "Red")]);
+            var start = new WorldPosition(4096, 4096);
+            var controller = world.AddInitialUnit(0, start, 1);
+            var radar = world.AddInitialUnit(4, new(4096, 6144), 1);
+            var target = world.AddInitialUnit(5, new(14000, 4096), 2);
+            if (variant != "drone-grenade")
             {
-                NavigationChecks.Check(shot.Entity == drone && shot.TargetEntity == default && shot.Position.X == contact.Position.X &&
-                    shot.Position.Y == contact.Position.Y, "The designator fired or passed a hidden entity lock to its drone");
-                passes++;
+                var upgrade = units.Single(u => u.Id == "uav-operator").Upgrades.Single(u => u.Id == variant);
+                world.Step([new(1, 1, 1, CommandKind.StartUpgrade, controller, TargetEntity: controller, Action: upgrade.Id)]);
+                for (int i = 1; i < upgrade.Ticks; i++) world.Step();
             }
-            world.Step();
+            var frames = new FrameExchange();
+            frames.TryPublish(world);
+            using var frame = frames.AcquireLatest(1)!;
+            var contact = frame.Contacts.ToArray().Single().Knowledge;
+            NavigationChecks.Check(!frame.Poses.ToArray().Any(p => p.Id == target), "Radar test requires a hidden target");
+            world.Step([new WorldCommand(world.Tick + 1, 1, 2, CommandKind.AttackContact, controller) { ContactId = contact.Id }]);
+            var drone = Poses(world).Single(p => p.DroneController == controller).Id;
+            int passes = 0;
+            for (int i = 0; i < 150 && passes < expectedPasses; i++)
+            {
+                foreach (var shot in world.Events.ToArray().Where(e => e.Kind == WorldEventKind.WeaponFired))
+                {
+                    NavigationChecks.Check(shot.Entity == drone && shot.TargetEntity == default && shot.Position.X == contact.Position.X &&
+                        shot.Position.Y == contact.Position.Y, "The designator fired or passed a hidden entity lock to its drone");
+                    passes++;
+                }
+                world.Step();
+            }
+            NavigationChecks.Check(passes == expectedPasses && Poses(world).Single(p => p.Id == controller).Current == start,
+                "The operator did not delegate the requested radar strike with " + variant);
+            if (variant != "drone-grenade")
+            {
+                NavigationChecks.Check(Poses(world).Single(p => p.Id == target).Health < 1000, "The coordinate strike did no damage: " + variant);
+                return;
+            }
+            world.Step([new(world.Tick + 1, 0, 1, CommandKind.Remove, radar)]);
+            for (int i = 0; i < 140; i++)
+            {
+                NavigationChecks.Check(!world.Events.ToArray().Any(e => e.Kind == WorldEventKind.WeaponFired), "A lost radar contact kept receiving grenades");
+                world.Step();
+            }
+            NavigationChecks.Check(Poses(world).Single(p => p.Id == target).Health < 1000, "Coordinate attacks missed the stationary radar target");
         }
-        NavigationChecks.Check(passes == 2 && Poses(world).Single(p => p.Id == controller).Current == start,
-            "The operator did not delegate two radar passes from designation range");
-        world.Step([new(world.Tick + 1, 0, 1, CommandKind.Remove, radar)]);
-        for (int i = 0; i < 140; i++)
-        {
-            NavigationChecks.Check(!world.Events.ToArray().Any(e => e.Kind == WorldEventKind.WeaponFired), "A lost radar contact kept receiving grenades");
-            world.Step();
-        }
-        NavigationChecks.Check(Poses(world).Single(p => p.Id == target).Health < 1000, "Coordinate attacks missed the stationary radar target");
     }
 
     private static void ScoutOrbit()

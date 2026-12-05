@@ -88,3 +88,6 @@ bomber-bomb:
 
 interceptor-missile:
   Inherits: fighter-missile
+
+attack-aircraft-rockets:
+  Inherits: missile

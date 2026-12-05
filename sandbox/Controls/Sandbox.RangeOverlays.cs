@@ -24,24 +24,26 @@ public partial class Sandbox
         uint viewer = CommandOwner;
         foreach (var pose in frame.Poses)
         {
-            if (pose.Carrier != default || pose.Construction.Active) continue;
+            if (pose.Construction.Active) continue;
             uint owner = pose.Presentation.Owner;
             var audience = owner == 0 ? RangeOwners.Neutral : Controls(owner) ? RangeOwners.Own :
                 SetupAllied(viewer, owner) ? RangeOwners.Allies : RangeOwners.Enemies;
             bool selected = _selection.Contains(pose.Id);
             var unit = _catalog!.Units[pose.UnitType];
+            var escort = unit.EscortFor(pose.Upgrade.Completed);
+            if (pose.Carrier != default && (escort is null || !pose.EscortArmed)) continue;
             var authored = _catalog.Presentations[pose.UnitType].Ranges;
 
-            if (unit.Sensors is { } sensors)
+            if (pose.Carrier == default && unit.Sensors is { } sensors)
             {
                 DefaultRing("jam", sensors.JamRange);
                 DefaultRing("stealth", sensors.StealthRange, preparing: !StealthDeployed(pose, frame.Tick));
                 DefaultRing("radar", DetectorRange(unit, radar: true));
             }
-            if (unit.DroneEscort is { } escort) DefaultRing("drone-escort", escort.Radius);
+            if (escort is not null) DefaultRing("drone-escort", escort.Radius);
             if (authored is not null)
                 foreach (var ring in authored)
-                    Draw(ring.Type, ring.Radius ?? ResolveRange(unit, ring.Source), ring,
+                    Draw(ring.Type, ring.Radius ?? (ring.Source == RangeOverlaySource.DroneEscort ? escort?.Radius ?? 0 : ResolveRange(unit, ring.Source)), ring,
                         ring.Source == RangeOverlaySource.Stealth && !StealthDeployed(pose, frame.Tick));
 
             void DefaultRing(string id, int radius, bool preparing = false)
@@ -101,7 +103,6 @@ public partial class Sandbox
         RangeOverlaySource.Detector => DetectorRange(unit, radar: false),
         RangeOverlaySource.Jam => unit.Sensors?.JamRange ?? 0,
         RangeOverlaySource.Stealth => unit.Sensors?.StealthRange ?? 0,
-        RangeOverlaySource.DroneEscort => unit.DroneEscort?.Radius ?? 0,
         RangeOverlaySource.Attack => unit.Weapons.Where(m => m.Weapon.Effect == WeaponEffect.Damage).Select(m => m.Weapon.Range).DefaultIfEmpty().Max(),
         RangeOverlaySource.Guard => unit.GuardRadius ?? unit.Weapons.Where(m => m.Weapon.Effect == WeaponEffect.Damage).Select(m => m.Weapon.AcquireRange).DefaultIfEmpty().Max(),
         _ => 0

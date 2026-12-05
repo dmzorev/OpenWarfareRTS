@@ -175,7 +175,8 @@ public partial class Sandbox : Node3D
                 throw new ArgumentException("--network-map is a network verification option.");
             if (localPlaytest is not null && (mapPath is null || startSetPath is not null || _skirmish || mapPath == AviationScenario.Map))
                 throw new ArgumentException("Local playtest requires its compiled map and uses its validated starting set.");
-            if (mapPath is not null && (_showcase || _navigation || _verifyControls || verify))
+            bool droneSensorLab = mapPath == MapScenario.DroneMap && _sensorScenario && !_verifySensors;
+            if (mapPath is not null && (_showcase && !droneSensorLab || _navigation || _verifyControls || verify))
                 throw new ArgumentException("--map выбирает отдельный сценарий.");
             if (_ramps && (_buildings || _skirmish || _navigation || _fogScenario || _verifySimulation || _verifyControls || verify))
                 throw new ArgumentException("--ramps выбирает отдельный полигон.");

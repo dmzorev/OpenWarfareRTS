@@ -347,8 +347,10 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                     TransitEndpoint = ReadTransitEndpointPose(entityIdentity.Id, type),
                     CargoDrop = drop,
                     DroneController = _droneControllers.Count == 0 ? default : _droneControllers.GetValueOrDefault(entityIdentity.Id).Controller,
-                    EscortArmed = type.DroneEscort is not null && _types[_escortTypes[entityIdentity.Type]].Weapon is not null &&
-                        _escorts.TryGetValue(entityIdentity.Id.Value, out var escorts) && Array.Exists(escorts.Drones, id => id != default),
+                    EscortArmed = (type.CanSwitchDrones || type.DroneEscort is not null) &&
+                        EscortDesignationWeapon(entity, requireDeployed: true) is not null,
+                    EscortReturning = _escortSorties.Count != 0 && _escortSorties.TryGetValue(entityIdentity.Id, out var sortie) &&
+                        sortie.Phase is SortiePhase.Returning or SortiePhase.Reloading,
                     Flight = IsAircraft(entity) ? new(entity.Get<FlightState>().Phase, entity.Get<FlightState>().Ammo, type.Flight!.Ammo, entity.Get<FlightState>().Base, entity.Get<FlightState>().Slot, Airborne(entity)) : default };
             weaponOffset += entityCombat.Weapons.Length;
         }
@@ -693,14 +695,15 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             _economy.Initialize(state, type.Economy, owner, Tick);
             _capture?.Initialize(state, type);
             if (type.Supply is not null) InitializeSupply(state, id, type);
-            if (type.Upgrades.Count > 0) state.Add(new UpgradeState());
+            if (type.Upgrades.Count > 0)
+                state.Add(new UpgradeState { Completed = type.CanSwitchDrones ? type.UpgradeIndex(type.DefaultUpgrade!.Id) : -1 });
         }
         _economy.InvalidatePower();
         if (GroundContact(state)) (_motion ?? _combatIndex)?.Add(id, position, type.Body, type.Footprint?.HalfWidth ?? type.Body.HalfWidth, type.Footprint?.HalfHeight ?? type.Body.HalfHeight);
         if (_motion is not null && _combatIndex is not null || !GroundContact(state)) _combatIndex?.Add(id, position, type.Body, type.Footprint?.HalfWidth ?? type.Body.HalfWidth, type.Footprint?.HalfHeight ?? type.Body.HalfHeight);
         if (type.Footprint is not null) _footprints.Add(id);
         TrackEntity(state);
-        if (type.DroneEscort is { } escort)
+        if (EscortProfile(state) is { } escort)
         {
             _escorts.Add(id.Value, new(escort.Count));
             _escortsNeedDeployment |= owner != 0;

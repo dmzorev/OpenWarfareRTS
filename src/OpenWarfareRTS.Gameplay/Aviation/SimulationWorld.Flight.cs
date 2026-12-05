@@ -354,7 +354,7 @@ public sealed partial class SimulationWorld
                 orders.HasOrder = false;
                 Halt(_indices[id]);
             }
-            if (definition.Ammo > 0 && f.Ammo == 0 && !f.ReturnRequested && orders.HasOrder &&
+            if (definition.Ammo > 0 && f.Ammo == 0 && !_escortSorties.ContainsKey(id) && !f.ReturnRequested && orders.HasOrder &&
                 orders.ActiveOrder.Kind is UnitActionKind.Attack or UnitActionKind.AttackMove or UnitActionKind.AttackContact)
                 RequestAirService(actor);
             bool go = motion.Moving || definition.Mode == FlightMode.ForwardFlight && orders.HasOrder &&
@@ -564,18 +564,20 @@ public sealed partial class SimulationWorld
         if (_escortSorties.TryGetValue(actor.Get<EntityIdentity>().Id, out var sortie) && sortie.Phase == SortiePhase.Reloading)
             flight = flight with { CruiseAltitude = EscortReloadAltitude };
         if (IsAmbushDrone(type) && !f.ReturnRequested && !f.LandRequested &&
-            !(orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.HoldPosition) &&
-            TryGetEntity(orders.CombatTarget, out var victim))
+            !(orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.HoldPosition))
         {
-            var impact = TargetContact(_indices[orders.CombatTarget], p);
-            const int diveRange = 4096;
-            if (DistanceSquared(p, impact) <= diveRange * diveRange)
+            bool hasTarget = TryGetEntity(orders.CombatTarget, out var victim);
+            var link = _droneControllers.GetValueOrDefault(actor.Get<EntityIdentity>().Id);
+            WorldPosition impact = hasTarget ? TargetContact(_indices[orders.CombatTarget], p) : default;
+            if ((hasTarget || link.Controller != default &&
+                TryEscortContact(_indices[actor.Get<EntityIdentity>().Id], link.Controller, type.Weapon!, out impact)) &&
+                DistanceSquared(p, impact) <= 4096L * 4096)
             {
                 target = impact;
                 aim = impact;
                 go = DistanceSquared(p, impact) != 0;
                 separation = default;
-                int clearance = Airborne(victim) ? impact.Elevation - GroundHeight(impact) : 0;
+                int clearance = hasTarget && !Airborne(victim) ? 0 : impact.Elevation - GroundHeight(impact);
                 flight = flight with
                 {
                     Speed = flight.Speed * 2,

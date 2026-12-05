@@ -183,6 +183,7 @@ iso-heavy-air-transport:
 iso-supply-tiltrotor:
   Inherits: supply-carryall
   Model:
+    Scale: 0.5
     Parts:
       body:
         Resource: res://resources/units/isometric/supply-carryall.tres
@@ -750,7 +751,11 @@ iso-bunker:
         Facings: 16
         Layer: 3
     Animations:
-      idle: { Sequence: stand, Parts: [body, ruins, workfx, cannon, missiles, air-defense] }
+      idle:
+        {
+          Sequence: stand,
+          Parts: [body, ruins, workfx, cannon, missiles, air-defense],
+        }
       construct:
         {
           Sequence: stand,

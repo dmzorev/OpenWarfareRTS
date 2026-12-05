@@ -36,7 +36,24 @@ public partial class Sandbox
         _selected = scout.Id;
         if (!_catalog.Presentations[scout.UnitType].Selectable || !CanMoveSelectionTo(vehicle.Current) || CanIssue(UnitActionKind.Attack))
             throw new InvalidOperationException("The scout must be selectable and accept movement orders without offering an attack.");
-        GD.Print("OPENRTS_DRONE_CONTROLS:PASS ring and scout commands, selected controller circle, color and visibility");
+        var grenade = _selectionPoses.Values.Single(pose => pose.DroneController != default &&
+            Controls(pose.Presentation.Owner) && _catalog.Units[pose.UnitType].Id == "grenade-drone");
+        _selected = grenade.Id;
+        if (!_catalog.Presentations[grenade.UnitType].Selectable || !CanIssue(UnitActionKind.Attack) ||
+            !CanMoveSelectionTo(_selectionPoses[grenade.DroneController].Current))
+            throw new InvalidOperationException("The grenade drone must be selectable and accept attack and movement orders.");
+        _selected = grenade.DroneController;
+        RefreshCommandSelection();
+        if (!_upgradeButtons.ContainsKey("drone-machinegun") || !_upgradeButtons.ContainsKey("drone-kamikaze") ||
+            !_upgradeButtons.ContainsKey("drone-grenade") || _selectionPoses[_selected].Upgrade.Completed != "drone-grenade")
+            throw new InvalidOperationException("The operator must offer all drone variants and begin with the grenade upgrade.");
+        if (_sensorScenario)
+        {
+            UpdateRadarContacts(frame);
+            if (!frame.Contacts.ToArray().Any(contact => CanAttackRadarContact(_selected, contact.Knowledge)))
+                throw new InvalidOperationException("The operator must be able to designate a ground radar contact.");
+        }
+        GD.Print("OPENRTS_DRONE_CONTROLS:PASS selectable drones, upgrade panel, controller circle, color and visibility");
     }
 
     private int _rtsCheck;
@@ -62,20 +79,6 @@ public partial class Sandbox
                     $"Box must select only the highest-priority owned units. Selected {string.Join(", ", boxIds)}");
                 Click(6, shift: true); Check(_selection.Count == 7, "Shift cannot mix an enemy into an owned selection");
                 var originals = _displayPoses.Take(_displayCount).ToArray();
-                int grenade = Array.FindIndex(_catalog!.Units.ToArray(), unit => unit.Id == "grenade-drone");
-                if (grenade >= 0)
-                {
-                    var grenadePose = originals[0] with { Id = new(100002), UnitType = grenade };
-                    _displayPoses = [.. originals, grenadePose];
-                    _displayCount = _displayPoses.Length;
-                    RefreshSelection(); Click(1);
-                    Check(_selected.Value == 1, "A non-selectable drone intercepted the click on its operator");
-                    _displayPoses = [grenadePose]; _displayCount = 1; RefreshSelection();
-                    var center = Screen(grenadePose);
-                    _dragStart = center - new Vector2(10, 10); _dragAdd = false;
-                    FinishSelection(center + new Vector2(10, 10));
-                    Check(_selection.Count == 0, "Marquee selected a non-selectable grenade drone");
-                }
                 _displayPoses = [.. originals, originals[0] with { Id = new(100001), Current = originals[0].Current with { X = originals[0].Current.X + 2048 } }];
                 _displayCount = _displayPoses.Length; RefreshSelection(); Click(1, doubleClick: true);
                 Check(_selection.Count == 3 && _selection.Contains(new(100001)), "Double click selects visible same-type units");

@@ -2,6 +2,7 @@ ring-drone-gun:
   Inherits: tiltrotor-autogun
   Weapon:
     Targets: [ground, air]
+    MinimumContact: Contact
     Range: 5120
     Damage: 10
     Versus: { Living: 100, Light: 75, Mechanical: 35, Building: 15 }
@@ -22,6 +23,7 @@ drone-designator:
     Range: 14336
     AcquireRange: 14336
     Damage: 0
+    Targets: [ground, air]
     MinimumContact: Contact
 
 operator-pistol:
