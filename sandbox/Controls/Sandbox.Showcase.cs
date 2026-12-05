@@ -110,24 +110,44 @@ public partial class Sandbox
 
     private void AddOrderButtons(Container row)
     {
-        Add(UnitActionKind.Move, "M · Идти", "M → указать место");
-        Add(UnitActionKind.AttackMove, _terminal is null ? "A · Атаковать / идти" : "A · В бой", "A → атаковать цель или двигаться с боем");
-        if (_terminal is not null) Add(UnitActionKind.Attack, "Цель", "Атаковать указанный объект");
-        if (!_bridges) Add(UnitActionKind.Enter, "Enter · Войти", "Enter → войти в транспорт или здание");
-        Add(UnitActionKind.Stop, "S · Стоп", "S → остановить и очистить очередь");
-        if (!_bridges)
+        if (_terminal is not null)
         {
-            Add(UnitActionKind.ReturnToBase, "J · На базу", "Вернуться на площадку для обслуживания");
-            Add(UnitActionKind.Land, "L · Посадка", "L → выбрать место посадки VTOL");
-            Add(UnitActionKind.ReloadDrone, "Отозвать дрон", "Вернуть дрон с частичным боезапасом. Перезарядка начнётся автоматически рядом с остановившимся оператором.");
+            Add(UnitActionKind.AttackMove, "A", "A → атаковать цель или двигаться с боем", "order-attack-move");
+            Add(UnitActionKind.Stop, "S", "S → остановить и очистить очередь", "order-stop");
+            Add(UnitActionKind.HoldPosition, "H", "H → удерживать позицию", "order-defend");
+            Add(UnitActionKind.Attack, "", "Атаковать указанный объект", "order-force-fire");
+            Add(UnitActionKind.Move, "M", "M → указать место", "order-move");
+            Add(UnitActionKind.Enter, "Enter", "Enter → войти в транспорт или здание", "action-load");
+            Add(UnitActionKind.ReturnToBase, "J", "J → вернуться на площадку для обслуживания", "action-rally");
+            Add(UnitActionKind.Land, "L", "L → выбрать место посадки VTOL", "action-deploy");
+            Add(UnitActionKind.ReloadDrone, "", "Вернуть дрон для перезарядки", "action-upgrade");
         }
-        Add(UnitActionKind.HoldPosition, _terminal is null ? "H · Удерживать" : "H · Держать", "H → удерживать позицию");
-
-        void Add(UnitActionKind kind, string text, string tooltip)
+        else
         {
-            var button = TerminalButton(text, tooltip, () => ActivateAction(
-                kind == UnitActionKind.Enter ? DefaultBoardingAction() : kind, Input.IsPhysicalKeyPressed(Key.Shift)));
-            button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            Add(UnitActionKind.Move, "M · Идти", "M → указать место");
+            Add(UnitActionKind.AttackMove, "A · Атаковать / идти", "A → атаковать цель или двигаться с боем");
+            if (!_bridges) Add(UnitActionKind.Enter, "Enter · Войти", "Enter → войти в транспорт или здание");
+            Add(UnitActionKind.Stop, "S · Стоп", "S → остановить и очистить очередь");
+            if (!_bridges)
+            {
+                Add(UnitActionKind.ReturnToBase, "J · На базу", "Вернуться на площадку для обслуживания");
+                Add(UnitActionKind.Land, "L · Посадка", "L → выбрать место посадки VTOL");
+                Add(UnitActionKind.ReloadDrone, "Отозвать дрон", "Вернуть дрон с частичным боезапасом. Перезарядка начнётся автоматически рядом с остановившимся оператором.");
+            }
+            Add(UnitActionKind.HoldPosition, "H · Удерживать", "H → удерживать позицию");
+        }
+
+        void Add(UnitActionKind kind, string text, string tooltip, string? icon = null)
+        {
+            void Activate() => ActivateAction(kind == UnitActionKind.Enter ? DefaultBoardingAction() : kind,
+                Input.IsPhysicalKeyPressed(Key.Shift));
+            var button = icon is null ? TerminalButton(text, tooltip, Activate) : HudTile(HudGlyph(icon), tooltip, text);
+            if (icon is null) button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            else
+            {
+                button.TooltipText = tooltip;
+                button.Pressed += Activate;
+            }
             _actionButtons.Add(kind, button);
             row.AddChild(button);
         }

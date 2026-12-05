@@ -176,17 +176,23 @@ public partial class Sandbox
                 button.Visible = _selection.Ids.ToArray().Any(id => _selectionPoses.TryGetValue(id, out var pose) &&
                     _catalog!.Units[pose.UnitType].EscortFor(pose.Upgrade.Completed) is { ReloadTicks: > 0 });
             if (kind == UnitActionKind.Land)
-                button.Text = _selection.Ids.ToArray().Any(id => _selectionPoses.TryGetValue(id, out var pose) &&
-                    _catalog!.Units[pose.UnitType].Weapon?.ConsumesSource == true) ? "L · Засада" : "L · Посадка";
+            {
+                bool ambush = _selection.Ids.ToArray().Any(id => _selectionPoses.TryGetValue(id, out var pose) &&
+                    _catalog!.Units[pose.UnitType].Weapon?.ConsumesSource == true);
+                if (_terminal is null) button.Text = ambush ? "L · Засада" : "L · Посадка";
+                else button.TooltipText = ambush ? "L → выбрать место засады" : "L → выбрать место посадки VTOL";
+            }
             var action = kind;
             if (kind == UnitActionKind.Enter)
             {
                 action = DefaultBoardingAction();
                 bool pickup = action == UnitActionKind.Pickup;
-                button.Text = pickup ? "Enter · Подхватить" : "Enter · Войти";
+                if (_terminal is null) button.Text = pickup ? "Enter · Подхватить" : "Enter · Войти";
                 button.TooltipText = pickup ? "Выберите свою наземную машину" : "Enter → войти в транспорт или здание";
             }
             button.Disabled = !CanIssue(action);
+            if (_terminal is not null && kind is UnitActionKind.Enter or UnitActionKind.ReturnToBase or UnitActionKind.Land)
+                button.Visible = !button.Disabled;
             button.Modulate = _armedAction == action ? ActiveButtonColor : Colors.White;
         }
     }
@@ -692,7 +698,7 @@ public partial class Sandbox
             _rtsOverlay.RallyExit = Screen(producer with { Previous = exit, Current = exit });
         }
         if (OverRtsPanel(_pointer))
-        { _rtsOverlay.CustomCursor = null; cursor = _actionButtons.Values.Any(button => button.Disabled && button.GetGlobalRect().HasPoint(_pointer)) ? RtsCursor.Unavailable : RtsCursor.Default; }
+        { _rtsOverlay.CustomCursor = null; cursor = _actionButtons.Values.Any(button => button.IsVisibleInTree() && button.Disabled && button.GetGlobalRect().HasPoint(_pointer)) ? RtsCursor.Unavailable : RtsCursor.Default; }
         _rtsOverlay.Cursor = cursor;
     }
     private void UpdateSelection(float alpha)

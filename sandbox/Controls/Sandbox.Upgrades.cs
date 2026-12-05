@@ -76,24 +76,28 @@ public partial class Sandbox
 
     private void AddUpgradeButtons()
     {
+        var row = (Container?)_terminalBuildCards ?? _customRow!;
         foreach (var upgrade in _catalog!.Units[_activeType].Upgrades)
         {
-            var button = IconButton(UpgradeLabel(upgrade.Id), null, 120);
+            var button = _terminal is null ? IconButton(UpgradeLabel(upgrade.Id), null, 120)
+                : CatalogueTile($"{UpgradeLabel(upgrade.Id)}\n{upgrade.Cost:N0}", HudGlyph("action-upgrade"));
             button.Pressed += () => ActivateUpgrade(upgrade);
             button.TooltipText = $"{UpgradeLabel(upgrade.Id)} · {upgrade.Cost:N0} кр.\n" +
                 (upgrade.DroneEscort is not null ? "Оператор заменяет дрон. Время подготовки равно времени производства дрона." :
                     upgrade.Support ? "Разместить оплаченный проект. Свободный инженер подъедет автоматически; другого можно назначить по проекту." : "Выполняется самостоятельно.");
-            _customRow!.AddChild(button);
+            row.AddChild(button);
             _upgradeButtons.Add(upgrade.Id, button);
         }
-        var cancel = IconButton("Отменить апгрейд", null, 120);
+        var cancel = _terminal is null ? IconButton("Отменить апгрейд", null, 120)
+            : CatalogueTile("Отменить", HudGlyph("action-cancel"));
+        cancel.TooltipText = "Отменить текущий апгрейд";
         cancel.Visible = false;
         cancel.Pressed += () =>
         {
             if (Selected() is { } pose && pose.Upgrade.Project is not null && Controls(pose.Upgrade.Payer))
                 CancelUpgrade(pose.Id, pose.Upgrade.Payer);
         };
-        _customRow!.AddChild(cancel);
+        row.AddChild(cancel);
         _upgradeButtons.Add("", cancel);
     }
 
@@ -105,8 +109,10 @@ public partial class Sandbox
             var poses = UpgradeTargets();
             button.Disabled = !poses.Any(p => UpgradeAvailable(p, upgrade, UpgradeOwner));
             var building = poses.FirstOrDefault(p => p.Upgrade.Project == upgrade.Id);
-            button.Text = building.Id == default ? UpgradeLabel(upgrade.Id) :
-                $"{UpgradeLabel(upgrade.Id)} {100 * building.Upgrade.Work / building.Upgrade.Required}%";
+            string label = UpgradeLabel(upgrade.Id);
+            button.Text = _terminal is not null
+                ? $"{label}\n{(building.Id == default ? upgrade.Cost.ToString("N0") : $"{100 * building.Upgrade.Work / building.Upgrade.Required}%")}"
+                : building.Id == default ? label : $"{label} {100 * building.Upgrade.Work / building.Upgrade.Required}%";
             if (upgrade.DroneEscort is not null)
                 button.Modulate = poses.Any(p => p.Upgrade.Completed == upgrade.Id || p.Upgrade.Project == upgrade.Id)
                     ? ActiveButtonColor : Colors.White;

@@ -41,9 +41,21 @@ public partial class Sandbox
             CheckSkirmish(_matchMenu!.Visible && _session!.IsPaused, "Match menu did not pause input and playback");
             ToggleMatchMenu();
             CheckSkirmish(!_matchMenu.Visible && _session!.IsPaused, "Closing menu lost the previous pause state");
-            _selection.Change([new(1)], SelectionChange.Replace); RefreshSelection(); ActivateCustom("truck", false, false);
+            _selection.Change([], SelectionChange.Replace);
+            RefreshSelection();
+            UpdateTerminal(frame, 1);
+            CheckSkirmish(!_terminalUnit!.Visible && !_terminalBuildPanel!.Visible && !_taskScroll!.Visible &&
+                !OverRtsPanel(GetViewport().GetVisibleRect().End - new Vector2(20, 20)), "Empty HUD blocks still occupy the playfield");
+            _selection.Change([new(1)], SelectionChange.Replace);
+            RefreshSelection();
+            CheckSkirmish(_customButtons["truck"].GetParent() == _terminalBuildCards && _actionButtons[UnitActionKind.Move] is { Text: "", Icon: not null },
+                "Production and icon-only orders are missing from their own HUD blocks");
+            for (int i = 0; i < 3; i++) ActivateCustom("truck", false, false);
             _selection.Change([new(5)], SelectionChange.Replace); RefreshSelection();
             CheckSkirmish(Controlled().Single().Value == 5 && CanIssue(UnitActionKind.Move), "Red player cannot be controlled");
+            _actionButtons[UnitActionKind.Move].EmitSignal(BaseButton.SignalName.Pressed);
+            CheckSkirmish(_armedAction == UnitActionKind.Move && _customButtons["capture"].GetParent() == _terminalActions,
+                "The unit HUD did not arm movement or separate abilities from production");
             ActivateCustom("capture", false, false);
             var target = frame.Poses.ToArray().Single(p => p.Id.Value == 9);
             CenterCamera(new Vector2(target.Current.X, target.Current.Y) / WorldPosition.UnitsPerCell);
@@ -53,7 +65,9 @@ public partial class Sandbox
             CheckSkirmish(!_rightHud && _armedCustom == "capture" && Controlled().Single().Value == 5 &&
                 ReferenceEquals(panel, _customButtons["capture"]), "Layout switch reset selection, targeting or actions");
             CheckSkirmish(GroundPoint(Playfield().GetCenter())!.Value.DistanceTo(before) < 0.001f, "Layout switch moved the world focus");
-            CheckSkirmish(CommandPoint(Playfield().End + new Vector2(-10, 10)) is null, "HUD accepts world targeting");
+            CheckSkirmish(_terminalProduction!.Vertical && !_tasksRow!.Vertical &&
+                _terminalResources!.GetParent() == _bottomResources &&
+                CommandPoint(_terminalRadar!.GetGlobalRect().GetCenter()) is null, "Bottom HUD has the wrong layout or accepts world targeting");
             ToggleTerminalLayout();
             CheckSkirmish(_rightHud && !DiagnosticsVisible, "Sidebar or hidden diagnostics did not restore");
             _pointer = Screen(target); UpdateRtsCursor();
@@ -64,10 +78,35 @@ public partial class Sandbox
         if (_skirmishCheck == 1)
         {
             if (frame.Tick < 1) return;
-            var task = frame.Tasks.ToArray().Single(t => t.Producer.Value == 1);
+            var queue = frame.Tasks.ToArray().Where(t => t.Producer.Value == 1).ToArray();
             var players = frame.Players.ToArray();
-            CheckSkirmish(task.Payer == 1 && players.Single(p => p.Id == 1).Credits == _skirmishBlueCredits - (task.Cost - task.UnpaidCost) &&
+            CheckSkirmish(queue.Length == 3 && queue.All(t => t.Payer == 1) &&
+                players.Single(p => p.Id == 1).Credits == _skirmishBlueCredits - queue.Sum(t => t.Cost - t.UnpaidCost) &&
                 players.Single(p => p.Id == 2).Credits == _skirmishRedCredits, "Production charged the wrong player");
+            _selection.Change([new(1)], SelectionChange.Replace);
+            RefreshSelection();
+            var tenOrders = Enumerable.Range(0, 10).Select(index => queue[0] with { Id = 10000 + index }).ToArray();
+            UpdateTerminalQueue(tenOrders);
+            CheckSkirmish(_terminalQueueButtons.Count == 2 && _terminalQueueButtons[10001].Badge.Text == "×9",
+                "Ten equal jobs must display one current job and nine waiting jobs");
+            var recipeCount = _catalog!.Units[_activeType].Products.Count;
+            tenOrders[5] = tenOrders[5] with { Product = (tenOrders[5].Product + 1) % recipeCount };
+            UpdateTerminalQueue([]);
+            UpdateTerminalQueue(tenOrders);
+            CheckSkirmish(_terminalQueueButtons.Count == 4 && _terminalQueueButtons[10001].Badge.Text == "×4" &&
+                _terminalQueueButtons[10006].Badge.Text == "×4", "A different recipe must separate waiting stacks");
+            UpdateCommandPanel(frame);
+            var current = _terminalQueueButtons[queue[0].Id];
+            var pending = _terminalQueueButtons[queue[1].Id];
+            CheckSkirmish(_taskScroll!.Visible && _tasksRow!.Vertical && _tasksRow.GetChildren().SequenceEqual([current.Button, pending.Button]) &&
+                current.Progress.Visible && !pending.Progress.Visible && pending.Badge.Text == "×2",
+                "The active order and waiting stack must have different tiles");
+            ToggleTerminalLayout();
+            CheckSkirmish(!_tasksRow!.Vertical && ReferenceEquals(_terminalQueueButtons[queue[1].Id].Button, pending.Button),
+                "Changing the HUD must turn the same queue into a horizontal row");
+            ToggleTerminalLayout();
+            pending.Button.EmitSignal(Control.SignalName.GuiInput,
+                new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Right });
             CheckSkirmish(frame.Poses.ToArray().Single(p => p.Id.Value == 5).Order.Kind == UnitActionKind.Capture, "Capture button did not issue a simulation action");
             _selection.Change([new(2), new(5)], SelectionChange.Replace); RefreshSelection();
             CheckSkirmish(Controlled().Length == 2 && CanIssue(UnitActionKind.Move), "Mixed player control failed");
@@ -113,12 +152,15 @@ public partial class Sandbox
                     new(point.X / 1024f, 0, point.Y / 1024f));
             }
             Place(2, Key.E, new(24 * 1024 + 512, 25 * 1024), new(27 * 1024 + 512, 30 * 1024));
-            Place(5, Key.T, new WorldPosition(59 * 1024 + 512, 37 * 1024));
+            Place(5, Key.E, new WorldPosition(61 * 1024 + 512, 37 * 1024));
             _skirmishCheck = 2; _session!.StepOnce(); return;
         }
         if (_skirmishCheck == 2)
         {
             if (frame.Tick < 2) return;
+            var activeTask = frame.Tasks.ToArray().Single(t => t.Producer.Value == 1);
+            var tasksClicked = _session!.GetCommandLog().Where(c => c.Kind == CommandKind.CancelTasks).Select(c => c.TaskId);
+            CheckSkirmish(tasksClicked.SequenceEqual([activeTask.Id + 2, activeTask.Id + 1]), "Cancel stack did not preserve the active task");
             CheckSkirmish(frame.ConstructionProjects.Length == 3 && _visibleProjects.Length == 1 && _visibleProjects[0].Owner == 2,
                 $"Red project visibility is wrong: total={frame.ConstructionProjects.Length}, visible={_visibleProjects.Length}, notice={_notice}");
             var engineer = frame.Poses.ToArray().Single(p => p.Id.Value == 2);
@@ -222,12 +264,17 @@ public partial class Sandbox
         {
             _selection.Change([new(1)], SelectionChange.Replace);
             RefreshSelection();
+            ActivateCustom("truck", false, true);
+            _session!.StepOnce();
             var yard = Selected()!.Value.Current;
             CenterCamera(new Vector2(yard.X, yard.Y) / WorldPosition.UnitsPerCell);
             var directory = Path.GetFullPath(_capturePath!);
             Directory.CreateDirectory(directory);
             _verificationDone = false;
             _skirmishCheck = 7;
+            for (int i = 0; i < 60 && _terminalQueueButtons.Count == 0; i++)
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            CheckSkirmish(_terminalQueueButtons.Count > 0, "The production queue could not be captured");
             foreach (var name in new[] { "terminal-right.png", "terminal-bottom.png" })
             {
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);

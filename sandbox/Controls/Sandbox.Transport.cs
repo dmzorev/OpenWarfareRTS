@@ -87,7 +87,7 @@ public partial class Sandbox
 
         int used = cargo.Sum(pose => _catalog.Units[pose.UnitType].Passenger!.Slots);
         _storedRow.AddChild(new Label { Text = $"Груз · {used}/{capacity}" });
-        var unload = IconButton("Вывести всех", null, 120);
+        var unload = _terminal is null ? IconButton("Вывести всех", null, 120) : HudTile(HudGlyph("action-unload"), "Вывести всех");
         unload.TooltipText = "Клик: выбрать точку. Двойной клик: выгрузить на месте.";
         unload.GuiInput += input =>
         {

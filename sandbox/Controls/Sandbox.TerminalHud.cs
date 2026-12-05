@@ -7,11 +7,16 @@ using OpenWarfareRTS.Godot.Controls;
 public partial class Sandbox
 {
     private static readonly Color TerminalAmber = new("#efbb60");
-    private const float SidebarWidth = 336, FooterHeight = 252;
+    private static readonly Color HudCyan = new("#72e5f4");
+    private const int FooterHeight = 278, BuildWidth = 272, QueueTileSize = 48, UnitWidth = 374, HudMargin = 12;
     private const string TerminalSettingsPath = "user://terminal.cfg";
-    private PanelContainer? _terminal, _diagnostics;
-    private BoxContainer? _terminalLayout;
-    private GridContainer? _terminalOrders, _terminalActions;
+    private Control? _terminal;
+    private PanelContainer? _diagnostics, _terminalRadar, _terminalUnitCard, _terminalBuildPanel, _bottomResources;
+    private VBoxContainer? _terminalUnit, _radarContent;
+    private HBoxContainer? _terminalNav;
+    private BoxContainer? _terminalProduction;
+    private ScrollContainer? _terminalBuildScroll;
+    private GridContainer? _terminalOrders, _terminalActions, _terminalBuildCards;
     private TerminalMinimap? _minimap;
     private Label? _terminalResources, _terminalSelection, _terminalNotice;
     private TextureRect? _terminalPortrait;
@@ -24,7 +29,7 @@ public partial class Sandbox
     private bool _rightHud = true, _edgeScroll = true, _allHealth, _pauseBeforeMenu, _focusStartingBase;
     private float _edgeSpeed = 0.7f;
 
-    private Color ActiveButtonColor => _terminal is null ? new(0.5f, 0.85f, 1) : TerminalAmber;
+    private Color ActiveButtonColor => HudCyan;
     private bool DiagnosticsVisible => _terminal is null || _diagnostics?.Visible == true;
     private bool OverRtsPanel(Vector2 pixel) => _rtsPanels.Exists(panel => panel.IsVisibleInTree() && panel.GetGlobalRect().HasPoint(pixel));
 
@@ -77,62 +82,107 @@ public partial class Sandbox
 
         var layer = new CanvasLayer { Layer = 2 };
         AddChild(layer);
-        _terminal = new PanelContainer { Name = "MilitaryTerminal", Theme = TerminalTheme() };
-        _terminal.AddThemeStyleboxOverride("panel", TerminalBox(new("#10150f"), new("#71815a"), 6));
+        _terminal = new Control { Name = "MatchHud", Theme = TerminalTheme(), MouseFilter = Control.MouseFilterEnum.Ignore };
         layer.AddChild(_terminal);
-        _rtsPanels.Add(_terminal);
-        _terminalLayout = new BoxContainer { Name = "Layout" };
-        _terminalLayout.AddThemeConstantOverride("separation", 6);
-        _terminal.AddChild(_terminalLayout);
+        _terminal.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
 
-        var radar = AddSection(_terminalLayout, "01   ТАКТИЧЕСКАЯ КАРТА");
-        _minimap = new TerminalMinimap { TeamColor = TeamMarkerColor, CustomMinimumSize = new(0, 112), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-        _minimap.TooltipText = "ЛКМ или перетаскивание · переместить камеру\nПолный обзор карты";
-        _minimap.Navigate += CenterCamera;
-        radar.AddChild(_minimap);
+        _terminalRadar = new PanelContainer { Name = "Radar" };
+        _terminal.AddChild(_terminalRadar);
+        _rtsPanels.Add(_terminalRadar);
+        var radar = _radarContent = new VBoxContainer();
+        _terminalRadar.AddChild(radar);
         _terminalResources = new Label { Text = "Кредиты · Энергия", TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
         radar.AddChild(_terminalResources);
-        var nav = new HBoxContainer();
+        _minimap = new TerminalMinimap { TeamColor = TeamMarkerColor, CustomMinimumSize = new(0, 144), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+        _minimap.TooltipText = "ЛКМ или перетаскивание · переместить камеру";
+        _minimap.Navigate += CenterCamera;
+        radar.AddChild(_minimap);
+        var nav = _terminalNav = new HBoxContainer();
         radar.AddChild(nav);
+        _rtsPanels.Add(nav);
+        nav.AddChild(TerminalButton("Меню", "Меню матча (Esc)", ToggleMatchMenu));
         _layoutButton = TerminalButton("", "Переключить расположение панели (F10)", ToggleTerminalLayout);
         nav.AddChild(_layoutButton);
-        nav.AddChild(TerminalButton("Меню", "Меню матча (Esc)", ToggleMatchMenu));
 
-        var selection = AddSection(_terminalLayout, "02   ВЫБРАННЫЕ ОБЪЕКТЫ");
-        var card = new HBoxContainer();
-        selection.AddChild(card);
-        _terminalPortrait = new TextureRect { CustomMinimumSize = new(56, 45), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered };
-        card.AddChild(_terminalPortrait);
-        var details = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        card.AddChild(details);
-        _terminalSelection = new Label { Text = "Выберите объект", TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
-        details.AddChild(_terminalSelection);
-        _terminalHealth = new ProgressBar { CustomMinimumSize = new(0, 6), ShowPercentage = false, Visible = false };
-        details.AddChild(_terminalHealth);
-        AddTypeStrip(selection);
-        AddSelectionExtras(selection);
-        _terminalNotice = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, MaxLinesVisible = 2, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
-        selection.AddChild(_terminalNotice);
+        _bottomResources = new PanelContainer { Name = "Resources", Visible = false };
+        _terminal.AddChild(_bottomResources);
+        _bottomResources.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
+        _bottomResources.OffsetLeft = -272;
+        _bottomResources.OffsetTop = HudMargin;
+        _bottomResources.OffsetRight = -HudMargin;
+        _bottomResources.OffsetBottom = 44;
+        _rtsPanels.Add(_bottomResources);
 
-        var commandPanel = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-        _terminalLayout.AddChild(commandPanel);
-        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        commandPanel.AddChild(scroll);
-        var commands = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        scroll.AddChild(commands);
-        commands.AddChild(TerminalHeading("03   ПРОИЗВОДСТВО И СПОСОБНОСТИ"));
-        _terminalActions = new GridContainer();
-        _customRow = _terminalActions;
-        commands.AddChild(_terminalActions);
-        AddTaskStrip(commands);
-        commands.AddChild(TerminalHeading("04   ПРИКАЗЫ"));
-        _terminalOrders = new GridContainer();
-        commands.AddChild(_terminalOrders);
-        AddOrderButtons(_terminalOrders);
-
-        if (_buildings) AddBuildingTools(commands);
+        AddTerminalUnitPanel();
+        AddTerminalProduction();
+        _terminalNotice = new Label { Position = new(12, 12), Size = new(360, 0), MouseFilter = Control.MouseFilterEnum.Ignore,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart, MaxLinesVisible = 2, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
+        _terminal.AddChild(_terminalNotice);
         ConfigureTerminalLayout();
+        _terminal.Resized += ConfigureTerminalLayout;
         AddMatchMenu();
+        if (_buildings) AddFootprintView();
+    }
+
+    private void AddTerminalUnitPanel()
+    {
+        _terminalUnit = new VBoxContainer { Name = "UnitHud", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+        _terminal!.AddChild(_terminalUnit);
+        AddTypeStrip(_terminalUnit);
+        _rtsPanels.Add(_typeScroll!);
+
+        _terminalUnitCard = new PanelContainer();
+        _terminalUnit.AddChild(_terminalUnitCard);
+        _rtsPanels.Add(_terminalUnitCard);
+        var card = new HBoxContainer();
+        _terminalUnitCard.AddChild(card);
+        var details = new VBoxContainer { CustomMinimumSize = new(114, 0) };
+        card.AddChild(details);
+        _terminalPortrait = new TextureRect { CustomMinimumSize = new(0, 55), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered };
+        details.AddChild(_terminalPortrait);
+        _terminalSelection = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, MaxLinesVisible = 4,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
+        details.AddChild(_terminalSelection);
+        _terminalHealth = new ProgressBar { CustomMinimumSize = new(0, 5), ShowPercentage = false };
+        details.AddChild(_terminalHealth);
+
+        var controls = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        card.AddChild(controls);
+        _terminalActions = new GridContainer { Columns = 5, Visible = false };
+        _customRow = _terminalActions;
+        controls.AddChild(_terminalActions);
+        _terminalOrders = new GridContainer { Columns = 5 };
+        controls.AddChild(_terminalOrders);
+        AddOrderButtons(_terminalOrders);
+        AddSelectionExtras(_terminalUnit);
+        _rtsPanels.Add(_storedScroll!);
+        _rtsPanels.Add(_cancelProject!);
+    }
+
+    private void AddTerminalProduction()
+    {
+        _terminalProduction = new BoxContainer { Name = "ProductionHud",
+            MouseFilter = Control.MouseFilterEnum.Ignore };
+        _terminal!.AddChild(_terminalProduction);
+        _taskScroll = new ScrollContainer { Visible = false, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            SizeFlagsVertical = Control.SizeFlags.ShrinkBegin, FollowFocus = false };
+        _terminalProduction.AddChild(_taskScroll);
+        _rtsPanels.Add(_taskScroll);
+        _tasksRow = new BoxContainer { Name = "ProductionQueue" };
+        _taskScroll.AddChild(_tasksRow);
+
+        _terminalBuildPanel = new PanelContainer { CustomMinimumSize = new(BuildWidth, 0),
+            SizeFlagsVertical = Control.SizeFlags.ShrinkBegin, Visible = false };
+        _terminalProduction.AddChild(_terminalBuildPanel);
+        _rtsPanels.Add(_terminalBuildPanel);
+        var catalogue = new VBoxContainer();
+        _terminalBuildPanel.AddChild(catalogue);
+        catalogue.AddChild(TerminalHeading("СТРОИТЕЛЬСТВО И УЛУЧШЕНИЯ"));
+        _terminalBuildScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        catalogue.AddChild(_terminalBuildScroll);
+        _terminalBuildCards = new GridContainer { Columns = 3 };
+        _terminalBuildScroll.AddChild(_terminalBuildCards);
     }
 
     private static VBoxContainer AddSection(Container parent, string heading)
@@ -147,22 +197,73 @@ public partial class Sandbox
 
     private void ConfigureTerminalLayout()
     {
-        _terminal!.SetAnchorsAndOffsetsPreset(_rightHud ? Control.LayoutPreset.RightWide : Control.LayoutPreset.BottomWide);
-        _terminal.OffsetLeft = _rightHud ? -SidebarWidth : 0;
-        _terminal.OffsetTop = _rightHud ? 0 : -FooterHeight;
-        _terminalLayout!.Vertical = _rightHud;
-        _terminalLayout.GetChild<Control>(0).CustomMinimumSize = _rightHud ? new(0, 244) : new(224, 0);
-        _terminalLayout.GetChild<Control>(1).CustomMinimumSize = _rightHud ? Vector2.Zero : new(242, 0);
-        _terminalOrders!.Columns = _rightHud ? 3 : 6;
-        UpdateTerminalActionColumns();
+        const int radarWidth = 224;
+        const int productionLeft = HudMargin * 2 + radarWidth;
+        const int productionRight = UnitWidth + HudMargin * 2;
+        var radar = _terminalRadar!;
+        radar.SetAnchorsAndOffsetsPreset(_rightHud ? Control.LayoutPreset.TopRight : Control.LayoutPreset.BottomLeft);
+        radar.OffsetLeft = _rightHud ? -358 : HudMargin;
+        radar.OffsetRight = _rightHud ? -HudMargin : HudMargin + radarWidth;
+        radar.OffsetTop = _rightHud ? HudMargin : -204;
+        radar.OffsetBottom = _rightHud ? 240 : -HudMargin;
+
+        var resourceParent = _rightHud ? (Control)_radarContent! : _bottomResources!;
+        var navParent = _rightHud ? (Control)_radarContent! : _terminal!;
+        if (_terminalResources!.GetParent() != resourceParent)
+        {
+            _terminalResources.Reparent(resourceParent, false);
+            resourceParent.MoveChild(_terminalResources, 0);
+            _terminalNav!.Reparent(navParent, false);
+            if (!_rightHud)
+            {
+                _terminalNav.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft);
+                _terminalNav.Position = new(HudMargin, HudMargin);
+            }
+        }
+        _bottomResources!.Visible = !_rightHud;
+        _terminalNotice!.Position = new(HudMargin, _rightHud ? HudMargin : 46);
+
+        var unit = _terminalUnit!;
+        unit.SetAnchorsAndOffsetsPreset(_rightHud ? Control.LayoutPreset.BottomLeft : Control.LayoutPreset.BottomRight);
+        unit.GrowVertical = Control.GrowDirection.Begin;
+        unit.OffsetLeft = _rightHud ? HudMargin : -(UnitWidth + HudMargin);
+        unit.OffsetRight = unit.OffsetLeft + UnitWidth;
+        unit.OffsetTop = unit.OffsetBottom = -HudMargin;
+        _typeScroll!.SizeFlagsHorizontal = _rightHud ? Control.SizeFlags.ShrinkBegin : Control.SizeFlags.ShrinkEnd;
+
+        var production = _terminalProduction!;
+        production.Vertical = !_rightHud;
+        production.Alignment = _rightHud ? BoxContainer.AlignmentMode.End : BoxContainer.AlignmentMode.Begin;
+        production.SetAnchorsAndOffsetsPreset(_rightHud ? Control.LayoutPreset.TopRight : Control.LayoutPreset.BottomWide);
+        production.GrowVertical = _rightHud ? Control.GrowDirection.End : Control.GrowDirection.Begin;
+        production.OffsetLeft = _rightHud ? -(BuildWidth + QueueTileSize + 36) : productionLeft;
+        production.OffsetRight = _rightHud ? -HudMargin : -productionRight;
+        production.OffsetTop = production.OffsetBottom = _rightHud ? 252 : -HudMargin;
+
+        _tasksRow!.Vertical = _rightHud;
+        _taskScroll!.HorizontalScrollMode = _rightHud ? ScrollContainer.ScrollMode.Disabled : ScrollContainer.ScrollMode.Auto;
+        _taskScroll.VerticalScrollMode = _rightHud ? ScrollContainer.ScrollMode.Auto : ScrollContainer.ScrollMode.Disabled;
+        _taskScroll.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+        _terminalBuildCards!.Columns = _rightHud ? 3 : Math.Clamp(((int)_terminal!.Size.X - productionLeft - productionRight - 28) / 80, 3, 6);
+        _terminalBuildPanel!.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+        _terminalBuildPanel.CustomMinimumSize = new(_rightHud ? BuildWidth : 0, 0);
         _layoutButton!.Text = _rightHud ? "Панель вниз" : "Панель вправо";
+        FitTerminalProduction();
     }
 
-    private void UpdateTerminalActionColumns()
+    private void FitTerminalProduction()
     {
-        if (_terminalActions is null) return;
-        bool wideButtons = _activeType >= 0 && _catalog?.Units[_activeType].Upgrades.Count > 0;
-        _terminalActions.Columns = wideButtons ? (_rightHud ? 2 : 3) : (_rightHud ? 4 : 8);
+        int cards = _terminalBuildCards!.GetChildren().Count(node => ((Control)node).Visible);
+        int columns = _terminalBuildCards.Columns;
+        int queueCount = _tasksRow!.GetChildCount();
+        int tileSpan = queueCount * (QueueTileSize + 4);
+        int bottomQueueWidth = Math.Max(BuildWidth, (int)_terminalProduction!.Size.X);
+        int height = _rightHud ? Math.Max(68, (int)_terminal!.Size.Y - 264) : FooterHeight - (queueCount == 0 ? 12 : 72);
+        _terminalBuildPanel!.Visible = cards > 0;
+        _terminalBuildScroll!.CustomMinimumSize = new(0, Math.Min(Math.Max(68, height - 42), (cards + columns - 1) / columns * 68));
+        _taskScroll!.CustomMinimumSize = _rightHud
+            ? new(QueueTileSize + 12, Math.Min(height, tileSpan))
+            : new(Math.Min(bottomQueueWidth, tileSpan), QueueTileSize + (tileSpan > bottomQueueWidth ? 10 : 0));
     }
 
     private void ToggleTerminalLayout()
@@ -301,13 +402,7 @@ public partial class Sandbox
         if (_networkMode == 0) _session.SetPlayback(_playbackSpeed, _paused);
     }
 
-    private Rect2 Playfield()
-    {
-        var field = GetViewport().GetVisibleRect();
-        if (_terminal is not null)
-            field.Size -= _rightHud ? new Vector2(SidebarWidth, 0) : new Vector2(0, FooterHeight);
-        return field;
-    }
+    private Rect2 Playfield() => GetViewport().GetVisibleRect();
 
     private void CenterCamera(Vector2 world)
     {
@@ -345,6 +440,8 @@ public partial class Sandbox
         _terminalNotice.TooltipText = _terminalNotice.Text;
 
         var pose = Selected();
+        _terminalUnit!.Visible = pose is not null || _selectedProject.Value != 0;
+        _terminalUnitCard!.Visible = pose is not null;
         if (pose is { } selected)
         {
             string name = _catalog!.Presentations[selected.UnitType].Name;

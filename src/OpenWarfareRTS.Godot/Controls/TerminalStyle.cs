@@ -4,9 +4,9 @@ namespace OpenWarfareRTS.Godot.Controls;
 
 public static class TerminalStyle
 {
-    private static readonly Color TerminalInk = new("#dce6c8");
-    private static readonly Color TerminalAmber = new("#efbb60");
-    private static readonly Color TerminalOlive = new("#59654b");
+    private static readonly Color TerminalInk = new("#e2f1f3");
+    private static readonly Color TerminalCyan = new("#72e5f4");
+    private static readonly Color TerminalBorder = new("#426970");
 
     public static StyleBoxFlat Box(Color background, Color border, int padding = 6) => new()
     {
@@ -19,23 +19,24 @@ public static class TerminalStyle
     public static Theme CreateTheme()
     {
         var theme = new Theme { DefaultFontSize = 13 };
-        theme.SetStylebox("panel", "PanelContainer", Box(new("#131911"), TerminalOlive, 8));
-        theme.SetStylebox("normal", "Button", Box(new("#21291c"), TerminalOlive));
-        theme.SetStylebox("hover", "Button", Box(new("#353d26"), TerminalInk));
-        theme.SetStylebox("pressed", "Button", Box(new("#393220"), TerminalAmber));
-        theme.SetStylebox("disabled", "Button", Box(new("#181d16"), new("#343e2f")));
+        theme.SetStylebox("panel", "PanelContainer", Box(new(0.055f, 0.095f, 0.11f, 0.95f), TerminalBorder, 8));
+        theme.SetStylebox("normal", "Button", Box(new(0.083f, 0.16f, 0.18f, 0.96f), TerminalBorder, 4));
+        theme.SetStylebox("hover", "Button", Box(new("#20424a"), TerminalCyan, 4));
+        theme.SetStylebox("pressed", "Button", Box(new("#105565"), TerminalCyan, 4));
+        theme.SetStylebox("disabled", "Button", Box(new("#142127"), new("#2c424a"), 4));
         theme.SetColor("font_color", "Button", TerminalInk);
-        theme.SetColor("font_disabled_color", "Button", new("#85907a"));
+        theme.SetColor("font_disabled_color", "Button", new("#788c93"));
+        theme.SetColor("icon_disabled_color", "Button", new("#788c93"));
         theme.SetColor("font_color", "Label", TerminalInk);
-        theme.SetStylebox("background", "ProgressBar", Box(new("#0d130d"), new("#394733"), 0));
-        theme.SetStylebox("fill", "ProgressBar", Box(new("#80a653"), new("#80a653"), 0));
+        theme.SetStylebox("background", "ProgressBar", Box(new("#102128"), new("#355860"), 0));
+        theme.SetStylebox("fill", "ProgressBar", Box(new("#4fc7da"), new("#4fc7da"), 0));
         return theme;
     }
 
     public static Label Heading(string text)
     {
         var heading = new Label { Text = text };
-        heading.AddThemeColorOverride("font_color", TerminalAmber);
+        heading.AddThemeColorOverride("font_color", TerminalCyan);
         heading.AddThemeFontSizeOverride("font_size", 13);
         return heading;
     }
