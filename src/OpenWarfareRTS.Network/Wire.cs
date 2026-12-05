@@ -18,7 +18,7 @@ internal static class Wire
         CommandKind.PlanConstruction, CommandKind.BuildSite, CommandKind.CancelConstruction,
         CommandKind.StartUpgrade, CommandKind.CancelUpgrade, CommandKind.Transform, CommandKind.Land,
         CommandKind.ReturnToBase, CommandKind.AttackContact, CommandKind.Aim, CommandKind.ClearAim, CommandKind.Pickup,
-        CommandKind.Defend, CommandKind.Follow, CommandKind.SetStance];
+        CommandKind.Defend, CommandKind.Follow, CommandKind.SetStance, CommandKind.Patrol];
     internal static byte[] Pack(Action<BinaryWriter> write)
     {
         using var s = new MemoryStream();
@@ -74,6 +74,8 @@ internal static class Wire
                     throw new InvalidDataException("Invalid stance intent.");
                 if (c.Kind == CommandKind.Follow && c.TargetEntity == default)
                     throw new InvalidDataException("Follow requires an actor target.");
+                if (c.Kind == CommandKind.Patrol && c.TargetEntity != default)
+                    throw new InvalidDataException("Patrol requires a ground point.");
                 if (kind < 0 || c != supported || c.Tick != tick || c.Issuer != player || c.Sequence <= 0)
                     throw new InvalidDataException("Unsupported player intent or stamp.");
                 w.Write((byte)(kind + 1)); w.Write(c.Sequence); w.Write(c.Entity.Value);

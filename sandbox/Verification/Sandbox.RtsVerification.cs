@@ -129,6 +129,24 @@ public partial class Sandbox
                 Check(_selectionPoses[new(1)].Order.QueuedCount == 0 && _selectionPoses[new(1)].Previous == _selectionPoses[new(1)].Current, "UI Stop did not replace the queue");
                 Check(_session!.GetCommandLog().Length == 3 && _session.GetCommandLog()[^1].Kind == CommandKind.Stop, "UI button bypassed action dispatch or mouse clicked through HUD");
                 Check(_selectionRing!.Multimesh.VisibleInstanceCount == 2, "Multi-selection rings are not batched");
+                KeyInput(Key.G);
+                Check(_armedAction == UnitActionKind.Patrol, "G did not arm Patrol");
+                _UnhandledInput(new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Left, Position = Pixel(new(26 * 1024, 18 * 1024)) });
+                _UnhandledInput(new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Left, ShiftPressed = true,
+                    Position = Pixel(new(30 * 1024, 18 * 1024)) });
+                _UnhandledInput(new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Right, ShiftPressed = true,
+                    Position = Pixel(new(28 * 1024, 18 * 1024)) });
+                _rtsCheck = 3; KeyInput(Key.N); return;
+            }
+            if (_rtsCheck == 3 && tick >= 3)
+            {
+                var log = _session!.GetCommandLog();
+                Check(log.Length == 6 && log[3].Kind == CommandKind.Patrol && !log[3].Queued &&
+                    log[4].Kind == CommandKind.Patrol && log[4].Queued && log[5].Kind == CommandKind.MoveSelected && log[5].Queued,
+                    "Patrol targeting did not dispatch the initial point, appended point and queued successor");
+                Check(_selectionPoses[new(1)].Order is { Kind: UnitActionKind.Patrol, QueuedCount: 1 } &&
+                    _selectionPoses[new(2)].Order is { Kind: UnitActionKind.Patrol, QueuedCount: 1 },
+                    "The simulation did not keep one patrol and one queued successor per group member");
                 _verificationDone = true; FinishRtsCapture();
             }
         }

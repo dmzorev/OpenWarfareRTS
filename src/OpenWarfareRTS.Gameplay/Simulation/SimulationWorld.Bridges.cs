@@ -213,6 +213,11 @@ public sealed partial class SimulationWorld
 
     private void ReplanBridgeMove(int index, UnitOrder order)
     {
+        if (order.Kind == UnitActionKind.Patrol)
+        {
+            AdvancePatrol(index, order.PatrolPoint, arrived: false);
+            return;
+        }
         var actor = _entityHandles[index];
         int type = actor.Get<EntityIdentity>().Type;
         var planner = SelectRoutePlanner(type, actor.Get<SpatialState>().Position, order.Position);

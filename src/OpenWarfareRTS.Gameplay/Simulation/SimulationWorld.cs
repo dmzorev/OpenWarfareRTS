@@ -246,6 +246,11 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             throw new ArgumentException("Follow requires an actor target.", batchArgument);
         if (command.Kind == CommandKind.Defend && command.TargetEntity == default)
             ValidatePosition(command.Position);
+        if (command.Kind == CommandKind.Patrol)
+        {
+            if (command.TargetEntity != default) throw new ArgumentException("Patrol requires a ground point.", batchArgument);
+            ValidatePosition(command.Position);
+        }
         if (command.Kind is CommandKind.Move or CommandKind.MoveAll or CommandKind.MoveGroup or CommandKind.Scatter or CommandKind.Spawn or CommandKind.BlockCell or CommandKind.UnblockCell or CommandKind.Aim or CommandKind.AttackMove or CommandKind.MoveSelected or CommandKind.UseAbility or CommandKind.PlaceProduced or CommandKind.SetRally or CommandKind.UnloadAt or CommandKind.PlanConstruction or CommandKind.Land)
             ValidatePosition(command.Position);
         if (command.Kind == CommandKind.Transform)
@@ -348,7 +353,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                     externalCargo ? facing.PreviousBodyFacing : facing.PreviousWeaponFacing, externalCargo ? facing.BodyFacing : facing.WeaponFacing,
                     bodyAnimation, entityPresentation.WeaponAnimation, states),
                 new(entityOrders.ActiveOrder.Kind, entityOrders.OrderPhase,
-                    entityOrders.HasOrder && (entityOrders.ActiveOrder.GlobalRoute || entityOrders.ActiveOrder.Kind == UnitActionKind.AttackMove) ? entityOrders.ActiveOrder.Position : entityMotion.Target, entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Build or UnitActionKind.UpgradeSupport or UnitActionKind.Capture or UnitActionKind.Pickup ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget, entityOrders.PendingOrders?.Count ?? 0, entityCombat.WeaponReadyTick, capture.Progress, capture.Duration), health, weaponOffset, entityCombat.Weapons.Length, GroundMovement.IsStranded(entity), rally.HasRally, rally.Rally, carrier, construction, entityOrders.AutoBuild, supply, upgrade, captureTarget)
+                    entityOrders.HasOrder && (entityOrders.ActiveOrder.GlobalRoute || entityOrders.ActiveOrder.Kind is UnitActionKind.AttackMove or UnitActionKind.Patrol) ? entityOrders.ActiveOrder.Position : entityMotion.Target, entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Build or UnitActionKind.UpgradeSupport or UnitActionKind.Capture or UnitActionKind.Pickup ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget, entityOrders.PendingOrders?.Count ?? 0, entityCombat.WeaponReadyTick, capture.Progress, capture.Duration), health, weaponOffset, entityCombat.Weapons.Length, GroundMovement.IsStranded(entity), rally.HasRally, rally.Rally, carrier, construction, entityOrders.AutoBuild, supply, upgrade, captureTarget)
                 { Stance = entityOrders.Stance, Cloaked = IsOpticallyConcealed(entity), UnderBridge = underBridge, Emitter = ReadEmitterVisual(entity), QuarterTurns = type.Footprint is not null ? RotationOf(entity) : 0, Transformation = transformation,
                     ExternalCargo = externalCargo, Transit = ReadTransitPose(entityIdentity.Id),
                     TransitEndpoint = ReadTransitEndpointPose(entityIdentity.Id, type),
@@ -479,7 +484,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             TransportSystem.Apply(_transport, this, command);
             return;
         }
-        if (command.Kind is CommandKind.Move or CommandKind.MoveGroup or CommandKind.MoveSelected or CommandKind.AttackMove or CommandKind.AttackTarget or CommandKind.RepairTarget or CommandKind.CaptureTarget or CommandKind.Stop or CommandKind.HoldPosition or CommandKind.Land or CommandKind.ReturnToBase or CommandKind.Defend or CommandKind.Follow)
+        if (command.Kind is CommandKind.Move or CommandKind.MoveGroup or CommandKind.MoveSelected or CommandKind.AttackMove or CommandKind.AttackTarget or CommandKind.RepairTarget or CommandKind.CaptureTarget or CommandKind.Stop or CommandKind.HoldPosition or CommandKind.Land or CommandKind.ReturnToBase or CommandKind.Defend or CommandKind.Follow or CommandKind.Patrol)
         {
             if (command.Kind == CommandKind.Stop) StopTransit(command);
             var members = Recipients(command);
@@ -488,11 +493,12 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             if (members.Length == 0) return;
             var action = command.Kind switch { CommandKind.AttackMove => UnitActionKind.AttackMove, CommandKind.AttackTarget => UnitActionKind.Attack, CommandKind.RepairTarget => UnitActionKind.Repair, CommandKind.CaptureTarget => UnitActionKind.Capture,
                 CommandKind.Land => UnitActionKind.Land, CommandKind.ReturnToBase => UnitActionKind.ReturnToBase, CommandKind.Stop => UnitActionKind.Stop, CommandKind.HoldPosition => UnitActionKind.HoldPosition,
-                CommandKind.Defend => UnitActionKind.Defend, CommandKind.Follow => UnitActionKind.Follow, _ => UnitActionKind.Move };
+                CommandKind.Defend => UnitActionKind.Defend, CommandKind.Follow => UnitActionKind.Follow,
+                CommandKind.Patrol => UnitActionKind.Patrol, _ => UnitActionKind.Move };
             if (_aircraft.Count > 0)
             {
                 var flying = members.Where(i => IsAircraft(_entityHandles[i])).ToArray();
-                AirMovement.AssignGroup(command.Position, flying, action is UnitActionKind.Move or UnitActionKind.AttackMove, Width, Depth,
+                AirMovement.AssignGroup(command.Position, flying, action is UnitActionKind.Move or UnitActionKind.AttackMove or UnitActionKind.Patrol, Width, Depth,
                     (index, target) =>
                     {
                         var order = new UnitOrder(action, target, command.TargetEntity);
@@ -503,7 +509,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 members = members.Where(i => !IsAircraft(_entityHandles[i])).ToArray();
             }
             if (members.Length == 0) return;
-            if (_navigation is not null && (command.Kind is CommandKind.MoveGroup or CommandKind.MoveSelected || command.Kind == CommandKind.AttackMove && members.Length > 1))
+            if (_navigation is not null && (command.Kind is CommandKind.MoveGroup or CommandKind.MoveSelected ||
+                command.Kind is CommandKind.AttackMove or CommandKind.Patrol && members.Length > 1))
                 SetGroupTarget(command.Position, members, action, command.Queued);
             else
             {
@@ -617,7 +624,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         if (!replacing && stamped && _baseGrid is not null) CommitGrid(ComposeFootprints(_baseGrid));
     }
 
-    private bool SetTarget(int index, WorldPosition position)
+    private bool SetTarget(int index, WorldPosition position, bool requireMove = false)
     {
         ref var entity = ref _entityHandles[index];
         ref var entitySpatial = ref entity.Get<SpatialState>();
@@ -626,7 +633,11 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         { EmitEvent(new(Tick, WorldEventKind.InvalidOrder, entityIdentity.Id)); return false; }
         if (IsAircraft(entity))
         {
-            GroundMovement.SetAirTarget(entity, position, _types[entityIdentity.Type].Body, Width, Depth);
+            var body = _types[entityIdentity.Type].Body;
+            if (requireMove && Math.Clamp(position.X, body.HalfWidth, Width - body.HalfWidth) == entitySpatial.Position.X &&
+                Math.Clamp(position.Y, body.HalfHeight, Depth - body.HalfHeight) == entitySpatial.Position.Y)
+                return false;
+            GroundMovement.SetAirTarget(entity, position, body, Width, Depth);
             return true;
         }
         if (_navigation is not null)
@@ -643,15 +654,17 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             position = resolved;
             if (_underpassNavigation is not null)
             {
+                position = position with { Elevation = planner.Grid.SurfaceElevationAt(position) };
+                if (requireMove && position == entitySpatial.Position) return false;
                 if (planner == _underpassNavigation) _lowerRoutes.Add(entityIdentity.Id);
                 else _lowerRoutes.Remove(entityIdentity.Id);
-                position = position with { Elevation = planner.Grid.SurfaceElevationAt(position) };
             }
         }
         else if (!StopAllowed(entityIdentity.Type, position))
         { EmitEvent(new(Tick, WorldEventKind.NoRoute, entityIdentity.Id, position, entityIdentity.Type)); return false; }
         var target = _mechanics.SpatialMovement || _underpassNavigation is not null
             ? position : GroundPosition(position, entitySpatial.Position.Elevation);
+        if (requireMove && target == entitySpatial.Position) return false;
         GroundMovement.SetTarget(entity, target, _navigation);
         return true;
     }

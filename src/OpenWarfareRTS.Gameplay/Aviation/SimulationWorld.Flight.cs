@@ -205,7 +205,7 @@ public sealed partial class SimulationWorld
         bool forward = TypeOf(actor).Flight!.Mode == FlightMode.ForwardFlight;
         flight.ServiceResume = forward ? orders.ActiveOrder.Kind switch
         {
-            UnitActionKind.AttackMove => orders.ActiveOrder.Position,
+            UnitActionKind.AttackMove or UnitActionKind.Patrol => orders.ActiveOrder.Position,
             UnitActionKind.Move when actor.Get<MotionState>().Target != default => actor.Get<MotionState>().Target,
             _ => position
         } : position;
@@ -355,7 +355,7 @@ public sealed partial class SimulationWorld
                 Halt(_indices[id]);
             }
             if (definition.Ammo > 0 && f.Ammo == 0 && !_escortSorties.ContainsKey(id) && !f.ReturnRequested && orders.HasOrder &&
-                orders.ActiveOrder.Kind is UnitActionKind.Attack or UnitActionKind.AttackMove or UnitActionKind.AttackContact)
+                orders.ActiveOrder.Kind is UnitActionKind.Attack or UnitActionKind.AttackMove or UnitActionKind.Patrol or UnitActionKind.AttackContact)
                 RequestAirService(actor);
             bool go = motion.Moving || definition.Mode == FlightMode.ForwardFlight && orders.HasOrder &&
                 orders.ActiveOrder.Kind is UnitActionKind.Attack or UnitActionKind.AttackMove or UnitActionKind.AttackContact;

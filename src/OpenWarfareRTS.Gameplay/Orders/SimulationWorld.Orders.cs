@@ -38,6 +38,13 @@ public sealed partial class SimulationWorld
         ref var entity = ref _entityHandles[index];
         var entityIdentity = entity.Get<EntityIdentity>();
         ref var entityOrders = ref entity.Get<OrderState>();
+        if (order.Kind == UnitActionKind.Patrol)
+        {
+            if (!TypeOf(entity).Movable || UpgradeImmobilizes(entity))
+            { EmitEvent(new(Tick, WorldEventKind.InvalidOrder, entityIdentity.Id)); return; }
+            if (queued && AppendPatrolPoint(entity, order.Position)) return;
+            order = order with { PatrolRoute = [order.Position] };
+        }
         if (queued && (entityOrders.HasOrder || entityOrders.PendingOrders is { Count: > 0 }))
         {
             entityOrders.PendingOrders ??= new();
@@ -146,6 +153,15 @@ public sealed partial class SimulationWorld
                 }
             }
         }
+        else if (order.Kind == UnitActionKind.Patrol)
+        {
+            order = order with { PatrolRoute = [entity.Get<SpatialState>().Position, .. order.PatrolRoute!] };
+            if (!SetPatrolLeg(index, ref order, 1, out bridgeWaiting))
+            {
+                EmitEvent(new(Tick, WorldEventKind.InvalidOrder, entityIdentity.Id, order.Position));
+                return false;
+            }
+        }
         else if (anchorOrder && order.Target == default)
         {
             if (TypeOf(entity).Movable)
@@ -167,7 +183,8 @@ public sealed partial class SimulationWorld
         else if (order.Kind is UnitActionKind.Stop or UnitActionKind.HoldPosition)
         { if (!_types[entityIdentity.Type].Movable) Halt(index); else if (!SetTarget(index, entity.Get<SpatialState>().Position)) return false; }
         else Halt(index);
-        if (order.Kind is not (UnitActionKind.Move or UnitActionKind.AttackMove)) _journeys.Remove(entityIdentity.Id.Value);
+        if (order.Kind is not (UnitActionKind.Move or UnitActionKind.AttackMove or UnitActionKind.Patrol))
+            _journeys.Remove(entityIdentity.Id.Value);
         BeforeFlightOrder(entity);
         CancelTransformation(entityIdentity.Id, stop: false);
         if (entityOrders.CombatTarget.Value != 0 || order.Kind is UnitActionKind.Stop or UnitActionKind.HoldPosition)
@@ -261,6 +278,7 @@ public sealed partial class SimulationWorld
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Capture) { _capture!.Advance(entity, Tick); continue; }
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Ability) { UpdateAbilityOrder(i); continue; }
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.AttackContact) { UpdateContactOrder(i); continue; }
+            if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Patrol) { UpdatePatrolOrder(i); continue; }
             bool repair = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Repair;
             var weapon = OrderWeapon(i, repair, entityOrders.HasOrder ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget,
                 designate: entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Attack or UnitActionKind.AttackMove);
@@ -388,7 +406,19 @@ public sealed partial class SimulationWorld
             WriteMemory(entityOrders.Attackers);
             WriteMemory(entityOrders.ProtectedAttackers);
         }
-        void Write(UnitOrder order) { writer.Write((int)order.Kind); writer.Write(order.Position.X); writer.Write(order.Position.Y); writer.Write(order.Position.Elevation); writer.Write(order.Target.Value); writer.Write(order.Group); writer.Write(order.Cohort); writer.Write(order.Ability); if (order.Kind == UnitActionKind.AttackContact) writer.Write(order.ContactId); if (order.Kind == UnitActionKind.Enter) writer.Write(order.BoardingRevision); if (order.GlobalRoute) writer.Write(-41); }
+        void Write(UnitOrder order)
+        {
+            writer.Write((int)order.Kind); writer.Write(order.Position.X); writer.Write(order.Position.Y); writer.Write(order.Position.Elevation); writer.Write(order.Target.Value); writer.Write(order.Group); writer.Write(order.Cohort); writer.Write(order.Ability);
+            if (order.Kind == UnitActionKind.AttackContact) writer.Write(order.ContactId);
+            if (order.Kind == UnitActionKind.Enter) writer.Write(order.BoardingRevision);
+            if (order.GlobalRoute) writer.Write(-41);
+            if (order.Kind != UnitActionKind.Patrol) return;
+            writer.Write(order.PatrolPoint);
+            writer.Write(order.PatrolRoute?.Count ?? 0);
+            if (order.PatrolRoute is { } route)
+                foreach (var point in route)
+                { writer.Write(point.X); writer.Write(point.Y); writer.Write(point.Elevation); }
+        }
         void WritePoint(WorldPosition? point)
         {
             writer.Write(point.HasValue);

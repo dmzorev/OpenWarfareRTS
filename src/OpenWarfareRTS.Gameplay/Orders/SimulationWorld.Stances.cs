@@ -21,6 +21,15 @@ public sealed partial class SimulationWorld
             if (orders.Stance == stance) continue;
             bool wasPursuing = CanPursue(orders.Stance);
             orders.Stance = stance;
+            if (orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.Patrol)
+            {
+                if (orders.CombatTarget != default && (stance == UnitStance.HoldFire || wasPursuing && !CanPursue(stance)))
+                    ResumePatrolAfterCombat(index);
+                else orders.DefenseOrigin = stance == UnitStance.Defensive && orders.CombatTarget != default
+                    ? actor.Get<SpatialState>().Position : null;
+                ClearAutomaticAim(index);
+                continue;
+            }
             if (orders.HasOrder && orders.ActiveOrder.Kind is not (UnitActionKind.AttackMove or UnitActionKind.Defend))
                 continue;
             if (orders.DefenseOrigin is { } anchor && !orders.HasOrder && stance != UnitStance.Aggressive)
@@ -183,7 +192,7 @@ public sealed partial class SimulationWorld
                 (orders.OrderStarted == Tick || refresh))
             {
                 WeaponDefinition selected = weapon;
-                target = AcquireDefendTarget(index, center, range, pursue, ref selected);
+                target = AcquireRouteTarget(index, center, range, pursue, ref selected);
                 weapon = selected;
             }
         }
@@ -256,12 +265,12 @@ public sealed partial class SimulationWorld
         }
     }
 
-    private int AcquireDefendTarget(int index, WorldPosition center, int range, bool pursue, ref WeaponDefinition weapon)
+    private int AcquireRouteTarget(int index, WorldPosition? center, int range, bool pursue, ref WeaponDefinition weapon)
     {
         var actor = _entityHandles[index];
         var type = TypeOf(actor);
         int enabled = type.EnabledMounts(CompletedUpgrade(actor));
-        int best = AcquireWeaponTarget(index, weapon, range, guard: pursue, guardCenter: center, automatic: true);
+        int best = Acquire(weapon);
         long distance = best < 0 ? long.MaxValue : ActorDistanceSquared(actor, _entityHandles[best]);
         var firstWeapon = weapon;
         for (int i = 0; i < type.Weapons.Count; i++)
@@ -269,7 +278,7 @@ public sealed partial class SimulationWorld
             var other = type.Weapons[i].Weapon;
             if (other == firstWeapon || (enabled & (1 << i)) == 0 || other.Effect != WeaponEffect.Damage || !CanAutoFireMount(actor, i))
                 continue;
-            int candidate = AcquireWeaponTarget(index, other, range, guard: pursue, guardCenter: center, automatic: true);
+            int candidate = Acquire(other);
             if (candidate < 0) continue;
             long next = ActorDistanceSquared(actor, _entityHandles[candidate]);
             if (best >= 0 && (next > distance || next == distance &&
@@ -280,6 +289,9 @@ public sealed partial class SimulationWorld
             weapon = other;
         }
         return best;
+
+        int Acquire(WeaponDefinition mount) => AcquireWeaponTarget(index, mount,
+            !pursue && !center.HasValue ? Math.Min(range, mount.Range) : range, guard: pursue, guardCenter: center, automatic: true);
     }
 
     private bool TryGuardRepair(int index, EntityId ward, out WeaponDefinition repair)

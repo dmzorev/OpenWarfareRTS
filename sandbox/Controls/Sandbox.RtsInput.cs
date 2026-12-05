@@ -19,6 +19,7 @@ public partial class Sandbox
     private readonly HashSet<EntityId> _recallableDroneOperators = [];
     private float _displayAlpha = 1;
     private readonly Dictionary<UnitActionKind, Button> _actionButtons = new();
+    private bool _patrolPointPlaced;
     private readonly Dictionary<UnitStance, Button> _stanceButtons = new();
     private readonly Dictionary<Locomotor, DestinationResolver> _cursorResolvers = new();
     private NavigationGrid? _cursorGrid;
@@ -395,7 +396,7 @@ public partial class Sandbox
         if (kind is UnitActionKind.Unload or UnitActionKind.UnloadAt) return SelectedTransports().Length > 0;
         return _canControl && kind switch { UnitActionKind.Attack => _canAttack, UnitActionKind.AttackMove => _canAttackMove,
             UnitActionKind.Repair => _canRepair, UnitActionKind.Move => _canMove,
-            UnitActionKind.Follow => Controlled().Any(id => CanFollow(id, default)),
+            UnitActionKind.Follow or UnitActionKind.Patrol => Controlled().Any(id => CanFollow(id, default)),
             UnitActionKind.Defend => StanceRecipients().Any(), _ => true };
     }
     public bool ActivateAction(UnitActionKind kind, bool queued = false)
@@ -403,8 +404,8 @@ public partial class Sandbox
         ResetPlacementRotation();
         _armedCustom = null; _panelDirty = true; _placing = false; _productionPlacement = null; _sitePlacement = null;
         if (!CanIssue(kind)) { _notice = "Действие недоступно текущему выбору."; return false; }
-        if (kind is UnitActionKind.Move or UnitActionKind.Defend or UnitActionKind.Follow or UnitActionKind.AttackMove or UnitActionKind.Attack or UnitActionKind.Repair or UnitActionKind.Enter or UnitActionKind.Pickup or UnitActionKind.UnloadAt or UnitActionKind.Land)
-        { _armedAction = kind; _queueArmed = queued; _pointerDown = false; if (_rtsOverlay is not null) _rtsOverlay.Marquee = null; }
+        if (kind is UnitActionKind.Move or UnitActionKind.Defend or UnitActionKind.Follow or UnitActionKind.Patrol or UnitActionKind.AttackMove or UnitActionKind.Attack or UnitActionKind.Repair or UnitActionKind.Enter or UnitActionKind.Pickup or UnitActionKind.UnloadAt or UnitActionKind.Land)
+        { _armedAction = kind; _queueArmed = queued; _patrolPointPlaced = false; _pointerDown = false; if (_rtsOverlay is not null) _rtsOverlay.Marquee = null; }
         else IssueAction(kind, default, default, queued);
         UpdateRtsCursor(); return true;
     }
@@ -440,6 +441,7 @@ public partial class Sandbox
             return kind switch {
                 UnitActionKind.Move => InEscortCommandRange(_selectionPoses[id], point) && (type.Movable && !_selectionPoses[id].Upgrade.Active || type.TaskQueues.Count > 0),
                 UnitActionKind.Follow => CanFollow(id, target),
+                UnitActionKind.Patrol => CanFollow(id, default),
                 UnitActionKind.Defend => id != target && !_selectionPoses[id].Upgrade.Active && _selectionPoses[id].DroneController == default &&
                     (type.Movable || target == default && HasAttackMount(_selectionPoses[id], type)),
                 UnitActionKind.AttackMove => type.Movable && _selectionPoses[id].DroneController == default && HasAttackMount(_selectionPoses[id], type),
@@ -487,6 +489,9 @@ public partial class Sandbox
         { if (click.ButtonIndex == MouseButton.Left && _pointerDown) FinishSelection(click.Position); return; }
         if (_sitePlacement is not null && click.ButtonIndex == MouseButton.Right) { ResetPlacementRotation(); _sitePlacement = null; _panelDirty = true; return; }
         if (_placing && click.ButtonIndex == MouseButton.Right) { ResetPlacementRotation(); _placing = false; _productionPlacement = null; return; }
+        if (_armedAction == UnitActionKind.Patrol && _patrolPointPlaced &&
+            (click.ButtonIndex == MouseButton.Left && !click.ShiftPressed || click.ButtonIndex == MouseButton.Right && click.ShiftPressed))
+            _armedAction = null;
         if (click.ButtonIndex == MouseButton.Right && (_armedAction is not null || _armedCustom is not null || _pointerDown))
         { _armedAction = null; _armedCustom = null; _panelDirty = true; _pointerDown = false; if (_rtsOverlay is not null) _rtsOverlay.Marquee = null; UpdateRtsCursor(); return; }
         if (CommandPoint(click.Position) is not { } point) { _notice = "Точка вне карты."; return; }
@@ -513,8 +518,11 @@ public partial class Sandbox
                 armed == UnitActionKind.Move && actorAnchor ? UnitActionKind.Follow : armed;
             bool actorTarget = kind is UnitActionKind.Attack or UnitActionKind.Repair or UnitActionKind.Enter or UnitActionKind.Pickup ||
                 kind is UnitActionKind.Defend or UnitActionKind.Follow && actorAnchor;
-            if (IssueAction(kind, point, actorTarget ? picked?.Id ?? default : default, click.ShiftPressed || _queueArmed) && !click.ShiftPressed)
-                _armedAction = null;
+            if (IssueAction(kind, point, actorTarget ? picked?.Id ?? default : default, click.ShiftPressed || _queueArmed))
+            {
+                if (kind == UnitActionKind.Patrol) _patrolPointPlaced = true;
+                else if (!click.ShiftPressed) _armedAction = null;
+            }
             UpdateRtsCursor(); return;
         }
         if (HandleTransportClick(click, picked)) return;
@@ -625,6 +633,8 @@ public partial class Sandbox
         }
         if (code == Key.D && !key.CtrlPressed && !key.AltPressed && !key.MetaPressed && CanIssue(UnitActionKind.Defend))
             return ActivateAction(UnitActionKind.Defend, key.ShiftPressed);
+        if (code == Key.G && !key.CtrlPressed && !key.AltPressed && !key.MetaPressed && CanIssue(UnitActionKind.Patrol))
+            return ActivateAction(UnitActionKind.Patrol, key.ShiftPressed);
         if (HandleCustomKey(key, code)) return true;
         if (code == Key.Tab) return CycleCommandType(key.ShiftPressed);
         if (HandleBuildingKey(code)) return true;

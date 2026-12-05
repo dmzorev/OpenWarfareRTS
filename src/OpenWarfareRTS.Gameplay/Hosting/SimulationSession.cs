@@ -65,6 +65,7 @@ public sealed class SimulationSession : SimulationSession<SimulationWorld, World
             UnitActionKind.Move => action.Recipients.Count == 1 ? CommandKind.Move : CommandKind.MoveSelected,
             UnitActionKind.Defend => CommandKind.Defend,
             UnitActionKind.Follow => CommandKind.Follow,
+            UnitActionKind.Patrol => CommandKind.Patrol,
             UnitActionKind.AttackMove => CommandKind.AttackMove,
             UnitActionKind.Attack => CommandKind.AttackTarget,
             UnitActionKind.Repair => CommandKind.RepairTarget,

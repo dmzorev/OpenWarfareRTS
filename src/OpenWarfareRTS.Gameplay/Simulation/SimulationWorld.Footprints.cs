@@ -120,7 +120,7 @@ public sealed partial class SimulationWorld
                 entityOrders.OrderPhase = OrderPhase.Waiting;
             else if (_bridgeDecks.Count != 0 && !_journeys.ContainsKey(entityIdentity.Id.Value) && entityOrders.HasOrder && entityOrders.CombatTarget == default &&
                 (bridgeChanged && entityMotion.Moving || entityOrders.OrderPhase == OrderPhase.Waiting) &&
-                entityOrders.ActiveOrder.Kind is UnitActionKind.Move or UnitActionKind.AttackMove)
+                entityOrders.ActiveOrder.Kind is UnitActionKind.Move or UnitActionKind.AttackMove or UnitActionKind.Patrol)
                 ReplanBridgeMove(i, entityOrders.ActiveOrder);
             else if ((wasStranded || entityMotion.Moving) && type.Movable)
             {

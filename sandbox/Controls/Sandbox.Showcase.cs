@@ -115,6 +115,7 @@ public partial class Sandbox
             Add(UnitActionKind.AttackMove, "A", "A → атаковать цель или двигаться с боем", "order-attack-move");
             Add(UnitActionKind.Stop, "S", "S → остановить и очистить очередь", "order-stop");
             Add(UnitActionKind.Defend, "D", "D → охранять точку или сопровождать объект", "order-defend");
+            Add(UnitActionKind.Patrol, "G", "G → патрулировать · Shift+ЛКМ добавляет точки", "order-patrol");
             Add(UnitActionKind.Enter, "Enter", "Enter → войти в транспорт или здание", "action-load");
             Add(UnitActionKind.ReturnToBase, "J", "J → вернуться на площадку для обслуживания", "action-rally");
             Add(UnitActionKind.Land, "L", "L → выбрать место посадки VTOL", "action-deploy");
@@ -127,6 +128,7 @@ public partial class Sandbox
             if (!_bridges) Add(UnitActionKind.Enter, "Enter · Войти", "Enter → войти в транспорт или здание");
             Add(UnitActionKind.Stop, "S · Стоп", "S → остановить и очистить очередь");
             Add(UnitActionKind.Defend, "D · Охранять", "D → охранять точку или сопровождать объект");
+            Add(UnitActionKind.Patrol, "G · Патруль", "G → патрулировать · Shift+ЛКМ добавляет точки");
             if (!_bridges)
             {
                 Add(UnitActionKind.ReturnToBase, "J · На базу", "Вернуться на площадку для обслуживания");
