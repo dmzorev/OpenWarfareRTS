@@ -179,6 +179,56 @@ internal static class AirBoardingChecks
             }
         });
 
+        test("Air boarding: targeted and same-type unload preserve other passengers in flight", () =>
+        {
+            foreach (var transfer in new CargoTransferSettings?[] { null, new("parachute", ticks: 4) })
+            {
+                EntityId aircraft = new(1), otherType = new(5);
+                EntityId[] riflemen = [new(2), new(3), new(4)];
+                SimulationWorld Create()
+                {
+                    var world = new SimulationWorld([
+                        new("carrier", 300, body: BodyShape.Circle(320), flight: new(cruiseAltitude: 1536),
+                            transport: new(["infantry"], 4, unloadDistance: 768, unloading: transfer)),
+                        new("rifleman", 100, passenger: new("infantry")),
+                        new("rocketeer", 100, passenger: new("infantry"))],
+                        32768, 24576, navigationGrid: new(32, 24), players: [new(1, "Blue")]);
+                    world.AddInitialUnit(0, Center, 1);
+                    world.AddInitialUnit(1, Center with { X = Center.X - 768 }, 1);
+                    world.AddInitialUnit(1, Center with { X = Center.X + 768 }, 1);
+                    world.AddInitialUnit(1, Center with { Y = Center.Y - 768 }, 1);
+                    world.AddInitialUnit(2, Center with { Y = Center.Y + 768 }, 1);
+                    return world;
+                }
+
+                using var world = Create();
+                world.Step([new(1, 1, 1, CommandKind.Enter, TargetEntity: aircraft, Recipients: new([.. riflemen, otherType]))]);
+                Step(world, 40);
+                NavigationChecks.Check(Poses(world).Count(p => p.Carrier == aircraft) == 4, "Cargo failed to board");
+                void FlyTo(WorldPosition point)
+                {
+                    world.Step([new(world.Tick + 1, 1, 1, CommandKind.Move, aircraft, point)]);
+                    Step(world, 100);
+                    NavigationChecks.Check(Pose(world, aircraft).Current.Elevation > 0, "Transport did not take off");
+                }
+
+                FlyTo(Center with { X = Center.X + 4096 });
+                world.Step([new(world.Tick + 1, 1, 1, CommandKind.Unload, aircraft, TargetEntity: riflemen[0])]);
+                Step(world, 100);
+                NavigationChecks.Check(Pose(world, riflemen[0]).Carrier == default && Poses(world).Count(p => p.Carrier == aircraft) == 3,
+                    "Targeted unload released more than one passenger");
+
+                FlyTo(Center with { X = Center.X - 4096 });
+                world.Step([new(world.Tick + 1, 1, 1, CommandKind.Unload, aircraft, TargetEntity: riflemen[1], Amount: int.MaxValue)]);
+                using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
+                Step(world, 100);
+                Step(restored, 100);
+                NavigationChecks.Check(riflemen.All(id => Pose(world, id).Carrier == default) &&
+                    Pose(world, otherType).Carrier == aircraft && restored.Report() == world.Report(),
+                    "Same-type unload released another type or was lost on recovery");
+            }
+        });
+
         test("Air boarding: real heavy transport and combat tiltrotor land for a selected passenger", () =>
         {
             var catalog = TestContent.Manifest("topdown/game.yaml").LoadUnits();

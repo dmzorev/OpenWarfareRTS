@@ -95,12 +95,14 @@ internal sealed partial class TransportSystem(ITransportWorld world, ITransportM
             if (system is not null)
                 foreach (var carrier in recipients)
                 {
-                    if (world.TransportOf(carrier) is not { UsesUnloadTransfer: true })
-                        system.Unload(carrier, command.TargetEntity);
-                    else if (system.HasPassengers(carrier) &&
-                        (command.TargetEntity == default || system.Passengers(carrier).Contains(command.TargetEntity)))
+                    if (!system.HasPassengers(carrier) ||
+                        command.TargetEntity != default && !system.Passengers(carrier).Contains(command.TargetEntity)) continue;
+                    bool matchingType = command.TargetEntity != default && command.Amount == int.MaxValue;
+                    if (world.TransportOf(carrier) is not { UsesUnloadTransfer: true } && world.CanBoardTransport(carrier))
+                        system.Unload(carrier, command.TargetEntity, matchingType: matchingType);
+                    else
                         world.IssueOrder(carrier.Get<EntityIdentity>().Id,
-                            new(UnitActionKind.UnloadAt, carrier.Get<SpatialState>().Position, command.TargetEntity), command.Queued);
+                            new(UnitActionKind.UnloadAt, carrier.Get<SpatialState>().Position, command.TargetEntity, Group: matchingType), command.Queued);
                 }
             return;
         }
@@ -119,7 +121,7 @@ internal sealed partial class TransportSystem(ITransportWorld world, ITransportM
     {
         UnitActionKind.Enter => CanEnter(actor, order.Target, out _),
         UnitActionKind.Pickup => CanPickup(actor, order.Target, out _),
-        UnitActionKind.UnloadAt => HasPassengers(actor),
+        UnitActionKind.UnloadAt => HasPassengers(actor) && (order.Target == default || Passengers(actor).Contains(order.Target)),
         _ => true
     };
 
@@ -281,7 +283,7 @@ internal sealed partial class TransportSystem(ITransportWorld world, ITransportM
     {
         var destination = order.Position;
         var transport = _world.TransportOf(carrier)!;
-        if (!HasPassengers(carrier))
+        if (!HasPassengers(carrier) || order.Target != default && !Passengers(carrier).Contains(order.Target))
         {
             FinishTransportOrder(carrier);
             if (transport.UsesUnloadTransfer) _world.FinishCargoTransfer(carrier);
@@ -289,7 +291,7 @@ internal sealed partial class TransportSystem(ITransportWorld world, ITransportM
         }
         if (transport.UsesUnloadTransfer)
         {
-            UpdateConfiguredUnload(carrier, destination, order.Target);
+            UpdateConfiguredUnload(carrier, destination, order.Target, order.Group);
             return;
         }
         if (!_world.PrepareUnloadLanding(carrier, destination)) return;
@@ -297,7 +299,7 @@ internal sealed partial class TransportSystem(ITransportWorld world, ITransportM
         if (distance < 0 || ObjectGeometry.Squared(carrier.Get<SpatialState>().Position, destination) <= (long)distance * distance)
         {
             FinishTransportOrder(carrier);
-            Unload(carrier, default, destination);
+            Unload(carrier, order.Target, destination, order.Group);
         }
         else if (!carrier.Get<MotionState>().Moving)
         {
@@ -306,16 +308,11 @@ internal sealed partial class TransportSystem(ITransportWorld world, ITransportM
         }
     }
 
-    private void UpdateConfiguredUnload(Entity carrier, WorldPosition destination, EntityId requested)
+    private void UpdateConfiguredUnload(Entity carrier, WorldPosition destination, EntityId requested, bool matchingType)
     {
         var passengers = Passengers(carrier);
-        if (requested != default && !passengers.Contains(requested))
-        {
-            FinishTransportOrder(carrier);
-            _world.FinishCargoTransfer(carrier);
-            return;
-        }
         var actor = _world.GetEntity(requested == default ? passengers[0] : requested);
+        int cargoType = matchingType ? actor.Get<EntityIdentity>().Type : -1;
         var identity = actor.Get<EntityIdentity>();
         var host = carrier.Get<EntityIdentity>().Id;
         _world.EnsureMotionIndex();
@@ -342,10 +339,16 @@ internal sealed partial class TransportSystem(ITransportWorld world, ITransportM
         do
         {
             Disembark(actor, host, exit, facing);
-            if (requested != default) return;
-            var remaining = Passengers(carrier);
-            if (remaining.IsEmpty) return;
-            actor = _world.GetEntity(remaining[0]);
+            if (requested != default && !matchingType) return;
+            EntityId next = default;
+            foreach (var id in Passengers(carrier))
+                if (cargoType < 0 || _world.GetEntity(id).Get<EntityIdentity>().Type == cargoType)
+                {
+                    next = id;
+                    break;
+                }
+            if (next == default) return;
+            actor = _world.GetEntity(next);
             identity = actor.Get<EntityIdentity>();
             _world.EnsureMotionIndex();
         }
@@ -353,14 +356,10 @@ internal sealed partial class TransportSystem(ITransportWorld world, ITransportM
         _world.Emit(new(_world.Tick, WorldEventKind.UnloadBlocked, identity.Id, drop, identity.Type, TargetEntity: host));
     }
 
-    private void Unload(Entity carrier, EntityId passenger, WorldPosition? destination = null)
+    private void Unload(Entity carrier, EntityId passenger, WorldPosition? destination = null, bool matchingType = false)
     {
         if (IsStored(carrier) || !HasPassengers(carrier)) return;
-        if (!_world.CanBoardTransport(carrier))
-        {
-            _world.IssueOrder(carrier.Get<EntityIdentity>().Id, new(UnitActionKind.UnloadAt, destination ?? carrier.Get<SpatialState>().Position), false);
-            return;
-        }
+        int cargoType = matchingType ? _world.GetEntity(passenger).Get<EntityIdentity>().Type : -1;
         _world.EnsureMotionIndex();
         var position = carrier.Get<SpatialState>().Position;
         var type = _world.TypeOf(carrier);
@@ -370,9 +369,10 @@ internal sealed partial class TransportSystem(ITransportWorld world, ITransportM
             var occupants = Passengers(carrier);
             if (i >= occupants.Length) break;
             var id = occupants[i];
-            if (passenger.Value != 0 && id != passenger) { i++; continue; }
+            if (passenger != default && !matchingType && id != passenger) { i++; continue; }
             var actor = _world.GetEntity(id);
             int unitType = actor.Get<EntityIdentity>().Type;
+            if (cargoType >= 0 && unitType != cargoType) { i++; continue; }
             if (!_world.TryFindExitPlacement(unitType, position, radius, out var exit, type))
             {
                 _world.Emit(new(_world.Tick, WorldEventKind.UnloadBlocked, id, position, unitType, TargetEntity: carrier.Get<EntityIdentity>().Id));

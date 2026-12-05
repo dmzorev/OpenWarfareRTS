@@ -118,33 +118,21 @@ public partial class Sandbox
             Add(UnitActionKind.Defend, "D", "D → охранять точку или сопровождать объект", "order-defend");
             Add(UnitActionKind.ForceFire, "F", "F → непрерывный огонь по точке или объекту", "order-force-fire");
             Add(UnitActionKind.Patrol, "G", "G → патрулировать · Shift+ЛКМ добавляет точки", "order-patrol");
-            Add(UnitActionKind.Enter, "Enter", "Enter → войти в транспорт или здание", "action-load");
-            Add(UnitActionKind.ReturnToBase, "J", "J → вернуться на площадку для обслуживания", "action-rally");
-            Add(UnitActionKind.Land, "L", "L → выбрать место посадки VTOL", "action-deploy");
-            Add(UnitActionKind.ReloadDrone, "", "Вернуть дрон для перезарядки", "action-upgrade");
         }
         else
         {
             Add(UnitActionKind.Move, "M · Идти", "M → указать место");
             Add(UnitActionKind.AttackMove, "A · Атаковать / идти", "A → атаковать цель или двигаться с боем");
-            if (!_bridges) Add(UnitActionKind.Enter, "Enter · Войти", "Enter → войти в транспорт или здание");
             Add(UnitActionKind.Stop, "S · Стоп", "S → остановить и очистить очередь");
             Add(UnitActionKind.Defend, "D · Охранять", "D → охранять точку или сопровождать объект");
             Add(UnitActionKind.ForceFire, "F · Принудительный огонь", "F → непрерывный огонь по точке или объекту");
             Add(UnitActionKind.Patrol, "G · Патруль", "G → патрулировать · Shift+ЛКМ добавляет точки");
-            if (!_bridges)
-            {
-                Add(UnitActionKind.ReturnToBase, "J · На базу", "Вернуться на площадку для обслуживания");
-                Add(UnitActionKind.Land, "L · Посадка", "L → выбрать место посадки VTOL");
-                Add(UnitActionKind.ReloadDrone, "Отозвать дрон", "Вернуть дрон с частичным боезапасом. Перезарядка начнётся автоматически рядом с остановившимся оператором.");
-            }
             Add(UnitActionKind.HoldPosition, "H · Удерживать", "H → удерживать позицию");
         }
 
         void Add(UnitActionKind kind, string text, string tooltip, string? icon = null)
         {
-            void Activate() => ActivateAction(kind == UnitActionKind.Enter ? DefaultBoardingAction() : kind,
-                Input.IsPhysicalKeyPressed(Key.Shift));
+            void Activate() => ActivateAction(kind, Input.IsPhysicalKeyPressed(Key.Shift));
             var button = icon is null ? TerminalButton(text, tooltip, Activate) : HudTile(HudGlyph(icon), tooltip, text);
             if (icon is null) button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             else

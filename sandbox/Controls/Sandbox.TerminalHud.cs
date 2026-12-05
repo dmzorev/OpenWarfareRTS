@@ -13,6 +13,7 @@ public partial class Sandbox
     private Control? _terminal;
     private PanelContainer? _diagnostics, _terminalRadar, _terminalUnitCard, _terminalBuildPanel, _bottomResources;
     private VBoxContainer? _terminalUnit, _radarContent;
+    private HBoxContainer? _terminalUnitDock;
     private HBoxContainer? _terminalNav;
     private BoxContainer? _terminalProduction;
     private ScrollContainer? _terminalBuildScroll;
@@ -128,8 +129,12 @@ public partial class Sandbox
 
     private void AddTerminalUnitPanel()
     {
-        _terminalUnit = new VBoxContainer { Name = "UnitHud", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
-        _terminal!.AddChild(_terminalUnit);
+        _terminalUnitDock = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        _terminalUnitDock.AddThemeConstantOverride("separation", HudMargin / 2);
+        _terminal!.AddChild(_terminalUnitDock);
+        _terminalUnit = new VBoxContainer { Name = "UnitHud", Visible = false, CustomMinimumSize = new(UnitWidth, 0),
+            SizeFlagsVertical = Control.SizeFlags.ShrinkEnd, MouseFilter = Control.MouseFilterEnum.Ignore };
+        _terminalUnitDock.AddChild(_terminalUnit);
         AddTypeStrip(_terminalUnit);
         _rtsPanels.Add(_typeScroll!);
 
@@ -165,7 +170,7 @@ public partial class Sandbox
         AddStance(UnitStance.ReturnFire, "F", "Ответный огонь", "stance-return-fire");
         AddStance(UnitStance.HoldFire, "G", "Не атаковать", "stance-hold-fire");
         AddSelectionExtras(_terminalUnit);
-        _rtsPanels.Add(_storedScroll!);
+        AddStoredPanel(_terminalUnitDock);
         _rtsPanels.Add(_cancelProject!);
 
         void AddStance(UnitStance stance, string key, string label, string icon)
@@ -217,7 +222,10 @@ public partial class Sandbox
     {
         const int radarWidth = 224;
         const int productionLeft = HudMargin * 2 + radarWidth;
-        const int productionRight = UnitWidth + HudMargin * 2;
+        int cargoSpace = (int)_terminal!.Size.X - UnitWidth - 3 * 80 - HudMargin * 2 - (_rightHud ? 0 : productionLeft);
+        int cargoWidth = FitCargoPanel(cargoSpace);
+        int unitWidth = UnitWidth + (cargoWidth > 0 ? cargoWidth + HudMargin / 2 : 0);
+        int productionRight = unitWidth + HudMargin * 2;
         var radar = _terminalRadar!;
         radar.SetAnchorsAndOffsetsPreset(_rightHud ? Control.LayoutPreset.TopRight : Control.LayoutPreset.BottomLeft);
         radar.OffsetLeft = _rightHud ? -358 : HudMargin;
@@ -241,11 +249,11 @@ public partial class Sandbox
         _bottomResources!.Visible = !_rightHud;
         _terminalNotice!.Position = new(HudMargin, _rightHud ? HudMargin : 46);
 
-        var unit = _terminalUnit!;
+        var unit = _terminalUnitDock!;
         unit.SetAnchorsAndOffsetsPreset(_rightHud ? Control.LayoutPreset.BottomLeft : Control.LayoutPreset.BottomRight);
         unit.GrowVertical = Control.GrowDirection.Begin;
-        unit.OffsetLeft = _rightHud ? HudMargin : -(UnitWidth + HudMargin);
-        unit.OffsetRight = unit.OffsetLeft + UnitWidth;
+        unit.OffsetLeft = _rightHud ? HudMargin : -(unitWidth + HudMargin);
+        unit.OffsetRight = unit.OffsetLeft + unitWidth;
         unit.OffsetTop = unit.OffsetBottom = -HudMargin;
         _typeScroll!.SizeFlagsHorizontal = _rightHud ? Control.SizeFlags.ShrinkBegin : Control.SizeFlags.ShrinkEnd;
 

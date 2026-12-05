@@ -120,43 +120,65 @@ public partial class Sandbox
                 for (int i = 0; i < 2; i++)
                 {
                     var site = TransportSite(i);
-                    var carrier = poses.Single(p => p.Current == site);
-                    var passenger = poses.Single(p => p.Current.X == site.X - 768 && p.Current.Y == site.Y);
-                    SelectTypes(passenger.Id.Value);
+                    var passengers = poses.Where(p => p.Current == site with { X = site.X - 768 } ||
+                        p.Current == site with { Y = site.Y + 768 } ||
+                        p.Current == site with { X = site.X + 768 } ||
+                        i == 0 && p.Current == site with { Y = site.Y - 768 }).Select(p => p.Id.Value).ToArray();
+                    SelectTypes(passengers);
                     _pointer = Pixel(site); UpdateRtsCursor();
-                    Check(_rtsOverlay!.Cursor == OpenWarfareRTS.Godot.Controls.RtsCursor.Enter, $"Transport cursor {_rtsOverlay.Cursor}; eligible={CanBoard(passenger.Id, carrier)}, armed={_armedAction}/{_armedCustom}, picked={Pick(site)?.Id}, pixel={_pointer}, panel={_rtsPanels.Any(p => p.GetGlobalRect().HasPoint(_pointer))}");
-                    HandleShowcaseClick(new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Left, Position = _pointer });
+                    Check(_rtsOverlay!.Cursor == OpenWarfareRTS.Godot.Controls.RtsCursor.Enter, "Missing boarding cursor");
+                    HandleShowcaseClick(new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Right, Position = _pointer });
                 }
                 _actionsCheck = 8; Steps(1); return;
             }
             if (_actionsCheck == 8 && tick >= 299)
             {
-                Check(_storedPoses.Count == 2 && _loadedTransports.Count == 2, "Contextual click did not board both passengers");
+                Check(_storedPoses.Count == 7 && _loadedTransports.Count == 2, "Contextual right click did not board the passengers");
+                Check(!_actionButtons.ContainsKey(UnitActionKind.Enter), "Enter still occupies a command slot");
                 SelectTypes(_loadedTransports.Select(id => id.Value).ToArray());
-                RefreshStoredPanel();
-                var button = _storedRow!.GetChildren().OfType<Button>().Single(b => b.Text == "Вывести всех");
-                Check(_storedRow.GetChildren().OfType<Button>().Count() == 3, "Stored panel must show passengers across selected carriers");
-                button.EmitSignal(Control.SignalName.GuiInput, new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Left });
-                Check(_armedAction == UnitActionKind.UnloadAt, "Single click did not arm targeted unload");
-                button.EmitSignal(Control.SignalName.GuiInput, new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Left, DoubleClick = true });
+                var tile = CargoTile("×4");
+                Check(_storedRow!.GetChildren().Select(column => column.GetChildCount()).SequenceEqual([3, 1]) &&
+                    tile.CustomMinimumSize.X == tile.CustomMinimumSize.Y,
+                    "Four passenger types did not use three squares in the first column and one in the second");
+                Check(_quickOrders[UnitActionKind.UnloadAt].Button.GetParent() == _customRow && _quickOrders[UnitActionKind.UnloadAt].Button.Visible &&
+                    HandleRtsKey(new InputEventKey(), Key.Q) && _armedAction == UnitActionKind.UnloadAt,
+                    "Q did not arm unloading from the quick actions");
+                HandleRtsKey(new InputEventKey(), Key.Escape);
+                tile.EmitSignal(Control.SignalName.GuiInput, new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Left });
                 _actionsCheck = 9; Steps(1); return;
             }
             if (_actionsCheck == 9 && tick >= 300)
             {
-                Check(_storedPoses.Count == 0 && _session!.GetCommandLog().Last().Recipients?.Count == 2, "Double click did not unload all selected carriers");
+                Check(_storedPoses.Count == 6 && _loadedTransports.Count == 2, "Left click did not unload just one passenger");
+                CargoTile("×3").EmitSignal(Control.SignalName.GuiInput,
+                    new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Right });
+                _actionsCheck = 10; Steps(1); return;
+            }
+            if (_actionsCheck == 10 && tick >= 301)
+            {
+                Check(_storedPoses.Count == 3 && _storedPoses.All(p => _catalog!.Units[p.UnitType].Id != "rifleman"),
+                    "Right click did not unload only the chosen type across both carriers");
+                _quickOrders[UnitActionKind.UnloadAt].Button.EmitSignal(Control.SignalName.GuiInput,
+                    new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Left, DoubleClick = true });
+                _actionsCheck = 11; Steps(1); return;
+            }
+            if (_actionsCheck == 11 && tick >= 302)
+            {
+                Check(_storedPoses.Count == 0 && !_storedScroll!.Visible && !_quickOrders[UnitActionKind.UnloadAt].Button.Visible,
+                    "Empty carriers did not hide the cargo strip and unloading button");
                 SelectTypes(3);
                 UpdateCommandPanel(lease);
                 Check(_customButtons["tank"].Disabled && !_upgradeButtons["heavy"].Disabled, "Factory upgrade or locked product is missing");
                 _upgradeButtons["heavy"].EmitSignal(BaseButton.SignalName.Pressed);
-                _actionsCheck = 10; Steps(4); return;
+                _actionsCheck = 12; Steps(4); return;
             }
-            if (_actionsCheck == 10 && tick >= 304)
+            if (_actionsCheck == 12 && tick >= 306)
             {
                 var factory = poses.Single(p => p.Id.Value == 3);
                 Check(factory.Upgrade is { Project: "heavy", Work: 4 } && _customButtons["tank"].Disabled, "Factory did not show its active upgrade");
-                _actionsCheck = 11; Steps(175); return;
+                _actionsCheck = 13; Steps(175); return;
             }
-            if (_actionsCheck == 11 && tick >= 479)
+            if (_actionsCheck == 13 && tick >= 481)
             {
                 Check(poses.Single(p => p.Id.Value == 3).Upgrade.Completed == "heavy" &&
                     !_customButtons["tank"].Disabled && !_customButtons["mixed-tank"].Disabled, "Factory recipes stayed locked");
@@ -169,13 +191,50 @@ public partial class Sandbox
                 // Earlier builders are across the map, outside the automatic support radius.
                 _session!.Submit(CommandKind.Spawn, apc.Current with { X = apc.Current.X + 2048 },
                     unitType: _catalog!.Units.ToList().FindIndex(u => u.Id == "construction-engineer"), owner: 1);
-                _actionsCheck = 12; Steps(270); return;
+                _actionsCheck = 14; Steps(270); return;
             }
-            if (_actionsCheck == 12 && tick >= 749)
+            if (_actionsCheck == 14 && tick >= 751)
             {
                 var apc = poses.Single(p => _catalog!.Units[p.UnitType].Id == "medium-apc");
                 Check(apc.Upgrade.Completed == "firing-ports", $"An engineer did not complete the selected APC variant: {apc.Upgrade}");
-                GD.Print("OPENRTS_ACTIONS:PASS command panel, production, factory and APC upgrades, boarding and unload");
+                var ids = _catalog!.Units.ToList();
+                foreach (var (name, x) in new[] { ("fighter", 14), ("tiltrotor", 18), ("engineering-tiltrotor", 22) })
+                {
+                    int type = ids.FindIndex(u => u.Id == name);
+                    _session!.Submit(CommandKind.Spawn, new(x * 1024, 20 * 1024, ids[type].Flight!.CruiseAltitude),
+                        unitType: type, owner: 1);
+                }
+                _actionsCheck = 15; Steps(1); return;
+            }
+            if (_actionsCheck == 15 && tick >= 752)
+            {
+                var aircraft = poses.Where(p => _catalog!.Units[p.UnitType].Id is "fighter" or "tiltrotor" or "engineering-tiltrotor").ToArray();
+                Check(aircraft.Length == 3, "Mixed aircraft fixture did not spawn");
+                SelectTypes([.. aircraft.Select(p => p.Id.Value), 16]);
+                var quick = _quickOrders[UnitActionKind.ReturnToBase];
+                Check(quick.Button.Visible && quick.Button.GetParent() == _customRow && quick.Badge.Text == "Q" &&
+                    !_actionButtons.ContainsKey(UnitActionKind.ReturnToBase) &&
+                    _quickOrders[UnitActionKind.Land].Badge.Text == "W",
+                    "Common air orders did not move to distinct quick-action slots");
+                ClickAction("build", right: true);
+                Check(HandleRtsKey(new InputEventKey(), Key.W) && _armedAction == UnitActionKind.Land,
+                    "The landing hotkey did not arm landing");
+                Check(HandleRtsKey(new InputEventKey(), Key.Q) && _armedAction is null,
+                    "Return to base did not replace the targeting mode");
+                _actionsCheck = 16; Steps(1); return;
+            }
+            if (_actionsCheck == 16 && tick >= 753)
+            {
+                var commands = _session!.GetCommandLog();
+                var command = commands.Last();
+                var sharedBuild = commands.Single(c => c.Kind == CommandKind.SetAutoCast && c.Action == "build");
+                var flyingEngineer = poses.Single(p => _catalog!.Units[p.UnitType].Id == "engineering-tiltrotor");
+                Check(sharedBuild.Recipients is { Count: 2 } engineers && engineers.Ids.Contains(new EntityId(16)) &&
+                    engineers.Ids.Contains(flyingEngineer.Id), "The shared construction action did not reach both engineer types");
+                Check(command.Kind == CommandKind.ReturnToBase && command.Recipients is { Count: 3 } group &&
+                    group.Ids.ToArray().All(id => _catalog!.Units[poses.Single(p => p.Id == id).UnitType].Flight is not null),
+                    "One common air order did not reach all eligible types");
+                GD.Print("OPENRTS_ACTIONS:PASS command panel, cargo columns, common air orders, production and upgrades");
                 _verificationDone = true; GetTree().Quit();
             }
         }
@@ -186,13 +245,21 @@ public partial class Sandbox
         {
             int apc = _catalog!.Units.ToList().FindIndex(u => u.Id == "apc-mg");
             int infantry = _catalog.Units.ToList().FindIndex(u => u.Id == "rifleman");
+            int rocketeer = _catalog.Units.ToList().FindIndex(u => u.Id == "rocketeer");
+            int sniper = _catalog.Units.ToList().FindIndex(u => u.Id == "sniper");
+            int engineer = _catalog.Units.ToList().FindIndex(u => u.Id == "uav-operator");
             for (int i = 0; i < 2; i++)
             {
                 var site = TransportSite(i);
                 _session!.Submit(CommandKind.Spawn, site, unitType: apc, owner: 1);
                 _session.Submit(CommandKind.Spawn, site with { X = site.X - 768 }, unitType: infantry, owner: 1);
+                _session.Submit(CommandKind.Spawn, site with { Y = site.Y + 768 }, unitType: infantry, owner: 1);
+                _session.Submit(CommandKind.Spawn, site with { X = site.X + 768 }, unitType: i == 0 ? rocketeer : sniper, owner: 1);
+                if (i == 0) _session.Submit(CommandKind.Spawn, site with { Y = site.Y - 768 }, unitType: engineer, owner: 1);
             }
         }
+        Button CargoTile(string badge) => _storedRow!.GetChildren().SelectMany(column => column.GetChildren()).OfType<Button>()
+            .Single(button => button.GetChildren().OfType<Label>().Any(label => label.Text == badge));
         void SelectTypes(params uint[] ids) { _selection.Change(ids.Select(id => new EntityId(id)), OpenWarfareRTS.Godot.Controls.SelectionChange.Replace); RefreshSelection(); }
         void ClickAction(string action, bool right = false, bool shift = false) => _customButtons[action].EmitSignal(Control.SignalName.GuiInput,
             new InputEventMouseButton { Pressed = true, ButtonIndex = right ? MouseButton.Right : MouseButton.Left, ShiftPressed = shift });

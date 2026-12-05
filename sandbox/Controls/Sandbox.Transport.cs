@@ -8,17 +8,38 @@ public partial class Sandbox
 {
     private readonly List<EntityPose> _storedPoses = [];
     private readonly HashSet<EntityId> _loadedTransports = [];
+    private const int CargoTileSize = 48, CargoGap = 4, CargoRows = 3;
     private ScrollContainer? _storedScroll;
     private HBoxContainer? _storedRow;
     private EntityPose[] _shownCargo = [];
     private int _shownCapacity;
 
-    private void AddStoredPanel(VBoxContainer column)
+    private void AddStoredPanel(Container parent)
     {
-        _storedScroll = new() { Visible = false, CustomMinimumSize = new(0, 44), VerticalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        column.AddChild(_storedScroll);
+        _storedScroll = new()
+        {
+            Name = "Cargo", Visible = false, SizeFlagsVertical = Control.SizeFlags.ShrinkEnd,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Auto,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Disabled
+        };
+        parent.AddChild(_storedScroll);
+        _rtsPanels.Add(_storedScroll);
         _storedRow = new();
+        _storedRow.AddThemeConstantOverride("separation", CargoGap);
         _storedScroll.AddChild(_storedRow);
+    }
+
+    private int FitCargoPanel(int availableWidth)
+    {
+        int columns = _storedRow!.GetChildCount();
+        if (columns == 0) return 0;
+        int fullWidth = columns * (CargoTileSize + CargoGap) - CargoGap;
+        int width = System.Math.Min(fullWidth, System.Math.Max(CargoTileSize, availableWidth));
+        int rows = _storedRow.GetChild(0).GetChildCount();
+        int height = rows * (CargoTileSize + CargoGap) - CargoGap;
+        if (width < fullWidth) height += (int)_storedScroll!.GetHScrollBar().GetCombinedMinimumSize().Y;
+        _storedScroll!.CustomMinimumSize = new(width, height);
+        return width;
     }
 
     private EntityId[] SelectedTransports() => _loadedTransports.Count == 0 ? [] : Controlled().Where(_loadedTransports.Contains).ToArray();
@@ -75,39 +96,50 @@ public partial class Sandbox
     {
         if (_storedRow is null || _catalog is null) return;
         var carriers = SelectedTransports();
+        var selectedCarriers = carriers.ToHashSet();
         int capacity = carriers.Sum(id => _catalog.Units[_selectionPoses[id].UnitType].TransportFor(_selectionPoses[id].Upgrade.Completed)!.Slots);
-        var cargo = _storedPoses.Where(pose => carriers.Contains(pose.Carrier)).OrderBy(pose => pose.Carrier.Value).ThenBy(pose => pose.Id.Value).ToArray();
+        var cargo = _storedPoses.Where(pose => selectedCarriers.Contains(pose.Carrier)).OrderBy(pose => pose.Id.Value).ToArray();
         if (capacity == _shownCapacity && cargo.Length == _shownCargo.Length && cargo.Zip(_shownCargo).All(pair => pair.First.Id == pair.Second.Id &&
-            pair.First.Carrier == pair.Second.Carrier && pair.First.Health == pair.Second.Health)) return;
+            pair.First.Carrier == pair.Second.Carrier && pair.First.UnitType == pair.Second.UnitType)) return;
+
         _shownCargo = cargo;
         _shownCapacity = capacity;
-        _storedScroll!.Visible = cargo.Length > 0;
+        bool visible = cargo.Length > 0;
         ClearChildren(_storedRow);
-        if (cargo.Length == 0) return;
-
         int used = cargo.Sum(pose => _catalog.Units[pose.UnitType].Passenger!.Slots);
-        _storedRow.AddChild(new Label { Text = $"Груз · {used}/{capacity}" });
-        var unload = _terminal is null ? IconButton("Вывести всех", null, 120) : HudTile(HudGlyph("action-unload"), "Вывести всех");
-        unload.TooltipText = "Клик: выбрать точку. Двойной клик: выгрузить на месте.";
-        unload.GuiInput += input =>
+        VBoxContainer? column = null;
+        foreach (var group in cargo.GroupBy(pose => pose.UnitType).OrderBy(group => _catalog.Units[group.Key].Id, System.StringComparer.Ordinal))
         {
-            if (input is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click) return;
-            if (click.DoubleClick)
+            if (column is null || column.GetChildCount() == CargoRows)
             {
-                _armedAction = null;
-                IssueAction(UnitActionKind.Unload, default, default, false);
+                column = new();
+                column.AddThemeConstantOverride("separation", CargoGap);
+                _storedRow.AddChild(column);
             }
-            else ActivateAction(UnitActionKind.UnloadAt);
-        };
-        _storedRow.AddChild(unload);
-        foreach (var pose in cargo)
-        {
-            var type = _catalog.Units[pose.UnitType];
-            var button = IconButton($"{pose.Health}/{type.MaxHealth}", UnitIcon(pose.UnitType));
-            button.TooltipText = $"Вывести: {_catalog.Presentations[pose.UnitType].Name}\nЗанимает {type.Passenger!.Slots} ед. вместимости";
-            button.Pressed += () => _session!.Submit(CommandKind.Unload, entity: pose.Carrier, targetEntity: pose.Id);
-            _storedRow.AddChild(button);
+            var first = group.First();
+            string name = _catalog.Presentations[group.Key].Name;
+            string count = $"×{group.Count()}";
+            var button = HudTile(UnitIcon(group.Key), $"{name} {count}", count, CargoTileSize, 36);
+            button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+            button.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            button.TooltipText = $"{name} {count} · занято мест: {used}/{capacity}\nЛКМ — высадить одного. ПКМ — высадить всех этого типа.";
+            var representatives = group.DistinctBy(pose => pose.Carrier).ToArray();
+            button.GuiInput += input =>
+            {
+                if (input is not InputEventMouseButton { Pressed: true } click ||
+                    click.ButtonIndex is not (MouseButton.Left or MouseButton.Right)) return;
+                if (click.ButtonIndex == MouseButton.Left)
+                    _session!.Submit(CommandKind.Unload, entity: first.Carrier, targetEntity: first.Id);
+                else
+                    foreach (var passenger in representatives)
+                        _session!.Submit(CommandKind.Unload, entity: passenger.Carrier, targetEntity: passenger.Id, amount: int.MaxValue);
+                button.AcceptEvent();
+            };
+            column.AddChild(button);
         }
+        _storedScroll!.Visible = visible;
+        if (_terminal is not null) ConfigureTerminalLayout();
+        else FitCargoPanel((int)GetViewport().GetVisibleRect().Size.X / 4);
     }
 
     private bool HandleTransportClick(InputEventMouseButton click, EntityPose? target)

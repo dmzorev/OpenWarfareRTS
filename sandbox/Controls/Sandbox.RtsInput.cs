@@ -181,28 +181,8 @@ public partial class Sandbox
         RefreshCommandSelection();
         foreach (var (kind, button) in _actionButtons)
         {
-            if (kind == UnitActionKind.ReloadDrone)
-                button.Visible = _selection.Ids.ToArray().Any(id => _selectionPoses.TryGetValue(id, out var pose) &&
-                    _catalog!.Units[pose.UnitType].EscortFor(pose.Upgrade.Completed) is { ReloadTicks: > 0 });
-            if (kind == UnitActionKind.Land)
-            {
-                bool ambush = _selection.Ids.ToArray().Any(id => _selectionPoses.TryGetValue(id, out var pose) &&
-                    _catalog!.Units[pose.UnitType].Weapon?.ConsumesSource == true);
-                if (_terminal is null) button.Text = ambush ? "L · Засада" : "L · Посадка";
-                else button.TooltipText = ambush ? "L → выбрать место засады" : "L → выбрать место посадки VTOL";
-            }
-            var action = kind;
-            if (kind == UnitActionKind.Enter)
-            {
-                action = DefaultBoardingAction();
-                bool pickup = action == UnitActionKind.Pickup;
-                if (_terminal is null) button.Text = pickup ? "Enter · Подхватить" : "Enter · Войти";
-                button.TooltipText = pickup ? "Выберите свою наземную машину" : "Enter → войти в транспорт или здание";
-            }
-            button.Disabled = !CanIssue(action);
-            if (_terminal is not null && kind is UnitActionKind.Enter or UnitActionKind.ReturnToBase or UnitActionKind.Land)
-                button.Visible = !button.Disabled;
-            button.Modulate = _armedAction == action ? ActiveButtonColor : Colors.White;
+            button.Disabled = !CanIssue(kind);
+            button.Modulate = _armedAction == kind ? ActiveButtonColor : Colors.White;
         }
         if (_stanceButtons.Count > 0)
         {
@@ -411,10 +391,8 @@ public partial class Sandbox
             }
             _availabilityRevision = _selection.Revision;
         }
-        if (kind is UnitActionKind.Land or UnitActionKind.ReturnToBase) return _canControl && Controlled().Any(id =>
-            _catalog.Units[_selectionPoses[id].UnitType].Flight is { } flight && (kind == UnitActionKind.Land
-                ? !flight.NeedsRunway && (_selectionPoses[id].DroneController == default || _catalog.Units[_selectionPoses[id].UnitType].Weapon?.ConsumesSource == true)
-                : _selectionPoses[id].DroneController == default));
+        if (kind is UnitActionKind.Land or UnitActionKind.ReturnToBase)
+            return Controlled().Any(id => SupportsAirOrder(_selectionPoses[id], kind));
         if (kind == UnitActionKind.Enter) return Controlled().Any(id => _catalog.Units[_selectionPoses[id].UnitType].Passenger is not null);
         if (kind == UnitActionKind.Pickup) return CanPickupWithSelection();
         if (kind is UnitActionKind.Unload or UnitActionKind.UnloadAt) return SelectedTransports().Length > 0;
@@ -431,7 +409,11 @@ public partial class Sandbox
         if (!CanIssue(kind)) { _notice = "Действие недоступно текущему выбору."; return false; }
         if (kind is UnitActionKind.Move or UnitActionKind.Defend or UnitActionKind.Follow or UnitActionKind.Patrol or UnitActionKind.AttackMove or UnitActionKind.Attack or UnitActionKind.ForceFire or UnitActionKind.Repair or UnitActionKind.Enter or UnitActionKind.Pickup or UnitActionKind.UnloadAt or UnitActionKind.Land)
         { _armedAction = kind; _queueArmed = queued; _patrolPointPlaced = false; _pointerDown = false; if (_rtsOverlay is not null) _rtsOverlay.Marquee = null; }
-        else IssueAction(kind, default, default, queued);
+        else
+        {
+            _armedAction = null;
+            IssueAction(kind, default, default, queued);
+        }
         UpdateRtsCursor(); return true;
     }
     private bool IssueAction(UnitActionKind kind, WorldPosition point, EntityId target, bool queued)
@@ -471,9 +453,8 @@ public partial class Sandbox
                 UnitActionKind.AttackMove => type.Movable && InEscortCommandRange(_selectionPoses[id], point) && HasAttackMount(_selectionPoses[id], type),
                 UnitActionKind.Attack => HasAttackMount(_selectionPoses[id], type) || _selectionPoses[id].EscortArmed && !(type.Movable && _selectionPoses[id].Upgrade.Active),
                 UnitActionKind.ForceFire => CanForceFire(id, target, ground: target == default),
-                UnitActionKind.Land => type.Flight is { NeedsRunway: false } && (_selectionPoses[id].DroneController == default ||
-                    type.Weapon?.ConsumesSource == true && InEscortCommandRange(_selectionPoses[id], point)),
-                UnitActionKind.ReturnToBase => _selectionPoses[id].DroneController == default && type.Flight is not null,
+                UnitActionKind.Land => SupportsAirOrder(_selectionPoses[id], kind) && InEscortCommandRange(_selectionPoses[id], point),
+                UnitActionKind.ReturnToBase => SupportsAirOrder(_selectionPoses[id], kind),
                 UnitActionKind.ReloadDrone => _recallableDroneOperators.Contains(id),
                 UnitActionKind.Repair => type.Weapons.Any(m => m.Weapon.Effect == WeaponEffect.Repair), _ => true };
         });
@@ -793,7 +774,7 @@ public partial class Sandbox
                 CenterCamera(new((float)poses.Average(p => p.Current.X) / 1024, (float)poses.Average(p => p.Current.Y) / 1024));
             return true;
         }
-        var action = code switch { Key.A => CanIssue(UnitActionKind.AttackMove) ? UnitActionKind.AttackMove : UnitActionKind.Attack, Key.M => UnitActionKind.Move, Key.Enter => DefaultBoardingAction(), Key.J => UnitActionKind.ReturnToBase, Key.L => UnitActionKind.Land, Key.S => UnitActionKind.Stop, Key.H when _terminal is null => UnitActionKind.HoldPosition, _ => (UnitActionKind?)null };
+        var action = code switch { Key.A => CanIssue(UnitActionKind.AttackMove) ? UnitActionKind.AttackMove : UnitActionKind.Attack, Key.M => UnitActionKind.Move, Key.Enter => DefaultBoardingAction(), Key.S => UnitActionKind.Stop, Key.H when _terminal is null => UnitActionKind.HoldPosition, _ => (UnitActionKind?)null };
         return action is { } kind && ActivateAction(kind, key.ShiftPressed);
     }
     private void UpdateRtsCursor()
@@ -871,9 +852,10 @@ public partial class Sandbox
         {
             var binding = _catalog!.Presentations[_activeType].Actions!.First(a => a.Id == custom);
             var ability = _catalog.Units[_activeType].Abilities.First(a => a.Id == custom);
-            bool valid = pointerPoint is { } ground && (ability.GroundTarget ||
-                hovered is { } target && AbilityTarget(ability, _catalog.Units[_activeType], target) ||
-                ability.Kind == AbilityKind.Build && PickProject(ground) is { } project && project.Owner == CommandOwner);
+            var project = ability.Kind == AbilityKind.Build && pointerPoint is { } ground ? PickProject(ground) : null;
+            bool valid = pointerPoint.HasValue && ActionRecipients(ability).Any(id =>
+                CustomTarget(ability, id, hovered) != default || CanCastAtGround(ability, id) ||
+                project?.Owner == _selectionPoses[id].Presentation.Owner);
             if (valid) _rtsOverlay.CustomCursor = binding.Cursor; else cursor = RtsCursor.Unavailable;
         }
         if (cursor is not (RtsCursor.Enter or RtsCursor.Unload) && _armedCustom is null && _armedAction is null && hovered is { } captureHover && CapturableTarget(captureHover) && Controlled().Any(id => _catalog!.Units[_selectionPoses[id].UnitType].Abilities.Any(a => a.Kind == AbilityKind.Capture))) _rtsOverlay.CustomCursor = "capture";

@@ -93,10 +93,6 @@ public partial class Sandbox
             var button = _terminal is null ? IconButton(label, icon, 120)
                 : CatalogueTile($"{label}\n{upgrade.Cost:N0}", icon);
             button.Pressed += () => ActivateUpgrade(upgrade);
-            string hotkey = string.IsNullOrEmpty(binding?.Hotkey) ? "" : $" [{binding.Hotkey}]";
-            button.TooltipText = $"{label}{hotkey} · {upgrade.Cost:N0} кр.\n" +
-                (upgrade.DroneEscort is not null ? "Оператор заменяет дрон. Время подготовки равно времени производства дрона." :
-                    upgrade.Support ? "Разместить оплаченный проект. Свободный инженер подъедет автоматически; другого можно назначить по проекту." : "Выполняется самостоятельно.");
             row.AddChild(button);
             _upgradeButtons.Add(upgrade.Id, button);
         }
@@ -132,6 +128,11 @@ public partial class Sandbox
             button.Disabled = !poses.Any(p => UpgradeAvailable(p, upgrade, UpgradeOwner));
             var building = poses.FirstOrDefault(p => p.Upgrade.Project == upgrade.Id);
             string label = UpgradeButtonLabel(upgrade.Id);
+            string hotkey = UpgradeBinding(upgrade.Id) is { } binding ? PanelHotkey(binding) : "";
+            string shortcut = hotkey.Length == 0 ? "" : $" [{hotkey}]";
+            button.TooltipText = $"{label}{shortcut} · {upgrade.Cost:N0} кр.\n" +
+                (upgrade.DroneEscort is not null ? "Оператор заменяет дрон. Время подготовки равно времени производства дрона." :
+                    upgrade.Support ? "Разместить оплаченный проект. Свободный инженер подъедет автоматически; другого можно назначить по проекту." : "Выполняется самостоятельно.");
             button.Text = _terminal is not null
                 ? $"{label}\n{(building.Id == default ? upgrade.Cost.ToString("N0") : $"{100 * building.Upgrade.Work / building.Upgrade.Required}%")}"
                 : building.Id == default ? label : $"{label} {100 * building.Upgrade.Work / building.Upgrade.Required}%";
