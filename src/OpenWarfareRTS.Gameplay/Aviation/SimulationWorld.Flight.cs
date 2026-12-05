@@ -310,6 +310,7 @@ public sealed partial class SimulationWorld
         _airIndex ??= new(1024); _airIndex.Clear(ids.Length);
         foreach (var id in ids)
         {
+            if (InTransit(id)) continue;
             var actor = _entityHandles[_indices[id]];
             _airIndex.Add(id, actor.Get<SpatialState>().Previous, TypeOf(actor).Body);
         }
@@ -335,6 +336,7 @@ public sealed partial class SimulationWorld
         foreach (var id in hasRequests ? _serviceOrder.AsSpan(0, ids.Length) : ids.AsSpan())
         {
             StepCancellation.ThrowIfCancellationRequested();
+            if (InTransit(id)) continue;
             var actor = _entityHandles[_indices[id]]; var f = actor.Get<FlightState>();
             ref var motion = ref actor.Get<MotionState>(); motion.Moving = f.MovementRequested;
             if (_droneControllers.TryGetValue(id, out var escort)) UpdateEscortOrder(_indices[id], escort.Controller, escort.Slot);
@@ -609,7 +611,7 @@ public sealed partial class SimulationWorld
         foreach (var id in FlightOrder())
         {
             var actor = _entityHandles[_indices[id]]; var f = actor.Get<FlightState>();
-            if (f.Phase != FlightPhase.Servicing || !TryGetEntity(f.Base, out var provider) || !CompatibleAirbase(actor, provider)) continue;
+            if (f.Phase != FlightPhase.Servicing || InTransit(id) || !TryGetEntity(f.Base, out var provider) || !CompatibleAirbase(actor, provider)) continue;
             if ((ReadConditions(TypeOf(provider), provider.Get<OwnershipState>().Owner) & GameplayConditions.LowPower) != 0) continue;
             var definition = TypeOf(actor).Flight!; var service = TypeOf(provider).Airbase!;
             if (f.Ammo < definition.Ammo && ++f.ReloadWork >= service.ReloadTicks) { f.Ammo++; f.ReloadWork = 0; }

@@ -10,6 +10,10 @@ internal static class DroneEscortChecks
         test("Drone escorts accept direct orders in range and recall when the controller moves away", DirectOrders);
         test("Drone escorts designate moving attack targets and keep the pistol for close targets", DesignatedAttackMove);
         test("Drone escorts skip bridges on AttackMove and attack explicitly targeted bridges", DesignatedBridge);
+        test("Drone tunnel: the operator crosses on AttackMove without targeting the entrances",
+            () => EscortTransit("uav-operator", CommandKind.AttackMove));
+        test("Drone tunnel: a scout wing travels with the radar buggy",
+            () => EscortTransit("radar-buggy", CommandKind.Move));
         test("Drone escorts strike radar points without locking hidden entities", DesignatedRadarContact);
         test("Drone escorts circle reconnaissance waypoints and return when the leash moves", ScoutOrbit);
         test("Drone escorts recall a partly armed grenade drone without releasing a second grenade", RecallForReload);
@@ -487,6 +491,68 @@ internal static class DroneEscortChecks
             world.Step();
         }
         throw new InvalidOperationException("The drone did not fire at the explicitly targeted bridge");
+    }
+
+    private static void EscortTransit(string controllerType, CommandKind order)
+    {
+        const int size = WorldPosition.UnitsPerCell;
+        var units = LiveContent.Manifest("isometric/game.yaml").LoadUnits().Units;
+        var controller = units.Single(unit => unit.Id == controllerType);
+        UnitDefinition[] escortTypes = controllerType == "uav-operator" ? OperatorTypes(units) :
+            [controller, units.Single(unit => unit.Id == controller.DroneEscort!.Unit)];
+        int tunnelType = escortTypes.Length;
+        UnitDefinition[] types = [.. escortTypes, units.Single(unit => unit.Id == "tunnel-entrance"),
+            new("observer", 100, movable: false, visionRadius: 16 * size, destruction: DestructionPolicy.Invulnerable)];
+        using var world = Create();
+        var host = Poses(world).Single(p => p.UnitType == 0).Id;
+        var entrances = Poses(world).Where(p => p.UnitType == tunnelType).OrderBy(p => p.Current.X).Select(p => p.Id).ToArray();
+        var goal = Point(23, 8);
+        world.Step();
+        var original = Poses(world).Single(p => p.DroneController == host);
+        NavigationChecks.Check(world.IsVisible(2, original.Id), "The observer should see the drone before transit");
+        world.Step([new(world.Tick + 1, 1, 1, order, host, goal)]);
+        for (int tick = 0; tick < 160 && !Pose(host).Transit.Active; tick++)
+        {
+            NavigationChecks.Check(!entrances.Contains(Pose(host).Order.Target),
+                "AttackMove acquired a neutral tunnel entrance");
+            world.Step();
+        }
+        var trip = Pose(host).Transit;
+        NavigationChecks.Check(trip.Active && trip.Exit == entrances[1], "The controller did not enter the tunnel");
+
+        var hiddenAt = Pose(original.Id).Current;
+        using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
+        for (; world.Tick < trip.ArrivalTick; world.Step(), restored.Step())
+        {
+            var drone = Pose(original.Id);
+            NavigationChecks.Check(drone.Transit == trip && drone.Current == hiddenAt && !world.IsVisible(2, drone.Id) &&
+                !world.VisionSources.ToArray().Any(s => s.Id == drone.Id || s.Id == host),
+                "The drone remained on the map during transit");
+            NavigationChecks.Check(restored.Report() == world.Report(), "Recovery diverged while the escort was in transit");
+        }
+        var emerged = Pose(original.Id);
+        var exited = Pose(host);
+        NavigationChecks.Check(!exited.Transit.Active && !emerged.Transit.Active && emerged.Current == emerged.Previous &&
+            emerged.DroneController == host && emerged.Health == original.Health && emerged.Flight.Ammo == original.Flight.Ammo &&
+            MovementMath.DistanceSquared(emerged.Current, exited.Current) <= 2048L * 2048 && restored.Report() == world.Report(),
+            "The same drone did not emerge next to its controller after recovery");
+        for (int tick = 0; tick < 160 && Pose(host).Current != goal; tick++) world.Step();
+        NavigationChecks.Check(Pose(host).Current == goal, "The route did not resume after transit");
+
+        EntityPose Pose(EntityId id) => Poses(world).Single(p => p.Id == id);
+        static WorldPosition Point(int x, int y) => new(x * size + size / 2, y * size + size / 2);
+
+        SimulationWorld Create()
+        {
+            var grid = new NavigationGrid(28, 18, Enumerable.Range(0, 18).Select(y => new GridCell(11, y)));
+            var fixture = SimulationWorld.CreateWithMechanics(new() { FogCellSize = size }, types, 28 * size, 18 * size,
+                navigationGrid: grid, players: [new(1, "Blue"), new(2, "Red")]);
+            fixture.AddInitialUnit(tunnelType, new(5 * size, 4 * size));
+            fixture.AddInitialUnit(tunnelType, new(18 * size, 4 * size));
+            fixture.AddInitialUnit(0, Point(5, 8), 1);
+            fixture.AddInitialUnit(types.Length - 1, Point(5, 11), 2);
+            return fixture;
+        }
     }
 
     private static void DesignatedRadarContact()

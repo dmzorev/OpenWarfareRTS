@@ -28,6 +28,11 @@ public partial class Sandbox
             var empty = _sprites!.Node.GetNode<MultiMeshInstance3D>(emptyTruck).Multimesh;
             CheckSkirmish(empty.VisibleInstanceCount == 2, "Starting trucks did not use the empty sprite");
             CheckSkirmish(_rtsOverlay!.HealthBars.Count == 1, "Selected base has no world health bar");
+            int panelLayer = _terminalRadar!.GetCanvasLayerNode().Layer;
+            CheckSkirmish(_rtsOverlay.WorldAnnotations.GetCanvasLayerNode().Layer < panelLayer &&
+                _rtsOverlay.GetCanvasLayerNode().Layer > panelLayer &&
+                _terminalRadar.GetThemeStylebox("panel") is StyleBoxFlat { BgColor.A: 1 },
+                "The HUD must cover world annotations and keep the cursor visible");
             var window = new Rect2I(-1200, 100, 960, 600);
             CheckSkirmish(WindowEdgeDirection(new(-241, 400), window) == Vector2I.Right &&
                 WindowEdgeDirection(new(-200, 750), window) == new Vector2I(1, 1) &&

@@ -40,6 +40,51 @@ public sealed partial class SimulationWorld
 
     private WorldPosition EscortPosition(Entity controller) => EscortOrderSource(controller).Get<SpatialState>().Position;
 
+    private void UpdateTransitEscorts(Entity traveller, bool arrived)
+    {
+        if (_escorts.Count == 0) return;
+        Update(traveller);
+        if (_transport is { } transport)
+            foreach (var passenger in transport.Passengers(traveller))
+                Update(_entityHandles[_indices[passenger]]);
+
+        void Update(Entity controller)
+        {
+            if (!_escorts.TryGetValue(controller.Get<EntityIdentity>().Id.Value, out var escorts)) return;
+            for (int slot = 0; slot < escorts.Drones.Length; slot++)
+            {
+                var id = escorts.Drones[slot];
+                if (id == default) continue;
+                int index = _indices[id];
+                var drone = _entityHandles[index];
+                var flight = drone.Get<FlightState>();
+                ref var spatial = ref drone.Get<SpatialState>();
+                if (arrived)
+                {
+                    var type = TypeOf(drone);
+                    var point = EscortPatrolPoint(controller, type, slot);
+                    spatial = new(point with { Elevation = FlightCruiseAt(point, type) });
+                    flight.Phase = Airborne(drone) ? FlightPhase.Flying : FlightPhase.Landed;
+                    _motionIndexDirty = true;
+                }
+                else spatial.Previous = spatial.Position;
+                flight.Speed = 0;
+                flight.MovementRequested = false;
+                Halt(index);
+                ClearAutomaticAim(index);
+                ref var orders = ref drone.Get<OrderState>();
+                orders.CombatTarget = default;
+                orders.DefenseOrigin = orders.LastAnchor = null;
+                if (_escortSorties.TryGetValue(id, out var sortie) && sortie.Phase != SortiePhase.Ready)
+                {
+                    sortie.Phase = SortiePhase.Returning;
+                    sortie.ReadyTick = 0;
+                    sortie.Exit = default;
+                }
+            }
+        }
+    }
+
     private void DeployEscorts()
     {
         while (_escortReplacements.Count != 0 && _escortReplacements.Min.Due <= Tick)
@@ -177,21 +222,21 @@ public sealed partial class SimulationWorld
 
     private int DesignationRange(Entity controller, int range) => Math.Min(range, EscortProfile(controller)!.Radius);
 
-    private int OrderDesignationRange(int index, WeaponDefinition designator, EntityId target = default)
+    private int OrderDesignationRange(int index, WeaponDefinition designator, EntityId target = default, bool explicitOrder = true)
     {
         var source = _entityHandles[index];
-        int range = DesignationRangeFor(index, source, designator, target);
+        int range = DesignationRangeFor(index, source, designator, target, explicitOrder: explicitOrder);
         if (_transport is { } transport)
             foreach (var passenger in transport.FiringPassengers(source))
-                range = Math.Max(range, DesignationRangeFor(index, _entityHandles[_indices[passenger]], designator, target));
+                range = Math.Max(range, DesignationRangeFor(index, _entityHandles[_indices[passenger]], designator, target, explicitOrder: explicitOrder));
         return range;
     }
 
     private int DesignationRangeFor(int index, Entity controller, WeaponDefinition designator,
-        EntityId target = default, ContactKnowledge? contact = null)
+        EntityId target = default, ContactKnowledge? contact = null, bool explicitOrder = true)
     {
         if (EscortDesignationWeapon(controller) is not { } payload || DesignationMount(controller) != designator ||
-            target != default && !ValidTarget(index, target, payload, out _, explicitOrder: true) ||
+            target != default && !ValidTarget(index, target, payload, out _, explicitOrder: explicitOrder) ||
             contact is { } mark && !CanDesignateContact(payload, mark)) return 0;
         return DesignationRange(controller, designator.Range);
     }
@@ -310,7 +355,7 @@ public sealed partial class SimulationWorld
             UnitActionKind.AttackMove when DesignationMount(controller) is not null => orders.CombatTarget,
             _ => default
         };
-        if (ValidTarget(drone, target, weapon, out victim, explicitOrder: true) &&
+        if (ValidTarget(drone, target, weapon, out victim, explicitOrder: orders.ActiveOrder.Kind == UnitActionKind.Attack) &&
             InEscortRadius(controller, _entityHandles[victim].Get<SpatialState>().Position)) return target;
         victim = -1;
         return default;

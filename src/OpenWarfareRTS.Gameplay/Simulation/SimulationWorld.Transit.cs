@@ -84,9 +84,17 @@ public sealed partial class SimulationWorld
     private bool IsTransitEndpoint(EntityId id) => _transitEndpoints.Contains(id.Value);
     private bool IsClosedCrossing(EntityId id) => _closedBridges.ContainsKey(id) || _closedTransit.ContainsKey(id);
     private bool IsRepairableCrossing(EntityId id) => IsBridge(id) || IsTransitEndpoint(id);
-    private bool InTransit(EntityId id) => _journeys.TryGetValue(id.Value, out var trip) && trip.Arrival != 0;
-    private TransitPose ReadTransitPose(EntityId id) => _journeys.TryGetValue(id.Value, out var trip) && trip.Arrival != 0
-        ? new(trip.Exit, trip.Arrival) : default;
+    private bool InTransit(EntityId id) => ReadTransitPose(id).Active;
+
+    private TransitPose ReadTransitPose(EntityId id)
+    {
+        if (_journeys.Count == 0) return default;
+        if (_droneControllers.TryGetValue(id, out var escort)) id = escort.Controller;
+        if (_transport is { HasStoredActors: true } transport && TryGetEntity(id, out var actor) &&
+            transport.CarrierOf(actor) is { Value: > 0 } carrier) id = carrier;
+        return _journeys.TryGetValue(id.Value, out var trip) && trip.Arrival != 0
+            ? new(trip.Exit, trip.Arrival) : default;
+    }
 
     private TransitEndpointPose ReadTransitEndpointPose(EntityId id, UnitDefinition type)
     {
@@ -281,6 +289,7 @@ public sealed partial class SimulationWorld
             Halt(_indices[identity]);
             _motion!.Add(identity, point, _types[type].Body);
             _combatIndex?.Add(identity, point, _types[type].Body);
+            UpdateTransitEscorts(actor, arrived: true);
             EmitEvent(new(Tick, WorldEventKind.TransitExited, identity, point, type, TargetEntity: trip.Exit, Owner: owner));
             if (trip.StopAfter)
             {
@@ -307,6 +316,7 @@ public sealed partial class SimulationWorld
             Halt(index);
             actor.Get<OrderState>().OrderPhase = OrderPhase.Waiting;
             ((Transport.ITransportWorld)this).PassengerBoarded(entity);
+            UpdateTransitEscorts(actor, arrived: false);
             EmitEvent(new(Tick, WorldEventKind.TransitEntered, entity, trip.Approach, actor.Get<EntityIdentity>().Type, TargetEntity: trip.Entry, Owner: owner));
         }
         EnsureMotionIndex();

@@ -14,8 +14,9 @@ public sealed partial class SimulationWorld
         bool allowRadar = false, bool forced = false)
     {
         target = -1;
+        if (!explicitOrder && !forced && weapon.Effect != WeaponEffect.Repair && IsBridge(id)) return false;
         if (weapon.Effect == WeaponEffect.Designate)
-            return _indices.TryGetValue(id, out target) && OrderDesignationRange(index, weapon, id) > 0 &&
+            return _indices.TryGetValue(id, out target) && OrderDesignationRange(index, weapon, id, explicitOrder) > 0 &&
                 WeaponAccepts(weapon, _entityHandles[target]);
         if (!_indices.TryGetValue(id, out target) || index == target || !IsOnMap(_entityHandles[target])) return false;
         var source = _entityHandles[index];

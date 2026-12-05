@@ -44,6 +44,7 @@ public partial class Sandbox
         var annotations = new CanvasLayer { Layer = 1 };
         AddChild(annotations);
         annotations.AddChild(_rtsOverlay.WorldAnnotations);
+        _rtsOverlay.WorldAnnotations.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         var cursor = new CanvasLayer { Layer = 20 };
         AddChild(cursor);
         cursor.AddChild(_rtsOverlay);
