@@ -58,6 +58,20 @@ internal static class DefinitionChecks
             Check(visible.Presentations[0].Actions!.Single() is { Id: "grenade", Order: 1 } &&
                 visible.Presentations[0].Production.Single() is { Id: "train", Order: 0 }, "Panel order was not applied independently");
         });
+        test("Definitions: Quick Selector categories are inherited UI metadata", () =>
+        {
+            const string yaml = """
+                ^air:
+                  Health: {HP: 100}
+                  QuickSelector: {Type: Airfields}
+                airfield: {Inherits: ^air}
+                helipad: {Inherits: ^air}
+                """;
+            var catalog = Load(yaml);
+            Check(catalog.Presentations.All(p => p.QuickSelector == QuickSelectorType.Airfields), "The shared air category was not inherited");
+            Check(catalog.Summary == Load(yaml.Replace("Airfields", "None")).Summary, "Quick Selector metadata changed gameplay hashes");
+            NavigationChecks.Reject<ContentException>(() => Load(yaml.Replace("Airfields", "UnknownCategory")));
+        });
         test("Definitions: Production merges multiple queues, products and upgrades independently of action panels", () =>
         {
             const string yaml = """

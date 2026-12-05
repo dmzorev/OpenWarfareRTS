@@ -19,6 +19,7 @@ public partial class Sandbox
     private ScrollContainer? _terminalBuildScroll;
     private GridContainer? _terminalOrders, _terminalActions, _terminalBuildCards;
     private TerminalMinimap? _minimap;
+    private Label? _terminalBuildTitle;
     private Label? _terminalResources, _terminalSelection, _terminalNotice;
     private TextureRect? _terminalPortrait;
     private ProgressBar? _terminalHealth;
@@ -195,13 +196,17 @@ public partial class Sandbox
         _tasksRow = new BoxContainer { Name = "ProductionQueue" };
         _taskScroll.AddChild(_tasksRow);
 
+        var buildColumn = new VBoxContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkBegin, MouseFilter = Control.MouseFilterEnum.Ignore };
+        _terminalProduction.AddChild(buildColumn);
+        AddQuickSelector(buildColumn);
         _terminalBuildPanel = new PanelContainer { CustomMinimumSize = new(BuildWidth, 0),
             SizeFlagsVertical = Control.SizeFlags.ShrinkBegin, Visible = false };
-        _terminalProduction.AddChild(_terminalBuildPanel);
+        buildColumn.AddChild(_terminalBuildPanel);
         _rtsPanels.Add(_terminalBuildPanel);
         var catalogue = new VBoxContainer();
         _terminalBuildPanel.AddChild(catalogue);
-        catalogue.AddChild(TerminalHeading("СТРОИТЕЛЬСТВО И УЛУЧШЕНИЯ"));
+        _terminalBuildTitle = TerminalHeading("СТРОИТЕЛЬСТВО И УЛУЧШЕНИЯ");
+        catalogue.AddChild(_terminalBuildTitle);
         _terminalBuildScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         catalogue.AddChild(_terminalBuildScroll);
         _terminalBuildCards = new GridContainer { Columns = 3 };
@@ -286,7 +291,8 @@ public partial class Sandbox
         int bottomQueueWidth = Math.Max(BuildWidth, (int)_terminalProduction!.Size.X);
         int height = _rightHud ? Math.Max(68, (int)_terminal!.Size.Y - 264) : FooterHeight - (queueCount == 0 ? 12 : 72);
         _terminalBuildPanel!.Visible = cards > 0;
-        _terminalBuildScroll!.CustomMinimumSize = new(0, Math.Min(Math.Max(68, height - 42), (cards + columns - 1) / columns * 68));
+        int selectorHeight = (int)(_quickSelector?.GetCombinedMinimumSize().Y ?? 0);
+        _terminalBuildScroll!.CustomMinimumSize = new(0, Math.Min(Math.Max(68, height - 42 - selectorHeight), (cards + columns - 1) / columns * 68));
         _taskScroll!.CustomMinimumSize = _rightHud
             ? new(QueueTileSize + 12, Math.Min(height, tileSpan))
             : new(Math.Min(bottomQueueWidth, tileSpan), QueueTileSize + (tileSpan > bottomQueueWidth ? 10 : 0));

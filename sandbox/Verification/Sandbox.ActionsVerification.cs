@@ -168,20 +168,20 @@ public partial class Sandbox
                     "Empty carriers did not hide the cargo strip and unloading button");
                 SelectTypes(3);
                 UpdateCommandPanel(lease);
-                Check(_customButtons["tank"].Disabled && !_upgradeButtons["heavy"].Disabled, "Factory upgrade or locked product is missing");
+                Check(ProductionButton("tank").Disabled && !_upgradeButtons["heavy"].Disabled, "Factory upgrade or locked product is missing");
                 _upgradeButtons["heavy"].EmitSignal(BaseButton.SignalName.Pressed);
                 _actionsCheck = 12; Steps(4); return;
             }
             if (_actionsCheck == 12 && tick >= 306)
             {
                 var factory = poses.Single(p => p.Id.Value == 3);
-                Check(factory.Upgrade is { Project: "heavy", Work: 4 } && _customButtons["tank"].Disabled, "Factory did not show its active upgrade");
+                Check(factory.Upgrade is { Project: "heavy", Work: 4 } && ProductionButton("tank").Disabled, "Factory did not show its active upgrade");
                 _actionsCheck = 13; Steps(175); return;
             }
             if (_actionsCheck == 13 && tick >= 481)
             {
                 Check(poses.Single(p => p.Id.Value == 3).Upgrade.Completed == "heavy" &&
-                    !_customButtons["tank"].Disabled && !_customButtons["mixed-tank"].Disabled, "Factory recipes stayed locked");
+                    !ProductionButton("tank").Disabled && !ProductionButton("mixed-tank").Disabled, "Factory recipes stayed locked");
                 var apc = poses.Single(p => _catalog!.Units[p.UnitType].Id == "medium-apc");
                 SelectTypes(apc.Id.Value);
                 UpdateCommandPanel(lease);
@@ -261,7 +261,7 @@ public partial class Sandbox
         Button CargoTile(string badge) => _storedRow!.GetChildren().SelectMany(column => column.GetChildren()).OfType<Button>()
             .Single(button => button.GetChildren().OfType<Label>().Any(label => label.Text == badge));
         void SelectTypes(params uint[] ids) { _selection.Change(ids.Select(id => new EntityId(id)), OpenWarfareRTS.Godot.Controls.SelectionChange.Replace); RefreshSelection(); }
-        void ClickAction(string action, bool right = false, bool shift = false) => _customButtons[action].EmitSignal(Control.SignalName.GuiInput,
+        void ClickAction(string action, bool right = false, bool shift = false) => (_customButtons.GetValueOrDefault(action) ?? ProductionButton(action)).EmitSignal(Control.SignalName.GuiInput,
             new InputEventMouseButton { Pressed = true, ButtonIndex = right ? MouseButton.Right : MouseButton.Left, ShiftPressed = shift });
         void ClickStack(string action, bool right, bool shift) => _taskButtons.First(p => p.Key.Contains(":" + action + ":", StringComparison.Ordinal)).Value.Button.EmitSignal(Control.SignalName.GuiInput,
             new InputEventMouseButton { Pressed = true, ButtonIndex = right ? MouseButton.Right : MouseButton.Left, ShiftPressed = shift });

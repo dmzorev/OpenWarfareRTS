@@ -209,7 +209,12 @@ public partial class Sandbox
         _session.Submit(SimulationSession.StanceCommand(new EntitySet(recipients), stance));
         return true;
     }
-    private EntityPose? Selected() => _selectionPoses.TryGetValue(_activeRecipients.Length > 0 ? _activeRecipients[0] : _selection.Primary, out var pose) ? pose : null;
+    private EntityPose? Selected()
+    {
+        if (_selection.Preferred is { Value: > 0 } id && _selectionPoses.TryGetValue(id, out var primary) &&
+            primary.UnitType == _activeType) return primary;
+        return _selectionPoses.TryGetValue(_activeRecipients.Length > 0 ? _activeRecipients[0] : _selection.Primary, out var pose) ? pose : null;
+    }
     private EntityPose? Pick(WorldPosition point)
     {
         EntityPose? selected = null; long best = 1100L * 1100; bool selectedFootprint = false, selectedAircraft = false;
@@ -758,12 +763,17 @@ public partial class Sandbox
         if (code == Key.Escape)
         { if (_armedAction is not null || _armedCustom is not null || _armedGlobal is not null || _pointerDown) { _armedAction = null; _armedCustom = null; _armedGlobal = null; _panelDirty = true; _pointerDown = false; } else _selection.Change([], SelectionChange.Replace);
             if (_rtsOverlay is not null) _rtsOverlay.Marquee = null; RefreshSelection(); UpdateRtsCursor(); return true; }
-        if (code >= Key.Key1 && code <= Key.Key9)
+        if (code >= Key.Key0 && code <= Key.Key9)
         {
-            int group = (int)(code - Key.Key0);
-            if (key.CtrlPressed) { if (CanIssue(UnitActionKind.Stop)) _selection.StoreGroup(group); else _notice = "Контрольные группы доступны для своих юнитов."; }
-            else _selection.RecallGroup(group, key.ShiftPressed && CanIssue(UnitActionKind.Stop), _selectionPoses.ContainsKey);
-            RefreshSelection(); return true;
+            int group = code == Key.Key0 ? QuickSlotsPerPage : (int)(code - Key.Key0);
+            if (key.CtrlPressed || key.MetaPressed)
+            {
+                if (CanIssue(UnitActionKind.Stop)) _selection.StoreGroup(group);
+                else _notice = "Контрольные группы доступны для своих юнитов.";
+            }
+            else UseControlGroup(group, key.ShiftPressed && CanIssue(UnitActionKind.Stop), doubleClick: false, create: false);
+            RefreshQuickSelectorButtons();
+            return true;
         }
         if (code == Key.A && key.CtrlPressed)
         { _selection.Change(_displayPoses.Take(_displayCount).Where(p => Controls(p.Presentation.Owner) && _catalog!.Presentations[p.UnitType].Selectable).Select(p => p.Id), SelectionChange.Replace); RefreshSelection(); return true; }

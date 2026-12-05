@@ -96,14 +96,18 @@ public partial class Sandbox
             var existing = _catalog.Units[pose.UnitType].WithRotation(pose.QuarterTurns);
             if (!existing.Movable && existing.Footprint is { } footprint && target.Footprint!.Overlaps(point, footprint, pose.Current)) return false;
         }
-        foreach (var id in ActiveRecipients())
+        return _sitePlacement is { } placement && SiteRecipients(placement.Action, type, point).Any();
+    }
+
+    private IEnumerable<EntityId> SiteRecipients(string action, int type, WorldPosition point)
+    {
+        foreach (var id in ProductionRecipients())
         {
             var builder = _selectionPoses[id];
-            var definition = _catalog.Units[builder.UnitType];
-            if (!builder.Construction.Active && (definition.Movable || WithinConstructionRadius(builder, point, definition.ConstructionRange)))
-                return true;
+            var definition = _catalog!.Units[builder.UnitType];
+            if (builder.Construction.Active || !definition.Products.Any(p => p.OnSite && p.Id == action && p.Unit == _catalog.Units[type].Id)) continue;
+            if (definition.Movable || WithinConstructionRadius(builder, point, definition.ConstructionRange)) yield return id;
         }
-        return false;
     }
 
     private static bool WithinConstructionRadius(EntityPose builder, WorldPosition point, int radius)
@@ -134,8 +138,7 @@ public partial class Sandbox
                     "Для проекта нужна подходящая площадка в радиусе строительства.";
                 return true;
             }
-            uint owner = Selected()?.Presentation.Owner ?? _constructionViewer;
-            var ids = ActiveRecipients().Where(id => _selectionPoses[id].Presentation.Owner == owner).ToArray();
+            var ids = SiteRecipients(placement.Action, placement.Type, position).ToArray();
             if (ids.Length == 0) return true;
             _session!.Submit(CommandKind.PlanConstruction, position, recipients: new(ids), queued: click.ShiftPressed, action: placement.Action, quarterTurns: _placementTurns);
             _notice = "";

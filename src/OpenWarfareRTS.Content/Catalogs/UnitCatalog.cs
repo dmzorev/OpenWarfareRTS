@@ -9,10 +9,13 @@ using OpenWarfareRTS.Core.Visibility;
 
 namespace OpenWarfareRTS.Content;
 
+public enum QuickSelectorType { None, Builders, Supply, Barracks, Factory, Airfields }
+
 public sealed record ActionButtonBinding(string Id, string Label, string? Icon, string Hotkey, string Cursor, bool Hidden = false, int Order = 0);
 public sealed record UnitPresentationBinding(string UnitId, string? Model, string Name, ReadOnlyCollection<ActionButtonBinding>? Actions = null,
     bool Selectable = true, int SelectionPriority = 0, string? SelectionType = null, ReadOnlyCollection<RangeOverlaySettings>? Ranges = null)
 {
+    public QuickSelectorType QuickSelector { get; init; }
     public ReadOnlyCollection<ActionButtonBinding> Production { get; init; } = Array.AsReadOnly(Array.Empty<ActionButtonBinding>());
     public ReadOnlyCollection<ActionButtonBinding> GlobalActions { get; init; } = Array.AsReadOnly(Array.Empty<ActionButtonBinding>());
     public ReadOnlyCollection<ActionButtonBinding> UpgradeButtons { get; init; } = Array.AsReadOnly(Array.Empty<ActionButtonBinding>());
@@ -87,6 +90,7 @@ public sealed partial class UnitCatalog
             .Register<ActionsOptions>("Actions", (_, _, options) => options)
             .Register<ActionPanelOptions>("ActionPanel", (_, _, options) => options)
             .Register<GlobalActionPanelOptions>("GlobalActionPanel", (_, _, options) => options)
+            .Register<QuickSelectorOptions>("QuickSelector", (_, _, options) => options)
             .Register<PresentationOptions>("Presentation", (_, _, options) => options);
         registry.ValidateTemplates(definitions);
         foreach (var (id, definition) in definitions.All)
@@ -169,6 +173,7 @@ public sealed partial class UnitCatalog
                 bindings[i] = new(id, visual?.Model, visual?.Name ?? id, Array.AsReadOnly(buttons), visual?.Selectable ?? true,
                     visual?.SelectionPriority ?? 0, visual?.SelectionType, Array.AsReadOnly(ranges))
                 {
+                    QuickSelector = traits.All<QuickSelectorOptions>().SingleOrDefault()?.Type ?? QuickSelectorType.None,
                     Production = Array.AsReadOnly(productButtons), GlobalActions = Array.AsReadOnly(globalButtons),
                     UpgradeButtons = Array.AsReadOnly(upgradeButtons)
                 };
@@ -190,6 +195,11 @@ public sealed partial class UnitCatalog
                 if (!targets.TryGetValue(escort.Unit, out var drone) || !escort.CanUse(drone))
                     throw compiled[i].Node.Error(units[i].Id + ".DroneEscort.Unit", "An escort requires a dedicated armed hover drone or unarmed forward-flight drone.");
         return new(units, bindings, locomotion);
+    }
+
+    private sealed class QuickSelectorOptions
+    {
+        [EnumDataType(typeof(QuickSelectorType))] public QuickSelectorType Type { get; set; }
     }
 
     private sealed class GuardOptions

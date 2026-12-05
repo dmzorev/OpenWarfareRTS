@@ -58,6 +58,7 @@ public partial class Sandbox
         var actions = new ScrollContainer { CustomMinimumSize = new(700, 52), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             VerticalScrollMode = ScrollContainer.ScrollMode.Disabled }; row.AddChild(actions); _customRow = new(); actions.AddChild(_customRow);
         AddStoredPanel(row);
+        AddQuickSelector(column);
         AddTaskStrip(column);
         AddSelectionExtras(column);
     }
@@ -142,7 +143,10 @@ public partial class Sandbox
             Controlled().Where(id => _selectionPoses[id].UnitType == _activeType).SequenceEqual(_activeRecipients))) return;
         var types = _selection.Ids.ToArray().Where(_selectionPoses.ContainsKey).Select(id => _selectionPoses[id].UnitType).Distinct()
             .OrderByDescending(t => SelectedBindings(t).Any(b => !b.Binding.Hidden)).ThenBy(t => _catalog.Units[t].Id, StringComparer.Ordinal).ToArray();
-        _panelRevision = _selection.Revision; _panelTypes = types; _activeType = types.FirstOrDefault(-1); _armedCustom = null;
+        _panelRevision = _selection.Revision; _panelTypes = types;
+        _activeType = _selection.Preferred is { Value: > 0 } primary && _selectionPoses.TryGetValue(primary, out var pose)
+            ? pose.UnitType : types.FirstOrDefault(-1);
+        _armedCustom = null;
         RebuildCommandPanel();
     }
     private void RebuildCommandPanel()
@@ -155,16 +159,9 @@ public partial class Sandbox
         ClearChildren(_customRow);
         _quickOrders.Clear();
         _actionKeyBadges.Clear();
-        if (_terminalBuildCards is not null) ClearChildren(_terminalBuildCards);
-        if (_tasksRow is not null) ClearChildren(_tasksRow);
-        if (_taskScroll is not null) _taskScroll.Visible = false;
         _customButtons.Clear();
-        _upgradeButtons.Clear();
         _cooldowns.Clear();
         _abilityBadges.Clear();
-        _taskButtons.Clear();
-        _terminalQueueButtons.Clear();
-        _taskSignature = "";
         foreach (int type in _panelTypes)
         {
             int count = _selection.Ids.ToArray().Count(id => _selectionPoses.TryGetValue(id, out var p) && p.UnitType == type);
@@ -183,34 +180,23 @@ public partial class Sandbox
         }
         if (_activeType >= 0)
         {
-            var type = _catalog!.Units[_activeType];
             AddQuickOrders();
-            foreach (var (action, production) in SelectedBindings(_activeType))
+            foreach (var action in _catalog!.Presentations[_activeType].Actions ?? [])
             {
                 if (action.Hidden) continue;
-                var product = production ? type.Products.First(p => p.Id == action.Id) : null;
-                int target = product is null ? _activeType : _catalog.Units.ToList().FindIndex(u => u.Id == product.Unit);
-                var icon = action.Icon is null ? UnitIcon(target) : GD.Load<Texture2D>(action.Icon);
-                Button button;
-                if (_terminal is null)
-                    button = IconButton(action.Label, icon, 120);
-                else if (product is not null)
-                    button = CatalogueTile(action.Label, icon);
-                else
+                var icon = action.Icon is not null ? GD.Load<Texture2D>(action.Icon) : HudGlyph(action.Id switch
                 {
-                    icon = action.Icon is not null ? icon : action.Id switch
-                    {
-                        "repair" => HudGlyph("action-repair"),
-                        "capture" => HudGlyph("action-capture"),
-                        "build" => HudGlyph("action-deploy"),
-                        "harvest" => HudGlyph("action-rally"),
-                        _ => HudGlyph("action-scan")
-                    };
-                    button = HudTile(icon, action.Label);
-                    if (action.Hotkey.Length > 0)
-                    {
-                        _actionKeyBadges.Add(action.Id, AddHudBadge(button));
-                    }
+                    "repair" => "action-repair",
+                    "capture" => "action-capture",
+                    "build" => "action-deploy",
+                    "harvest" => "action-rally",
+                    _ => "action-scan"
+                });
+                var button = _terminal is null ? IconButton(action.Label, action.Icon is null ? UnitIcon(_activeType) : icon, 120)
+                    : HudTile(icon, action.Label);
+                if (_terminal is not null)
+                {
+                    if (action.Hotkey.Length > 0) _actionKeyBadges.Add(action.Id, AddHudBadge(button));
                     var badge = AddHudBadge(button);
                     badge.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomWide);
                     badge.OffsetTop = -17;
@@ -218,8 +204,7 @@ public partial class Sandbox
                     badge.OffsetRight = -4;
                     _abilityBadges.Add(action.Id, badge);
                 }
-                var progress = AddHudProgress(button);
-                _cooldowns.Add(action.Id, progress);
+                _cooldowns.Add(action.Id, AddHudProgress(button));
                 button.GuiInput += input =>
                 {
                     if (button.Disabled || input is not InputEventMouseButton { Pressed: true } click ||
@@ -227,12 +212,11 @@ public partial class Sandbox
                     ActivateCustom(action.Id, click.ButtonIndex == MouseButton.Right, click.ShiftPressed);
                     button.AcceptEvent();
                 };
-                var row = _terminalBuildCards is not null && product is not null ? _terminalBuildCards : _customRow;
-                row.AddChild(button);
+                _customRow.AddChild(button);
                 _customButtons.Add(action.Id, button);
             }
-            if (type.Upgrades.Count > 0) AddUpgradeButtons();
         }
+        RebuildProductionPanel();
         RefreshStoredPanel();
         RefreshQuickOrders();
         if (_terminalActions is not null) FitTerminalProduction();
@@ -255,18 +239,33 @@ public partial class Sandbox
 
     private bool HandleCustomKey(InputEventKey input, Key code)
     {
-        if (!input.CtrlPressed && !input.AltPressed && !input.MetaPressed &&
-            _quickOrderKeys.TryGetValue(code, out var order))
+        if (input.CtrlPressed || input.AltPressed || input.MetaPressed) return false;
+        if (_quickOrderKeys.TryGetValue(code, out var order))
             return _quickOrders[order].Button.Disabled || ActivateAction(order, input.ShiftPressed);
-        if (_activeType < 0 || !ActiveRecipients().Any()) return false;
-        foreach (var (action, _) in SelectedBindings(_activeType))
-            if (MatchesHotkey(PanelHotkey(action), code)) { ActivateCustom(action.Id, false, input.ShiftPressed); return true; }
-        foreach (var upgrade in _catalog!.Presentations[_activeType].UpgradeButtons)
-            if (MatchesHotkey(PanelHotkey(upgrade), code))
+        if (_activeType >= 0 && ActiveRecipients().Length > 0)
+            foreach (var action in _catalog!.Presentations[_activeType].Actions ?? [])
+                if (MatchesHotkey(PanelHotkey(action), code)) { ActivateCustom(action.Id, false, input.ShiftPressed); return true; }
+        foreach (var card in _productCards)
+            if (MatchesHotkey(ProductionHotkey(card), code))
             {
-                ActivateUpgrade(_catalog.Units[_activeType].Upgrades.First(u => u.Id == upgrade.Id));
+                ActivateProduction(card.Recipe, false, input.ShiftPressed);
                 return true;
             }
+        foreach (int type in ProductionTypes())
+        {
+            foreach (var binding in _catalog!.Presentations[type].Production)
+                if (binding.Hidden && MatchesHotkey(PanelHotkey(binding), code))
+                {
+                    ActivateProduction(_catalog.Units[type].Products.First(p => p.Id == binding.Id), false, input.ShiftPressed);
+                    return true;
+                }
+            foreach (var upgrade in _catalog.Presentations[type].UpgradeButtons)
+                if (MatchesHotkey(PanelHotkey(upgrade), code))
+                {
+                    ActivateUpgrade(_catalog.Units[type].Upgrades.First(u => u.Id == upgrade.Id));
+                    return true;
+                }
+        }
         return false;
     }
     private bool CycleCommandType(bool previous)
@@ -313,62 +312,40 @@ public partial class Sandbox
     private bool CanCastAtGround(AbilityDefinition action, EntityId id) =>
         _catalog!.Units[_selectionPoses[id].UnitType].Abilities.First(candidate => candidate.Id == action.Id).GroundTarget;
 
+    private void ResetActionTargeting()
+    {
+        ResetPlacementRotation();
+        _armedAction = null; _armedCustom = null; _armedGlobal = null;
+        _placing = false; _productionPlacement = null; _sitePlacement = null; _pointerDown = false;
+    }
+
     private void ActivateCustom(string id, bool right, bool shift)
     {
-        _panelDirty = true;
-        var type = _catalog!.Units[_activeType]; var ability = type.Abilities.FirstOrDefault(a => a.Id == id);
-        var ids = ability is not null ? ActionRecipients(ability).ToArray()
-            : ActiveRecipients().Where(actor => !_selectionPoses[actor].Construction.Active).ToArray();
+        var ability = _activeType < 0 ? null : _catalog!.Units[_activeType].Abilities.FirstOrDefault(a => a.Id == id);
+        if (ability is null)
+        {
+            if (_productCards.FirstOrDefault(card => card.Recipe.Id == id) is { } product)
+                ActivateProduction(product.Recipe, right, shift);
+            return;
+        }
+        var ids = ActionRecipients(ability).ToArray();
         if (ids.Length == 0 || _session is null) return;
-        ResetPlacementRotation();
-        _armedAction = null; _armedCustom = null; _armedGlobal = null; _placing = false; _productionPlacement = null; _sitePlacement = null; _pointerDown = false;
-        if (ability is not null)
+        _panelDirty = true;
+        ResetActionTargeting();
+        if (right)
         {
-            if (right && ability.Kind is AbilityKind.Capture or AbilityKind.Recon) return;
-            if (right)
+            if (ability.Kind is AbilityKind.Capture or AbilityKind.Recon) return;
+            bool enabled = !ids.All(entity => ability.Kind switch
             {
-                bool enabled = !ids.All(e => ability.Kind switch
-                {
-                    AbilityKind.Build => _selectionPoses[e].AutoBuild,
-                    AbilityKind.Harvest => _selectionPoses[e].Supply.Automatic,
-                    _ => AbilityPose(e, id)?.AutoCast == true
-                });
-                _session.Submit(CommandKind.SetAutoCast, recipients: new(ids), action: id, enabled: enabled);
-            }
-            else _armedCustom = id;
+                AbilityKind.Build => _selectionPoses[entity].AutoBuild,
+                AbilityKind.Harvest => _selectionPoses[entity].Supply.Automatic,
+                _ => AbilityPose(entity, id)?.AutoCast == true
+            });
+            _session.Submit(CommandKind.SetAutoCast, recipients: new(ids), action: id, enabled: enabled);
         }
-        else
-        {
-            var product = type.Products.First(p => p.Id == id);
-            ids = ids.Where(e => type.ProductEnabled(id, _selectionPoses[e].Upgrade.Completed)).ToArray();
-            if (ids.Length == 0) return;
-            if (product.OnSite)
-            {
-                if (!right)
-                {
-                    int target = _catalog.Units.ToList().FindIndex(u => u.Id == product.Unit);
-                    _sitePlacement = (id, target);
-                    _notice = "Выберите место строительства. Shift сохраняет режим и добавляет приказ в очередь.";
-                }
-                return;
-            }
-            var ready = ReadyProduct(id);
-            if (!right && ready is { } task)
-            { _productionPlacement = task; _placeableId = _catalog.Units[task.UnitType].Id; _placing = true; _armedCustom = null; }
-            else _session.Submit(CommandKind.EnqueueTask, recipients: new(ids), action: id, amount: shift ? 5 : 1, repeat: right);
-        }
-        _notice = ""; UpdateRtsCursor();
-    }
-    private TaskPose? ReadyProduct(string action)
-    {
-        var ids = ActiveRecipients().ToHashSet();
-        for (int i = 0; i < _displayTaskCount; i++)
-        {
-            var task = _displayTasks[i]; if (!ids.Contains(task.Producer) || !task.Ready || _catalog!.Units[task.UnitType].Footprint is null) continue;
-            var producer = _catalog.Units[_selectionPoses[task.Producer].UnitType];
-            if (producer.Products[task.Product].Id == action) return task;
-        }
-        return null;
+        else _armedCustom = id;
+        _notice = "";
+        UpdateRtsCursor();
     }
     private bool HandleCustomTarget(InputEventMouseButton click, WorldPosition point, EntityPose? picked)
     {
@@ -430,6 +407,7 @@ public partial class Sandbox
     private void UpdateCommandPanel(FrameExchange.FrameLease frame)
     {
         if (_panelTick == frame.Tick && !_panelDirty) return;
+        UpdateQuickSelector(frame);
         _panelTick = frame.Tick; _panelDirty = false;
         RefreshStoredPanel();
         RefreshQuickOrders();
@@ -442,78 +420,62 @@ public partial class Sandbox
         if (_productionPlacement is { } placement)
         { bool present = false; foreach (var task in frame.Tasks) if (task.Id == placement.Id) { present = true; break; }
             if (!present) { _productionPlacement = null; _placing = false; ResetPlacementRotation(); } }
-        if (_activeType < 0 || _tasksRow is null || _catalog is null) return;
-        var ids = ActiveRecipients(); var type = _catalog.Units[_activeType];
-        UpdateUpgradeButtons(type, ids);
-        foreach (var (action, production) in SelectedBindings(_activeType))
+        if (_tasksRow is null || _catalog is null) return;
+        var ids = ProductionRecipients();
+        UpdateProductCards(ids, frame.TickRate);
+        UpdateUpgradeButtons();
+        var actions = _activeType < 0 ? null : _catalog.Presentations[_activeType].Actions;
+        foreach (var action in actions ?? [])
         {
             if (!_customButtons.TryGetValue(action.Id, out var button)) continue;
             string status = ""; bool auto = false; double progress = 0;
-            var product = production ? type.Products.First(p => p.Id == action.Id) : null;
-            var ability = product is null ? type.Abilities.First(a => a.Id == action.Id) : null;
-            var recipients = ability is null ? ids : ActionRecipients(ability).ToArray();
+            var ability = _catalog.Units[_activeType].Abilities.First(a => a.Id == action.Id);
+            var recipients = ActionRecipients(ability).ToArray();
             string key = PanelHotkey(action);
             string shortcut = key.Length == 0 ? "" : $" [{key}]";
             string caption = key.Length == 0 ? action.Label : $"{key} · {action.Label}";
-            if (ability is not null)
+            if (ability.Kind == AbilityKind.Capture)
             {
-                if (ability.Kind == AbilityKind.Capture)
-                {
-                    var casts = recipients.Select(id => _selectionPoses[id].Order).Where(o => o.Kind == UnitActionKind.Capture && o.CaptureDuration > 0).ToArray();
-                    progress = casts.Length == 0 ? 0 : casts.Max(o => 100.0 * o.CaptureProgress / o.CaptureDuration);
-                    button.Text = _terminal is null ? $"{caption} {progress:0}%"
-                        : "";
-                    button.TooltipText = $"{action.Label}{shortcut}\nЛКМ/хоткей → чужой или нейтральный объект. Сохраняет HP.";
-                    button.Disabled = recipients.Length == 0 || recipients.All(id => _selectionPoses[id].Construction.Active); _cooldowns[action.Id].Value = progress;
-                    if (_terminal is not null) _cooldowns[action.Id].Visible = progress > 0;
-                    button.Modulate = _armedCustom == action.Id ? ActiveButtonColor : Colors.White;
-                    continue;
-                }
-                if (ability.Kind == AbilityKind.Build)
-                {
-                    auto = recipients.Length > 0 && recipients.All(id => _selectionPoses[id].AutoBuild);
-                    if (!auto && recipients.Any(id => _selectionPoses[id].AutoBuild)) status = " ±авто";
-                    button.TooltipText = $"{action.Label}{shortcut}\nЛКМ — помочь своей стройке. ПКМ — автопомощь стройке в радиусе, пока нет приказов.";
-                }
-                else if (ability.Kind == AbilityKind.Harvest)
-                {
-                    auto = recipients.Length > 0 && recipients.All(id => _selectionPoses[id].Supply.Automatic);
-                    button.TooltipText = $"Добыча{shortcut}\nЛКМ — назначить шахту или центр снабжения. ПКМ — переключить автоматическую добычу.";
-                }
-                else
-                {
-                    var availability = AbilityStatus(recipients.Select(id => _selectionPoses[id]), action.Id);
-                    string badge = AbilityBadge(availability);
-                    if (_abilityBadges.TryGetValue(action.Id, out var label)) label.Text = badge;
-                    var states = recipients.Select(id => AbilityPose(id, action.Id)).OfType<WeaponPose>().ToArray();
-                    auto = states.Length > 0 && states.All(p => p.AutoCast);
-                    progress = availability.Duration > 0 ? 100.0 * availability.Remaining / availability.Duration : 0;
-                    status = badge.Length > 0 ? $" {badge}" : "";
-                    if (states.Any(p => p.AutoCast) && !auto) status += " ±авто";
-                    button.TooltipText = $"{action.Label}{shortcut}\nЛКМ/хоткей — выбрать цель. Один исполнитель на приказ.";
-                    if (ability.Kind == AbilityKind.Weapon) button.TooltipText += "\nПКМ — автоприменение.";
-                }
+                var casts = recipients.Select(id => _selectionPoses[id].Order).Where(o => o.Kind == UnitActionKind.Capture && o.CaptureDuration > 0).ToArray();
+                progress = casts.Length == 0 ? 0 : casts.Max(o => 100.0 * o.CaptureProgress / o.CaptureDuration);
+                button.Text = _terminal is null ? $"{caption} {progress:0}%"
+                    : "";
+                button.TooltipText = $"{action.Label}{shortcut}\nЛКМ/хоткей → чужой или нейтральный объект. Сохраняет HP.";
+                button.Disabled = recipients.Length == 0 || recipients.All(id => _selectionPoses[id].Construction.Active); _cooldowns[action.Id].Value = progress;
+                if (_terminal is not null) _cooldowns[action.Id].Visible = progress > 0;
+                button.Modulate = _armedCustom == action.Id ? ActiveButtonColor : Colors.White;
+                continue;
             }
-            else if (product is not null)
+            if (ability.Kind == AbilityKind.Build)
             {
-                var target = _catalog.Units.First(u => u.Id == product.Unit);
-                var build = product.Override ?? target.Build!;
-                bool ready = !product.OnSite && ReadyProduct(action.Id) is not null;
-                status = ready ? " ГОТОВО" : $" · {build.Ticks / (double)frame.TickRate:0.#} с";
-                if (_terminal is not null)
-                    button.Text = $"{action.Label}{(ready ? " ✓" : "")}\n{build.Cost:N0}";
-                button.TooltipText = product.OnSite
-                    ? $"{action.Label}{shortcut} · {build.Cost:N0} кр. · {build.Ticks / (double)frame.TickRate:0.#} с\nЛКМ → разместить проект. Shift — продолжить размещение. [ / ] — повернуть."
-                    : $"{action.Label}{shortcut} · {build.Cost:N0} кр. · {build.Ticks / (double)frame.TickRate:0.#} с\nShift — 5; ПКМ — повтор; готовое здание: ЛКМ → разместить.";
+                auto = recipients.Length > 0 && recipients.All(id => _selectionPoses[id].AutoBuild);
+                if (!auto && recipients.Any(id => _selectionPoses[id].AutoBuild)) status = " ±авто";
+                button.TooltipText = $"{action.Label}{shortcut}\nЛКМ — помочь своей стройке. ПКМ — автопомощь стройке в радиусе, пока нет приказов.";
+            }
+            else if (ability.Kind == AbilityKind.Harvest)
+            {
+                auto = recipients.Length > 0 && recipients.All(id => _selectionPoses[id].Supply.Automatic);
+                button.TooltipText = $"Добыча{shortcut}\nЛКМ — назначить шахту или центр снабжения. ПКМ — переключить автоматическую добычу.";
+            }
+            else
+            {
+                var availability = AbilityStatus(recipients.Select(id => _selectionPoses[id]), action.Id);
+                string badge = AbilityBadge(availability);
+                if (_abilityBadges.TryGetValue(action.Id, out var label)) label.Text = badge;
+                var states = recipients.Select(id => AbilityPose(id, action.Id)).OfType<WeaponPose>().ToArray();
+                auto = states.Length > 0 && states.All(p => p.AutoCast);
+                progress = availability.Duration > 0 ? 100.0 * availability.Remaining / availability.Duration : 0;
+                status = badge.Length > 0 ? $" {badge}" : "";
+                if (states.Any(p => p.AutoCast) && !auto) status += " ±авто";
+                button.TooltipText = $"{action.Label}{shortcut}\nЛКМ/хоткей — выбрать цель. Один исполнитель на приказ.";
+                if (ability.Kind == AbilityKind.Weapon) button.TooltipText += "\nПКМ — автоприменение.";
             }
             if (_terminal is null)
                 button.Text = caption + status + (auto ? " ↻" : "");
-            else if (product is null)
+            else
                 button.TooltipText += (status.Length > 0 ? $"\n{status.Trim()}" : "") + (auto ? "\nАвтоприменение включено." : "");
-            bool armed = _armedCustom == action.Id || _sitePlacement?.Action == action.Id ||
-                _productionPlacement is { } placementTask && recipients.Contains(placementTask.Producer) && type.Products[placementTask.Product].Id == action.Id;
-            button.Disabled = recipients.Length == 0 || recipients.All(id => _selectionPoses[id].Construction.Active ||
-                product is not null && !type.ProductEnabled(action.Id, _selectionPoses[id].Upgrade.Completed));
+            bool armed = _armedCustom == action.Id;
+            button.Disabled = recipients.Length == 0;
             button.Modulate = armed ? ActiveButtonColor : auto ? new(0.55f, 1, 0.65f) : Colors.White;
             _cooldowns[action.Id].Value = Math.Clamp(progress, 0, 100);
             if (_terminal is not null) _cooldowns[action.Id].Visible = progress > 0;
@@ -536,7 +498,7 @@ public partial class Sandbox
                 var first = group.First(); string action = first.Action, queue = first.Queue; bool repeat = first.Task.Repeat;
                 var button = IconButton("", UnitIcon(first.Task.UnitType), 100);
                 var bar = new ProgressBar { ShowPercentage = false, MouseFilter = Control.MouseFilterEnum.Ignore, AnchorTop = 1, AnchorBottom = 1, AnchorRight = 1, OffsetTop = -4 }; button.AddChild(bar);
-                button.GuiInput += input => { if (input is InputEventMouseButton { Pressed: true } click && click.ButtonIndex is MouseButton.Left or MouseButton.Right && ActiveRecipients() is { Length: > 0 } recipients)
+                button.GuiInput += input => { if (input is InputEventMouseButton { Pressed: true } click && click.ButtonIndex is MouseButton.Left or MouseButton.Right && ProductionRecipients() is { Length: > 0 } recipients)
                     { _session!.Submit(CommandKind.CancelTasks, recipients: new(recipients), action: action, queue: queue, repeat: repeat, amount: click.ButtonIndex == MouseButton.Right ? int.MaxValue : click.ShiftPressed ? 5 : 1); button.AcceptEvent(); } };
                 _tasksRow.AddChild(button); _taskButtons.Add(group.Key, (button, bar));
             }
@@ -608,7 +570,7 @@ public partial class Sandbox
         {
             if (input is not InputEventMouseButton { Pressed: true } click ||
                 click.ButtonIndex is not (MouseButton.Left or MouseButton.Right) ||
-                !ActiveRecipients().Contains(task.Producer)) return;
+                !ProductionRecipients().Contains(task.Producer)) return;
 
             int amount = click.ButtonIndex == MouseButton.Right ? orders.Length : click.ShiftPressed ? 5 : 1;
             try

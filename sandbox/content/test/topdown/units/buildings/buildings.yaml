@@ -32,6 +32,7 @@
       # site-shield: {Unit: shield-generator, OnSite: true, Label: Генератор щита, Order: 14}
 
 crane:
+  QuickSelector: {Type: Builders}
   Inherits: ^building
   Inherits@recipes: ^structure-recipes
   Builder: { Range: 12288 }
@@ -51,6 +52,7 @@ crane:
   Presentation: { Model: crane, Name: Кран }
 
 supply-center:
+  QuickSelector: {Type: Supply}
   Inherits: ^building
   Buildable: { Ticks: 175, Cost: 800 }
   Economy: { Energy: 0 }
@@ -70,6 +72,7 @@ power-plant:
   Presentation: { Model: power-plant, Name: Электростанция }
 
 barracks:
+  QuickSelector: {Type: Barracks}
   Inherits: ^building
   Production@infantry:
     Queue: {Capacity: 20, Payment: Upfront, WorkingState: working, ExitAnimation: door, Exit: [0, 1024]}
@@ -81,6 +84,7 @@ barracks:
   Presentation: { Model: barracks, Name: Бараки }
 
 factory:
+  QuickSelector: {Type: Factory}
   Inherits: ^building
   Production@vehicles:
     Queue: {Capacity: 12, Payment: Progressive, WorkingState: working, ExitAnimation: door, Exit: [1536, 1536]}
@@ -147,6 +151,7 @@ headquarters:
   Presentation: { Model: headquarters, Name: HQ · Радар }
 
 helipad:
+  QuickSelector: {Type: Airfields}
   Inherits: ^building
   Health: { HP: 900 }
   Buildable: { Ticks: 425, Cost: 800 }
@@ -169,6 +174,7 @@ helipad:
   Presentation: { Model: helipad, Name: Вертолётная площадка }
 
 airfield:
+  QuickSelector: {Type: Airfields}
   Inherits: ^building
   Health: { HP: 1800 }
   Buildable: { Ticks: 200, Cost: 1800 }

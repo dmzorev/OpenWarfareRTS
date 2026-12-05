@@ -8,9 +8,12 @@ using OpenWarfareRTS.Content;
 public partial class Sandbox
 {
     private readonly Dictionary<string, Button> _upgradeButtons = new();
-    private uint UpgradeOwner => CommandOwner != 0 ? CommandOwner : _constructionViewer;
-    private IEnumerable<EntityPose> UpgradeTargets() => _selection.Ids.ToArray()
-        .Where(id => _selectionPoses.ContainsKey(id) && _selectionPoses[id].UnitType == _activeType).Select(id => _selectionPoses[id]);
+    private uint UpgradeOwner => _quickProducers.Length > 0 && _selectionPoses.TryGetValue(_quickProducers[0], out var producer)
+        ? producer.Presentation.Owner : CommandOwner != 0 ? CommandOwner : _constructionViewer;
+    private IEnumerable<EntityPose> UpgradeTargets() => _quickProductionType != QuickSelectorType.None
+        ? _quickProducers.Where(_selectionPoses.ContainsKey).Select(id => _selectionPoses[id])
+        : _selection.Snapshot().Where(id => _selectionPoses.TryGetValue(id, out var pose) && pose.UnitType == _activeType)
+            .Select(id => _selectionPoses[id]);
 
     private static string UpgradeLabel(string id) => id switch
     {
@@ -68,15 +71,27 @@ public partial class Sandbox
         foreach (var target in UpgradeTargets())
         {
             uint owner = UpgradeOwner;
-            if (!UpgradeAvailable(target, variant, owner)) continue;
-            SubmitUpgrade(target.Id, target.Id, variant.Id, owner: owner);
+            var recipe = _catalog!.Units[target.UnitType].Upgrades.FirstOrDefault(u => u.Id == variant.Id);
+            if (recipe is null || !UpgradeAvailable(target, recipe, owner)) continue;
+            SubmitUpgrade(target.Id, target.Id, recipe.Id, owner: owner);
             return;
         }
         _notice = "Апгрейд недоступен для выбранных юнитов.";
     }
 
     private ActionButtonBinding? UpgradeBinding(string id) =>
-        _catalog!.Presentations[_activeType].UpgradeButtons.FirstOrDefault(b => b.Id == id);
+        ProductionTypes().SelectMany(type => _catalog!.Presentations[type].UpgradeButtons).FirstOrDefault(b => b.Id == id);
+
+    private IEnumerable<UpgradeDefinition> PanelUpgrades() =>
+        ProductionTypes().SelectMany(type => _catalog!.Units[type].Upgrades).DistinctBy(upgrade => upgrade.Id);
+
+    private EntityPose? PendingPanelUpgrade()
+    {
+        if (_quickProductionType == QuickSelectorType.None)
+            return Selected() is { } selected && selected.Upgrade.Project is not null && Controls(selected.Upgrade.Payer) ? selected : null;
+        var running = UpgradeTargets().FirstOrDefault(pose => pose.Upgrade.Project is not null && Controls(pose.Upgrade.Payer));
+        return running.Id == default ? null : running;
+    }
 
     private string UpgradeButtonLabel(string id) =>
         UpgradeBinding(id)?.Label is { Length: > 0 } label ? label : UpgradeLabel(id);
@@ -84,7 +99,7 @@ public partial class Sandbox
     private void AddUpgradeButtons()
     {
         var row = (Container?)_terminalBuildCards ?? _customRow!;
-        foreach (var upgrade in _catalog!.Units[_activeType].Upgrades.OrderBy(u => UpgradeBinding(u.Id)?.Order ?? 0))
+        foreach (var upgrade in PanelUpgrades().OrderBy(u => UpgradeBinding(u.Id)?.Order ?? 0))
         {
             var binding = UpgradeBinding(upgrade.Id);
             if (binding?.Hidden == true) continue;
@@ -102,30 +117,29 @@ public partial class Sandbox
         cancel.Visible = false;
         cancel.Pressed += () =>
         {
-            if (Selected() is { } pose && pose.Upgrade.Project is not null && Controls(pose.Upgrade.Payer))
-                CancelUpgrade(pose.Id, pose.Upgrade.Payer);
+            if (PendingPanelUpgrade() is { } running) CancelUpgrade(running.Id, running.Upgrade.Payer);
         };
         if (_terminalBuildCards is not null)
         {
-            var presentation = _catalog.Presentations[_activeType];
-            var ordered = presentation.Production.Select(binding => (Binding: binding, Buttons: _customButtons))
-                .Concat(presentation.UpgradeButtons.Select(binding => (Binding: binding, Buttons: _upgradeButtons)))
-                .OrderBy(x => x.Binding.Order).ThenBy(x => x.Binding.Id, StringComparer.Ordinal);
+            var ordered = _productCards.Select(card => (card.Binding.Order, card.Binding.Id, card.Button))
+                .Concat(_upgradeButtons.Select(pair => (Order: UpgradeBinding(pair.Key)?.Order ?? 0, Id: pair.Key, Button: pair.Value)))
+                .OrderBy(item => item.Order).ThenBy(item => item.Id, StringComparer.Ordinal);
             int index = 0;
-            foreach (var (binding, buttons) in ordered)
-                if (buttons.TryGetValue(binding.Id, out var button)) row.MoveChild(button, index++);
+            foreach (var item in ordered) row.MoveChild(item.Button, index++);
         }
         row.AddChild(cancel);
         _upgradeButtons.Add("", cancel);
     }
 
-    private void UpdateUpgradeButtons(UnitDefinition type, EntityId[] ids)
+    private void UpdateUpgradeButtons()
     {
-        foreach (var upgrade in type.Upgrades)
+        if (_upgradeButtons.Count == 0) return;
+        var targets = UpgradeTargets().ToArray();
+        foreach (var upgrade in PanelUpgrades())
         {
             if (!_upgradeButtons.TryGetValue(upgrade.Id, out var button)) continue;
-            var poses = UpgradeTargets();
-            button.Disabled = !poses.Any(p => UpgradeAvailable(p, upgrade, UpgradeOwner));
+            var poses = targets.Where(p => _catalog!.Units[p.UnitType].Upgrades.Any(u => u.Id == upgrade.Id));
+            button.Disabled = !poses.Any(p => UpgradeAvailable(p, _catalog!.Units[p.UnitType].Upgrades.First(u => u.Id == upgrade.Id), UpgradeOwner));
             var building = poses.FirstOrDefault(p => p.Upgrade.Project == upgrade.Id);
             string label = UpgradeButtonLabel(upgrade.Id);
             string hotkey = UpgradeBinding(upgrade.Id) is { } binding ? PanelHotkey(binding) : "";
@@ -141,7 +155,7 @@ public partial class Sandbox
                     ? ActiveButtonColor : Colors.White;
         }
         if (_upgradeButtons.TryGetValue("", out var cancel))
-            cancel.Visible = Selected() is { } pose && pose.Upgrade.Project is not null && Controls(pose.Upgrade.Payer);
+            cancel.Visible = PendingPanelUpgrade() is not null;
     }
 
     private void CancelUpgrade(EntityId target, uint owner) =>

@@ -9,6 +9,7 @@
     States: [damaged]
 
 engineer:
+  QuickSelector: {Type: Builders}
   Passenger: { Type: vehicle, Slots: 6 }
   Sensors:
     Detectors:

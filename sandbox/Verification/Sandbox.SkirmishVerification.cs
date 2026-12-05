@@ -16,6 +16,7 @@ public partial class Sandbox
     private long _skirmishRallyTick;
     private void VerifySkirmish(FrameExchange.FrameLease frame)
     {
+        if (_skirmishCheck >= 11) { VerifyQuickSelector(frame); return; }
         if (_skirmishCheck == 7)
         {
             if (frame.Tick <= _skirmishRallyTick || _verificationDone) return;
@@ -63,10 +64,14 @@ public partial class Sandbox
             CheckSkirmish(tile.Button.Disabled && frame.AbilityCooldowns.Length == 2 &&
                 tile.Badge.Text == $"{(frame.AbilityCooldowns[0].ReadyTick - frame.Tick) / (double)frame.TickRate:0.0}с",
                 "Global HUD did not display the shortest remaining cooldown");
-            GD.Print("OPENRTS_SKIRMISH:players, capture bar, construction, supply truck, mine blueprint, layout parity, minimap, camera focus, object rally and satellite recon HUD passed");
-            _verificationDone = true;
-            if (_capturePath is null || DisplayServer.GetName() == "headless") GetTree().Quit();
-            else CaptureTerminal();
+            SpawnSelectorBuilding("barracks", 10, 8);
+            SpawnSelectorBuilding("barracks", 26, 8);
+            SpawnSelectorBuilding("factory", 34, 7);
+            SpawnSelectorBuilding("airfield", 44, 8);
+            SpawnSelectorBuilding("helipad", 60, 8);
+            _skirmishRallyTick = frame.Tick;
+            _skirmishCheck = 11;
+            _session!.StepOnce();
             return;
         }
         if (_skirmishCheck == 0)
@@ -103,7 +108,7 @@ public partial class Sandbox
                 !OverRtsPanel(GetViewport().GetVisibleRect().End - new Vector2(20, 20)), "Empty HUD blocks still occupy the playfield");
             _selection.Change([new(1)], SelectionChange.Replace);
             RefreshSelection();
-            CheckSkirmish(_customButtons["truck"].GetParent() == _terminalBuildCards && _actionButtons[UnitActionKind.Defend] is { Text: "", Icon: not null } &&
+            CheckSkirmish(ProductionButton("truck").GetParent() == _terminalBuildCards && _actionButtons[UnitActionKind.Defend] is { Text: "", Icon: not null } &&
                 _stanceButtons.Count == 5 && _stanceButtons.Values.All(button => button is { Text: "", Icon: not null }),
                 "Production and icon-only orders are missing from their own HUD blocks");
             for (int i = 0; i < 3; i++) ActivateCustom("truck", false, false);
