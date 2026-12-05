@@ -1,5 +1,6 @@
 using Frent;
 using OpenWarfareRTS.Core.Production;
+using OpenWarfareRTS.Core.Simulation;
 
 namespace OpenWarfareRTS.Core;
 
@@ -57,8 +58,25 @@ public sealed partial class SimulationWorld
         ApplyPresentation(_indices[actor], new(Tick, 0, 1, CommandKind.PlayAnimation, actor,
             Animation: animation, DurationTicks: duration, Track: AnimationTrack.Body));
 
-    void IProductionWorld.IssueRallyOrder(EntityId actor, WorldPosition point) =>
-        IssueOrder(_indices[actor], new(UnitActionKind.Move, point), false);
+    void IProductionWorld.IssueRallyOrder(EntityId actor, WorldPosition point, EntityId target)
+    {
+        int index = _indices[actor];
+        var unit = _entityHandles[index];
+        uint owner = unit.Get<OwnershipState>().Owner;
+        if (target != default && TryGetEntity(target, out var destination) && IsOnMap(destination) && IsVisible(owner, target))
+        {
+            uint targetOwner = destination.Get<OwnershipState>().Owner;
+            if (_transport?.CanBoardAtRally(unit, target) == true &&
+                StartOrder(index, new(UnitActionKind.Enter, default, target))) return;
+            if (targetOwner != 0)
+            {
+                var kind = AreAllied(owner, targetOwner) ? UnitActionKind.Defend : UnitActionKind.Attack;
+                var position = destination.Get<SpatialState>().Position;
+                if (StartOrder(index, new(kind, position, target))) return;
+            }
+        }
+        IssueOrder(index, new(UnitActionKind.Move, point), false);
+    }
 
     void IProductionWorld.Emit(WorldEvent value) => EmitEvent(value);
 }

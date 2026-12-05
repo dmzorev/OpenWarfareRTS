@@ -110,6 +110,7 @@ public sealed partial class FrameExchange
                 Carrier = p.ExternalCargo || visible.Contains(p.Carrier) ? p.Carrier : default,
                 DroneController = mine ? p.DroneController : default, EscortArmed = mine && p.EscortArmed,
                 HasRally = mine && p.HasRally, Rally = mine ? p.Rally : default,
+                RallyTarget = mine && visible.Contains(p.RallyTarget) ? p.RallyTarget : default,
                 Supply = mine || states && source.ResourceIds.Contains(p.Id) ? p.Supply : default,
                 Capture = mine || states ? p.Capture : default, AutoBuild = mine && p.AutoBuild,
                 Transformation = mine ? p.Transformation : default,

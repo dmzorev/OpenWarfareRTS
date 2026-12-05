@@ -4,7 +4,7 @@ using OpenWarfareRTS.Godot.Rendering;
 
 namespace OpenWarfareRTS.Godot.Controls;
 
-public enum RtsCursor { Default, Select, Inspect, Move, AdjustedMove, Attack, Unavailable, Repair, Enter, Unload, Defend, ForceFire }
+public enum RtsCursor { Default, Select, Inspect, Move, AdjustedMove, Attack, Unavailable, Repair, Enter, Unload, Defend, ForceFire, Rally }
 
 /// <summary>Animated vector cursors and marquee; UI time intentionally continues while the match is paused.</summary>
 public partial class RtsOverlay : Control
@@ -131,7 +131,12 @@ public partial class RtsOverlay : Control
         { RtsCursor.Repair => new Color(0.2f, 1, 0.6f), RtsCursor.Attack => new Color(1, 0.25f, 0.18f), RtsCursor.Unavailable => new Color(1, 0.35f, 0.3f),
             RtsCursor.AdjustedMove or RtsCursor.ForceFire => new Color(1, 0.77f, 0.25f), RtsCursor.Move => new Color(0.35f, 1, 0.55f),
             RtsCursor.Select => new Color(0.3f, 0.85f, 1), _ => Colors.White };
-        if (Cursor == RtsCursor.Defend)
+        if (Cursor == RtsCursor.Rally)
+        {
+            DrawLine(p + new Vector2(0, 10), p + new Vector2(0, -10), Colors.LimeGreen, 2, true);
+            DrawColoredPolygon([p + new Vector2(0, -10), p + new Vector2(12, -6), p + new Vector2(0, -2)], Colors.LimeGreen);
+        }
+        else if (Cursor == RtsCursor.Defend)
         {
             DrawPolyline([p + new Vector2(0, -10), p + new Vector2(8, -7), p + new Vector2(8, 1),
                 p + new Vector2(5, 6), p + new Vector2(0, 10), p + new Vector2(-5, 6),

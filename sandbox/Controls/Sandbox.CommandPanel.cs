@@ -27,7 +27,7 @@ public partial class Sandbox
     private string _taskSignature = "";
     private EntityId[] _activeRecipients = [];
     private long _panelTick = -1; private bool _panelDirty = true;
-    private EntityId[] ActiveRecipients() => _activeRecipients;
+    private EntityId[] ActiveRecipients() => _issuingOrdersAlongsideRally ? _activeRecipients.Where(IsContextRecipient).ToArray() : _activeRecipients;
     private Texture2D? UnitIcon(int type)
     {
         if (_icons.TryGetValue(type, out var icon)) return icon;

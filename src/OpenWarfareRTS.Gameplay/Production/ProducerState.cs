@@ -14,4 +14,5 @@ internal sealed class ProducerState(int queues)
     public readonly List<ProductionTask>[] Queues = Enumerable.Range(0, queues).Select(_ => new List<ProductionTask>()).ToArray();
     public bool HasRally;
     public WorldPosition Rally;
+    public EntityId RallyTarget;
 }

@@ -98,6 +98,7 @@ ActionProductionChecks.Run(Test);
 StanceChecks.Run(Test);
 PatrolChecks.Run(Test);
 ForceFireChecks.Run(Test);
+RallyChecks.Run(Test);
 DefinitionChecks.Run(Test);
 TransportChecks.Run(Test);
 EcsMigrationChecks.Run(Test);

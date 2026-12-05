@@ -22,6 +22,6 @@ internal interface IProductionWorld
     EntityId SpawnUnit(int type, WorldPosition position, uint owner);
     bool TryProduceAircraft(Entity producer, int type, out EntityId created);
     void PlayExitAnimation(EntityId actor, int animation, int duration);
-    void IssueRallyOrder(EntityId actor, WorldPosition point);
+    void IssueRallyOrder(EntityId actor, WorldPosition point, EntityId target);
     void Emit(WorldEvent value);
 }

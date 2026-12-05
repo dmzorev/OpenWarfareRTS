@@ -166,6 +166,13 @@ MainTest("Force Fire wire preserves ground and actor targeting and queueing", ()
     for (int i = 0; i < commands.Length; i++)
         Check(commands[i] == read[i] with { Recipients = ids } && read[i].Recipients!.Ids.SequenceEqual(ids.Ids));
 });
+MainTest("Rally wire preserves the assigned actor for a production group", () => {
+    var match = Guid.NewGuid();
+    var ids = new EntitySet([new(1), new(2)]);
+    var command = new WorldCommand(2, 1, 1, CommandKind.SetRally, new(1), new(6000, 4000), TargetEntity: new(3), Recipients: ids);
+    var read = Wire.ReadBatch(Wire.Batch(match, 1, 2, [command])).Commands.Single();
+    Check(command == read with { Recipients = ids } && read.Recipients!.Ids.SequenceEqual(ids.Ids));
+});
 MainTest("Defend, Follow and Stance preserve target, queue and policy across the wire", () => {
     var match = Guid.NewGuid();
     var ids = new EntitySet([new(1), new(2)]);

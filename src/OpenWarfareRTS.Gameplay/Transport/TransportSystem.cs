@@ -123,6 +123,9 @@ internal sealed partial class TransportSystem(ITransportWorld world, ITransportM
         _ => true
     };
 
+    internal bool CanBoardAtRally(Entity actor, EntityId target) =>
+        CanEnter(actor, target, out var carrier) && _mechanic.HasRoom(ParticipantOf(actor), ParticipantOf(carrier));
+
     internal bool PrepareUnloadOrder(Entity carrier, WorldPosition destination)
     {
         var id = carrier.Get<EntityIdentity>().Id;

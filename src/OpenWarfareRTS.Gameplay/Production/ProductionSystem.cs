@@ -62,6 +62,7 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
             queue.Clear();
         }
         producer.HasRally = false;
+        producer.RallyTarget = default;
     }
 
     internal bool TryHandleMoveAsRally(Entity actor, WorldPosition point)
@@ -72,7 +73,7 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
         return true;
     }
 
-    private void SetRally(Entity actor, ProducerState? producer, WorldPosition point)
+    private void SetRally(Entity actor, ProducerState? producer, WorldPosition point, EntityId target = default)
     {
         var id = actor.Get<EntityIdentity>().Id;
         if (world.IsConstructing(actor) || producer is null)
@@ -82,7 +83,8 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
         }
         producer.HasRally = true;
         producer.Rally = point;
-        world.Emit(new(world.Tick, WorldEventKind.RallyChanged, id, point));
+        producer.RallyTarget = target;
+        world.Emit(new(world.Tick, WorldEventKind.RallyChanged, id, point, TargetEntity: target));
     }
 
     internal void Apply(WorldCommand command, ReadOnlySpan<Entity> recipients)
@@ -93,7 +95,7 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
                 foreach (var actor in recipients)
                 {
                     TryGetProducer(actor, out var producer);
-                    SetRally(actor, producer, command.Position);
+                    SetRally(actor, producer, command.Position, command.TargetEntity);
                 }
                 break;
             case CommandKind.EnqueueTask:
@@ -291,7 +293,7 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
                 completed++;
                 if (settings.ExitAnimation is { } animation)
                     world.PlayExitAnimation(id, type.AnimationIndex(animation), settings.ExitAnimationTicks);
-                if (producer.HasRally) world.IssueRallyOrder(spawned, producer.Rally);
+                if (producer.HasRally) world.IssueRallyOrder(spawned, producer.Rally, producer.RallyTarget);
                 FinishTask(actor, tasks, task, spawned);
             }
         }
@@ -325,14 +327,17 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
         return true;
     }
 
-    internal static (bool HasRally, WorldPosition Rally) Project(Entity actor, UnitDefinition type, ref uint states)
+    internal static (bool HasRally, WorldPosition Rally, EntityId RallyTarget) Project(Entity actor, UnitDefinition type, ref uint states)
     {
         if (!TryGetProducer(actor, out var producer)) return default;
         for (int q = 0; q < producer.Queues.Length; q++)
             if (producer.Queues[q] is { Count: > 0 } tasks && !tasks[0].Ready && type.TaskQueues[q].WorkingState is { } state)
                 states |= type.StateMask(state);
-        return (producer.HasRally, producer.Rally);
+        return (producer.HasRally, producer.Rally, producer.RallyTarget);
     }
+
+    internal bool HasObjectRally(World? storage) =>
+        ProducerOrder(storage).Any(id => world.GetEntity(id).Get<ProducerState>().RallyTarget != default);
 
     internal int TaskCount(World? storage)
     {
@@ -376,6 +381,11 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
             writer.Write(producer.Rally.X);
             writer.Write(producer.Rally.Y);
             writer.Write(producer.Rally.Elevation);
+            if (producer.RallyTarget != default)
+            {
+                writer.Write(-45);
+                writer.Write(producer.RallyTarget.Value);
+            }
             writer.Write(producer.Queues.Length);
             foreach (var tasks in producer.Queues)
             {

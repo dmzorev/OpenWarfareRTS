@@ -354,7 +354,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                     bodyAnimation, entityPresentation.WeaponAnimation, states),
                 new(entityOrders.ActiveOrder.Kind, entityOrders.OrderPhase,
                     entityOrders.HasOrder && (entityOrders.ActiveOrder.GlobalRoute || entityOrders.ActiveOrder.Kind is UnitActionKind.AttackMove or UnitActionKind.Patrol or UnitActionKind.ForceFire) ? entityOrders.ActiveOrder.Position : entityMotion.Target, entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Build or UnitActionKind.UpgradeSupport or UnitActionKind.Capture or UnitActionKind.Pickup ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget, entityOrders.PendingOrders?.Count ?? 0, entityCombat.WeaponReadyTick, capture.Progress, capture.Duration), health, weaponOffset, entityCombat.Weapons.Length, GroundMovement.IsStranded(entity), rally.HasRally, rally.Rally, carrier, construction, entityOrders.AutoBuild, supply, upgrade, captureTarget)
-                { Stance = entityOrders.Stance, Cloaked = IsOpticallyConcealed(entity), UnderBridge = underBridge, Emitter = ReadEmitterVisual(entity), QuarterTurns = type.Footprint is not null ? RotationOf(entity) : 0, Transformation = transformation,
+                { Stance = entityOrders.Stance, RallyTarget = rally.RallyTarget, Cloaked = IsOpticallyConcealed(entity), UnderBridge = underBridge, Emitter = ReadEmitterVisual(entity), QuarterTurns = type.Footprint is not null ? RotationOf(entity) : 0, Transformation = transformation,
                     ExternalCargo = externalCargo, Transit = ReadTransitPose(entityIdentity.Id),
                     TransitEndpoint = ReadTransitEndpointPose(entityIdentity.Id, type),
                     CargoDrop = drop,
@@ -476,6 +476,15 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         if (command.Kind is CommandKind.UseAbility or CommandKind.SetAutoCast) { ApplyAbility(command); return; }
         if (command.Kind is CommandKind.EnqueueTask or CommandKind.CancelTasks or CommandKind.PlaceProduced or CommandKind.SetRally)
         {
+            if (command.Kind == CommandKind.SetRally && command.TargetEntity != default)
+            {
+                if (!TryGetEntity(command.TargetEntity, out var target) || !IsOnMap(target))
+                {
+                    RejectAction(command.Entity);
+                    return;
+                }
+                command = command with { Position = target.Get<SpatialState>().Position };
+            }
             var recipients = Array.ConvertAll(Recipients(command), index => _entityHandles[index]);
             _production.Apply(command, recipients);
             return;

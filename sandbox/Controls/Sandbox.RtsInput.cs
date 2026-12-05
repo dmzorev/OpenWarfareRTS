@@ -20,6 +20,7 @@ public partial class Sandbox
     private float _displayAlpha = 1;
     private readonly Dictionary<UnitActionKind, Button> _actionButtons = new();
     private bool _patrolPointPlaced;
+    private bool _issuingOrdersAlongsideRally;
     private readonly Dictionary<UnitStance, Button> _stanceButtons = new();
     private readonly Dictionary<Locomotor, DestinationResolver> _cursorResolvers = new();
     private NavigationGrid? _cursorGrid;
@@ -155,7 +156,7 @@ public partial class Sandbox
 
     private bool IssueRadarAttack(ContactKnowledge contact, bool queued)
     {
-        var ids = _radarWeapons.Keys.Where(id => CanAttackRadarContact(id, contact)).ToArray();
+        var ids = _radarWeapons.Keys.Where(id => IsContextRecipient(id) && CanAttackRadarContact(id, contact)).ToArray();
         if (ids.Length == 0)
         {
             _notice = "Оружию выбранных юнитов нужно точнее опознать цель.";
@@ -348,7 +349,17 @@ public partial class Sandbox
             MovementMath.DistanceSquared(controller.Current, pose.Current) <= squared;
     }
 
-    private EntityId[] Controlled() => _selection.Snapshot().Where(id => _selectionPoses.TryGetValue(id, out var pose) && CanControlPose(pose)).ToArray();
+    private EntityId[] Controlled() => _selection.Snapshot().Where(id => _selectionPoses.TryGetValue(id, out var pose) &&
+        CanControlPose(pose) && IsContextRecipient(id)).ToArray();
+
+    private bool IsRallyProducer(EntityId id)
+    {
+        var pose = _selectionPoses[id];
+        var type = _catalog!.Units[pose.UnitType];
+        return !type.Movable && type.TaskQueues.Count > 0;
+    }
+
+    private bool IsContextRecipient(EntityId id) => !_issuingOrdersAlongsideRally || !IsRallyProducer(id);
 
     private bool CanMoveSelectionTo(WorldPosition point)
     {
@@ -601,6 +612,8 @@ public partial class Sandbox
 
     private bool HandleTargetClick(InputEventMouseButton click, WorldPosition point, EntityPose? picked, ContactKnowledge? radar)
     {
+        if (click.ButtonIndex == MouseButton.Right && !click.AltPressed && IssueRallyClick(click, point, picked, radar))
+            return true;
         if (HandleConstructionClick(click, point, picked)) return true;
         if (HandleCustomTarget(click, point, picked)) return true;
         if (click.ButtonIndex == MouseButton.Left && _armedAction is { } armed)
@@ -626,6 +639,28 @@ public partial class Sandbox
             return true;
         }
         return HandleTransportClick(click, picked);
+    }
+
+    private bool IssueRallyClick(InputEventMouseButton click, WorldPosition point, EntityPose? picked, ContactKnowledge? radar)
+    {
+        var controlled = Controlled();
+        var producers = controlled.Where(IsRallyProducer).ToArray();
+        if (producers.Length == 0) return false;
+        var target = !click.CtrlPressed && picked is { } actor && (actor.Presentation.Owner != 0 ||
+            _catalog!.Units[actor.UnitType].TransportFor(actor.Upgrade.Completed) is { UsesPickupOrder: false })
+            ? actor.Id : default;
+        _session!.Submit(CommandKind.SetRally, point, recipients: new(producers), targetEntity: target);
+        _notice = "";
+        if (producers.Length == controlled.Length) return true;
+
+        _issuingOrdersAlongsideRally = true;
+        try
+        {
+            if (!HandleConstructionClick(click, point, picked) && !HandleTransportClick(click, picked))
+                IssueContextOrder(click, point, picked, radar);
+        }
+        finally { _issuingOrdersAlongsideRally = false; }
+        return true;
     }
 
     private void IssueContextOrder(InputEventMouseButton click, WorldPosition point, EntityPose? picked, ContactKnowledge? radar)
@@ -860,11 +895,22 @@ public partial class Sandbox
         if (rally.Value != 0)
         {
             var producer = _selectionPoses[rally];
-            _rtsOverlay.Rally = Screen(producer with { Previous = producer.Rally, Current = producer.Rally });
+            _rtsOverlay.Rally = _selectionPoses.TryGetValue(producer.RallyTarget, out var target) ? Screen(target) :
+                Screen(producer with { Previous = producer.Rally, Current = producer.Rally });
             var offset = _catalog!.Units[producer.UnitType].TaskQueues.FirstOrDefault()?.Exit ?? default;
             var (x, y) = producer.QuarterTurns switch { 1 => (-offset.Y, offset.X), 2 => (-offset.X, -offset.Y), 3 => (offset.Y, -offset.X), _ => (offset.X, offset.Y) };
             var exit = new WorldPosition(producer.Current.X + x, producer.Current.Y + y, producer.Current.Elevation);
             _rtsOverlay.RallyExit = Screen(producer with { Previous = exit, Current = exit });
+        }
+        if (pointerPoint.HasValue && _armedAction is null && _armedCustom is null && !IsPlacingBuilding &&
+            Selected() is { } selectedProducer && IsRallyProducer(selectedProducer.Id))
+        {
+            var controlled = Controlled();
+            if (controlled.Length > 0 && controlled.All(id => IsRallyProducer(id) && !_selectionPoses[id].Construction.Active))
+            {
+                _rtsOverlay.CustomCursor = null;
+                cursor = RtsCursor.Rally;
+            }
         }
         if (OverRtsPanel(_pointer))
         { _rtsOverlay.CustomCursor = null; cursor = _actionButtons.Values.Any(button => button.IsVisibleInTree() && button.Disabled && button.GetGlobalRect().HasPoint(_pointer)) ? RtsCursor.Unavailable : RtsCursor.Default; }

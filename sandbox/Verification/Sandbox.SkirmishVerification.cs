@@ -13,9 +13,24 @@ public partial class Sandbox
     private static readonly Vector2 MinimapMove = new(25, 8), MinimapQueuedMove = new(34, 10), MinimapThirdMove = new(44, 13);
     private int _skirmishCheck;
     private long _skirmishBlueCredits, _skirmishRedCredits;
+    private long _skirmishRallyTick;
     private void VerifySkirmish(FrameExchange.FrameLease frame)
     {
-        if (_skirmishCheck == 7) return;
+        if (_skirmishCheck == 7)
+        {
+            if (frame.Tick <= _skirmishRallyTick || _verificationDone) return;
+            var commands = _session!.GetCommandLog().Where(c => c.Tick == frame.Tick).ToArray();
+            CheckSkirmish(commands.Length == 2 && commands[0].Kind == CommandKind.SetRally && commands[0].TargetEntity == MinimapTruck &&
+                commands[0].Recipients!.Ids.SequenceEqual([new EntityId(1)]) && commands[1].Kind == CommandKind.Move &&
+                commands[1].Recipients!.Ids.SequenceEqual([MinimapTruck]) &&
+                frame.Poses.ToArray().Single(p => p.Id.Value == 1).RallyTarget == MinimapTruck,
+                "Mixed selection did not assign the object to the producer and a move to the truck");
+            GD.Print("OPENRTS_SKIRMISH:players, capture bar, construction, supply truck, mine blueprint, layout parity, minimap, camera focus and object rally passed");
+            _verificationDone = true;
+            if (_capturePath is null || DisplayServer.GetName() == "headless") GetTree().Quit();
+            else CaptureTerminal();
+            return;
+        }
         if (_skirmishCheck == 0)
         {
             CheckSkirmish(frame.Poses.Length == 14 && frame.Players.Length == 3, "Skirmish players/objects not initialized");
@@ -258,10 +273,14 @@ public partial class Sandbox
             _rtsOverlay!.CaptureBars.Any(bar => bar.Color == TeamMarkerColor(2) &&
                 Mathf.IsEqualApprox(bar.Fraction, oil.Capture.Progress / (float)oil.Capture.Duration)),
             "The capture bar is missing without selecting the target or engineer");
-        GD.Print("OPENRTS_SKIRMISH:players, capture bar, construction, supply truck, mine blueprint, layout parity, minimap and camera focus passed");
-        _verificationDone = true;
-        if (_capturePath is null || DisplayServer.GetName() == "headless") GetTree().Quit();
-        else CaptureTerminal();
+        _selection.Change([new(1), MinimapTruck], SelectionChange.Replace);
+        RefreshSelection();
+        var rallyTarget = _selectionPoses[MinimapTruck];
+        CenterCamera(new Vector2(rallyTarget.Current.X, rallyTarget.Current.Y) / WorldPosition.UnitsPerCell);
+        HandleShowcaseClick(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = Screen(rallyTarget) });
+        _skirmishRallyTick = frame.Tick;
+        _skirmishCheck = 7;
+        _session!.StepOnce();
     }
 
     private static WorldPosition FixedPoint(Vector2 point) =>

@@ -18,7 +18,8 @@ public sealed partial class SimulationWorld
         RequireCompletedBoundary(); CheckSnapshotMechanics();
         string hash = Report().StateHash;
         _snapshotOrigin ??= hash;
-        int extensionVersion = _projectiles.Any(shot => shot.Forced) ? 16 : OrderSnapshotVersion();
+        int extensionVersion = _production.HasObjectRally(ExistingStorage) ? 17 :
+            _projectiles.Any(shot => shot.Forced) ? 16 : OrderSnapshotVersion();
         int baseVersion = _escortReplacements.Count != 0 ? 13 :
             _aircraft.Any(id => _entityHandles[_indices[id]].Get<FlightState>().ServiceResume.HasValue) ? 12 :
             _projectiles.Any(shot => shot.Weapon.Interceptable is not null || shot.InterceptTarget != 0) ? 11 :
@@ -51,7 +52,7 @@ public sealed partial class SimulationWorld
         if (!reader.ReadBytes(13).AsSpan().SequenceEqual(new byte[] { 12, (byte)'O', (byte)'R', (byte)'T', (byte)'S', (byte)'-', (byte)'R', (byte)'U', (byte)'N', (byte)'T', (byte)'I', (byte)'M', (byte)'E' }))
             throw new InvalidDataException("Unknown runtime snapshot format.");
         int version = reader.ReadInt32();
-        if (version is < 1 or > 16) throw new InvalidDataException("Unknown runtime snapshot format.");
+        if (version is < 1 or > 17) throw new InvalidDataException("Unknown runtime snapshot format.");
         int length = reader.ReadInt32(); byte[] digest = reader.ReadBytes(32);
         if (length < 130 || length > MaximumSnapshotBytes || length != stream.Length - stream.Position ||
             !CryptographicOperations.FixedTimeEquals(digest, SHA256.HashData(snapshot[^length..])))
@@ -231,7 +232,9 @@ public sealed partial class SimulationWorld
         a.LayoutOmitting<WeaponState>(["Aiming"], "Target", "ChargingTarget", "ReadyTick", "FireAtTick", "BurstRemaining", "AutoCast", "PreviousFacing", "Facing", "Animation");
         a.Layout<CombatState>("Weapons", "WeaponReadyTick");
         a.Layout<PresentationState>("VisualStates", "BodyFacing", "PreviousBodyFacing", "WeaponFacing", "PreviousWeaponFacing", "BodyAnimation", "WeaponAnimation", "BodyAnimationOverride", "HasAim", "AimPoint", "AimEntity");
-        a.Layout<ProducerState>("Queues", "HasRally", "Rally"); a.Layout<ProductionTask>("Id", "Product", "Progress", "Paid", "Remainder", "Payer", "Repeat", "Ready", "Blocked");
+        if (orderVersion >= 17) a.Layout<ProducerState>("Queues", "HasRally", "Rally", "RallyTarget");
+        else a.LayoutOmitting<ProducerState>(["RallyTarget"], "Queues", "HasRally", "Rally");
+        a.Layout<ProductionTask>("Id", "Product", "Progress", "Paid", "Remainder", "Payer", "Repeat", "Ready", "Blocked");
         string[] flight = ["Phase", "Heading", "Speed", "Ammo", "ReloadWork", "Base", "Slot", "ReturnRequested", "LandRequested",
             "MovementRequested", "RunwayReserved", "TaxiToParking", "BoardingRevision", "WorkTarget", "WorkStart", "WorkAnchor",
             "WorkingTick", "LandingPoint", "ExitPoint", "RequestTick", "RetryTick"];

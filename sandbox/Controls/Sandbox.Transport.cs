@@ -41,10 +41,10 @@ public partial class Sandbox
     }
 
     private bool CanUnload(EntityPose carrier) =>
-        _selection.Contains(carrier.Id) && Controls(carrier.Presentation.Owner) && _loadedTransports.Contains(carrier.Id);
+        _selection.Contains(carrier.Id) && IsContextRecipient(carrier.Id) && Controls(carrier.Presentation.Owner) && _loadedTransports.Contains(carrier.Id);
 
     private bool EmptyExternalTransport(EntityId id) => _selectionPoses.TryGetValue(id, out var pose) &&
-        Controls(pose.Presentation.Owner) && !pose.Construction.Active && !pose.Upgrade.Active &&
+        IsContextRecipient(id) && Controls(pose.Presentation.Owner) && !pose.Construction.Active && !pose.Upgrade.Active &&
         !_loadedTransports.Contains(id) && _catalog!.Units[pose.UnitType].Transport is { UsesPickupOrder: true };
 
     private bool CanPickupWithSelection()
