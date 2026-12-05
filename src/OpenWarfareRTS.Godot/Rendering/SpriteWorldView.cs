@@ -290,7 +290,7 @@ public sealed class SpriteWorldView
             var type = _models[project.UnitType].Unit;
             var id = project.Id;
             uint states = 0;
-            if (project.Upgrade is { } variant) states = type.StateMask(variant);
+            if (project.Upgrade is { } variant && type.States.Contains(variant)) states = type.StateMask(variant);
             if (project.Upgrade is not null || id == default)
                 do { id = new(ghostId--); } while (!_liveIds.Add(id));
             _ghostIds.Add(id);

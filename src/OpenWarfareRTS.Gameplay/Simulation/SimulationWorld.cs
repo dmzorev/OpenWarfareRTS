@@ -244,7 +244,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             throw new ArgumentException("SetStance requires a known stance without a target or queue flag.", batchArgument);
         if (command.Kind == CommandKind.Follow && command.TargetEntity == default)
             throw new ArgumentException("Follow requires an actor target.", batchArgument);
-        if (command.Kind == CommandKind.Defend && command.TargetEntity == default)
+        if (command.Kind is CommandKind.Defend or CommandKind.ForceFire && command.TargetEntity == default)
             ValidatePosition(command.Position);
         if (command.Kind == CommandKind.Patrol)
         {
@@ -353,7 +353,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                     externalCargo ? facing.PreviousBodyFacing : facing.PreviousWeaponFacing, externalCargo ? facing.BodyFacing : facing.WeaponFacing,
                     bodyAnimation, entityPresentation.WeaponAnimation, states),
                 new(entityOrders.ActiveOrder.Kind, entityOrders.OrderPhase,
-                    entityOrders.HasOrder && (entityOrders.ActiveOrder.GlobalRoute || entityOrders.ActiveOrder.Kind is UnitActionKind.AttackMove or UnitActionKind.Patrol) ? entityOrders.ActiveOrder.Position : entityMotion.Target, entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Build or UnitActionKind.UpgradeSupport or UnitActionKind.Capture or UnitActionKind.Pickup ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget, entityOrders.PendingOrders?.Count ?? 0, entityCombat.WeaponReadyTick, capture.Progress, capture.Duration), health, weaponOffset, entityCombat.Weapons.Length, GroundMovement.IsStranded(entity), rally.HasRally, rally.Rally, carrier, construction, entityOrders.AutoBuild, supply, upgrade, captureTarget)
+                    entityOrders.HasOrder && (entityOrders.ActiveOrder.GlobalRoute || entityOrders.ActiveOrder.Kind is UnitActionKind.AttackMove or UnitActionKind.Patrol or UnitActionKind.ForceFire) ? entityOrders.ActiveOrder.Position : entityMotion.Target, entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Build or UnitActionKind.UpgradeSupport or UnitActionKind.Capture or UnitActionKind.Pickup ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget, entityOrders.PendingOrders?.Count ?? 0, entityCombat.WeaponReadyTick, capture.Progress, capture.Duration), health, weaponOffset, entityCombat.Weapons.Length, GroundMovement.IsStranded(entity), rally.HasRally, rally.Rally, carrier, construction, entityOrders.AutoBuild, supply, upgrade, captureTarget)
                 { Stance = entityOrders.Stance, Cloaked = IsOpticallyConcealed(entity), UnderBridge = underBridge, Emitter = ReadEmitterVisual(entity), QuarterTurns = type.Footprint is not null ? RotationOf(entity) : 0, Transformation = transformation,
                     ExternalCargo = externalCargo, Transit = ReadTransitPose(entityIdentity.Id),
                     TransitEndpoint = ReadTransitEndpointPose(entityIdentity.Id, type),
@@ -464,6 +464,13 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         }
         if (command.Kind is CommandKind.GrantCondition or CommandKind.RevokeCondition) { ApplyConditionCommand(command); return; }
         if (command.Kind == CommandKind.AttackContact) { ApplyContactAttack(command); return; }
+        if (command.Kind == CommandKind.ForceFire)
+        {
+            foreach (int recipient in Recipients(command))
+                IssueOrder(recipient, new(UnitActionKind.ForceFire, command.TargetEntity == default ? command.Position : default,
+                    command.TargetEntity), command.Queued);
+            return;
+        }
         if (command.Kind == CommandKind.SetStance) { ApplyStance(command); return; }
         if (command.Kind == CommandKind.ReloadDrone) { ApplyDroneReload(command); return; }
         if (command.Kind is CommandKind.UseAbility or CommandKind.SetAutoCast) { ApplyAbility(command); return; }
@@ -502,7 +509,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                     (index, target) =>
                     {
                         var order = new UnitOrder(action, target, command.TargetEntity);
-                        if (action == UnitActionKind.Move && target != command.Position && !EscortOrderAllowed(index, order))
+                        if (target != command.Position && !EscortOrderAllowed(index, order))
                             order = order with { Position = command.Position };
                         IssueOrder(index, order, command.Queued);
                     });

@@ -32,7 +32,8 @@ public partial class Sandbox
             foreach (var project in frame.ConstructionProjects)
                 if (project.Owner == _constructionViewer) _visibleProjectBuffer.Add(project);
             foreach (var pose in frame.Poses)
-                if (pose.Upgrade.Payer == _constructionViewer && pose.Upgrade.Project is { } variant)
+                if (pose.Upgrade.Payer == _constructionViewer && pose.Upgrade.Project is { } variant &&
+                    !_catalog!.Units[pose.UnitType].CanSwitchDrones)
                     _visibleProjectBuffer.Add(UpgradeGhost(pose, variant, _constructionViewer));
             _visibleProjects = _visibleProjectBuffer.ToArray();
         }

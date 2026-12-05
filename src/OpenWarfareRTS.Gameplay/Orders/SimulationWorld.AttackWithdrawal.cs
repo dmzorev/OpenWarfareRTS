@@ -4,7 +4,7 @@ namespace OpenWarfareRTS.Core;
 
 public sealed partial class SimulationWorld
 {
-    private bool UpdateWithdrawal(int index, int target, WeaponDefinition weapon, bool started)
+    private bool UpdateWithdrawal(int index, int target, WeaponDefinition weapon, bool started, WorldPosition? ground = null)
     {
         var actor = _entityHandles[index];
         var identity = actor.Get<EntityIdentity>();
@@ -18,18 +18,24 @@ public sealed partial class SimulationWorld
         EnsureMotionIndex();
         if (motion.Moving && actor.Get<OrderState>().OrderPhase == OrderPhase.Withdrawing && CanFireFrom(motion.Target))
             return true;
-        if (!TargetBelowMinimum(index, target, weapon)) return false;
+        if (!BelowMinimum(origin)) return false;
 
-        var aim = AimPoint(index, target);
-        return GroundMovement.TryWithdrawal(origin, aim, _entityHandles[target].Get<SpatialState>().Position, body,
+        var aim = ground ?? AimPoint(index, target);
+        return GroundMovement.TryWithdrawal(origin, aim, ground ?? _entityHandles[target].Get<SpatialState>().Position, body,
             Width, Depth, (point, height) => GroundPosition(point, height), BelowMinimum,
             point => CanFireFrom(point) && SetTarget(index, point));
 
-        bool BelowMinimum(WorldPosition point) =>
-            weapon.BelowMinimum(WeaponDistance(index, target, weapon, out _, out _, out _, out _, point));
+        bool BelowMinimum(WorldPosition point)
+        {
+            if (ground is not { } goal)
+                return weapon.BelowMinimum(WeaponDistance(index, target, weapon, out _, out _, out _, out _, point));
+            ContactInRange(index, goal, weapon, out bool tooClose, point);
+            return tooClose;
+        }
         bool CanFireFrom(WorldPosition point) =>
             StopAllowed(identity.Type, point) &&
-            InWeaponRange(index, target, weapon.Range, weapon, out _, point) &&
+            (ground is { } goal ? ContactInRange(index, goal, weapon, out _, point) :
+                InWeaponRange(index, target, weapon.Range, weapon, out _, point)) &&
             (_motion ?? _combatIndex)?.ClearPlacement(point, out _, body, identity.Id) != false &&
             (_navigation is null || CanReach(identity.Type, origin, point, StepCancellation));
     }

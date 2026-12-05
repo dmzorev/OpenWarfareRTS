@@ -23,6 +23,7 @@ public sealed partial class SimulationWorld
         public ProjectileDeparture Departure;
         public ProjectileLaunch? LaunchAnchor;
         public FacingDirection FanDirection;
+        public bool Forced;
     }
     private readonly List<ProjectileState> _projectiles = [];
     private long _nextProjectileId = 1;
@@ -66,11 +67,12 @@ public sealed partial class SimulationWorld
     }
 
     private void Launch(int source, int target, int mount, WeaponDefinition weapon, WorldPosition muzzle, WorldPosition destination,
-        int weaponUnitType, HoverEndpoints hover, ProjectileDeparture departure, FacingDirection fan, ulong observers, long interceptTarget = 0)
+        int weaponUnitType, HoverEndpoints hover, ProjectileDeparture departure, FacingDirection fan, ulong observers,
+        long interceptTarget = 0, bool forced = false)
     {
         var actor = _entityHandles[source];
         _projectiles.Add(new() { Id = checked(_nextProjectileId++), BornTick = Tick, Source = actor.Get<EntityIdentity>().Id,
-            InterceptTarget = interceptTarget, Health = weapon.Interceptable?.Health ?? 0,
+            InterceptTarget = interceptTarget, Health = weapon.Interceptable?.Health ?? 0, Forced = forced,
             Target = target < 0 ? default : _entityHandles[target].Get<EntityIdentity>().Id,
             Owner = actor.Get<OwnershipState>().Owner, UnitType = weaponUnitType, Mount = mount, Previous = muzzle, Position = muzzle,
             Destination = destination, Weapon = weapon, Remaining = weapon.TravelLimit, Hover = hover, LaunchElevation = muzzle.Elevation,
@@ -121,7 +123,8 @@ public sealed partial class SimulationWorld
             { Hit(shot, default, shot.Position); continue; }
             int fraction = 65537;
             var hit = weapon.Projectile == ProjectileKind.Grenade ? default :
-                TraceProjectileHit(weapon, shot.Source, shot.Owner, shot.Position, next, swept: true, out fraction);
+                TraceProjectileHit(weapon, shot.Source, shot.Owner, shot.Position, next, swept: true, out fraction,
+                    forcedTarget: shot.Forced ? shot.Target : default);
             int wall = traceTerrain ? SpatialTerrainHit(shot.Position, next, profile: weapon.HasFlightProfile) : 65537;
             if (wall <= 65536 && wall <= fraction)
             { Hit(shot, default, SpatialInterpolate(shot.Position, next, wall)); continue; }
@@ -133,6 +136,10 @@ public sealed partial class SimulationWorld
                 EntityId bridge = IsBridge(shot.Target) && (weapon.ScatterRadius == 0 ||
                     DistanceSquared(shot.Position, TargetContact(_indices[shot.Target], shot.Position)) <= (long)weapon.SplashRadius * weapon.SplashRadius)
                     ? shot.Target : default;
+                if (bridge == default && shot.Forced && weapon.Projectile == ProjectileKind.Grenade &&
+                    TryGetEntity(shot.Target, out var victim) && IsOnMap(victim) &&
+                    ObjectGeometry.WithinRadius(TypeOf(victim), victim.Get<SpatialState>().Position, shot.Position, 0))
+                    bridge = shot.Target;
                 Hit(shot, bridge, shot.Position);
                 continue;
             }
@@ -147,7 +154,7 @@ public sealed partial class SimulationWorld
                 ? HoverEndpoints.Target : HoverEndpoints.None;
             EmitEvent(new(Tick, WorldEventKind.ProjectileImpact, shot.Source, point, shot.UnitType, TargetEntity: target,
                 Mount: shot.Mount, SourcePosition: shot.Previous, ProjectileId: shot.Id) { Hover = hover });
-            Impact(shot.Weapon, shot.Owner, target, point, shot.Source, shot.UnitType, shot.Mount);
+            Impact(shot.Weapon, shot.Owner, target, point, shot.Source, forcedTarget: shot.Forced ? shot.Target : default);
         }
         void Expire(ProjectileState shot) => EmitEvent(new(Tick, WorldEventKind.ProjectileExpired, shot.Source, shot.Position, shot.UnitType, Mount: shot.Mount, ProjectileId: shot.Id));
     }
@@ -156,6 +163,7 @@ public sealed partial class SimulationWorld
     {
         if (!shot.Weapon.Homing || shot.Target == default) return true;
         if (!_indices.TryGetValue(shot.Target, out int target) || !IsOnMap(_entityHandles[target])) return false;
+        if (shot.Forced && !IsVisible(shot.Owner, shot.Target)) return true;
         if (shot.Weapon.TrackRadar && !IsVisible(shot.Owner, shot.Target) &&
             !RadarTracksAircraft(shot.Owner, shot.Target, shot.Weapon.MinimumContact)) return false;
         if (Tick - shot.BornTick <= HomingLaunchTicks) return true;
@@ -183,7 +191,7 @@ public sealed partial class SimulationWorld
             ? SpatialStep(shot.Position, shot.Destination, budget) : StepTowards(shot.Position, shot.Destination, budget);
     }
     private EntityId TraceProjectileHit(WeaponDefinition weapon, EntityId source, uint owner,
-        WorldPosition from, WorldPosition to, bool swept, out int fraction)
+        WorldPosition from, WorldPosition to, bool swept, out int fraction, EntityId forcedTarget = default)
     {
         EntityId hit = default;
         fraction = 65537;
@@ -192,7 +200,8 @@ public sealed partial class SimulationWorld
         {
             if (!_indices.TryGetValue(id, out int i)) continue;
             var actor = _entityHandles[i];
-            if (!WeaponAccepts(weapon, actor) || id == source || IsBridge(id) || !weapon.FriendlyFire && AreAllied(actor.Get<OwnershipState>().Owner, owner))
+            if (!WeaponAccepts(weapon, actor) || id == source || IsBridge(id) ||
+                id != forcedTarget && !weapon.FriendlyFire && AreAllied(actor.Get<OwnershipState>().Owner, owner))
                 continue;
             var spatial = actor.Get<SpatialState>();
             var previous = swept ? spatial.Previous : spatial.Position;
@@ -296,6 +305,7 @@ public sealed partial class SimulationWorld
             if (shot.Weapon.LaunchFan > 0) { writer.Write(shot.FanDirection.X); writer.Write(shot.FanDirection.Y); }
             if (shot.Weapon.Interceptable is not null) writer.Write(shot.Health);
             if (shot.Weapon.TrackRadar) writer.Write(shot.InterceptTarget);
+            if (shot.Forced) writer.Write(-44);
             if (shot.Weapon.Homing && Tick - shot.BornTick <= HomingLaunchTicks)
             {
                 var heading = shot.FanDirection != default ? shot.FanDirection : shot.Departure.MountFacing;

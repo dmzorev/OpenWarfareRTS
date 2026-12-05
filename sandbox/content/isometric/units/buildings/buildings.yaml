@@ -33,17 +33,17 @@
       # site-shield: { Unit: shield-generator, OnSite: true }
   ActionPanel:
     Buttons:
-      site-power: { Label: Электростанция, Hotkey: E, Order: 1 }
+      site-power: { Label: Электростанция, Hotkey: E, Order: 0 }
+      site-supply: { Label: Центр снабжения, Hotkey: I, Order: 1 }
       site-barracks: { Label: Бараки, Hotkey: Q, Order: 2 }
       site-factory: { Label: Завод, Hotkey: W, Order: 3 }
-      site-supply: { Label: Центр снабжения, Hotkey: I, Order: 4 }
-      site-radar: { Label: Радар, Order: 5 }
-      site-helipad: { Label: Вертолётная площадка, Order: 6 }
-      site-airfield: { Label: Аэродром, Order: 7 }
-      site-teleport: { Label: Телепорт, Order: 9 }
-      site-bunker: { Label: Бункер, Hotkey: B, Order: 0 }
-      site-microfactory: { Label: Оборонительный пост дронов, Order: 10 }
-      site-stealth: { Label: Стелс-генератор, Order: 11 }
+      site-helipad: { Label: Вертолётная площадка, Order: 4 }
+      site-airfield: { Label: Аэродром, Order: 5 }
+      site-radar: { Label: Радар, Order: 6 }
+      site-bunker: { Label: Бункер, Hotkey: B, Order: 7 }
+      site-microfactory: { Label: Оборонительный пост дронов, Order: 8 }
+      site-stealth: { Label: Стелс-генератор, Order: 9 }
+      site-teleport: { Label: Телепорт, Order: 10 }
       # site-shield: { Label: Генератор щита, Order: 12 }
 
 crane:

@@ -8,7 +8,8 @@ public sealed partial class SimulationWorld
     private int[] Recipients(WorldCommand command)
     {
         bool escortCommand = command.Kind is CommandKind.Move or CommandKind.MoveGroup or CommandKind.MoveSelected or
-            CommandKind.AttackTarget or CommandKind.Stop or CommandKind.HoldPosition or CommandKind.Land;
+            CommandKind.AttackTarget or CommandKind.AttackMove or CommandKind.Defend or CommandKind.Follow or CommandKind.Patrol or
+            CommandKind.SetStance or CommandKind.Stop or CommandKind.HoldPosition or CommandKind.Land;
         if (command.Recipients is null)
         {
             if (command.Entity.Value == 0 && command.Kind == CommandKind.MoveGroup)
@@ -31,7 +32,8 @@ public sealed partial class SimulationWorld
 
     private void IssueOrder(int index, UnitOrder order, bool queued)
     {
-        if (!CanReceiveOrders(_entityHandles[index], order.Kind is UnitActionKind.Move or UnitActionKind.Attack or UnitActionKind.Stop or UnitActionKind.HoldPosition or UnitActionKind.Land)) return;
+        if (!CanReceiveOrders(_entityHandles[index], order.Kind is UnitActionKind.Move or UnitActionKind.Attack or
+            UnitActionKind.Stop or UnitActionKind.HoldPosition or UnitActionKind.Land || IsEscortRoute(order.Kind))) return;
         if (!EscortOrderAllowed(index, order)) { RejectAction(_entityHandles[index].Get<EntityIdentity>().Id); return; }
         if (_fog is not null && order.Target.Value != 0 && !IsVisible(_entityHandles[index].Get<OwnershipState>().Owner, order.Target)) return;
         if (IsTransformationLocked(_entityHandles[index])) { RejectAction(_entityHandles[index].Get<EntityIdentity>().Id); return; }
@@ -99,6 +101,13 @@ public sealed partial class SimulationWorld
         if (order.Kind == UnitActionKind.AttackContact &&
             (!TryGetContact(entity.Get<OwnershipState>().Owner, order.ContactId, out var contact) ||
                 !HasContactWeapon(index, contact))) return false;
+        if (order.Kind == UnitActionKind.ForceFire)
+        {
+            if (entity.Get<OwnershipState>().Owner == 0 || ForceFireWeapon(index, order) is null)
+            { EmitEvent(new(Tick, WorldEventKind.InvalidOrder, entityIdentity.Id)); return false; }
+            if (order.Target != default)
+                order = order with { Position = _entityHandles[_indices[order.Target]].Get<SpatialState>().Position };
+        }
         var weapon = OrderWeapon(index, repair, order.Target, designate: order.Kind is UnitActionKind.Attack or UnitActionKind.AttackMove);
         bool bridgeWaiting = false;
         bool anchorOrder = order.Kind is UnitActionKind.Defend or UnitActionKind.Follow;
@@ -189,7 +198,8 @@ public sealed partial class SimulationWorld
         CancelTransformation(entityIdentity.Id, stop: false);
         if (entityOrders.CombatTarget.Value != 0 || order.Kind is UnitActionKind.Stop or UnitActionKind.HoldPosition)
         { entityPresentation.HasAim = false; entityPresentation.AimEntity = default; }
-        entityOrders.CombatTarget = default; CancelWindups(index);
+        entityOrders.CombatTarget = order.Kind == UnitActionKind.ForceFire ? order.Target : default;
+        CancelWindups(index);
         entityOrders.DefenseOrigin = null;
         entityOrders.LastAnchor = anchorOrder && order.Target == default ? order.Position : null;
         entityOrders.ProtectedAttackers = null;
@@ -278,6 +288,7 @@ public sealed partial class SimulationWorld
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Capture) { _capture!.Advance(entity, Tick); continue; }
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Ability) { UpdateAbilityOrder(i); continue; }
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.AttackContact) { UpdateContactOrder(i); continue; }
+            if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.ForceFire) { UpdateForceFire(i); continue; }
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Patrol) { UpdatePatrolOrder(i); continue; }
             bool repair = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Repair;
             var weapon = OrderWeapon(i, repair, entityOrders.HasOrder ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget,

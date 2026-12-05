@@ -122,6 +122,7 @@ public partial class Sandbox : Node3D
                 if (arg == "--drones") { mapPath = MapScenario.DroneMap; continue; }
                 if (arg == "--interception") { mapPath = InterceptionScenario.Map; continue; }
                 if (arg == "--verify-drones") { _verifyDrones = _verifySimulation = true; mapPath = MapScenario.DroneMap; continue; }
+                if (arg == "--verify-drone-switch") { _verifyDroneSwitch = _paused = true; mapPath = MapScenario.DroneMap; continue; }
                 if (arg == "--verify-aviation") { _verifyAviation = _verifySimulation = true; mapPath = AviationScenario.Map; _ticks = AviationScenario.Ticks; continue; }
                 if (arg == "--verify-actions") { _verifyActions = _buildings = _showcase = _paused = true; continue; }
                 if (arg == "--verify-production") { _productionScenario = _buildings = _showcase = _verifySimulation = true; _ticks = 160; continue; }
@@ -554,6 +555,7 @@ public partial class Sandbox : Node3D
             if (_verifyRamps) { VerifyRamps(frame); return; }
             if (_verifyUnderpass) { VerifyUnderpass(frame); return; }
             if (_verifyBridges) { VerifyBridges(frame); return; }
+            if (_verifyDroneSwitch) { VerifyDroneSwitch(frame); return; }
             if (_productionScenario && completed)
             {
                 var production = _session.Completion.GetAwaiter().GetResult();

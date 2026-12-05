@@ -66,6 +66,7 @@ public sealed class SimulationSession : SimulationSession<SimulationWorld, World
             UnitActionKind.Defend => CommandKind.Defend,
             UnitActionKind.Follow => CommandKind.Follow,
             UnitActionKind.Patrol => CommandKind.Patrol,
+            UnitActionKind.ForceFire => CommandKind.ForceFire,
             UnitActionKind.AttackMove => CommandKind.AttackMove,
             UnitActionKind.Attack => CommandKind.AttackTarget,
             UnitActionKind.Repair => CommandKind.RepairTarget,

@@ -68,10 +68,10 @@ public sealed partial class SimulationWorld
         (contact.Class == ContactClass.Munition ? MunitionWeapon(weapon, contact.Id - MunitionContactBase) :
             !weapon.TrackRadar || TryRadarAircraft(index, contact.Id, weapon, out _));
 
-    private bool ContactInRange(int index, WorldPosition point, WeaponDefinition weapon, out bool tooClose)
+    private bool ContactInRange(int index, WorldPosition point, WeaponDefinition weapon, out bool tooClose, WorldPosition? source = null)
     {
         var actor = _entityHandles[index];
-        var from = actor.Get<SpatialState>().Position;
+        var from = source ?? actor.Get<SpatialState>().Position;
         if (weapon.Effect == WeaponEffect.Designate)
         {
             tooClose = false;

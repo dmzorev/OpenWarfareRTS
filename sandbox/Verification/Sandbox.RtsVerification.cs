@@ -8,6 +8,44 @@ using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox
 {
+    private bool _verifyDroneSwitch;
+    private long _nextDroneSwitchTick;
+    private EntityId _switchOperator, _oldDrone;
+
+    private void VerifyDroneSwitch(FrameExchange.FrameLease frame)
+    {
+        if (frame.Tick < _nextDroneSwitchTick) return;
+        if (frame.Tick == 1)
+        {
+            var drone = _selectionPoses.Values.Single(pose => pose.DroneController != default && _catalog!.Units[pose.UnitType].Id == "grenade-drone");
+            _oldDrone = drone.Id;
+            _switchOperator = _selected = drone.DroneController;
+            RefreshCommandSelection();
+            var upgrade = _upgradeButtons["drone-kamikaze"];
+            if (upgrade.Disabled) throw new InvalidOperationException("The switch button must be enabled.");
+            upgrade.EmitSignal(BaseButton.SignalName.Pressed);
+        }
+        else if (frame.Tick > 1)
+        {
+            var pilot = _selectionPoses[_switchOperator];
+            if (_selectionPoses.ContainsKey(_oldDrone) || _visibleProjects.Any(project => project.Id == _switchOperator))
+                throw new InvalidOperationException("Changing drones kept the old drone or showed a construction ghost.");
+            if (pilot.Upgrade.Completed == "drone-kamikaze")
+            {
+                if (!_selectionPoses.Values.Any(pose => pose.DroneController == pilot.Id && _catalog!.Units[pose.UnitType].Id == "kamikaze-drone"))
+                    throw new InvalidOperationException("Completing the switch did not deploy the kamikaze drone.");
+                GD.Print("OPENRTS_DRONE_SWITCH:PASS upgrade button, progress frames and kamikaze deployment");
+                _verificationDone = true;
+                GetTree().Quit();
+                return;
+            }
+            if (pilot.Upgrade.Project != "drone-kamikaze" || frame.Tick > 150)
+                throw new InvalidOperationException("The upgrade button did not start or finish the switch.");
+        }
+        _nextDroneSwitchTick = frame.Tick + 1;
+        _session!.StepOnce();
+    }
+
     private void VerifyDroneControls(FrameExchange.FrameLease frame)
     {
         var drone = _selectionPoses.Values.First(pose => pose.DroneController != default &&
@@ -15,7 +53,9 @@ public partial class Sandbox
         var controller = _selectionPoses[drone.DroneController];
         int radius = _catalog!.Units[controller.UnitType].DroneEscort!.Radius;
         _selected = drone.Id;
-        if (!CanIssue(UnitActionKind.Attack) || !CanMoveSelectionTo(controller.Current) ||
+        if (!CanIssue(UnitActionKind.Attack) || !CanIssue(UnitActionKind.AttackMove) ||
+            !CanIssue(UnitActionKind.Defend) || !CanIssue(UnitActionKind.Follow) || !CanIssue(UnitActionKind.Patrol) ||
+            !StanceRecipients().Contains(drone.Id) || !CanMoveSelectionTo(controller.Current) ||
             CanMoveSelectionTo(controller.Current with { X = controller.Current.X + radius + 1 }))
             throw new InvalidOperationException("Ring drone command availability must respect the controller's radius.");
 
@@ -34,7 +74,8 @@ public partial class Sandbox
             Controls(pose.Presentation.Owner) && _catalog.Units[pose.UnitType].Id == "scout-drone");
         var vehicle = _selectionPoses[scout.DroneController];
         _selected = scout.Id;
-        if (!_catalog.Presentations[scout.UnitType].Selectable || !CanMoveSelectionTo(vehicle.Current) || CanIssue(UnitActionKind.Attack))
+        if (!_catalog.Presentations[scout.UnitType].Selectable || !CanMoveSelectionTo(vehicle.Current) ||
+            !CanIssue(UnitActionKind.Follow) || !CanIssue(UnitActionKind.Patrol) || CanIssue(UnitActionKind.Attack) || CanIssue(UnitActionKind.AttackMove))
             throw new InvalidOperationException("The scout must be selectable and accept movement orders without offering an attack.");
         var grenade = _selectionPoses.Values.Single(pose => pose.DroneController != default &&
             Controls(pose.Presentation.Owner) && _catalog.Units[pose.UnitType].Id == "grenade-drone");
@@ -147,6 +188,25 @@ public partial class Sandbox
                 Check(_selectionPoses[new(1)].Order is { Kind: UnitActionKind.Patrol, QueuedCount: 1 } &&
                     _selectionPoses[new(2)].Order is { Kind: UnitActionKind.Patrol, QueuedCount: 1 },
                     "The simulation did not keep one patrol and one queued successor per group member");
+                KeyInput(Key.F);
+                Check(_armedAction == UnitActionKind.ForceFire, "F did not arm Force Fire");
+                _pointer = Pixel(_selectionPoses[new(1)].Current);
+                UpdateRtsCursor();
+                Check(_rtsOverlay!.Cursor == RtsCursor.ForceFire, "Force Fire did not display its cursor over an ally");
+                Click(1);
+                _actionButtons[UnitActionKind.ForceFire].EmitSignal(BaseButton.SignalName.Pressed);
+                _UnhandledInput(new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Left, ShiftPressed = true,
+                    Position = Pixel(new(30 * 1024, 18 * 1024)) });
+                _rtsCheck = 4; KeyInput(Key.N); return;
+            }
+            if (_rtsCheck == 4 && tick >= 4)
+            {
+                var log = _session!.GetCommandLog();
+                Check(log.Length == 8 && log[6].Kind == CommandKind.ForceFire && log[6].TargetEntity == new EntityId(1) &&
+                    log[6].Recipients!.Count == 1 && log[7].Kind == CommandKind.ForceFire && log[7].TargetEntity == default && log[7].Queued,
+                    "Force Fire did not send separate actor and ground orders");
+                Check(_selectionPoses[new(2)].Order is { Kind: UnitActionKind.ForceFire, Target.Value: 1, QueuedCount: 1 },
+                    "Force Fire actor order did not replace Patrol or keep its queued successor");
                 _verificationDone = true; FinishRtsCapture();
             }
         }

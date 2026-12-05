@@ -155,6 +155,17 @@ MainTest("Patrol wire preserves waypoint order, recipients and the Shift append 
         Check(commands[i] == read[i] with { Recipients = ids } && read[i].Recipients!.Ids.SequenceEqual(ids.Ids));
     Reject(() => Wire.Batch(match, 1, 2, [commands[1] with { TargetEntity = new(3) }]));
 });
+MainTest("Force Fire wire preserves ground and actor targeting and queueing", () => {
+    var match = Guid.NewGuid();
+    var ids = new EntitySet([new(1)]);
+    WorldCommand[] commands = [
+        SimulationSession.ToCommand(new(UnitActionKind.ForceFire, ids, new(4000, 6000))).WithStamp(2, 1, 1),
+        SimulationSession.ToCommand(new(UnitActionKind.ForceFire, ids, Target: new(2), Queued: true)).WithStamp(2, 1, 2)
+    ];
+    var read = Wire.ReadBatch(Wire.Batch(match, 1, 2, commands)).Commands;
+    for (int i = 0; i < commands.Length; i++)
+        Check(commands[i] == read[i] with { Recipients = ids } && read[i].Recipients!.Ids.SequenceEqual(ids.Ids));
+});
 MainTest("Defend, Follow and Stance preserve target, queue and policy across the wire", () => {
     var match = Guid.NewGuid();
     var ids = new EntitySet([new(1), new(2)]);

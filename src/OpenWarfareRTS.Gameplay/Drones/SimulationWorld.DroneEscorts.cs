@@ -229,14 +229,65 @@ public sealed partial class SimulationWorld
         if (!EscortActive(controller) || !InEscortRadius(controller, drone.Get<SpatialState>().Position)) return false;
         if (_escortSorties.TryGetValue(drone.Get<EntityIdentity>().Id, out var sortie) &&
             (drone.Get<FlightState>().Ammo == 0 || sortie.Phase is SortiePhase.Returning or SortiePhase.Reloading)) return false;
+        return EscortOrderInRange(index, controller, order);
+    }
+
+    private static bool IsEscortRoute(UnitActionKind kind) =>
+        kind is UnitActionKind.AttackMove or UnitActionKind.Defend or UnitActionKind.Follow or UnitActionKind.Patrol;
+
+    private bool EscortOrderInRange(int index, Entity controller, UnitOrder order)
+    {
         return order.Kind switch
         {
-            UnitActionKind.Move => InEscortRadius(controller, order.Position),
-            UnitActionKind.Land => IsAmbushDrone(TypeOf(drone)) && InEscortRadius(controller, order.Position),
-            UnitActionKind.Attack => TryGetEntity(order.Target, out var victim) && InEscortRadius(controller, victim.Get<SpatialState>().Position),
+            UnitActionKind.Move or UnitActionKind.AttackMove => InEscortRadius(controller, order.Position),
+            UnitActionKind.Patrol => InEscortRadius(controller, order.Position) &&
+                (order.PatrolRoute?.All(point => InEscortRadius(controller, point)) ?? true),
+            UnitActionKind.Land => IsAmbushDrone(TypeOf(_entityHandles[index])) && InEscortRadius(controller, order.Position),
+            UnitActionKind.Defend when order.Target == default => InEscortRadius(controller, order.Position),
+            UnitActionKind.Attack or UnitActionKind.Defend or UnitActionKind.Follow =>
+                CanTrackAnchor(index, order.Target, out int target) && InEscortRadius(controller, _entityHandles[target].Get<SpatialState>().Position),
             UnitActionKind.Stop or UnitActionKind.HoldPosition => true,
             _ => false
         };
+    }
+
+    private void UpdateEscortRouteOrder(int index, WeaponDefinition? weapon)
+    {
+        var drone = _entityHandles[index];
+        ref var orders = ref drone.Get<OrderState>();
+        if (orders.ActiveOrder.Kind == UnitActionKind.Patrol) { UpdatePatrolOrder(index); return; }
+        if (orders.ActiveOrder.Kind is UnitActionKind.Defend or UnitActionKind.Follow) { UpdateAnchorOrder(index, weapon); return; }
+
+        var position = drone.Get<SpatialState>().Position;
+        bool pursue = CanPursue(orders.Stance);
+        int victim = -1;
+        if (weapon is not null && orders.Stance != UnitStance.HoldFire)
+        {
+            int range = RouteGuardRadius(index, weapon);
+            if (!ValidTarget(index, orders.CombatTarget, weapon, out victim) || !AllowsAutomaticTarget(index, victim, weapon) ||
+                !(pursue ? WithinAnchor(victim, orders.DefenseOrigin ?? position, range) :
+                    InWeaponRange(index, victim, weapon.Range, weapon)))
+            {
+                victim = orders.OrderStarted == Tick || (Tick + drone.Get<EntityIdentity>().Id.Value) % 4 == 0
+                    ? AcquireWeaponTarget(index, weapon, range, guard: pursue, automatic: true) : -1;
+                orders.DefenseOrigin = victim >= 0 && orders.Stance == UnitStance.Defensive ? position : null;
+            }
+        }
+        if (victim >= 0)
+        {
+            orders.CombatTarget = _entityHandles[victim].Get<EntityIdentity>().Id;
+            EngageAutomatic(index, victim, weapon!, pursue, keepMoving: !pursue);
+            return;
+        }
+        if (orders.CombatTarget != default) ClearAutomaticAim(index);
+        orders.CombatTarget = default;
+        if (DistanceSquared(position, orders.ActiveOrder.Position) == 0)
+        {
+            orders.HasOrder = false;
+            Halt(index);
+            orders.OrderPhase = OrderPhase.Idle;
+        }
+        else ResumeAttackMove(index);
     }
 
     private bool CanEscortAttack(Entity controller, EntityId target)
@@ -303,11 +354,18 @@ public sealed partial class SimulationWorld
             return;
         }
 
-        if (orders.HasOrder && (!EscortOrderAllowed(index, orders.ActiveOrder) ||
+        if (orders.HasOrder && IsEscortRoute(orders.ActiveOrder.Kind) && !EscortOrderInRange(index, controller, orders.ActiveOrder))
+            orders.PendingOrders?.Clear();
+        if (orders.HasOrder && (!EscortOrderInRange(index, controller, orders.ActiveOrder) ||
             orders.ActiveOrder.Kind == UnitActionKind.Attack && !ValidTarget(index, orders.ActiveOrder.Target, weapon, out _, explicitOrder: true) ||
             orders.ActiveOrder.Kind == UnitActionKind.Move && orders.PendingOrders is { Count: > 0 } &&
                 DistanceSquared(position, orders.ActiveOrder.Position) == 0)) orders.HasOrder = false;
         while (!orders.HasOrder && orders.PendingOrders is { Count: > 0 }) StartOrder(index, orders.PendingOrders.Dequeue());
+        if (orders.HasOrder && IsEscortRoute(orders.ActiveOrder.Kind))
+        {
+            UpdateEscortRouteOrder(index, weapon);
+            return;
+        }
         if (TryEscortContact(index, controllerId, weapon, out var mark))
         {
             orders.CombatTarget = default;
@@ -327,14 +385,16 @@ public sealed partial class SimulationWorld
         if (!explicitTarget)
         {
             var guardCenter = ambushPoint ?? (kamikaze ? position : (WorldPosition?)null);
+            bool pursue = !holding && CanPursue(orders.Stance);
             int range = Math.Min(EscortProfile(controller)!.Radius, type.GuardRadius ?? weapon.AcquireRange);
             if (holding) range = EscortProfile(controller)!.Radius;
             if (!ValidTarget(index, orders.CombatTarget, weapon, out victim) ||
+                !AllowsAutomaticTarget(index, victim, weapon) ||
                 DistanceSquared(guardCenter ?? EscortPosition(controller), _entityHandles[victim].Get<SpatialState>().Position) > (long)range * range ||
                 !InEscortRadius(controller, _entityHandles[victim].Get<SpatialState>().Position) ||
-                holding && !InWeaponRange(index, victim, weapon.Range, weapon))
+                !pursue && !InWeaponRange(index, victim, weapon.Range, weapon))
                 victim = (Tick + drone.Get<EntityIdentity>().Id.Value) % 4 == 0
-                    ? AcquireWeaponTarget(index, weapon, range, guard: !holding, escort: controllerId, guardCenter: guardCenter) : -1;
+                    ? AcquireWeaponTarget(index, weapon, range, guard: pursue, escort: controllerId, guardCenter: guardCenter, automatic: true) : -1;
         }
 
         orders.CombatTarget = victim < 0 ? default : _entityHandles[victim].Get<EntityIdentity>().Id;
@@ -353,16 +413,23 @@ public sealed partial class SimulationWorld
         var anchor = EscortPosition(controller);
         int leash = EscortProfile(controller)!.Radius;
         bool recall = !InEscortRadius(controller, position) || orders.HasOrder &&
-            orders.ActiveOrder.Kind == UnitActionKind.Move && !InEscortRadius(controller, orders.ActiveOrder.Position);
+            !EscortOrderInRange(index, controller, orders.ActiveOrder);
         if (recall)
         {
             orders.HasOrder = false;
             orders.PendingOrders?.Clear();
         }
         while (!orders.HasOrder && orders.PendingOrders is { Count: > 0 }) StartOrder(index, orders.PendingOrders.Dequeue());
-        bool manual = orders.HasOrder && orders.ActiveOrder.Kind is UnitActionKind.Move or UnitActionKind.HoldPosition;
+        if (orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.Patrol)
+        {
+            UpdatePatrolOrder(index);
+            return;
+        }
+        bool manual = orders.HasOrder && orders.ActiveOrder.Kind is UnitActionKind.Move or UnitActionKind.HoldPosition or UnitActionKind.Defend or UnitActionKind.Follow;
         int radius = manual ? 960 : Math.Min(3328, leash / 2);
         var center = manual ? orders.ActiveOrder.Position : anchor;
+        if (manual && orders.ActiveOrder.Target != default && TryGetEntity(orders.ActiveOrder.Target, out var ward))
+            center = ward.Get<SpatialState>().Position;
         int reach = leash - radius - 128;
         if (DistanceSquared(center, anchor) > (long)reach * reach)
         {
@@ -404,7 +471,8 @@ public sealed partial class SimulationWorld
         var order = EscortOrderSource(controller).Get<OrderState>();
         long guard = TypeOf(drone).GuardRadius ?? weapon.AcquireRange;
         return sortie is not null || IsAmbushDrone(TypeOf(drone)) ||
-            ownOrder.HasOrder && (ownOrder.ActiveOrder.Kind is UnitActionKind.Move or UnitActionKind.HoldPosition ||
+            ownOrder.HasOrder && (IsEscortRoute(ownOrder.ActiveOrder.Kind) ||
+                    ownOrder.ActiveOrder.Kind is UnitActionKind.Move or UnitActionKind.HoldPosition ||
                     ownOrder.ActiveOrder.Kind == UnitActionKind.Attack && ownOrder.ActiveOrder.Target == desired) ||
             order.HasOrder && (order.ActiveOrder.Kind == UnitActionKind.HoldPosition ||
             order.ActiveOrder.Kind == UnitActionKind.AttackMove && order.CombatTarget == desired ||

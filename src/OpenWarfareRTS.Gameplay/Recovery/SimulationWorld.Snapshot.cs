@@ -18,7 +18,7 @@ public sealed partial class SimulationWorld
         RequireCompletedBoundary(); CheckSnapshotMechanics();
         string hash = Report().StateHash;
         _snapshotOrigin ??= hash;
-        int orderVersion = OrderSnapshotVersion();
+        int extensionVersion = _projectiles.Any(shot => shot.Forced) ? 16 : OrderSnapshotVersion();
         int baseVersion = _escortReplacements.Count != 0 ? 13 :
             _aircraft.Any(id => _entityHandles[_indices[id]].Get<FlightState>().ServiceResume.HasValue) ? 12 :
             _projectiles.Any(shot => shot.Weapon.Interceptable is not null || shot.InterceptTarget != 0) ? 11 :
@@ -30,12 +30,12 @@ public sealed partial class SimulationWorld
         {
             writer.Write(_snapshotOrigin); writer.Write(hash);
             WriteRuntimeCore(writer);
-            if (orderVersion != 0) writer.Write(baseVersion);
-            SnapshotState(new(null, writer, cancellationToken), baseVersion, orderVersion);
+            if (extensionVersion != 0) writer.Write(baseVersion);
+            SnapshotState(new(null, writer, cancellationToken), baseVersion, extensionVersion);
         }
         if (payload.Length > MaximumSnapshotBytes) throw new InvalidDataException("Runtime snapshot exceeds 64 MiB.");
         using var output = new MemoryStream(); using var envelope = new BinaryWriter(output);
-        envelope.Write("ORTS-RUNTIME"); envelope.Write(orderVersion == 0 ? baseVersion : orderVersion); envelope.Write((int)payload.Length);
+        envelope.Write("ORTS-RUNTIME"); envelope.Write(extensionVersion == 0 ? baseVersion : extensionVersion); envelope.Write((int)payload.Length);
         envelope.Write(SHA256.HashData(payload.GetBuffer().AsSpan(0, (int)payload.Length)));
         payload.WriteTo(output); return output.ToArray();
     }
@@ -51,7 +51,7 @@ public sealed partial class SimulationWorld
         if (!reader.ReadBytes(13).AsSpan().SequenceEqual(new byte[] { 12, (byte)'O', (byte)'R', (byte)'T', (byte)'S', (byte)'-', (byte)'R', (byte)'U', (byte)'N', (byte)'T', (byte)'I', (byte)'M', (byte)'E' }))
             throw new InvalidDataException("Unknown runtime snapshot format.");
         int version = reader.ReadInt32();
-        if (version is < 1 or > 15) throw new InvalidDataException("Unknown runtime snapshot format.");
+        if (version is < 1 or > 16) throw new InvalidDataException("Unknown runtime snapshot format.");
         int length = reader.ReadInt32(); byte[] digest = reader.ReadBytes(32);
         if (length < 130 || length > MaximumSnapshotBytes || length != stream.Length - stream.Position ||
             !CryptographicOperations.FixedTimeEquals(digest, SHA256.HashData(snapshot[^length..])))
@@ -146,6 +146,7 @@ public sealed partial class SimulationWorld
             if (version >= 3) shot.FanDirection = a.Value(shot.FanDirection);
             if (version >= 4) shot.LaunchAnchor = a.Value(shot.LaunchAnchor);
             if (version >= 11) { shot.Health = a.Value(shot.Health); shot.InterceptTarget = a.Value(shot.InterceptTarget); }
+            if (orderVersion >= 16) shot.Forced = a.Value(shot.Forced);
             if (a.Reading)
             {
                 ValidateType(shot.UnitType);
@@ -158,6 +159,8 @@ public sealed partial class SimulationWorld
                 if (shot.InterceptTarget < 0 || shot.InterceptTarget >= shot.Id || shot.InterceptTarget != 0 && !shot.Weapon.TrackRadar)
                     throw new InvalidDataException("Invalid interception target.");
                 if (shot.InterceptTarget != 0) _guidedInterceptors++;
+                if (shot.Forced && (shot.Target == default || shot.InterceptTarget != 0 || shot.Weapon.Effect != WeaponEffect.Damage))
+                    throw new InvalidDataException("Invalid forced projectile target.");
                 if (shot.Departure != default && (shot.Departure.Tick != shot.BornTick || shot.Departure.Source != shot.Source))
                     throw new InvalidDataException("Projectile departure does not match the active shot.");
                 if (shot.LaunchAnchor is { } launch && (shot.Departure == default || launch.Distance < 1))
@@ -238,7 +241,7 @@ public sealed partial class SimulationWorld
         a.Layout<UpgradeState>("Completed", "Project", "Work", "Support", "Payer");
         a.Layout<ProjectileDeparture>("Tick", "Source", "Origin", "BodyFacing", "MountFacing");
         a.Layout<ProjectileLaunch>("Origin", "Distance", "Observers");
-        a.LayoutOmitting<ProjectileState>(["Weapon", "Departure", "FanDirection", "LaunchAnchor", "Health", "InterceptTarget"], "Id", "BornTick", "Source", "Target", "Owner", "UnitType", "Mount", "Remaining", "InitialDistance", "Previous", "Position", "Destination", "Hover", "LaunchElevation");
+        a.LayoutOmitting<ProjectileState>(["Weapon", "Departure", "FanDirection", "LaunchAnchor", "Health", "InterceptTarget", "Forced"], "Id", "BornTick", "Source", "Target", "Owner", "UnitType", "Mount", "Remaining", "InitialDistance", "Previous", "Position", "Destination", "Hover", "LaunchElevation");
         a.Layout<TransformationClip>("Animation", "Ticks", "Facing"); a.Layout<TransformationRecipe>("Target", "Before", "After", "AllowRotation");
         a.Layout<PendingTransformation>("Recipe", "Position", "Turns", "MoveAfter", "Phase", "UntilTick", "LastProgress", "NextClearance", "LastPosition");
     }

@@ -86,12 +86,11 @@ public sealed partial class SimulationWorld
         var goal = patrol;
         var anchor = EscortPosition(controller);
         var servicePoint = ClampEscortPoint(anchor with { X = anchor.X - 768 }, droneType);
-        droneOrders.CombatTarget = default;
         var payload = droneType.Weapon!;
         var order = EscortOrderSource(controller).Get<OrderState>();
         var designator = DesignationMount(controller);
         if (droneOrders.HasOrder && (!InEscortRadius(controller, position) ||
-            droneOrders.ActiveOrder.Kind == UnitActionKind.Move && !InEscortRadius(controller, droneOrders.ActiveOrder.Position) ||
+            !EscortOrderInRange(index, controller, droneOrders.ActiveOrder) ||
             droneOrders.ActiveOrder.Kind == UnitActionKind.Attack &&
             (!ValidTarget(index, droneOrders.ActiveOrder.Target, payload, out int forcedVictim, explicitOrder: true) ||
                 !InEscortRadius(controller, _entityHandles[forcedVictim].Get<SpatialState>().Position))))
@@ -105,12 +104,24 @@ public sealed partial class SimulationWorld
             droneOrders.HasOrder = false;
         if (sortie.Phase == SortiePhase.Ready)
             while (!droneOrders.HasOrder && droneOrders.PendingOrders is { Count: > 0 }) StartOrder(index, droneOrders.PendingOrders.Dequeue());
+        bool route = droneOrders.HasOrder && IsEscortRoute(droneOrders.ActiveOrder.Kind);
+        if (route && sortie.Phase == SortiePhase.Ready)
+        {
+            UpdateEscortRouteOrder(index, payload);
+            if (droneOrders.CombatTarget == default) return;
+        }
+        var routeTarget = droneOrders.CombatTarget;
+        droneOrders.CombatTarget = default;
         bool manual = droneOrders.HasOrder;
         int victim = -1;
-        var attack = manual
-            ? droneOrders.ActiveOrder.Kind == UnitActionKind.Attack &&
-                _indices.TryGetValue(droneOrders.ActiveOrder.Target, out victim) ? droneOrders.ActiveOrder.Target : default
-            : EscortAttackTarget(controller, index, payload, out victim);
+        EntityId attack = default;
+        if (!manual) attack = EscortAttackTarget(controller, index, payload, out victim);
+        else if (route && ValidTarget(index, routeTarget, payload, out victim) && AllowsAutomaticTarget(index, victim, payload) &&
+            (CanPursue(droneOrders.Stance) || InWeaponRange(index, victim, payload.Range, payload)))
+            attack = routeTarget;
+        else if (droneOrders.ActiveOrder.Kind == UnitActionKind.Attack &&
+            _indices.TryGetValue(droneOrders.ActiveOrder.Target, out victim))
+            attack = droneOrders.ActiveOrder.Target;
         WorldPosition aim = default;
         bool valid = !manual && EscortContactPoint(controller, payload, out aim);
         if (attack != default)
@@ -120,7 +131,7 @@ public sealed partial class SimulationWorld
             valid = DistanceSquared(anchor, aim) <= range * range;
         }
         long orderTick = manual ? droneOrders.OrderStarted : order.OrderStarted;
-        bool sustained = !manual && order.ActiveOrder.Kind is (UnitActionKind.AttackMove or UnitActionKind.AttackContact);
+        bool sustained = route || !manual && order.ActiveOrder.Kind is (UnitActionKind.AttackMove or UnitActionKind.AttackContact);
         if (sortie.Phase is SortiePhase.AttackPass or SortiePhase.ExitPass && (!valid || sortie.OrderTick != orderTick))
             sortie.Phase = SortiePhase.Returning;
         if (sortie.Phase == SortiePhase.Returning && flight.Ammo == droneType.Flight!.Ammo)
@@ -145,6 +156,14 @@ public sealed partial class SimulationWorld
                     flight.Ammo = droneType.Flight!.Ammo;
                     if (manual && droneOrders.ActiveOrder.Kind == UnitActionKind.Attack)
                         droneOrders.HasOrder = valid = false;
+                    if (route)
+                    {
+                        if (droneOrders.ActiveOrder.Kind == UnitActionKind.AttackMove) ResumeAttackMove(index);
+                        else if (droneOrders.ActiveOrder.Kind == UnitActionKind.Patrol)
+                            AdvancePatrol(index, droneOrders.ActiveOrder.PatrolPoint, arrived: false);
+                        else droneOrders.LastAnchor = null;
+                        return;
+                    }
                 }
             }
         }
@@ -164,6 +183,8 @@ public sealed partial class SimulationWorld
         else if (sortie.Phase is SortiePhase.Returning or SortiePhase.Reloading) goal = servicePoint;
         else if (manual && droneOrders.ActiveOrder.Kind == UnitActionKind.Move) goal = droneOrders.ActiveOrder.Position;
         else if (manual && droneOrders.ActiveOrder.Kind == UnitActionKind.HoldPosition) goal = position;
+        if (route && sortie.Phase == SortiePhase.ExitPass)
+            droneOrders.CombatTarget = attack;
         MoveEscort(index, goal, sortie.Phase == SortiePhase.AttackPass);
     }
 

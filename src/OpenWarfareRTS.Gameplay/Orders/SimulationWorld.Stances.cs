@@ -15,12 +15,14 @@ public sealed partial class SimulationWorld
         {
             var actor = _entityHandles[index];
             var type = TypeOf(actor);
-            if (!type.Movable && type.Weapons.Count == 0) continue;
+            if (!type.Movable && type.Weapons.Count == 0 || !EscortOrderAllowed(index, new(UnitActionKind.HoldPosition, default))) continue;
             ref var orders = ref actor.Get<OrderState>();
             var stance = (UnitStance)command.Amount;
             if (orders.Stance == stance) continue;
             bool wasPursuing = CanPursue(orders.Stance);
             orders.Stance = stance;
+            if (_escortSorties.TryGetValue(actor.Get<EntityIdentity>().Id, out var sortie) && sortie.Phase != SortiePhase.Ready)
+                continue;
             if (orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.Patrol)
             {
                 if (orders.CombatTarget != default && (stance == UnitStance.HoldFire || wasPursuing && !CanPursue(stance)))
@@ -183,7 +185,7 @@ public sealed partial class SimulationWorld
         if (finishedCombat) weapon = OrderWeapon(index, target: orders.CombatTarget);
         if (defend && weapon is not null && orders.Stance != UnitStance.HoldFire)
         {
-            int range = TypeOf(actor).GuardRadius ?? Math.Max(weapon.Range, CombatRange(index));
+            int range = RouteGuardRadius(index, weapon);
             if (!ValidTarget(index, orders.CombatTarget, weapon, out target) || !AllowsAutomaticTarget(index, target, weapon) ||
                 !WithinAnchor(target, center, pursue ? 2L * range : range) ||
                 !pursue && !InWeaponRange(index, target, weapon.Range, weapon))
@@ -332,7 +334,7 @@ public sealed partial class SimulationWorld
                 orders.OrderPhase = OrderPhase.Moving;
                 return;
             }
-            if (TypeOf(actor).Footprint is not null || StopAllowed(id.Type, actor.Get<SpatialState>().Position))
+            if (IsAircraft(actor) || TypeOf(actor).Footprint is not null || StopAllowed(id.Type, actor.Get<SpatialState>().Position))
             {
                 Halt(index);
                 orders.OrderPhase = OrderPhase.Engaging;
@@ -371,6 +373,15 @@ public sealed partial class SimulationWorld
         visual.HasAim = false;
         visual.AimEntity = default;
         CancelWindups(index);
+    }
+
+    private int RouteGuardRadius(int index, WeaponDefinition weapon)
+    {
+        var actor = _entityHandles[index];
+        int? radius = TypeOf(actor).GuardRadius;
+        if (radius == 0 && _escortSorties.ContainsKey(actor.Get<EntityIdentity>().Id))
+            return weapon.Range;
+        return radius ?? Math.Max(weapon.Range, CombatRange(index));
     }
 
     private void ResumeAttackMove(int index)

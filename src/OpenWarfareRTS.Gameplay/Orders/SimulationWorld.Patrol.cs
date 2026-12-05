@@ -85,7 +85,7 @@ public sealed partial class SimulationWorld
         if (weapon is not null)
         {
             var type = TypeOf(actor);
-            int guard = type.GuardRadius ?? Math.Max(weapon.Range, CombatRange(index));
+            int guard = RouteGuardRadius(index, weapon);
             int range = orders.Stance switch
             {
                 UnitStance.Aggressive => Math.Max(guard, type.VisionRadius),
@@ -165,6 +165,8 @@ public sealed partial class SimulationWorld
     private bool AtPatrolPoint(Entity actor, WorldPosition point)
     {
         var position = actor.Get<SpatialState>().Position;
+        if (TypeOf(actor).Flight is { Mode: FlightMode.ForwardFlight })
+            return Navigation.AirMovement.Reached(actor.Get<SpatialState>().Previous, position, point, true, actor.Get<FlightState>().Speed);
         return IsAircraft(actor) ? DistanceSquared(position, point) == 0 : position == point;
     }
 }

@@ -16,11 +16,98 @@ internal static class DroneEscortChecks
         test("Drone escorts switch freely between all three variants and recover mid-production", SwitchDrones);
         test("Drone escorts accept direct grenade orders and ignore commands when empty", DirectGrenadeOrders);
         test("Drone escorts follow long-range attack orders from firing transports and garrisons", GarrisonOrders);
+        test("Drone escorts attack along routes and return to defended points", ArmedRouteOrders);
+        test("Drone escorts follow actors, patrol waypoints and reject routes outside the leash", EscortNavigationOrders);
     }
 
     internal static UnitDefinition[] OperatorTypes(IReadOnlyList<UnitDefinition> units) =>
         new[] { "uav-operator", "grenade-drone", "ring-drone", "kamikaze-drone" }
             .Select(id => units.Single(unit => unit.Id == id)).ToArray();
+
+    private static void ArmedRouteOrders()
+    {
+        var catalog = LiveContent.Manifest("isometric/game.yaml").LoadUnits();
+        foreach (bool grenade in new[] { false, true })
+        foreach (bool defend in new[] { false, true })
+        {
+            UnitDefinition[] types = grenade ? OperatorTypes(catalog.Units) :
+                [new("controller", 100, droneEscort: new("ring", 1, 12000)),
+                    new("ring", 100, ["idle", "move", "fire"], weapon: new(1800, 2048, 24, 4),
+                        flight: new(speed: 256, cruiseAltitude: 512), guardRadius: 2800)];
+            using var world = new SimulationWorld([.. types, new("dummy", 85, armor: "Living")], 36000, 23000);
+            var host = world.AddInitialUnit(0, new(8000, 10000), 1);
+            var destination = new WorldPosition(17000, 10000);
+            var enemy = world.AddInitialUnit(types.Length, new(defend ? 18000 : 13700, 10000), 2);
+            world.Step();
+            var drone = Poses(world).Single(p => p.DroneController == host).Id;
+            world.Step([new(world.Tick + 1, 1, 1, defend ? CommandKind.Defend : CommandKind.AttackMove, drone, destination)]);
+            bool fired = false, arrived = false;
+            for (int tick = 0; tick < 240; tick++)
+            {
+                fired |= world.Events.ToArray().Any(e => e.Kind == WorldEventKind.WeaponFired && e.Entity == drone && e.TargetEntity == enemy);
+                arrived |= fired && Poses(world).Any(p => p.Id == drone && MovementMath.DistanceSquared(p.Current, destination) <= 64 * 64);
+                if (arrived) break;
+                world.Step();
+            }
+            NavigationChecks.Check(fired && arrived,
+                $"The {(grenade ? "grenade" : "ring")} drone did not fire and reach its destination. Defend {defend}, fired {fired}");
+        }
+    }
+
+    private static void EscortNavigationOrders()
+    {
+        using var world = new SimulationWorld([
+            new("controller", 100, droneEscort: new("ring", 1, 8000)),
+            new("ring", 100, ["idle", "move", "fire"], weapon: new(1750, 1750, 12, 4),
+                flight: new(speed: 256, cruiseAltitude: 512)),
+            new("ally", 100)
+        ], 30000, 22000);
+        var controller = world.AddInitialUnit(0, new(8000, 10000), 1);
+        var ally = world.AddInitialUnit(2, new(11500, 11000), 1);
+        world.Step();
+        var drone = Poses(world).Single(p => p.DroneController == controller).Id;
+        var followGoal = new WorldPosition(13500, 12000);
+        world.Step([new(world.Tick + 1, 1, 1, CommandKind.Follow, drone, TargetEntity: ally),
+            new(world.Tick + 1, 1, 2, CommandKind.Move, ally, followGoal)]);
+        for (int i = 0; i < 80; i++) world.Step();
+        NavigationChecks.Check(MovementMath.DistanceSquared(Poses(world).Single(p => p.Id == drone).Current, followGoal) < 1200L * 1200,
+            "The drone did not follow its moving ward");
+        var outside = new WorldPosition(18800, 10000);
+        world.Step([new(world.Tick + 1, 1, 3, CommandKind.AttackMove, drone, outside)]);
+        NavigationChecks.Check(Poses(world).Single(p => p.Id == drone).Order.Kind == UnitActionKind.Follow,
+            "A point outside the leash replaced the current order");
+        var patrol = new WorldPosition(9300, 8000);
+        world.Step([new(world.Tick + 1, 1, 4, CommandKind.Patrol, drone, patrol),
+            new(world.Tick + 1, 1, 5, CommandKind.Patrol, drone, outside, Queued: true)]);
+        int visits = 0;
+        for (int i = 0; i < 190; i++)
+        {
+            var p = Poses(world).Single(p => p.Id == drone);
+            if (MovementMath.DistanceSquared(p.Current, patrol) == 0) visits++;
+            NavigationChecks.Check(p.Order.Kind == UnitActionKind.Patrol && MovementMath.DistanceSquared(p.Current, new(8000, 10000)) <= 8000L * 8000,
+                "Patrol left the leash or the invalid waypoint replaced it");
+            world.Step();
+        }
+        NavigationChecks.Check(visits >= 2, "The drone did not repeat the patrol");
+
+        world.Step([new(world.Tick + 1, 0, 1, CommandKind.Spawn, Position: patrol with { X = patrol.X + 600 }, UnitType: 2, Owner: 2),
+            new(world.Tick + 1, 1, 6, CommandKind.SetStance, drone, Amount: (int)UnitStance.HoldFire)]);
+        var enemy = Poses(world).Single(p => p.Presentation.Owner == 2).Id;
+        for (int i = 0; i < 80; i++)
+        {
+            NavigationChecks.Check(!world.Events.ToArray().Any(e => e.Kind == WorldEventKind.WeaponFired && e.Entity == drone),
+                "The drone fired while patrolling with HoldFire");
+            world.Step();
+        }
+        world.Step([new(world.Tick + 1, 1, 7, CommandKind.SetStance, drone, Amount: (int)UnitStance.Aggressive)]);
+        bool attacked = false;
+        for (int i = 0; i < 80 && !attacked; i++)
+        {
+            attacked = world.Events.ToArray().Any(e => e.Kind == WorldEventKind.WeaponFired && e.Entity == drone && e.TargetEntity == enemy);
+            world.Step();
+        }
+        NavigationChecks.Check(attacked, "The drone did not resume attacking on patrol after changing stance");
+    }
 
     private static void SwitchDrones()
     {
@@ -457,6 +544,22 @@ internal static class DroneEscortChecks
         var final = Poses(world);
         NavigationChecks.Check(recalled && MovementMath.DistanceSquared(final.Single(p => p.Id == vehicle).Current, final.Single(p => p.Id == drone).Current) < 4200L * 4200,
             "The scout kept circling a point outside the moving leash");
+
+        var lookout = new WorldPosition(11000, 23000);
+        world.Step([new(world.Tick + 1, 1, 3, CommandKind.Patrol, drone, lookout)]);
+        int visits = 0;
+        bool wasNear = false;
+        for (int i = 0; i < 250; i++)
+        {
+            var pose = Poses(world).Single(p => p.Id == drone);
+            bool near = MovementMath.DistanceSquared(pose.Current, lookout) <= 1024L * 1024;
+            if (near && !wasNear) visits++;
+            wasNear = near;
+            NavigationChecks.Check(pose.Order.Kind == UnitActionKind.Patrol && pose.Current != pose.Previous,
+                "The scout dropped its patrol or stopped in flight");
+            world.Step();
+        }
+        NavigationChecks.Check(visits >= 2, "The scout did not repeat its patrol");
 
         (int Quadrants, double Maximum) ObserveOrbit(WorldPosition center, int ticks)
         {

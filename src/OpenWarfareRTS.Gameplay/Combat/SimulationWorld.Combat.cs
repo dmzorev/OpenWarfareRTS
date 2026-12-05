@@ -10,13 +10,19 @@ public sealed partial class SimulationWorld
     private readonly Dictionary<EntityId, long> _damage = new(), _healing = new();
     private readonly List<EntityId> _dead = [], _affected = [], _disabledTransports = [];
     private readonly List<EntityId> _combatCandidates = [];
-    private bool ValidTarget(int index, EntityId id, WeaponDefinition weapon, out int target, bool explicitOrder = false, bool allowRadar = false)
+    private bool ValidTarget(int index, EntityId id, WeaponDefinition weapon, out int target, bool explicitOrder = false,
+        bool allowRadar = false, bool forced = false)
     {
         target = -1;
         if (weapon.Effect == WeaponEffect.Designate)
             return _indices.TryGetValue(id, out target) && OrderDesignationRange(index, weapon, id) > 0 &&
                 WeaponAccepts(weapon, _entityHandles[target]);
         if (!_indices.TryGetValue(id, out target) || index == target || !IsOnMap(_entityHandles[target])) return false;
+        var source = _entityHandles[index];
+        if (_droneControllers.Count != 0 && IsAircraft(source) &&
+            _droneControllers.TryGetValue(source.Get<EntityIdentity>().Id, out var link) &&
+            !InEscortRadius(_entityHandles[_indices[link.Controller]], _entityHandles[target].Get<SpatialState>().Position))
+            return false;
         uint owner = _entityHandles[index].Get<OwnershipState>().Owner;
         if (!IsVisible(owner, id) && !(allowRadar && weapon.TrackRadar && Airborne(_entityHandles[target]) &&
             RadarTracksAircraft(owner, id, weapon.MinimumContact))) return false;
@@ -32,12 +38,13 @@ public sealed partial class SimulationWorld
         return weapon.Effect == WeaponEffect.Repair
             ? (AreAllied(otherOwnership.Owner, owner) || otherOwnership.Owner == 0 && IsRepairableCrossing(id)) &&
                 other.Get<HealthState>().Current < _types[otherIdentity.Type].MaxHealth
-            : !IsClosedCrossing(id) && (otherOwnership.Owner != 0 || explicitOrder && IsRepairableCrossing(id)) &&
-                !AreAllied(otherOwnership.Owner, owner);
+            : !IsClosedCrossing(id) && (forced || (otherOwnership.Owner != 0 || explicitOrder && IsRepairableCrossing(id)) &&
+                !AreAllied(otherOwnership.Owner, owner));
     }
-    private WeaponDefinition? OrderWeapon(int index, bool repair = false, EntityId target = default, bool designate = false)
+    private WeaponDefinition? OrderWeapon(int index, bool repair = false, EntityId target = default, bool designate = false,
+        bool forced = false, WorldPosition groundPoint = default)
     {
-        WeaponDefinition? best = null, compatible = null, outsideMinimum = null;
+        WeaponDefinition? best = null, compatible = null, outsideMinimum = null, inRangeWeapon = null;
         var actor = _entityHandles[index];
         if (UpgradeImmobilizes(actor)) return null;
         var type = TypeOf(actor);
@@ -55,8 +62,7 @@ public sealed partial class SimulationWorld
                 continue;
             }
             if ((mount.Weapon.Effect == WeaponEffect.Repair) != repair) continue;
-            if (best is null || mount.Weapon.Range < best.Range) best = mount.Weapon;
-            ConsiderTarget(mount.Weapon);
+            Consider(mount.Weapon);
         }
         var carrier = _entityHandles[index];
         if (!repair && _transport is { } transport)
@@ -73,19 +79,34 @@ public sealed partial class SimulationWorld
                 {
                     var mount = passengerType.Weapons[m];
                     if ((enabledPassengerMounts & (1 << m)) == 0 || !mount.FireFromTransport ||
-                        mount.Weapon.Effect != WeaponEffect.Damage) continue;
-                    if (best is null || mount.Weapon.Range < best.Range) best = mount.Weapon;
-                    ConsiderTarget(mount.Weapon);
+                        mount.Weapon.Effect != WeaponEffect.Damage || forced && (mount.Weapon.ConsumesSource ||
+                            !CanAutoFireMount(passenger, m))) continue;
+                    Consider(mount.Weapon);
                 }
             }
-        return outsideMinimum ?? compatible ?? best;
+        return forced ? inRangeWeapon ?? outsideMinimum ?? compatible : outsideMinimum ?? compatible ?? best;
 
-        void ConsiderTarget(WeaponDefinition weapon)
+        void Consider(WeaponDefinition weapon)
         {
-            if (!ValidTarget(index, target, weapon, out int other, explicitOrder: true)) return;
+            if (best is null || weapon.Range < best.Range) best = weapon;
+            if (forced && target == default)
+            {
+                if (!weapon.CanTarget(TargetCategories.Ground) || weapon.Damage == 0) return;
+                bool inRange = ContactInRange(index, groundPoint, weapon, out bool tooClose);
+                RecordCandidate(weapon, tooClose, inRange);
+                return;
+            }
+            if (!ValidTarget(index, target, weapon, out int other, explicitOrder: true, forced: forced)) return;
+            bool shorter = outsideMinimum is null || weapon.Range < outsideMinimum.Range;
+            RecordCandidate(weapon, shorter && TargetBelowMinimum(index, other, weapon),
+                forced && InWeaponRange(index, other, weapon.Range, weapon));
+        }
+
+        void RecordCandidate(WeaponDefinition weapon, bool tooClose, bool inRange)
+        {
             if (compatible is null || weapon.Range < compatible.Range) compatible = weapon;
-            if ((outsideMinimum is null || weapon.Range < outsideMinimum.Range) && !TargetBelowMinimum(index, other, weapon))
-                outsideMinimum = weapon;
+            if (!tooClose && (outsideMinimum is null || weapon.Range < outsideMinimum.Range)) outsideMinimum = weapon;
+            if (inRange && (inRangeWeapon is null || weapon.Range < inRangeWeapon.Range)) inRangeWeapon = weapon;
         }
     }
     private bool InWeaponRange(int index, int target, int range, WeaponDefinition weapon) => InWeaponRange(index, target, range, weapon, out _);
@@ -281,7 +302,8 @@ public sealed partial class SimulationWorld
                 bool ordinaryMove = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Move or UnitActionKind.Follow;
                 bool defendOrder = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Defend;
                 bool explicitAttack = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Attack;
-                bool automaticRadar = !defendOrder && entityOrders.Stance is not (UnitStance.ReturnFire or UnitStance.HoldFire);
+                bool forceFire = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.ForceFire;
+                bool automaticRadar = !forceFire && !defendOrder && entityOrders.Stance is not (UnitStance.ReturnFire or UnitStance.HoldFire);
                 int ability = MountAbility(entityIdentity.Type, mountIndex);
                 bool manual = !stored && ability >= 0 && entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Ability && entityOrders.ActiveOrder.Ability == ability;
                 bool allowed = manual || ability < 0 || state.AutoCast || repairOrder && weapon.Effect == WeaponEffect.Repair;
@@ -291,7 +313,20 @@ public sealed partial class SimulationWorld
                 if (allowed && (!ordinaryMove || mount.FireWhileMoving) && (!entityMotion.Moving || mount.FireWhileMoving) &&
                     (weapon.Effect != WeaponEffect.Repair || repairOrder || manual || state.AutoCast && !ordinaryMove))
                 {
-                    if (weapon.TrackRadar && automaticRadar && !stored && !contactOrder && !manual &&
+                    if (forceFire)
+                    {
+                        var order = entityOrders.ActiveOrder;
+                        if (weapon.Effect == WeaponEffect.Damage && order.Target == default)
+                        {
+                            ground = weapon.Damage > 0 && weapon.CanTarget(TargetCategories.Ground) &&
+                                ContactInRange(origin, order.Position, weapon, out _);
+                            point = ContactWeaponPoint(order.Position, weapon);
+                        }
+                        else if (weapon.Effect != WeaponEffect.Damage ||
+                            !ValidTarget(origin, order.Target, weapon, out target, forced: true) ||
+                            !InWeaponRange(origin, target, weapon.Range, weapon)) target = -1;
+                    }
+                    else if (weapon.TrackRadar && automaticRadar && !stored && !contactOrder && !manual &&
                         (!entityOrders.HasOrder || entityOrders.ActiveOrder.Kind != UnitActionKind.Attack) &&
                         (intercept = AcquireMunition(origin, weapon, out point)) != 0) ground = true;
                     else if (droneController != default && TryEscortContact(i, droneController, weapon, out var escortPoint))
@@ -438,7 +473,7 @@ public sealed partial class SimulationWorld
                             if (weapon.Projectile == ProjectileKind.Hitscan)
                             {
                                 var hit = state.Target;
-                                if (contactOrder)
+                                if (contactOrder || forceFire && ground)
                                 {
                                     hit = TraceProjectileHit(weapon, entityIdentity.Id, entityOwnership.Owner, muzzle, impactPoint,
                                         swept: false, out int fraction);
@@ -446,10 +481,11 @@ public sealed partial class SimulationWorld
                                         ? SpatialInterpolate(muzzle, impactPoint, fraction)
                                         : Interpolate(muzzle, impactPoint, fraction);
                                 }
-                                Impact(weapon, entityOwnership.Owner, hit, impactPoint, entityIdentity.Id, entityIdentity.Type, mountIndex);
+                                Impact(weapon, entityOwnership.Owner, hit, impactPoint, entityIdentity.Id,
+                                    forcedTarget: forceFire ? state.Target : default);
                             }
                             else Launch(origin, radarAircraft >= 0 ? radarAircraft : target, mountIndex, weapon, muzzle, impactPoint, entityIdentity.Type, hover, departure, fan,
-                                _events[^1].Visibility?.Entities ?? 0, intercept);
+                                _events[^1].Visibility?.Entities ?? 0, intercept, forced: forceFire && !ground);
                             if (weapon.ConsumesSource)
                             {
                                 EmitEvent(new(Tick, WorldEventKind.ProjectileImpact, entityIdentity.Id, impactPoint,
@@ -515,7 +551,8 @@ public sealed partial class SimulationWorld
         foreach (var id in _disabledTransports) _transport!.RemovePassengers(_entityHandles[_indices[id]]);
         if (_dead.Count > 0 || _disabledTransports.Count > 0) RebuildMotionIndex();
     }
-    private void Impact(WeaponDefinition weapon, uint owner, EntityId target, WorldPosition position, EntityId source, int unitType, int mount)
+    private void Impact(WeaponDefinition weapon, uint owner, EntityId target, WorldPosition position, EntityId source,
+        EntityId forcedTarget = default)
     {
         bool directBridge = IsBridge(target);
         if (weapon.SplashRadius == 0) { ApplyEffect(target); return; }
@@ -539,8 +576,8 @@ public sealed partial class SimulationWorld
             {
                 if (id == source || !allied && !(entityOwnership.Owner == 0 && IsRepairableCrossing(id))) return;
             }
-            else if (IsClosedCrossing(id) || entityOwnership.Owner == 0 && !IsRepairableCrossing(id) ||
-                !weapon.FriendlyFire && allied) return;
+            else if (IsClosedCrossing(id) || id != forcedTarget &&
+                (entityOwnership.Owner == 0 && !IsRepairableCrossing(id) || !weapon.FriendlyFire && allied)) return;
             if (!WeaponAccepts(weapon, entity)) return;
             if ((weapon.SpatialTrajectory || _underpassNavigation is not null) && (!directBridge || id != target) &&
                 Math.Abs((long)entity.Get<SpatialState>().Position.Elevation - position.Elevation) >

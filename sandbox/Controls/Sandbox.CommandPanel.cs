@@ -243,13 +243,14 @@ public partial class Sandbox
         int current = Array.IndexOf(_panelTypes, _activeType); _activeType = _panelTypes[(current + (previous ? _panelTypes.Length - 1 : 1)) % _panelTypes.Length];
         _armedCustom = null; RebuildCommandPanel(); return true;
     }
-    private WeaponPose? AbilityPose(EntityId id, string action)
+    private WeaponPose? AbilityPose(EntityId id, string action) => MountedAbilityPose(_selectionPoses[id], action);
+    private WeaponPose? MountedAbilityPose(EntityPose pose, string action)
     {
-        var pose = _selectionPoses[id]; var type = _catalog!.Units[pose.UnitType]; var skill = type.Abilities.First(a => a.Id == action);
+        var type = _catalog!.Units[pose.UnitType]; var skill = type.Abilities.First(a => a.Id == action);
         if (skill.Kind != AbilityKind.Weapon) return null;
         int mount = 0; while (mount < type.Weapons.Count && type.Weapons[mount].Id != skill.Mount) mount++;
         int offset = pose.WeaponOffset + mount;
-        return offset >= 0 && offset < _displayWeaponCount && _displayWeapons[offset].Entity == id ? _displayWeapons[offset] : null;
+        return offset >= 0 && offset < _displayWeaponCount && _displayWeapons[offset].Entity == pose.Id ? _displayWeapons[offset] : null;
     }
     private void ActivateCustom(string id, bool right, bool shift)
     {
