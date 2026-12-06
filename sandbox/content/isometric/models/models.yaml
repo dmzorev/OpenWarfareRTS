@@ -765,6 +765,43 @@ iso-bunker:
         }
       fire: { Sequence: stand, Parts: [cannon, missiles], Flash: 0.32 }
 
+^iso-fixed-bunker:
+  Inherits: iso-bunker
+  Model:
+    Parts:
+      -workfx:
+      -air-defense:
+    Animations:
+      -construct:
+      -produce:
+      -door:
+      -fire-aa:
+      move: { Sequence: stand, Parts: [body] }
+
+iso-bunker-cannon:
+  Inherits: ^iso-fixed-bunker
+  Model:
+    Parts:
+      -missiles:
+      cannon:
+        Mount: main
+        -VisibleWhen:
+    Animations:
+      idle: { Parts: [body, ruins, cannon] }
+      fire: { Parts: [cannon] }
+
+iso-bunker-mixed:
+  Inherits: ^iso-fixed-bunker
+  Model:
+    Parts:
+      -cannon:
+      missiles:
+        -VisibleWhen:
+    Animations:
+      idle: { Parts: [body, ruins, missiles] }
+      fire: { Parts: [missiles] }
+      missiles: { Sequence: stand, Parts: [missiles], Flash: 0.32 }
+
 iso-stealth-generator:
   Inherits: ^building-model
   Model:

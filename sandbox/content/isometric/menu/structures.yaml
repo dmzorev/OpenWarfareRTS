@@ -1,0 +1,59 @@
+# These variants belong only to the background simulation.
+menu-crane:
+  Inherits: crane
+  Health: { Destruction: Invulnerable }
+  -Capturable:
+menu-headquarters:
+  Inherits: headquarters
+  Health: { Destruction: Invulnerable }
+  -Capturable:
+menu-barracks:
+  Inherits: barracks
+  Health: { Destruction: Invulnerable }
+  -Capturable:
+  Production@infantry:
+    Products:
+      rifleman: { Unit: rifleman, Ticks: 35 }
+      rocketeer: { Unit: rocketeer, Ticks: 55 }
+menu-factory:
+  Inherits: factory
+  Health: { Destruction: Invulnerable }
+  -Capturable:
+  Production@vehicles:
+    Products:
+      apc: { Unit: apc-mg, Ticks: 115 }
+menu-power-plant:
+  Inherits: power-plant
+  Health: { Destruction: Invulnerable }
+  -Capturable:
+menu-supply-center:
+  Inherits: supply-center
+  Health: { Destruction: Invulnerable }
+  -Capturable:
+menu-mine:
+  Inherits: mine
+  Health: { Destruction: Invulnerable }
+  Production@upgrades:
+    Upgrades:
+      owned: { ClaimNeutral: false }
+menu-oil-derrick:
+  Inherits: oil-derrick
+  Health: { Destruction: Invulnerable }
+  -Capturable:
+  Economy: { Income: 850, Interval: 180 }
+menu-bunker-cannon:
+  Inherits: bunker-cannon
+  Health: { Destruction: Invulnerable }
+  -Capturable:
+menu-bunker-mixed:
+  Inherits: bunker-mixed
+  Health: { Destruction: Invulnerable }
+  -Capturable:
+menu-airfield:
+  Inherits: airfield
+  Health: { Destruction: Invulnerable }
+  -Capturable:
+menu-helipad:
+  Inherits: helipad
+  Health: { Destruction: Invulnerable }
+  -Capturable:

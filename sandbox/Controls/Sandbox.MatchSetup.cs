@@ -12,6 +12,7 @@ public partial class Sandbox
     private MatchSetupOptions? _configuredOptions;
     private string? _pendingLobbySettings;
     private MatchSetupScreen? _matchSetup;
+    private MenuBattle? _menuBattle;
     private bool _startedFromSetup, _verifyMatchSetup;
     private bool _verifyAiMatch;
     private string? _aiProfileId;
@@ -75,6 +76,16 @@ public partial class Sandbox
         _matchSetup.ReplayRequested += BeginReplay;
         _matchSetup.ConfigurationChanged += () => _pendingLobbySettings = _matchSetup.Options.Serialize();
         _matchSetup.CancelNetwork += () => { if (_session?.Network is not null || _session?.Replay is not null) MatchSetupFailed(new OperationCanceledException("Подключение отменено."), true); };
+        if (!_verifyMatchSetup && !_verifyNetwork && _verifyReplayPath is null && _openReplayPath is null)
+        {
+            try
+            {
+                const string isometric = ContentRoot + "isometric/game.yaml";
+                var manifest = _activeManifestPath == isometric ? _manifest : LoadManifest(isometric);
+                _menuBattle = new(this, manifest, new MenuBattleScenario(manifest), TeamColor);
+            }
+            catch (Exception error) when (!_verifyMenu) { GD.PushWarning("Фоновый матч: " + error.Message); }
+        }
         if (_verifyReplayPath is not null) { _ = VerifyReplayFlow(); }
         else if (_openReplayPath is not null) { _matchSetup.OpenReplayPage(); BeginReplay(_openReplayPath); }
         else if (_verifyMenu) { _ = VerifyMenuFlow(); }
@@ -114,6 +125,20 @@ public partial class Sandbox
 
     private void UpdateMatchSetup()
     {
+        if (_menuBattle is { } battle)
+        {
+            try
+            {
+                battle.Update(_matchSetup!.MainPageVisible && _session is null);
+                _matchSetup.UseLiveBackground(battle.DisplayTick >= 0);
+            }
+            catch (Exception error) when (!_verifyMenu)
+            {
+                GD.PushWarning("Фоновый матч: " + error.Message);
+                _matchSetup!.UseLiveBackground(false);
+                StopMenuBattle();
+            }
+        }
         if (_session is null) return;
         if (_session.Completion.IsCompleted)
         {
@@ -155,6 +180,7 @@ public partial class Sandbox
             }
             _startedFromSetup = true;
             BuildBattleScene(_mapMatch?.Map.Catalog ?? _catalog!);
+            StopMenuBattle();
             AddNetworkStatus(); AddReplayControls();
             _focusStartingBase = true;
             _matchSetup!.Hide();
@@ -166,6 +192,12 @@ public partial class Sandbox
         {
             MatchSetupFailed(error, canRetry: false);
         }
+    }
+
+    private void StopMenuBattle()
+    {
+        _menuBattle?.Dispose();
+        _menuBattle = null;
     }
 
     private MapMatch PrepareMap(MatchSetupOptions options)

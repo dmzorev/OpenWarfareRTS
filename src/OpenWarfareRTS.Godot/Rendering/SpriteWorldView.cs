@@ -145,6 +145,7 @@ public sealed class SpriteWorldView
         {
             _ownerColor = ownerColor ?? (_ => Colors.White);
             framesFor ??= GD.Load<SpriteFrames>;
+            var resources = new Dictionary<string, SpriteFrames>(StringComparer.Ordinal);
             _workFlights = new(units.Units.Select(p => p.Flight?.WorkRoaming ?? false).ToArray());
             models.ValidateUnits(units);
             _models = new Model[units.Units.Count];
@@ -156,7 +157,11 @@ public sealed class SpriteWorldView
                 for (int p = 0; p < parts.Length; p++)
                 {
                     var part = definition.Parts[p];
-                    var frames = framesFor(part.Resource) ?? throw new ArgumentException("Missing SpriteFrames: " + part.Resource);
+                    if (!resources.TryGetValue(part.Resource, out var frames))
+                    {
+                        frames = framesFor(part.Resource) ?? throw new ArgumentException("Missing SpriteFrames: " + part.Resource);
+                        resources.Add(part.Resource, frames);
+                    }
                     var sequences = new Sequence[]?[type.Animations.Count]; var animations = new ModelAnimation?[sequences.Length];
                     Sequence[]?[]? windups = null;
                     for (int a = 0; a < sequences.Length; a++)
@@ -189,6 +194,7 @@ public sealed class SpriteWorldView
                         throw new ArgumentException($"Missing cargo parachute: {chute}.")) : null);
                 MaximumParts = Math.Max(MaximumParts, parts.Length);
             }
+            GC.KeepAlive(resources);
         }
         catch { Node.Free(); throw; }
     }

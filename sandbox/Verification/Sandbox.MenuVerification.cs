@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using Godot;
+using OpenWarfareRTS.Core;
 
 public partial class Sandbox
 {
@@ -22,8 +23,36 @@ public partial class Sandbox
                 var node = screen.FindChild(page + "Page", owned: false);
                 var button = Descendants(node).OfType<Button>().First(b => b.Text == "‹ Назад"); button.EmitSignal(Button.SignalName.Pressed);
             }
-            CheckSkirmish(_session is null && ((Control)screen.FindChild("MainMenu", owned: false)).Visible, "Main menu started a world.");
-            await CaptureMenu("main"); Click("MainSkirmish"); Click("ChooseMap"); await CaptureMenu("maps"); Click("SelectMap1");
+            CheckSkirmish(_session is null && screen.MainPageVisible && _menuBattle is not null,
+                "Main menu did not start its own spectator session.");
+            ulong deadline = Time.GetTicksMsec() + 5000;
+            while (_menuBattle!.DisplayTick < 1 && Time.GetTicksMsec() < deadline)
+                await ToSignal(GetTree().CreateTimer(0.025), SceneTreeTimer.SignalName.Timeout);
+            CheckSkirmish(_menuBattle.SpriteCount > 0 && _menuBattle.DisplayTick > 0, "Main menu did not render a running battle.");
+            var camera = GetViewport().GetCamera3D();
+            var cameraPosition = camera.Position;
+            foreach (var button in new[] { MouseButton.Left, MouseButton.Right, MouseButton.Middle, MouseButton.WheelUp })
+            {
+                var input = new InputEventMouseButton { Pressed = true, Position = new(1010, 420), ButtonIndex = button };
+                _Input(input);
+                _UnhandledInput(input);
+            }
+            CheckSkirmish(camera.Name == "MenuBattleCamera" && camera.Position == cameraPosition && !_pointerDown && _selected == default,
+                "Map input reached the spectator session.");
+            await CaptureMenu("main");
+            if (_menuCaptures is not null && DisplayServer.GetName() != "headless")
+            {
+                var otherBase = new Vector3(53.5f, 0, 24.5f);
+                bool AtOtherBase() => camera.Position.X - camera.Basis.Z.X * 72 > otherBase.X - 7 &&
+                    camera.UnprojectPosition(otherBase).X > GetViewport().GetVisibleRect().Size.X * 0.53f;
+                deadline = Time.GetTicksMsec() + 40000;
+                while (!AtOtherBase() && Time.GetTicksMsec() < deadline)
+                    await ToSignal(GetTree().CreateTimer(0.1), SceneTreeTimer.SignalName.Timeout);
+                CheckSkirmish(AtOtherBase(), $"Spectator camera did not move to the other base by tick {_menuBattle.DisplayTick}.");
+                await CaptureMenu("opposing-base");
+            }
+            VerifyMenuBattleScenario();
+            Click("MainSkirmish"); Click("ChooseMap"); await CaptureMenu("maps"); Click("SelectMap1");
             Choose("Role2", 1); Choose("Role3", 1); Choose("Role4", 1); Choose("Team1", 1); Choose("Team2", 1);
             var colors = (OptionButton)screen.FindChild("Color1", owned: false);
             var popup = colors.GetPopup();
@@ -68,7 +97,7 @@ public partial class Sandbox
             Click("MainMultiplayer"); await CaptureMenu("multiplayer"); Back("browser"); Click("MainSkirmish");
             Click("Launch");
             for (int i = 0; i < 120 && _matchSetup is not null; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            CheckSkirmish(_matchSetup is null && _session is not null && _configuredOptions!.Seats[2].Controller == OpenWarfareRTS.Network.SlotController.Ai, "Shell did not launch the selected setup.");
+            CheckSkirmish(_matchSetup is null && _menuBattle is null && _session is not null && _configuredOptions!.Seats[2].Controller == OpenWarfareRTS.Network.SlotController.Ai, "Shell did not replace the spectator session with the selected match.");
             ToggleMatchMenu();
             CheckSkirmish(_matchMenu!.FindChild("ProductionSelection", owned: false) is null && _session!.IsPaused,
                 "Settings controls appeared directly in the pause menu");
@@ -105,6 +134,49 @@ public partial class Sandbox
             GetTree().Quit();
         }
         catch (Exception error) { GD.PushError(error.ToString()); GetTree().Quit(1); }
+    }
+
+    private void VerifyMenuBattleScenario()
+    {
+        var scenario = new MenuBattleScenario(LoadManifest(ContentRoot + "isometric/game.yaml"));
+        var units = scenario.Map.Catalog.Units;
+        using var world = scenario.CreateWorld();
+        var initial = new EntityPose[world.Count];
+        world.CopyPoses(initial);
+        var buildings = initial.Where(p => units[p.UnitType].Footprint is not null).ToDictionary(p => p.Id);
+        CheckSkirmish(world.Fog is null && buildings.Values.All(p => units[p.UnitType].Destruction == DestructionPolicy.Invulnerable),
+            "The menu map must be fully visible with invulnerable structures.");
+
+        var director = new MenuBattleScenario.Director(scenario.Map);
+        var production = new int[3];
+        var defenses = new HashSet<uint>();
+        var battleLanes = new HashSet<int>();
+        int peakActors = 0;
+        for (int tick = 0; tick < world.TickRate * 120; tick++)
+        {
+            world.Step(director.Plan(world));
+            peakActors = Math.Max(peakActors, world.Count);
+            foreach (var e in world.Events)
+            {
+                if (e.Kind == WorldEventKind.Produced && buildings.TryGetValue(e.Entity, out var producer))
+                    production[producer.Presentation.Owner]++;
+                if (e.Kind != WorldEventKind.WeaponFired || e.TargetEntity == default || e.UnitType < 0 ||
+                    units[e.UnitType].Weapons[e.Mount].Weapon.Damage <= 0) continue;
+                if (buildings.TryGetValue(e.Entity, out var defender)) defenses.Add(defender.Presentation.Owner);
+                if (e.Position.X is >= 30 * 1024 and <= 42 * 1024) battleLanes.Add(e.Position.Y / (8 * 1024));
+            }
+        }
+        var players = new PlayerPose[world.PlayerCount];
+        world.CopyPlayers(players);
+        var final = new EntityPose[world.Count];
+        world.CopyPoses(final);
+        var survivingStructures = final.Where(p => buildings.ContainsKey(p.Id)).ToArray();
+        CheckSkirmish(production[1] >= 15 && production[2] >= 15 && defenses.Count == 2 && battleLanes.Count >= 3 &&
+            peakActors < 130 && players.Where(p => p.Id != 0).All(p => !p.LowPower && p.Credits > 0) &&
+            survivingStructures.Length == buildings.Count && survivingStructures.All(p => p.Health == buildings[p.Id].Health) &&
+            survivingStructures.Where(p => units[p.UnitType].Id == "menu-mine").All(p => p.Supply.Amount < p.Supply.Capacity),
+            $"Menu battle stalled (production {production[1]}/{production[2]}, defenses {defenses.Count}, lanes {battleLanes.Count}, peak {peakActors}).");
+        GD.Print($"OPENRTS_MENU_BATTLE_PASS: {production[1]}/{production[2]} units produced, defenses on both sides, {battleLanes.Count} battle sectors, peak {peakActors} actors");
     }
     private static System.Collections.Generic.IEnumerable<Node> Descendants(Node parent)
     {

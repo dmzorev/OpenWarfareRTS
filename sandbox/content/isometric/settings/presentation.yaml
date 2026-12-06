@@ -35,6 +35,8 @@ Presentation:
     helipad: iso-helipad
     airfield: iso-airfield
     bunker-upgradable: iso-bunker
+    bunker-cannon: iso-bunker-cannon
+    bunker-mixed: iso-bunker-mixed
     stealth-generator: iso-stealth-generator
     shield-generator: iso-shield-generator
     teleport-gate: iso-teleport-gate

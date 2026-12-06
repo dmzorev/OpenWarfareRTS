@@ -167,6 +167,14 @@ internal static class ConfigurationChecks
             var models = isometric.LoadModels();
             models.ValidateUnits(units);
             Check(isometric.Settings.Presentation.ModelOverrides.ContainsKey("tank"), "The isometric tank override was omitted");
+            foreach (string variant in new[] { "cannon", "mixed" })
+            {
+                var parts = models.Models["bunker-" + variant].Parts;
+                Check(parts.Any(p => p.Resource.EndsWith("/isometric/bunker.tres", StringComparison.Ordinal)) &&
+                    parts.Any(p => p.Resource.EndsWith($"/isometric/bunker-{variant}-turret.tres", StringComparison.Ordinal) &&
+                        p.Facing == ModelFacing.Weapon && p.Facings == 16 && p.VisibleWhen is { Count: 0 }),
+                    $"The fixed {variant} bunker must display its isometric hull and rotating turret immediately.");
+            }
             foreach (var (id, replacement) in isometric.Settings.Presentation.ModelOverrides)
             {
                 Check(ReferenceEquals(models.Models[id].Parts, models.Models[replacement].Parts), "Model override was ignored: " + id);

@@ -799,6 +799,7 @@ public partial class Sandbox : Node3D
 
     public override void _ExitTree()
     {
+        StopMenuBattle();
         ClosePublications();
         System.Threading.Volatile.Write(ref _advertisement, null); _lanRegistry?.Dispose(); _lanRegistry = null;
         _networkAdvertiser?.Dispose(); _networkAdvertiser = null;

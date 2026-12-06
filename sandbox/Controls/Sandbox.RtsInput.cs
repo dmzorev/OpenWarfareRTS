@@ -676,7 +676,7 @@ public partial class Sandbox
     }
     public override void _Input(InputEvent input)
     {
-        if (!_showcase) return;
+        if (!_showcase || _matchSetup is not null) return;
         if (input is InputEventMouseMotion pointer) _pointer = pointer.Position;
         else if (input is InputEventMouseButton button) _pointer = button.Position;
         if (_rtsOverlay is not null) _rtsOverlay.Pointer = _pointer;

@@ -33,6 +33,9 @@ public sealed partial class MatchSetupScreen : CanvasLayer
     private readonly Button _launch = new() { Name = "Launch", Text = "Начать матч" }, _readyNetwork = new() { Name = "NetworkReady", Text = "Готов" }, _startNetwork = new() { Name = "NetworkStart", Text = "Запустить матч" };
     private readonly MatchSetupPreview _preview = new() { Name = "SelectedMap", CustomMinimumSize = new(260, 180), TextureFilter = Control.TextureFilterEnum.Nearest, MouseDefaultCursorShape = Control.CursorShape.PointingHand };
     private readonly MatchSetupPreview _background = new() { MouseFilter = Control.MouseFilterEnum.Ignore, Modulate = new Color(0.85f, 0.9f, 0.8f) };
+    private readonly ColorRect _shade = new() { Color = new(0.025f, 0.04f, 0.035f, 0.55f), MouseFilter = Control.MouseFilterEnum.Ignore };
+    private readonly TextureRect _battleShade = new() { MouseFilter = Control.MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize };
+    private bool _liveBackground;
     private readonly Dictionary<string, Control> _pages = new();
     private Control _root = null!;
     private VBoxContainer _advanced = null!;
@@ -66,6 +69,20 @@ public sealed partial class MatchSetupScreen : CanvasLayer
         ? (Capacity > MatchSetupOptions.LegacySeatCount ? MapScenario.MaximumPlayers : MatchSetupOptions.LegacySeatCount)
         : NetworkCapacity;
     private bool Editable => NetworkMode != 2 && (!_busy || NetworkMode == 1 && _networkSession?.State.Phase == MatchPhase.Lobby);
+    internal bool MainPageVisible => _page == "main";
+
+    internal void UseLiveBackground(bool enabled)
+    {
+        if (_liveBackground == enabled) return;
+        _liveBackground = enabled;
+        UpdateBackground();
+    }
+
+    private void UpdateBackground()
+    {
+        _battleShade.Visible = _liveBackground && MainPageVisible;
+        _background.Visible = _shade.Visible = !_battleShade.Visible;
+    }
 
     public void Build(Theme theme, LocomotionCatalog terrain, (string Title, string Description, GameMap Map)[] maps,
         (string Title, StartingSet Set)[] modes, Action<VBoxContainer> buildSettings, int defaultMap = 0, int defaultMode = 0, int speedPerTick = 128, int fogHoldTicks = 0, string contentFingerprint = "")
@@ -74,8 +91,17 @@ public sealed partial class MatchSetupScreen : CanvasLayer
         Name = "MatchSetup"; Layer = 10; _simulationSpeed = speedPerTick; _retentionTicks = fogHoldTicks; _mapChoices = maps; _modeChoices = modes; _terrain = terrain;
         _root = new Control { Theme = theme }; AddChild(_root); _root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _root.AddChild(_background); _background.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect); _background.SetMap(maps[Math.Min(1, maps.Length - 1)].Map, terrain);
-        var shade = new ColorRect { Color = new Color(0.025f, 0.04f, 0.035f, 0.55f), MouseFilter = Control.MouseFilterEnum.Ignore };
-        _root.AddChild(shade); shade.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _root.AddChild(_shade); _shade.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _battleShade.Texture = new GradientTexture2D
+        {
+            Width = 256, Height = 1, FillTo = Vector2.Right,
+            Gradient = new Gradient
+            {
+                Offsets = [0, 0.28f, 0.58f, 1],
+                Colors = [new("#0b110ef9"), new("#0b110edb"), new("#0b110e24"), new("#0b110e00")]
+            }
+        };
+        _root.AddChild(_battleShade); _battleShade.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _network.AddItem("Skirmish"); _network.AddItem("Host"); _network.AddItem("Join");
         foreach (var item in maps) _maps.AddItem(item.Title); foreach (var item in modes) _modes.AddItem(item.Title);
         _maps.Select(Math.Max(0, defaultMap)); _modes.Select(Math.Max(0, defaultMode));

@@ -81,7 +81,7 @@ public sealed record EntityDefinition
             (supply.Role == SupplyRole.Truck ? !spatial.Movable : spatial.Movable) ||
             supply.Role == SupplyRole.Depot && spatial.Footprint is null ||
             supply.Role == SupplyRole.Mine && (capturable is not null ||
-                !supply.RemoveWhenEmpty && (spatial.Footprint is null || health.Destruction != DestructionPolicy.Neutralize))))
+                !supply.RemoveWhenEmpty && (spatial.Footprint is null || health.Destruction == DestructionPolicy.Destroy))))
             throw new ArgumentException("Invalid spatial, capture or health capability for supply.");
         if (armament?.Abilities.Any(a => a.Kind == AbilityKind.Harvest) == true && supply?.Role != SupplyRole.Truck)
             throw new ArgumentException("Harvest requires a supply truck.");

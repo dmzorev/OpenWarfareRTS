@@ -43,6 +43,7 @@ public sealed partial class MatchSetupScreen
     private void ShowPage(string key)
     {
         _page = key;
+        UpdateBackground();
         foreach (var pair in _pages) pair.Value.Visible = pair.Key == key;
         if (key == "replays") RefreshReplays();
         if (key == "browser")
@@ -64,15 +65,14 @@ public sealed partial class MatchSetupScreen
         var layer = new MarginContainer { Name = "MainMenu" }; _root.AddChild(layer); layer.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect, margin: 58);
         var body = new HBoxContainer(); layer.AddChild(body);
         var column = new VBoxContainer { CustomMinimumSize = new(300, 0), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter }; body.AddChild(column);
-        column.AddChild(new Label { Text = "СТРАТЕГИЧЕСКОЕ КОМАНДОВАНИЕ", Modulate = new("#c9bb8b") });
-        var title = new Label { Text = "OPENWARFARE RTS" }; title.AddThemeFontSizeOverride("font_size", 58); column.AddChild(title);
-        column.AddChild(new Label { Text = "Выберите поле боя", Modulate = new("#b8c2aa") }); column.AddChild(new HSeparator());
+        column.AddThemeConstantOverride("separation", 9);
+        var title = new Label { Text = "OPENWARFARE\nRTS" }; title.AddThemeFontSizeOverride("font_size", 47); column.AddChild(title);
+        column.AddChild(new HSeparator());
         column.AddChild(Button("Skirmish", OpenSkirmish, "MainSkirmish"));
         column.AddChild(Button("Multiplayer", () => ShowPage("browser"), "MainMultiplayer"));
         column.AddChild(Button("Повторы", () => ShowPage("replays"), "MainReplays"));
         column.AddChild(Button("Настройки", () => ShowPage("settings"), "MainSettings"));
         column.AddChild(Button("Выход", () => GetTree().Quit(), "MainExit"));
-        var credit = new Label { Text = "ПЕРЕКРЁСТОК\nТактическая карта", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkEnd, HorizontalAlignment = HorizontalAlignment.Right, Modulate = new("#8d9c81") }; body.AddChild(credit);
         _pages["main"] = layer;
     }
     private void BuildLobby()
