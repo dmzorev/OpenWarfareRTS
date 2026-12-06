@@ -24,7 +24,7 @@ try
     const string ForecastOption = "--navigation-local-forecast";
     string? navigationLocal = null;
     const string AdmissionOption = "--navigation-local-admission";
-    int passageBatch = 0;
+    int? passageBatch = null; // The bare flag uses the scenario's batch size.
     int forecastMinGroup = 0;
     uint? aiPlayer = null;
     bool simulate = false, benchmark = false, hasPath = false, navigation = false, reverseJobs = false, showcase = false, verifyPresentation = false, buildings = false, sizeBenchmark = false, production = false, ecsBenchmark = false, skirmish = false, bridges = false, transit = false;
@@ -62,7 +62,7 @@ try
         else if (argument.StartsWith(BattleOption + "=", StringComparison.Ordinal)) navigationBattle = argument[(BattleOption.Length + 1)..];
         else if (argument == "--navigation-local") navigationLocal = "";
         else if (argument.StartsWith("--navigation-local=", StringComparison.Ordinal)) navigationLocal = argument[19..];
-        else if (argument == AdmissionOption) passageBatch = PassageAdmission.DefaultBatchSize;
+        else if (argument == AdmissionOption) passageBatch = 0;
         else if (argument.StartsWith(AdmissionOption + "=", StringComparison.Ordinal))
             passageBatch = int.TryParse(argument[(AdmissionOption.Length + 1)..], out int batch) && batch > 0
                 ? batch : throw new ArgumentException($"{AdmissionOption} requires a positive batch size.");
@@ -95,7 +95,7 @@ try
         throw new ArgumentException("--decorate=seed requires --compile-map=output.ortmap.json.");
     if (forecastMinGroup != 0 && navigationLocal is null)
         throw new ArgumentException($"{ForecastOption} requires --navigation-local.");
-    if (passageBatch != 0 && navigationLocal is null)
+    if (passageBatch.HasValue && navigationLocal is null)
         throw new ArgumentException($"{AdmissionOption} requires --navigation-local.");
     if (navigationBattle is not null)
     {

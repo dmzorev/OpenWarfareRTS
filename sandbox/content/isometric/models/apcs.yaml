@@ -22,9 +22,11 @@ apc-machinegun:
 
 ^apc-hull:
   Model:
+    WaterDraft: 0.43
     Parts:
       body:
         Resource: res://resources/units/isometric/tracked-apc-hull.tres
+        HeightAtlas: res://assets/units/isometric/tracked-apc-hull-height.png
         Size: [3.63504, 3.63504]
         Pivot: [0.61747, 0.61747]
         Facings: 32
@@ -54,6 +56,7 @@ apc-upgradable:
         Facing: Weapon
         Mount: main
         Resource: res://resources/units/isometric/tracked-apc-missiles.tres
+        HeightAtlas: res://assets/units/isometric/tracked-apc-missiles-height.png
         Size: [1.83942, 1.83942]
         Layer: 1
         HiddenWhen: [firing-ports, cannon]
@@ -66,6 +69,7 @@ apc-upgradable:
         Facing: Weapon
         Mount: option-cannon
         Resource: res://resources/units/isometric/tracked-apc-cannon.tres
+        HeightAtlas: res://assets/units/isometric/tracked-apc-cannon-height.png
         Size: [2.18978, 2.18978]
         Pivot: [0.92500, 0.92500]
         Layer: 1
@@ -78,6 +82,7 @@ apc-upgradable:
         Facing: Weapon
         Mount: option-mg
         Resource: res://resources/units/isometric/tracked-apc-turret.tres
+        HeightAtlas: res://assets/units/isometric/tracked-apc-turret-height.png
         Size: [2.03650, 2.03650]
         Pivot: [0.91935, 0.91935]
         Offset: [0, -0.246]
@@ -117,6 +122,7 @@ apc-missiles:
     Parts:
       turret:
         Resource: res://resources/units/isometric/tracked-apc-missiles.tres
+        HeightAtlas: res://assets/units/isometric/tracked-apc-missiles-height.png
         Size: [1.83942, 1.83942]
         Pivot: [0.91071, 0.91071]
         Offset: [0, -0.246]

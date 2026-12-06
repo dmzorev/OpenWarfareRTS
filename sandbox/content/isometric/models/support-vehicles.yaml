@@ -21,10 +21,16 @@ engineer:
   Inherits@hull: ^truck-hull
   Model:
     Scale: 0.55
+    WaterDraft: 0.50
     Parts:
+      body:
+        HeightAtlas: res://assets/units/isometric/military-truck-hull-height.png
+      cab:
+        HeightAtlas: res://assets/units/isometric/military-truck-cab-height.png
       crane:
         Parent: body
         Resource: res://resources/units/isometric/military-truck-crane.tres
+        HeightAtlas: res://assets/units/isometric/military-truck-crane-height.png
         Size: [2.69343, 2.69343]
         Pivot: [0.93902, 0.93902]
         Offset: [0, 0.56]

@@ -327,8 +327,9 @@ public partial class Sandbox : Node3D
             if (map is not null && map.VisualIds.Contains(CoastalWaterView.Marker))
             {
                 _coastalWater = new(map);
-                _sprites.UseWaterline(map.Catalog.Locomotion!.TerrainIndex("water"));
+                _sprites.UseWaterline(map.Catalog.Locomotion!.TerrainIndex("water"), map.Grid, _coastalWater.Amphibious);
                 AddChild(_coastalWater.Node);
+                AddChild(_coastalWater.Amphibious.Node);
             }
             var grid = _bridges ? _bridgeGrid : _rampScenario?.Grid ?? map?.Grid;
             BuildBridgeArtwork(_bridges ? LabBridges() : _mapMatch?.Bridges ?? [], grid);
@@ -361,7 +362,9 @@ public partial class Sandbox : Node3D
             if (PlayerFog)
             {
                 _fogView = new() { SceneryMaterials = sceneryMaterials };
-                if (_rampTerrain is not null) _fogView.UseTerrainSurface(_rampTerrain, _coastalWater?.Material);
+                if (_rampTerrain is not null) _fogView.UseTerrainSurface(_rampTerrain);
+                if (_coastalWater is { } water)
+                    _fogView.UseSurfaceFog(_rampTerrain is null ? water.Amphibious.Materials : [water.Material, .. water.Amphibious.Materials]);
                 AddChild(_fogView.Node);
             }
             CreateSelectionRing();
@@ -397,7 +400,7 @@ public partial class Sandbox : Node3D
         ResetPlacementRotation();
         _sitePlacement = null; _selectedProject = default; _visibleProjects = []; _visibleProjectsTick = -1; _constructionViewer = _networkMode != 0 ? _fogViewer : 1;
         var catalog = _mapMatch?.Map.Catalog ?? _catalog ?? throw new InvalidOperationException("Контент не загружен.");
-        _combatEffects?.Clear(); _sprites?.ClearWrecks(); ResetBridgeArtwork();
+        _combatEffects?.Clear(); _sprites?.ClearWrecks(); _coastalWater?.Amphibious.Reset(); ResetBridgeArtwork();
         _rtsOverlay?.RadarContacts.Clear();
         var map = _mapMatch;
         _opponent = null;

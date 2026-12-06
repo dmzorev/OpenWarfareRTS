@@ -11,13 +11,15 @@ public sealed record ModelPart(string Id, int Parent, string Resource, ModelFaci
     double Width, double Height, double PivotX, double PivotY, double OffsetX, double OffsetY, int Layer, string? Mount = null, ReadOnlyCollection<string>? VisibleWhen = null, ReadOnlyCollection<string>? HiddenWhen = null,
     double Spin = 0, string? SpinWhen = null, string? LoopWhen = null, string? LoopAnimation = null, int Facings = 0,
     ModelDrawLayer? DrawLayer = null, bool EmitterSpin = false, double SpriteRotation = 0, (double X, double Y)? Muzzle = null,
-    bool AimAtConstruction = false, (double X, double Y, double Z)? MuzzleLocal = null, int? FarLayer = null, double HeightOffset = 0);
+    bool AimAtConstruction = false, (double X, double Y, double Z)? MuzzleLocal = null, int? FarLayer = null, double HeightOffset = 0,
+    string? HeightAtlas = null);
 public sealed record ModelAnimation(string Sequence, ReadOnlyCollection<string> Parts, double Bob, double Recoil, double Flash, double ScaleFrom = 1, double OpacityFrom = 1, double SlideX = 0, double SlideY = 0, ModelFacing? Facing = null, string? WindupSequence = null, (double X, double Y, double Z)? LaunchLocal = null);
 public sealed record ModelState(double Red, double Green, double Blue, double Scale, double Opacity, double Pulse = 0);
 public sealed record ModelDefinition(string Id, ReadOnlyCollection<ModelPart> Parts,
     ReadOnlyDictionary<string, ModelAnimation> Animations, ReadOnlyDictionary<string, ModelState> States, string? DamagedState = null, string? DestroyedState = null,
     ModelDrawLayer DrawLayer = ModelDrawLayer.World, double SortOffset = 0, string? Icon = null,
-    (double X, double Y, double Z)? CargoOffset = null, double PickScale = 1, string? CargoParachute = null, double Scale = 1)
+    (double X, double Y, double Z)? CargoOffset = null, double PickScale = 1, string? CargoParachute = null, double Scale = 1,
+    double? WaterDraft = null)
 {
     public double PartHeight(int index)
     {
@@ -74,6 +76,8 @@ public sealed class ModelCatalog
                     var (name, part) = pending[i];
                     if (string.IsNullOrWhiteSpace(name) || !part.Resource.StartsWith("res://", StringComparison.Ordinal))
                         throw node.Error(id + ".Model.Parts." + name, "Part ID and res:// resource are required.");
+                    if (part.HeightAtlas is { } atlas && !atlas.StartsWith("res://", StringComparison.Ordinal))
+                        throw node.Error(id + ".Model.Parts." + name + ".HeightAtlas", "Requires a res:// texture path.");
                     if (part.Parent is not null && !options.Parts.ContainsKey(part.Parent)) throw node.Error(id + ".Model.Parts." + name, "Unknown parent: " + part.Parent);
                     int parent = part.Parent is null ? -1 : ordered.FindIndex(p => p.Id == part.Parent);
                     if (part.Parent is not null && parent < 0) continue;
@@ -97,7 +101,7 @@ public sealed class ModelCatalog
                             throw node.Error(id + ".Model.Parts." + name + ".Muzzle", "Each muzzle must name a distinct Mount.");
                     }
                     ordered.Add(new(name, parent, part.Resource, part.Facing, part.Size[0], part.Size[1], part.Pivot[0], part.Pivot[1], part.Offset[0], part.Offset[1], part.Layer, part.Mount, Array.AsReadOnly(part.VisibleWhen), Array.AsReadOnly(part.HiddenWhen), part.Spin, part.SpinWhen, part.LoopWhen, part.LoopAnimation, part.Facings, part.DrawLayer, part.EmitterSpin, part.SpriteRotation, part.Muzzle is { } point ? (point[0], point[1]) : null, part.AimAtConstruction,
-                        part.MuzzleLocal is { } local ? (local[0], local[1], local[2]) : null, part.FarLayer, part.HeightOffset));
+                        part.MuzzleLocal is { } local ? (local[0], local[1], local[2]) : null, part.FarLayer, part.HeightOffset, part.HeightAtlas));
                     pending.RemoveAt(i--); progress = true;
                 }
                 if (!progress) throw node.Error(id + ".Model.Parts", "Part parent cycle.");
@@ -127,9 +131,11 @@ public sealed class ModelCatalog
                 throw node.Error(id + ".Model.CargoOffset", "Requires three finite values in -32..32.");
             if (options.CargoParachute is { } chute && !chute.StartsWith("res://", StringComparison.Ordinal))
                 throw node.Error(id + ".Model.CargoParachute", "Requires a res:// texture path.");
+            if (options.WaterDraft.HasValue && !ordered.Any(part => part.Parent < 0 && part.HeightAtlas is not null))
+                throw node.Error(id + ".Model.WaterDraft", "A water draft requires a root part with a height atlas.");
             models.Add(id, new(id, Array.AsReadOnly(ordered.ToArray()), new(animations), new(states), options.DamagedState, options.DestroyedState,
                 options.DrawLayer, options.SortOffset, options.Icon, options.CargoOffset is { } anchor ? (anchor[0], anchor[1], anchor[2]) : null,
-                options.PickScale, options.CargoParachute, options.Scale));
+                options.PickScale, options.CargoParachute, options.Scale, options.WaterDraft));
             void ValidateVector(double[] value, double min, double max, string name)
             {
                 if (value.Length != 2 || value.Any(v => v < min || v > max)) throw node.Error(id + ".Model.Parts." + name, $"Requires two values in {min}..{max}.");
@@ -186,6 +192,7 @@ public sealed class ModelCatalog
         public double[]? CargoOffset { get; set; }
         [Range(0.1, 2.0)] public double PickScale { get; set; } = 1;
         [Range(0.1, 10.0)] public double Scale { get; set; } = 1;
+        [Range(0.01, 2.0)] public double? WaterDraft { get; set; }
         public string? CargoParachute { get; set; }
         public string? DamagedState { get; set; }
         public string? DestroyedState { get; set; }
@@ -199,6 +206,7 @@ public sealed class ModelCatalog
     private sealed class PartOptions
     {
         [Required] public string Resource { get; set; } = "";
+        public string? HeightAtlas { get; set; }
         public string? Parent { get; set; }
         public string? Mount { get; set; }
         public double[]? Muzzle { get; set; }

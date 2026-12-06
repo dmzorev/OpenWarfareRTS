@@ -13,6 +13,7 @@ internal sealed class CoastalWaterView
 
     internal MeshInstance3D Node { get; }
     internal ShaderMaterial Material { get; }
+    internal AmphibiousWaterView Amphibious { get; }
     internal IReadOnlyList<string> GroundIds { get; }
 
     internal CoastalWaterView(GameMap map)
@@ -78,9 +79,12 @@ internal sealed class CoastalWaterView
             Shader = GD.Load<Shader>("res://shaders/coastal_water.gdshader"),
             RenderPriority = -3
         };
-        Material.SetShaderParameter("coast", ImageTexture.CreateFromImage(field));
-        Material.SetShaderParameter("map_size", new Vector2(width, height));
+        var coast = ImageTexture.CreateFromImage(field);
+        var mapSize = new Vector2(width, height);
+        Material.SetShaderParameter("coast", coast);
+        Material.SetShaderParameter("map_size", mapSize);
         Material.SetShaderParameter("sand", GD.Load<Texture2D>("res://assets/terrain/sand.png"));
+        Amphibious = new(coast, mapSize);
         var size = new Vector2(right - left + 4, bottom - top + 4);
         Node = new MeshInstance3D
         {

@@ -5,24 +5,29 @@ using OpenWarfareRTS.Core;
 internal static partial class LocalNavigationBenchmark
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-    private static readonly string[] AdmissionCases = ["bridge-one-way", "bridge-head-on", "bridge-late-wave", "bridge-repeated-waves", "exit-spillback"];
+    private const int SupplyBatchSize = 16;
+    private static readonly string[] AdmissionCases =
+        ["bridge-one-way", "bridge-head-on", "bridge-late-wave", "bridge-repeated-waves", "exit-spillback", "supply-only", "supply-traffic"];
 
-    public static void Run(string selected, int? ticks, int workers, bool reverseJobs, int forecastMinGroup, int passageBatch)
+    public static void Run(string selected, int? ticks, int workers, bool reverseJobs, int forecastMinGroup, int? passageBatch)
     {
-        bool admission = passageBatch != 0;
+        bool admission = passageBatch.HasValue;
         if (admission && selected.Length != 0 && !AdmissionCases.Contains(selected))
             throw new ArgumentException($"Passage admission is available for {string.Join(", ", AdmissionCases)}.");
         foreach (string name in selected.Length == 0 ? (admission ? AdmissionCases : Cases) : [selected])
             RunCase(name, ticks, workers, reverseJobs, forecastMinGroup, passageBatch);
     }
 
-    private static void RunCase(string name, int? tickLimit, int workers, bool reverseJobs, int forecastMinGroup, int passageBatch)
+    private static void RunCase(string name, int? tickLimit, int workers, bool reverseJobs, int forecastMinGroup, int? requestedBatch)
     {
         var scenario = Create(name, workers, reverseJobs);
         using var world = scenario.World;
         var passage = scenario.Passage;
-        var gate = passageBatch != 0 ? new PassageAdmission(
-            new(passage.Left, passage.MainMinY, passage.Right, passage.MainMaxY), world.NavigationGrid!.CellSize, passageBatch) : null;
+        bool clearApproaches = scenario.Supply is not null;
+        int passageBatch = requestedBatch is > 0 ? requestedBatch.Value :
+            clearApproaches ? SupplyBatchSize : PassageAdmission.DefaultBatchSize;
+        var gate = requestedBatch.HasValue ? new PassageAdmission(
+            new(passage.Left, passage.MainMinY, passage.Right, passage.MainMaxY), world.NavigationGrid!.CellSize, passageBatch, clearApproaches) : null;
         world.NavigationMovementDiagnostics.PassageGate = gate;
         int ticks = tickLimit ?? scenario.Ticks;
         var poses = new EntityPose[world.Count];
@@ -78,7 +83,7 @@ internal static partial class LocalNavigationBenchmark
         long searches = 0, yields = 0, queueWaits = 0, waiting = 0, exchanges = 0;
         long admissionWaits = 0, exitWaits = 0;
         int lastPassageDirection = 0, turns = 0;
-        bool checkBridgeDirection = gate is not null && name.StartsWith("bridge-", StringComparison.Ordinal);
+        bool checkBridgeDirection = gate is not null && (name.StartsWith("bridge-", StringComparison.Ordinal) || scenario.Supply is not null);
         for (int tick = 1; tick <= ticks; tick++)
         {
             foreach (var wave in lateWaves)

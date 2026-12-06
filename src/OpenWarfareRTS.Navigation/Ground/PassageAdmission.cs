@@ -1,7 +1,8 @@
 namespace OpenWarfareRTS.Core.Navigation;
 
 // shortcut: one marked straight ground passage; generalize after testing irregular mouths and alternative routes.
-internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchSize = PassageAdmission.DefaultBatchSize)
+internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchSize = PassageAdmission.DefaultBatchSize,
+    bool clearApproaches = false)
 {
     internal const int DefaultBatchSize = 32;
     private readonly int _batchSize = batchSize > 0 ? batchSize : throw new ArgumentOutOfRangeException(nameof(batchSize));
@@ -12,6 +13,7 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
     private int _direction, _admitted;
     private bool _eastWaiting, _westWaiting, _occupied, _draining, _eastBlocked, _westBlocked;
     internal int ActiveDirection => _direction;
+    internal bool ClearsApproaches => clearApproaches && bounds.MaxY - bounds.MinY <= cellSize;
     internal int Waits { get; private set; }
     internal int ExitWaits { get; private set; }
     internal Action<EntityId, bool>? ObserveEntry { get; set; }
@@ -58,6 +60,41 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
         else if (_direction == 0) next = east ? 1 : west ? -1 : 0;
         if (next != _direction) _admitted = 0;
         _direction = next;
+    }
+
+    internal bool TryApproachWaypoint(WorldPosition position, WorldPosition target, BodyShape body, out WorldPosition waypoint)
+    {
+        waypoint = default;
+        if (!ClearsApproaches) return false;
+        int direction = Direction(target);
+        if (direction == 0) return false;
+
+        // Incoming traffic waits on its own side of the apron, leaving the other side for departures.
+        int left = position.X - body.HalfWidth, right = position.X + body.HalfWidth;
+        int sideY = direction > 0 ? Math.Max(position.Y, bounds.MaxY + 2 * cellSize) :
+            Math.Min(position.Y, bounds.MinY - 2 * cellSize);
+        bool approaching = direction > 0 ? right >= WestApproach && right <= bounds.MinX :
+            left <= EastApproach && left >= bounds.MaxX;
+        if (approaching && _direction != 0 && _direction != direction)
+        {
+            waypoint = position with { Y = sideY };
+            return true;
+        }
+
+        // Guide a departure past the waiting area, without carrying it past its destination.
+        int exitEast = Math.Min(target.X, EastApproach + 2 * cellSize);
+        int exitWest = Math.Max(target.X, WestApproach - 2 * cellSize);
+        if (direction > 0 && left >= bounds.MaxX && position.X < exitEast && target.X > EastApproach)
+        {
+            waypoint = position with { X = exitEast, Y = sideY };
+            return true;
+        }
+        if (direction < 0 && right <= bounds.MinX && position.X > exitWest && target.X < WestApproach)
+        {
+            waypoint = position with { X = exitWest, Y = sideY };
+            return true;
+        }
+        return false;
     }
 
     internal int Entry(WorldPosition from, WorldPosition next, WorldPosition target, BodyShape body)
@@ -117,12 +154,13 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
     internal bool OpposedAtExit(WorldPosition position, WorldPosition target, WorldPosition other, WorldPosition otherTarget) =>
         LeavingTowardQueue(position, target, other, otherTarget) || LeavingTowardQueue(other, otherTarget, position, target);
 
-    private bool LeavingTowardQueue(WorldPosition position, WorldPosition target, WorldPosition other, WorldPosition otherTarget)
+    internal bool LeavingTowardQueue(WorldPosition position, WorldPosition target, WorldPosition other, WorldPosition otherTarget)
     {
         int direction = Direction(target);
         if (direction == 0 || direction != -Direction(otherTarget)) return false;
-        return direction > 0 && position.X >= bounds.MaxX - cellSize && position.X <= EastApproach && other.X >= bounds.MaxX ||
-            direction < 0 && position.X <= bounds.MinX + cellSize && position.X >= WestApproach && other.X <= bounds.MinX;
+        int extension = ClearsApproaches ? 4 * cellSize : 0;
+        return direction > 0 && position.X >= bounds.MaxX - cellSize && position.X <= EastApproach + extension && other.X >= bounds.MaxX ||
+            direction < 0 && position.X <= bounds.MinX + cellSize && position.X >= WestApproach - extension && other.X <= bounds.MinX;
     }
 
     internal bool BeyondSameExit(WorldPosition position, WorldPosition target, WorldPosition other, WorldPosition otherTarget)
@@ -141,7 +179,7 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
 
     internal void WriteState(BinaryWriter writer)
     {
-        writer.Write(-46);
+        writer.Write(ClearsApproaches ? -47 : -46);
         writer.Write(bounds.MinX); writer.Write(bounds.MinY); writer.Write(bounds.MaxX); writer.Write(bounds.MaxY);
         writer.Write(cellSize); writer.Write(_batchSize); writer.Write(_direction); writer.Write(_admitted);
     }

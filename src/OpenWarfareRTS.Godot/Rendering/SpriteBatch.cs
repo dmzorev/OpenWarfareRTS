@@ -10,15 +10,19 @@ internal sealed class SpriteBatch
     internal int Count { get; private set; }
     internal int Capacity => _buffer.Length / 20;
     private readonly Texture2D _texture;
+    private readonly Texture2D? _heightAtlas;
     private readonly Rect2 _region;
     private readonly bool _teamPaint;
     private const string AlphaCutout = "ALPHA_SCISSOR_THRESHOLD = 0.08;";
     private static Shader? _translucentShader, _occludedShader, _visibleSpriteShader;
-    internal SpriteBatch Translucent() => new(_texture, _region, _teamPaint, translucent: true);
-    internal SpriteBatch Occluded() => new(_texture, _region, _teamPaint, translucent: true, occluded: true);
-    internal SpriteBatch(Texture2D texture, Rect2 region, bool teamPaint, bool translucent = false, bool occluded = false, int priority = 0)
+    internal bool HasHeightAtlas => _heightAtlas is not null;
+    internal SpriteBatch Translucent() => new(_texture, _region, _teamPaint, translucent: true, heightAtlas: _heightAtlas);
+    internal SpriteBatch Occluded() => new(_texture, _region, _teamPaint, translucent: true, occluded: true, heightAtlas: _heightAtlas);
+    internal SpriteBatch(Texture2D texture, Rect2 region, bool teamPaint, bool translucent = false, bool occluded = false, int priority = 0,
+        Texture2D? heightAtlas = null)
     {
         _texture = texture; _region = region; _teamPaint = teamPaint;
+        _heightAtlas = heightAtlas;
         var opaque = GD.Load<Shader>("res://shaders/team_sprite.gdshader");
         var shader = opaque;
         // Cutout sprites stay in the opaque pass; fading sprites need alpha blending.
@@ -51,6 +55,11 @@ internal sealed class SpriteBatch
             result.SetShaderParameter("sprite_texture", texture);
             result.SetShaderParameter("uv_rect", new Vector4(region.Position.X, region.Position.Y, region.Size.X, region.Size.Y));
             result.SetShaderParameter("team_paint", teamPaint);
+            if (_heightAtlas is not null)
+            {
+                result.SetShaderParameter("height_atlas", _heightAtlas);
+                result.SetShaderParameter("geometric_waterline", true);
+            }
             return result;
         }
     }

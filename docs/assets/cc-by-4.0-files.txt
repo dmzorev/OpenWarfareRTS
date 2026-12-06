@@ -296,10 +296,13 @@ sandbox/assets/units/isometric/interceptor-airborne.png
 sandbox/assets/units/isometric/interceptor.png
 sandbox/assets/units/isometric/medium-tank-hull.png
 sandbox/assets/units/isometric/medium-tank-turret.png
+sandbox/assets/units/isometric/military-truck-cab-height.png
 sandbox/assets/units/isometric/military-truck-cab.png
 sandbox/assets/units/isometric/military-truck-cargo-empty.png
 sandbox/assets/units/isometric/military-truck-cargo-loaded.png
+sandbox/assets/units/isometric/military-truck-crane-height.png
 sandbox/assets/units/isometric/military-truck-crane.png
+sandbox/assets/units/isometric/military-truck-hull-height.png
 sandbox/assets/units/isometric/military-truck-hull.png
 sandbox/assets/units/isometric/military-truck-mlrs.png
 sandbox/assets/units/isometric/military-truck-scud.png
@@ -329,9 +332,13 @@ sandbox/assets/units/isometric/supply-tiltrotor-loaded.png
 sandbox/assets/units/isometric/supply-tiltrotor.png
 sandbox/assets/units/isometric/tiltrotor-airborne.png
 sandbox/assets/units/isometric/tiltrotor.png
+sandbox/assets/units/isometric/tracked-apc-cannon-height.png
 sandbox/assets/units/isometric/tracked-apc-cannon.png
+sandbox/assets/units/isometric/tracked-apc-hull-height.png
 sandbox/assets/units/isometric/tracked-apc-hull.png
+sandbox/assets/units/isometric/tracked-apc-missiles-height.png
 sandbox/assets/units/isometric/tracked-apc-missiles.png
+sandbox/assets/units/isometric/tracked-apc-turret-height.png
 sandbox/assets/units/isometric/tracked-apc-turret.png
 sandbox/assets/units/isometric/transport-aircraft-airborne.png
 sandbox/assets/units/isometric/transport-aircraft.png

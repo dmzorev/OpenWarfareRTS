@@ -2,13 +2,16 @@ using OpenWarfareRTS.Core;
 
 internal static partial class LocalNavigationBenchmark
 {
+    private const int StandardSupplyTicks = 2400;
+
     private sealed class SupplyProgress
     {
         private readonly Logistics _logistics;
         private readonly int[] _mines, _initialStock;
         private readonly TruckProgress[][] _trucks;
-        private long _credits;
-        private int? _firstCreditTick;
+        private long _credits, _creditsAtStandardHorizon;
+        private int? _firstCreditTick, _lastUnloadTick;
+        private int _unloadsAfterStandardHorizon;
 
         public SupplyProgress(Logistics logistics, EntityPose[] initial, Dictionary<EntityId, int> indices)
         {
@@ -22,6 +25,7 @@ internal static partial class LocalNavigationBenchmark
         {
             if (credits > 0) _firstCreditTick ??= tick;
             _credits = credits;
+            if (tick <= StandardSupplyTicks) _creditsAtStandardHorizon = credits;
             for (int mine = 0; mine < _trucks.Length; mine++)
             foreach (var truck in _trucks[mine])
             {
@@ -33,7 +37,12 @@ internal static partial class LocalNavigationBenchmark
                 if (truck.Cargo > cargo.Amount)
                 {
                     truck.Delivered += truck.Cargo - cargo.Amount;
-                    if (cargo.Amount == 0) truck.Deliveries++;
+                    if (cargo.Amount == 0)
+                    {
+                        truck.Deliveries++;
+                        _lastUnloadTick = tick;
+                        if (tick > StandardSupplyTicks) _unloadsAfterStandardHorizon++;
+                    }
                 }
                 truck.Cargo = cargo.Amount;
 
@@ -62,7 +71,8 @@ internal static partial class LocalNavigationBenchmark
                 throw new InvalidOperationException("Extracted stock differs from delivered credits plus cargo.");
             return new
             {
-                Credits = _credits, FirstCreditTick = _firstCreditTick, Mines = mines,
+                Credits = _credits, FirstCreditTick = _firstCreditTick, LastUnloadTick = _lastUnloadTick, Mines = mines,
+                CreditsAfterStandardHorizon = _credits - _creditsAtStandardHorizon, UnloadsAfterStandardHorizon = _unloadsAfterStandardHorizon,
                 MainEastbound = trucks.Sum(truck => truck.Main[0]), MainWestbound = trucks.Sum(truck => truck.Main[1]),
                 DetourEastbound = trucks.Sum(truck => truck.Detour[0]), DetourWestbound = trucks.Sum(truck => truck.Detour[1]),
                 MaxStationaryTicks = trucks.Max(truck => truck.MaxStall)

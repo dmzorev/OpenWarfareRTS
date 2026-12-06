@@ -199,7 +199,7 @@ internal static partial class LocalNavigationBenchmark
             }
             commands.AddRange(legs.Select((leg, i) => Move(leg, i + 4)));
         }
-        return new(world, types, 2400, Gate(grid, 23, 37, mainStart, mainEnd), commands.ToArray(), legs.ToArray(),
+        return new(world, types, StandardSupplyTicks, Gate(grid, 23, 37, mainStart, mainEnd), commands.ToArray(), legs.ToArray(),
             Supply: new(depot, mines, trucks));
     }
 

@@ -71,15 +71,16 @@ public sealed class FogWorldView
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoTexture = Texture, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
     }
 
-    internal void UseTerrainSurface(TerrainSurface terrain, ShaderMaterial? water = null)
+    internal void UseTerrainSurface(TerrainSurface terrain)
     {
         _terrainMaterials = terrain.ApplyFogMask(Texture);
-        if (water is not null)
-        {
-            water.SetShaderParameter("fog_mask", Texture);
-            _terrainMaterials = [.. _terrainMaterials, water];
-        }
         _plane.Visible = false;
+    }
+
+    internal void UseSurfaceFog(params ShaderMaterial[] materials)
+    {
+        foreach (var material in materials) material.SetShaderParameter("fog_mask", Texture);
+        _terrainMaterials = [.. _terrainMaterials, .. materials];
     }
 
     public void ResetTimeline() { _tick = -1; _trail?.ResetTimeline(); }

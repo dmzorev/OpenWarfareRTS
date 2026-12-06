@@ -89,28 +89,54 @@ public sealed partial class GroundMovement
                     }
                     if (entityNavigation.PathCursor < entityNavigation.PathLength) waypoint = Path(index)[entityNavigation.PathCursor];
                 }
+                if (passageGate is { ClearsApproaches: true } && entityNavigation.YieldFor.Value == 0 &&
+                    !type.Aircraft && type.Body.Kind != BodyKind.None &&
+                    passageGate.TryApproachWaypoint(entitySpatial.Position, entityMotion.Target, type.Body, out var approach) &&
+                    ClearTerrain(index, entitySpatial.Position, approach))
+                {
+                    waypoint = approach;
+                    if (waypoint == entitySpatial.Position)
+                    {
+                        _state.NavigationWaitingCount++;
+                        continue;
+                    }
+                    entityNavigation.PathCursor = entityNavigation.PathLength = 0;
+                    if (entityNavigation.Route is { } routeBeforeApproach) routeBeforeApproach.HasWaypoint = false;
+                }
                 waypoint = GroundPosition(waypoint, entitySpatial.Position.Elevation, grid);
                 int remainder = entityMotion.MovementRemainder;
                 var next = TerrainStep(entitySpatial.Position, ref entityMotion, type.Locomotor, waypoint, grid);
                 if (next == entitySpatial.Position) continue;
                 int entry = 0, mouthEntry = 0;
+                bool held = false;
                 if (passageGate is not null && !type.Aircraft && type.Body.Kind != BodyKind.None)
                 {
                     entry = passageGate.Entry(entitySpatial.Position, next, entityMotion.Target, type.Body);
                     mouthEntry = passageGate.MouthEntry(entitySpatial.Position, next, type.Body);
-                    if (entry != 0 && passageGate.Hold(entry, entityIdentity.Id) ||
-                        mouthEntry != 0 && passageGate.HoldMouth(mouthEntry, entityMotion.Target))
-                    {
-                        entityMotion.MovementRemainder = remainder;
-                        entityNavigation.WaitTicks = 0;
-                        _state.NavigationWaitingCount++;
-                        continue;
-                    }
+                    held = entry != 0 && passageGate.Hold(entry, entityIdentity.Id) ||
+                        mouthEntry != 0 && passageGate.HoldMouth(mouthEntry, entityMotion.Target);
                 }
-                bool terrain = ClearTerrain(type, entitySpatial.Position, next, grid);
+                // A denied forward step can still reveal a vehicle that needs the bank cleared.
+                bool terrain = (!held || passageGate!.ClearsApproaches) && ClearTerrain(type, entitySpatial.Position, next, grid);
                 EntityId blockedBy = default;
                 var body = terrain ? _motion.Resolve(entityIdentity.Id) : default;
                 bool clear = terrain && _motion.ClearMove(body, next, out blockedBy);
+                if (!clear && passageGate is { ClearsApproaches: true } && blockedBy.Value != 0 &&
+                    Tick - entityNavigation.LastProgressTick > ProgressWindowTicks && (Tick + entityIdentity.Id.Value) % 8 == 0 &&
+                    _state._localSearch.Attempts < LocalSearchBudget && _indices.TryGetValue(blockedBy, out int approachBlocker) &&
+                    TryYieldToDeparture(passageGate, index, approachBlocker))
+                {
+                    entityMotion.MovementRemainder = remainder;
+                    _state.NavigationWaitingCount++;
+                    continue;
+                }
+                if (held)
+                {
+                    entityMotion.MovementRemainder = remainder;
+                    entityNavigation.WaitTicks = 0;
+                    _state.NavigationWaitingCount++;
+                    continue;
+                }
                 if (!clear && passageGate is not null && blockedBy.Value != 0 &&
                     Tick - entityNavigation.LastProgressTick > ProgressWindowTicks && _indices.TryGetValue(blockedBy, out int obstacle) &&
                     TrySidestepAtExit(passageGate, index, obstacle, body, grid, next, out var lateral))
@@ -323,14 +349,42 @@ public sealed partial class GroundMovement
             if (!_state._rules.CanYield(requester, blocker) || blockerNavigation.YieldFor.Value != 0 || IsFollowing(requesterIndex, blockerIndex) ||
                 !requesterNavigation.GroupMember && requesterMotion.Target == blockerSpatial.Position) return;
             if (blockerMotion.Moving && blockerIdentity.Id.Value < requesterIdentity.Id.Value) return;
+            BeginYield(requesterIndex, blockerIndex);
+        }
+
+        private bool TryYieldToDeparture(PassageAdmission gate, int index, int obstacle)
+        {
+            var actor = _entityHandles[index];
+            var other = _entityHandles[obstacle];
+            var position = actor.Get<SpatialState>().Position;
+            var target = actor.Get<MotionState>().Target;
+            var otherPosition = other.Get<SpatialState>().Position;
+            var otherTarget = other.Get<MotionState>().Target;
+            if (gate.LeavingTowardQueue(position, target, otherPosition, otherTarget))
+                return _state._rules.CanYield(actor, other) && other.Get<NavigationAgentState>().YieldFor.Value == 0 && BeginYield(index, obstacle);
+            if (gate.LeavingTowardQueue(otherPosition, otherTarget, position, target))
+                return _state._rules.CanYield(other, actor) && actor.Get<NavigationAgentState>().YieldFor.Value == 0 && BeginYield(obstacle, index);
+            return false;
+        }
+
+        private bool BeginYield(int requesterIndex, int blockerIndex)
+        {
+            var requester = _entityHandles[requesterIndex];
+            var requesterIdentity = requester.Get<EntityIdentity>();
+            var blocker = _entityHandles[blockerIndex];
+            var blockerIdentity = blocker.Get<EntityIdentity>();
+            ref var blockerSpatial = ref blocker.Get<SpatialState>();
+            ref var blockerNavigation = ref blocker.Get<NavigationAgentState>();
+            ref var blockerMotion = ref blocker.Get<MotionState>();
             int length = _state._localSearch.Find(RoutePlanner(blocker).Grid, _motion, blocker.Get<EntityIdentity>().Id, blockerSpatial.Position, blockerMotion.Target,
                 Path(blockerIndex), requester.Get<SpatialState>().Position, PhysicalProfile(blockerIndex), _state._profiles[requesterIdentity.Type].Body);
-            if (length == 0) return;
+            if (length == 0) return false;
             _state.ObserveLocalNavigation?.Invoke(new(LocalNavigationEventKind.YieldStarted, requesterIdentity.Id, blockerIdentity.Id, blockerMotion.Moving));
             blockerNavigation.YieldFor = requesterIdentity.Id; blockerNavigation.YieldDeadline = Tick + 128;
             blockerNavigation.PathLength = length; blockerNavigation.PathCursor = 0; blockerNavigation.LocalTarget = Path(blockerIndex)[length - 1];
             blockerMotion.Moving = true; blockerNavigation.WaitTicks = 0;
             blockerNavigation.Route = null; _state.NavigationYields++;
+            return true;
         }
 
         private void RejectRoute(Entity entity)
