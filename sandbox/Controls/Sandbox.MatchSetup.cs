@@ -82,7 +82,7 @@ public partial class Sandbox
             {
                 const string isometric = ContentRoot + "isometric/game.yaml";
                 var manifest = _activeManifestPath == isometric ? _manifest : LoadManifest(isometric);
-                _menuBattle = new(this, manifest, new MenuBattleScenario(manifest), TeamColor);
+                _menuBattle = new(this, manifest, new MenuBattleScenario(manifest), TeamColor) { ShadowsEnabled = _showUnitShadows };
             }
             catch (Exception error) when (!_verifyMenu) { GD.PushWarning("Фоновый матч: " + error.Message); }
         }

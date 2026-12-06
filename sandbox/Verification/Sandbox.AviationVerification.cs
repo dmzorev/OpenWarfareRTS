@@ -89,6 +89,11 @@ public partial class Sandbox
                     !Mathf.IsEqualApprox(material.GetShaderParameter("uv_rect").AsVector4().Y, .5f)))
                 throw new InvalidOperationException("Fighter gear or heading did not match the rendering pose.");
         }
+        _sprites!.ShadowsEnabled = false;
+        _sprites.Apply([flying], 1, 0, frame.TickRate);
+        if (_sprites.SpriteCount != 1)
+            throw new InvalidOperationException("Disabling shadows did not hide the aircraft shadow.");
+        _sprites.ShadowsEnabled = true;
 
         var effects = OpenWarfareRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons;
         var effect = _combatEffects!.LaunchVisual(type, 0, new(1, flying.Id, air, east, north),

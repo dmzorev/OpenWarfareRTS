@@ -63,14 +63,14 @@ public sealed class SpriteWorldView
     private readonly List<SpriteBatch> _batches = [];
     private readonly Dictionary<SpriteBatch, SpriteBatch> _translucentBatches = [];
     private readonly Dictionary<SpriteBatch, SpriteBatch> _occludedBatches = [];
-    private readonly Dictionary<SpriteBatch, SpriteBatch> _groundShadowBatches = [];
-    private readonly Node3D? _groundShadows;
+    private readonly SpriteBatch? _groundShadows;
     private readonly Dictionary<(ulong, Rect2), SpriteBatch> _textures = new();
     public Node3D Node { get; } = new() { Name = "SpriteUnits" };
     public int BatchCount => _batches.Count;
     public int SpriteCount { get; private set; }
     public int Capacity => _batches.Sum(batch => batch.Capacity);
     public int MaximumParts { get; }
+    internal bool ShadowsEnabled { get; set; } = true;
     internal IReadOnlyDictionary<EntityId, double>? ObjectScales { get; set; }
     private float ObjectScale(EntityId id) => (float)(ObjectScales?.GetValueOrDefault(id, 1) ?? 1);
 
@@ -148,8 +148,22 @@ public sealed class SpriteWorldView
         {
             if (groundShadows)
             {
-                _groundShadows = new() { Name = "GroundShadows" };
-                Node.AddChild(_groundShadows);
+                var contactMask = new GradientTexture2D
+                {
+                    Width = 32, Height = 32, Fill = GradientTexture2D.FillEnum.Radial,
+                    FillFrom = new(0.5f, 0.5f), FillTo = new(1, 0.5f),
+                    Gradient = new Gradient
+                    {
+                        Offsets = [0, 0.62f, 0.85f, 1],
+                        Colors = [Colors.White, new(1, 1, 1, 0.92f), new(1, 1, 1, 0.35f), Colors.Transparent]
+                    }
+                };
+                _groundShadows = new(contactMask, new(0, 0, 1, 1), teamPaint: false, translucent: true, priority: -3);
+                var layer = new Node3D { Name = "GroundShadows" };
+                _groundShadows.Node.Name = "ContactShadows";
+                layer.AddChild(_groundShadows.Node);
+                Node.AddChild(layer);
+                _batches.Add(_groundShadows);
             }
             _ownerColor = ownerColor ?? (_ => Colors.White);
             framesFor ??= GD.Load<SpriteFrames>;
@@ -263,16 +277,6 @@ public sealed class SpriteWorldView
         if (_occludedBatches.TryGetValue(frame, out var batch)) return batch;
         batch = frame.Occluded();
         _occludedBatches.Add(frame, batch); _batches.Add(batch); Node.AddChild(batch.Node);
-        return batch;
-    }
-
-    private SpriteBatch GroundShadowBatch(SpriteBatch frame)
-    {
-        if (_groundShadowBatches.TryGetValue(frame, out var batch)) return batch;
-        batch = frame.Translucent(priority: -3);
-        _groundShadowBatches.Add(frame, batch);
-        _batches.Add(batch);
-        _groundShadows!.AddChild(batch.Node);
         return batch;
     }
 
@@ -409,7 +413,7 @@ public sealed class SpriteWorldView
                 ? _waterlineUp.Dot(point) - Mathf.Lerp(1.0f, 0.085f, immersion) * baseScale : null;
             if (waterline.HasValue)
                 elevation += immersion * (MathF.Sin((float)(time / tickRate * 3.1 + point.X * 0.8)) * 0.025f - 0.034f);
-            bool groundShadow = _groundShadows is not null && !ghost && !pose.ExternalCargo && immersion < 1 &&
+            bool groundShadow = ShadowsEnabled && _groundShadows is not null && !ghost && !pose.ExternalCargo && immersion < 1 &&
                 model.Unit is { Movable: true, Footprint: null, Flight: null } && (view.States & model.Destroyed) == 0;
             float lift = HoverLift(anchorType, elevation);
             Vector2 origin = new(point.X, point.Z - lift);
@@ -579,15 +583,15 @@ public sealed class SpriteWorldView
                 var frame = directions[directions.Length == 1 ? 0 : direction].At(playback, time, tickRate);
                 if (groundShadow && part.Parent < 0)
                 {
-                    // Cast one silhouette from the hull so overlapping attachments do not darken it.
-                    const float shadowScale = 0.9f;
-                    var shadowCenter = mount + (center - mount) * shadowScale + new Vector2(1, 0.65f) * (size.X * 0.22f);
-                    var shadow = new Color(0, 0, 0, 0.3f * partTint.A * (1 - immersion));
-                    GroundShadowBatch(frame).Add(new(shadowCenter.X, point.Y + GroundMarkerHeight, shadowCenter.Y),
-                        drawAngle, size * shadowScale, shadow, Colors.Transparent);
+                    bool infantry = (model.Unit.Passenger?.Type ?? model.Unit.Locomotor.Id) == "infantry";
+                    // Infantry atlases include the whole standing figure, so use only the width to size the contact patch.
+                    Vector2 footprint = infantry ? new Vector2(0.42f, 0.34f) * size.X : size * new Vector2(0.68f, 0.90f);
+                    var shadow = new Color(0, 0, 0, 0.43f * partTint.A * (1 - immersion));
+                    _groundShadows!.Add(new(mount.X, point.Y + GroundMarkerHeight, mount.Y),
+                        angle, footprint, shadow, Colors.Transparent);
                     groundShadow = false;
                 }
-                if (model.Unit.Flight is { } flight && part.Parent < 0 && height > 0.25f && !ghost)
+                if (ShadowsEnabled && model.Unit.Flight is { } flight && part.Parent < 0 && height > 0.25f && !ghost)
                 {
                     float shadowOffset = flight.Mode == FlightMode.Hover ? 0 : height * 0.28f;
                     var shadow = new Color(0, 0, 0, 0.3f * tint.A);

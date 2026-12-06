@@ -319,7 +319,7 @@ iso-tank-mixed:
 iso-radar-buggy:
   Inherits: radar-buggy
   Model:
-    Scale: 0.55
+    Scale: 0.45
     Parts:
       body:
         Resource: res://resources/units/isometric/radar-buggy-hull.tres

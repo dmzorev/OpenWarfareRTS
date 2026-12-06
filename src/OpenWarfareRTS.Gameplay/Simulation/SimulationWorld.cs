@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using Frent;
@@ -178,6 +179,11 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
 
     protected override void PrepareStep()
     {
+        if (MeasureNavigationTick)
+        {
+            NavigationDestinationTicks = 0;
+            NavigationDestinationQueries = 0;
+        }
         _snapshotOrigin ??= Report().StateHash;
         CaptureCommandVision();
         _conditionGrants?.Expire(Tick + 1);
@@ -198,13 +204,17 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         _capture?.EndOrders(Tick);
         EnsureMotionIndex();
         SuspendAirMovement();
+        long phaseStart = MeasureNavigationTick ? Stopwatch.GetTimestamp() : 0;
         if (_navigation is not null) UpdateNavigation(cancellationToken);
         else UpdateDirectMovement();
+        if (phaseStart != 0) NavigationPhaseTicks = Stopwatch.GetTimestamp() - phaseStart;
         UpdateFlights();
         AdvanceTransit();
         SynchronizeVisibility(cancellationToken);
         ForgetHiddenTargets();
+        phaseStart = MeasureNavigationTick ? Stopwatch.GetTimestamp() : 0;
         UpdateWeapons();
+        if (phaseStart != 0) NavigationCombatTicks = Stopwatch.GetTimestamp() - phaseStart;
         if (_lostEscortControllers.Count != 0)
         {
             foreach (uint id in _lostEscortControllers) RemoveEscortLinks(new(id), wreck: false, removingController: false);
@@ -667,7 +677,15 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 EmitEvent(new(Tick, WorldEventKind.NoRoute, entityIdentity.Id, position, entityIdentity.Type));
                 return false;
             }
-            if (!planner.ResolveDestination(entityIdentity.Type, _types[entityIdentity.Type].Locomotor, entitySpatial.Position, position, out var resolved, StepCancellation))
+            long started = MeasureNavigationTick ? Stopwatch.GetTimestamp() : 0;
+            bool found = planner.ResolveDestination(entityIdentity.Type, _types[entityIdentity.Type].Locomotor,
+                entitySpatial.Position, position, out var resolved, StepCancellation);
+            if (started != 0)
+            {
+                NavigationDestinationTicks += Stopwatch.GetTimestamp() - started;
+                NavigationDestinationQueries++;
+            }
+            if (!found)
             { EmitEvent(new(Tick, WorldEventKind.NoRoute, entityIdentity.Id, position, entityIdentity.Type)); return false; }
             if (resolved != position) EmitEvent(new(Tick, WorldEventKind.DestinationAdjusted, entityIdentity.Id, resolved, entityIdentity.Type));
             position = resolved;

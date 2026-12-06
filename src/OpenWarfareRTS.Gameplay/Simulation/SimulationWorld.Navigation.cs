@@ -11,6 +11,11 @@ public sealed partial class SimulationWorld
     public int NavigationGoalExchanges => _groundMovement.NavigationGoalExchanges;
     public int NavigationQueueWaitingCount => _groundMovement.NavigationQueueWaitingCount;
     internal GroundMovement NavigationMovementDiagnostics => _groundMovement;
+    internal bool MeasureNavigationTick { get; set; }
+    internal long NavigationDestinationTicks { get; private set; }
+    internal int NavigationDestinationQueries { get; private set; }
+    internal long NavigationPhaseTicks { get; private set; }
+    internal long NavigationCombatTicks { get; private set; }
 
     private void UpdateNavigation(CancellationToken token)
     {

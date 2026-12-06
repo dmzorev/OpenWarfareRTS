@@ -6,6 +6,7 @@ public partial class Sandbox
 {
     private const string TerminalSettingsPath = "user://terminal.cfg";
     private bool _followProductionSelection = true;
+    private bool _showUnitShadows = true;
     private ScrollContainer? _matchMenuPage, _matchSettingsPage;
     private VBoxContainer? _matchSettingsControls;
     private OptionButton? _layoutOption;
@@ -27,6 +28,7 @@ public partial class Sandbox
         if ((bool)settings.GetValue("display", "exclusive_fullscreen", false))
             SetTerminalFullscreen(true, save: false);
         if (!loadView) return;
+        _showUnitShadows = ReadUnitShadows(settings);
 
         var legacy = new ConfigFile();
         legacy.Load("user://menu.cfg");
@@ -37,6 +39,8 @@ public partial class Sandbox
     private static bool ReadFollowProductionSelection(ConfigFile settings) =>
         (bool)settings.GetValue("controls", "follow_production_selection", true);
 
+    private static bool ReadUnitShadows(ConfigFile settings) => (bool)settings.GetValue("display", "unit_shadows", true);
+
     private void WriteTerminalSettings(ConfigFile settings)
     {
         settings.SetValue("hud", "right", _rightHud);
@@ -45,6 +49,7 @@ public partial class Sandbox
         settings.SetValue("camera", "edge_speed", _edgeSpeed);
         settings.SetValue("controls", "follow_production_selection", _followProductionSelection);
         settings.SetValue("display", "exclusive_fullscreen", _exclusiveFullscreen);
+        settings.SetValue("display", "unit_shadows", _showUnitShadows);
         settings.SetValue("view", "fog", (int)_fogStyle);
         settings.SetValue("view", "radar", (int)_radarStyle);
         SaveRangeSettings(settings);
@@ -73,6 +78,13 @@ public partial class Sandbox
         controls.AddChild(TerminalHeading("ОТОБРАЖЕНИЕ"));
         _fullscreenButton = AddCheck("Полноэкранный режим", _exclusiveFullscreen, enabled => SetTerminalFullscreen(enabled));
         _fullscreenButton.TooltipText = "F11";
+        AddCheck("Тени юнитов", _showUnitShadows, enabled =>
+        {
+            _showUnitShadows = enabled;
+            if (_sprites is not null) _sprites.ShadowsEnabled = enabled;
+            if (_menuBattle is not null) _menuBattle.ShadowsEnabled = enabled;
+            SaveTerminalSettings();
+        }).Name = "UnitShadows";
         _layoutOption = AddSettingsChoice(controls, "Расположение панели строительства", "HudLayout",
             ["Справа", "Снизу"], _rightHud ? 0 : 1, value => SetTerminalLayout(value == 0));
         AddCheck("Показывать здоровье всех объектов", _allHealth, enabled => { _allHealth = enabled; SaveTerminalSettings(); });

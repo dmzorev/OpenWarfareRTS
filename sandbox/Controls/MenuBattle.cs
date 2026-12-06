@@ -21,13 +21,14 @@ internal sealed class MenuBattle : IDisposable
     internal Node3D Node { get; } = new() { Name = "MenuBattle" };
     internal long DisplayTick { get; private set; } = -1;
     internal int SpriteCount => _sprites.SpriteCount;
+    internal bool ShadowsEnabled { set => _sprites.ShadowsEnabled = value; }
 
     internal MenuBattle(Node parent, GameManifest manifest, MenuBattleScenario scenario, Func<uint, Color> teamColor)
     {
         var map = scenario.Map;
         _catalog = map.Catalog;
         var models = manifest.LoadModels();
-        _sprites = new(map.Catalog, models, teamColor, groundShadows: false);
+        _sprites = new(map.Catalog, models, teamColor, groundShadows: true);
         _effects = new(map.Catalog, EffectCatalog.Load(manifest.Effects), models);
         var terrain = new TerrainView(map.Grid.Width, map.Grid.Height, 1, map.VisualIds, map.VisualAt,
             tile => GD.Load<Texture2D>("res://resources/terrain/" + tile + ".tres"));

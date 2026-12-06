@@ -90,9 +90,13 @@ public partial class Sandbox
             CheckSkirmish(productionOption.Selected == 1 && ReadFollowProductionSelection(new ConfigFile()),
                 "New games must follow production selection by default");
             Choose("ProductionSelection", 0);
+            var menuShadows = (CheckButton)screen.FindChild("UnitShadows", owned: false);
+            CheckSkirmish(menuShadows.ButtonPressed && ReadUnitShadows(new ConfigFile()), "Unit shadows should be enabled by default.");
+            menuShadows.ButtonPressed = false;
             var preferences = new ConfigFile();
             WriteTerminalSettings(preferences);
             CheckSkirmish(!ReadFollowProductionSelection(preferences), "Production selection preference was not saved in settings");
+            CheckSkirmish(!ReadUnitShadows(preferences), "Unit shadows preference was not saved in settings.");
             await CaptureMenu("settings"); Back("settings");
             Click("MainMultiplayer"); await CaptureMenu("multiplayer"); Back("browser"); Click("MainSkirmish");
             Click("Launch");
@@ -103,6 +107,10 @@ public partial class Sandbox
                 "Settings controls appeared directly in the pause menu");
             ((Button)_matchMenu.FindChild("MatchSettings", owned: false)).EmitSignal(Button.SignalName.Pressed);
             var option = (OptionButton)_matchSettingsPage!.FindChild("ProductionSelection", owned: false);
+            var matchShadows = (CheckButton)_matchSettingsPage.FindChild("UnitShadows", owned: false);
+            CheckSkirmish(!matchShadows.ButtonPressed && !_sprites!.ShadowsEnabled, "The match did not inherit disabled shadows.");
+            matchShadows.ButtonPressed = true;
+            CheckSkirmish(_sprites!.ShadowsEnabled, "Shadows could not be enabled in the paused match.");
             CheckSkirmish(MatchSettingsOpen && !_matchMenuPage!.Visible && option.Selected == 0 && _session!.IsPaused,
                 "The match did not open the shared settings with preferences from the main menu");
             option.Select(1);

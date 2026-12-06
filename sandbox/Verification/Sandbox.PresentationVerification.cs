@@ -24,23 +24,38 @@ public partial class Sandbox
                 throw new InvalidOperationException("Concurrent movement, aim, fire and states were not published.");
             int batchCount = sprites.BatchCount;
             int baseLayers = sprites.SpriteCount;
-            var shadows = sprites.Node.GetNode<Node3D>("GroundShadows");
-            int ShadowCount() => shadows.GetChildren().OfType<MultiMeshInstance3D>().Sum(node => node.Multimesh.VisibleInstanceCount);
-            int baseShadows = poses.Count(pose => _catalog!.Units[pose.UnitType] is { Movable: true, Footprint: null, Flight: null });
-            if (baseShadows == 0 || ShadowCount() != baseShadows)
-                throw new InvalidOperationException("The showcase must cast exactly one ground shadow per infantry or vehicle.");
+            var shadowLayer = sprites.Node.GetNode<Node3D>("GroundShadows");
+            var shadows = shadowLayer.GetNode<MultiMeshInstance3D>("ContactShadows").Multimesh;
+            var groundUnits = poses.Where(pose => _catalog!.Units[pose.UnitType] is { Movable: true, Footprint: null, Flight: null })
+                .OrderBy(pose => pose.Id.Value).ToArray();
+            int baseShadows = groundUnits.Length;
+            if (baseShadows == 0 || shadows.VisibleInstanceCount != baseShadows || shadowLayer.GetChildCount() != 1)
+                throw new InvalidOperationException("All ground units must cast one contact shadow in the same batch.");
+            bool isometric = _manifest.Settings.Presentation.Camera == GameCamera.Isometric;
+            var shadowBuffer = shadows.Buffer;
+            float ShadowWidth(string unit)
+            {
+                int offset = Array.FindIndex(groundUnits, pose => _catalog!.Units[pose.UnitType].Id == unit) * 20;
+                return new Vector2(shadowBuffer[offset], shadowBuffer[offset + 8]).Length();
+            }
+            if (ShadowWidth("rifleman") >= ShadowWidth("tank"))
+                throw new InvalidOperationException("An infantry contact shadow should be narrower than a tank shadow.");
             if (baseLayers <= 0)
                 throw new InvalidOperationException("The showcase did not publish any sprite layers.");
             int capacity = sprites.Capacity;
+            sprites.ShadowsEnabled = false;
+            sprites.Apply(poses, 1, tick, tickRate);
+            if (shadows.VisibleInstanceCount != 0 || sprites.SpriteCount != baseLayers)
+                throw new InvalidOperationException("Disabling shadows hid a model or left a ground shadow visible.");
+            sprites.ShadowsEnabled = true;
             sprites.Apply(ReadOnlySpan<EntityPose>.Empty, 1, tick, tickRate);
-            if (sprites.SpriteCount != 0 || ShadowCount() != 0 ||
+            if (sprites.SpriteCount != 0 || shadows.VisibleInstanceCount != 0 ||
                 sprites.Node.GetChildren().OfType<MultiMeshInstance3D>().Any(n => n.Multimesh.VisibleInstanceCount != 0))
                 throw new InvalidOperationException("Empty presentation did not hide the batches.");
             sprites.Apply(poses, 1, tick, tickRate);
             if (sprites.Capacity != capacity) throw new InvalidOperationException("Stable frame failed to reuse buffers.");
             VerifyAnimationSequences();
             VerifyDirectionalAnimation();
-            bool isometric = _manifest.Settings.Presentation.Camera == GameCamera.Isometric;
             if (isometric)
                 GD.Print("OPENRTS_WALK_EXPOSURE:PASS isometric eight-way atlas; four-frame check belongs to topdown sprites");
             else VerifyInfantryWalking();
@@ -54,8 +69,8 @@ public partial class Sandbox
             sprites.Apply(stress, 1, tick, tickRate);
             int expectedStress = baseLayers * stress.Length / poses.Length;
             if (sprites.BatchCount != batchCount || sprites.SpriteCount != expectedStress ||
-                ShadowCount() != baseShadows * stress.Length / poses.Length ||
-                sprites.Node.GetChildren().OfType<MultiMeshInstance3D>().Count() + shadows.GetChildCount() != batchCount)
+                shadows.VisibleInstanceCount != baseShadows * stress.Length / poses.Length ||
+                sprites.Node.GetChildren().OfType<MultiMeshInstance3D>().Count() + shadowLayer.GetChildCount() != batchCount)
                 throw new InvalidOperationException($"Sprite scene size grew with entity count: {sprites.SpriteCount}, expected {expectedStress}.");
             var savedDisplay = _displayPoses; int savedCount = _displayCount;
             _displayPoses = stress; _displayCount = stress.Length; RefreshSelection();

@@ -14,7 +14,7 @@ internal sealed class SpriteBatch
     private readonly bool _teamPaint;
     private const string AlphaCutout = "ALPHA_SCISSOR_THRESHOLD = 0.08;";
     private static Shader? _translucentShader, _occludedShader, _visibleSpriteShader;
-    internal SpriteBatch Translucent(int priority = 0) => new(_texture, _region, _teamPaint, translucent: true, priority: priority);
+    internal SpriteBatch Translucent() => new(_texture, _region, _teamPaint, translucent: true);
     internal SpriteBatch Occluded() => new(_texture, _region, _teamPaint, translucent: true, occluded: true);
     internal SpriteBatch(Texture2D texture, Rect2 region, bool teamPaint, bool translucent = false, bool occluded = false, int priority = 0)
     {

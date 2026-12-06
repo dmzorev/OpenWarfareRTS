@@ -315,7 +315,8 @@ public partial class Sandbox : Node3D
         if (_showcase)
         {
             _modelCatalog = _manifest.LoadModels();
-            _sprites = new(catalog, _modelCatalog, TeamColor, groundShadows: false) { ObjectScales = _mapMatch?.ObjectScales };
+            _sprites = new(catalog, _modelCatalog, TeamColor, groundShadows: true)
+                { ObjectScales = _mapMatch?.ObjectScales, ShadowsEnabled = _showUnitShadows };
             _combatEffects = new(catalog, EffectCatalog.Load(_manifest.Effects), _modelCatalog) { ObjectScales = _mapMatch?.ObjectScales };
             AddChild(_combatEffects.Node);
             var entry = InstantiateMapScene(_mapMatch?.Map);

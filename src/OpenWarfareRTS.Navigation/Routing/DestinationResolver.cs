@@ -157,13 +157,14 @@ public sealed class DestinationResolver
     public bool Resolve(WorldPosition source, WorldPosition requested, out WorldPosition result, CancellationToken token = default)
     {
         result = default;
-        if (CanStop(requested) && TerrainGeometry.Clear(Grid, source, requested, Profile.Body, Profile)) { result = requested; return true; }
+        bool canStop = CanStop(requested);
+        if (canStop && TerrainGeometry.Clear(Grid, source, requested, Profile.Body, Profile)) { result = requested; return true; }
         int component = ComponentAt(source, token);
         if (component == 0 || !HasStop(component)) return false;
-        if (CanStop(requested) && InComponent(requested, component, token)) { result = requested; return true; }
         var key = (component, requested.X, requested.Y);
         if (!_cache.TryGetValue(key, out var cached))
         {
+            if (canStop && InComponent(requested, component, token)) { result = requested; return true; }
             cached = Nearest(Grid, requested, p => CanStop(p) && InComponent(p, component, token), token, Profile.Body);
             if (_cacheOrder.Count == 128) _cache.Remove(_cacheOrder.Dequeue());
             _cacheOrder.Enqueue(key); _cache.Add(key, cached);
@@ -175,14 +176,59 @@ public sealed class DestinationResolver
     {
         WorldPosition? best = null; long distance = long.MaxValue;
         int size = grid.CellSize, inset = Math.Min(size / 2, Math.Max((body ?? BodyShape.Default).HalfWidth, (body ?? BodyShape.Default).HalfHeight) + 1);
-        Span<int> xs = stackalloc int[3], ys = stackalloc int[3];
-        for (int cell = 0; cell < grid.CellCount; cell++)
+        int visited = 0;
+        if (inset == 0)
         {
-            if ((cell & 1023) == 0) token.ThrowIfCancellationRequested();
-            int left = cell % grid.Width * size, top = cell / grid.Width * size;
+            // On a one-unit grid the inset samples can extend across a cell edge. Keep their original scan order.
+            for (int y = 0; y < grid.Height; y++)
+                for (int x = 0; x < grid.Width; x++)
+                    Visit(x, y);
+            return best;
+        }
+
+        int left = Math.Clamp(requested.X / size, 0, grid.Width - 1), right = left;
+        int top = Math.Clamp(requested.Y / size, 0, grid.Height - 1), bottom = top;
+        Visit(left, top);
+        while (true)
+        {
+            long outside = long.MaxValue;
+            if (left > 0) outside = (long)requested.X - (left * size - 1);
+            if (right < grid.Width - 1) outside = Math.Min(outside, (long)(right + 1) * size - requested.X);
+            if (top > 0) outside = Math.Min(outside, (long)requested.Y - (top * size - 1));
+            if (bottom < grid.Height - 1) outside = Math.Min(outside, (long)(bottom + 1) * size - requested.Y);
+            // The nearest unvisited strip bounds every remaining sample. Keep ties for the Y/X rule.
+            if (outside == long.MaxValue || outside * outside > distance) return best;
+
+            if (left > 0)
+            {
+                left--;
+                for (int y = top; y <= bottom; y++) Visit(left, y);
+            }
+            if (right < grid.Width - 1)
+            {
+                right++;
+                for (int y = top; y <= bottom; y++) Visit(right, y);
+            }
+            if (top > 0)
+            {
+                top--;
+                for (int x = left; x <= right; x++) Visit(x, top);
+            }
+            if (bottom < grid.Height - 1)
+            {
+                bottom++;
+                for (int x = left; x <= right; x++) Visit(x, bottom);
+            }
+        }
+
+        void Visit(int cellX, int cellY)
+        {
+            if ((visited++ & 1023) == 0) token.ThrowIfCancellationRequested();
+            int left = cellX * size, top = cellY * size;
+            Span<int> xs = stackalloc int[3], ys = stackalloc int[3];
             xs[0] = Math.Clamp(requested.X, left, left + size - 1); ys[0] = Math.Clamp(requested.Y, top, top + size - 1);
             long dx = (long)xs[0] - requested.X, dy = (long)ys[0] - requested.Y;
-            if (dx * dx + dy * dy > distance) continue;
+            if (dx * dx + dy * dy > distance) return;
             xs[1] = Math.Clamp(requested.X, left + inset, left + size - inset); xs[2] = left + size / 2;
             ys[1] = Math.Clamp(requested.Y, top + inset, top + size - inset); ys[2] = top + size / 2;
             for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++)
@@ -194,6 +240,5 @@ public sealed class DestinationResolver
                 best = candidate; distance = next;
             }
         }
-        return best;
     }
 }

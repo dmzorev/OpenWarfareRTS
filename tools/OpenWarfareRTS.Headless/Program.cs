@@ -19,6 +19,8 @@ try
     bool navigationLiveCompare = false, coarseCorridors = false, globalRoutes = false;
     const string L2CompareOption = "--navigation-l2-compare";
     string? navigationL2Compare = null;
+    const string BattleOption = "--navigation-battle";
+    string? navigationBattle = null;
     const string ForecastOption = "--navigation-local-forecast";
     string? navigationLocal = null;
     int forecastMinGroup = 0;
@@ -54,6 +56,8 @@ try
         else if (argument == "--navigation-compare") navigationCompare = true;
         else if (argument == "--navigation-preparation") navigationPreparation = true;
         else if (argument == "--navigation-live-compare") navigationLiveCompare = true;
+        else if (argument == BattleOption) navigationBattle = "";
+        else if (argument.StartsWith(BattleOption + "=", StringComparison.Ordinal)) navigationBattle = argument[(BattleOption.Length + 1)..];
         else if (argument == "--navigation-local") navigationLocal = "";
         else if (argument.StartsWith("--navigation-local=", StringComparison.Ordinal)) navigationLocal = argument[19..];
         else if (argument == ForecastOption) forecastMinGroup = 5;
@@ -79,12 +83,20 @@ try
         else if (argument.StartsWith("--ticks=", StringComparison.Ordinal) && int.TryParse(argument[8..], out value) && value is >= 1 and <= 1000000) { ticks = value; ticksSpecified = true; }
         else if (argument.StartsWith("--workers=", StringComparison.Ordinal) && int.TryParse(argument[10..], out value) && value is >= 1 and <= 64) workers = value;
         else if (!argument.StartsWith("--", StringComparison.Ordinal) && !hasPath) { path = argument; hasPath = true; }
-        else throw new ArgumentException($"Usage: OpenWarfareRTS.Headless [units.yaml] [--mod=id|path] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--navigation-baseline|--navigation-compare|--navigation-preparation|--navigation-live-compare|{L2CompareOption}[=case]|--navigation-local[=case]|--navigation-zones|--navigation-cache|--showcase|--verify-presentation|--buildings|--production|--bridges|--transit|--drones] [{ForecastOption}[=min-active-group]] [--navigation] [--navigation-l2] [--navigation-corridors] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json [--decorate=seed]] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
+        else throw new ArgumentException($"Usage: OpenWarfareRTS.Headless [units.yaml] [--mod=id|path] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--navigation-baseline|--navigation-compare|--navigation-preparation|--navigation-live-compare|{L2CompareOption}[=case]|{BattleOption}[=case]|--navigation-local[=case]|--navigation-zones|--navigation-cache|--showcase|--verify-presentation|--buildings|--production|--bridges|--transit|--drones] [{ForecastOption}[=min-active-group]] [--navigation] [--navigation-l2] [--navigation-corridors] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json [--decorate=seed]] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
     }
     if (decorationSeed.HasValue && compileMapPath is null)
         throw new ArgumentException("--decorate=seed requires --compile-map=output.ortmap.json.");
     if (forecastMinGroup != 0 && navigationLocal is null)
         throw new ArgumentException($"{ForecastOption} requires --navigation-local.");
+    if (navigationBattle is not null)
+    {
+        if (args.Any(arg => arg != BattleOption && arg is not ("--benchmark" or "--reverse-jobs") &&
+            !arg.StartsWith(BattleOption + "=", StringComparison.Ordinal) && !arg.StartsWith("--workers=", StringComparison.Ordinal)))
+            throw new ArgumentException($"{BattleOption} accepts only --workers and --reverse-jobs.");
+        BattleNavigationBenchmark.Run(ContentRoot, navigationBattle, workers, reverseJobs);
+        return 0;
+    }
     if (navigationLocal is not null)
     {
         if (args.Any(arg => arg is not ("--navigation-local" or ForecastOption or "--benchmark" or "--reverse-jobs") &&

@@ -133,6 +133,30 @@ internal static class NavigationChecks
             world.Step([new(3, 0, 1, CommandKind.MoveAll, Position: goal)]); world.Step();
             Check(Poses(world)[0].Current == goal, "Stale unreachable field was reused");
         });
+        test("Nearest legal destination keeps searching across rings and breaks ties by Y then X", () =>
+        {
+            Check(Resolve(new(6000, 6000), 1024, new(4, 4), new(7, 5)) == new WorldPosition(7168, 6000),
+                "A closer position in the next ring was skipped.");
+            Check(Resolve(new(5632, 5631), 1024, new(6, 5), new(5, 4)) == new WorldPosition(5632, 5119),
+                "Equal-distance positions must prefer the lower Y.");
+            Check(Resolve(new(5626, 5415), 1023, new(6, 5), new(4, 5)) == new WorldPosition(5114, 5415),
+                "Equal-distance positions with the same Y must prefer the lower X.");
+
+            static WorldPosition Resolve(WorldPosition requested, int cellSize, params GridCell[] stops)
+            {
+                const int size = 10;
+                var terrain = Enumerable.Repeat((byte)1, size * size).ToArray();
+                foreach (var stop in stops) terrain[stop.Y * size + stop.X] = 0;
+                var grid = new NavigationGrid(size, size, cellSize: cellSize, terrain: terrain);
+                var profile = new Locomotor("point", [TerrainRule.Ground, TerrainRule.Ground with { CanStop = false }], BodyShape.None);
+                var resolver = new DestinationResolver(grid, profile);
+                var source = grid.Center(grid.Index(stops[0]));
+                Check(resolver.Resolve(source, requested, out var result), "No legal stopping position was found.");
+                Check(resolver.Resolve(source, requested with { Elevation = 17 }, out var cached) &&
+                    cached == result with { Elevation = 17 }, "A cached destination lost the requested elevation.");
+                return result;
+            }
+        });
         test("Units cannot occupy the same point or cross through one another", () =>
         {
             var grid = new NavigationGrid(3, 3); using var world = World(grid, [new(0, 1), new(2, 1)]);
