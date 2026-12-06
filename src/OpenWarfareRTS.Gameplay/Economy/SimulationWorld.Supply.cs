@@ -76,7 +76,7 @@ public sealed partial class SimulationWorld
                 case SupplyRole.Mine when (stationOwner == 0 || stationOwner == owner) && station.Get<MineState>().Remaining > 0:
                     truck.Mine = command.TargetEntity;
                     break;
-                case SupplyRole.Depot when stationOwner == owner:
+                case SupplyRole.Depot when stationOwner == owner && TypeOf(actor).DroneEscort?.Role != DroneEscortRole.Supply:
                     truck.Depot = command.TargetEntity;
                     break;
                 default:
@@ -96,12 +96,13 @@ public sealed partial class SimulationWorld
         return true;
     }
 
-    private bool TrySupplyStation(EntityId id, uint owner, bool returning, out Entity station)
+    private bool TrySupplyStation(EntityId id, uint owner, bool returning, out Entity station, EntityId mobileDepot = default)
     {
         if (!TryGetEntity(id, out station) || IsConstructing(station)) return false;
         uint stationOwner = station.Get<OwnershipState>().Owner;
         if (returning)
-            return TypeOf(station).Supply?.Role == SupplyRole.Depot && stationOwner == owner;
+            return stationOwner == owner &&
+                (mobileDepot == default ? TypeOf(station).Supply?.Role == SupplyRole.Depot : id == mobileDepot && IsOnMap(station));
         return station.Has<MineState>() && (stationOwner == 0 || stationOwner == owner) &&
             station.Get<MineState>().Remaining > 0 && !IsUpgrading(station);
     }
@@ -178,7 +179,7 @@ public sealed partial class SimulationWorld
 
     private void BeginSupplyOrders() => _supplyDocks.Clear();
 
-    private void UpdateSupplyOrder(int index)
+    private void UpdateSupplyOrder(int index, EntityId assignedMine = default, EntityId mobileDepot = default)
     {
         var actor = _entityHandles[index];
         ref var truck = ref actor.Get<TruckState>();
@@ -191,10 +192,31 @@ public sealed partial class SimulationWorld
             return;
         }
 
-        if (!TrySupplyStation(truck.Station, owner, truck.Returning, out var station))
+        if (mobileDepot != default)
+        {
+            truck.Mine = assignedMine;
+            if (assignedMine == default && truck.Cargo > 0) truck.Returning = true;
+            var destination = truck.Returning ? mobileDepot : assignedMine;
+            if (truck.Station != destination)
+            {
+                truck.Station = destination;
+                truck.Arrival = 0;
+            }
+        }
+        if (!TrySupplyStation(truck.Station, owner, truck.Returning, out var station, mobileDepot))
         {
             Halt(index);
             truck.Arrival = 0;
+            if (mobileDepot != default)
+            {
+                if (truck.Cargo > 0 && !truck.Returning)
+                {
+                    truck.Returning = true;
+                    truck.Station = mobileDepot;
+                }
+                orders.OrderPhase = OrderPhase.Waiting;
+                return;
+            }
             var next = default(EntityId);
             if (!truck.Returning && truck.Station != default && truck.Cargo > 0)
             {
@@ -244,7 +266,9 @@ public sealed partial class SimulationWorld
             if (!TryGetEntity(dock.Truck, out var actor) || !IsOnMap(actor) || IsConstructing(actor)) continue;
             ref var truck = ref actor.Get<TruckState>();
             uint owner = actor.Get<OwnershipState>().Owner;
-            if (owner == 0 || !TrySupplyStation(new(id), owner, truck.Returning, out var station)) continue;
+            var host = UtilityDroneController(dock.Truck);
+            var mobileDepot = host == default ? default : host.Get<EntityIdentity>().Id;
+            if (owner == 0 || !TrySupplyStation(new(id), owner, truck.Returning, out var station, mobileDepot)) continue;
             actor.Get<OrderState>().OrderPhase = OrderPhase.Engaging;
             if (truck.Returning)
             {
@@ -323,7 +347,8 @@ public sealed partial class SimulationWorld
         {
             var truck = actor.Get<TruckState>();
             if (truck.Cargo > 0 && type.States.Contains("loaded")) states |= type.StateMask("loaded");
-            return new(truck.Cargo, type.Supply!.Capacity, truck.Automatic, truck.Mine, truck.Depot, truck.Station);
+            int capacity = type.DroneEscort?.Role == DroneEscortRole.Supply ? 0 : type.Supply!.Capacity;
+            return new(truck.Cargo, capacity, truck.Automatic, truck.Mine, truck.Depot, truck.Station);
         }
         return actor.Has<MineState>() ? new(actor.Get<MineState>().Remaining, type.Supply!.Capacity, false, default, default, default) : default;
     }

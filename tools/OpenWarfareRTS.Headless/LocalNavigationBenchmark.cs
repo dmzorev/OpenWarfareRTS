@@ -9,10 +9,17 @@ internal static partial class LocalNavigationBenchmark
     private static readonly string[] AdmissionCases =
         ["bridge-one-way", "bridge-head-on", "bridge-late-wave", "bridge-repeated-waves", "exit-spillback", "supply-only", "supply-traffic",
             "base-clear", "base-blocked", "base-bypass", "base-detour"];
+    private static readonly string[] MapBridgeCases =
+        ["bridge-one-way", "bridge-head-on", "bridge-late-wave", "bridge-repeated-waves", "exit-spillback"];
 
     public static void Run(string selected, int? ticks, int workers, bool reverseJobs, int forecastMinGroup, int? passageBatch)
     {
         bool admission = passageBatch.HasValue;
+        if (selected == "map-bridges" && !admission)
+        {
+            foreach (var name in MapBridgeCases) RunCase("map-" + name, ticks, workers, reverseJobs, forecastMinGroup, null);
+            return;
+        }
         if (admission && selected.Length != 0 && !AdmissionCases.Contains(selected))
             throw new ArgumentException($"Passage admission is available for {string.Join(", ", AdmissionCases)}.");
         foreach (string name in selected.Length == 0 ? (admission ? AdmissionCases : Cases) : [selected])
@@ -21,7 +28,8 @@ internal static partial class LocalNavigationBenchmark
 
     private static void RunCase(string name, int? tickLimit, int workers, bool reverseJobs, int forecastMinGroup, int? requestedBatch)
     {
-        var scenario = Create(name, workers, reverseJobs);
+        bool mapBridge = name.StartsWith("map-", StringComparison.Ordinal) && MapBridgeCases.Contains(name[4..]);
+        var scenario = Create(mapBridge ? name[4..] : name, workers, reverseJobs, mapBridge);
         using var world = scenario.World;
         var passage = scenario.Passage;
         bool clearApproaches = scenario.Supply is not null;
@@ -34,6 +42,7 @@ internal static partial class LocalNavigationBenchmark
             ? new PassageAdmission(passageBounds, world.NavigationGrid!.CellSize, passageBatch, clearApproaches) : null;
         world.NavigationMovementDiagnostics.PassageGate = gate;
         world.NavigationMovementDiagnostics.BaseAlley = alley;
+        if (mapBridge) gate = world.NavigationMovementDiagnostics.BridgePassages.SingleOrDefault();
         int ticks = tickLimit ?? scenario.Ticks;
         var poses = new EntityPose[world.Count];
         world.CopyPoses(poses);
@@ -88,7 +97,7 @@ internal static partial class LocalNavigationBenchmark
         long searches = 0, yields = 0, queueWaits = 0, waiting = 0, exchanges = 0;
         long admissionWaits = 0, exitWaits = 0;
         int lastPassageDirection = 0, turns = 0;
-        bool checkBridgeDirection = gate is not null && (name.StartsWith("bridge-", StringComparison.Ordinal) || scenario.Supply is not null);
+        bool checkBridgeDirection = gate is not null && (mapBridge || name.StartsWith("bridge-", StringComparison.Ordinal) || scenario.Supply is not null);
         for (int tick = 1; tick <= ticks; tick++)
         {
             foreach (var wave in lateWaves)

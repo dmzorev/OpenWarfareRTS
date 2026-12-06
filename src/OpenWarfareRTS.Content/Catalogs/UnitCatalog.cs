@@ -193,7 +193,7 @@ public sealed partial class UnitCatalog
         for (int i = 0; i < units.Length; i++)
             foreach (var escort in units[i].Upgrades.Select(u => u.DroneEscort).Prepend(units[i].DroneEscort).OfType<DroneEscortDefinition>())
                 if (!targets.TryGetValue(escort.Unit, out var drone) || !escort.CanUse(drone))
-                    throw compiled[i].Node.Error(units[i].Id + ".DroneEscort.Unit", "An escort requires a dedicated armed hover drone or unarmed forward-flight drone.");
+                    throw compiled[i].Node.Error(units[i].Id + ".DroneEscort.Unit", $"The escort unit must match the {escort.Role} role.");
         return new(units, bindings, locomotion);
     }
 
@@ -214,7 +214,9 @@ public sealed partial class UnitCatalog
         public int Radius { get; set; } = 8192;
         public int ReloadTicks { get; set; }
         public int RespawnTicks { get; set; }
-        public DroneEscortDefinition Compile(int? productionTicks = null) => new(Unit, Count, Radius, ReloadTicks, productionTicks ?? RespawnTicks);
+        public DroneEscortRole Role { get; set; }
+        public DroneEscortDefinition Compile(int? productionTicks = null) => new(Unit, Count, Radius, ReloadTicks, productionTicks ?? RespawnTicks, Role, Deployment);
+        public DroneDeployment Deployment { get; set; }
     }
 
     private sealed class PresentationOptions

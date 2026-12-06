@@ -29,5 +29,6 @@ project/assembly_name="OpenWarfareRTS.Sandbox3D"
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.macos="mobile"
 renderer/rendering_method.mobile="gl_compatibility"
 environment/defaults/default_clear_color=Color(0.045, 0.065, 0.085, 1)

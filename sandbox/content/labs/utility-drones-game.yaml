@@ -1,0 +1,11 @@
+Version: 1
+Title: OpenWarfare RTS · Utility Drone Lab
+Rules: [isometric/units, labs/utility-drones-units.yaml]
+Terrain: [isometric/terrain.yaml]
+TerrainArtwork: isometric/terrain-artwork.yaml
+Armor: [isometric/armor.yaml]
+Weapons: [isometric/weapons]
+Models: [isometric/models, labs/utility-drones-models.yaml]
+Effects: [isometric/effects]
+Settings: [common/settings, isometric/settings]
+Icons: [isometric/icons/icons.yaml]

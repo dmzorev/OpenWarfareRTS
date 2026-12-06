@@ -262,6 +262,62 @@ internal static class NavigationChecks
                 return world;
             }
         });
+        test("Pursuit waits at a sealed boundary and resumes when the passage opens", () =>
+        {
+            var grid = new NavigationGrid(12, 9, Enumerable.Range(0, 9).Select(y => new GridCell(7, y)));
+            var hunter = new EntityId(1);
+            var enemy = new EntityId(3);
+            using var world = Create(4, false);
+            world.Step([new(1, 0, 1, CommandKind.AttackTarget, hunter, TargetEntity: enemy)]);
+            for (int tick = 2; tick <= 24; tick++)
+            {
+                world.Step();
+                Check(world.NavigationLocalSearches == 0 && world.NavigationBuiltFields == 0,
+                    "A projected pursuit retried navigation at a sealed boundary.");
+            }
+            Check(world.NavigationWaitingCount > 0, "The fixture did not block the approaching hunter.");
+            using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), () => Create(1, true));
+
+            for (int tick = 25; tick <= 80; tick++)
+            {
+                Advance([]);
+                Check(world.NavigationLocalSearches == 0 && world.NavigationBuiltFields == 0,
+                    "A projected pursuit retried navigation at a sealed boundary.");
+            }
+
+            Advance([new(81, 0, 1, CommandKind.UnblockCell, Position: At(7, 1))]);
+            bool crossed = false;
+            for (int tick = 82; tick <= 240 && !crossed; tick++)
+            {
+                Advance([]);
+                crossed = Poses(world).Single(p => p.Id == hunter).Current.X > 8 * grid.CellSize;
+            }
+            Check(crossed, "Pursuit did not resume after opening the wall.");
+
+            void Advance(WorldCommand[] commands)
+            {
+                world.Step(commands);
+                restored.Step(commands);
+                Check(world.Report() == restored.Report() && world.Events.SequenceEqual(restored.Events),
+                    "Pursuit at a boundary depends on worker count or snapshot restore.");
+            }
+
+            WorldPosition At(int x, int y) => grid.Center(grid.Index(new(x, y)));
+
+            SimulationWorld Create(int workers, bool reverse)
+            {
+                var world = new SimulationWorld(
+                    [new("hunter", 100, ["idle", "move", "fire"], body: BodyShape.Circle(128), weapon: new(512, 8192, 1, 8)),
+                        new("blocker", 100, movable: false, body: BodyShape.Circle(256)),
+                        new("enemy", 100, body: BodyShape.Circle(128))],
+                    grid.Width * grid.CellSize, grid.Height * grid.CellSize, navigationGrid: grid, speedPerTick: 128,
+                    navigationWorkers: workers, reverseNavigationJobs: reverse);
+                world.AddInitialUnit(0, At(5, 4), 1);
+                world.AddInitialUnit(1, At(6, 4), 1);
+                world.AddInitialUnit(2, At(9, 4), 2);
+                return world;
+            }
+        });
         test("Units cannot occupy the same point or cross through one another", () =>
         {
             var grid = new NavigationGrid(3, 3); using var world = World(grid, [new(0, 1), new(2, 1)]);

@@ -18,7 +18,8 @@ public sealed partial class SimulationWorld
         RequireCompletedBoundary(); CheckSnapshotMechanics();
         string hash = Report().StateHash;
         _snapshotOrigin ??= hash;
-        int extensionVersion = _reconFields.Count != 0 || _reconCooldowns.Count != 0 ? 18 :
+        int extensionVersion = HasDroneHangarState ? 20 : _groundMovement.HasBridgePassages ? 19 :
+            _reconFields.Count != 0 || _reconCooldowns.Count != 0 ? 18 :
             _production.HasObjectRally(ExistingStorage) ? 17 :
             _projectiles.Any(shot => shot.Forced) ? 16 : OrderSnapshotVersion();
         int baseVersion = _escortReplacements.Count != 0 ? 13 :
@@ -53,7 +54,7 @@ public sealed partial class SimulationWorld
         if (!reader.ReadBytes(13).AsSpan().SequenceEqual(new byte[] { 12, (byte)'O', (byte)'R', (byte)'T', (byte)'S', (byte)'-', (byte)'R', (byte)'U', (byte)'N', (byte)'T', (byte)'I', (byte)'M', (byte)'E' }))
             throw new InvalidDataException("Unknown runtime snapshot format.");
         int version = reader.ReadInt32();
-        if (version is < 1 or > 18) throw new InvalidDataException("Unknown runtime snapshot format.");
+        if (version is < 1 or > 20) throw new InvalidDataException("Unknown runtime snapshot format.");
         int length = reader.ReadInt32(); byte[] digest = reader.ReadBytes(32);
         if (length < 130 || length > MaximumSnapshotBytes || length != stream.Length - stream.Position ||
             !CryptographicOperations.FixedTimeEquals(digest, SHA256.HashData(snapshot[^length..])))
@@ -174,7 +175,7 @@ public sealed partial class SimulationWorld
         bool grants = a.Value(_conditionGrants is not null);
         if (grants) { _conditionGrants ??= new(); _conditionGrants.Snapshot(a); } else if (a.Reading) _conditionGrants = null;
         _navigation?.Snapshot(a); _fog?.Snapshot(a); _sensors?.Snapshot(a);
-        if (version >= 5) SnapshotBridges(a);
+        if (version >= 5) SnapshotBridges(a, orderVersion >= 19);
         if (version == 6 || version >= 7 && _underpassNavigation is not null) SnapshotUnderpass(a);
         if (version >= 7) SnapshotTransit(a);
         if (version >= 9)
@@ -188,6 +189,10 @@ public sealed partial class SimulationWorld
         if (version >= 13)
         {
             if (a.Reading) RestoreEscortReplacements(a.Reader!); else WriteEscortReplacements(a.Writer!);
+        }
+        if (orderVersion >= 20)
+        {
+            if (a.Reading) RestoreDroneHangars(a.Reader!); else WriteDroneHangars(a.Writer!);
         }
         if (a.Reading)
         {

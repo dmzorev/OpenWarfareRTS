@@ -31,7 +31,7 @@ public sealed partial class SimulationWorld
             CommandKind.Defend or CommandKind.Follow or CommandKind.SetStance or CommandKind.Patrol or CommandKind.ForceFire or
             CommandKind.StartUpgrade or CommandKind.RepairTarget or CommandKind.CaptureTarget or CommandKind.UseAbility or CommandKind.SetAutoCast or
             CommandKind.EnqueueTask or CommandKind.CancelTasks or CommandKind.PlaceProduced or CommandKind.SetRally or
-            CommandKind.Land or CommandKind.ReturnToBase or CommandKind.ReloadDrone or CommandKind.Enter or CommandKind.Pickup or CommandKind.Unload or CommandKind.UnloadAt or CommandKind.PlanConstruction or CommandKind.BuildSite))
+            CommandKind.Land or CommandKind.ReturnToBase or CommandKind.ReloadDrone or CommandKind.LaunchDrones or CommandKind.RecallDrones or CommandKind.Enter or CommandKind.Pickup or CommandKind.Unload or CommandKind.UnloadAt or CommandKind.PlanConstruction or CommandKind.BuildSite))
             return false;
         if (command.Recipients is not { } recipients) return Owns(command.Entity);
         foreach (var id in recipients.Ids)

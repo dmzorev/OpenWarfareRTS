@@ -6,6 +6,8 @@ internal static class DroneEscortChecks
 {
     public static void Run(Action<string, Action> test)
     {
+        test("Drone hangars launch for a combat target and recover the same drone", CombatHangar);
+        test("Drone hangars reload on the move and recover while servicing a drone", HangarReload);
         test("Drone escorts follow, focus fire and retain links across recovery", FollowAndSortie);
         test("Drone escorts accept direct orders in range and recall when the controller moves away", DirectOrders);
         test("Drone escorts designate moving attack targets and keep the pistol for close targets", DesignatedAttackMove);
@@ -28,6 +30,69 @@ internal static class DroneEscortChecks
     internal static UnitDefinition[] OperatorTypes(IReadOnlyList<UnitDefinition> units) =>
         new[] { "uav-operator", "grenade-drone", "ring-drone", "kamikaze-drone" }
             .Select(id => units.Single(unit => unit.Id == id)).ToArray();
+
+    private static void CombatHangar()
+    {
+        using var world = new SimulationWorld([
+            new("carrier", 100, droneEscort: new("ring", 1, 8000, deployment: DroneDeployment.OnDemand)),
+            new("ring", 100, ["idle", "move", "fire"], weapon: new(1800, 2048, 24, 4),
+                flight: new(speed: 256, cruiseAltitude: 1536), guardRadius: 4300),
+            new("dummy", 85, armor: "Living")
+        ], 30000, 22000);
+        var carrier = world.AddInitialUnit(0, new(8000, 10000), 1);
+        var enemy = world.AddInitialUnit(2, new(11500, 10000), 2);
+        world.Step();
+        var drone = Poses(world).Single(p => p.DroneController == carrier).Id;
+        for (int i = 0; i < 20; i++) world.Step();
+        NavigationChecks.Check(Poses(world).Single(p => p.Id == drone).Carrier == carrier, "An idle drone left the hangar");
+        world.Step([new(world.Tick + 1, 1, 1, CommandKind.AttackTarget, carrier, TargetEntity: enemy)]);
+        bool fired = false;
+        for (int i = 0; i < 120 && !fired; i++)
+        {
+            fired = world.Events.ToArray().Any(e => e.Kind == WorldEventKind.WeaponFired && e.Entity == drone && e.TargetEntity == enemy);
+            if (!fired) world.Step();
+        }
+        NavigationChecks.Check(fired, "The carrier did not launch its stored drone to attack");
+        world.Step([new(world.Tick + 1, 0, 1, CommandKind.Destroy, enemy)]);
+        for (int i = 0; i < 120; i++) world.Step();
+        NavigationChecks.Check(Poses(world).Single(p => p.Id == drone).Carrier == carrier, "The combat drone did not dock after losing its target");
+    }
+
+    private static void HangarReload()
+    {
+        SimulationWorld Create()
+        {
+            var world = new SimulationWorld([
+                new("carrier", 100, droneEscort: new("grenade", 1, 12000, reloadTicks: 45, deployment: DroneDeployment.OnDemand)),
+                new("grenade", 100, ["idle", "move", "fire"], weapon: new(2000, 2048, 24, 4),
+                    flight: new(speed: 256, cruiseAltitude: 1536, ammo: 2)),
+                new("dummy", 85, armor: "Living")
+            ], 30000, 22000);
+            world.AddInitialUnit(0, new(8000, 10000), 1);
+            world.AddInitialUnit(2, new(12500, 10000), 2);
+            return world;
+        }
+
+        using var world = Create();
+        world.Step();
+        var carrier = Poses(world).Single(p => p.UnitType == 0).Id;
+        var enemy = Poses(world).Single(p => p.UnitType == 2).Id;
+        var drone = Poses(world).Single(p => p.DroneController == carrier).Id;
+        world.Step([new(world.Tick + 1, 1, 1, CommandKind.AttackTarget, carrier, TargetEntity: enemy)]);
+        for (int i = 0; i < 140 && Current().Flight.Ammo != 1; i++) world.Step();
+        NavigationChecks.Check(Current().Flight.Ammo == 1, "The first drone sortie did not fire");
+        var destination = new WorldPosition(18176, 10000);
+        world.Step([new(world.Tick + 1, 1, 2, CommandKind.Move, carrier, destination)]);
+        for (int i = 0; i < 120 && Current().Carrier == default; i++) world.Step();
+        NavigationChecks.Check(Current().Carrier == carrier && Current().Flight.Ammo == 1 &&
+            Poses(world).Single(p => p.Id == carrier).Current != destination, "A partly loaded drone did not dock with a moving carrier");
+        using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
+        for (int i = 0; i < 60; i++) { world.Step(); restored.Step(); }
+        NavigationChecks.Check(Current().Carrier == carrier && Current().Flight.Ammo == 2 &&
+            world.Report().StateHash == restored.Report().StateHash, "Docked rearming or reload recovery failed");
+
+        EntityPose Current() => Poses(world).Single(p => p.Id == drone);
+    }
 
     private static void ArmedRouteOrders()
     {

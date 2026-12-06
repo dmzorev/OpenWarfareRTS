@@ -264,8 +264,14 @@ public sealed partial class SimulationWorld
             int i = _movementOrder[orderIndex]; ref var entity = ref _entityHandles[i];
             var entityIdentity = entity.Get<EntityIdentity>();
             var type = TypeOf(entity);
-            if (type.Weapons.Count == 0 || (ReadLocalConditions(entity) & GameplayConditions.Constructing) != 0) continue;
+            if (type.Weapons.Count == 0 || IsDockedDrone(entityIdentity.Id) || (ReadLocalConditions(entity) & GameplayConditions.Constructing) != 0) continue;
             var droneController = _droneControllers.GetValueOrDefault(entityIdentity.Id).Controller;
+            if (type.DroneEscort is { Role: DroneEscortRole.Engineering }) continue;
+            if (droneController != default && TypeOf(_entityHandles[_indices[droneController]]).DroneEscort is { Role: DroneEscortRole.Engineering })
+            {
+                if (entity.Get<OrderState>() is not { HasOrder: true, ActiveOrder.Kind: UnitActionKind.Repair }) continue;
+                droneController = default;
+            }
             var carrierId = _transport?.CarrierOf(entity) ?? default;
             int origin = carrierId.Value == 0 ? i : _indices[carrierId];
             var carrier = _entityHandles[origin];

@@ -49,7 +49,9 @@ public sealed partial class SimulationWorld
             ref var state = ref eCombat.Weapons[mount];
             if (toggling) { state.AutoCast = command.Enabled; continue; }
             var definition = _types[eIdentity.Type].Abilities[ability]; var weapon = _types[eIdentity.Type].Weapons[mount].Weapon;
-            if (state.ReadyTick > Tick || state.FireAtTick > 0 || eOrders.HasOrder && eOrders.ActiveOrder.Kind == UnitActionKind.Ability || GroundMovement.IsStranded(e)) continue;
+            bool delegatedRepair = TypeOf(e).DroneEscort?.Role == DroneEscortRole.Engineering && weapon.Effect == WeaponEffect.Repair;
+            if (state.ReadyTick > Tick || state.FireAtTick > 0 || !delegatedRepair && eOrders.HasOrder &&
+                eOrders.ActiveOrder.Kind == UnitActionKind.Ability || GroundMovement.IsStranded(e)) continue;
             bool target = ValidTarget(i, command.TargetEntity, weapon, out _);
             if (!target && (!definition.GroundTarget || command.TargetEntity.Value != 0)) continue;
             IssueOrder(i, new(UnitActionKind.Ability, command.Position, command.TargetEntity, Ability: ability), command.Queued);

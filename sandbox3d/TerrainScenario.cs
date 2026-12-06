@@ -1,11 +1,12 @@
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Navigation;
+using OpenWarfareRTS.Core.Visibility;
 
 internal sealed class TerrainScenario(UnitCatalog catalog)
 {
-	public const int Width = 24;
-	public const int Depth = 16;
+	public const int Width = 48;
+	public const int Depth = 32;
 	public const int CellSize = WorldPosition.UnitsPerCell;
 	public const int RampStartX = 7;
 	public const int RampStartY = 10;
@@ -15,6 +16,8 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 	public const int ReliefEndY = 14;
 	public const int RampRise = CellSize / 4;
 	public const int PlateauElevation = (PlateauStartX - RampStartX) * RampRise;
+	private const int VehicleSlopeLimit = 5 * CellSize / 16;
+	private const int InfantrySlopeLimit = CellSize / 2;
 	private static readonly (string Type, float X, float Y)[] Starts =
 	[
 		("scout", 5, 7.5f), ("scout", 5, 10), ("scout", 3, 8.5f),
@@ -23,12 +26,55 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 	];
 
 	public static int UnitCount => Starts.Length + 1;
-	public NavigationGrid Grid { get; } = CreateGrid();
+	public NavigationGrid Grid { get; } = CreateGrid(catalog.Locomotion!);
+	public WorldPosition RidgeTarget => Point(29.5f, 9.5f);
+	public WorldPosition RidgeOverlook => Point(32.5f, 13.25f);
 
-	private static NavigationGrid CreateGrid()
+	private WorldPosition Point(float x, float y)
+	{
+		var point = new WorldPosition((int)(x * CellSize), (int)(y * CellSize));
+		return point with { Elevation = Grid.SurfaceElevationAt(point) };
+	}
+
+	public SimulationWorld CreateRidgeWorld()
+	{
+		var world = SimulationWorld.CreateWithMechanics(new GameplayMechanics
+		{
+			FogMode = FogMode.Explored, FogCellSize = CellSize, TerrainOccludesVision = true
+		}, catalog.Units, Width * CellSize, Depth * CellSize, initialCapacity: 4, navigationGrid: Grid,
+			players: [new PlayerDefinition(1, "Sandbox"), new PlayerDefinition(2, "Target")]);
+		try
+		{
+			Add("ridge-cannon", Point(45.5f, 8.5f));
+			Add("ridge-howitzer", Point(45.5f, 10.5f));
+			Add("scout", Point(44.5f, 13.25f));
+			Add("tank", RidgeTarget, 2);
+			world.SynchronizeVisibility();
+			return world;
+		}
+		catch { world.Dispose(); throw; }
+
+		void Add(string id, WorldPosition point, uint owner = 1) =>
+			world.AddInitialUnit(Enumerable.Range(0, catalog.Units.Count).First(index => catalog.Units[index].Id == id), point, owner);
+	}
+
+	private static NavigationGrid CreateGrid(LocomotionCatalog locomotion)
 	{
 		var samples = new SurfaceSample[Width * Depth];
 		var rises = new SurfaceRise[samples.Length];
+		// Adjacent planes share their edge heights because each axis uses the same profile at every crossing.
+		ReadOnlySpan<int> hill = [0, 1, 3, 5, 7, 9, 11, 13, 15, 17, 18, 18, 17, 15, 13, 11, 9, 7, 5, 3, 1, 0];
+		ReadOnlySpan<int> valley = [0, -1, -2, -4, -6, -8, -10, -12, -12, -12, -10, -8, -6, -4, -2, 0];
+		for (int y = 0; y < Depth; y++)
+			for (int x = 0; x < Width; x++)
+			{
+				int west = HeightAt(hill, x - 24), east = HeightAt(hill, x + 1 - 24);
+				int north = NorthSouthHeight(valley, y), south = NorthSouthHeight(valley, y + 1);
+				int riseX = east - west, riseY = south - north;
+				int cell = y * Width + x;
+				samples[cell] = new((west + east + north + south) / 2);
+				rises[cell] = new(riseX, riseY);
+			}
 		for (int y = PlateauStartY; y < ReliefEndY; y++)
 			for (int x = RampStartX; x < ReliefEndX; x++)
 			{
@@ -53,12 +99,30 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 			if (x < PlateauStartX) AddCliff(x, RampStartY - 1, (x - RampStartX + 1) * RampRise);
 			AddCliff(x, ReliefEndY, Math.Min(x - RampStartX + 1, PlateauStartX - RampStartX) * RampRise);
 		}
-		return new NavigationGrid(Width, Depth, surface: samples, rises: rises, cliffs: cliffs);
+		var terrain = new byte[samples.Length];
+		byte steep = locomotion.TerrainIndex("steep-slope");
+		byte verySteep = locomotion.TerrainIndex("very-steep-slope");
+		for (int cell = 0; cell < rises.Length; cell++)
+		{
+			var rise = rises[cell];
+			long gradientSquared = (long)rise.X * rise.X + (long)rise.Y * rise.Y;
+			if (gradientSquared > InfantrySlopeLimit * InfantrySlopeLimit) terrain[cell] = verySteep;
+			else if (gradientSquared > VehicleSlopeLimit * VehicleSlopeLimit) terrain[cell] = steep;
+		}
+		return new NavigationGrid(Width, Depth, terrain: terrain, surface: samples, rises: rises, cliffs: cliffs);
+
+		static int HeightAt(ReadOnlySpan<int> profile, int point) =>
+			(uint)point < profile.Length ? profile[point] * (CellSize / 8) : 0;
+
+		static int NorthSouthHeight(ReadOnlySpan<int> valley, int y) =>
+			HeightAt(valley, y - 16) - Math.Max(0, 4 - y) * RampRise;
 
 		void AddCliff(int x, int y, int crest)
 		{
 			cliffs.Add(new(x, y));
-			samples[y * Width + x] = new(crest);
+			int cell = y * Width + x;
+			samples[cell] = new(crest);
+			rises[cell] = default;
 		}
 	}
 

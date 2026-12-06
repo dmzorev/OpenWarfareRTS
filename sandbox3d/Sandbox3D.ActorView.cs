@@ -3,6 +3,7 @@ using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Combat;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Presentation;
+using OpenWarfareRTS.Godot.Rendering;
 
 public partial class Sandbox3D
 {
@@ -22,7 +23,8 @@ public partial class Sandbox3D
         };
         string? modularScene = type.Id switch
         {
-            "tank" => "MediumTank", "apc" => "TrackedAPC", "engineer" => "EngineeringTruck", _ => null
+            "tank" or "ridge-cannon" => "MediumTank", "ridge-howitzer" => "WheeledArtillery",
+            "apc" => "TrackedAPC", "engineer" => "EngineeringTruck", _ => null
         };
         string file = infantryScene ?? type.Id + ".glb";
         string path = modularScene is null
@@ -56,7 +58,7 @@ public partial class Sandbox3D
         public Node3D Node { get; } = new();
         public int Type { get; }
         public uint Owner { get; private set; }
-        public Vector3 PickCenter => Node.Position + Vector3.Up * (_model.Infantry ? 0.65f : 0.28f);
+        public Vector3 PickCenter => Node.Position + Node.Basis.Y * (_model.Infantry ? 0.65f : 0.28f);
 
         public ActorView(ActorModel model, Mesh marker, int type)
         {
@@ -98,12 +100,12 @@ public partial class Sandbox3D
 
         public float PickRadius(Camera3D camera, Vector2 screenCenter)
         {
-            float width = screenCenter.DistanceTo(camera.UnprojectPosition(PickCenter + Vector3.Right * (_model.Radius + 0.12f)));
+            float width = screenCenter.DistanceTo(camera.UnprojectPosition(PickCenter + camera.Basis.X * (_model.Radius + 0.12f)));
             float halfHeight = screenCenter.DistanceTo(camera.UnprojectPosition(Node.Position));
             return Math.Max(12, Math.Max(width, halfHeight));
         }
 
-        public void Apply(EntityPose pose, float alpha, Vector3 normal, long tick = 0, WeaponPose weapon = default)
+        public void Apply(EntityPose pose, float alpha, TerrainSurface terrain, long tick = 0, WeaponPose weapon = default)
         {
             Owner = pose.Presentation.Owner;
             if (Owner != 1) _ring.Visible = true;
@@ -111,13 +113,23 @@ public partial class Sandbox3D
             var before = pose.Presentation.PreviousBodyFacing;
             var after = pose.Presentation.BodyFacing;
             bool moving = pose.Previous != pose.Current;
+            var normal = terrain.NormalAt(pose.Current);
+            if (moving && alpha < 1)
+                normal = terrain.NormalAt(pose.Previous).Lerp(normal, alpha).Normalized();
             bool rocketShot = _model.Launcher is not null && !moving &&
                 pose.Order is not { Kind: UnitActionKind.Move or UnitActionKind.AttackMove,
                     Phase: OrderPhase.Moving or OrderPhase.Approaching or OrderPhase.Waiting or OrderPhase.Withdrawing } &&
                 (weapon.WindupEndTick > tick || weapon.Animation is { DurationTicks: > 0 } && weapon.Animation.IsActive(tick));
             if (rocketShot && weapon.Facing != default)
                 before = after = weapon.Facing;
-            Node.Rotation = new(0, Mathf.LerpAngle(Mathf.Atan2(before.X, before.Y), Mathf.Atan2(after.X, after.Y), alpha), 0);
+            float bodyHeading = Mathf.LerpAngle(Mathf.Atan2(before.X, before.Y), Mathf.Atan2(after.X, after.Y), alpha);
+            if (_model.Infantry)
+                Node.Basis = new Basis(Vector3.Up, bodyHeading);
+            else
+            {
+                var forward = AlongSlope(bodyHeading, normal);
+                Node.Basis = new Basis(normal.Cross(forward).Normalized(), normal, forward);
+            }
             _ring.Quaternion = new Quaternion(Vector3.Up, Node.Basis.Inverse() * normal);
             if (_turret is not null)
             {
@@ -126,8 +138,9 @@ public partial class Sandbox3D
                 if (previousAim == default) previousAim = before;
                 if (aim == default) aim = after;
                 float heading = Mathf.LerpAngle(Mathf.Atan2(previousAim.X, previousAim.Y), Mathf.Atan2(aim.X, aim.Y), alpha);
-                if (_model.Crane && pose.WeaponCount == 0) heading = Node.Rotation.Y + Mathf.Pi;
-                _turret.Rotation = new(0, heading - Node.Rotation.Y, 0);
+                var localAim = Node.Basis.Inverse() * AlongSlope(heading, normal);
+                float localHeading = _model.Crane && pose.WeaponCount == 0 ? Mathf.Pi : Mathf.Atan2(localAim.X, localAim.Z);
+                _turret.Rotation = new(0, localHeading, 0);
             }
 
             if (_model.Launcher is { } launcher)
@@ -153,6 +166,12 @@ public partial class Sandbox3D
                 _animation.Play(moving ? _model.Run : _model.Idle, 0.12, moving ? 0.95f : 1f);
             else if (moving) _animation.Play(_model.ModularVehicle ? "Drive" : "TankArmature|Tank_Forward");
             else _animation.Stop(keepState: true);
+        }
+
+        private static Vector3 AlongSlope(float heading, Vector3 normal)
+        {
+            float x = Mathf.Sin(heading), z = Mathf.Cos(heading);
+            return new Vector3(x, -(normal.X * x + normal.Z * z) / normal.Y, z).Normalized();
         }
     }
 }

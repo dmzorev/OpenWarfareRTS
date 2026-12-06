@@ -168,7 +168,7 @@ public sealed partial class MapSource
         var objectsNode = yaml.Required(fields, "objects", root, id);
         foreach (var node in yaml.Items(objectsNode, "objects"))
         {
-            var entry = yaml.Fields(node, "objects", "id", "type", "position", "owner", "bridge", "transitNetwork", "scale");
+            var entry = yaml.Fields(node, "objects", "id", "type", "position", "owner", "bridge", "transitNetwork", "scale", "initialHealth");
             string name = yaml.Text(yaml.Required(entry, "id", node, "objects"), "objects.id");
             string path = $"objects.{name}";
             var typeNode = yaml.Required(entry, "type", node, path);
@@ -194,6 +194,7 @@ public sealed partial class MapSource
             }
             objects.Add(new(name, type, Position(yaml.Required(entry, "position", node, path), path + ".position"),
                 owner, yaml.Location(node), Bridge: deck,
+                InitialHealth: entry.TryGetValue("initialHealth", out var health) ? (int)yaml.Integer(health, path + ".initialHealth", 1, int.MaxValue) : null,
                 TransitNetwork: entry.TryGetValue("transitNetwork", out var network) ? yaml.Text(network, path + ".transitNetwork") : null,
                 Scale: entry.TryGetValue("scale", out var scale) ? yaml.VisualScale(scale, path + ".scale") : 1));
         }

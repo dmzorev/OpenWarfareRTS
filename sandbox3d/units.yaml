@@ -1,7 +1,8 @@
 scout:
   Health: { HP: 100 }
-  Movement: { Locomotor: relief }
+  Movement: { Locomotor: infantry }
   Body: { Radius: 300 }
+  Vision: { Radius: 18432 }
 sniper:
   Inherits: scout
 uav-operator:
@@ -16,13 +17,28 @@ rocketeer:
   Presentation: { Model: rocketeer, Animations: [idle, move, fire] }
 tank:
   Health: { HP: 200 }
-  Movement: { Locomotor: relief }
+  Movement: { Locomotor: vehicle }
   Body: { Radius: 850 }
 apc:
   Health: { HP: 150 }
-  Movement: { Locomotor: relief }
+  Movement: { Locomotor: vehicle }
   Body: { Radius: 800 }
 engineer:
   Health: { HP: 150 }
-  Movement: { Locomotor: relief }
+  Movement: { Locomotor: vehicle }
   Body: { Radius: 850 }
+ridge-cannon:
+  Inherits: tank
+  Movement: { Enabled: false }
+  Guard: { Radius: 0 }
+  Vision: { Radius: 18432 }
+  Presentation: { Model: ridge-cannon, Animations: [idle, move, fire] }
+  Armaments:
+    Mounts:
+      main: { Weapon: ridge-direct }
+ridge-howitzer:
+  Inherits: ridge-cannon
+  Presentation: { Model: ridge-howitzer }
+  Armaments:
+    Mounts:
+      main: { Weapon: ridge-arc }

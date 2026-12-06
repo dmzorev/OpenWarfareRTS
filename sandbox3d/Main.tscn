@@ -6,17 +6,18 @@
 code = "shader_type spatial;
 render_mode cull_disabled;
 
-varying vec2 ground;
+varying vec3 ground;
 
 void vertex() {
-    ground = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+    ground = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
-    vec2 cell_edge = abs(fract(ground + 0.5) - 0.5);
-    vec2 pixels = cell_edge / max(fwidth(ground), vec2(0.001));
+    vec2 cell_edge = abs(fract(ground.xz + 0.5) - 0.5);
+    vec2 pixels = cell_edge / max(fwidth(ground.xz), vec2(0.001));
     float line = 1.0 - smoothstep(0.0, 1.0, min(pixels.x, pixels.y));
-    ALBEDO = COLOR.rgb + vec3(0.045) * line;
+    vec3 surface = mix(COLOR.rgb, vec3(0.22, 0.35, 0.23), smoothstep(0.0, 1.5, -ground.y));
+    ALBEDO = surface + vec3(0.035) * line;
     ROUGHNESS = 1.0;
 }"
 
@@ -42,8 +43,7 @@ rotation_degrees = Vector3(-55, -30, 0)
 light_energy = 0.85
 
 [node name="Camera" type="Camera3D" parent="."]
-position = Vector3(8.894, 18, 19.591)
+position = Vector3(12.55, 25.795, 29.61)
 rotation_degrees = Vector3(-56.31, -15, 0)
-projection = 1
 current = true
-size = 20.0
+fov = 48.0

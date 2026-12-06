@@ -9,3 +9,21 @@ rocketeer-missile:
     ReloadTicks: 48
     WindupTicks: 4
     AnimationTicks: 11
+ridge-direct:
+  Weapon:
+    Projectile: Cannon
+    SpatialTrajectory: true
+    Range: 16384
+    Speed: 640
+    Damage: 35
+    ReloadTicks: 72
+ridge-arc:
+  Weapon:
+    Projectile: Cannon
+    Trajectory: Arc
+    TrajectoryHeight: 4096
+    Range: 16384
+    Speed: 320
+    SplashRadius: 640
+    Damage: 60
+    ReloadTicks: 100

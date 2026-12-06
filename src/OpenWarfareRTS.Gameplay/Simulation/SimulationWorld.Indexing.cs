@@ -19,7 +19,7 @@ public sealed partial class SimulationWorld
         motion.Clear(Count);
         if (_motion is not null && _combatIndex is not null) _combatIndex.Clear(Count);
         if (ExistingStorage is null) return;
-        bool hasStoredActors = _transport?.HasStoredActors == true || _journeys.Count != 0;
+        bool hasStoredActors = _transport?.HasStoredActors == true || _journeys.Count != 0 || _dockedDrones.Count != 0;
         lock (StorageGate)
         {
             foreach (var (entity, identity, spatial, definition) in ExistingStorage.Query<EntityIdentity, SpatialState, EntityDefinition>().WithEntities())

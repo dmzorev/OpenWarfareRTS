@@ -228,8 +228,14 @@ public sealed partial class SimulationWorld
             ref var entityMotion = ref entity.Get<MotionState>();
             AgeAttackers(i, ref entityOrders.Attackers);
             AgeAttackers(i, ref entityOrders.ProtectedAttackers);
+            if (_droneControllers.TryGetValue(entityIdentity.Id, out var link))
+            {
+                var host = _entityHandles[_indices[link.Controller]];
+                if (IsDockedDrone(entityIdentity.Id)) UpdateDockedDrone(i, host);
+                if (IsOnMap(entity) && TypeOf(host).DroneEscort is { Role: not DroneEscortRole.Combat }) UpdateUtilityDrone(i, host);
+                continue;
+            }
             if (!IsOnMap(entity) || (ReadLocalConditions(entity) & GameplayConditions.Constructing) != 0) continue;
-            if (_droneControllers.ContainsKey(entityIdentity.Id)) continue;
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Transform) continue;
             if (UpgradeImmobilizes(entity))
             {
@@ -270,9 +276,12 @@ public sealed partial class SimulationWorld
                 if (entityOrders.AutoBuild && !entityMotion.Moving && entityOrders.Stance != UnitStance.HoldFire)
                     _construction!.AddIdleBuilder(entityIdentity.Id);
             }
+            if (_types[entityIdentity.Type].DroneEscort is { Role: DroneEscortRole.Engineering } engineer && UpdateEngineeringController(i, engineer))
+                continue;
             if (_types[entityIdentity.Type].Supply?.Role == SupplyRole.Truck)
             {
-                UpdateSupplyOrder(i);
+                if (TypeOf(entity).DroneEscort is { Role: DroneEscortRole.Supply } supplier) UpdateSupplyController(i, supplier);
+                else UpdateSupplyOrder(i);
                 if (!entityOrders.HasOrder) continue;
             }
             if (entityOrders.HasOrder && entityOrders.ActiveOrder.GlobalRoute)

@@ -20,17 +20,17 @@ internal static partial class LocalNavigationBenchmark
         WorldCommand[] Commands, Leg[] Legs, GuardLine? Guards = null, Logistics? Supply = null,
         EntityId ExitBlocker = default, int LateWaveCount = 0, WorldBox? Bypass = null);
 
-    private static Scenario Create(string name, int workers, bool reverseJobs) => name switch
+    private static Scenario Create(string name, int workers, bool reverseJobs, bool mapBridge = false) => name switch
     {
         "mixed-terrain" => Mixed(workers, reverseJobs),
-        "bridge-one-way" or "bridge-head-on" => Bridge(name == "bridge-head-on", workers, reverseJobs),
-        "bridge-late-wave" or "bridge-repeated-waves" => LateBridgeWave(name == "bridge-repeated-waves", workers, reverseJobs),
+        "bridge-one-way" or "bridge-head-on" => Bridge(name == "bridge-head-on", workers, reverseJobs, mapBridge),
+        "bridge-late-wave" or "bridge-repeated-waves" => LateBridgeWave(name == "bridge-repeated-waves", workers, reverseJobs, mapBridge),
         "base-clear" or "base-blocked" or "base-bypass" or "base-detour" => Base(name, workers, reverseJobs),
         "supply-light" or "supply-only" or "supply-traffic" or "supply-detour" or "supply-wide" => Supply(name, workers, reverseJobs),
         "crossing-simultaneous" or "crossing-staggered" => Crossing(name == "crossing-staggered", workers, reverseJobs),
         "crossing-parallel" => ParallelTraffic(workers, reverseJobs),
         "merge-minority-alone" or "merge-main-alone" or "merge-competing" => Merge(name, workers, reverseJobs),
-        "exit-clear" or "exit-spillback" => Exit(name == "exit-spillback", workers, reverseJobs),
+        "exit-clear" or "exit-spillback" => Exit(name == "exit-spillback", workers, reverseJobs, mapBridge),
         "passing-no-bay" or "passing-bay" or "passing-bay-scripted" => Passing(name, workers, reverseJobs),
         _ => throw new ArgumentException($"Unknown local navigation case '{name}'. Cases: {string.Join(", ", Cases)}.")
     };
@@ -67,11 +67,11 @@ internal static partial class LocalNavigationBenchmark
         return new(world, types, 1280, Gate(grid, 39, 49, 27, 34), [Move(legs[0], 1)], legs.ToArray());
     }
 
-    private static Scenario Bridge(bool twoWay, int workers, bool reverseJobs)
+    private static Scenario Bridge(bool twoWay, int workers, bool reverseJobs, bool mapBridge)
     {
         var grid = Barrier(82, 58, 1024, 32, 49, 27, 30);
         UnitDefinition[] types = [new("unit", 100, body: BodyShape.Circle(384))];
-        var world = CreateWorld(grid, types, workers, reverseJobs);
+        var world = CreateBridgeWorld(grid, ref types, workers, reverseJobs, mapBridge, 32, 49, 27, 30);
         int groupCount = twoWay ? 4 : 2;
         var legs = new Leg[groupCount];
         for (int g = 0; g < groupCount; g++)
@@ -89,11 +89,11 @@ internal static partial class LocalNavigationBenchmark
         return new(world, types, 1280, Gate(grid, 32, 49, 27, 30), legs.Select((leg, i) => Move(leg, i + 1)).ToArray(), legs);
     }
 
-    private static Scenario LateBridgeWave(bool repeated, int workers, bool reverseJobs)
+    private static Scenario LateBridgeWave(bool repeated, int workers, bool reverseJobs, bool mapBridge)
     {
         var grid = Barrier(82, 58, 1024, 32, 49, 27, 30);
         UnitDefinition[] types = [new("unit", 100, body: BodyShape.Circle(384))];
-        var world = CreateWorld(grid, types, workers, reverseJobs);
+        var world = CreateBridgeWorld(grid, ref types, workers, reverseJobs, mapBridge, 32, 49, 27, 30);
         var legs = new Leg[repeated ? 6 : 4];
         for (int group = 0; group < 3; group++)
         {
@@ -210,6 +210,21 @@ internal static partial class LocalNavigationBenchmark
     private static SimulationWorld CreateWorld(NavigationGrid grid, UnitDefinition[] types, int workers, bool reverseJobs) =>
         new(types, grid.Width * grid.CellSize, grid.Height * grid.CellSize, speedPerTick: 384, navigationGrid: grid,
             navigationWorkers: workers, reverseNavigationJobs: reverseJobs, players: [new(1, "Allied", 0)]);
+
+    private static SimulationWorld CreateBridgeWorld(NavigationGrid grid, ref UnitDefinition[] types, int workers,
+        bool reverseJobs, bool mapBridge, int left, int right, int top, int bottom)
+    {
+        if (!mapBridge) return CreateWorld(grid, types, workers, reverseJobs);
+        types = [.. types, new("bridge-control", 100, movable: false, body: BodyShape.None)];
+        var blocked = Barrier(grid.Width, grid.Height, grid.CellSize, left, right, 0, 0);
+        var world = CreateWorld(blocked, types, workers, reverseJobs);
+        var anchor = world.AddInitialUnit(types.Length - 1, Center(blocked, left - 1, top));
+        var deck = from y in Enumerable.Range(top, bottom - top)
+                   from x in Enumerable.Range(left, right - left)
+                   select new GridCell(x, y);
+        world.AddInitialBridge(anchor, deck);
+        return world;
+    }
 
     private static WorldPosition Center(NavigationGrid grid, int x, int y) =>
         new(x * grid.CellSize + grid.CellSize / 2, y * grid.CellSize + grid.CellSize / 2);

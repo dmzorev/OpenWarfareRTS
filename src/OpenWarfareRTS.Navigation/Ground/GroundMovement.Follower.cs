@@ -19,14 +19,15 @@ public sealed partial class GroundMovement
             _state._localSearch.BeginTick(_navigation.Grid, _lower?.Grid);
             _navigation.ResetGroupMetrics();
             _state.GroupRouteBuildMilliseconds = 0; _state.GroupTranslating = false;
-            var passageGate = _lower is null ? _state.PassageGate : null;
+            var markedPassage = _lower is null ? _state.PassageGate : null;
+            bool useBridges = markedPassage is null && _state.HasBridgePassages;
             var alley = _lower is null && !_navigation.UsesWeightedRoutes ? _state.BaseAlley : null;
             if (alley is not null) PrepareAlley(alley, token);
-            if (passageGate is null && alley is not { Phase: not AlleyRecovery.Stage.Idle }) TryBulkStep();
+            if (markedPassage is null && alley is not { Phase: not AlleyRecovery.Stage.Idle }) TryBulkStep();
             else
             {
                 _state._bulkAllowed = false;
-                if (passageGate is not null) PreparePassage(passageGate);
+                if (markedPassage is not null) PreparePassage(markedPassage);
             }
             if (_navigation.UsesWeightedRoutes) PrepareWeightedRoutes(_navigation, token);
             else { PrepareGroupRoutes(token); PreparePointRoutes(token); }
@@ -35,6 +36,7 @@ public sealed partial class GroundMovement
                 lower.ResetGroupMetrics();
                 PrepareWeightedRoutes(lower, token);
             }
+            if (useBridges) PrepareBridgePassages(token);
             if (!_state.GroupTranslating && _state.ObserveNavigationForecast is not null) CaptureNavigationForecast(bulk: false);
             long movementStarted = _navigation.ObserveWeightedRoute is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
             for (int order = 0; order < Count; order++)
@@ -49,6 +51,9 @@ public sealed partial class GroundMovement
                 var grid = RoutePlanner(entity).Grid;
                 var entityIdentity = entity.Get<EntityIdentity>();
                 var type = _state._profiles[entityIdentity.Type];
+                var bridgeIntent = useBridges ? _state._bridgeIntent[index] : default;
+                var passageGate = markedPassage ?? bridgeIntent.Gate;
+                bool bridgeStep = useBridges && !type.Aircraft && type.Body.Kind != BodyKind.None && RoutePlanner(entity) != _lower;
                 WorldPosition waypoint;
                 if (entityNavigation.YieldFor.Value != 0)
                 {
@@ -109,6 +114,15 @@ public sealed partial class GroundMovement
                     entityNavigation.PathCursor = entityNavigation.PathLength = 0;
                     if (entityNavigation.Route is { } routeBeforeApproach) routeBeforeApproach.HasWaypoint = false;
                 }
+                // Finish draining the deck before a changed order sends a body back into its own stream.
+                if (bridgeStep && passageGate is not null && entityNavigation.YieldFor == default &&
+                    passageGate.TryDrainReversingBody(entitySpatial.Position, entityMotion.Target, type.Body, out var departure) &&
+                    ClearTerrain(index, entitySpatial.Position, departure))
+                {
+                    waypoint = departure;
+                    entityNavigation.PathCursor = entityNavigation.PathLength = 0;
+                    if (entityNavigation.Route is { } routeBeforeDeparture) routeBeforeDeparture.HasWaypoint = false;
+                }
                 waypoint = GroundPosition(waypoint, entitySpatial.Position.Elevation, grid);
                 int remainder = entityMotion.MovementRemainder;
                 var next = TerrainStep(entitySpatial.Position, ref entityMotion, type.Locomotor, waypoint, grid);
@@ -124,13 +138,22 @@ public sealed partial class GroundMovement
                 bool held = false;
                 if (passageGate is not null && !type.Aircraft && type.Body.Kind != BodyKind.None)
                 {
-                    entry = passageGate.Entry(entitySpatial.Position, next, entityMotion.Target, type.Body);
-                    mouthEntry = passageGate.MouthEntry(entitySpatial.Position, next, type.Body);
+                    if (markedPassage is not null)
+                    {
+                        entry = passageGate.Entry(entitySpatial.Position, next, entityMotion.Target, type.Body);
+                        mouthEntry = passageGate.MouthEntry(entitySpatial.Position, next, type.Body);
+                    }
+                    else if (bridgeIntent.Direction != 0)
+                    {
+                        var target = passageGate.BeyondMouth(entityMotion.Target, bridgeIntent.Direction);
+                        entry = passageGate.Entry(entitySpatial.Position, next, target, type.Body);
+                    }
                     held = entry != 0 && passageGate.Hold(entry, entityIdentity.Id) ||
                         mouthEntry != 0 && passageGate.HoldMouth(mouthEntry, entityMotion.Target);
                 }
+                if (bridgeStep && !held) held = !CheckBridgeMouth(entitySpatial.Position, next, type.Body);
                 // A denied forward step can still reveal a vehicle that needs the bank cleared.
-                bool terrain = (!held || passageGate!.ClearsApproaches) && ClearTerrain(type, entitySpatial.Position, next, grid);
+                bool terrain = (!held || passageGate is { ClearsApproaches: true }) && ClearTerrain(type, entitySpatial.Position, next, grid);
                 EntityId blockedBy = default;
                 var body = terrain ? _motion.Resolve(entityIdentity.Id) : default;
                 bool clear = terrain && _motion.ClearMove(body, next, out blockedBy);
@@ -162,9 +185,14 @@ public sealed partial class GroundMovement
                 {
                     if (entry != 0) passageGate!.Entered(entityIdentity.Id);
                     if (mouthEntry != 0) passageGate!.EnteredMouth();
+                    if (bridgeStep) CheckBridgeMouth(entitySpatial.Position, next, type.Body, commit: true);
                     entitySpatial.Position = next; entityNavigation.LastProgressTick = Tick;
                     _motion.SetEnd(body, next); entityNavigation.WaitTicks = 0;
                     if (entityNavigation.YieldFor.Value == 0 && next == entityMotion.Target) entityMotion.Moving = false;
+                    if (bridgeStep && !entityMotion.Moving)
+                        foreach (var gate in _state._bridgePassages.Values)
+                            if (gate.IsOpen && gate.NearMouth(next, type.Body))
+                                gate.Observe(next, next, type.Body, moving: false, progressing: false);
                     if (next == waypoint && entityNavigation.PathCursor < entityNavigation.PathLength) entityNavigation.PathCursor++;
                     if (entityNavigation.PathCursor == entityNavigation.PathLength && entityNavigation.PathLength > 0 && entityNavigation.Route is { } route)
                     { entityNavigation.PathLength = entityNavigation.PathCursor = 0; route.HasWaypoint = false; }
@@ -217,14 +245,15 @@ public sealed partial class GroundMovement
             var other = _entityHandles[obstacle];
             if (!gate.OpposedAtExit(position, target, other.Get<SpatialState>().Position, other.Get<MotionState>().Target)) return false;
 
+            var oriented = gate.Orient(position);
             int stride = Math.Max(Math.Abs(next.X - position.X), Math.Abs(next.Y - position.Y)) / 2;
             if (stride == 0) return false;
-            int side = Math.Sign(target.Y - position.Y);
+            int side = Math.Sign(gate.Orient(target).Y - oriented.Y);
             if (side == 0) side = actor.Get<EntityIdentity>().Id.Value % 2 == 0 ? 1 : -1;
             // A short lateral step can fit when the regular detour samples leave two bodies stuck.
             for (int attempt = 0; attempt < 2; attempt++, side = -side)
             {
-                var candidate = GroundPosition(position with { Y = position.Y + side * stride }, position.Elevation, grid);
+                var candidate = GroundPosition(gate.Orient(oriented with { Y = oriented.Y + side * stride }), position.Elevation, grid);
                 if (!ClearTerrain(index, position, candidate) || !_motion.ClearMove(body, candidate, out _)) continue;
                 step = candidate;
                 return true;

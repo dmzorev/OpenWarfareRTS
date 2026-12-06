@@ -69,6 +69,7 @@ OrderChecks.Run(Test);
 WeaponChecks.Run(Test);
 AviationChecks.Run(Test);
 DroneEscortChecks.Run(Test);
+UtilityDroneChecks.Run(Test);
 AirOperationsChecks.Run(Test);
 InterceptionChecks.Run(Test);
 Test("Bridges: collapse, detour, repair and field cache invalidation", () =>
@@ -86,6 +87,12 @@ Test("Bridges: combat collapse uses positions after movement", () =>
 Test("Bridges: a group resumes its distinct destinations after repair", () =>
     Check(BridgeScenario.VerifyGroup(1, false) == BridgeScenario.VerifyGroup(4, true), "Bridge group differs by worker count."));
 Test("Bridges: attack and repair from either bank under fog", BridgeScenario.VerifyBothBanks);
+Test("Bridges: occupied exit, reversal, and a restored queue in both orientations", () =>
+{
+    foreach (bool alongY in new[] { false, true })
+        Check(BridgeScenario.VerifyAdmission(1, false, alongY) == BridgeScenario.VerifyAdmission(4, true, alongY),
+            "Bridge admission differs by worker count.");
+});
 Test("Bridges: hold on a bridge and fire between deck and shore", BridgeScenario.VerifyDeckCombat);
 Test("Bridges: simultaneous passage above and below, snapshot and collapse", BridgeScenario.VerifyUnderpass);
 Test("Bridges: the slab blocks cross-level sight, cliff shots and fire paths", BridgeScenario.VerifyUnderpassCombat);

@@ -36,6 +36,13 @@ public sealed partial class GroundMovement
                 ref var entitySpatial = ref entity.Get<SpatialState>();
                 ref var entityMotion = ref entity.Get<MotionState>();
                 var next = StepTowards(entitySpatial.Position, entityMotion.Target);
+                if (_state.HasBridgePassages)
+                {
+                    var type = _state._profiles[entity.Get<EntityIdentity>().Type];
+                    foreach (var gate in _state._bridgePassages.Values)
+                        if (gate.IsOpen && gate.MouthEntry(entitySpatial.Position, next, type.Body) != 0)
+                        { _state._bulkAllowed = false; return; }
+                }
                 if (!TerrainGeometry.Clear(grid, entitySpatial.Position, next, MotionIndex.BodyRadius) ||
                     !_motion.ClearMove(entity.Get<EntityIdentity>().Id, next, out _, ignoreCohort: true)) { _state._bulkAllowed = false; return; }
             }

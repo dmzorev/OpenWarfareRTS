@@ -333,10 +333,16 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             if (IsAircraft(entity) && type.Flight!.Ammo > 0 && type.States.Contains("spent") && entity.Get<FlightState>().Ammo == 0)
                 states |= type.StateMask("spent");
             var carrier = TransportSystem.Project(_transport, entity, type, ref states, out var spatial);
+            bool docked = IsDockedDrone(entityIdentity.Id);
+            if (docked)
+            {
+                carrier = _droneControllers[entityIdentity.Id].Controller;
+                spatial = EscortOrderSource(_entityHandles[_indices[carrier]]).Get<SpatialState>();
+            }
             var facing = entityPresentation;
             CargoDescent drop = default;
             bool externalCargo = false;
-            if (carrier != default)
+            if (carrier != default && !docked)
             {
                 var host = _entityHandles[_indices[carrier]];
                 drop = host.Has<FlightState>() ? _transport!.CargoDrop(host, entityIdentity.Id, host.Get<OrderState>(), host.Get<FlightState>()) : default;
@@ -374,7 +380,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                         EscortDesignationWeapon(entity, requireDeployed: true) is not null,
                     EscortReturning = _escortSorties.Count != 0 && _escortSorties.TryGetValue(entityIdentity.Id, out var sortie) &&
                         sortie.Phase is SortiePhase.Returning or SortiePhase.Reloading,
-                    Flight = IsAircraft(entity) ? new(entity.Get<FlightState>().Phase, entity.Get<FlightState>().Ammo, type.Flight!.Ammo, entity.Get<FlightState>().Base, entity.Get<FlightState>().Slot, Airborne(entity)) : default };
+                    Flight = IsAircraft(entity) ? new(entity.Get<FlightState>().Phase, entity.Get<FlightState>().Ammo, type.Flight!.Ammo, entity.Get<FlightState>().Base, entity.Get<FlightState>().Slot, !docked && Airborne(entity)) : default };
             weaponOffset += entityCombat.Weapons.Length;
         }
     }
@@ -413,6 +419,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             if (_escorts.Count != 0) { writer.Write(-41); WriteEscorts(writer); }
             if (_escortSorties.Count != 0) { writer.Write(-43); WriteEscortSorties(writer); }
             if (_escortReplacements.Count != 0) { writer.Write(-44); WriteEscortReplacements(writer); }
+            if (HasDroneHangarState) { writer.Write(-47); WriteDroneHangars(writer); }
             writer.Write(Tick); writer.Write(Width); writer.Write(Depth);
             writer.Write(TickRate); writer.Write(SpeedPerTick); writer.Write(NextEntityId); writer.Write(_random.State);
             writer.Write(_types.Length);
@@ -485,6 +492,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         }
         if (command.Kind == CommandKind.SetStance) { ApplyStance(command); return; }
         if (command.Kind == CommandKind.ReloadDrone) { ApplyDroneReload(command); return; }
+        if (command.Kind is CommandKind.LaunchDrones or CommandKind.RecallDrones) { ApplyDronePatrol(command); return; }
         if (command.Kind is CommandKind.UseAbility or CommandKind.SetAutoCast) { ApplyAbility(command); return; }
         if (command.Kind is CommandKind.EnqueueTask or CommandKind.CancelTasks or CommandKind.PlaceProduced or CommandKind.SetRally)
         {
@@ -613,6 +621,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
     {
         var actor = _entityHandles[index];
         var id = actor.Get<EntityIdentity>().Id;
+        wreck &= !IsDockedDrone(id);
         RemoveEscortLinks(id, wreck);
         index = _indices[id];
         if (IsBridge(id))
@@ -670,6 +679,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             return true;
         }
         NavigationMap? pursuitMap = null;
+        WorldPosition? projectedFrom = null;
         if (_navigation is not null)
         {
             var planner = SelectRoutePlanner(entityIdentity.Type, entitySpatial.Position, position);
@@ -690,7 +700,11 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             }
             if (!found)
             { EmitEvent(new(Tick, WorldEventKind.NoRoute, entityIdentity.Id, position, entityIdentity.Type)); return false; }
-            if (resolved != position) EmitEvent(new(Tick, WorldEventKind.DestinationAdjusted, entityIdentity.Id, resolved, entityIdentity.Type));
+            if (resolved != position)
+            {
+                projectedFrom = position;
+                EmitEvent(new(Tick, WorldEventKind.DestinationAdjusted, entityIdentity.Id, resolved, entityIdentity.Type));
+            }
             position = resolved;
             if (_underpassNavigation is not null)
             {
@@ -705,7 +719,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         var target = _mechanics.SpatialMovement || _underpassNavigation is not null
             ? position : GroundPosition(position, entitySpatial.Position.Elevation);
         if (requireMove && target == entitySpatial.Position) return false;
-        if (pursuitMap is not null && _groundMovement.TryRetargetPursuit(entity, target, pursuitMap)) return true;
+        if (pursuitMap is not null && _groundMovement.TryRetargetPursuit(entity, target, pursuitMap, projectedFrom, StepCancellation)) return true;
         GroundMovement.SetTarget(entity, target, _navigation);
         return true;
     }

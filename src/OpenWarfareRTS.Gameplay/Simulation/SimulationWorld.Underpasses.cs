@@ -50,7 +50,7 @@ public sealed partial class SimulationWorld
 
         var planner = new NavigationMap(lower, GameplayNavigation.Build(lower, _types), workers, 2, 8, reverseJobs, null,
             _mechanics.UseCoarseCorridors);
-        AddInitialBridge(actor, cells.Select(cell => new GridCell(cell % upper.Width, cell / upper.Width)), terrain);
+        AddInitialBridge(actor, cells.Select(cell => new GridCell(cell % upper.Width, cell / upper.Width)), terrain, admitTraffic: false);
         _underpassBase = lower;
         _underpassBridge = actor;
         _underpassDeckElevation = level;

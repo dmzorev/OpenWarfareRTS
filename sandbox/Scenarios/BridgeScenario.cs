@@ -184,6 +184,95 @@ internal static class BridgeScenario
         return world.Report().StateHash;
     }
 
+    internal static string VerifyAdmission(int workers, bool reverseJobs, bool alongY)
+    {
+        const int row = 7;
+        using var world = CreateTraffic(workers, reverseJobs, out var first, out var following, out var opposite, out var blocker);
+        var firstGoal = Point(17, row);
+        var followingGoal = Point(17, row - 2);
+        var returnGoal = Point(6, row - 2);
+        var oppositeGoal = Point(3, row);
+        var start = Pose(world, first).Current;
+        Step(world, CommandKind.Move, first, position: firstGoal);
+        for (int i = 0; i < 12; i++)
+        {
+            Check(!OnDeck(first), "Traffic entered a deck with its exit occupied.");
+            world.Step();
+        }
+        Check(Pose(world, first).Order.Destination == firstGoal && Along(Pose(world, first).Current) >= Along(start),
+            "Waiting at the bridge changed the order.");
+        world.Step([new(world.Tick + 1, 0, 1, CommandKind.Move, blocker, Point(14, row + 2)),
+            new(world.Tick + 1, 0, 2, CommandKind.Move, following, followingGoal)]);
+        Until(world, () => OnDeck(first), "A cleared exit did not admit its queue.");
+        Until(world, () => OnDeck(following), "The follower did not enter the deck.");
+        Check(OnDeck(first), "A reversal must start with two actors on the deck.");
+
+        world.Step([new(world.Tick + 1, 0, 1, CommandKind.Stop, first),
+            new(world.Tick + 1, 0, 2, CommandKind.Move, opposite, oppositeGoal)]);
+        var stopped = Pose(world, first).Current;
+        for (int i = 0; i < 16; i++)
+        {
+            world.Step();
+            Check(Pose(world, first).Current == stopped, "The stop order did not leave its occupant on the deck.");
+            Check(!OnDeck(opposite), "Stopping on the deck let the opposite stream enter.");
+        }
+        using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), () =>
+            CreateTraffic(1, !reverseJobs, out _, out _, out _, out _));
+        bool cleared = false, drained = false;
+        Advance([new(world.Tick + 1, 0, 1, CommandKind.Move, first, returnGoal)]);
+        for (int i = 0; i < 256; i++)
+        {
+            if (!cleared && OnDeck(first))
+                Check(!OnDeck(opposite), "A reversal on the occupied deck admitted opposing traffic.");
+            cleared |= !OnDeck(first);
+            drained |= Along(Pose(world, first).Current) > Along(stopped);
+            if (Pose(world, first).Current == returnGoal && Pose(world, following).Current == followingGoal &&
+                Pose(world, opposite).Current == oppositeGoal)
+            {
+                Check(drained, "A reversal did not drain the original stream before entering the other direction.");
+                return world.Report().StateHash;
+            }
+            Advance([]);
+        }
+        throw new InvalidOperationException("The reversing unit or the opposite queue did not reach its goal.");
+
+        void Advance(WorldCommand[] commands)
+        {
+            world.Step(commands);
+            restored.Step(commands);
+            Check(restored.Report() == world.Report() && restored.Events.SequenceEqual(world.Events),
+                "Snapshot restoration changed a bridge queue.");
+        }
+
+        WorldPosition Point(int x, int y) => alongY ? Cell(y, x) : Cell(x, y);
+        int Along(WorldPosition point) => alongY ? point.Y : point.X;
+        bool OnDeck(EntityId actor)
+        {
+            int position = Along(Pose(world, actor).Current);
+            return position + BodyShape.Default.HalfWidth > RiverStart * Size &&
+                position - BodyShape.Default.HalfWidth < RiverEnd * Size;
+        }
+
+        SimulationWorld CreateTraffic(int count, bool reverse, out EntityId incoming, out EntityId follower,
+            out EntityId other, out EntityId parked)
+        {
+            GridCell Grid(int x, int y) => alongY ? new(y, x) : new(x, y);
+            var river = Enumerable.Range(0, Width).SelectMany(y =>
+                Enumerable.Range(RiverStart, RiverEnd - RiverStart).Select(x => Grid(x, y)));
+            var grid = new NavigationGrid(Width, Width, river);
+            var simulation = new SimulationWorld(Types.Take(2), Width * Size, Width * Size,
+                speedPerTick: 256, navigationGrid: grid, navigationWorkers: count, reverseNavigationJobs: reverse,
+                players: [new(1, "First"), new(2, "Following")]);
+            var bridgeId = simulation.AddInitialUnit(1, Point(7, row - 2));
+            simulation.AddInitialBridge(bridgeId, Enumerable.Range(RiverStart, RiverEnd - RiverStart).Select(x => Grid(x, row)));
+            incoming = simulation.AddInitialUnit(0, Point(RiverStart - 1, row), 1);
+            follower = simulation.AddInitialUnit(0, Point(RiverStart - 2, row), 2);
+            other = simulation.AddInitialUnit(0, Point(16, row), 1);
+            parked = simulation.AddInitialUnit(0, Point(RiverEnd, row), 1);
+            return simulation;
+        }
+    }
+
     internal static void VerifyBothBanks()
     {
         foreach (var projectile in new[] { ProjectileKind.Hitscan, ProjectileKind.Cannon, ProjectileKind.Missile, ProjectileKind.Grenade })

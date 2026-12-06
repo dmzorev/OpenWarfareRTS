@@ -85,6 +85,9 @@ public sealed record EntityDefinition
             throw new ArgumentException("Invalid spatial, capture or health capability for supply.");
         if (armament?.Abilities.Any(a => a.Kind == AbilityKind.Harvest) == true && supply?.Role != SupplyRole.Truck)
             throw new ArgumentException("Harvest requires a supply truck.");
+        if (droneEscort is { Role: not DroneEscortRole.Combat } escort && (spatial?.Movable != true || flight is not null ||
+            (escort.Role == DroneEscortRole.Engineering ? constructionRange <= 0 : supply?.Role != SupplyRole.Truck)))
+            throw new ArgumentException("Utility escorts require a mobile ground builder or supply truck matching their role.");
         var variants = (upgrades ?? []).OrderBy(u => u.Id, StringComparer.Ordinal).ToArray();
         if (variants.Length > 8 || variants.Select(u => u.Id).Distinct(StringComparer.Ordinal).Count() != variants.Length ||
             variants.Count(u => u.Default) > 1)

@@ -8,7 +8,7 @@ using OpenWarfareRTS.Core.Orders;
 
 public partial class Sandbox
 {
-    private static readonly Key[] QuickOrderSlots = [Key.Q, Key.W, Key.E, Key.R, Key.T];
+    private static readonly Key[] QuickOrderSlots = [Key.Q, Key.W, Key.E, Key.R, Key.T, Key.Y];
     private readonly Dictionary<UnitActionKind, (Button Button, Label Badge)> _quickOrders = new();
     private readonly Dictionary<Key, UnitActionKind> _quickOrderKeys = new();
     private readonly Dictionary<string, string> _displacedPanelKeys = new(StringComparer.OrdinalIgnoreCase);
@@ -23,12 +23,17 @@ public partial class Sandbox
             : type.Flight is { NeedsRunway: false } && (actor.DroneController == default || type.Weapon?.ConsumesSource == true);
     }
 
+    private bool SupportsDronePatrol(EntityPose actor) => !actor.Construction.Active &&
+        _catalog!.Units[actor.UnitType].EscortFor(actor.Upgrade.Completed)?.Deployment == DroneDeployment.TogglePatrol;
+
     private void AddQuickOrders()
     {
         Add(UnitActionKind.UnloadAt, "action-unload");
         Add(UnitActionKind.ReturnToBase, "action-rally");
         Add(UnitActionKind.Land, "action-deploy");
         Add(UnitActionKind.ReloadDrone, "action-upgrade");
+        Add(UnitActionKind.LaunchDrones, "action-deploy");
+        Add(UnitActionKind.RecallDrones, "action-rally");
 
         void Add(UnitActionKind kind, string icon)
         {
@@ -66,6 +71,7 @@ public partial class Sandbox
                 {
                     UnitActionKind.UnloadAt => actors.Any(p => _loadedTransports.Contains(p.Id)),
                     UnitActionKind.ReloadDrone => actors.Any(p => _recallableDroneOperators.Contains(p.Id)),
+                    UnitActionKind.LaunchDrones or UnitActionKind.RecallDrones => actors.Any(SupportsDronePatrol),
                     _ => actors.Any(p => SupportsAirOrder(p, kind))
                 };
                 button.Visible = enabled || kind == UnitActionKind.ReloadDrone && actors.Any(p =>
@@ -83,6 +89,8 @@ public partial class Sandbox
                     UnitActionKind.UnloadAt => "Высадить всех",
                     UnitActionKind.ReturnToBase => "Вернуться на базу",
                     UnitActionKind.Land => ambush ? landing ? "Посадка / засада" : "Засада" : "Посадка",
+                    UnitActionKind.LaunchDrones => "Выпустить дроны",
+                    UnitActionKind.RecallDrones => "Вернуть дроны в ангар",
                     _ => "Отозвать дрон"
                 };
                 button.Disabled = !enabled;

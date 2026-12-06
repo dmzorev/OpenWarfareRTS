@@ -146,7 +146,7 @@ public sealed partial class SimulationWorld
     internal LiveObservationFields? ModelObservation(uint viewer, EntityId id)
     {
         if (!TryGetEntity(id, out var entity)) return null;
-        if (InTransit(id) && entity.Get<OwnershipState>().Owner != viewer) return null;
+        if ((InTransit(id) || IsDockedDrone(id)) && entity.Get<OwnershipState>().Owner != viewer) return null;
         if (ObservationPlayers.Count == 0) return LiveObservationFields.All;
         if (_sensors is { } sensors)
         {

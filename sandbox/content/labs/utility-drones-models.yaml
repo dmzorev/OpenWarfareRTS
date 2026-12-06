@@ -1,0 +1,6 @@
+lab-supply-drone:
+  Inherits: construction-drone
+  Model:
+    Scale: 0.42
+    States:
+      loaded: { Tint: [1, 0.86, 0.5] }

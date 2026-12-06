@@ -1,8 +1,8 @@
 namespace OpenWarfareRTS.Core.Navigation;
 
-// shortcut: one marked straight ground passage; generalize after testing irregular mouths and alternative routes.
+// shortcut: a straight rectangular passage with two mouths.
 internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchSize = PassageAdmission.DefaultBatchSize,
-    bool clearApproaches = false)
+    bool clearApproaches = false, bool alongY = false)
 {
     internal const int DefaultBatchSize = 32;
     private readonly int _batchSize = batchSize > 0 ? batchSize : throw new ArgumentOutOfRangeException(nameof(batchSize));
@@ -11,8 +11,20 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
     private int WestApproach => _westHold - 4 * cellSize;
     private int EastApproach => _eastHold + 4 * cellSize;
     private int _direction, _admitted;
+    private int _occupantDirections;
     private bool _eastWaiting, _westWaiting, _occupied, _draining, _eastBlocked, _westBlocked;
     internal int ActiveDirection => _direction;
+    internal bool IsOpen { get; set; } = true;
+    internal bool HasAdmission => _direction != 0;
+    internal WorldBox Bounds => alongY ? new(bounds.MinY, bounds.MinX, bounds.MaxY, bounds.MaxX) : bounds;
+    internal WorldBox ApproachBounds
+    {
+        get
+        {
+            int margin = HoldDistance(bounds, cellSize) + 4 * cellSize;
+            return new(Bounds.MinX - margin, Bounds.MinY - margin, Bounds.MaxX + margin, Bounds.MaxY + margin);
+        }
+    }
     internal bool ClearsApproaches => clearApproaches && bounds.MaxY - bounds.MinY <= cellSize;
     internal int Waits { get; private set; }
     internal int ExitWaits { get; private set; }
@@ -21,26 +33,35 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
     internal void BeginTick()
     {
         _eastWaiting = _westWaiting = _occupied = _draining = _eastBlocked = _westBlocked = false;
+        _occupantDirections = 0;
         Waits = ExitWaits = 0;
     }
 
-    internal void Observe(WorldPosition position, WorldPosition target, BodyShape body, bool moving, bool progressing)
+    internal void Observe(WorldPosition position, WorldPosition target, BodyShape body, bool moving, bool progressing,
+        bool approaching = true)
     {
+        position = Orient(position);
+        target = Orient(target);
+        body = Orient(body);
         int left = position.X - body.HalfWidth, right = position.X + body.HalfWidth;
         int direction = moving ? Direction(target) : 0;
-        if (direction > 0)
+        if (approaching && direction > 0)
         {
             if (right <= bounds.MinX && right >= WestApproach) _eastWaiting = true;
             if (_direction == direction && right > _westHold && right <= bounds.MinX && progressing) _draining = true;
         }
-        else if (direction < 0)
+        else if (approaching && direction < 0)
         {
             if (left >= bounds.MaxX && left <= EastApproach) _westWaiting = true;
             if (_direction == direction && left < _eastHold && left >= bounds.MaxX && progressing) _draining = true;
         }
 
         if (position.Y + body.HalfHeight <= bounds.MinY || position.Y - body.HalfHeight >= bounds.MaxY) return;
-        if (right > bounds.MinX && left < bounds.MaxX) _occupied = true;
+        if (right > bounds.MinX && left < bounds.MaxX)
+        {
+            _occupied = true;
+            _occupantDirections |= direction > 0 ? 1 : direction < 0 ? 2 : 0;
+        }
         // A queue held outside a mouth does not close the opposite exit.
         int middle = bounds.MinX + (bounds.MaxX - bounds.MinX) / 2;
         if (right > middle && left < _eastExit &&
@@ -49,9 +70,11 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
             (direction == 0 || !progressing && (direction < 0 || right > bounds.MinX))) _westBlocked = true;
     }
 
-    internal void SelectDirection()
+    internal void SelectDirection(bool initializeOccupied = false)
     {
         // Let admitted traffic on the approach finish while it is still making progress.
+        if (initializeOccupied && _occupied && _direction == 0)
+            _direction = _occupantDirections == 1 ? 1 : _occupantDirections == 2 ? -1 : 0;
         if (_occupied || _draining) return;
         bool east = _eastWaiting && !_eastBlocked, west = _westWaiting && !_westBlocked;
         int next = _direction;
@@ -66,6 +89,9 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
     {
         waypoint = default;
         if (!ClearsApproaches) return false;
+        position = Orient(position);
+        target = Orient(target);
+        body = Orient(body);
         int direction = Direction(target);
         if (direction == 0) return false;
 
@@ -77,7 +103,7 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
             left <= EastApproach && left >= bounds.MaxX;
         if (approaching && _direction != 0 && _direction != direction)
         {
-            waypoint = position with { Y = sideY };
+            waypoint = Orient(position with { Y = sideY });
             return true;
         }
 
@@ -86,12 +112,12 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
         int exitWest = Math.Max(target.X, WestApproach - 2 * cellSize);
         if (direction > 0 && left >= bounds.MaxX && position.X < exitEast && target.X > EastApproach)
         {
-            waypoint = position with { X = exitEast, Y = sideY };
+            waypoint = Orient(position with { X = exitEast, Y = sideY });
             return true;
         }
         if (direction < 0 && right <= bounds.MinX && position.X > exitWest && target.X < WestApproach)
         {
-            waypoint = position with { X = exitWest, Y = sideY };
+            waypoint = Orient(position with { X = exitWest, Y = sideY });
             return true;
         }
         return false;
@@ -99,6 +125,10 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
 
     internal int Entry(WorldPosition from, WorldPosition next, WorldPosition target, BodyShape body)
     {
+        from = Orient(from);
+        next = Orient(next);
+        target = Orient(target);
+        body = Orient(body);
         int direction = Direction(target);
         int frontEast = from.X + body.HalfWidth, frontWest = from.X - body.HalfWidth;
         // Leave the receiving bank room while the other direction owns the passage.
@@ -126,6 +156,9 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
 
     internal int MouthEntry(WorldPosition from, WorldPosition next, BodyShape body)
     {
+        from = Orient(from);
+        next = Orient(next);
+        body = Orient(body);
         if (Math.Max(from.Y, next.Y) + body.HalfHeight <= bounds.MinY ||
             Math.Min(from.Y, next.Y) - body.HalfHeight >= bounds.MaxY) return 0;
         if (from.X + body.HalfWidth <= bounds.MinX && next.X + body.HalfWidth > bounds.MinX) return 1;
@@ -133,11 +166,11 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
         return 0;
     }
 
-    internal bool HoldMouth(int entry, WorldPosition target)
+    internal bool HoldMouth(int entry, WorldPosition target, bool draining = false)
     {
-        if (_direction == 0 && Direction(target) == 0 && !_occupied) return false;
+        if (_direction == 0 && Direction(Orient(target)) == 0 && !_occupied) return false;
         bool blocked = entry > 0 ? _eastBlocked : _westBlocked;
-        if (entry == _direction && !blocked) return false;
+        if (entry == _direction && !blocked && (!draining || _occupantDirections != 3)) return false;
         Waits++;
         if (blocked) ExitWaits++;
         return true;
@@ -156,6 +189,10 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
 
     internal bool LeavingTowardQueue(WorldPosition position, WorldPosition target, WorldPosition other, WorldPosition otherTarget)
     {
+        position = Orient(position);
+        target = Orient(target);
+        other = Orient(other);
+        otherTarget = Orient(otherTarget);
         int direction = Direction(target);
         if (direction == 0 || direction != -Direction(otherTarget)) return false;
         int extension = ClearsApproaches ? 4 * cellSize : 0;
@@ -166,6 +203,10 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
     internal bool BeyondSameExit(WorldPosition position, WorldPosition target, WorldPosition other, WorldPosition otherTarget)
     {
         if (bounds.MaxY - bounds.MinY > cellSize) return false;
+        position = Orient(position);
+        target = Orient(target);
+        other = Orient(other);
+        otherTarget = Orient(otherTarget);
         int direction = Direction(target);
         if (direction != Direction(otherTarget)) return false;
         return direction > 0 && position.X >= _eastExit && other.X >= _eastExit ||
@@ -176,6 +217,43 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
         bounds.MaxY - bounds.MinY <= cellSize ? cellSize : 3 * (bounds.MaxY - bounds.MinY);
 
     private int Direction(WorldPosition target) => target.X >= _eastExit ? 1 : target.X <= _westExit ? -1 : 0;
+
+    internal WorldPosition Orient(WorldPosition point) => alongY ? new(point.Y, point.X, point.Elevation) : point;
+    private BodyShape Orient(BodyShape body) => alongY && body.Kind == BodyKind.Box ? BodyShape.Box(body.HalfHeight, body.HalfWidth) : body;
+    internal WorldPosition BeyondMouth(WorldPosition target, int direction)
+    {
+        var point = Orient(target);
+        return Orient(point with { X = direction > 0 ? Math.Max(point.X, _eastExit) : Math.Min(point.X, _westExit) });
+    }
+
+    internal bool TryDrainReversingBody(WorldPosition position, WorldPosition target, BodyShape body, out WorldPosition waypoint)
+    {
+        waypoint = default;
+        if (!_occupied || _direction == 0 || Direction(Orient(target)) != -_direction) return false;
+        position = Orient(position);
+        body = Orient(body);
+        if (position.Y + body.HalfHeight <= bounds.MinY || position.Y - body.HalfHeight >= bounds.MaxY) return false;
+        int left = position.X - body.HalfWidth, right = position.X + body.HalfWidth;
+        bool reversingInside = _occupantDirections == 3 && right > bounds.MinX && left < bounds.MaxX;
+        bool receivingEdge = _direction > 0 ? left >= bounds.MaxX && left < _eastExit :
+            right <= bounds.MinX && right > _westExit;
+        if (!reversingInside && !receivingEdge) return false;
+
+        int exit = _direction > 0 ? _eastExit + body.HalfWidth : _westExit - body.HalfWidth;
+        waypoint = Orient(position with { X = exit });
+        return true;
+    }
+
+    internal bool NearMouth(WorldPosition position, BodyShape body)
+    {
+        long distance = cellSize + Math.Max(body.HalfWidth, body.HalfHeight);
+        return Bounds.DistanceSquared(position) <= distance * distance;
+    }
+    internal void Close()
+    {
+        IsOpen = false;
+        _direction = _admitted = 0;
+    }
 
     internal void WriteState(BinaryWriter writer)
     {
@@ -188,7 +266,8 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
     {
         _direction = archive.Value(_direction);
         _admitted = archive.Value(_admitted);
-        if (_direction is < -1 or > 1 || _admitted < 0 || _admitted > _batchSize || _direction == 0 && _admitted != 0)
+        if (_direction is < -1 or > 1 || _admitted < 0 || _admitted > _batchSize ||
+            _direction == 0 && _admitted != 0 || !IsOpen && _direction != 0)
             throw new InvalidDataException("Invalid passage admission state.");
     }
 }

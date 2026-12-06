@@ -30,7 +30,7 @@ public sealed partial class SimulationWorld
         {
             int drone = Array.FindIndex(_types, type => type.Id == escort.Unit);
             if (drone < 0 || !escort.CanUse(_types[drone]))
-                throw new ArgumentException($"{controller.Id} requires an armed hover escort or an unarmed forward-flight escort.");
+                throw new ArgumentException($"{controller.Id} requires an escort matching {escort.Role}.");
             _escortTypes.TryAdd(escort.Unit, drone);
         }
     }
@@ -54,7 +54,7 @@ public sealed partial class SimulationWorld
             for (int slot = 0; slot < escorts.Drones.Length; slot++)
             {
                 var id = escorts.Drones[slot];
-                if (id == default) continue;
+                if (id == default || IsDockedDrone(id)) continue;
                 int index = _indices[id];
                 var drone = _entityHandles[index];
                 var flight = drone.Get<FlightState>();
@@ -123,17 +123,27 @@ public sealed partial class SimulationWorld
         uint owner = controller.Get<OwnershipState>().Owner;
         if (owner == 0 || !EscortActive(controller)) return false;
         var identity = controller.Get<EntityIdentity>();
-        int type = _escortTypes[EscortProfile(controller)!.Unit];
+        var profile = EscortProfile(controller)!;
+        bool onboard = profile.Deployment != DroneDeployment.Airborne;
+        int type = _escortTypes[profile.Unit];
         var droneType = _types[type];
         if (Width < 2 * droneType.Body.HalfWidth || Depth < 2 * droneType.Body.HalfHeight) return false;
         InitializeFlightTerrain();
-        var point = EscortPatrolPoint(controller, droneType, slot);
-        point = point with { Elevation = FlightCruiseAt(point, droneType) };
-        if (!FlightPlacementAllowed(droneType, point, owner)) return false;
+        var point = onboard ? EscortPosition(controller) : EscortPatrolPoint(controller, droneType, slot);
+        if (!onboard)
+        {
+            point = point with { Elevation = FlightCruiseAt(point, droneType) };
+            if (!FlightPlacementAllowed(droneType, point, owner)) return false;
+        }
         var drone = Spawn(type, point, owner);
         state.Drones[slot] = drone;
         _droneControllers.Add(drone, (identity.Id, slot));
-        if (EscortProfile(controller)!.ReloadTicks != 0) _escortSorties.Add(drone, new());
+        if (profile.ReloadTicks != 0) _escortSorties.Add(drone, new());
+        if (onboard)
+        {
+            int index = _indices[drone];
+            DockDrone(index, _entityHandles[index], point, profile.ReloadTicks);
+        }
         EmitEvent(new(Tick, WorldEventKind.Spawned, drone, point, type, Owner: owner));
         return true;
     }
@@ -170,6 +180,7 @@ public sealed partial class SimulationWorld
 
     private void RemoveEscortLinks(EntityId id, bool wreck, bool removingController = true)
     {
+        _patrollingDroneCarriers.Remove(id.Value);
         DetachEscort(id);
         _escortSorties.Remove(id);
         if (!_escorts.TryGetValue(id.Value, out var state)) return;
@@ -207,6 +218,7 @@ public sealed partial class SimulationWorld
     private void DetachEscort(EntityId id)
     {
         if (!_droneControllers.Remove(id, out var link)) return;
+        _dockedDrones.Remove(id);
         var state = _escorts[link.Controller.Value];
         state.Drones[link.Slot] = default;
         var controller = _entityHandles[_indices[link.Controller]];
@@ -250,9 +262,10 @@ public sealed partial class SimulationWorld
     private WeaponDefinition? EscortDesignationWeapon(Entity controller, bool requireDeployed = false)
     {
         var identity = controller.Get<EntityIdentity>();
-        if (!_escorts.TryGetValue(identity.Id.Value, out var escorts) || !EscortActive(controller)) return null;
+        if (!_escorts.TryGetValue(identity.Id.Value, out var escorts) ||
+            EscortProfile(controller) is not { Role: DroneEscortRole.Combat } profile || !EscortActive(controller)) return null;
         if ((requireDeployed || escorts.NextSlot == escorts.Drones.Length) && !Array.Exists(escorts.Drones, id => id != default)) return null;
-        return _types[_escortTypes[EscortProfile(controller)!.Unit]].Weapon;
+        return _types[_escortTypes[profile.Unit]].Weapon;
     }
 
     private WeaponDefinition? DesignationMount(Entity controller)
@@ -271,6 +284,7 @@ public sealed partial class SimulationWorld
         var drone = _entityHandles[index];
         if (!_droneControllers.TryGetValue(drone.Get<EntityIdentity>().Id, out var link)) return true;
         var controller = _entityHandles[_indices[link.Controller]];
+        if (EscortProfile(controller)!.Role != DroneEscortRole.Combat) return false;
         if (!EscortActive(controller) || !InEscortRadius(controller, drone.Get<SpatialState>().Position)) return false;
         if (_escortSorties.TryGetValue(drone.Get<EntityIdentity>().Id, out var sortie) &&
             (drone.Get<FlightState>().Ammo == 0 || sortie.Phase is SortiePhase.Returning or SortiePhase.Reloading)) return false;
@@ -382,6 +396,11 @@ public sealed partial class SimulationWorld
         }
         var position = drone.Get<SpatialState>().Position;
         var goal = EscortPatrolPoint(controller, type, slot);
+        if (EscortProfile(controller)!.Role != DroneEscortRole.Combat)
+        {
+            if (!orders.HasOrder && (!drone.Has<TruckState>() || !drone.Get<TruckState>().Automatic)) MoveEscort(index, goal, false);
+            return;
+        }
         if (_escortSorties.TryGetValue(drone.Get<EntityIdentity>().Id, out var sortie))
         {
             UpdateEscortSortie(index, controller, type, sortie, goal);

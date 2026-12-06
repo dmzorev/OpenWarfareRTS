@@ -117,6 +117,14 @@ internal sealed partial class ConstructionSystem
 
     internal bool CanBuild(Entity actor, EntityId id) => TryBuildTarget(actor, id, out _, out _);
 
+    internal bool TryGetBuildSite(Entity actor, EntityId id, out WorldPosition position)
+    {
+        position = default;
+        if (!TryBuildTarget(actor, id, out var project, out var foundation)) return false;
+        position = project?.Position ?? foundation.Get<SpatialState>().Position;
+        return true;
+    }
+
     private bool StaticSiteClear(FootprintDefinition footprint, WorldPosition position)
     {
         _world.QuerySite(new(position.X - footprint.HalfWidth, position.Y - footprint.HalfHeight),
@@ -252,7 +260,8 @@ internal sealed partial class ConstructionSystem
             }
             if (foundation != default)
             {
-                if (type.Flight is not null) _world.IssueOrder(id, new(UnitActionKind.Build, default, foundation.Get<EntityIdentity>().Id), queued: false);
+                if (type.Flight is not null || type.DroneEscort?.Role == DroneEscortRole.Engineering)
+                    _world.IssueOrder(id, new(UnitActionKind.Build, default, foundation.Get<EntityIdentity>().Id), queued: false);
                 else if (type.WorksAt(_world.Tick, id)) AdvanceConstruction(foundation, _world.ReadConditions(actor));
                 continue;
             }

@@ -13,7 +13,15 @@ public sealed partial class SimulationWorld
         int index = _indices[actor.Get<EntityIdentity>().Id];
         var state = actor.Get<FlightState>();
         var order = actor.Get<OrderState>().ActiveOrder;
-        bool roaming = flight.WorkRoaming && order.Kind is UnitActionKind.Build or UnitActionKind.Capture or UnitActionKind.UpgradeSupport;
+        var host = UtilityDroneController(actor.Get<EntityIdentity>().Id);
+        bool roaming = flight.WorkRoaming && (order.Kind == UnitActionKind.Build ||
+            host == default && order.Kind is (UnitActionKind.Capture or UnitActionKind.UpgradeSupport));
+        if (host != default && TypeOf(host).DroneEscort!.Count > 1)
+        {
+            var link = _droneControllers[actor.Get<EntityIdentity>().Id];
+            target = ClampEscortPoint(target with { X = target.X + 448 * (2 * link.Slot - TypeOf(host).DroneEscort!.Count + 1) / 2 },
+                TypeOf(actor));
+        }
         if (!roaming) state.WorkTarget = default;
         if ((ObjectGeometry.Squared(at, target) <= 256L * 256 || roaming && state.WorkTarget == order.Target) && at.Elevation == FlightCruiseAt(at, TypeOf(actor)) &&
             !actor.Get<FlightState>().LandRequested && !actor.Get<FlightState>().ReturnRequested)
@@ -33,6 +41,7 @@ public sealed partial class SimulationWorld
         if (state.WorkingTick != Tick || !TypeOf(actor).Flight!.WorkRoaming)
         { state.WorkTarget = default; return false; }
         if (state.WorkTarget == default || !TryGetEntity(state.WorkTarget, out var target)) return false;
+        var link = _droneControllers.GetValueOrDefault(actor.Get<EntityIdentity>().Id);
         var footprint = TypeOf(target).Footprint;
         if (footprint is not { Cells.Count: > 0 }) return true;
         long elapsed = Tick - state.WorkStart, segment = elapsed / 56;
@@ -53,7 +62,9 @@ public sealed partial class SimulationWorld
             seed ^= seed >> 16; seed *= 2246822519u; seed ^= seed >> 13;
             int parity = footprint.Cells.Count == 1 ? 0 : (int)(leg & 1);
             int choices = (footprint.Cells.Count + 1 - parity) / 2;
-            var box = footprint.Bounds(footprint.Cells[parity + 2 * (int)(seed % (uint)choices)], target.Get<SpatialState>().Position);
+            int cell = link.Controller == default ? parity + 2 * (int)(seed % (uint)choices) :
+                (int)((leg + link.Slot) % footprint.Cells.Count);
+            var box = footprint.Bounds(footprint.Cells[cell], target.Get<SpatialState>().Position);
             return new((box.MinX + box.MaxX) / 2, (box.MinY + box.MaxY) / 2, state.WorkAnchor.Elevation);
         }
     }

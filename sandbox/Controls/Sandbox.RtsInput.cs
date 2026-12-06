@@ -318,7 +318,7 @@ public partial class Sandbox
         if (ability.Kind == AbilityKind.Capture)
             return !SetupAllied(targetOwner, commander) && _catalog!.Units[target.UnitType].Capturable is not null;
         if (ability.Kind == AbilityKind.Build) return own && target.Construction.Active;
-        if (ability.Kind == AbilityKind.Harvest) return HarvestTarget(target, commander);
+        if (ability.Kind == AbilityKind.Harvest) return HarvestTarget(target, commander, type.DroneEscort?.Role == DroneEscortRole.Supply);
         var targetType = _catalog!.Units[target.UnitType];
         var weapon = type.Weapons.First(m => m.Id == ability.Mount).Weapon;
         if (weapon.Modifier(targetType.Armor) <= 0) return false;
@@ -377,6 +377,8 @@ public partial class Sandbox
     private bool CanIssue(UnitActionKind kind)
     {
         if (_catalog is null) return false;
+        if (kind is UnitActionKind.LaunchDrones or UnitActionKind.RecallDrones)
+            return Controlled().Any(id => SupportsDronePatrol(_selectionPoses[id]));
         if (kind == UnitActionKind.ReloadDrone)
             return Controlled().Any(_recallableDroneOperators.Contains);
         if (_availabilityRevision != _selection.Revision)
@@ -461,6 +463,7 @@ public partial class Sandbox
                 UnitActionKind.Land => SupportsAirOrder(_selectionPoses[id], kind) && InEscortCommandRange(_selectionPoses[id], point),
                 UnitActionKind.ReturnToBase => SupportsAirOrder(_selectionPoses[id], kind),
                 UnitActionKind.ReloadDrone => _recallableDroneOperators.Contains(id),
+                UnitActionKind.LaunchDrones or UnitActionKind.RecallDrones => SupportsDronePatrol(_selectionPoses[id]),
                 UnitActionKind.Repair => type.Weapons.Any(m => m.Weapon.Effect == WeaponEffect.Repair), _ => true };
         });
         if (kind == UnitActionKind.Attack)

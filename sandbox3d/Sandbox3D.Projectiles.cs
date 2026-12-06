@@ -5,11 +5,11 @@ public partial class Sandbox3D
 {
     // Launch marker exported from the firing pose, including the infantry scale of 0.72.
     private static readonly Vector3 RocketeerMuzzle = new(-0.20615f, 1.00997f, 0.22648f);
-    private MultiMesh _rockets = null!;
+    private MultiMesh _projectiles = null!;
 
-    private void CreateRocketBatch()
+    private void CreateProjectileBatch()
     {
-        _rockets = new MultiMesh
+        _projectiles = new MultiMesh
         {
             TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
             Mesh = new BoxMesh
@@ -19,19 +19,18 @@ public partial class Sandbox3D
                     { AlbedoColor = new Color("#ffe095"), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded }
             }
         };
-        AddChild(new MultiMeshInstance3D { Name = "Rockets", Multimesh = _rockets });
+        AddChild(new MultiMeshInstance3D { Name = "Projectiles", Multimesh = _projectiles });
     }
 
-    private void UpdateRockets(ReadOnlySpan<ProjectilePose> shots, float alpha)
+    private void UpdateProjectiles(ReadOnlySpan<ProjectilePose> shots, float alpha)
     {
-        if (shots.Length > _rockets.InstanceCount) _rockets.InstanceCount = Math.Max(8, shots.Length);
+        if (shots.Length > _projectiles.InstanceCount) _projectiles.InstanceCount = Math.Max(8, shots.Length);
         int count = 0;
         foreach (var shot in shots)
         {
-            if (_models[shot.UnitType].Launcher is null) continue;
             var from = Display(shot.Previous);
             var to = Display(shot.Current);
-            if (shot.LaunchProjection is { Origin: { } origin } anchor)
+            if (_models[shot.UnitType].Launcher is not null && shot.LaunchProjection is { Origin: { } origin } anchor)
             {
                 var direction = shot.Departure.MountFacing;
                 float yaw = Mathf.Atan2(direction.X, direction.Y);
@@ -43,8 +42,8 @@ public partial class Sandbox3D
             if (heading == Vector3.Zero) heading = new(shot.Facing.X, 0, shot.Facing.Y);
             var up = MathF.Abs(heading.Normalized().Y) > 0.99f ? Vector3.Right : Vector3.Up;
             var basis = heading == Vector3.Zero ? Basis.Identity : Basis.LookingAt(heading, up);
-            _rockets.SetInstanceTransform(count++, new(basis, from.Lerp(to, alpha)));
+            _projectiles.SetInstanceTransform(count++, new(basis, from.Lerp(to, alpha)));
         }
-        _rockets.VisibleInstanceCount = count;
+        _projectiles.VisibleInstanceCount = count;
     }
 }

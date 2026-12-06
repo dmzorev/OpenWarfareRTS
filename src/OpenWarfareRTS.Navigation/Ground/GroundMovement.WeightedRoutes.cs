@@ -7,7 +7,8 @@ namespace OpenWarfareRTS.Core.Navigation;
 public sealed partial class GroundMovement
 {
     /// <summary>Keeps a pending approach or updates the exact endpoint of an active weighted pursuit.</summary>
-    public bool TryRetargetPursuit(Entity actor, WorldPosition target, NavigationMap map)
+    public bool TryRetargetPursuit(Entity actor, WorldPosition target, NavigationMap map,
+        WorldPosition? projectedFrom = null, CancellationToken token = default)
     {
         ref var agent = ref actor.Get<NavigationAgentState>();
         ref var motion = ref actor.Get<MotionState>();
@@ -17,7 +18,8 @@ public sealed partial class GroundMovement
         var position = actor.Get<SpatialState>().Position;
         const long maxShift = WorldPosition.UnitsPerCell;
         if (position == target || DistanceSquared(motion.Target, target) > maxShift * maxShift) return false;
-        var profile = _profiles[actor.Get<EntityIdentity>().Type];
+        int type = actor.Get<EntityIdentity>().Type;
+        var profile = _profiles[type];
         if (agent.Route is null)
         {
             // Give the queued field a stable key until it is ready or a direct approach opens.
@@ -25,6 +27,13 @@ public sealed partial class GroundMovement
         }
         var route = agent.Route;
         if (route.Crossings is not null || route.Revision != grid.Revision || !CanStop(target)) return false;
+        if (route.Points.Length == 1 && agent.WaitTicks > 0 && agent.PathCursor == agent.PathLength &&
+            projectedFrom is { } requested && CanConnect(position, target) &&
+            !map.CanReach(type, profile.Locomotor, position, requested, token))
+        {
+            // Restart the cheap approach when local movement cannot reach the original target.
+            return false;
+        }
         if (motion.Target == target) return true;
 
         int last = route.Points.Length - 1;

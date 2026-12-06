@@ -64,13 +64,13 @@ internal static partial class LocalNavigationBenchmark
             legs.Select((leg, i) => Move(leg, i + 1)).ToArray(), legs.ToArray());
     }
 
-    private static Scenario Exit(bool blocked, int workers, bool reverseJobs)
+    private static Scenario Exit(bool blocked, int workers, bool reverseJobs, bool mapBridge)
     {
         const int release = 260;
         var grid = Barrier(56, 34, 1536, 18, 37, 15, 16);
         var body = BodyShape.Box(320, 384);
         UnitDefinition[] types = [new("through-flow", 100, body: body), new("exit-actor", 100, body: body)];
-        var world = CreateWorld(grid, types, workers, reverseJobs);
+        var world = CreateBridgeWorld(grid, ref types, workers, reverseJobs, mapBridge, 18, 37, 15, 16);
         var exitActor = world.AddInitialUnit(1, Center(grid, 42, 23), 1);
         var members = new EntityId[24];
         for (int i = 0; i < members.Length; i++)

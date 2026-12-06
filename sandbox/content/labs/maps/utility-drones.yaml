@@ -1,0 +1,42 @@
+version: 1
+id: utility-drone-proving-ground
+kind: fixture
+size: [34, 24]
+cellSize: 1024
+terrain:
+  palette: {G: grass}
+  rows:
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+    - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+slots: [blue, red]
+objects:
+  - {id: engineer, type: lab-engineer, position: [5120, 5120], owner: blue}
+  - {id: engineers, type: lab-engineer-squad, position: [5120, 12288], owner: blue}
+  - {id: station, type: lab-supply-station, position: [5120, 19456], owner: blue}
+  - {id: bunker, type: lab-bunker, position: [20480, 5120], owner: blue, initialHealth: 240}
+  - {id: relay, type: lab-relay, position: [20480, 12288], owner: neutral}
+  - {id: mine, type: mine, position: [23040, 19456], owner: neutral}
+  - {id: hangar, type: lab-drone-hangar, position: [26624, 5120], owner: blue}
+  - {id: target, type: lab-hangar-target, position: [31744, 5120], owner: red}

@@ -134,12 +134,14 @@ try
         BridgeScenario.VerifyClearance(workers, reverseJobs);
         var timing = BridgeScenario.VerifyMovementBeforeCombat(workers, reverseJobs);
         var groupHash = BridgeScenario.VerifyGroup(workers, reverseJobs);
+        var admissionX = BridgeScenario.VerifyAdmission(workers, reverseJobs, alongY: false);
+        var admissionY = BridgeScenario.VerifyAdmission(workers, reverseJobs, alongY: true);
         BridgeScenario.VerifyBothBanks();
         BridgeScenario.VerifyDeckCombat();
         BridgeScenario.VerifyUnderpass();
         BridgeScenario.VerifyUnderpassCombat();
         Console.WriteLine(JsonSerializer.Serialize(new { detour, collapse, clearance = "passed",
-            timing = new { timing.Fields, timing.Hash }, groupHash, bothBanks = "passed", deckCombat = "passed", underpass = "passed" }));
+            timing = new { timing.Fields, timing.Hash }, groupHash, admissionX, admissionY, bothBanks = "passed", deckCombat = "passed", underpass = "passed" }));
         return 0;
     }
     if (localPlaytest is not null && (mapPath is null || hasPath || startSetPath is not null || compileMapPath is not null ||

@@ -7,19 +7,23 @@ public partial class Sandbox3D
 {
     private const float DragThresholdSquared = 36;
     private Vector2? _dragStart;
-    private bool _dragging, _dragAdd, _moveArmed;
+    private bool _dragging, _dragAdd;
+    private UnitActionKind? _groundAction;
 
     public override void _UnhandledInput(InputEvent input)
     {
-        if (_session is null || _failed) return;
+        if (_session is null || _failed || _verify && input.Device != VerificationInputDevice) return;
         try
         {
             switch (input)
             {
                 case InputEventMouseMotion motion:
                     if ((motion.ButtonMask & MouseButtonMask.Middle) != 0)
-                        PlanarCamera.Drag(_camera, motion.Position, motion.Relative, ViewRect.GetCenter(), MapSize,
-                            PickElevation(motion.Position - motion.Relative));
+                    {
+                        CancelDrag();
+                        if (motion.ShiftPressed) RotateCamera(motion.Relative);
+                        else PanCameraBetween(motion.Position - motion.Relative, motion.Position, PickElevation(motion.Position - motion.Relative));
+                    }
                     else
                         UpdateDrag(motion.Position);
                     break;
@@ -38,30 +42,35 @@ public partial class Sandbox3D
         if (button.Pressed && button.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
         {
             float factor = button.ButtonIndex == MouseButton.WheelUp ? 0.8f : 1.25f;
-            PlanarCamera.ZoomAt(_camera, pixel, factor, _baseCameraSize, ViewRect.GetCenter(), MapSize, PickElevation(pixel));
+            float elevation = PickElevation(pixel);
+            var before = PlanarCamera.GroundPoint(_camera, pixel, elevation);
+            _cameraDistance = Math.Clamp(_cameraDistance * factor, 9, _baseCameraDistance * 2);
+            PositionCamera();
+            if (before is { } anchor && PlanarCamera.GroundPoint(_camera, pixel, elevation) is { } after)
+                PanCamera(anchor - after);
             return true;
         }
         if (button.ButtonIndex == MouseButton.Right && button.Pressed)
         {
             CancelDrag();
-            var target = _moveArmed ? default : Pick(pixel, hostile: true);
+            var target = _groundAction.HasValue ? default : Pick(pixel, hostile: true);
             if (_selection.Count > 0 && target != default)
             {
                 _session!.Issue(new UnitAction(UnitActionKind.Attack, new EntitySet(_selection.Snapshot()),
                     Target: target, Queued: button.ShiftPressed));
                 _goal.Visible = false;
             }
-            else if (IssueMove(pixel, button.ShiftPressed))
+            else if (IssueGroundOrder(_groundAction ?? UnitActionKind.Move, pixel, button.ShiftPressed))
             {
-                _moveArmed = false;
+                _groundAction = null;
                 UpdateStatus();
             }
             return true;
         }
         if (button.ButtonIndex != MouseButton.Left) return false;
-        if (button.Pressed && _moveArmed)
+        if (button.Pressed && _groundAction is { } action)
         {
-            if (IssueMove(pixel, button.ShiftPressed) && !button.ShiftPressed) _moveArmed = false;
+            if (IssueGroundOrder(action, pixel, button.ShiftPressed) && !button.ShiftPressed) _groundAction = null;
             UpdateStatus();
             return true;
         }
@@ -136,7 +145,7 @@ public partial class Sandbox3D
     private void ChangeSelection(IEnumerable<EntityId> ids, SelectionChange change)
     {
         _selection.Change(ids, change);
-        _moveArmed = false;
+        _groundAction = null;
         UpdateStatus();
     }
 
@@ -151,7 +160,7 @@ public partial class Sandbox3D
             else
             {
                 _selection.RecallGroup(group, key.ShiftPressed, _actors.ContainsKey);
-                _moveArmed = false;
+                _groundAction = null;
                 UpdateStatus();
             }
             return true;
@@ -162,9 +171,9 @@ public partial class Sandbox3D
                 ChangeSelection(_actors.Where(pair => pair.Value.Owner == 1).Select(pair => pair.Key), SelectionChange.Replace);
                 break;
             case Key.Escape:
-                if (_moveArmed || _dragStart.HasValue)
+                if (_groundAction.HasValue || _dragStart.HasValue)
                 {
-                    _moveArmed = false;
+                    _groundAction = null;
                     CancelDrag();
                     UpdateStatus();
                 }
@@ -174,7 +183,8 @@ public partial class Sandbox3D
                 CenterOnSelection();
                 break;
             case Key.M:
-                _moveArmed = _selection.Count > 0;
+            case Key.F when _ridgeCombat:
+                _groundAction = _selection.Count == 0 ? null : code == Key.M ? UnitActionKind.Move : UnitActionKind.ForceFire;
                 UpdateStatus();
                 break;
             case Key.S:
@@ -183,7 +193,7 @@ public partial class Sandbox3D
                     _session!.Issue(new UnitAction(code == Key.S ? UnitActionKind.Stop : UnitActionKind.HoldPosition,
                         new EntitySet(_selection.Snapshot())));
                 _goal.Visible = false;
-                _moveArmed = false;
+                _groundAction = null;
                 UpdateStatus();
                 break;
             default:
@@ -192,13 +202,13 @@ public partial class Sandbox3D
         return true;
     }
 
-    private bool IssueMove(Vector2 pixel, bool queued)
+    private bool IssueGroundOrder(UnitActionKind action, Vector2 pixel, bool queued)
     {
         if (_selection.Count == 0 || !ViewRect.HasPoint(pixel) ||
             _terrain.Pick(_camera, pixel) is not { } destination)
             return false;
 
-        _session!.Issue(new UnitAction(UnitActionKind.Move, new EntitySet(_selection.Snapshot()), destination, Queued: queued));
+        _session!.Issue(new UnitAction(action, new EntitySet(_selection.Snapshot()), destination, Queued: queued));
         _goal.Position = Display(destination) + Vector3.Up * 0.05f;
         _goal.Quaternion = new Quaternion(Vector3.Up, _terrain.NormalAt(destination));
         _goal.Scale = new(0.35f, 0.4f, 0.35f);
@@ -207,7 +217,27 @@ public partial class Sandbox3D
         return true;
     }
 
-    private float PickElevation(Vector2 pixel) => (_terrain.Pick(_camera, pixel)?.Elevation ?? 0) / (float)CellSize;
+    private float PickElevation(Vector2 pixel) => _terrain.Pick(_camera, pixel) is { } point
+        ? point.Elevation / (float)CellSize : _cameraFocus.Y;
+
+    private void RotateCamera(Vector2 motion)
+    {
+        const float degreesPerPixel = 0.4f;
+        var rotation = _camera.RotationDegrees;
+        rotation.X = Math.Clamp(rotation.X + motion.Y * degreesPerPixel, -80, -35);
+        rotation.Y = Mathf.Wrap(rotation.Y - motion.X * degreesPerPixel, -180, 180);
+        _camera.RotationDegrees = rotation;
+        PositionCamera();
+    }
+
+    private void PositionCamera() => _camera.Position = _cameraFocus + _camera.Basis.Z * _cameraDistance;
+
+    private void PanCameraBetween(Vector2 from, Vector2 to, float elevation)
+    {
+        if (PlanarCamera.GroundPoint(_camera, from, elevation) is { } start &&
+            PlanarCamera.GroundPoint(_camera, to, elevation) is { } end)
+            PanCamera(start - end);
+    }
 
     private void CenterOnSelection()
     {
@@ -215,9 +245,15 @@ public partial class Sandbox3D
         if (ids.IsEmpty) return;
         Vector3 sum = Vector3.Zero;
         foreach (var id in ids) sum += _actors[id].Node.Position;
-        var focus = sum / ids.Length;
-        if (PlanarCamera.GroundPoint(_camera, ViewRect.GetCenter(), focus.Y) is { } center)
-            PlanarCamera.Pan(_camera, focus - center, ViewRect.GetCenter(), MapSize);
+        _cameraFocus = sum / ids.Length;
+        PositionCamera();
+    }
+
+    private void PanCamera(Vector3 offset)
+    {
+        _cameraFocus.X = Math.Clamp(_cameraFocus.X + offset.X, 0, MapSize.X);
+        _cameraFocus.Z = Math.Clamp(_cameraFocus.Z + offset.Z, 0, MapSize.Y);
+        PositionCamera();
     }
 
     private void PanCamera(double delta)
@@ -238,7 +274,7 @@ public partial class Sandbox3D
         }
         if (direction == Vector2.Zero) return;
         var heading = new Basis(Vector3.Up, _camera.Rotation.Y);
-        var offset = heading * new Vector3(direction.X, 0, direction.Y).Normalized() * _camera.Size * (float)delta * 0.7f;
-        PlanarCamera.Pan(_camera, offset, ViewRect.GetCenter(), MapSize);
+        var offset = heading * new Vector3(direction.X, 0, direction.Y).Normalized() * _cameraDistance * (float)delta * 0.5f;
+        PanCamera(offset);
     }
 }

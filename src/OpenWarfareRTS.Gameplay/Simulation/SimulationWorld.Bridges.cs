@@ -11,7 +11,10 @@ public sealed partial class SimulationWorld
     private NavigationGrid? _bridgeCombatTerrain;
 
     /// <summary>Attaches a bridge at the map surface to a destructible bank actor. Register before placing units on the deck.</summary>
-    public void AddInitialBridge(EntityId actor, IEnumerable<GridCell> deck, byte terrain = 0)
+    public void AddInitialBridge(EntityId actor, IEnumerable<GridCell> deck, byte terrain = 0) =>
+        AddInitialBridge(actor, deck, terrain, admitTraffic: true);
+
+    private void AddInitialBridge(EntityId actor, IEnumerable<GridCell> deck, byte terrain, bool admitTraffic)
     {
         ThrowIfDisposed();
         if (Tick != 0 || _baseGrid is not { } grid) throw new InvalidOperationException("Bridges require an initial navigation map.");
@@ -37,8 +40,33 @@ public sealed partial class SimulationWorld
                 throw new ArgumentException("A bridge deck cannot overlap a building footprint.", nameof(deck));
         }
         _bridgeDecks.Add(actor.Value, (cells, terrain, BridgeApproaches(grid, cells)));
+        if (admitTraffic) AddBridgeAdmission(actor, grid, cells);
         _bridgeCombatTerrain = null;
         CommitGrid(ComposeFootprints(grid));
+    }
+
+    private void AddBridgeAdmission(EntityId actor, NavigationGrid grid, int[] cells)
+    {
+        int left = cells.Min(cell => cell % grid.Width), right = cells.Max(cell => cell % grid.Width);
+        int top = cells[0] / grid.Width, bottom = cells[^1] / grid.Width;
+        int columns = right - left + 1, rows = bottom - top + 1;
+        if ((long)columns * rows != cells.Length) return;
+
+        bool west = Enumerable.Range(top, rows).Any(y => OpenBank(left - 1, y));
+        bool east = Enumerable.Range(top, rows).Any(y => OpenBank(right + 1, y));
+        bool north = Enumerable.Range(left, columns).Any(x => OpenBank(x, top - 1));
+        bool south = Enumerable.Range(left, columns).Any(x => OpenBank(x, bottom + 1));
+        bool alongX = rows <= 3 && west && east && !north && !south;
+        bool alongY = columns <= 3 && north && south && !west && !east;
+        if (alongX || alongY)
+        {
+            int size = grid.CellSize;
+            _groundMovement.AddBridgePassage(actor, new(left * size, top * size, (right + 1) * size,
+                (bottom + 1) * size), size, alongY);
+        }
+
+        bool OpenBank(int x, int y) => (uint)x < (uint)grid.Width && (uint)y < (uint)grid.Height &&
+            !grid.IsBlocked(y * grid.Width + x);
     }
 
     private BridgeApproach[] BridgeApproaches(NavigationGrid grid, int[] cells)
@@ -168,6 +196,7 @@ public sealed partial class SimulationWorld
         }
 
         var point = bridge.Get<SpatialState>().Position;
+        _groundMovement.SetBridgePassageOpen(id, false);
         int type = bridge.Get<EntityIdentity>().Type;
         var cells = _bridgeDecks[id.Value].Cells;
         // Snapshot IDs before removals can relocate ECS rows.
@@ -185,6 +214,7 @@ public sealed partial class SimulationWorld
     private void ReopenBridge(EntityId id, Entity bridge)
     {
         if (!_closedBridges.Remove(id)) return;
+        _groundMovement.SetBridgePassageOpen(id, true);
         _bridgeCombatTerrain = null;
         CommitGrid(ComposeFootprints(_baseGrid!), bridgeChanged: true);
         EmitEvent(new(Tick, WorldEventKind.BridgeRestored, id, bridge.Get<SpatialState>().Position, bridge.Get<EntityIdentity>().Type));
@@ -249,14 +279,19 @@ public sealed partial class SimulationWorld
             if (closed) writer.Write(tick);
         }
         WriteUnderpass(writer);
+        _groundMovement.WriteBridgePassages(writer);
     }
 
-    private void SnapshotBridges(RuntimeArchive archive)
+    private void SnapshotBridges(RuntimeArchive archive, bool hasAdmission)
     {
         archive.Fields(this, nameof(_closedBridges));
         if (archive.Reading) _bridgeCombatTerrain = null;
         if (_closedBridges is null || _closedBridges.Any(p => !IsBridge(p.Key) || p.Value < 1 || p.Value > Tick) ||
             _bridgeDecks.Keys.Any(id => !_indices.ContainsKey(new(id))))
             throw new InvalidDataException("Invalid bridge state in the runtime snapshot.");
+        if (archive.Reading)
+            foreach (uint id in _bridgeDecks.Keys)
+                _groundMovement.SetBridgePassageOpen(new(id), !_closedBridges.ContainsKey(new(id)));
+        if (hasAdmission) _groundMovement.SnapshotBridgePassages(archive);
     }
 }

@@ -165,18 +165,19 @@ public partial class Sandbox
         return false;
     }
 
-    private bool HarvestTarget(EntityPose pose, uint? owner = null) => _catalog!.Units[pose.UnitType].Supply?.Role switch
+    private bool HarvestTarget(EntityPose pose, uint? owner = null, bool mineOnly = false) => _catalog!.Units[pose.UnitType].Supply?.Role switch
     {
         SupplyRole.Mine => pose.Presentation.Owner == 0 || pose.Presentation.Owner == (owner ?? CommandOwner),
-        SupplyRole.Depot => pose.Presentation.Owner != 0 && pose.Presentation.Owner == (owner ?? CommandOwner) && !pose.Construction.Active,
+        SupplyRole.Depot => !mineOnly && pose.Presentation.Owner != 0 && pose.Presentation.Owner == (owner ?? CommandOwner) && !pose.Construction.Active,
         _ => false
     };
 
     private AbilityDefinition? ContextSupplyAction(EntityPose pose)
     {
         if (_activeType < 0 || _activeRecipients.Length == 0) return null;
-        return _catalog!.Units[_activeType].Abilities.FirstOrDefault(a =>
-            a.Kind == AbilityKind.Harvest && HarvestTarget(pose));
+        var type = _catalog!.Units[_activeType];
+        return HarvestTarget(pose, mineOnly: type.DroneEscort?.Role == DroneEscortRole.Supply)
+            ? type.Abilities.FirstOrDefault(a => a.Kind == AbilityKind.Harvest) : null;
     }
 
     private bool ContextSupply(EntityPose target)
@@ -202,7 +203,8 @@ public partial class Sandbox
                 OrderPhase.Approaching => "в пути",
                 _ => "автодобыча"
             };
-            return $"\nГруз {supply.Amount}/{supply.Capacity} · {phase}";
+            return _catalog.Units[selected.UnitType].DroneEscort?.Role == DroneEscortRole.Supply
+                ? $"\nДроны снабжения · {phase}" : $"\nГруз {supply.Amount}/{supply.Capacity} · {phase}";
         }
         if (_catalog.Units[selected.UnitType].Supply?.Role == SupplyRole.Mine)
             return $"\nРуда {supply.Amount}/{supply.Capacity}{progress}";

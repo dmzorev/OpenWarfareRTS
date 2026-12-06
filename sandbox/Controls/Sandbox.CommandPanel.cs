@@ -470,7 +470,8 @@ public partial class Sandbox
             else if (ability.Kind == AbilityKind.Harvest)
             {
                 auto = recipients.Length > 0 && recipients.All(id => _selectionPoses[id].Supply.Automatic);
-                button.TooltipText = $"Добыча{shortcut}\nЛКМ — назначить шахту или центр снабжения. ПКМ — переключить автоматическую добычу.";
+                string destination = _catalog.Units[_activeType].DroneEscort?.Role == DroneEscortRole.Supply ? "шахту" : "шахту или центр снабжения";
+                button.TooltipText = $"Добыча{shortcut}\nЛКМ — назначить {destination}. ПКМ — переключить автоматическую добычу.";
             }
             else
             {

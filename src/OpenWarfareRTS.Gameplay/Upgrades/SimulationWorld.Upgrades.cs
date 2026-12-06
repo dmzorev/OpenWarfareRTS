@@ -189,7 +189,7 @@ public sealed partial class SimulationWorld
             return;
         }
         Halt(index);
-        target.Get<UpgradeState>().Support = identity.Id;
+        if (UtilityDroneController(identity.Id) == default) target.Get<UpgradeState>().Support = identity.Id;
         orders.OrderPhase = OrderPhase.Engaging;
         if (TypeOf(actor).WorksAt(Tick, identity.Id)) AdvanceUpgrade(target);
     }

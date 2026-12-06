@@ -22,7 +22,8 @@ public sealed class UpgradeDefinition
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         if (id.Length > 128 || cost is < 0 or > 1000000000 || ticks is < 1 or > 1000000 ||
             seats is < 1 or > 256 || claimNeutral && !support ||
-            droneEscort is not null && (cost != 0 || support || droneEscort.Count != 1 || droneEscort.RespawnTicks != ticks))
+            droneEscort is not null && (cost != 0 || support || droneEscort.Role != DroneEscortRole.Combat ||
+                droneEscort.Count != 1 || droneEscort.RespawnTicks != ticks))
             throw new ArgumentException("Invalid upgrade settings.");
         Id = id;
         Cost = cost;
@@ -49,6 +50,7 @@ public sealed class UpgradeDefinition
         if (DroneEscort is { } escort)
         {
             writer.Write(-44); writer.Write(escort.Unit); writer.Write(escort.Radius); writer.Write(escort.ReloadTicks);
+            if (escort.Deployment != DroneDeployment.Airborne) { writer.Write(-46); writer.Write((int)escort.Deployment); }
         }
     }
 }

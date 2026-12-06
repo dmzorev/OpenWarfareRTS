@@ -23,7 +23,7 @@ public sealed partial class SimulationWorld
         ThrowIfDisposed(); snapshot = default;
         if (!TryGetEntity(id, out var actor) || !actor.Has<FlightState>()) return false;
         var f = actor.Get<FlightState>(); var definition = TypeOf(actor).Flight!;
-        snapshot = new(f.Phase, f.Ammo, definition.Ammo, f.Base, f.Slot, Airborne(actor)); return true;
+        snapshot = new(f.Phase, f.Ammo, definition.Ammo, f.Base, f.Slot, !IsDockedDrone(id) && Airborne(actor)); return true;
     }
 
     private bool IsAircraft(Entity actor) => actor.Has<FlightState>();
@@ -310,7 +310,7 @@ public sealed partial class SimulationWorld
         _airIndex ??= new(1024); _airIndex.Clear(ids.Length);
         foreach (var id in ids)
         {
-            if (InTransit(id)) continue;
+            if (InTransit(id) || IsDockedDrone(id)) continue;
             var actor = _entityHandles[_indices[id]];
             _airIndex.Add(id, actor.Get<SpatialState>().Previous, TypeOf(actor).Body);
         }
@@ -336,10 +336,14 @@ public sealed partial class SimulationWorld
         foreach (var id in hasRequests ? _serviceOrder.AsSpan(0, ids.Length) : ids.AsSpan())
         {
             StepCancellation.ThrowIfCancellationRequested();
-            if (InTransit(id)) continue;
+            if (InTransit(id) || IsDockedDrone(id)) continue;
             var actor = _entityHandles[_indices[id]]; var f = actor.Get<FlightState>();
             ref var motion = ref actor.Get<MotionState>(); motion.Moving = f.MovementRequested;
-            if (_droneControllers.TryGetValue(id, out var escort)) UpdateEscortOrder(_indices[id], escort.Controller, escort.Slot);
+            if (_droneControllers.TryGetValue(id, out var escort))
+            {
+                if (ReturnDroneToHangar(_indices[id], escort.Controller)) continue;
+                UpdateEscortOrder(_indices[id], escort.Controller, escort.Slot);
+            }
             var definition = TypeOf(actor).Flight!;
             if (f.Base.Value != 0 && (!TryGetEntity(f.Base, out var host) || !CompatibleAirbase(actor, host)))
             {
@@ -539,7 +543,7 @@ public sealed partial class SimulationWorld
         return _construction?.SiteMovementClear(from, to, type.Body) != false;
     }
 
-    private void FlyAircraft(Entity actor, WorldPosition target, bool go)
+    private void FlyAircraft(Entity actor, WorldPosition target, bool go, int? boardingAltitude = null)
     {
         var type = TypeOf(actor); var definition = type.Flight!; var f = actor.Get<FlightState>();
         var p = actor.Get<SpatialState>().Position;
@@ -563,7 +567,12 @@ public sealed partial class SimulationWorld
             ? aimed.Get<SpatialState>().Position : null;
         var separation = AirSeparation(actor);
         var flight = definition.Motion;
-        if (_escortSorties.TryGetValue(actor.Get<EntityIdentity>().Id, out var sortie) && sortie.Phase == SortiePhase.Reloading)
+        if (boardingAltitude is { } altitude)
+        {
+            separation = default;
+            flight = flight with { CruiseAltitude = altitude };
+        }
+        else if (_escortSorties.TryGetValue(actor.Get<EntityIdentity>().Id, out var sortie) && sortie.Phase == SortiePhase.Reloading)
             flight = flight with { CruiseAltitude = EscortReloadAltitude };
         if (IsAmbushDrone(type) && !f.ReturnRequested && !f.LandRequested &&
             !(orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.HoldPosition))

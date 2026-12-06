@@ -1,20 +1,170 @@
+using System.Diagnostics;
 using Godot;
+using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Combat;
+using OpenWarfareRTS.Core.Navigation;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Presentation;
+using OpenWarfareRTS.Core.Visibility;
 using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox3D
 {
-    private enum CheckStage { Input, Queue, Detour, Group, Stop, Hold, Rocket }
+    private const int VerificationInputDevice = 32767;
+    private enum CheckStage { Input, Queue, Detour, Group, Arrive, Stop, Hold, Rocket }
     private static readonly WorldPosition FirstGoal = new(19 * CellSize + 384, 8 * CellSize + 512, TerrainScenario.PlateauElevation);
     private static readonly WorldPosition FinalGoal = new(10 * CellSize + 768, 11 * CellSize + 128, 960);
+    private static readonly WorldPosition ValleyGoal = new(9 * CellSize + 384, 18 * CellSize + 640, -416);
     private CheckStage _checkStage;
     private long _checkTick;
     private EntityId _scout, _secondScout, _rocketeer, _target;
-    private WorldPosition _secondStart;
+    private WorldPosition _secondStart, _groupFirstGoal, _groupSecondGoal;
     private bool _climbed, _descended, _reachedFirstGoal;
     private bool _rocketRan, _rocketAimed;
+
+    private void VerifyRidgeCombat()
+    {
+        using var world = _scenario.CreateRidgeWorld();
+        var frames = new FrameExchange();
+        var poses = new EntityPose[world.Count];
+        world.CopyPoses(poses);
+        var cannon = poses[0];
+        var howitzer = poses[1].Id;
+        var scout = poses[2].Id;
+        var target = poses[3];
+        var point = _scenario.RidgeTarget;
+        Check(world.Fog!.At(1, point) == CellVisibility.Visible && !world.IsVisible(1, target.Id),
+            "The target must be inside observation range yet hidden by the ridge.");
+        CheckViewerFrame(visible: false);
+        world.CaptureSnapshot();
+        world.Step([Command(CommandKind.ForceFire, cannon.Id, point, 1),
+            Command(CommandKind.ForceFire, howitzer, point, 2)]);
+        world.CopyPoses(poses);
+        Check(ActorPose(poses, cannon.Id).Order.Phase == OrderPhase.Waiting,
+            "The direct weapon should wait when terrain blocks its line to the point.");
+
+        var shot = new ProjectilePose[1];
+        bool clearedCrest = false;
+        WorldPosition? impact = null;
+        int targetHealth = target.Health;
+        while (world.Tick < 80 && targetHealth == target.Health)
+        {
+            Check(!Fired(cannon.Id), "The direct weapon fired across the ridge.");
+            if (!clearedCrest && world.ProjectileCount > 0)
+            {
+                world.CopyProjectilePoses(shot);
+                var p = shot[0].Current;
+                clearedCrest = shot[0].Departure.Source == howitzer && p.X is >= 34 * CellSize and < 35 * CellSize &&
+                    p.Elevation > _scenario.Grid.SurfaceElevationAt(p);
+                if (clearedCrest)
+                {
+                    using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), _scenario.CreateRidgeWorld);
+                    Check(world.Report() == restored.Report() && !restored.IsVisible(1, target.Id),
+                        "Restoring the shell in flight changed the world or revealed the hidden target.");
+                }
+            }
+            world.Step();
+            foreach (var e in world.Events)
+                if (e.Kind == WorldEventKind.ProjectileImpact && e.Entity == howitzer) impact = e.Position;
+            world.CopyPoses(poses);
+            targetHealth = ActorPose(poses, target.Id).Health;
+        }
+        Check(clearedCrest && targetHealth < target.Health && !world.IsVisible(1, target.Id),
+            $"Expected a shell over the crest and damage to the hidden target. " +
+            $"Cleared crest: {clearedCrest}, impact: {impact}, health: {targetHealth}, visible: {world.IsVisible(1, target.Id)}.");
+
+        var clearPoint = cannon.Current with { Y = cannon.Current.Y - 3 * CellSize };
+        world.Step([Command(CommandKind.Stop, howitzer, default, 3), Command(CommandKind.ForceFire, cannon.Id, clearPoint, 4),
+            Command(CommandKind.Move, scout, _scenario.RidgeOverlook, 5)]);
+        long windupDeadline = world.Tick + 10;
+        while (!Fired(cannon.Id) && world.Tick < windupDeadline) world.Step();
+        Check(Fired(cannon.Id), "The direct weapon failed to fire on its own side of the ridge.");
+        long deadline = world.Tick + 110;
+        while (!world.IsVisible(1, target.Id) && world.Tick < deadline) world.Step();
+        Check(world.IsVisible(1, target.Id), "The scout did not reveal the target from the other side of the crest.");
+        CheckViewerFrame(visible: true);
+        GD.Print("Sandbox3D ridge combat: hidden target, blocked direct fire, shell over crest and damage, scout reveals target.");
+
+        WorldCommand Command(CommandKind kind, EntityId id, WorldPosition position, long sequence) =>
+            new(world.Tick + 1, 1, sequence, kind, id, position);
+
+        bool Fired(EntityId id)
+        {
+            foreach (var e in world.Events)
+                if (e.Kind == WorldEventKind.WeaponFired && e.Entity == id) return true;
+            return false;
+        }
+
+        void CheckViewerFrame(bool visible)
+        {
+            Check(frames.TryPublish(world), "Could not publish the ridge scenario.");
+            using var frame = frames.AcquireLatest(1)!;
+            Check(frame.Poses.ToArray().Any(p => p.Id == target.Id) == visible,
+                "The player frame disagrees with terrain visibility.");
+        }
+    }
+
+    private void VerifyMixedRelief(UnitCatalog catalog)
+    {
+        var grid = _scenario.Grid;
+        var scoutStart = OnGround(30 * CellSize, 24 * CellSize);
+        var tankStart = OnGround(32 * CellSize, scoutStart.Y);
+        var goal = OnGround(32 * CellSize, 15 * CellSize + CellSize / 2);
+        int scoutType = TypeIndex("scout"), tankType = TypeIndex("tank");
+        var scout = catalog.Units[scoutType];
+        var tank = catalog.Units[tankType];
+        Check(goal.Elevation > Math.Max(scoutStart.Elevation, tankStart.Elevation) &&
+            TerrainGeometry.Clear(grid, scoutStart, goal, scout.Body, scout.Locomotor) &&
+            !TerrainGeometry.Clear(grid, tankStart, goal, tank.Body, tank.Locomotor) &&
+            TerrainGeometry.CanStop(grid, goal, tank.Body, tank.Locomotor),
+            "The slopes must allow a direct infantry route, block a direct tank route and support the tank at the goal.");
+
+        using var world = _scenario.CreateWorld();
+        var scoutId = world.AddInitialUnit(scoutType, scoutStart, owner: 1);
+        var tankId = world.AddInitialUnit(tankType, tankStart, owner: 1);
+        world.Step([new WorldCommand(1, 1, 1, CommandKind.MoveSelected, scoutId, goal,
+            Recipients: new EntitySet([scoutId, tankId]))]);
+
+        var poses = new EntityPose[world.Count];
+        world.CopyPoses(poses);
+        var scoutGoal = ActorPose(poses, scoutId).Order.Destination;
+        var tankGoal = ActorPose(poses, tankId).Order.Destination;
+        Check(scoutGoal != tankGoal && NearGoal(scoutGoal) && NearGoal(tankGoal),
+            $"The mixed order did not assign two positions near {goal}: {scoutGoal}, {tankGoal}.");
+        bool infantryUsedSteep = false, tankTookDetour = false;
+        for (; world.Tick <= 260; world.Step())
+        {
+            world.CopyPoses(poses);
+            var infantry = ActorPose(poses, scoutId);
+            var vehicle = ActorPose(poses, tankId);
+            Check(infantry.Current == OnGround(infantry.Current.X, infantry.Current.Y) &&
+                vehicle.Current == OnGround(vehicle.Current.X, vehicle.Current.Y),
+                "A member of the mixed group lost its ground support.");
+            Check(TerrainGeometry.Clear(grid, vehicle.Previous, vehicle.Current, tank.Body, tank.Locomotor),
+                $"The tank crossed forbidden terrain at tick {world.Tick}: {vehicle.Current}.");
+            infantryUsedSteep |= !grid.IsCliff(grid.CellAt(infantry.Current)) &&
+                !tank.Locomotor.RuleAt(grid, infantry.Current).Traverse;
+            tankTookDetour |= vehicle.Current.Y is >= 19 * CellSize and < 22 * CellSize &&
+                (vehicle.Current.X < 25 * CellSize || vehicle.Current.X >= 33 * CellSize);
+            if (infantry.Current != scoutGoal || vehicle.Current != tankGoal) continue;
+
+            Check(infantryUsedSteep && tankTookDetour, "The two profiles did not take different routes around the steep ascent.");
+            GD.Print($"Sandbox3D mixed relief: infantry crossed the steep slope, tank detoured, both arrived at tick {world.Tick}.");
+            return;
+        }
+        throw new InvalidOperationException($"Mixed group did not arrive: infantry {ActorPose(poses, scoutId).Current} → {scoutGoal}; " +
+            $"tank {ActorPose(poses, tankId).Current} → {tankGoal}.");
+
+        WorldPosition OnGround(int x, int y)
+        {
+            var point = new WorldPosition(x, y);
+            return point with { Elevation = grid.SurfaceElevationAt(point) };
+        }
+        bool NearGoal(WorldPosition point) => Math.Abs(point.X - goal.X) <= 2 * CellSize &&
+            Math.Abs(point.Y - goal.Y) <= 2 * CellSize;
+        int TypeIndex(string id) => Enumerable.Range(0, catalog.Units.Count).First(index => catalog.Units[index].Id == id);
+    }
 
     private void VerifyControls(FrameExchange.FrameLease frame)
     {
@@ -33,7 +183,7 @@ public partial class Sandbox3D
             _rocketeer = frame.Poses[^2].Id;
             _target = frame.Poses[^1].Id;
             VerifyRocketeerClips(frame.Poses[^2]);
-            VerifyModularVehicles(frame.Poses[..^1]);
+            VerifyModularVehicles(frame);
             VerifySelectionAndCamera();
             VerifyReliefPicking();
             Press(Key.M);
@@ -70,8 +220,7 @@ public partial class Sandbox3D
                 if (scout.Current == FinalGoal)
                 {
                     Check(_climbed && _reachedFirstGoal && _descended, "The route did not climb to the exact plateau point and descend to the ramp point.");
-                    Press(Key.Key1);
-                    Click(MouseButton.Right, Pixel(new WorldPosition(7 * CellSize, 7 * CellSize)));
+                    VerifyRotatedGroup();
                     Advance(frame.Tick, CheckStage.Group);
                     break;
                 }
@@ -80,8 +229,24 @@ public partial class Sandbox3D
                 break;
             case CheckStage.Group:
                 var group = session.GetCommandLog()[^1];
-                Check(group.Kind == CommandKind.MoveSelected && group.Recipients is { } recipients && recipients.Ids.SequenceEqual([_scout, _secondScout]) &&
-                    scout.Order.Destination != second.Order.Destination, "The recalled group did not receive separate destinations.");
+                Check(group.Kind == CommandKind.MoveSelected && group.Position == ValleyGoal &&
+                    group.Recipients is { } recipients && recipients.Ids.SequenceEqual([_scout, _secondScout]),
+                    "The rotated camera changed the group recipients or the exact slope target.");
+                _groupFirstGoal = scout.Order.Destination;
+                _groupSecondGoal = second.Order.Destination;
+                Check(_groupFirstGoal != _groupSecondGoal && _groupFirstGoal.Elevation < 0 && _groupSecondGoal.Elevation < 0,
+                    $"The group did not receive distinct valley destinations: {_groupFirstGoal}, {_groupSecondGoal}.");
+                Advance(frame.Tick, CheckStage.Arrive);
+                break;
+            case CheckStage.Arrive:
+                if (scout.Current != _groupFirstGoal || second.Current != _groupSecondGoal)
+                {
+                    Check(frame.Tick < 400, $"The group did not reach the slope at tick {frame.Tick}: " +
+                        $"{scout.Current} → {_groupFirstGoal} ({scout.Order.Phase}), " +
+                        $"{second.Current} → {_groupSecondGoal} ({second.Order.Phase}).");
+                    Advance(frame.Tick, CheckStage.Arrive);
+                    break;
+                }
                 Click(MouseButton.Right, Pixel(new WorldPosition(7 * CellSize, 11 * CellSize)), shift: true);
                 Press(Key.S);
                 Advance(frame.Tick, CheckStage.Stop);
@@ -94,8 +259,9 @@ public partial class Sandbox3D
                 break;
             case CheckStage.Hold:
                 Check(scout.Order.Phase == OrderPhase.Holding && second.Order.Phase == OrderPhase.Holding,
-                    "Hold position did not reach both selected units.");
-                _camera.Size = _baseCameraSize;
+                    $"Hold at tick {frame.Tick}: {scout.Order.Phase}, {second.Order.Phase}, " +
+                    $"selection {string.Join(", ", _selection.Snapshot())}, last command {session.GetCommandLog()[^1]}.");
+                _cameraDistance = _baseCameraDistance;
                 ChangeSelection([_rocketeer], SelectionChange.Replace);
                 CenterOnSelection();
                 Click(MouseButton.Right, _camera.UnprojectPosition(_actors[_target].PickCenter));
@@ -111,17 +277,17 @@ public partial class Sandbox3D
                 _rocketAimed |= weapon.WindupEndTick > frame.Tick && animation.CurrentAnimation == "RpgFire";
                 if (frame.Projectiles.IsEmpty)
                 {
-                    Check(frame.Tick < 340, "The rocketeer did not fire at the test target.");
+                    Check(frame.Tick < 500, "The rocketeer did not fire at the test target.");
                     Advance(frame.Tick, CheckStage.Rocket);
                     break;
                 }
                 Check(_rocketRan && _rocketAimed && weapon.Animation.IsActive(frame.Tick) &&
-                    animation.CurrentAnimation == "RpgFire" && _rockets.VisibleInstanceCount == 1,
+                    animation.CurrentAnimation == "RpgFire" && _projectiles.VisibleInstanceCount == 1,
                     $"Rocketeer at tick {frame.Tick}: run={_rocketRan}, windup={_rocketAimed}, " +
                     $"firing={weapon.Animation.IsActive(frame.Tick)}, animation={animation.CurrentAnimation}, " +
-                    $"visible rockets={_rockets.VisibleInstanceCount}.");
+                    $"visible rockets={_projectiles.VisibleInstanceCount}.");
                 VerifyReplay(frame);
-                GD.Print($"Sandbox3D verified: cameras, RTS controls, ramp detour, rocketeer run and attack, and replay parity at tick {frame.Tick}.");
+                GD.Print($"Sandbox3D verified: camera orbit and exact group arrival on the valley slope, RTS controls, ramp detour, rocketeer attack, and replay parity at tick {frame.Tick}.");
                 SetProcess(false);
                 GetTree().Quit();
                 break;
@@ -148,18 +314,18 @@ public partial class Sandbox3D
             Check(player.HasAnimation(clip) && player.GetAnimation(clip).GetTrackCount() > 0,
                 $"The {name} model is missing animation {clip}.");
         Check(player.CurrentAnimation == "MixIdle", $"Stationary {name} did not start its idle animation.");
-        actor.Apply(scout with { Previous = scout.Current with { X = scout.Current.X - 32 } }, 1, Vector3.Up);
+        actor.Apply(scout with { Previous = scout.Current with { X = scout.Current.X - 32 } }, 1, _terrain);
         Check(player.CurrentAnimation == "MixRunLowReady" &&
             player.GetAnimation("MixRunLowReady").LoopMode == Animation.LoopModeEnum.Linear,
             $"Moving {name} did not start the run loop.");
-        actor.Apply(scout, 1, Vector3.Up);
+        actor.Apply(scout, 1, _terrain);
         Check(player.CurrentAnimation == "MixIdle", $"Stopping {name} did not restore idle.");
     }
 
-    private void VerifyModularVehicles(ReadOnlySpan<EntityPose> poses)
+    private void VerifyModularVehicles(FrameExchange.FrameLease frame)
     {
         int verified = 0;
-        foreach (var vehicle in poses)
+        foreach (var vehicle in frame.Poses[..^1])
         {
             if (!_models[vehicle.UnitType].ModularVehicle) continue;
             var actor = _actors[vehicle.Id];
@@ -172,12 +338,32 @@ public partial class Sandbox3D
             var aiming = vehicle with { Previous = vehicle.Current with { Y = vehicle.Current.Y + 32 }, WeaponCount = 1,
                 Presentation = vehicle.Presentation with { BodyFacing = north, PreviousBodyFacing = north,
                     WeaponFacing = east, PreviousWeaponFacing = east } };
-            actor.Apply(aiming, 1, _terrain.NormalAt(vehicle.Current));
+            actor.Apply(aiming, 1, _terrain);
             Check(turret.GetChildCount() == 1 && (turret.GlobalBasis * Vector3.Forward).Dot(Vector3.Right) > 0.999f,
                 "Vehicle turret did not point east independently of the north-facing hull.");
             Check(animation.CurrentAnimation == "Drive" && animation.GetAnimation("Drive").GetTrackCount() > 0,
                 "Moving the vehicle did not start its running gear animation.");
-            actor.Apply(vehicle, 1, _terrain.NormalAt(vehicle.Current));
+            int entry = TerrainScenario.RampStartX * CellSize;
+            int y = (TerrainScenario.RampStartY + 1) * CellSize + CellSize / 2;
+            var ramp = aiming with { Previous = new(entry - 64, y), Current = new(entry + 64, y, TerrainScenario.RampRise / 16) };
+            var slope = new Vector3(-TerrainScenario.RampRise, CellSize, 0).Normalized();
+            for (int i = 0; i <= 4; i++)
+            {
+                var now = frame.Timestamp + i * Stopwatch.Frequency / (4 * frame.TickRate);
+                float alpha = RenderAlpha(frame, now);
+                float expected = i / 4f;
+                actor.Apply(ramp, alpha, _terrain);
+                Check(Math.Abs(alpha - expected) < 0.0001f &&
+                    actor.Node.Position.IsEqualApprox(Display(ramp.Previous).Lerp(Display(ramp.Current), expected)),
+                    $"A vehicle skipped the intermediate position at {expected:P0} of a tick.");
+                var up = Vector3.Up.Lerp(slope, expected).Normalized();
+                var barrel = turret.GlobalBasis * Vector3.Forward;
+                Check(actor.Node.Basis.Y.Dot(up) > 0.99999f && Math.Abs(barrel.Dot(up)) < 0.0001f && barrel.X > 0.95f,
+                    $"The vehicle or its independently aimed turret lost the slope at {expected:P0} of a tick.");
+            }
+            actor.Apply(ramp with { Presentation = ramp.Presentation with { BodyFacing = east } }, 1, _terrain);
+            Check(actor.Node.Basis.Z.Y > 0.2f, "The vehicle nose did not pitch up when facing uphill.");
+            actor.Apply(vehicle, 1, _terrain);
             verified++;
         }
         Check(verified == 3, "The 3D fixture must exercise the medium tank, tracked APC and builder truck.");
@@ -221,9 +407,9 @@ public partial class Sandbox3D
         Check(PlanarCamera.GroundPoint(_camera, centerPixel)!.Value.X > centered.X + 1, "Middle-button panning did not move the camera.");
         var cursor = centerPixel + new Vector2(80, 40);
         var anchor = PlanarCamera.GroundPoint(_camera, cursor)!.Value;
-        float size = _camera.Size;
+        float distance = _cameraDistance;
         Mouse(MouseButton.WheelUp, cursor, true);
-        Check(_camera.Size < size && PlanarCamera.GroundPoint(_camera, cursor)!.Value.DistanceTo(anchor) < 0.004f,
+        Check(_cameraDistance < distance && PlanarCamera.GroundPoint(_camera, cursor)!.Value.DistanceTo(anchor) < 0.004f,
             "Zoom moved the point under the cursor.");
     }
 
@@ -237,6 +423,35 @@ public partial class Sandbox3D
         Mouse(MouseButton.WheelUp, cursor, true);
         Check(_terrain.Pick(_camera, cursor) == FirstGoal, "Zoom lost the raised point beneath the cursor.");
         Check(_terrain.Pick(_camera, Pixel(FinalGoal)) == FinalGoal, "The ramp ray did not recover the sub-cell target and its height.");
+    }
+
+    private void VerifyRotatedGroup()
+    {
+        var grid = _scenario.Grid;
+        Check(grid.SurfaceAt(12 * grid.Width + 34).Elevation > 2 * CellSize &&
+            grid.SurfaceAt(24 * grid.Width + 9).Elevation == -1536 && grid.SurfaceRiseAt(grid.CellAt(ValleyGoal)).Y != 0,
+            "The map is missing its hill, valley floor or sloping target.");
+        Press(Key.Key1);
+        _cameraDistance = _baseCameraDistance;
+        Press(Key.Space);
+        Press(Key.Escape);
+        var center = ViewRect.GetCenter();
+        var rotation = _camera.RotationDegrees;
+        var originalSide = _camera.Basis.Z with { Y = 0 };
+        Motion(center, new(450, -45), MouseButtonMask.Middle, shift: true);
+        var oppositeSide = _camera.Basis.Z with { Y = 0 };
+        Check(originalSide.Normalized().Dot(oppositeSide.Normalized()) < -0.999f &&
+            _camera.RotationDegrees.X < rotation.X - 10 &&
+            _camera.UnprojectPosition(_cameraFocus).DistanceTo(center) < 0.01f,
+            "Orbit did not rotate halfway around the focus and change its tilt.");
+
+        Click(MouseButton.Left, _camera.UnprojectPosition(_actors[_scout].PickCenter));
+        Click(MouseButton.Left, _camera.UnprojectPosition(_actors[_secondScout].PickCenter), shift: true);
+        Check(_selection.Ids.SequenceEqual([_scout, _secondScout]), "The two scouts were not selectable after orbiting.");
+        var target = Pixel(ValleyGoal);
+        Check(ViewRect.HasPoint(target) && _terrain.Pick(_camera, target) == ValleyGoal,
+            "The rotated camera missed the exact target on the valley slope.");
+        Click(MouseButton.Right, target);
     }
 
     private void VerifyReplay(FrameExchange.FrameLease frame)
@@ -281,19 +496,22 @@ public partial class Sandbox3D
     private void Mouse(MouseButton button, Vector2 pixel, bool down, bool shift = false, bool doubleClick = false)
     {
         using var input = new InputEventMouseButton
-        { ButtonIndex = button, Position = pixel, Pressed = down, ShiftPressed = shift, DoubleClick = doubleClick };
+        { Device = VerificationInputDevice, ButtonIndex = button, Position = pixel, Pressed = down,
+            ShiftPressed = shift, DoubleClick = doubleClick };
         GetViewport().PushInput(input, inLocalCoords: true);
     }
 
-    private void Motion(Vector2 pixel, Vector2 relative, MouseButtonMask buttons)
+    private void Motion(Vector2 pixel, Vector2 relative, MouseButtonMask buttons, bool shift = false)
     {
-        using var input = new InputEventMouseMotion { Position = pixel, Relative = relative, ButtonMask = buttons };
+        using var input = new InputEventMouseMotion
+        { Device = VerificationInputDevice, Position = pixel, Relative = relative, ButtonMask = buttons, ShiftPressed = shift };
         GetViewport().PushInput(input, inLocalCoords: true);
     }
 
     private void Press(Key key, bool control = false)
     {
-        using var input = new InputEventKey { PhysicalKeycode = key, Pressed = true, CtrlPressed = control };
+        using var input = new InputEventKey
+        { Device = VerificationInputDevice, PhysicalKeycode = key, Pressed = true, CtrlPressed = control };
         GetViewport().PushInput(input, inLocalCoords: true);
     }
 

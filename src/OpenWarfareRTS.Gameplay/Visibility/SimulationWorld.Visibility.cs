@@ -61,15 +61,17 @@ public sealed partial class SimulationWorld
                 if (VisibleBounds(BridgeCellBounds(cell))) return true;
             return false;
         }
-        if (_underpassNavigation is not null && !HasBridgeSight(viewer, p)) return false;
         var footprint = TypeOf(e).Footprint;
         if (footprint is not null && footprint.TargetBounds.Count > 0)
         {
             foreach (var bounds in footprint.TargetBounds)
-                if (VisibleBounds(bounds.Translate(p))) return true;
+                if (VisibleBounds(bounds.Translate(p))) return HasClearSight();
             return false;
         }
-        return _fog.At(viewer, p) == CellVisibility.Visible;
+        return _fog.At(viewer, p) == CellVisibility.Visible && HasClearSight();
+
+        bool HasClearSight() => _underpassNavigation is null && !_mechanics.TerrainOccludesVision ||
+            HasOpticalLine(viewer, e, p);
 
         bool VisibleBounds(WorldBox b)
         {
@@ -81,16 +83,20 @@ public sealed partial class SimulationWorld
         }
     }
 
-    private bool HasBridgeSight(uint viewer, WorldPosition target)
+    private bool HasOpticalLine(uint viewer, Entity entity, WorldPosition target)
     {
         foreach (var source in _visionSources)
             if (source.Owner == viewer && TryGetEntity(source.Id, out var actor))
             {
                 var from = actor.Get<SpatialState>().Position;
-                if (DistanceSquared(from, target) <= (long)source.Radius * source.Radius && !BridgeOccludes(from, target))
+                if (DistanceSquared(from, target) <= (long)source.Radius * source.Radius && !BridgeOccludes(from, target) &&
+                    (!_mechanics.TerrainOccludesVision || SpatialTerrainHit(SightPoint(actor, from), SightPoint(entity, target), profile: true) == 65537))
                     return true;
             }
         return false;
+
+        WorldPosition SightPoint(Entity actor, WorldPosition point) =>
+            Airborne(actor) ? point : point with { Elevation = point.Elevation + 128 };
     }
     internal bool WasVisible(uint viewer, EntityId id) => _commandVision.TryGetValue(viewer, out var ids) && ids.Contains(id);
 

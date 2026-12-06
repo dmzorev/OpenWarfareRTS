@@ -1,6 +1,15 @@
 ground:
   Terrain: { Default: true }
-relief:
+steep-slope:
+  Terrain: {}
+very-steep-slope:
+  Terrain: {}
+infantry:
   Locomotor:
     Terrain:
-      ground: { Traverse: true }
+      very-steep-slope: { Traverse: false }
+vehicle:
+  Locomotor:
+    Terrain:
+      steep-slope: { Traverse: false }
+      very-steep-slope: { Traverse: false }

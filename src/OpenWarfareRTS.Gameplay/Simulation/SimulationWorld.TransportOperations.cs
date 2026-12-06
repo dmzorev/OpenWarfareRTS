@@ -10,7 +10,8 @@ public sealed partial class SimulationWorld
 {
     // Orders, spatial indexing and ordinary targeting share this presence check.
     private bool IsOnMap(Entity entity) => _transport?.IsStored(entity) != true &&
-        (_journeys.Count == 0 || !InTransit(entity.Get<EntityIdentity>().Id));
+        (_journeys.Count == 0 || !InTransit(entity.Get<EntityIdentity>().Id)) &&
+        (_dockedDrones.Count == 0 || !IsDockedDrone(entity.Get<EntityIdentity>().Id));
 
     IEnumerable<Entity> ITransportWorld.Recipients(WorldCommand command) => Recipients(command).Select(index => _entityHandles[index]);
     bool ITransportWorld.TryGetEntity(EntityId id, out Entity entity) => TryGetEntity(id, out entity);

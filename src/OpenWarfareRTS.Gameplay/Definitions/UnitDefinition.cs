@@ -142,6 +142,8 @@ public sealed record UnitDefinition
             writer.Write(-41); writer.Write(escort.Unit); writer.Write(escort.Count); writer.Write(escort.Radius);
             if (escort.ReloadTicks != 0) { writer.Write(-43); writer.Write(escort.ReloadTicks); }
             if (escort.RespawnTicks != 0) { writer.Write(-44); writer.Write(escort.RespawnTicks); }
+            if (escort.Role != DroneEscortRole.Combat) { writer.Write(-45); writer.Write((int)escort.Role); }
+            if (escort.Deployment != DroneDeployment.Airborne) { writer.Write(-46); writer.Write((int)escort.Deployment); }
         }
         if (GuardRadius is int radius) { writer.Write(-42); writer.Write(radius); }
         var conditions = Definition.Presentation!.ConditionalStates;

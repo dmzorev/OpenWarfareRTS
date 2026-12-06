@@ -1,0 +1,73 @@
+lab-engineer:
+  Inherits: engineer
+  Builder: { Range: 6144 }
+  DroneEscort: { Role: Engineering, Deployment: OnDemand, Unit: lab-engineering-drone, Radius: 6144, RespawnTicks: 85 }
+  Actions:
+    Definitions:
+      build: { AutoCast: false }
+      repair: { AutoCast: false }
+  Production@sites:
+    Products:
+      workshop: { Unit: lab-workshop, OnSite: true, Label: Мастерская, Order: 0 }
+  Presentation: { Name: Оператор инженерного дрона }
+
+lab-engineer-squad:
+  Inherits: lab-engineer
+  DroneEscort: { Count: 3, Deployment: TogglePatrol }
+  Presentation: { Name: Машина с тремя инженерными дронами }
+
+lab-engineering-drone:
+  Inherits: construction-drone
+  -Production@sites:
+  Aircraft: { WorkRoaming: true, Speed: 260 }
+  Actions:
+    Definitions:
+      build: { AutoCast: false }
+  Presentation: { Name: Инженерный дрон, Selectable: false }
+
+lab-supply-station:
+  Inherits: supply-truck
+  DroneEscort: { Role: Supply, Deployment: OnDemand, Unit: lab-supply-drone, Count: 3, Radius: 8192, RespawnTicks: 90 }
+  Actions:
+    Definitions:
+      harvest: { AutoCast: false }
+  Presentation: { Name: Мобильная станция снабжения }
+
+lab-supply-drone:
+  Inherits: supply-tiltrotor
+  Body: { Radius: 160 }
+  Supply: { Capacity: 24 }
+  Aircraft: { Speed: 280, CruiseAltitude: 896, Categories: [air, drone] }
+  Actions:
+    Definitions:
+      harvest: { AutoCast: false }
+  Presentation: { Model: lab-supply-drone, Name: Дрон снабжения, Selectable: false }
+
+lab-workshop:
+  Inherits: power-plant
+  Buildable: { Ticks: 300, Cost: 0 }
+  Presentation: { Name: Опытная мастерская }
+
+lab-bunker:
+  Inherits: bunker
+  Production@upgrades:
+    Upgrades:
+      expanded: { Cost: 0, Ticks: 160 }
+  Presentation: { Name: Бункер для апгрейда }
+
+lab-relay:
+  Inherits: ^building
+  -Buildable:
+  Capturable: { Ticks: 140 }
+  Footprint: { Rows: ["##", "##"] }
+  Presentation: { Model: power-plant, Name: Станция связи }
+
+lab-drone-hangar:
+  Inherits: drone-microfactory
+  DroneEscort: { Deployment: OnDemand }
+  Presentation: { Name: Боевой ангар дронов }
+
+lab-hangar-target:
+  Inherits: range-target
+  Health: { HP: 30, Armor: Light }
+  Presentation: { Name: Мишень для боевых дронов }
