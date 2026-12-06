@@ -93,21 +93,36 @@ public sealed partial class GroundMovement
                 int remainder = entityMotion.MovementRemainder;
                 var next = TerrainStep(entitySpatial.Position, ref entityMotion, type.Locomotor, waypoint, grid);
                 if (next == entitySpatial.Position) continue;
-                int entry = passageGate is not null && !type.Aircraft && type.Body.Kind != BodyKind.None
-                    ? passageGate.Entry(entitySpatial.Position, next, entityMotion.Target, type.Body) : 0;
-                if (entry != 0 && passageGate!.Hold(entry))
+                int entry = 0, mouthEntry = 0;
+                if (passageGate is not null && !type.Aircraft && type.Body.Kind != BodyKind.None)
                 {
-                    entityMotion.MovementRemainder = remainder;
-                    entityNavigation.WaitTicks = 0;
-                    _state.NavigationWaitingCount++;
-                    continue;
+                    entry = passageGate.Entry(entitySpatial.Position, next, entityMotion.Target, type.Body);
+                    mouthEntry = passageGate.MouthEntry(entitySpatial.Position, next, type.Body);
+                    if (entry != 0 && passageGate.Hold(entry, entityIdentity.Id) ||
+                        mouthEntry != 0 && passageGate.HoldMouth(mouthEntry, entityMotion.Target))
+                    {
+                        entityMotion.MovementRemainder = remainder;
+                        entityNavigation.WaitTicks = 0;
+                        _state.NavigationWaitingCount++;
+                        continue;
+                    }
                 }
                 bool terrain = ClearTerrain(type, entitySpatial.Position, next, grid);
                 EntityId blockedBy = default;
                 var body = terrain ? _motion.Resolve(entityIdentity.Id) : default;
-                if (terrain && _motion.ClearMove(body, next, out blockedBy))
+                bool clear = terrain && _motion.ClearMove(body, next, out blockedBy);
+                if (!clear && passageGate is not null && blockedBy.Value != 0 &&
+                    Tick - entityNavigation.LastProgressTick > ProgressWindowTicks && _indices.TryGetValue(blockedBy, out int obstacle) &&
+                    TrySidestepAtExit(passageGate, index, obstacle, body, grid, next, out var lateral))
                 {
-                    if (entry != 0) passageGate!.Entered();
+                    next = lateral;
+                    entry = mouthEntry = 0;
+                    clear = true;
+                }
+                if (clear)
+                {
+                    if (entry != 0) passageGate!.Entered(entityIdentity.Id);
+                    if (mouthEntry != 0) passageGate!.EnteredMouth();
                     entitySpatial.Position = next; entityNavigation.LastProgressTick = Tick;
                     _motion.SetEnd(body, next); entityNavigation.WaitTicks = 0;
                     if (entityNavigation.YieldFor.Value == 0 && next == entityMotion.Target) entityMotion.Moving = false;
@@ -151,6 +166,31 @@ public sealed partial class GroundMovement
                 _state.NavigationWaitingCount++;
             }
             if (movementStarted != 0) _state.NavigationMovementTicks = System.Diagnostics.Stopwatch.GetTimestamp() - movementStarted;
+        }
+
+        private bool TrySidestepAtExit(PassageAdmission gate, int index, int obstacle, MotionIndex.BodyToken body,
+            NavigationGrid? grid, WorldPosition next, out WorldPosition step)
+        {
+            step = default;
+            var actor = _entityHandles[index];
+            var position = actor.Get<SpatialState>().Position;
+            var target = actor.Get<MotionState>().Target;
+            var other = _entityHandles[obstacle];
+            if (!gate.OpposedAtExit(position, target, other.Get<SpatialState>().Position, other.Get<MotionState>().Target)) return false;
+
+            int stride = Math.Max(Math.Abs(next.X - position.X), Math.Abs(next.Y - position.Y)) / 2;
+            if (stride == 0) return false;
+            int side = Math.Sign(target.Y - position.Y);
+            if (side == 0) side = actor.Get<EntityIdentity>().Id.Value % 2 == 0 ? 1 : -1;
+            // A short lateral step can fit when the regular detour samples leave two bodies stuck.
+            for (int attempt = 0; attempt < 2; attempt++, side = -side)
+            {
+                var candidate = GroundPosition(position with { Y = position.Y + side * stride }, position.Elevation, grid);
+                if (!ClearTerrain(index, position, candidate) || !_motion.ClearMove(body, candidate, out _)) continue;
+                step = candidate;
+                return true;
+            }
+            return false;
         }
 
         private void PreparePassage(PassageAdmission gate)

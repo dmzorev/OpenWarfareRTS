@@ -1,4 +1,4 @@
-^rifleman:
+rifleman:
   Inherits: ^unit
   Vision: { Radius: 8144 }
   Sensors:
@@ -16,7 +16,7 @@
   Armaments:
     Mounts:
       main: { Weapon: rifleman, FireFromTransport: true }
-      grenade: { Weapon: grenade }
+      grenade: { Weapon: rifleman-grenade, Animation: throw }
   Actions:
     Definitions:
       grenade: { Mount: grenade, GroundTarget: true }
@@ -28,14 +28,10 @@
           Cursor: grenade,
           Icon: res://assets/units/rifleman.png,
         }
-  Presentation: { Model: infantry-rifleman, Name: Пехотинец с автоматом }
-
-rifleman:
-  Inherits: ^rifleman
-  Armaments:
-    Mounts:
-      grenade: { Weapon: iso-grenade, Animation: throw }
-  Presentation: { Animations: [idle, move, fire, throw] }
+  Presentation:
+    Model: infantry-rifleman
+    Name: Пехотинец с автоматом
+    Animations: [idle, move, fire, throw]
 
 rocketeer:
   Inherits: ^unit
@@ -54,7 +50,7 @@ rocketeer:
   Passenger: { Type: infantry }
   Armaments:
     Mounts:
-      main: { Weapon: iso-rocketeer-missile, FireFromTransport: true }
+      main: { Weapon: rocketeer-missile, FireFromTransport: true }
   Presentation: { Model: infantry-rocket, Name: Пехотинец с ракетницей }
 
 sniper:
@@ -105,44 +101,8 @@ uav-operator:
       pistol: { Weapon: operator-pistol, FireWhileMoving: true }
   Presentation:
     {
-      Model: iso-uav-operator,
+      Model: uav-operator,
       Name: Оператор БПЛА,
       Animations: [idle, move, fire],
       SelectionPriority: 100,
     }
-
-ring-drone:
-  Inherits: ^unit
-  Movement: { Locomotor: air }
-  Health: { HP: 100, Armor: Light }
-  Guard: { Radius: 10240 }
-  Body: { Radius: 224 }
-  Aircraft:
-    Mode: Hover
-    Speed: 250
-    TurnRate: 28
-    CruiseAltitude: 2048
-    VerticalSpeed: 160
-    Categories: [air, drone]
-  Armaments:
-    Mounts:
-      main: { Weapon: ring-drone-gun, FireWhileMoving: true }
-  Presentation:
-    {
-      Model: iso-ring-drone,
-      Name: Кольцевой дрон,
-      SelectionPriority: 10,
-      Animations: [idle, move, fire],
-    }
-
-grenade-drone:
-  Inherits: ring-drone
-  Guard: { Radius: 0 }
-  Aircraft: { Speed: 300, Ammo: 2, ServiceType: grenade-drone }
-  Armaments:
-    Mounts:
-      main: { Weapon: drone-dropped-grenade, FireWhileMoving: true }
-  Presentation:
-    Model: iso-quad-drone-grenade
-    Name: Дрон с гранатами
-    States: [airborne, spent]

@@ -1,0 +1,45 @@
+scout-flying-wing:
+  Inherits: ^sprite
+  Model:
+    Scale: 0.5
+    States:
+      airborne: { Tint: [1, 1, 1] }
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/flying-wing-drone.tres
+        Size: [3.02190, 3.02190]
+        Pivot: [0.57609, 0.57609]
+        Facing: Body
+        Facings: 32
+    Animations:
+      idle: { Sequence: stand, Parts: [body] }
+      move: { Sequence: stand, Parts: [body] }
+
+construction-drone:
+  Inherits: ^sprite
+  Model:
+    Scale: 0.55
+    States:
+      airborne: { Tint: [1, 1, 1] }
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/construction-drone-hull.tres
+        Size: [2.97810, 2.95620]
+        Pivot: [0.74632, 0.75185]
+        Facing: Body
+        Facings: 32
+        Layer: 1
+      tools:
+        Parent: body
+        Resource: res://resources/units/isometric/construction-drone-tools.tres
+        Size: [1.94891, 1.92701]
+        Pivot: [0.32022, 0.32386]
+        Offset: [0, -0.235]
+        HeightOffset: 0.550
+        Facing: Body
+        Facings: 32
+        Layer: 0
+    Animations:
+      idle: { Sequence: stand, Parts: [body, tools] }
+      move: { Sequence: stand, Parts: [body, tools] }
+      repair: { Sequence: work, Parts: [tools] }

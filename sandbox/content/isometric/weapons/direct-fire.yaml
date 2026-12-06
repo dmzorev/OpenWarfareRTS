@@ -1,0 +1,50 @@
+autocanon:
+  Weapon:
+    Range: 6144
+    AcquireRange: 8192
+    Targets: [ground, air]
+    Damage: 14
+    Burst: 5
+    BurstIntervalTicks: 5
+    ReloadTicks: 28
+    WindupTicks: 1
+    Versus: { Living: 100, Light: 55, Mechanical: 30, Building: 10 }
+
+cannon:
+  Weapon:
+    Range: 6144
+    AcquireRange: 8192
+    Projectile: Cannon
+    Speed: 448
+    Damage: 70
+    ReloadTicks: 38
+    WindupTicks: 3
+    Versus: { Living: 10, Light: 100, Mechanical: 150, Building: 90 }
+
+missile:
+  Weapon:
+    Range: 7192 # 6144
+    AcquireRange: 8192
+    Projectile: Missile
+    Targets: [ground, air]
+    SpatialTrajectory: true
+    Speed: 192
+    TravelLimit: 12288
+    Damage: 35
+    ReloadTicks: 48
+    WindupTicks: 4
+    Versus: { Living: 70, Light: 120, Mechanical: 100, Building: 100 }
+
+anti-air-missile:
+  Inherits: missile
+  Weapon:
+    Targets: [air, munition]
+    MinimumContact: Contact
+    TrackRadar: true
+    Range: 12192
+    AcquireRange: 12192
+    Speed: 420
+    TravelLimit: 16384
+    Damage: 100
+    ReloadTicks: 26
+    Versus: { Missile: 100 }

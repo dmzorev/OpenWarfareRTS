@@ -1,0 +1,33 @@
+howitzer:
+  Inherits: tank
+  Health: { HP: 280, Armor: Light }
+  Armaments:
+    Mounts:
+      main: { Weapon: howitzer }
+  Presentation: { Model: howitzer-carrier, Name: Самоходная гаубица }
+
+mlrs:
+  Inherits: tank
+  Health: { HP: 240, Armor: Light }
+  Armaments:
+    Mounts:
+      main: { Weapon: salvo-rocket }
+  Presentation:
+    { Model: salvo-carrier, Name: Реактивная система залпового огня }
+
+tomahawk:
+  Inherits: tank
+  Health: { HP: 180, Armor: Light }
+  Armaments:
+    Mounts:
+      main: { Weapon: cruise-missile }
+  Presentation: { Model: cruise-carrier, Name: Пусковая установка }
+
+scud:
+  Inherits: tank
+  Health: { HP: 180, Armor: Light }
+  Armaments:
+    Mounts:
+      main: { Weapon: ballistic-missile }
+  Presentation:
+    { Model: ballistic-carrier, Name: Пусковая баллистической ракеты }

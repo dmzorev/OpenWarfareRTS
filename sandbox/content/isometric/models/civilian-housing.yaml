@@ -1,0 +1,222 @@
+^civilian-model:
+  Model:
+    Kind: Sprite
+    DamagedState: damaged
+    DestroyedState: destroyed
+    Parts:
+      normal:
+        Facings: 4
+        HiddenWhen: [damaged, garrisoned, nearly-destroyed, destroyed]
+      garrison:
+        Facings: 4
+        VisibleWhen: [garrisoned]
+        HiddenWhen: [damaged, nearly-destroyed, destroyed]
+      damaged:
+        Facings: 4
+        VisibleWhen: [damaged]
+        HiddenWhen: [garrisoned, nearly-destroyed, destroyed]
+      damaged-garrison:
+        Facings: 4
+        VisibleWhen: [damaged, garrisoned]
+        HiddenWhen: [nearly-destroyed, destroyed]
+      nearly:
+        Facings: 4
+        VisibleWhen: [nearly-destroyed]
+        HiddenWhen: [destroyed]
+      ruins:
+        Resource: res://resources/buildings/building-ruins.tres
+        Size: [3.3, 3.3]
+        VisibleWhen: [destroyed]
+    Animations:
+      idle:
+        {
+          Sequence: stand,
+          Parts: [normal, garrison, damaged, damaged-garrison, nearly, ruins],
+        }
+    States:
+      damaged: {}
+      garrisoned: {}
+      nearly-destroyed: {}
+      destroyed: {}
+
+civilian-house:
+  Inherits: ^civilian-model
+  Model:
+    Parts:
+      normal:
+        Resource: res://resources/buildings/isometric/civilian-house-normal.tres
+        Size: [4.22628, 4.22628]
+        Pivot: [0.59845, 0.59845]
+      garrison:
+        Resource: res://resources/buildings/isometric/civilian-house-garrison.tres
+        Size: [4.22628, 4.22628]
+        Pivot: [0.59845, 0.59845]
+      damaged:
+        Resource: res://resources/buildings/isometric/civilian-house-damaged.tres
+        Size: [4.22628, 4.22628]
+        Pivot: [0.59845, 0.59845]
+      damaged-garrison:
+        Resource: res://resources/buildings/isometric/civilian-house-damaged-garrison.tres
+        Size: [4.22628, 4.22628]
+        Pivot: [0.59845, 0.59845]
+      nearly:
+        Resource: res://resources/buildings/isometric/civilian-house-nearly.tres
+        Size: [4.22628, 4.22628]
+        Pivot: [0.59845, 0.59845]
+      ruins: { Size: [3.3, 3.3] }
+
+civilian-apartments:
+  Inherits: ^civilian-model
+  Model:
+    Parts:
+      normal:
+        Resource: res://resources/buildings/isometric/civilian-apartments-normal.tres
+        Size: [5.21168, 5.23358]
+        Pivot: [0.67437, 0.67573]
+      garrison:
+        Resource: res://resources/buildings/isometric/civilian-apartments-garrison.tres
+        Size: [5.21168, 5.23358]
+        Pivot: [0.67437, 0.67573]
+      damaged:
+        Resource: res://resources/buildings/isometric/civilian-apartments-damaged.tres
+        Size: [5.21168, 5.23358]
+        Pivot: [0.67437, 0.67573]
+      damaged-garrison:
+        Resource: res://resources/buildings/isometric/civilian-apartments-damaged-garrison.tres
+        Size: [5.21168, 5.23358]
+        Pivot: [0.67437, 0.67573]
+      nearly:
+        Resource: res://resources/buildings/isometric/civilian-apartments-nearly.tres
+        Size: [5.21168, 5.23358]
+        Pivot: [0.67437, 0.67573]
+      ruins: { Size: [3.3, 3.3] }
+
+civilian-clinic:
+  Inherits: ^civilian-model
+  Model:
+    Parts:
+      normal:
+        Resource: res://resources/buildings/isometric/civilian-clinic-normal.tres
+        Size: [3.48175, 3.45985]
+        Pivot: [0.65723, 0.66139]
+      garrison:
+        Resource: res://resources/buildings/isometric/civilian-clinic-garrison.tres
+        Size: [3.48175, 3.45985]
+        Pivot: [0.65723, 0.66139]
+      damaged:
+        Resource: res://resources/buildings/isometric/civilian-clinic-damaged.tres
+        Size: [3.48175, 3.45985]
+        Pivot: [0.65723, 0.66139]
+      damaged-garrison:
+        Resource: res://resources/buildings/isometric/civilian-clinic-damaged-garrison.tres
+        Size: [3.48175, 3.45985]
+        Pivot: [0.65723, 0.66139]
+      nearly:
+        Resource: res://resources/buildings/isometric/civilian-clinic-nearly.tres
+        Size: [3.48175, 3.45985]
+        Pivot: [0.65723, 0.66139]
+      ruins: { Size: [2.3, 2.3] }
+
+civilian-market:
+  Inherits: ^civilian-model
+  Model:
+    Parts:
+      normal:
+        Resource: res://resources/buildings/isometric/civilian-market-normal.tres
+        Size: [5.38686, 5.36496]
+        Pivot: [0.59146, 0.58980]
+      garrison:
+        Resource: res://resources/buildings/isometric/civilian-market-garrison.tres
+        Size: [5.38686, 5.36496]
+        Pivot: [0.59146, 0.58980]
+      damaged:
+        Resource: res://resources/buildings/isometric/civilian-market-damaged.tres
+        Size: [5.38686, 5.36496]
+        Pivot: [0.59146, 0.58980]
+      damaged-garrison:
+        Resource: res://resources/buildings/isometric/civilian-market-damaged-garrison.tres
+        Size: [5.38686, 5.36496]
+        Pivot: [0.59146, 0.58980]
+      nearly:
+        Resource: res://resources/buildings/isometric/civilian-market-nearly.tres
+        Size: [5.38686, 5.36496]
+        Pivot: [0.59146, 0.58980]
+      ruins: { Size: [4.3, 2.3] }
+
+civilian-library:
+  Inherits: ^civilian-model
+  Model:
+    Parts:
+      normal:
+        Resource: res://resources/buildings/isometric/civilian-library-normal.tres
+        Size: [4.44526, 4.44526]
+        Pivot: [0.61823, 0.61823]
+      garrison:
+        Resource: res://resources/buildings/isometric/civilian-library-garrison.tres
+        Size: [4.44526, 4.44526]
+        Pivot: [0.61823, 0.61823]
+      damaged:
+        Resource: res://resources/buildings/isometric/civilian-library-damaged.tres
+        Size: [4.44526, 4.44526]
+        Pivot: [0.61823, 0.61823]
+      damaged-garrison:
+        Resource: res://resources/buildings/isometric/civilian-library-damaged-garrison.tres
+        Size: [4.44526, 4.44526]
+        Pivot: [0.61823, 0.61823]
+      nearly:
+        Resource: res://resources/buildings/isometric/civilian-library-nearly.tres
+        Size: [4.44526, 4.44526]
+        Pivot: [0.61823, 0.61823]
+      ruins: { Size: [3.3, 3.3] }
+
+civilian-station:
+  Inherits: ^civilian-model
+  Model:
+    Parts:
+      normal:
+        Resource: res://resources/buildings/isometric/civilian-station-normal.tres
+        Size: [6.06569, 6.06569]
+        Pivot: [0.55415, 0.55415]
+      garrison:
+        Resource: res://resources/buildings/isometric/civilian-station-garrison.tres
+        Size: [6.06569, 6.06569]
+        Pivot: [0.55415, 0.55415]
+      damaged:
+        Resource: res://resources/buildings/isometric/civilian-station-damaged.tres
+        Size: [6.06569, 6.06569]
+        Pivot: [0.55415, 0.55415]
+      damaged-garrison:
+        Resource: res://resources/buildings/isometric/civilian-station-damaged-garrison.tres
+        Size: [6.06569, 6.06569]
+        Pivot: [0.55415, 0.55415]
+      nearly:
+        Resource: res://resources/buildings/isometric/civilian-station-nearly.tres
+        Size: [6.06569, 6.06569]
+        Pivot: [0.55415, 0.55415]
+      ruins: { Size: [5.3, 2.3] }
+
+civilian-community:
+  Inherits: ^civilian-model
+  Model:
+    Parts:
+      normal:
+        Resource: res://resources/buildings/isometric/civilian-community-normal.tres
+        Size: [5.73723, 5.73723]
+        Pivot: [0.61641, 0.61641]
+      garrison:
+        Resource: res://resources/buildings/isometric/civilian-community-garrison.tres
+        Size: [5.73723, 5.73723]
+        Pivot: [0.61641, 0.61641]
+      damaged:
+        Resource: res://resources/buildings/isometric/civilian-community-damaged.tres
+        Size: [5.73723, 5.73723]
+        Pivot: [0.61641, 0.61641]
+      damaged-garrison:
+        Resource: res://resources/buildings/isometric/civilian-community-damaged-garrison.tres
+        Size: [5.73723, 5.73723]
+        Pivot: [0.61641, 0.61641]
+      nearly:
+        Resource: res://resources/buildings/isometric/civilian-community-nearly.tres
+        Size: [5.73723, 5.73723]
+        Pivot: [0.61641, 0.61641]
+      ruins: { Size: [4.3, 4.3] }

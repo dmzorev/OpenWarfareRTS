@@ -1,0 +1,55 @@
+supply-center:
+  Inherits: factory
+  Model:
+    Scale: 0.6
+    Parts:
+      body:
+        Resource: res://resources/buildings/supply-center.tres
+        Size: [7.33577, 7.35766]
+        DrawLayer: World
+        Pivot: [0.64478, 0.64583]
+        Facings: 4
+      -workfx:
+      -door:
+    Animations:
+      idle: { Parts: [body, ruins] }
+      produce: { Sequence: stand, Parts: [body] }
+      door: { Sequence: door, Parts: [body] }
+    SortOffset: 1.8
+
+mine:
+  Inherits: ^building-model
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/buildings/isometric/mine.tres
+        Size: [4.97080, 4.97080]
+        HiddenWhen: [destroyed, owned]
+        Pivot: [0.56388, 0.56388]
+        Facings: 4
+      ruins: { Size: [3.3, 4.4] }
+      workfx: { Offset: [0, 0.5] }
+      owned-mine:
+        Resource: res://resources/buildings/isometric/mine-upgraded.tres
+        Size: [5.86861, 5.86861]
+        VisibleWhen: [owned]
+        HiddenWhen: [destroyed]
+        Pivot: [0.63060, 0.63060]
+        Facings: 4
+    Animations:
+      idle: { Parts: [body, owned-mine, ruins, workfx] }
+      construct:
+        Parts: [body, owned-mine]
+    States:
+      owned: {}
+
+oil-derrick:
+  Inherits: ^building-model
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/buildings/isometric/oil-derrick.tres
+        Size: [5.29927, 5.32117]
+        Pivot: [0.68595, 0.68313]
+        Facings: 4
+      workfx: { Offset: [0.6, -0.2] }

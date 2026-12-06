@@ -1,0 +1,50 @@
+^nature-model:
+  Model:
+    Kind: Sprite
+    DestroyedState: destroyed
+    Parts:
+      body:
+        Resource: res://resources/buildings/trees.tres
+        Size: [3.3103, 2.5859]
+        HiddenWhen: [destroyed]
+      ruins:
+        Resource: res://resources/buildings/debris.tres
+        Size: [2.0, 1.5]
+        VisibleWhen: [destroyed]
+    Animations:
+      idle: { Sequence: stand, Parts: [body, ruins] }
+    States:
+      destroyed: { Tint: [0.6, 0.6, 0.6] }
+
+nature-trees:
+  Inherits: ^nature-model
+
+nature-rocks:
+  Inherits: ^nature-model
+  Model:
+    Parts:
+      body:
+        {
+          Resource: res://resources/buildings/rocks.tres,
+          Size: [2.4468, 2.6667],
+        }
+
+nature-cliff:
+  Inherits: ^nature-model
+  Model:
+    Parts:
+      body:
+        {
+          Resource: res://resources/buildings/cliff.tres,
+          Size: [3.3103, 4.2372],
+        }
+
+nature-debris:
+  Inherits: ^nature-model
+  Model:
+    Parts:
+      body:
+        {
+          Resource: res://resources/buildings/debris.tres,
+          Size: [3.3103, 2.8405],
+        }

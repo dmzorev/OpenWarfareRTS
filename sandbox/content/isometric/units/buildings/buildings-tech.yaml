@@ -1,33 +1,17 @@
-mine:
+stealth-generator:
   Inherits: ^building
-  -Buildable:
-  -Capturable:
-  Supply: { Role: Mine, Capacity: 300000 }
-  Production@upgrades:
-    Upgrades:
-      owned:
-        {
-          Cost: 1200,
-          Ticks: 350,
-          Support: true,
-          Default: true,
-          ClaimNeutral: true,
-        }
-  Health: { Destruction: Neutralize }
-  Economy: { Energy: 0 }
-  Footprint: { Rows: ["###", "###", "#+#", "#+#"] }
-  Presentation:
-    Model: mine
-    Name: Шахта
-    States: [damaged, working, destroyed, lowpower, constructing, owned]
-
-oil-derrick:
-  Inherits: ^building
-  -Buildable:
-  Health: { Destruction: Neutralize }
-  Economy: { Energy: 0, Income: 50, Interval: 100 }
+  Buildable: { Ticks: 425, Cost: 1800 }
+  Sensors: { JamRange: 12288, StealthRange: 8192, DeployTicks: 50 }
   Footprint: { Rows: ["###", "###", "###"] }
-  Presentation: { Model: oil-derrick, Name: Нефтяная вышка }
+  Presentation: { Model: stealth-generator, Name: Стелс-генератор }
+
+shield-generator:
+  Inherits: ^building
+  Vision: { Radius: 0 }
+  Buildable: { Ticks: 225, Cost: 1100 }
+  Economy: { Energy: 0 }
+  Footprint: { Rows: ["###", "###", "###"] }
+  Presentation: { Model: shield-generator, Name: Генератор щита }
 
 teleport-gate:
   Inherits: ^building

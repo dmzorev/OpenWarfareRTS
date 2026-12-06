@@ -1,0 +1,44 @@
+supply-center:
+  QuickSelector: {Type: Supply}
+  Inherits: ^building
+  Buildable: { Ticks: 175, Cost: 800 }
+  Economy: { Energy: 0 }
+  Supply: { Role: Depot }
+  Production@vehicles:
+    Queue: {Capacity: 5, Payment: Upfront, WorkingState: working, ExitAnimation: door, Exit: [1024, 1536]}
+    Products:
+      engineer: {Unit: construction-engineer, Label: Инженер, Order: 1}
+      truck: {Unit: supply-truck, Label: Грузовик снабжения, Order: 0}
+  Footprint: { Rows: ["###", "#=="] }
+  Presentation: { Model: supply-center, Name: Центр снабжения }
+
+mine:
+  Inherits: ^building
+  -Buildable:
+  -Capturable:
+  Supply: { Role: Mine, Capacity: 300000 }
+  Production@upgrades:
+    Upgrades:
+      owned:
+        {
+          Cost: 1200,
+          Ticks: 350,
+          Support: true,
+          Default: true,
+          ClaimNeutral: true,
+        }
+  Health: { Destruction: Neutralize }
+  Economy: { Energy: 0 }
+  Footprint: { Rows: ["###", "###", "#+#", "#+#"] }
+  Presentation:
+    Model: mine
+    Name: Шахта
+    States: [damaged, working, destroyed, lowpower, constructing, owned]
+
+oil-derrick:
+  Inherits: ^building
+  -Buildable:
+  Health: { Destruction: Neutralize }
+  Economy: { Energy: 0, Income: 50, Interval: 100 }
+  Footprint: { Rows: ["###", "###", "###"] }
+  Presentation: { Model: oil-derrick, Name: Нефтяная вышка }

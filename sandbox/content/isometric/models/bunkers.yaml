@@ -1,0 +1,95 @@
+bunker-upgradable:
+  Inherits: ^building-model
+  Model:
+    Scale: 0.9
+    Parts:
+      body:
+        Resource: res://resources/buildings/isometric/bunker.tres
+        Size: [3.32847, 3.32847]
+        Pivot: [0.60526, 0.60526]
+        Facings: 4
+      ruins: { Size: [2.35, 2.15] }
+      cannon:
+        Facing: Weapon
+        Mount: cannon
+        Muzzle: [0.40, 0.40]
+        Resource: res://resources/buildings/isometric/bunker-cannon-turret.tres
+        Size: [2.47445, 2.47445]
+        Pivot: [0.92920, 0.92920]
+        Layer: 3
+        VisibleWhen: [cannon]
+        HiddenWhen: [destroyed]
+        Parent: body
+        Facings: 16
+      missiles:
+        Facing: Weapon
+        Mount: missiles
+        Muzzle: [0.32, 0.31]
+        Resource: res://resources/buildings/isometric/bunker-mixed-turret.tres
+        Size: [2.32117, 2.29927]
+        Offset: [0, 0]
+        Layer: 3
+        VisibleWhen: [mixed]
+        HiddenWhen: [destroyed]
+        Parent: body
+        Pivot: [0.92453, 0.92381]
+        Facings: 16
+      air-defense:
+        Facing: Weapon
+        Mount: air-defense
+        Resource: res://resources/units/isometric/wheeled-artillery-air-defense.tres
+        Size: [2.4, 2.4]
+        Pivot: [0.94030, 0.94030]
+        Facings: 32
+        Layer: 3
+        MuzzleLocal: [0.368, 1.548, -0.665]
+        VisibleWhen: [air-defense]
+        HiddenWhen: [destroyed]
+    Animations:
+      idle: { Parts: [body, ruins, workfx, cannon, missiles, air-defense] }
+      construct: { Parts: [body, cannon, missiles, air-defense], ScaleFrom: 0.86, OpacityFrom: 0.28 }
+      fire: { Sequence: stand, Parts: [cannon, missiles], Flash: 0.32 }
+      fire-aa: { Sequence: stand, Parts: [air-defense], Flash: 0.28 }
+    States:
+      expanded: {}
+      cannon: {}
+      mixed: {}
+      air-defense: {}
+      garrisoned: { Pulse: 0.08 }
+
+^fixed-bunker:
+  Inherits: bunker-upgradable
+  Model:
+    Parts:
+      -workfx:
+      -air-defense:
+    Animations:
+      -construct:
+      -produce:
+      -door:
+      -fire-aa:
+      move: { Sequence: stand, Parts: [body] }
+
+bunker-cannon:
+  Inherits: ^fixed-bunker
+  Model:
+    Parts:
+      -missiles:
+      cannon:
+        Mount: main
+        -VisibleWhen:
+    Animations:
+      idle: { Parts: [body, ruins, cannon] }
+      fire: { Parts: [cannon] }
+
+bunker-mixed:
+  Inherits: ^fixed-bunker
+  Model:
+    Parts:
+      -cannon:
+      missiles:
+        -VisibleWhen:
+    Animations:
+      idle: { Parts: [body, ruins, missiles] }
+      fire: { Parts: [missiles] }
+      missiles: { Sequence: stand, Parts: [missiles], Flash: 0.32 }

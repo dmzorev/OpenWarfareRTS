@@ -1,0 +1,97 @@
+tiltrotor:
+  Inherits: ^sprite
+  Model:
+    Scale: 0.5
+    States:
+      airborne: { Tint: [1, 1, 1] }
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/tiltrotor.tres
+        Size: [5.47445, 5.51825]
+        Pivot: [0.68000, 0.67857]
+        Facings: 32
+        HiddenWhen: [airborne]
+        Mount: main
+        MuzzleLocal: [0, 0.301, -1.834]
+      flight:
+        Resource: res://resources/units/isometric/tiltrotor-airborne.tres
+        Size: [5.49635, 5.51825]
+        Pivot: [0.68127, 0.67857]
+        Facings: 32
+        VisibleWhen: [airborne]
+        LoopAnimation: move
+        LoopWhen: airborne
+    Animations:
+      idle: { Sequence: stand, Parts: [body, flight] }
+      move: { Sequence: travel, Parts: [flight] }
+      fire: { Sequence: stand, Parts: [body] }
+
+missile-tiltrotor:
+  Inherits: tiltrotor
+  Model:
+    Scale: 0.5
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/missile-tiltrotor.tres
+        Size: [5.36496, 5.38686]
+        Pivot: [0.69388, 0.69512]
+        MuzzleLocal: [0.820, 0.551, -0.573]
+      flight:
+        Resource: res://resources/units/isometric/missile-tiltrotor-airborne.tres
+        Size: [5.38686, 5.40876]
+        Pivot: [0.70325, 0.70040]
+
+engineering-tiltrotor:
+  Inherits: ^sprite
+  Model:
+    Scale: 0.5
+    States:
+      airborne: { Tint: [1, 1, 1] }
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/construction-tiltrotor.tres
+        Size: [5.97810, 5.95620]
+        Pivot: [0.68498, 0.68750]
+        Facings: 32
+        HiddenWhen: [airborne]
+        Mount: main
+        MuzzleLocal: [0, 0.430, -1.972]
+      flight:
+        Resource: res://resources/units/isometric/construction-tiltrotor-airborne.tres
+        Size: [5.95620, 5.97810]
+        Pivot: [0.69118, 0.69231]
+        Facings: 32
+        VisibleWhen: [airborne]
+        LoopAnimation: move
+        LoopWhen: airborne
+    Animations:
+      idle: { Sequence: stand, Parts: [body, flight] }
+      move: { Sequence: travel, Parts: [flight] }
+      fire: { Sequence: stand, Parts: [body] }
+      repair: { Sequence: stand, Parts: [body, flight], Flash: 0.12 }
+
+supply-tiltrotor:
+  Inherits: supply-carryall
+  Model:
+    Scale: 0.5
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/supply-carryall.tres
+        Size: [6.40511, 6.42153]
+        Pivot: [0.66923, 0.66752]
+        Facings: 32
+      flight:
+        Resource: res://resources/units/isometric/supply-carryall-airborne.tres
+        Size: [6.33941, 6.32300]
+        Pivot: [0.68653, 0.68831]
+        Facings: 32
+      loaded-body:
+        Resource: res://resources/units/isometric/supply-carryall-loaded.tres
+        Size: [6.40511, 6.42153]
+        Pivot: [0.66923, 0.66752]
+        Facings: 32
+      loaded-flight:
+        Resource: res://resources/units/isometric/supply-carryall-loaded-airborne.tres
+        Size: [6.33941, 6.32300]
+        Pivot: [0.68653, 0.68831]
+        Facings: 32

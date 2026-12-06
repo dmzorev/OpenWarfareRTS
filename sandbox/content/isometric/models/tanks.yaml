@@ -1,0 +1,67 @@
+^tank-model:
+  Inherits: ^sprite
+  Model:
+    Parts:
+      turret: { Parent: body, Facing: Weapon, Mount: main, Layer: 1 }
+    Animations:
+      idle: { Sequence: stand, Parts: [body, turret] }
+      move: { Sequence: travel, Parts: [body] }
+      fire: { Sequence: stand, Parts: [turret] }
+
+^medium-tank-model:
+  Inherits: ^tank-model
+  Model:
+    Scale: 0.55
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/medium-tank-hull.tres
+        Size: [3.43796, 3.43796]
+        Pivot: [0.59554, 0.59554]
+        Facings: 32
+      turret: { Facings: 32 }
+
+tank:
+  Inherits: ^medium-tank-model
+  Model:
+    Parts:
+      turret:
+        Resource: res://resources/units/isometric/medium-tank-turret.tres
+        Size: [3.41606, 3.43796]
+        Pivot: [0.76603, 0.76752]
+        MuzzleLocal: [0, 0.917, -1.474]
+    Animations:
+      fire: { Flash: 0.38 }
+
+tank-mixed:
+  Inherits: ^medium-tank-model
+  Model:
+    Parts:
+      turret:
+        Resource: res://resources/units/isometric/mixed-tank-turret.tres
+        Size: [2.67153, 2.67153]
+        Pivot: [0.86475, 0.86475]
+        MuzzleLocal: [0, 1.036, -1.039]
+        Layer: 2
+      rack:
+        Parent: body
+        Facing: Weapon
+        Mount: missiles
+        Resource: res://resources/units/isometric/mixed-tank-missiles.tres
+        Size: [2.54015, 2.54015]
+        Pivot: [0.93534, 0.93534]
+        MuzzleLocal: [0.53, 1.385, -0.433]
+        Facings: 32
+        Layer: 3
+      radar:
+        Parent: turret
+        Resource: res://resources/units/isometric/mixed-tank-radar.tres
+        Size: [2.18978, 2.21168]
+        Pivot: [0.92500, 0.92574]
+        Offset: [0, 0.293]
+        Facings: 32
+        Layer: 4
+        Spin: 124
+    Animations:
+      idle: { Sequence: stand, Parts: [body, turret, rack, radar] }
+      fire: { Sequence: stand, Parts: [turret], Flash: 0.27 }
+      missiles: { Sequence: stand, Parts: [rack], Flash: 0.34 }

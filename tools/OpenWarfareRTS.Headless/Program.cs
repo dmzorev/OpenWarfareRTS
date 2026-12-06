@@ -24,7 +24,7 @@ try
     const string ForecastOption = "--navigation-local-forecast";
     string? navigationLocal = null;
     const string AdmissionOption = "--navigation-local-admission";
-    bool passageAdmission = false;
+    int passageBatch = 0;
     int forecastMinGroup = 0;
     uint? aiPlayer = null;
     bool simulate = false, benchmark = false, hasPath = false, navigation = false, reverseJobs = false, showcase = false, verifyPresentation = false, buildings = false, sizeBenchmark = false, production = false, ecsBenchmark = false, skirmish = false, bridges = false, transit = false;
@@ -62,7 +62,10 @@ try
         else if (argument.StartsWith(BattleOption + "=", StringComparison.Ordinal)) navigationBattle = argument[(BattleOption.Length + 1)..];
         else if (argument == "--navigation-local") navigationLocal = "";
         else if (argument.StartsWith("--navigation-local=", StringComparison.Ordinal)) navigationLocal = argument[19..];
-        else if (argument == AdmissionOption) passageAdmission = true;
+        else if (argument == AdmissionOption) passageBatch = PassageAdmission.DefaultBatchSize;
+        else if (argument.StartsWith(AdmissionOption + "=", StringComparison.Ordinal))
+            passageBatch = int.TryParse(argument[(AdmissionOption.Length + 1)..], out int batch) && batch > 0
+                ? batch : throw new ArgumentException($"{AdmissionOption} requires a positive batch size.");
         else if (argument == ForecastOption) forecastMinGroup = 5;
         else if (argument.StartsWith(ForecastOption + "=", StringComparison.Ordinal) &&
             int.TryParse(argument[(ForecastOption.Length + 1)..], out int forecastSize) && forecastSize is >= 1 and <= 1000000)
@@ -86,13 +89,13 @@ try
         else if (argument.StartsWith("--ticks=", StringComparison.Ordinal) && int.TryParse(argument[8..], out value) && value is >= 1 and <= 1000000) { ticks = value; ticksSpecified = true; }
         else if (argument.StartsWith("--workers=", StringComparison.Ordinal) && int.TryParse(argument[10..], out value) && value is >= 1 and <= 64) workers = value;
         else if (!argument.StartsWith("--", StringComparison.Ordinal) && !hasPath) { path = argument; hasPath = true; }
-        else throw new ArgumentException($"Usage: OpenWarfareRTS.Headless [units.yaml] [--mod=id|path] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--navigation-baseline|--navigation-compare|--navigation-preparation|--navigation-live-compare|{L2CompareOption}[=case]|{BattleOption}[=case]|--navigation-local[=case]|--navigation-zones|--navigation-cache|--showcase|--verify-presentation|--buildings|--production|--bridges|--transit|--drones] [{ForecastOption}[=min-active-group]] [{AdmissionOption}] [--navigation] [--navigation-l2] [--navigation-corridors] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json [--decorate=seed]] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
+        else throw new ArgumentException($"Usage: OpenWarfareRTS.Headless [units.yaml] [--mod=id|path] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--navigation-baseline|--navigation-compare|--navigation-preparation|--navigation-live-compare|{L2CompareOption}[=case]|{BattleOption}[=case]|--navigation-local[=case]|--navigation-zones|--navigation-cache|--showcase|--verify-presentation|--buildings|--production|--bridges|--transit|--drones] [{ForecastOption}[=min-active-group]] [{AdmissionOption}[=batch-size]] [--navigation] [--navigation-l2] [--navigation-corridors] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json [--decorate=seed]] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
     }
     if (decorationSeed.HasValue && compileMapPath is null)
         throw new ArgumentException("--decorate=seed requires --compile-map=output.ortmap.json.");
     if (forecastMinGroup != 0 && navigationLocal is null)
         throw new ArgumentException($"{ForecastOption} requires --navigation-local.");
-    if (passageAdmission && navigationLocal is null)
+    if (passageBatch != 0 && navigationLocal is null)
         throw new ArgumentException($"{AdmissionOption} requires --navigation-local.");
     if (navigationBattle is not null)
     {
@@ -107,9 +110,10 @@ try
         if (args.Any(arg => arg is not ("--navigation-local" or ForecastOption or AdmissionOption or "--benchmark" or "--reverse-jobs") &&
             !arg.StartsWith("--navigation-local=", StringComparison.Ordinal) &&
             !arg.StartsWith(ForecastOption + "=", StringComparison.Ordinal) &&
+            !arg.StartsWith(AdmissionOption + "=", StringComparison.Ordinal) &&
             !arg.StartsWith("--ticks=", StringComparison.Ordinal) && !arg.StartsWith("--workers=", StringComparison.Ordinal)))
             throw new ArgumentException($"--navigation-local accepts only {ForecastOption}, {AdmissionOption}, --ticks, --workers and --reverse-jobs.");
-        LocalNavigationBenchmark.Run(navigationLocal, ticksSpecified ? ticks : null, workers, reverseJobs, forecastMinGroup, passageAdmission);
+        LocalNavigationBenchmark.Run(navigationLocal, ticksSpecified ? ticks : null, workers, reverseJobs, forecastMinGroup, passageBatch);
         return 0;
     }
     if (transit)

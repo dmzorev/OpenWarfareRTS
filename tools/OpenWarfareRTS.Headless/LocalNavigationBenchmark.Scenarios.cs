@@ -4,7 +4,7 @@ internal static partial class LocalNavigationBenchmark
 {
     private static readonly string[] Cases =
     [
-        "mixed-terrain", "bridge-one-way", "bridge-head-on",
+        "mixed-terrain", "bridge-one-way", "bridge-head-on", "bridge-late-wave", "bridge-repeated-waves",
         "base-clear", "base-blocked", "base-bypass", "base-detour",
         "supply-light", "supply-only", "supply-traffic", "supply-detour", "supply-wide",
         "crossing-simultaneous", "crossing-staggered", "crossing-parallel",
@@ -17,12 +17,14 @@ internal static partial class LocalNavigationBenchmark
     private sealed record GuardLine(int Left, int Right, EntityId[] Members);
     private sealed record Logistics(EntityId Depot, EntityId[] Mines, EntityId[][] TrucksByMine);
     private sealed record Scenario(SimulationWorld World, UnitDefinition[] Types, int Ticks, Passage Passage,
-        WorldCommand[] Commands, Leg[] Legs, GuardLine? Guards = null, Logistics? Supply = null, EntityId ExitBlocker = default);
+        WorldCommand[] Commands, Leg[] Legs, GuardLine? Guards = null, Logistics? Supply = null,
+        EntityId ExitBlocker = default, int LateWaveCount = 0);
 
     private static Scenario Create(string name, int workers, bool reverseJobs) => name switch
     {
         "mixed-terrain" => Mixed(workers, reverseJobs),
         "bridge-one-way" or "bridge-head-on" => Bridge(name == "bridge-head-on", workers, reverseJobs),
+        "bridge-late-wave" or "bridge-repeated-waves" => LateBridgeWave(name == "bridge-repeated-waves", workers, reverseJobs),
         "base-clear" or "base-blocked" or "base-bypass" or "base-detour" => Base(name, workers, reverseJobs),
         "supply-light" or "supply-only" or "supply-traffic" or "supply-detour" or "supply-wide" => Supply(name, workers, reverseJobs),
         "crossing-simultaneous" or "crossing-staggered" => Crossing(name == "crossing-staggered", workers, reverseJobs),
@@ -85,6 +87,39 @@ internal static partial class LocalNavigationBenchmark
             legs[g].Members[i] = world.AddInitialUnit(0, Center(grid, x, y), 1);
         }
         return new(world, types, 1280, Gate(grid, 32, 49, 27, 30), legs.Select((leg, i) => Move(leg, i + 1)).ToArray(), legs);
+    }
+
+    private static Scenario LateBridgeWave(bool repeated, int workers, bool reverseJobs)
+    {
+        var grid = Barrier(82, 58, 1024, 32, 49, 27, 30);
+        UnitDefinition[] types = [new("unit", 100, body: BodyShape.Circle(384))];
+        var world = CreateWorld(grid, types, workers, reverseJobs);
+        var legs = new Leg[repeated ? 6 : 4];
+        for (int group = 0; group < 3; group++)
+        {
+            var members = new EntityId[24];
+            int row = 14 + 12 * group;
+            for (int i = 0; i < members.Length; i++)
+                members[i] = world.AddInitialUnit(0, Center(grid, 6 + 2 * (i % 6), row + 2 * (i / 6)), 1);
+            legs[group] = new($"eastbound-{group + 1}", members, 1, Center(grid, 70, row + 3));
+        }
+        var late = new EntityId[12];
+        for (int i = 0; i < late.Length; i++)
+            late[i] = world.AddInitialUnit(0, Center(grid, 60 + 2 * (i % 3), 24 + 2 * (i / 3)), 1);
+        legs[3] = new("late-westbound", late, 115, Center(grid, 8, 27));
+        if (repeated)
+        {
+            for (int wave = 0; wave < 2; wave++)
+            {
+                var members = new EntityId[8];
+                int row = wave == 0 ? 6 : 50;
+                for (int i = 0; i < members.Length; i++)
+                    members[i] = world.AddInitialUnit(0, Center(grid, 60 + 2 * (i % 4), row + 2 * (i / 4)), 1);
+                legs[4 + wave] = new($"late-westbound-{wave + 2}", members, 350 + 300 * wave, Center(grid, 8, row));
+            }
+        }
+        return new(world, types, 2000, Gate(grid, 32, 49, 27, 30), legs.Select((leg, i) => Move(leg, i + 1)).ToArray(), legs,
+            LateWaveCount: repeated ? 3 : 1);
     }
 
     private static Scenario Base(string name, int workers, bool reverseJobs)

@@ -1,9 +1,4 @@
-iso-scout-flying-wing:
-  Inherits: scout-flying-wing
-  Model:
-    Scale: 0.5
-
-iso-quad-drone:
+quad-drone:
   Inherits: ^sprite
   Model:
     Scale: 0.55
@@ -32,8 +27,8 @@ iso-quad-drone:
       move: { Sequence: stand, Parts: [body, turret] }
       fire: { Sequence: stand, Parts: [body, turret] }
 
-iso-quad-drone-grenade:
-  Inherits: iso-quad-drone
+quad-drone-grenade:
+  Inherits: quad-drone
   Model:
     Scale: 0.4
     States:
@@ -63,8 +58,8 @@ iso-quad-drone-grenade:
       move: { Parts: [body, turret, grenade] }
       fire: { Parts: [body, turret, grenade] }
 
-iso-ring-drone:
-  Inherits: iso-quad-drone
+ring-drone:
+  Inherits: quad-drone
   Model:
     Parts:
       body:
@@ -78,7 +73,7 @@ iso-ring-drone:
         Offset: [0, -0.195]
         HeightOffset: 0.248
 
-iso-twin-duct-drone:
+twin-duct-drone:
   Inherits: ^sprite
   Model:
     Scale: 0.55
@@ -96,7 +91,7 @@ iso-twin-duct-drone:
       move: { Sequence: stand, Parts: [body] }
       fire: { Sequence: stand, Parts: [body] }
 
-iso-kamikaze-drone:
+kamikaze-drone:
   Inherits: ^sprite
   Model:
     Scale: 0.3
@@ -113,32 +108,3 @@ iso-kamikaze-drone:
       idle: { Sequence: stand, Parts: [body] }
       move: { Sequence: stand, Parts: [body] }
       fire: { Sequence: stand, Parts: [body] }
-
-iso-construction-drone:
-  Inherits: ^sprite
-  Model:
-    Scale: 0.55
-    States:
-      airborne: { Tint: [1, 1, 1] }
-    Parts:
-      body:
-        Resource: res://resources/units/isometric/construction-drone-hull.tres
-        Size: [2.97810, 2.95620]
-        Pivot: [0.74632, 0.75185]
-        Facing: Body
-        Facings: 32
-        Layer: 1
-      tools:
-        Parent: body
-        Resource: res://resources/units/isometric/construction-drone-tools.tres
-        Size: [1.94891, 1.92701]
-        Pivot: [0.32022, 0.32386]
-        Offset: [0, -0.235]
-        HeightOffset: 0.550
-        Facing: Body
-        Facings: 32
-        Layer: 0
-    Animations:
-      idle: { Sequence: stand, Parts: [body, tools] }
-      move: { Sequence: stand, Parts: [body, tools] }
-      repair: { Sequence: work, Parts: [tools] }

@@ -1,0 +1,12 @@
+range-target:
+  Inherits: ^sprite
+  Model:
+    Scale: 0.55
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/medium-tank-hull.tres
+        Size: [3.43796, 3.43796]
+        Pivot: [0.59554, 0.59554]
+        Facings: 32
+    Animations:
+      idle: { Sequence: stand, Parts: [body] }

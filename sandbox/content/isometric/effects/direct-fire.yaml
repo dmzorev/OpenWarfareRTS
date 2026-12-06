@@ -1,6 +1,3 @@
-anti-air-missile:
-  Inherits: missile
-
 rifle:
   Effect:
     {
@@ -11,8 +8,10 @@ rifle:
       DurationTicks: 3,
       BeamWidth: 0.025,
     }
+
 rifleman:
   Inherits: rifle
+
 autocanon:
   Inherits: rifle
 
@@ -26,6 +25,7 @@ cannon:
       ImpactSize: 0.75,
       DurationTicks: 8,
     }
+
 missile:
   Effect:
     {
@@ -37,6 +37,10 @@ missile:
       DurationTicks: 10,
       BeamWidth: 0.07,
     }
+
+anti-air-missile:
+  Inherits: missile
+
 grenade:
   Effect:
     {
@@ -46,48 +50,17 @@ grenade:
       ImpactSize: 1.8,
       DurationTicks: 12,
     }
-repair:
-  Effect:
-    {
-      Color: [0.2, 1, 0.65],
-      ImpactColor: [0.1, 1, 0.5],
-      Size: 0.10,
-      ImpactSize: 0.5,
-      DurationTicks: 6,
-      BeamWidth: 0.08,
-    }
-
-factory-repair:
-  Inherits: repair
 
 sniper-rifle:
   Inherits: rifle
   Effect: { BeamWidth: 0.045 }
 
-crane-repair:
-  Inherits: repair
-
-fighter-missile:
+rocketeer-missile:
   Inherits: missile
 
-attack-aircraft-autocannon:
-  Inherits: autocanon
+rifleman-grenade:
+  Inherits: grenade
+  Effect: { Size: 0.11 }
 
-tiltrotor-autogun:
+operator-pistol:
   Inherits: rifle
-
-ring-drone-gun:
-  Inherits: tiltrotor-autogun
-
-tiltrotor-missile:
-  Inherits: missile
-
-bomber-bomb:
-  Inherits: cannon
-  Effect: { Size: 0.30, ImpactSize: 1.15 }
-
-interceptor-missile:
-  Inherits: fighter-missile
-
-attack-aircraft-rockets:
-  Inherits: missile

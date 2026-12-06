@@ -1,4 +1,4 @@
-iso-drone-microfactory:
+drone-microfactory:
   Inherits: ^building-model
   Model:
     Scale: 0.67

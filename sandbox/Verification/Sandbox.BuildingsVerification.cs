@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Godot;
+using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Orders;
 
@@ -30,14 +31,12 @@ public partial class Sandbox
             Check((snapped.X - fp.HalfWidth) % 1024 == 0 && (snapped.Y - fp.HalfHeight) % 1024 == 0, "Placement anchor not aligned");
             HandleBuildingKey(Key.B); Check(_placing, "Placement mode missing"); HandleBuildingKey(Key.Escape); Check(!_placing, "Placement cancel missing");
             _sprites!.Apply(poses, 1, tick, rate, weapons);
-            var overrides = _manifest.Settings.Presentation.ModelOverrides;
-            if (overrides.TryGetValue("civilian-house", out var civilianModel) && civilianModel == "iso-civilian-house")
+            bool isometric = _manifest.Settings.Presentation.Camera == GameCamera.Isometric;
+            if (isometric)
                 CheckCivilianIsometric();
             else CheckCivilianTopDown();
             _sprites.Apply(poses, 1, tick, rate, weapons);
-            bool directionalRadar = overrides.TryGetValue("headquarters", out var radarModel) && radarModel == "iso-radar";
-            bool directionalPower = overrides.TryGetValue("power-plant", out var powerModel) && powerModel == "iso-power-plant";
-            if (directionalRadar)
+            if (isometric)
             {
                 var station = poses.Single(p => p.Id.Value == 4);
                 var first = SpriteFrame("radar-dish");
@@ -50,14 +49,12 @@ public partial class Sandbox
                 var radar = Batch("radar").Multimesh.Buffer; float angle = (float)((tick + 1) / (double)rate * 65 * Math.PI / 180);
                 Check(Math.Abs(radar[0] - MathF.Cos(angle) * 1.45f) < 0.001f && Math.Abs(radar[8] - MathF.Sin(angle) * 1.45f) < 0.001f, "Radar did not rotate in simulation time");
             }
-            var power = (directionalPower ? IsometricBatch("power-plant") : Batch("power-plant")).Multimesh;
+            var power = (isometric ? IsometricBatch("power-plant") : Batch("power-plant")).Multimesh;
             var colors = power.Buffer;
             Check(power.VisibleInstanceCount == 5 && colors[2 * 20 + 12] < 0.6f && colors[1 * 20 + 12] > 0.99f && colors[3 * 20 + 19] > 0.005f && colors[4 * 20 + 19] > 0.005f, "Normal/damaged/working/combined states are not distinct");
-            if (_manifest.Settings.Presentation.Camera == OpenWarfareRTS.Content.GameCamera.Isometric)
-                CheckSelectionScale();
-            bool directionalDoors = _manifest.Settings.Presentation.ModelOverrides.TryGetValue("barracks", out var barracksModel) && barracksModel == "iso-barracks";
-            if (directionalDoors)
+            if (isometric)
             {
+                CheckSelectionScale();
                 var barracks = poses.Single(p => p.Id.Value == 2);
                 var factory = poses.Single(p => p.Id.Value == 3);
                 Check(SpriteFrame("barracks").X > 0, "The scheduled barracks door did not advance");
@@ -72,35 +69,25 @@ public partial class Sandbox
                     n.Multimesh.Mesh.SurfaceGetMaterial(0) is ShaderMaterial m && m.GetShaderParameter("sprite_texture").AsGodotObject() is Texture2D t && t.ResourcePath.EndsWith("door-strip.png", StringComparison.Ordinal) && m.GetShaderParameter("uv_rect").AsVector4().X > 0.66f);
                 Check(openDoor, "Door overlay did not advance to the open frame");
             }
-            bool animatedCrane = overrides.TryGetValue("crane", out var craneModel) && craneModel == "iso-crane";
-            if (animatedCrane) CheckCrane();
-            var bunkerPreview = overrides.TryGetValue("bunker-upgradable", out var bunkerModel) && bunkerModel == "iso-bunker"
-                ? CheckBunker() : [];
-            var generatorPreview = overrides.TryGetValue("stealth-generator", out var stealthModel) &&
-                stealthModel == "iso-stealth-generator" ? CheckGenerators() : [];
-            var tankPreview = overrides.TryGetValue("tank", out var tankModel) && tankModel == "iso-tank"
-                ? CheckTank() : [];
-            var apcPreview = overrides.TryGetValue("apc-upgradable", out var apcModel) &&
-                apcModel == "iso-apc-upgradable" ? CheckTrackedApc() : [];
-            var truckPreview = overrides.TryGetValue("supply-truck", out var truckModel) &&
-                truckModel == "iso-supply-truck" ? CheckMilitaryTruck() : [];
-            var specialistPreview = overrides.TryGetValue("ballistic-carrier", out var ballisticModel) &&
-                ballisticModel == "iso-ballistic-carrier" ? CheckSpecialistTrucks() : [];
-            if (overrides.TryGetValue("howitzer-carrier", out var howitzerModel) && howitzerModel == "iso-wheeled-howitzer")
+            if (isometric) CheckCrane();
+            var bunkerPreview = isometric ? CheckBunker() : [];
+            var generatorPreview = isometric ? CheckGenerators() : [];
+            var tankPreview = isometric ? CheckTank() : [];
+            var apcPreview = isometric ? CheckTrackedApc() : [];
+            var truckPreview = isometric ? CheckMilitaryTruck() : [];
+            var specialistPreview = isometric ? CheckSpecialistTrucks() : [];
+            if (isometric)
+            {
                 CheckWheeledArtillery();
-            if (overrides.TryGetValue("tank-mixed", out var mixedModel) && mixedModel == "iso-tank-mixed")
                 CheckMixedTank();
-            if (overrides.TryGetValue("radar-buggy", out var buggyModel) && buggyModel == "iso-radar-buggy")
                 CheckRadarBuggy();
-            if (overrides.TryGetValue("mine", out var mineModel) && mineModel == "iso-mine")
                 CheckMine();
-            if (overrides.TryGetValue("oil-derrick", out var oilModel) && oilModel == "iso-oil-derrick")
                 CheckOilDerrick();
-            var supplyOverlap = directionalPower && _manifest.Settings.Presentation.Camera == OpenWarfareRTS.Content.GameCamera.Isometric &&
-                overrides.TryGetValue("supply-center", out var supplyModel) && supplyModel == "iso-supply-center" ? CheckSupplyOcclusion() : [];
+            }
+            var supplyOverlap = isometric ? CheckSupplyOcclusion() : [];
             var layerA = poses.Single(p => p.Id.Value == 17); var layerB = poses.Single(p => p.Id.Value == 18) with { Previous = layerA.Current, Current = layerA.Current };
             _sprites.Apply([layerB, layerA], 1, tick, rate);
-            var overlap = (directionalPower ? IsometricBatch("power-plant") : Batch("power-plant")).Multimesh.Buffer;
+            var overlap = (isometric ? IsometricBatch("power-plant") : Batch("power-plant")).Multimesh.Buffer;
             Check(overlap[20 + 7] > overlap[7] + 0.0009f, "Packed/input order changed visual stacking priority");
             _sprites.Apply(poses, 1, tick, rate, weapons);
             int nodes = _sprites.Node.GetChildCount(); var stress = new EntityPose[10000];
@@ -128,8 +115,8 @@ public partial class Sandbox
                 _selection.Change([new(3)], OpenWarfareRTS.Godot.Controls.SelectionChange.Replace); UpdateFootprintPreview();
                 _label.Text = "Завод · проходимый ремонтный двор\nСиний — запрет · зелёный — остановка · оранжевый — транзит";
                 await CaptureBuildings("buildings-factory.png");
-                if (!directionalDoors) await CaptureDoorOcclusion(poses, tick, rate);
-                if (animatedCrane && directionalRadar && directionalPower && overrides.ContainsKey("helipad"))
+                if (!isometric) await CaptureDoorOcclusion(poses, tick, rate);
+                if (isometric)
                 {
                     _selection.Change([], OpenWarfareRTS.Godot.Controls.SelectionChange.Replace);
                     UpdateSelection(1);
@@ -406,9 +393,7 @@ public partial class Sandbox
             EntityPose[] CheckTrackedApc()
             {
                 const string bodyAtlas = "tracked-apc-hull";
-                var isometricApc = _manifest.Settings.Presentation.ModelOverrides.TryGetValue("apc-upgradable", out var apcModel) &&
-                    apcModel == "iso-apc-upgradable";
-                var mainTurret = isometricApc ? "tracked-apc-missiles" : "tracked-apc-turret";
+                const string mainTurret = "tracked-apc-missiles";
                 var units = _catalog!.Units.ToList();
                 int apc = units.FindIndex(unit => unit.Id == "apc-mg");
                 int missileApc = units.FindIndex(unit => unit.Id == "apc-rocket");
@@ -443,18 +428,15 @@ public partial class Sandbox
                     "The APC lost its second tread frame.");
                 var effect = OpenWarfareRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons["rifle"];
                 var muzzle = _combatEffects!.LaunchVisual(apc, 0, new(1, gunApc.Id, gunApc.Current, east, north), effect, Vector3.Forward);
-                var muzzleOffset = isometricApc ? new Vector3(0f, 1.116f, -.210f) : new Vector3(.288f, 1.098f, -.563f);
+                var muzzleOffset = new Vector3(0f, 1.116f, -.210f);
                 var expectedMuzzle = _camera.UnprojectPosition(center + muzzleOffset * Scale(apc));
                 var actualMuzzle = muzzle is { } l ? _camera.UnprojectPosition(l.Center) : Vector2.Zero;
-                Check(muzzle is { } launch && actualMuzzle.DistanceTo(expectedMuzzle) < (isometricApc ? 2.5f : 0.05f),
+                Check(muzzle is { } launch && actualMuzzle.DistanceTo(expectedMuzzle) < 2.5f,
                     $"The APC shot effect did not follow the off-center turret: {actualMuzzle} vs {expectedMuzzle}.");
 
                 var cannon = Pose(1, apc, south, east, "cannon");
-                var alternate = isometricApc
-                    ? Pose(2, apc, west, south, "firing-ports")
-                    : Pose(2, apc, west, south, "rockets");
-                var alternateAtlas = isometricApc ? "tracked-apc-turret" : "tracked-apc-missiles";
-                foreach (var (pose, atlas) in new[] { (cannon, "tracked-apc-cannon"), (alternate, alternateAtlas),
+                var alternate = Pose(2, apc, west, south, "firing-ports");
+                foreach (var (pose, atlas) in new[] { (cannon, "tracked-apc-cannon"), (alternate, "tracked-apc-turret"),
                              (Pose(2, missileApc, west, south), "tracked-apc-missiles") })
                 {
                     _sprites.Apply([pose], 1, 0, rate);

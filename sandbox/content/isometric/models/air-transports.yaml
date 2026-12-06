@@ -1,0 +1,89 @@
+supply-carryall:
+  Inherits: ^sprite
+  Model:
+    States:
+      airborne: { Tint: [1, 1, 1] }
+      loaded: { Tint: [1, 1, 1] }
+    Parts:
+      body:
+        Resource: res://resources/units/supply-carryall-top.tres
+        Size: [5.6, 5.6]
+        HiddenWhen: [airborne, loaded]
+      flight:
+        Resource: res://resources/units/supply-carryall-top-airborne.tres
+        Size: [5.6, 5.6]
+        VisibleWhen: [airborne]
+        HiddenWhen: [loaded]
+        LoopAnimation: move
+        LoopWhen: airborne
+      loaded-body:
+        Resource: res://resources/units/supply-carryall-loaded-top.tres
+        Size: [5.6, 5.6]
+        VisibleWhen: [loaded]
+        HiddenWhen: [airborne]
+      loaded-flight:
+        Resource: res://resources/units/supply-carryall-loaded-top-airborne.tres
+        Size: [5.6, 5.6]
+        VisibleWhen: [loaded, airborne]
+        LoopAnimation: move
+        LoopWhen: airborne
+    Animations:
+      idle:
+        { Sequence: stand, Parts: [body, flight, loaded-body, loaded-flight] }
+      move: { Sequence: travel, Parts: [flight, loaded-flight] }
+
+heavy-air-transport:
+  Inherits: ^sprite
+  Model:
+    Scale: 0.55
+    States:
+      airborne: { Tint: [1, 1, 1] }
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/heavy-air-transport.tres
+        Size: [9.26277, 9.28467]
+        Pivot: [0.58392, 0.58255]
+        Facings: 32
+        HiddenWhen: [airborne]
+      flight:
+        Resource: res://resources/units/isometric/heavy-air-transport-airborne.tres
+        Size: [8.03650, 8.03650]
+        Pivot: [0.67575, 0.67575]
+        Facings: 32
+        VisibleWhen: [airborne]
+        LoopAnimation: move
+        LoopWhen: airborne
+    Animations:
+      idle: { Sequence: stand, Parts: [body, flight] }
+      move: { Sequence: travel, Parts: [flight] }
+      fire: { Sequence: stand, Parts: [body] }
+
+carryall:
+  Inherits: supply-carryall
+  Model:
+    Scale: 0.5
+    States:
+      -loaded:
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/supply-carryall.tres
+        Size: [6.40511, 6.42153]
+        HiddenWhen: [airborne]
+        Pivot: [0.66923, 0.66752]
+        Facings: 32
+      flight:
+        Resource: res://resources/units/isometric/supply-carryall-airborne.tres
+        Size: [6.33941, 6.32300]
+        Pivot: [0.68653, 0.68831]
+        Facings: 32
+        -HiddenWhen:
+      -loaded-body:
+      -loaded-flight:
+    Animations:
+      idle: { Parts: [body, flight] }
+      move: { Parts: [flight] }
+      fire: { Sequence: stand, Parts: [body] }
+    Icon: res://assets/icons/isometric-game/iso-carryall.png
+    CargoOffset: [0, 0.25, 0.32]
+    PickScale: 0.66667
+    CargoParachute: res://assets/effects/cargo-parachute.png

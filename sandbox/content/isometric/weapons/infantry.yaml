@@ -1,0 +1,56 @@
+rifle:
+  Weapon:
+    Range: 4096
+    AcquireRange: 8192
+    Damage: 12
+    Burst: 3
+    BurstIntervalTicks: 3
+    ReloadTicks: 24
+    WindupTicks: 1
+    Versus: { Living: 100, Light: 35, Mechanical: 10, Building: 10 }
+
+rifleman:
+  Inherits: rifle
+
+grenade:
+  Weapon:
+    Range: 3296
+    AcquireRange: 6144
+    Projectile: Grenade
+    Speed: 224
+    SplashRadius: 1800
+    Damage: 35
+    ReloadTicks: 65
+    WindupTicks: 4
+    Versus: { Living: 140, Light: 80, Mechanical: 20, Building: 160 }
+
+sniper-rifle:
+  Weapon:
+    Range: 10192
+    AcquireRange: 10192
+    Damage: 80
+    ReloadTicks: 65
+    WindupTicks: 6
+    PassengerDamage: 110
+    PassengerDamageSpill: false
+    Versus: { Living: 100, Light: 10, Mechanical: 1, Building: 1 }
+
+rifleman-grenade:
+  Inherits: grenade
+  Weapon:
+    WindupTicks: 18
+    AnimationTicks: 18
+
+rocketeer-missile:
+  Inherits: missile
+  Weapon: { AnimationTicks: 11 }
+
+operator-pistol:
+  Inherits: rifleman
+  Weapon:
+    Range: 2048
+    AcquireRange: 2048
+    Damage: 4
+    Burst: 1
+    ReloadTicks: 20
+    Versus: { Living: 100, Light: 50, Mechanical: 25, Building: 25 }

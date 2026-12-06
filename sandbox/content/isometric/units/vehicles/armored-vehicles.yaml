@@ -1,0 +1,101 @@
+^apc:
+  Inherits: ^unit
+  Passenger: { Type: vehicle, Slots: 6 }
+  Transport: { Accepts: [infantry], Slots: 6, UnloadDistance: 768 }
+  Movement: { Locomotor: amphibious }
+  Health: { HP: 250, Armor: Mechanical }
+  Presentation: { States: [damaged, swimming] }
+
+apc-mg:
+  Inherits: ^apc
+  Armaments:
+    Mounts:
+      # main: { Weapon: rifle, FireWhileMoving: true }
+      main: { Weapon: missile, FireWhileMoving: true }
+      option-mg: { Weapon: rifle, FireWhileMoving: true }
+      option-cannon: { Weapon: cannon }
+  Production@upgrades:
+    Upgrades:
+      # rockets:
+      #   Cost: 200
+      #   Ticks: 90
+      #   Support: true
+      #   ReplaceWeapons: true
+      #   Mounts: [option-rocket
+      firing-ports:
+        Cost: 125
+        Ticks: 75
+        Support: true
+        PassengerFire: true
+        ReplaceWeapons: true
+        Mounts: [option-mg]
+      cannon:
+        Cost: 250
+        Ticks: 110
+        Support: true
+        ReplaceWeapons: true
+        Mounts: [option-cannon]
+  Presentation:
+    Model: apc-upgradable
+    Animations: [idle, move, fire, construct]
+    States: [damaged, swimming, cannon, firing-ports]
+    Name: БТР · пулемёт
+    SelectionType: apc
+
+apc-rocket:
+  Inherits: ^apc
+  Transport: { FireFromInside: false }
+  Armaments:
+    Mounts:
+      main: { Weapon: missile }
+  Presentation: { Model: apc-missiles, Name: БТР · ракеты, SelectionType: apc }
+
+tank:
+  Inherits: ^apc
+  -Transport:
+  Armaments:
+    Mounts:
+      main: { Weapon: cannon }
+  Movement: { Locomotor: tracked }
+  Health: { HP: 400 }
+  Presentation: { Model: tank, Name: Танк }
+
+tank-mixed:
+  Sensors:
+    Detectors:
+      [
+        { Channel: radar, Signature: radar.air, Range: 16384, Display: Classified },
+        {
+          Channel: radar,
+          Signature: radar.ground,
+          Range: 16384,
+          Display: Classified,
+        },
+        {
+          Channel: optical,
+          Signature: visual,
+          Range: 5120,
+          Display: Model,
+          Counters: [stealth],
+        },
+      ]
+  Inherits: tank
+  Armaments:
+    Mounts:
+      main: { Weapon: autocanon, Animation: fire }
+      missiles: { Weapon: missile, Animation: missiles, FireWhileMoving: true }
+  Presentation:
+    Model: tank-mixed
+    Animations: [idle, move, fire, missiles]
+    Name: Мобильный радар · пулемёт и ракеты
+
+mobile-aa:
+  Inherits: ^unit
+  Movement: { Locomotor: tracked }
+  Vision: { Radius: 8192 }
+  Health: { HP: 280, Armor: Light }
+  Buildable: { Ticks: 325, Cost: 950 }
+  Armaments:
+    Mounts:
+      main: { Weapon: anti-air-missile, FireWhileMoving: true, TurnRate: 32 }
+  Presentation: { Model: mobile-aa, Name: Мобильное ПВО }

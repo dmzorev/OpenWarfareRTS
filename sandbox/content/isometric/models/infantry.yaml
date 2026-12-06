@@ -1,0 +1,92 @@
+infantry-rifle:
+  Inherits: ^sprite
+  Model:
+    Parts:
+      body:
+        Facing: Weapon
+        Mount: main
+        Resource: res://resources/units/rifleman.tres
+        Muzzle: [0.60, 0.30]
+        Size: [1.25, 1.25]
+        Pivot: [0.5, 0.64]
+    Animations:
+      idle: { Sequence: stand, Parts: [body] }
+      move: { Sequence: travel, Parts: [body] }
+      fire: { Sequence: shoot, Parts: [body], Recoil: 0.045, Flash: 0.24 }
+
+infantry-grenade:
+  Inherits: infantry-rifle
+
+infantry-rifleman:
+  Inherits: infantry-rifle
+  Model:
+    Scale: 0.5
+    Parts:
+      body:
+        Facing: Body
+        Resource: res://resources/units/isometric/swat-rifleman.tres
+        Size: [2.052, 3.55417]
+        Pivot: [0.5, 0.74065]
+        Facings: 8
+        SpriteRotation: -45
+        MuzzleLocal: [0.04719, 1.06304, -0.46010]
+        -Muzzle:
+    Animations:
+      fire: { Recoil: 0, Flash: 0.06, Facing: Weapon }
+      throw:
+        Sequence: throw-release
+        WindupSequence: throw-windup
+        Parts: [body]
+        Facing: Weapon
+        LaunchLocal: [0.11329, 1.06555, -0.47961]
+
+infantry-sniper:
+  Inherits: infantry-rifle
+  Model:
+    Scale: 0.5
+    Parts:
+      body:
+        Facing: Body
+        Resource: res://resources/units/isometric/sniper.tres
+        Size: [2.052, 3.55417]
+        Pivot: [0.5, 0.74065]
+        Facings: 8
+        SpriteRotation: -45
+        MuzzleLocal: [0.01858, 1.10146, -0.70348]
+        -Muzzle:
+    Animations:
+      fire: { Recoil: 0, Flash: 0.06, WindupSequence: aim, Facing: Weapon }
+
+infantry-rocket:
+  Inherits: infantry-rifle
+  Model:
+    Scale: 0.5
+    Parts:
+      body:
+        Facing: Body
+        Resource: res://resources/units/isometric/rocketeer.tres
+        Size: [2.052, 3.55417]
+        Pivot: [0.5, 0.74065]
+        Facings: 8
+        SpriteRotation: -45
+        MuzzleLocal: [0.20615, 1.00997, -0.22648]
+        -Muzzle:
+    Animations:
+      fire: { Recoil: 0, Flash: 0.06, WindupSequence: prepare, Facing: Weapon }
+
+uav-operator:
+  Inherits: ^sprite
+  Model:
+    Scale: 0.5
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/uav-operator.tres
+        Size: [2.052, 3.55417]
+        Pivot: [0.5, 0.74065]
+        Facings: 8
+        SpriteRotation: -45
+        Facing: Body
+    Animations:
+      idle: { Sequence: stand, Parts: [body] }
+      move: { Sequence: travel, Parts: [body] }
+      fire: { Sequence: stand, Parts: [body], Facing: Weapon }

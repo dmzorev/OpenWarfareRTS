@@ -1,0 +1,18 @@
+repair:
+  Weapon:
+    Effect: Repair
+    Range: 2048
+    AcquireRange: 2048
+    Damage: 10
+    ReloadTicks: 12
+    WindupTicks: 1
+    AnimationTicks: 6
+    Versus: { Living: 0, Light: 100, Mechanical: 100, Building: 100 }
+
+factory-repair:
+  Inherits: repair
+  Weapon: { Range: 4096, AcquireRange: 4096 }
+
+crane-repair:
+  Inherits: repair
+  Weapon: { Range: 8192, AcquireRange: 8192, Versus: { Mechanical: 0 } }

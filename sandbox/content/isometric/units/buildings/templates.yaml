@@ -1,0 +1,33 @@
+^building:
+  Sensors: { Signatures: [visual, radar.ground] }
+  Vision: { Radius: 7168 }
+  Buildable:
+    { Ticks: 125, Cost: 500, Kind: PlaceBuilding, PlacementRadius: 102400 }
+  Health: { HP: 1000, Armor: Building }
+  Capturable: {}
+  Economy: { Energy: -20 }
+  Movement: { Enabled: false, Locomotor: tracked }
+  Presentation:
+    Animations: [idle, construct, produce, door]
+    States: [damaged, working, destroyed, lowpower, constructing]
+  Footprint:
+    Types:
+      "#": { Traverse: false, CanStop: false }
+      "+": { Traverse: true, CanStop: false, Terrain: road, Targetable: false }
+      "=": { Traverse: true, CanStop: true, Terrain: road, Targetable: false }
+
+^structure-recipes:
+  Production@sites:
+    Products:
+      site-power: {Unit: power-plant, OnSite: true, Label: Электростанция, Hotkey: E, Order: 0}
+      site-barracks: {Unit: barracks, OnSite: true, Label: Бараки, Hotkey: Q, Order: 2}
+      site-factory: {Unit: factory, OnSite: true, Label: Завод, Hotkey: W, Order: 3}
+      site-bunker: {Unit: bunker, OnSite: true, Label: Бункер, Hotkey: B, Order: 7}
+      site-supply: {Unit: supply-center, OnSite: true, Label: Центр снабжения, Hotkey: I, Order: 1}
+      site-airfield: {Unit: airfield, OnSite: true, Label: Аэродром, Order: 5}
+      site-helipad: {Unit: helipad, OnSite: true, Label: Вертолётная площадка, Order: 4}
+      site-radar: {Unit: headquarters, OnSite: true, Label: Радар, Order: 6}
+      site-stealth: {Unit: stealth-generator, OnSite: true, Label: Стелс-генератор, Order: 9}
+      site-teleport: {Unit: teleport-gate, OnSite: true, Label: Телепорт, Order: 10}
+      site-microfactory: {Unit: drone-microfactory, OnSite: true, Label: Оборонительный пост дронов, Order: 8}
+      # site-shield: {Unit: shield-generator, OnSite: true, Label: Генератор щита, Order: 12}

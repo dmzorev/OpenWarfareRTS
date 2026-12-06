@@ -1,0 +1,59 @@
+power-plant:
+  Inherits: ^building-model
+  Model:
+    Scale: 0.67
+    Parts:
+      body:
+        Resource: res://resources/buildings/isometric/power-plant.tres
+        Size: [4.88321, 4.88321]
+        Pivot: [0.64126, 0.64126]
+        Facings: 4
+
+headquarters:
+  Inherits: ^building-model
+  Model:
+    Scale: 0.72
+    Parts:
+      body:
+        Resource: res://resources/buildings/isometric/radar.tres
+        Size: [5.51825, 5.51825]
+        Pivot: [0.60714, 0.60714]
+        Facings: 4
+      ruins: { Size: [4.4, 3.3] }
+      radar:
+        Parent: body
+        Resource: res://resources/buildings/isometric/radar-dish.tres
+        Size: [5.47445, 5.47445]
+        Offset: [0, 0]
+        Layer: 3
+        Spin: 65
+        HiddenWhen: [destroyed]
+        Pivot: [0.968, 0.968]
+        Facings: 16
+    Animations:
+      idle: { Parts: [body, ruins, workfx, radar] }
+
+crane:
+  Inherits: ^building-model
+  Model:
+    Scale: 0.65
+    Parts:
+      body:
+        Resource: res://resources/buildings/isometric/radar.tres
+        Size: [5.51825, 5.51825]
+        Pivot: [0.60714, 0.60714]
+        Facings: 4
+      arm:
+        Parent: body
+        Resource: res://resources/buildings/isometric/crane-arm.tres
+        Size: [5.34307, 5.34307]
+        Pivot: [0.96721, 0.96721]
+        Facing: Weapon
+        Mount: repair
+        AimAtConstruction: true
+        Facings: 16
+        Layer: 3
+        HiddenWhen: [destroyed]
+    Animations:
+      idle: { Parts: [body, ruins, workfx, arm] }
+      produce: { Sequence: work, Parts: [arm], Flash: 0.08 }

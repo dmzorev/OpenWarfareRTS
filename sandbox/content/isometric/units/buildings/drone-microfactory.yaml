@@ -9,7 +9,7 @@ drone-microfactory:
   Footprint:
     Rows: ["##", "##"]
   Presentation:
-    Model: iso-drone-microfactory
+    Model: drone-microfactory
     Name: Оборонительный пост дронов
     Animations: [idle, construct, door]
     States: [damaged, destroyed, constructing]

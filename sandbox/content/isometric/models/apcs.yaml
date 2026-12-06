@@ -1,0 +1,127 @@
+apc-machinegun:
+  Inherits: ^sprite
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/units/apc-hull.tres
+        Size: [1.8, 1.8]
+      turret:
+        Parent: body
+        Facing: Weapon
+        Mount: main
+        Resource: res://resources/units/apc-mg-turret.tres
+        Muzzle: [0.50, 0.13]
+        Size: [1.25, 1.25]
+        Pivot: [0.5, 0.70]
+        Offset: [0, -0.04]
+        Layer: 1
+    Animations:
+      idle: { Sequence: stand, Parts: [body, turret] }
+      move: { Sequence: travel, Parts: [body], Bob: 0.008 }
+      fire: { Sequence: shoot, Parts: [turret], Recoil: 0.05, Flash: 0.30 }
+
+^apc-hull:
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/tracked-apc-hull.tres
+        Size: [3.63504, 3.63504]
+        Pivot: [0.61747, 0.61747]
+        Facings: 32
+    Animations:
+      move: { Sequence: travel, Parts: [body], Bob: 0 }
+
+apc-upgradable:
+  Inherits: ^sprite
+  Inherits@hull: ^apc-hull
+  Model:
+    Scale: 0.55
+    States:
+      cannon: {}
+      firing-ports: {}
+      machinegun: {}
+    Parts:
+      # turret:
+      #   Resource: res://resources/units/isometric/tracked-apc-turret.tres
+      #   Size: [2.03650, 2.03650]
+      #   Pivot: [0.91935, 0.91935]
+      #   Offset: [0, -0.246]
+      #   -Muzzle:
+      #   MuzzleLocal: [0.042, 1.098, -0.563]
+      #   Facings: 32
+      turret:
+        Parent: body
+        Facing: Weapon
+        Mount: main
+        Resource: res://resources/units/isometric/tracked-apc-missiles.tres
+        Size: [1.83942, 1.83942]
+        Layer: 1
+        HiddenWhen: [firing-ports, cannon]
+        Pivot: [0.91071, 0.91071]
+        Offset: [0, -0.246]
+        MuzzleLocal: [0, 1.116, -0.210]
+        Facings: 32
+      cannon:
+        Parent: body
+        Facing: Weapon
+        Mount: option-cannon
+        Resource: res://resources/units/isometric/tracked-apc-cannon.tres
+        Size: [2.18978, 2.18978]
+        Pivot: [0.92500, 0.92500]
+        Layer: 1
+        VisibleWhen: [cannon]
+        Offset: [0, -0.246]
+        MuzzleLocal: [0, 1.125, -0.675]
+        Facings: 32
+      firing-ports:
+        Parent: body
+        Facing: Weapon
+        Mount: option-mg
+        Resource: res://resources/units/isometric/tracked-apc-turret.tres
+        Size: [2.03650, 2.03650]
+        Pivot: [0.91935, 0.91935]
+        Offset: [0, -0.246]
+        Layer: 1
+        VisibleWhen: [firing-ports]
+        MuzzleLocal: [0.042, 1.098, -0.563]
+        Facings: 32
+      ports:
+        Parent: body
+        Resource: res://resources/buildings/work-strip.tres
+        Size: [0.48, 0.48]
+        Offset: [0, 0.43]
+        Layer: 1
+        VisibleWhen: [firing-ports]
+    Animations:
+      idle:
+        Sequence: stand
+        Parts: [body, turret, firing-ports, cannon, ports]
+      move:
+        Bob: 0.008
+      fire:
+        Sequence: stand
+        Parts: [turret, cannon, firing-ports]
+        Recoil: 0
+        Flash: 0.35
+      construct:
+        Sequence: stand
+        Parts: [body, turret, cannon, firing-ports, ports]
+        ScaleFrom: 0.85
+        OpacityFrom: 0.35
+
+apc-missiles:
+  Inherits: apc-machinegun
+  Inherits@hull: ^apc-hull
+  Model:
+    Scale: 0.55
+    Parts:
+      turret:
+        Resource: res://resources/units/isometric/tracked-apc-missiles.tres
+        Size: [1.83942, 1.83942]
+        Pivot: [0.91071, 0.91071]
+        Offset: [0, -0.246]
+        MuzzleLocal: [0, 1.116, -0.210]
+        Facings: 32
+        -Muzzle:
+    Animations:
+      fire: { Sequence: stand, Recoil: 0, Flash: 0.40 }

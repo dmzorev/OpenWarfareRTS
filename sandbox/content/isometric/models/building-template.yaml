@@ -1,0 +1,37 @@
+^building-model:
+  Model:
+    Kind: Sprite
+    DamagedState: damaged
+    DestroyedState: destroyed
+    Parts:
+      body:
+        Resource: res://resources/buildings/power-plant.tres
+        Size: [3.3103, 3.3139]
+        HiddenWhen: [destroyed]
+      ruins:
+        Parent: body
+        Resource: res://resources/buildings/building-ruins.tres
+        Size: [3.3, 3.3]
+        VisibleWhen: [destroyed]
+      workfx:
+        Parent: body
+        Resource: res://resources/buildings/work-strip.tres
+        Size: [1.1, 1.1]
+        Offset: [0.6, 0]
+        Layer: 8
+        VisibleWhen: [working]
+        HiddenWhen: [destroyed]
+        LoopWhen: working
+        LoopAnimation: produce
+    Animations:
+      idle: { Sequence: stand, Parts: [body, ruins, workfx] }
+      construct:
+        { Sequence: stand, Parts: [body], ScaleFrom: 0.92, OpacityFrom: 0.15 }
+      produce: { Sequence: shoot, Parts: [workfx], Flash: 0.12 }
+      door: { Sequence: stand, Parts: [body] }
+    States:
+      constructing: { Tint: [0.8, 0.9, 1.0], Opacity: 0.8 }
+      lowpower: { Tint: [0.45, 0.45, 0.5] }
+      damaged: { Tint: [0.56, 0.42, 0.32] }
+      working: { Pulse: 0.1 }
+      destroyed: { Tint: [0.72, 0.68, 0.62] }

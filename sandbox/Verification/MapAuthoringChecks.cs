@@ -108,7 +108,8 @@ public partial class MapAuthoringChecks : Node
         var origin = new Vector3(4, SpriteWorldView.OverlayHeight, 4);
         var expected = origin + new Vector3(-(float)local.Z, (float)local.Y, (float)local.X) * (float)rifleModel.Scale;
         var projectile = projectiles[0];
-        var launch = effects.LaunchVisual(unit, projectile.Mount, projectile.Departure, effectCatalog.Weapons["iso-grenade"], Vector3.Right);
+        var style = effectCatalog.Weapons[type.Weapons[projectile.Mount].Weapon.Id];
+        var launch = effects.LaunchVisual(unit, projectile.Mount, projectile.Departure, style, Vector3.Right);
         Check(shot.VisibleInstanceCount == 1 && launch is { } departure && departure.Center.IsEqualApprox(expected),
             $"The projectile did not start at the east-facing release hand. Expected {expected}, got {launch?.Center}, visible count {shot.VisibleInstanceCount}.");
         if (graphics) Check(shot.GetInstanceTransform(0).Origin.IsEqualApprox(expected), "The rendered grenade did not start in the hand.");

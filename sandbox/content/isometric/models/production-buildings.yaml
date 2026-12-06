@@ -1,0 +1,73 @@
+^production-building-model:
+  Inherits: ^building-model
+  Model:
+    SortOffset: 1.35
+
+factory:
+  Inherits: ^production-building-model
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/buildings/factory.tres
+        DrawLayer: Surface
+        Size: [5.5292, 4.4138]
+      ruins: { Size: [5.5, 4.4] }
+      workfx: { Offset: [1.15, 0.1] }
+      door:
+        Parent: body
+        Resource: res://resources/buildings/door-strip.tres
+        Size: [1.5, 0.7]
+        Offset: [-0.85, 1.15]
+        Layer: 12
+        HiddenWhen: [destroyed]
+    Animations:
+      idle: { Sequence: stand, Parts: [body, ruins, workfx, door] }
+      door: { Sequence: shoot, Parts: [door] }
+
+barracks:
+  Inherits: ^production-building-model
+  Model:
+    Scale: 0.7
+    Parts:
+      body:
+        Resource: res://resources/buildings/isometric/barracks.tres
+        Size: [6.13139, 6.10949]
+        Pivot: [0.64286, 0.64158]
+        Facings: 4
+        DrawLayer: World
+      ruins: { Size: [4.4, 3.3] }
+      workfx: { Offset: [0, 0.65], Size: [0.65, 0.65] }
+    Animations:
+      door: { Sequence: door, Parts: [body] }
+
+upgradable-factory:
+  Inherits: factory
+  Model:
+    Scale: 0.65
+    Parts:
+      body:
+        Resource: res://resources/buildings/isometric/factory.tres
+        Size: [9.10949, 9.08759]
+        HiddenWhen: [destroyed, heavy]
+        DrawLayer: World
+        Pivot: [0.70433, 0.70361]
+        Facings: 4
+      ruins: { Size: [5, 3], Offset: [0, -1] }
+      workfx: { Size: [0.8, 0.8], Offset: [0, 0.75] }
+      heavy:
+        Parent: body
+        Resource: res://resources/buildings/isometric/factory-heavy.tres
+        Size: [9.10949, 9.08759]
+        Offset: [0, 0]
+        Layer: 0
+        VisibleWhen: [heavy]
+        HiddenWhen: [destroyed]
+        Pivot: [0.70433, 0.70361]
+        Facings: 4
+      -door:
+    Animations:
+      idle: { Parts: [body, heavy, ruins, workfx] }
+      construct: { Parts: [body, heavy], OpacityFrom: 0.25 }
+      door: { Sequence: door, Parts: [body, heavy] }
+    States:
+      heavy: {}

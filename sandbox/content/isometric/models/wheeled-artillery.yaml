@@ -1,0 +1,65 @@
+^wheeled-artillery-hull:
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/wheeled-artillery-hull.tres
+        Size: [4.51095, 4.51095]
+        Pivot: [0.60680, 0.60680]
+        Facings: 32
+      cab:
+        Parent: body
+        Resource: res://resources/units/isometric/wheeled-artillery-cab.tres
+        Size: [3.45985, 3.48175]
+        Pivot: [0.68987, 0.69182]
+        Facings: 32
+        Layer: 2
+    Animations:
+      move: { Sequence: travel, Parts: [body], Bob: 0 }
+
+howitzer-carrier:
+  Inherits: ^tank-model
+  Inherits@hull: ^wheeled-artillery-hull
+  Model:
+    Scale: 0.5
+    Parts:
+      turret:
+        Resource: res://resources/units/isometric/wheeled-artillery-turret.tres
+        Size: [5.18978, 5.16788]
+        Pivot: [0.76793, 0.77119]
+        Offset: [0, 0.52]
+        Layer: 3
+        Facings: 32
+        MuzzleLocal: [0, 1.401, -2.313]
+    Animations:
+      idle: { Parts: [body, cab, turret] }
+      fire: { Flash: 0.25 }
+
+mobile-aa:
+  Inherits: ^sprite
+  Inherits@hull: ^wheeled-artillery-hull
+  Model:
+    Scale: 0.5
+    Parts:
+      turret:
+        Parent: body
+        Facing: Weapon
+        Mount: main
+        Resource: res://resources/units/isometric/wheeled-artillery-air-defense.tres
+        Size: [2.93431, 2.93431]
+        Pivot: [0.94030, 0.94030]
+        Offset: [0, 0.52]
+        Facings: 32
+        Layer: 3
+        MuzzleLocal: [0.368, 1.548, -0.665]
+      radar:
+        Parent: turret
+        Resource: res://resources/units/isometric/wheeled-artillery-radar.tres
+        Size: [2.54015, 2.54015]
+        Pivot: [0.93103, 0.93103]
+        Offset: [0, 0.304]
+        Facings: 32
+        Layer: 4
+        Spin: 132
+    Animations:
+      idle: { Sequence: stand, Parts: [body, cab, turret, radar] }
+      fire: { Sequence: stand, Parts: [turret], Flash: 0.28 }

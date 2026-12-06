@@ -5,31 +5,41 @@ using OpenWarfareRTS.Core;
 internal static partial class LocalNavigationBenchmark
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-    private static readonly string[] AdmissionCases = ["bridge-one-way", "bridge-head-on", "exit-spillback"];
+    private static readonly string[] AdmissionCases = ["bridge-one-way", "bridge-head-on", "bridge-late-wave", "bridge-repeated-waves", "exit-spillback"];
 
-    public static void Run(string selected, int? ticks, int workers, bool reverseJobs, int forecastMinGroup, bool admission)
+    public static void Run(string selected, int? ticks, int workers, bool reverseJobs, int forecastMinGroup, int passageBatch)
     {
+        bool admission = passageBatch != 0;
         if (admission && selected.Length != 0 && !AdmissionCases.Contains(selected))
             throw new ArgumentException($"Passage admission is available for {string.Join(", ", AdmissionCases)}.");
         foreach (string name in selected.Length == 0 ? (admission ? AdmissionCases : Cases) : [selected])
-            RunCase(name, ticks, workers, reverseJobs, forecastMinGroup, admission);
+            RunCase(name, ticks, workers, reverseJobs, forecastMinGroup, passageBatch);
     }
 
-    private static void RunCase(string name, int? tickLimit, int workers, bool reverseJobs, int forecastMinGroup, bool admission)
+    private static void RunCase(string name, int? tickLimit, int workers, bool reverseJobs, int forecastMinGroup, int passageBatch)
     {
         var scenario = Create(name, workers, reverseJobs);
         using var world = scenario.World;
         var passage = scenario.Passage;
-        var gate = admission ? new PassageAdmission(
-            new(passage.Left, passage.MainMinY, passage.Right, passage.MainMaxY), world.NavigationGrid!.CellSize) : null;
+        var gate = passageBatch != 0 ? new PassageAdmission(
+            new(passage.Left, passage.MainMinY, passage.Right, passage.MainMaxY), world.NavigationGrid!.CellSize, passageBatch) : null;
         world.NavigationMovementDiagnostics.PassageGate = gate;
         int ticks = tickLimit ?? scenario.Ticks;
         var poses = new EntityPose[world.Count];
         world.CopyPoses(poses);
         var poseIndices = poses.Select((pose, i) => (pose.Id, i)).ToDictionary(p => p.Id, p => p.i);
-        int exitBlocker = admission ? poseIndices.GetValueOrDefault(scenario.ExitBlocker, -1) : -1;
+        int exitBlocker = gate is not null ? poseIndices.GetValueOrDefault(scenario.ExitBlocker, -1) : -1;
         var typesByEntity = poses.ToDictionary(p => p.Id, p => scenario.Types[p.UnitType].Id);
         var legs = scenario.Legs.Where(leg => leg.Tick <= ticks).Select(leg => new LegProgress(leg, poseIndices)).ToArray();
+        HashSet<EntityId> mainFlow = scenario.LateWaveCount == 0 ? [] :
+            scenario.Legs.SkipLast(scenario.LateWaveCount).SelectMany(leg => leg.Members).ToHashSet();
+        var lateWaves = scenario.Legs.TakeLast(scenario.LateWaveCount).Select(leg => new LateWaveProgress(leg, mainFlow)).ToArray();
+        var lateWave = lateWaves.FirstOrDefault();
+        if (gate is not null && lateWave is not null)
+            gate.ObserveEntry = (actor, entered) =>
+            {
+                foreach (var wave in lateWaves) wave.Observe(actor, entered, (int)world.Tick);
+            };
         var journal = scenario.Commands.OrderBy(command => command.Tick).ThenBy(command => command.Sequence).ToArray();
         var supply = scenario.Supply is { } logistics ? new SupplyProgress(logistics, poses, poseIndices) : null;
         var guards = scenario.Guards is { } line ? new GuardProgress(line, poses, poseIndices) : null;
@@ -68,14 +78,18 @@ internal static partial class LocalNavigationBenchmark
         long searches = 0, yields = 0, queueWaits = 0, waiting = 0, exchanges = 0;
         long admissionWaits = 0, exitWaits = 0;
         int lastPassageDirection = 0, turns = 0;
+        bool checkBridgeDirection = gate is not null && name.StartsWith("bridge-", StringComparison.Ordinal);
         for (int tick = 1; tick <= ticks; tick++)
         {
+            foreach (var wave in lateWaves)
+                if (tick == wave.IssuedAt) wave.ObserveLaunch(poses, passage, gate, wave == lateWave);
             foreach (var leg in legs)
                 if (leg.Leg.Tick == tick) leg.Start(poses, scenario.Passage);
 
             int first = cursor;
             while (cursor < journal.Length && journal[cursor].Tick == tick) cursor++;
             var commands = journal.AsSpan(first, cursor - first);
+            int previousDirection = gate?.ActiveDirection ?? 0;
             long before = Stopwatch.GetTimestamp();
             world.Step(commands);
             durations[tick - 1] = Stopwatch.GetTimestamp() - before;
@@ -107,6 +121,7 @@ internal static partial class LocalNavigationBenchmark
             forecast?.ObserveResult(tick, world.NavigationMovementDiagnostics.NavigationForecastTicks, poses);
             CheckSweeps(world, scenario.Types, poses);
             if (exitBlocker >= 0) CheckBlockedExit(scenario, poses, exitBlocker);
+            if (checkBridgeDirection) CheckBridgeDirection(scenario, poses, previousDirection, gate!.ActiveDirection);
             if (ShareCellWhileMoving(world.NavigationGrid!, poses, movingTypesByCell)) sharedCellTicks++;
             foreach (var leg in legs)
                 if (tick >= leg.Leg.Tick && tick <= leg.Leg.Until) leg.Read(world, poses, scenario.Passage, tick);
@@ -129,7 +144,9 @@ internal static partial class LocalNavigationBenchmark
             Guards = guards?.Result(world.NavigationGrid.CellSize),
             Supply = supply?.Result(poses),
             Forecast = forecast?.Result(),
-            PassageAdmission = gate is null ? null : new { WaitTicks = admissionWaits, ExitWaitTicks = exitWaits, DirectionChanges = turns },
+            PassageAdmission = gate is null ? null : new { BatchSize = passageBatch, WaitTicks = admissionWaits, ExitWaitTicks = exitWaits, DirectionChanges = turns },
+            LateWave = lateWave?.Result(ticks, gate is not null),
+            LaterWaves = lateWaves.Length > 1 ? lateWaves.Skip(1).Select(wave => wave.Result(ticks, gate is not null)) : null,
             Navigation = new
             {
                 NoRoute = noRoute, Adjusted = adjusted, WaypointWaits = waypointWaits, TerrainBlocks = terrainBlocks,
@@ -212,6 +229,74 @@ internal static partial class LocalNavigationBenchmark
         }
     }
 
+    private static void CheckBridgeDirection(Scenario scenario, EntityPose[] poses, int before, int active)
+    {
+        var passage = scenario.Passage;
+        foreach (var pose in poses)
+        {
+            var body = scenario.Types[pose.UnitType].Body;
+            var from = pose.Previous;
+            var to = pose.Current;
+            if (Math.Max(from.Y, to.Y) + body.HalfHeight <= passage.MainMinY ||
+                Math.Min(from.Y, to.Y) - body.HalfHeight >= passage.MainMaxY) continue;
+
+            if (before != active && from.Y + body.HalfHeight > passage.MainMinY && from.Y - body.HalfHeight < passage.MainMaxY &&
+                from.X + body.HalfWidth > passage.Left && from.X - body.HalfWidth < passage.Right)
+                throw new InvalidOperationException($"Bridge switched direction while occupied by {pose.Id} at tick {scenario.World.Tick}.");
+            bool enteringEast = from.X + body.HalfWidth <= passage.Left && to.X + body.HalfWidth > passage.Left;
+            bool enteringWest = from.X - body.HalfWidth >= passage.Right && to.X - body.HalfWidth < passage.Right;
+            if (enteringEast && active != 1 || enteringWest && active != -1)
+                throw new InvalidOperationException($"Body {pose.Id} entered against the selected direction at tick {scenario.World.Tick}.");
+        }
+    }
+
+    private sealed class LateWaveProgress(Leg late, HashSet<EntityId> mainFlow)
+    {
+        private readonly HashSet<EntityId> _late = late.Members.ToHashSet(), _mainAdmitted = [];
+        private readonly Dictionary<EntityId, int> _waitStarts = [], _admissions = [];
+        private int? _mainAdmittedBeforeLate, _mainOnBridgeAtLaunch;
+        public int IssuedAt => late.Tick;
+
+        public void ObserveLaunch(EntityPose[] poses, Passage passage, PassageAdmission? gate, bool requireEastbound)
+        {
+            _mainOnBridgeAtLaunch = poses.Count(p => mainFlow.Contains(p.Id) && p.Current.X >= passage.Left &&
+                p.Current.X < passage.Right && p.Current.Y >= passage.MainMinY && p.Current.Y < passage.MainMaxY);
+            if (requireEastbound && (_mainOnBridgeAtLaunch == 0 || gate is not null && gate.ActiveDirection != 1))
+                throw new InvalidOperationException("The late wave must start during an eastbound crossing.");
+        }
+
+        public void Observe(EntityId actor, bool entered, int tick)
+        {
+            if (!_late.Contains(actor))
+            {
+                if (entered && mainFlow.Contains(actor)) _mainAdmitted.Add(actor);
+                return;
+            }
+            if (entered)
+            {
+                _admissions.TryAdd(actor, tick);
+                _mainAdmittedBeforeLate ??= _mainAdmitted.Count;
+            }
+            else if (!_admissions.ContainsKey(actor)) _waitStarts.TryAdd(actor, tick);
+        }
+
+        public object Result(int ticks, bool admission) => new
+        {
+            IssuedAt, MainOnBridgeAtLaunch = _mainOnBridgeAtLaunch,
+            Admission = admission ? new
+            {
+                FirstDenialTick = _waitStarts.Count == 0 ? (int?)null : _waitStarts.Values.Min(),
+                FirstAdmissionTick = _admissions.Count == 0 ? (int?)null : _admissions.Values.Min(),
+                LastAdmissionTick = _admissions.Count == 0 ? (int?)null : _admissions.Values.Max(),
+                Admitted = _admissions.Count,
+                StillWaiting = _waitStarts.Keys.Count(actor => !_admissions.ContainsKey(actor)),
+                MaxObservedWaitTicks = _waitStarts.Count == 0 ? (int?)null :
+                    _waitStarts.Max(wait => _admissions.GetValueOrDefault(wait.Key, ticks + 1) - wait.Value),
+                MainAdmittedBeforeLate = _mainAdmittedBeforeLate
+            } : null
+        };
+    }
+
     private sealed class Conflict
     {
         public long Blocks, MovingBlocks, Yields, MovingYields;
@@ -240,6 +325,7 @@ internal static partial class LocalNavigationBenchmark
         private readonly int[] _lastProgress = new int[leg.Members.Length], _passages = new int[leg.Members.Length];
         private readonly int[] _firstCrossing = new int[leg.Members.Length];
         private int _maxStall, _alreadyOnDestinationSide;
+        private int? _firstExitTick, _lastExitTick;
         public Leg Leg { get; } = leg;
 
         public void Start(EntityPose[] poses, Passage passage)
@@ -271,7 +357,12 @@ internal static partial class LocalNavigationBenchmark
                     _passages[i] |= main ? Main : Detour;
                 }
                 if ((pose.Previous.X >= entry) != eastbound && (pose.Current.X >= entry) == eastbound) _passages[i] |= Entered;
-                if ((pose.Previous.X >= exit) != eastbound && (pose.Current.X >= exit) == eastbound) _passages[i] |= Exited;
+                if ((_passages[i] & Exited) == 0 && (pose.Previous.X >= exit) != eastbound && (pose.Current.X >= exit) == eastbound)
+                {
+                    _passages[i] |= Exited;
+                    _firstExitTick ??= tick;
+                    _lastExitTick = tick;
+                }
                 if (arrived)
                 {
                     if (_arrivals[i] == 0) _arrivals[i] = elapsed;
@@ -298,6 +389,7 @@ internal static partial class LocalNavigationBenchmark
                 ArrivalT10 = AtShare(arrivals, 10), ArrivalT50 = AtShare(arrivals, 50),
                 ArrivalT90 = AtShare(arrivals, 90), ArrivalT100 = AtShare(arrivals, 100),
                 Entered = _passages.Count(p => (p & Entered) != 0), Exited = _passages.Count(p => (p & Exited) != 0),
+                FirstExitTick = _firstExitTick, LastExitTick = _lastExitTick,
                 Crossed = crossings.Length, MainCrossers = _passages.Count(p => (p & Main) != 0),
                 CrossingT10 = AtShare(crossings, 10), CrossingT50 = AtShare(crossings, 50), CrossingT90 = AtShare(crossings, 90),
                 DetourCrossers = _passages.Count(p => (p & Detour) != 0),

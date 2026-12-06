@@ -1,0 +1,21 @@
+fighter-missile:
+  Inherits: missile
+
+attack-aircraft-autocannon:
+  Inherits: autocanon
+
+tiltrotor-autogun:
+  Inherits: rifle
+
+tiltrotor-missile:
+  Inherits: missile
+
+bomber-bomb:
+  Inherits: cannon
+  Effect: { Size: 0.30, ImpactSize: 1.15 }
+
+interceptor-missile:
+  Inherits: fighter-missile
+
+attack-aircraft-rockets:
+  Inherits: missile

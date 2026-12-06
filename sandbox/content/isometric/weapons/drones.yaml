@@ -8,7 +8,7 @@ ring-drone-gun:
     Versus: { Living: 100, Light: 75, Mechanical: 35, Building: 15 }
 
 drone-dropped-grenade:
-  Inherits: iso-grenade
+  Inherits: rifleman-grenade
   Weapon:
     Range: 3000
     Burst: 1
@@ -26,12 +26,15 @@ drone-designator:
     Targets: [ground, air]
     MinimumContact: Contact
 
-operator-pistol:
-  Inherits: rifleman
+drone-impact:
   Weapon:
-    Range: 2048
-    AcquireRange: 2048
-    Damage: 4
-    Burst: 1
-    ReloadTicks: 20
-    Versus: { Living: 100, Light: 50, Mechanical: 25, Building: 25 }
+    Range: 640
+    AcquireRange: 3072
+    ConsumesSource: true
+    SpatialTrajectory: true
+    Targets: [ground, air]
+    MinimumContact: Contact
+    Damage: 125
+    SplashRadius: 900
+    WindupTicks: 0
+    AnimationTicks: 6

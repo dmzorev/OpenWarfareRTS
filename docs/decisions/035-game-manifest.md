@@ -12,7 +12,7 @@ Terrain: [isometric/terrain.yaml]
 Weapons: [isometric/weapons]
 Models: [isometric/models]
 Icons: [isometric/icons/icons.yaml]
-Effects: [isometric/effects/effects.yaml]
+Effects: [isometric/effects]
 Settings: [common/settings]
 ```
 

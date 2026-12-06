@@ -1,0 +1,114 @@
+crane:
+  QuickSelector: {Type: Builders}
+  Inherits: ^building
+  Inherits@recipes: ^structure-recipes
+  Builder: { Range: 12288 }
+  Buildable: { Ticks: 150, Cost: 700 }
+  Actions:
+    Definitions:
+      build: { Build: true, AutoCast: true }
+      repair: { Mount: repair, AutoCast: true }
+  ActionPanel:
+    Buttons:
+      build: { Label: Помочь строить, Cursor: build, Order: 15 }
+      repair: { Label: Ремонт, Cursor: repair, Order: 16 }
+  Armaments:
+    Mounts:
+      repair: { Weapon: crane-repair, Animation: produce }
+  Footprint: { Rows: ["##", "##", "##"] }
+  Presentation: { Model: crane, Name: Кран }
+
+power-plant:
+  Inherits: ^building
+  Economy: { Energy: 50 }
+  Footprint: { Rows: ["##", "##"] }
+  Presentation: { Model: power-plant, Name: Электростанция }
+
+barracks:
+  QuickSelector: {Type: Barracks}
+  Inherits: ^building
+  Production@infantry:
+    Queue: {Capacity: 20, Payment: Upfront, WorkingState: working, ExitAnimation: door, Exit: [0, 1024]}
+    Products:
+      rifleman: {Unit: rifleman, Label: Автоматчик}
+      sniper: {Unit: sniper, Label: Снайпер}
+      rocketeer: {Unit: rocketeer, Label: Ракетчик}
+      uav-operator: {Unit: uav-operator, Label: Оператор БПЛА}
+  Footprint: { Rows: ["###", "#+#"] }
+  Presentation: { Model: barracks, Name: Бараки }
+
+factory:
+  QuickSelector: {Type: Factory}
+  Inherits: ^building
+  Production@vehicles:
+    Queue: {Capacity: 12, Payment: Progressive, WorkingState: working, ExitAnimation: door, Exit: [0, 2496]}
+    Products:
+      truck: {Unit: supply-truck, Label: Грузовик снабжения, Order: 0}
+      engineer: {Unit: construction-engineer, Label: Инженер, Order: 1}
+      apc: {Unit: apc-mg, Cost: 500, Ticks: 250, Label: БТР, Order: 3}
+      tank: {Unit: tank, Cost: 800, Ticks: 350, Label: Танк, Order: 4}
+      stealth-truck: {Unit: stealth-truck, Cost: 1500, Ticks: 450, Label: Стелс-генератор, Order: 10}
+      radar-buggy: {Unit: radar-buggy, Cost: 300, Ticks: 150, Label: Разведчик, Order: 2}
+      mixed-tank: {Unit: tank-mixed, Cost: 850, Ticks: 350, Label: Мобильный радар, Order: 5}
+      howitzer: {Unit: howitzer, Cost: 1200, Ticks: 250, Label: Самоходная гаубица, Order: 6}
+      mlrs: {Unit: mlrs, Cost: 1500, Ticks: 300, Label: Реактивная система залпового огня, Order: 7}
+      scud: {Unit: scud, Cost: 2250, Ticks: 450, Label: Установка баллистической ракеты, Order: 8}
+      tomahawk: {Unit: tomahawk, Cost: 2000, Ticks: 400, Label: Установка крылатой ракеты, Order: 8, Hidden: true}
+      mobile-aa: {Unit: mobile-aa, Label: Мобильное ПВО, Order: 9}
+  # Actions:
+  #   Definitions:
+  #     repair: {Mount: repair, AutoCast: true}
+  # ActionPanel:
+  #   Buttons:
+  #     repair: {Label: Ремонт, Cursor: repair, Order: 4}
+  Footprint: { Rows: ["###", "###", "+++", "+++"] }
+  Armaments:
+    Mounts:
+      repair: { Weapon: factory-repair, Animation: produce }
+  Production@upgrades:
+    Upgrades:
+      heavy:
+        Cost: 600
+        Ticks: 175
+        Products:
+          [tank, mixed-tank, howitzer, mlrs, scud, mobile-aa, stealth-truck]
+  Presentation:
+    Model: upgradable-factory
+    Name: Завод Техники
+    States: [damaged, working, destroyed, lowpower, constructing, heavy]
+
+headquarters:
+  Inherits: ^building
+  Actions:
+    Definitions:
+      satellite-recon: { Recon: { Radius: 6144, DurationTicks: 150, CooldownTicks: 500 } }
+  GlobalActionPanel:
+    Buttons:
+      satellite-recon: { Label: Спутниковая разведка }
+  Sensors:
+    Signatures: [visual, radar.ground]
+    Detectors:
+      [
+        { Channel: radar, Signature: radar.ground, Range: 32768 },
+        {
+          Channel: radar,
+          Signature: radar.air,
+          Range: 32768,
+          Display: Classified,
+        },
+        {
+          Channel: optical,
+          Signature: visual,
+          Range: 4096,
+          Display: Model,
+          Counters: [stealth],
+        },
+        {
+          Channel: radar,
+          Signature: radar.ground,
+          Range: 16384,
+          Display: Classified,
+        },
+      ]
+  Footprint: { Rows: ["###", "###"] }
+  Presentation: { Model: headquarters, Name: HQ · Радар }

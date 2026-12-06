@@ -1,0 +1,10 @@
+ring-drone-gun:
+  Inherits: tiltrotor-autogun
+
+drone-dropped-grenade:
+  Inherits: rifleman-grenade
+  Effect: { ProjectileModel: res://assets/effects/drone-grenade.glb }
+
+drone-impact:
+  Inherits: grenade
+  Effect: { ImpactSize: 1.2, DurationTicks: 10 }

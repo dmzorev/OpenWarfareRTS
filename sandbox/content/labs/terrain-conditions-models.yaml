@@ -1,5 +1,5 @@
 terrain-amphibious-engineer:
-  Inherits: iso-engineer
+  Inherits: engineer
   Model:
     States:
       swimming: { Tint: [0.74, 0.88, 1.0], Scale: 0.94, Opacity: 1.0 }

@@ -1,0 +1,25 @@
+helipad:
+  Inherits: ^building-model
+  Model:
+    Scale: 0.75
+    Parts:
+      body:
+        Resource: res://resources/buildings/isometric/helipad.tres
+        Size: [5.01460, 5.01460]
+        Pivot: [0.55022, 0.55022]
+        Facings: 4
+      ruins: { Size: [4.0, 4.0] }
+    DrawLayer: Surface
+
+airfield:
+  Inherits: ^building-model
+  Model:
+    Scale: 0.75
+    Parts:
+      body:
+        Resource: res://resources/buildings/isometric/airfield.tres
+        Size: [13.18248, 13.18248]
+        Pivot: [0.60631, 0.60631]
+        Facings: 4
+      ruins: { Size: [8.0, 10.0] }
+    DrawLayer: Surface

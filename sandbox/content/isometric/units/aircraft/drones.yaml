@@ -1,0 +1,109 @@
+scout-drone:
+  Inherits: ^unit
+  Movement: { Locomotor: air }
+  Health: { HP: 75, Armor: Light }
+  Body: { Radius: 192 }
+  Aircraft:
+    Mode: ForwardFlight
+    Speed: 200
+    MinimumSpeed: 128
+    TurnRate: 54
+    CruiseAltitude: 2560
+    Categories: [air, plane, drone]
+  Vision: { Radius: 10144 }
+  Sensors:
+    Signatures: [visual, radar.air]
+    Detectors:
+      [
+        { Channel: radar, Signature: radar.air, Range: 18432, Display: Classified },
+        {
+          Channel: radar,
+          Signature: radar.ground,
+          Range: 18432,
+          Display: Classified,
+        },
+        {
+          Channel: optical,
+          Signature: visual,
+          Range: 8144,
+          Display: Model,
+          Counters: [stealth],
+        },
+      ]
+  Presentation:
+    Model: scout-flying-wing
+    Name: Разведывательный дрон
+    SelectionPriority: 10
+    Animations: [idle, move]
+    States: [airborne]
+    Ranges: [{ Type: detector, Source: Detector }]
+
+ring-drone:
+  Inherits: ^unit
+  Movement: { Locomotor: air }
+  Health: { HP: 100, Armor: Light }
+  Guard: { Radius: 10240 }
+  Body: { Radius: 224 }
+  Aircraft:
+    Mode: Hover
+    Speed: 250
+    TurnRate: 28
+    CruiseAltitude: 2048
+    VerticalSpeed: 160
+    Categories: [air, drone]
+  Armaments:
+    Mounts:
+      main: { Weapon: ring-drone-gun, FireWhileMoving: true }
+  Presentation:
+    {
+      Model: ring-drone,
+      Name: Кольцевой дрон,
+      SelectionPriority: 10,
+      Animations: [idle, move, fire],
+    }
+
+grenade-drone:
+  Inherits: ring-drone
+  Guard: { Radius: 0 }
+  Aircraft: { Speed: 300, Ammo: 2, ServiceType: grenade-drone }
+  Armaments:
+    Mounts:
+      main: { Weapon: drone-dropped-grenade, FireWhileMoving: true }
+  Presentation:
+    Model: quad-drone-grenade
+    Name: Дрон с гранатами
+    States: [airborne, spent]
+
+construction-drone:
+  Inherits: engineering-tiltrotor
+  Health: { HP: 130 }
+  Body: { Radius: 220 }
+  Buildable: { Ticks: 300, Cost: 650 }
+  Aircraft:
+    CruiseAltitude: 1536
+    Categories: [air, drone]
+  Presentation: { Model: construction-drone, Name: Строительный дрон, SelectionPriority: 10 }
+
+kamikaze-drone:
+  Inherits: ^unit
+  Movement: { Locomotor: air }
+  Health: { HP: 70, Armor: Light }
+  Guard: { Radius: 4096 }
+  Vision: { Radius: 4096 }
+  Body: { Radius: 180 }
+  Buildable: { Ticks: 200, Cost: 350 }
+  Aircraft:
+    Mode: Hover
+    Speed: 215
+    CruiseAltitude: 2304
+    VerticalSpeed: 128
+    ServiceType: rotorcraft
+    Categories: [air, drone]
+  Armaments:
+    Mounts:
+      main: { Weapon: drone-impact, FireWhileMoving: true }
+  Presentation:
+    Model: kamikaze-drone
+    Name: Дрон-камикадзе
+    SelectionPriority: 10
+    States: [damaged, airborne]

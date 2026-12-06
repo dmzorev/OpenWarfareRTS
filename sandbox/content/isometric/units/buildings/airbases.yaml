@@ -1,0 +1,67 @@
+helipad:
+  QuickSelector: {Type: Airfields}
+  Inherits: ^building
+  Health: { HP: 900 }
+  Buildable: { Ticks: 425, Cost: 800 }
+  Economy: { Energy: -10 }
+  Footprint:
+    {
+      Rows: ["+++", "+++", "+++"],
+      Types: { "+": { Traverse: true, CanStop: false, Targetable: true } },
+    }
+  Airbase:
+    Slots: [[0, 0]]
+    Accepts: [rotorcraft]
+    ReloadTicks: 10
+    RepairPerTick: 2
+  Production@rotorcraft:
+    Queue: {Capacity: 8, Payment: Upfront, WorkingState: working}
+    Products:
+      tiltrotor: {Unit: tiltrotor, Label: Конвертоплан поддержки, Order: 2}
+      missile-tiltrotor: {Unit: missile-tiltrotor, Label: Ракетный конвертоплан, Order: 3}
+      engineer-air: {Unit: engineering-tiltrotor, Label: Инженерный конвертоплан, Order: 1}
+      supply-air: {Unit: supply-tiltrotor, Label: Грузовой конвертоплан, Order: 0}
+      heavy-transport: {Unit: heavy-air-transport, Label: Тяжёлый транспорт, Order: 4}
+      # carryall: {Unit: carryall, Label: Carryall, Order: 5}
+      # construction-drone: {Unit: construction-drone, Label: Строительный дрон}
+      # kamikaze-drone: {Unit: kamikaze-drone, Label: Дрон-камикадзе}
+  Presentation: { Model: helipad, Name: Вертолётная площадка }
+
+airfield:
+  QuickSelector: {Type: Airfields}
+  Inherits: ^building
+  Health: { HP: 1800 }
+  Buildable: { Ticks: 200, Cost: 1800 }
+  Economy: { Energy: -20 }
+  Footprint:
+    Rows:
+      [
+        "######",
+        "######",
+        "++++##",
+        "++++++",
+        "++++++",
+        "++++++",
+        "++++++",
+        "++++++",
+      ]
+    Types: { "+": { Traverse: true, CanStop: false } }
+  Airbase:
+    Slots: [[-1968, -1824], [-432, -1824], [1200, -864], [1200, 768]]
+    Accepts: [fighter]
+    RunwayStart: [-1248, -1152]
+    RunwayEnd: [-1248, 3456]
+    ReverseLanding: true
+    KeepsParking: true
+    ReloadTicks: 12
+    RepairPerTick: 2
+  Production@aircraft:
+    Queue: {Capacity: 8, Payment: Upfront, WorkingState: working}
+    Products:
+      fighter: {Unit: fighter, Label: Истребитель, Order: 0}
+      interceptor: {Unit: interceptor, Label: Перехватчик, Order: 1}
+      attack-aircraft: {Unit: attack-aircraft, Label: Штурмовик, Order: 2}
+      awacs: {Unit: awacs, Label: Разведчик AWACS, Order: 4}
+      bomber: {Unit: bomber, Label: Бомбардировщик, Order: 3}
+      transport: {Unit: transport-aircraft, Label: Транспортный самолёт, Order: 5}
+  Presentation: { Model: airfield, Name: Аэродром · 4 самолёта }

@@ -1,0 +1,77 @@
+stealth-generator:
+  Inherits: ^building-model
+  Model:
+    Scale: 0.75
+    Parts:
+      body:
+        Resource: res://resources/buildings/isometric/stealth-generator.tres
+        Size: [5.21168, 5.23358]
+        Pivot: [0.58403, 0.58577]
+        Facings: 4
+      rotor:
+        Parent: body
+        Resource: res://resources/buildings/isometric/stealth-emitter.tres
+        Size: [3.45985, 3.48175]
+        Pivot: [0.95253, 0.95283]
+        Facings: 16
+        Spin: 140
+        EmitterSpin: true
+        Layer: 3
+        HiddenWhen: [destroyed]
+      ruins: { Size: [4.0, 4.0] }
+    Animations:
+      idle: { Sequence: stand, Parts: [body, rotor, ruins, workfx] }
+
+shield-generator:
+  Inherits: ^building-model
+  Model:
+    Scale: 0.75
+    Parts:
+      body:
+        Resource: res://resources/buildings/isometric/shield-generator.tres
+        Size: [5.49635, 5.49635]
+        Pivot: [0.60558, 0.60558]
+        Facings: 4
+      ruins: { Size: [4.0, 4.0] }
+
+teleport-gate:
+  Inherits: ^building-model
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/buildings/isometric/teleport-gate-deck.tres
+        Size: [4.44526, 4.46715]
+        DrawLayer: Surface
+        Pivot: [0.51478, 0.51225]
+        Facings: 4
+      ruins: { Size: [4.0, 4.0] }
+      arch:
+        Parent: body
+        Resource: res://resources/buildings/isometric/teleport-gate-arch.tres
+        Size: [6.43796, 6.41606]
+        HiddenWhen: [destroyed]
+        Pivot: [0.67517, 0.67747]
+        Facings: 4
+      -workfx:
+    Animations:
+      idle: { Parts: [body, arch, ruins] }
+      construct: { Parts: [body, arch] }
+      -produce:
+      -door:
+    Icon: res://assets/icons/isometric-game/iso-teleport-gate.png
+
+tunnel-entrance:
+  Inherits: ^building-model
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/buildings/isometric/tunnels/tunnel-shallow.tres
+        Size: [5.93431, 5.97810]
+        Pivot: [0.60517, 0.60440]
+        Facings: 4
+      ruins: { Size: [4.25, 4.25] }
+      -workfx:
+    Animations:
+      idle: { Sequence: stand, Parts: [body, ruins] }
+      -produce:
+      -door:

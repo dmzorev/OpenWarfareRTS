@@ -158,7 +158,7 @@ internal static class ConfigurationChecks
             var fixedMatch = MapScenario.Load(catalog, files.Read, "test/maps/fixture.yaml", defaultStartSetPath: "unused.yaml");
             Check(fixedMatch.UnitCount > 0, "Default starting set was forced on a fixed map");
         });
-        test("Configuration: isometric mod applies its model overrides to its game catalog", () =>
+        test("Configuration: isometric mod loads its models directly by unit model ID", () =>
         {
             var standard = LiveContent.Manifest("topdown/game.yaml");
             var isometric = LiveContent.Manifest("isometric/game.yaml");
@@ -167,7 +167,17 @@ internal static class ConfigurationChecks
             var units = isometric.LoadUnits();
             var models = isometric.LoadModels();
             models.ValidateUnits(units);
-            Check(isometric.Settings.Presentation.ModelOverrides.ContainsKey("tank"), "The isometric tank override was omitted");
+            Check(isometric.Settings.Presentation.ModelOverrides.Count == 0, "Isometric models must load without overrides.");
+            Check(models.Models.Keys.All(id => !id.StartsWith("iso-", StringComparison.Ordinal)),
+                "Isometric model IDs must use their local names.");
+            foreach (var (id, resource) in new[]
+            {
+                ("tank", "medium-tank-hull.tres"), ("attack-aircraft", "attack-aircraft.tres"), ("awacs", "awacs.tres"),
+                ("barracks", "barracks.tres"), ("civilian-house", "civilian-house-normal.tres"),
+                ("civilian-apartments", "civilian-apartments-normal.tres")
+            })
+                Check(models.Models[id].Parts.Any(part => part.Resource.EndsWith("/isometric/" + resource, StringComparison.Ordinal)) &&
+                    !models.Models.ContainsKey("iso-" + id), $"Isometric artwork must be declared directly for model '{id}'.");
             foreach (string variant in new[] { "cannon", "mixed" })
             {
                 var parts = models.Models["bunker-" + variant].Parts;
@@ -176,20 +186,17 @@ internal static class ConfigurationChecks
                         p.Facing == ModelFacing.Weapon && p.Facings == 16 && p.VisibleWhen is { Count: 0 }),
                     $"The fixed {variant} bunker must display its isometric hull and rotating turret immediately.");
             }
-            foreach (var (id, replacement) in isometric.Settings.Presentation.ModelOverrides)
-            {
-                Check(ReferenceEquals(models.Models[id].Parts, models.Models[replacement].Parts), "Model override was ignored: " + id);
-                if (models.Models[replacement].Icon is { } icon)
-                    Check(models.Models[id].Icon == icon, "An overridden model did not inherit the generated icon: " + id);
-            }
-            Check(!standard.LoadModels().Models.ContainsKey("iso-tank"), "Mod definitions leaked into the standard profile");
             const string tankIcon = "res://assets/icons/isometric-game/iso-tank.png";
-            Check(isometric.Icons.Count == 1 && models.Models["iso-tank"].Icon == tankIcon && models.Models["tank"].Icon == tankIcon,
-                "The generated isometric tank icon was not attached through its model override");
+            Check(isometric.Icons.Count == 1 && models.Models["tank"].Icon == tankIcon,
+                "The generated isometric tank icon was not attached to its model ID.");
             Check(models.Models["headquarters"].Icon == "res://assets/icons/isometric-game/iso-radar.png" &&
-                models.Models["crane"].Icon == "res://assets/icons/isometric-game/iso-crane.png",
+                models.Models["crane"].Icon == "res://assets/icons/isometric-game/iso-crane.png" &&
+                !models.Models.ContainsKey("iso-radar") && !models.Models.ContainsKey("iso-crane"),
                 "The generated building icons were not attached");
-            Check(standard.LoadModels().Models["tank"].Icon is null, "Composed icons leaked into the standard profile");
+            var standardModels = standard.LoadModels().Models;
+            Check(standardModels["tank"].Icon is null, "Composed icons leaked into the standard profile");
+            Check(ReferenceEquals(standardModels["supply-tiltrotor"].Parts, standardModels["supply-carryall"].Parts),
+                "The top-down supply tiltrotor did not load its model override.");
         });
         test("Configuration: mods declare installed modes, the default and isolation", () =>
         {

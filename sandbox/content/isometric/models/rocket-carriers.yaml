@@ -1,0 +1,59 @@
+salvo-carrier:
+  Inherits: ^tank-model
+  Inherits@hull: ^truck-hull
+  Model:
+    Scale: 0.55
+    Parts:
+      turret:
+        Resource: res://resources/units/isometric/military-truck-mlrs.tres
+        Size: [2.36496, 2.36496]
+        Pivot: [0.89352, 0.89352]
+        Offset: [0, 0.56]
+        Layer: 3
+        SpriteRotation: 0
+        Facings: 32
+        FarLayer: 1
+        MuzzleLocal: [0, 1.019, -0.58]
+    Animations:
+      idle: { Parts: [body, cab, turret] }
+      fire: { Flash: 0.26 }
+
+cruise-carrier:
+  Inherits: ^tank-model
+  Inherits@hull: ^truck-hull
+  Model:
+    Scale: 0.55
+    Parts:
+      turret:
+        Resource: res://resources/units/isometric/military-truck-tomahawk.tres
+        Size: [1.90511, 1.90511]
+        Pivot: [0.91379, 0.91379]
+        Offset: [0, 0.56]
+        Layer: 3
+        Facings: 32
+        FarLayer: 1
+        MuzzleLocal: [0, 0.994, 0.94]
+    Animations:
+      idle: { Parts: [body, cab, turret] }
+
+ballistic-carrier:
+  Inherits: ^sprite
+  Inherits@hull: ^truck-hull
+  Model:
+    Scale: 0.55
+    Parts:
+      deck:
+        Parent: body
+        Facing: Body
+        Mount: main
+        Resource: res://resources/units/isometric/military-truck-scud.tres
+        Size: [2.56204, 2.56204]
+        Pivot: [0.79060, 0.79060]
+        Offset: [0, 0.56]
+        Facings: 32
+        Layer: 3
+        FarLayer: 1
+        MuzzleLocal: [0, 1.205, 1.14]
+    Animations:
+      idle: { Sequence: stand, Parts: [body, cab, deck] }
+      fire: { Sequence: stand, Parts: [deck] }

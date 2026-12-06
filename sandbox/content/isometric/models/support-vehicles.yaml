@@ -1,0 +1,149 @@
+^truck-hull:
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/military-truck-hull.tres
+        Size: [3.70073, 3.70073]
+        Pivot: [0.60651, 0.60651]
+        Facings: 32
+      cab:
+        Parent: body
+        Resource: res://resources/units/isometric/military-truck-cab.tres
+        Size: [3.48175, 3.48175]
+        Pivot: [0.67610, 0.67610]
+        Facings: 32
+        Layer: 2
+    Animations:
+      move: { Sequence: travel, Parts: [body], Bob: 0 }
+
+engineer:
+  Inherits: ^sprite
+  Inherits@hull: ^truck-hull
+  Model:
+    Scale: 0.55
+    Parts:
+      crane:
+        Parent: body
+        Resource: res://resources/units/isometric/military-truck-crane.tres
+        Size: [2.69343, 2.69343]
+        Pivot: [0.93902, 0.93902]
+        Offset: [0, 0.56]
+        Facings: 32
+        Facing: Weapon
+        Mount: main
+        AimAtConstruction: true
+        Layer: 3
+        FarLayer: 1
+    Animations:
+      idle: { Sequence: stand, Parts: [body, cab, crane] }
+      repair: { Sequence: stand, Parts: [crane], Flash: 0 }
+
+supply-truck:
+  Inherits: ^sprite
+  Inherits@hull: ^truck-hull
+  Model:
+    Scale: 0.55
+    States:
+      loaded: {}
+    Parts:
+      empty:
+        Resource: res://resources/units/isometric/military-truck-cargo-empty.tres
+        Size: [2.51825, 2.51825]
+        HiddenWhen: [loaded]
+        Parent: body
+        Pivot: [0.78696, 0.78696]
+        Offset: [0, 0.56]
+        Facings: 32
+        Layer: 3
+        FarLayer: 1
+      loaded:
+        Resource: res://resources/units/isometric/military-truck-cargo-loaded.tres
+        Size: [2.62774, 2.62774]
+        VisibleWhen: [loaded]
+        Parent: body
+        Pivot: [0.79583, 0.79583]
+        Offset: [0, 0.56]
+        Facings: 32
+        Layer: 3
+        FarLayer: 1
+    Animations:
+      idle: { Sequence: stand, Parts: [body, cab, empty, loaded] }
+
+stealth-truck:
+  Inherits: ^sprite
+  Inherits@hull: ^truck-hull
+  Model:
+    Scale: 0.55
+    Parts:
+      cab: { Layer: 3 }
+      deck:
+        Parent: body
+        Resource: res://resources/units/isometric/military-truck-stealth.tres
+        Size: [2.49635, 2.49635]
+        Pivot: [0.78509, 0.78509]
+        Offset: [0, 0.56]
+        Facings: 32
+        Layer: 4
+        FarLayer: 1
+      rotor:
+        Parent: body
+        Resource: res://resources/units/isometric/military-truck-stealth-rotor.tres
+        Size: [2.12409, 2.12409]
+        Pivot: [0.92268, 0.92268]
+        Offset: [0, 0.56]
+        Facings: 32
+        Spin: 140
+        EmitterSpin: true
+        Layer: 5
+        FarLayer: 2
+    Animations:
+      idle: { Sequence: stand, Parts: [body, cab, deck, rotor] }
+      fire: { Sequence: stand, Parts: [rotor] }
+
+shield-truck:
+  Inherits: ^sprite
+  Inherits@hull: ^truck-hull
+  Model:
+    Scale: 0.55
+    Parts:
+      deck:
+        Parent: body
+        Resource: res://resources/units/isometric/military-truck-shield.tres
+        Size: [2.56204, 2.54015]
+        Pivot: [0.79060, 0.79741]
+        Offset: [0, 0.56]
+        Facings: 32
+        Layer: 3
+        FarLayer: 1
+    Animations:
+      idle: { Sequence: stand, Parts: [body, cab, deck] }
+
+radar-buggy:
+  Inherits: ^sprite
+  Model:
+    Scale: 0.45
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/radar-buggy-hull.tres
+        Size: [4.64234, 4.64234]
+        Facing: Body
+        Pivot: [0.69340, 0.69340]
+        Facings: 32
+      turret:
+        Parent: body
+        Facing: Weapon
+        Mount: main
+        Resource: res://resources/units/isometric/radar-buggy-turret.tres
+        Size: [2.54015, 2.54015]
+        Pivot: [0.93103, 0.93103]
+        Offset: [0, -0.035]
+        Facings: 32
+        Layer: 1
+        MuzzleLocal: [0, 1.532, -0.614]
+    Animations:
+      idle: { Sequence: stand, Parts: [body, turret] }
+      move: { Sequence: travel, Parts: [body], Bob: 0 }
+      fire: { Sequence: stand, Parts: [turret], Flash: 0.2 }
+      construct: { Sequence: stand, Parts: [body] }
+      door: { Sequence: stand, Parts: [body] }
+      produce: { Sequence: stand, Parts: [body] }

@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Godot;
+using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Combat;
 using OpenWarfareRTS.Core.Orders;
@@ -19,17 +20,16 @@ public partial class Sandbox
             VerifyAirWorkVisuals();
             VerifyAirTransportInput();
             VerifyTiltrotorCombatRoles();
-            if (_manifest.Settings.Presentation.ModelOverrides.GetValueOrDefault("airfield") == "iso-airfield")
+            bool isometric = _manifest.Settings.Presentation.Camera == GameCamera.Isometric;
+            if (isometric)
+            {
                 VerifyIsometricAirfield();
-            if (_manifest.Settings.Presentation.ModelOverrides.GetValueOrDefault("fighter") == "iso-fighter")
                 VerifyIsometricFighter(frame);
-            if (_manifest.Settings.Presentation.ModelOverrides.GetValueOrDefault("tiltrotor") == "iso-tiltrotor")
                 VerifyIsometricTiltrotor(frame);
-            if (_manifest.Settings.Presentation.ModelOverrides.GetValueOrDefault("heavy-air-transport") == "iso-heavy-air-transport")
                 VerifyIsometricHeavyTransport(frame);
-            if (_manifest.Settings.Presentation.ModelOverrides.GetValueOrDefault("carryall") == "iso-carryall")
                 VerifyCarryallRender(frame);
-            VerifySupplyCarryallArt(frame);
+            }
+            VerifySupplyCarryallArt(frame, isometric);
             var poses = frame.Poses.ToArray();
             var report = _session!.Completion.GetAwaiter().GetResult();
             if (frame.Tick != report.Tick || !poses.Any(p => _catalog!.Units[p.UnitType].Airbase is not null) ||
@@ -230,13 +230,12 @@ public partial class Sandbox
         static string TexturePath(ShaderMaterial material) => ((Texture2D)material.GetShaderParameter("sprite_texture").AsGodotObject()).ResourcePath;
     }
 
-    private void VerifySupplyCarryallArt(FrameExchange.FrameLease frame)
+    private void VerifySupplyCarryallArt(FrameExchange.FrameLease frame, bool isometric)
     {
         var units = _catalog!.Units;
         int type = units.ToList().FindIndex(unit => unit.Id == "supply-tiltrotor");
         var unit = units[type];
         var north = FacingDirection.North;
-        bool isometric = _manifest.Settings.Presentation.ModelOverrides.GetValueOrDefault("supply-tiltrotor") == "iso-supply-tiltrotor";
         foreach (var (airborne, loaded) in new[] { (false, false), (false, true), (true, false), (true, true) })
         {
             string atlas = "supply-carryall" + (loaded ? "-loaded" : "") +

@@ -1,0 +1,95 @@
+engineer:
+  QuickSelector: {Type: Builders}
+  Passenger: { Type: vehicle, Slots: 6 }
+  Sensors:
+    Detectors:
+      [
+        {
+          Channel: optical,
+          Signature: visual,
+          Range: 3072,
+          Display: Model,
+          Counters: [stealth],
+        },
+      ]
+  Inherits: ^unit
+  Builder: { Range: 1536 }
+  Actions:
+    Definitions:
+      capture: { Capture: true, Range: 1024 }
+      repair: { Mount: main, AutoCast: true }
+      build: { Build: true, AutoCast: true }
+  ActionPanel:
+    Buttons:
+      repair: { Label: Ремонт, Cursor: repair, Order: 11 }
+      capture: { Label: Захват, Hotkey: C, Cursor: capture, Order: 12 }
+      build: { Label: Помочь строить, Hotkey: P, Cursor: build, Order: 13 }
+  Movement: { Locomotor: amphibious }
+  Health: { HP: 220, Armor: Light }
+  Armaments:
+    Mounts:
+      main: { Weapon: repair, Animation: repair }
+  Presentation:
+    Model: engineer
+    SelectionPriority: 40
+    Ranges: [{ Type: detector, Source: Detector }]
+    Animations: [idle, move, repair]
+    States: [damaged, swimming]
+    Name: Инженерная машина
+
+construction-engineer:
+  Inherits: engineer
+  Inherits@recipes: ^structure-recipes
+  Buildable: { Ticks: 250, Cost: 550 }
+  Production@sites:
+    Products:
+      site-crane: {Unit: crane, OnSite: true, Label: Кран, Order: 15}
+  Presentation: { Name: Инженер }
+
+supply-truck:
+  Passenger: { Type: vehicle, Slots: 6 }
+  Inherits: ^unit
+  Supply: { Role: Truck, Capacity: 600 }
+  Buildable: { Ticks: 250, Cost: 450 }
+  Movement: { Locomotor: tracked }
+  Health: { HP: 280, Armor: Light }
+  Body: { Kind: Box, HalfSize: [320, 384] }
+  Actions:
+    Definitions:
+      harvest: { Harvest: true, AutoCast: true }
+  ActionPanel:
+    Buttons:
+      harvest: { Label: Добыча, Cursor: harvest }
+  Presentation:
+    Model: supply-truck
+    Name: Грузовик снабжения
+    Animations: [idle, move]
+    States: [damaged, loaded]
+    SelectionPriority: 30
+
+stealth-truck:
+  Inherits: tank
+  -Armaments:
+  Health: { HP: 350, Armor: Light }
+  Sensors: { JamRange: 8192, StealthRange: 6144, DeployTicks: 75 }
+  Presentation: { Model: stealth-truck, Name: Мобильный стелс-генератор }
+
+radar-buggy:
+  Passenger: { Type: vehicle, Slots: 6 }
+  Inherits: ^unit
+  Armaments: { Mounts: { main: { Weapon: autocanon, FireWhileMoving: true } } }
+  Health: { HP: 180, Armor: Light }
+  DroneEscort: { Unit: scout-drone, Radius: 13312, RespawnTicks: 150 }
+  Vision: { Radius: 5120 }
+  Sensors: { JamRange: 4096 }
+  Presentation: { Model: radar-buggy, Name: Разведывательная машина }
+
+shield-truck:
+  Inherits: ^unit
+  Health: { HP: 350, Armor: Light }
+  Movement: { Locomotor: tracked }
+  Buildable: { Ticks: 450, Cost: 1500 }
+  Presentation:
+    Model: shield-truck
+    Name: Мобильный генератор щита
+    Animations: [idle, move]
