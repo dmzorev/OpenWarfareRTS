@@ -103,9 +103,10 @@ public partial class MapAuthoringChecks : Node
         world.CopyProjectilePoses(projectiles);
         effects.Apply(projectiles, 0, world.Tick);
         var shot = effects.Node.GetNode<MultiMeshInstance3D>("Projectiles").Multimesh;
-        var local = models.Models["infantry-rifleman"].Animations["throw"].LaunchLocal!.Value;
+        var rifleModel = models.Models["infantry-rifleman"];
+        var local = rifleModel.Animations["throw"].LaunchLocal!.Value;
         var origin = new Vector3(4, SpriteWorldView.OverlayHeight, 4);
-        var expected = origin + new Vector3(-(float)local.Z, (float)local.Y, (float)local.X) * 0.75f;
+        var expected = origin + new Vector3(-(float)local.Z, (float)local.Y, (float)local.X) * (float)rifleModel.Scale;
         var projectile = projectiles[0];
         var launch = effects.LaunchVisual(unit, projectile.Mount, projectile.Departure, effectCatalog.Weapons["iso-grenade"], Vector3.Right);
         Check(shot.VisibleInstanceCount == 1 && launch is { } departure && departure.Center.IsEqualApprox(expected),
@@ -154,8 +155,8 @@ public partial class MapAuthoringChecks : Node
         }
         Check(fired.Departure.Tick > 0 && AtlasRegion(shooting, "shoot", 0).IsEqualApprox(FrameRegion("shoot-2", 0)),
             "The first firing frame did not face the target.");
-        var muzzle = models.Models["infantry-rifleman"].Parts.Single(p => p.Id == "body").MuzzleLocal!.Value;
-        var muzzleEast = origin + new Vector3(-(float)muzzle.Z, (float)muzzle.Y, (float)muzzle.X) * 0.75f;
+        var muzzle = rifleModel.Parts.Single(p => p.Id == "body").MuzzleLocal!.Value;
+        var muzzleEast = origin + new Vector3(-(float)muzzle.Z, (float)muzzle.Y, (float)muzzle.X) * (float)rifleModel.Scale;
         var rifleLaunch = effects.LaunchVisual(unit, fired.Mount, fired.Departure, effectCatalog.Weapons["rifleman"], Vector3.Right);
         Check(rifleLaunch is { } barrel && barrel.Center.IsEqualApprox(muzzleEast),
             "The rifle launch point did not follow the firing direction independently of the body.");
@@ -320,7 +321,8 @@ public partial class MapAuthoringChecks : Node
         var players = new Dictionary<string, PlayerDefinition> { ["blue"] = new(1, "Blue"), ["red"] = new(2, "Red") };
         using var world = map.Prepare(players).CreateWorld();
         var effects = EffectCatalog.Load(manifest.Effects);
-        var view = new CombatEffectsView(catalog, effects, manifest.LoadModels());
+        var models = manifest.LoadModels();
+        var view = new CombatEffectsView(catalog, effects, models);
         AddChild(view.Node);
         var rounds = new ProjectilePose[128];
         var actors = new EntityPose[world.Count];
@@ -406,7 +408,7 @@ public partial class MapAuthoringChecks : Node
                         new Vector2(0, isometric ? -2.313f : (0.10f - 0.71f) * 1.65f).Rotated(aim);
                     var expected = new Vector3(launch.Origin.X / 1024f,
                         launch.Origin.Elevation / 1024f + SpriteWorldView.OverlayHeight, launch.Origin.Y / 1024f) +
-                        new Vector3(offset.X, isometric ? 1.401f : 0, offset.Y) * (isometric ? 0.75f : 1);
+                        new Vector3(offset.X, isometric ? 1.401f : 0, offset.Y) * (float)models.Models[catalog.Presentations[shot.UnitType].Model!].Scale;
                     bool flashAtMuzzle = Enumerable.Range(0, flashes.VisibleInstanceCount)
                         .Any(i => Instance(flashes, i).Position.DistanceTo(expected) < 0.001f);
                     Check(shotPosition.DistanceTo(expected) < 0.001f && flashAtMuzzle,

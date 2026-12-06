@@ -93,7 +93,8 @@ public partial class Sandbox
         var effects = OpenWarfareRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons;
         var effect = _combatEffects!.LaunchVisual(type, 0, new(1, flying.Id, air, east, north),
             effects[unit.Weapons[0].Weapon.Id], Vector3.Right);
-        var socket = new Vector3(32, air.Elevation / 1024f, 32) + new Vector3(.51f, .173f, 0) * 0.75f;
+        float scale = (float)_modelCatalog!.Models["fighter"].Scale;
+        var socket = new Vector3(32, air.Elevation / 1024f, 32) + new Vector3(.51f, .173f, 0) * scale;
         if (effect is not { } launch ||
             _camera!.UnprojectPosition(launch.Center).DistanceTo(_camera.UnprojectPosition(socket)) > 0.05f)
             throw new InvalidOperationException("Fighter launch effect did not follow its body heading and altitude.");
@@ -175,10 +176,15 @@ public partial class Sandbox
         var sprites = _sprites!;
         int supply = types.FindIndex(unit => unit.Id == "supply-tiltrotor");
         var camera = _camera!;
-        float originalRadius = sprites.PickRadius(carrier with { UnitType = supply }, camera);
+        float supplyRadius = sprites.PickRadius(carrier with { UnitType = supply }, camera);
         float pickupRadius = sprites.PickRadius(carrier, camera);
-        if (pickupRadius < .44f * originalRadius || pickupRadius > .58f * originalRadius)
-            throw new InvalidOperationException("Carryall selection radius is not approximately half its original size.");
+        var supplyModel = _modelCatalog!.Models["supply-tiltrotor"];
+        var pickupModel = _modelCatalog.Models["carryall"];
+        double widthRatio = pickupModel.Parts.Single(part => part.Id == "body").Width * pickupModel.Scale /
+            (supplyModel.Parts.Single(part => part.Id == "body").Width * supplyModel.Scale);
+        double expected = (Math.Max(24, (supplyRadius / supplyModel.PickScale - 4) * widthRatio) + 4) * pickupModel.PickScale;
+        if (Math.Abs(pickupRadius - expected) > 1)
+            throw new InvalidOperationException("Carryall selection radius did not follow its model scale.");
         var low = air with { Elevation = TransportDefinition.ExternalTransferClearance };
         if (sprites.DisplayPosition(carrier with { Previous = low, Current = low }).Y >= sprites.DisplayPosition(carrier).Y)
             throw new InvalidOperationException("Carryall transfer altitude is not projected below cruise.");
@@ -292,9 +298,9 @@ public partial class Sandbox
             using var world = new SimulationWorld(types, size * 1024, size * 1024,
                 navigationGrid: new(size, size, terrain: Enumerable.Repeat(grass, size * size)),
                 players: [new(1, "Blue"), new(2, "Red")]);
-            var pad = world.AddInitialUnit(padType, new(24 * 1024, 35 * 1024), 1);
-            world.AddInitialUnit(plantType, new(16 * 1024 + 512, 35 * 1024), 1);
-            var target = world.AddInitialUnit(plantType, new(24 * 1024 + 512, 24 * 1024), 2);
+            var pad = world.AddInitialUnit(padType, Center(padType, 24, 35), 1);
+            world.AddInitialUnit(plantType, Center(plantType, 16, 35), 1);
+            var target = world.AddInitialUnit(plantType, Center(plantType, 24, 24), 2);
             var aircraft = world.AddInitialUnit(type, new(24 * 1024 + 512, 28 * 1024, definition.Flight.CruiseAltitude), 1);
             world.Step([new(1, 0, 1, CommandKind.AttackTarget, aircraft, TargetEntity: target)]);
 
@@ -316,6 +322,12 @@ public partial class Sandbox
                 throw new InvalidOperationException($"{id} did not sustain its attack: shots={shots}, serviced={returnedEmpty}, rearmed={rearmed}.");
         }
         GD.Print("OPENRTS_TILTROTOR_COMBAT:PASS sustained ground fire and missile rearm with attack resumed");
+
+        WorldPosition Center(int type, int x, int y)
+        {
+            var footprint = types[type].Footprint!;
+            return new(x * 1024 + footprint.HalfWidth % 1024, y * 1024 + footprint.HalfHeight % 1024);
+        }
     }
 
     private void VerifyIsometricAirfield()
@@ -333,9 +345,11 @@ public partial class Sandbox
         WorldPosition At(WorldPosition offset) => new(origin.X + offset.X, origin.Y + offset.Y);
 
         // These offsets are the centers of the painted stands and runway in the Blender model.
-        WorldPosition[] stands = [new(-2624, -2432), new(-576, -2432), new(1600, -1152), new(1600, 1024)];
-        var runwayStart = At(new(-1664, -1536));
-        var runwayEnd = At(new(-1664, 4608));
+        double scale = _modelCatalog!.Models["airfield"].Scale;
+        WorldPosition Scaled(int x, int y) => new((int)Math.Round(x * scale), (int)Math.Round(y * scale));
+        WorldPosition[] stands = [Scaled(-2624, -2432), Scaled(-576, -2432), Scaled(1600, -1152), Scaled(1600, 1024)];
+        var runwayStart = At(Scaled(-1664, -1536));
+        var runwayEnd = At(Scaled(-1664, 4608));
         if (!airbase.Slots.SequenceEqual(stands) || At(airbase.RunwayStart!.Value) != runwayStart ||
             At(airbase.RunwayEnd!.Value) != runwayEnd)
             throw new InvalidOperationException("Airfield parking or runway is out of sync with the model.");

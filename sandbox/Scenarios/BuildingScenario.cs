@@ -18,6 +18,14 @@ public static class BuildingScenario
     }
     public static NavigationGrid Grid(LocomotionCatalog catalog) => new(Width, Height, terrain:
         from y in Enumerable.Range(0, Height) from x in Enumerable.Range(0, Width) select catalog.TerrainIndex(TerrainAt(x, y)));
+
+    internal static WorldPosition FootprintCenter(WorldPosition point, FootprintDefinition footprint)
+    {
+        const int cell = WorldPosition.UnitsPerCell;
+        return point with { X = point.X / cell * cell + footprint.HalfWidth % cell,
+            Y = point.Y / cell * cell + footprint.HalfHeight % cell };
+    }
+
     public static SimulationWorld Create(UnitCatalog catalog, int workers = 1)
     {
         var world = new SimulationWorld(catalog.Units, Width * 1024, Height * 1024, navigationGrid: Grid(catalog.Locomotion!), navigationWorkers: workers, players: [new(1, "Синий", 10000), new(2, "Красный", 10000)]);
@@ -27,11 +35,13 @@ public static class BuildingScenario
             {
                 int type = catalog.Units.ToList().FindIndex(u => u.Id == name); if (type < 0) throw new ArgumentException("Missing building fixture type: " + name);
                 uint states = (working ? catalog.Units[type].StateMask("working") : 0) | (damaged ? catalog.Units[type].StateMask("damaged") : 0);
-                world.AddInitialUnit(type, new(twiceX * 512, twiceY * 512), owner, states);
+                var point = new WorldPosition(twiceX * 512, twiceY * 512);
+                if (catalog.Units[type].Footprint is { } footprint)
+                    point = FootprintCenter(point, footprint);
+                world.AddInitialUnit(type, point, owner, states);
             }
             Add("power-plant", 65, 24, working: true); Add("barracks", 84, 25);
-            var factory = catalog.Units.Single(unit => unit.Id == "factory");
-            Add("factory", 107, 24 + factory.Footprint!.HalfHeight % 1024 / 512, working: true);
+            Add("factory", 107, 24, working: true);
             Add("headquarters", 132, 25, working: true);
             Add("supply-center", 29, 52, working: true); Add("mine", 53, 52, working: true); Add("oil-derrick", 77, 53, working: true);
             Add("nature-trees", 103, 56, 0); Add("nature-rocks", 120, 56, 0); Add("nature-cliff", 137, 57, 0); Add("nature-debris", 151, 56, 0);

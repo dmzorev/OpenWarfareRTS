@@ -1,6 +1,7 @@
 iso-infantry-rifle:
   Inherits: infantry-rifleman
   Model:
+    Scale: 0.6
     Parts:
       body:
         Resource: res://resources/units/isometric/swat-rifleman.tres
@@ -30,6 +31,7 @@ iso-infantry-rifle:
 iso-infantry-sniper:
   Inherits: infantry-sniper
   Model:
+    Scale: 0.6
     Parts:
       body:
         Resource: res://resources/units/isometric/sniper.tres
@@ -54,6 +56,7 @@ iso-infantry-sniper:
 iso-infantry-rocketeer:
   Inherits: infantry-rocket
   Model:
+    Scale: 0.6
     Parts:
       body:
         Resource: res://resources/units/isometric/rocketeer.tres
@@ -78,6 +81,7 @@ iso-infantry-rocketeer:
 iso-uav-operator:
   Inherits: ^sprite
   Model:
+    Scale: 0.6
     Parts:
       body:
         Resource: res://resources/units/isometric/uav-operator.tres
@@ -94,6 +98,7 @@ iso-uav-operator:
 iso-fighter:
   Inherits: fighter
   Model:
+    Scale: 0.6
     Parts:
       body:
         Resource: res://resources/units/isometric/fighter.tres
@@ -117,6 +122,7 @@ iso-fighter:
 iso-tiltrotor:
   Inherits: ^sprite
   Model:
+    Scale: 0.5
     States:
       airborne: { Tint: [1, 1, 1] }
     Parts:
@@ -144,6 +150,7 @@ iso-tiltrotor:
 iso-missile-tiltrotor:
   Inherits: iso-tiltrotor
   Model:
+    Scale: 0.5
     Parts:
       body:
         Resource: res://resources/units/isometric/missile-tiltrotor.tres
@@ -158,6 +165,7 @@ iso-missile-tiltrotor:
 iso-heavy-air-transport:
   Inherits: ^sprite
   Model:
+    Scale: 0.55
     States:
       airborne: { Tint: [1, 1, 1] }
     Parts:
@@ -187,28 +195,29 @@ iso-supply-tiltrotor:
     Parts:
       body:
         Resource: res://resources/units/isometric/supply-carryall.tres
-        Size: [8.54015, 8.56204]
+        Size: [6.40511, 6.42153]
         Pivot: [0.66923, 0.66752]
         Facings: 32
       flight:
         Resource: res://resources/units/isometric/supply-carryall-airborne.tres
-        Size: [8.45255, 8.43066]
+        Size: [6.33941, 6.32300]
         Pivot: [0.68653, 0.68831]
         Facings: 32
       loaded-body:
         Resource: res://resources/units/isometric/supply-carryall-loaded.tres
-        Size: [8.54015, 8.56204]
+        Size: [6.40511, 6.42153]
         Pivot: [0.66923, 0.66752]
         Facings: 32
       loaded-flight:
         Resource: res://resources/units/isometric/supply-carryall-loaded-airborne.tres
-        Size: [8.45255, 8.43066]
+        Size: [6.33941, 6.32300]
         Pivot: [0.68653, 0.68831]
         Facings: 32
 
 iso-carryall:
   Inherits: carryall
   Model:
+    Scale: 0.5
     Parts:
       body:
         Resource: res://resources/units/isometric/supply-carryall.tres
@@ -224,6 +233,7 @@ iso-carryall:
 iso-construction-tiltrotor:
   Inherits: ^sprite
   Model:
+    Scale: 0.5
     States:
       airborne: { Tint: [1, 1, 1] }
     Parts:
@@ -252,6 +262,7 @@ iso-construction-tiltrotor:
 iso-tank:
   Inherits: tank
   Model:
+    Scale: 0.55
     Parts:
       body:
         Resource: res://resources/units/isometric/medium-tank-hull.tres
@@ -273,6 +284,7 @@ iso-tank:
 iso-tank-mixed:
   Inherits: iso-tank
   Model:
+    Scale: 0.55
     Parts:
       turret:
         Resource: res://resources/units/isometric/mixed-tank-turret.tres
@@ -307,6 +319,7 @@ iso-tank-mixed:
 iso-radar-buggy:
   Inherits: radar-buggy
   Model:
+    Scale: 0.55
     Parts:
       body:
         Resource: res://resources/units/isometric/radar-buggy-hull.tres
@@ -344,6 +357,7 @@ iso-apc-upgradable:
   Inherits: apc-upgradable
   Inherits@hull: ^iso-apc-hull
   Model:
+    Scale: 0.55
     Parts:
       # turret:
       #   Resource: res://resources/units/isometric/tracked-apc-turret.tres
@@ -400,6 +414,7 @@ iso-apc-missiles:
   Inherits: apc-missiles
   Inherits@hull: ^iso-apc-hull
   Model:
+    Scale: 0.55
     Parts:
       turret:
         Resource: res://resources/units/isometric/tracked-apc-missiles.tres
@@ -434,6 +449,7 @@ iso-engineer:
   Inherits: engineer
   Inherits@hull: ^iso-truck-hull
   Model:
+    Scale: 0.55
     Parts:
       crane:
         Parent: body
@@ -455,6 +471,7 @@ iso-supply-truck:
   Inherits: supply-truck
   Inherits@hull: ^iso-truck-hull
   Model:
+    Scale: 0.55
     Parts:
       empty:
         Parent: body
@@ -482,6 +499,7 @@ iso-salvo-carrier:
   Inherits: salvo-carrier
   Inherits@hull: ^iso-truck-hull
   Model:
+    Scale: 0.55
     Parts:
       turret:
         Resource: res://resources/units/isometric/military-truck-mlrs.tres
@@ -502,6 +520,7 @@ iso-cruise-carrier:
   Inherits: cruise-carrier
   Inherits@hull: ^iso-truck-hull
   Model:
+    Scale: 0.55
     Parts:
       turret:
         Resource: res://resources/units/isometric/military-truck-tomahawk.tres
@@ -521,6 +540,7 @@ iso-stealth-truck:
   Inherits: ^sprite
   Inherits@hull: ^iso-truck-hull
   Model:
+    Scale: 0.55
     Parts:
       cab: { Layer: 3 }
       deck:
@@ -551,6 +571,7 @@ iso-shield-truck:
   Inherits: ^sprite
   Inherits@hull: ^iso-truck-hull
   Model:
+    Scale: 0.55
     Parts:
       deck:
         Parent: body
@@ -568,6 +589,7 @@ iso-ballistic-carrier:
   Inherits: ballistic-carrier
   Inherits@hull: ^iso-truck-hull
   Model:
+    Scale: 0.55
     Parts:
       deck:
         Parent: body
@@ -607,6 +629,7 @@ iso-wheeled-howitzer:
   Inherits: howitzer-carrier
   Inherits@hull: ^iso-wheeled-artillery-hull
   Model:
+    Scale: 0.5
     Parts:
       turret:
         Resource: res://resources/units/isometric/wheeled-artillery-turret.tres
@@ -625,6 +648,7 @@ iso-mobile-aa:
   Inherits: ^sprite
   Inherits@hull: ^iso-wheeled-artillery-hull
   Model:
+    Scale: 0.5
     Parts:
       turret:
         Parent: body
@@ -653,6 +677,7 @@ iso-mobile-aa:
 iso-power-plant:
   Inherits: power-plant
   Model:
+    Scale: 0.67
     Parts:
       body:
         Resource: res://resources/buildings/isometric/power-plant.tres
@@ -663,6 +688,7 @@ iso-power-plant:
 iso-radar:
   Inherits: headquarters
   Model:
+    Scale: 0.72
     Parts:
       body:
         Resource: res://resources/buildings/isometric/radar.tres
@@ -679,6 +705,7 @@ iso-radar:
 iso-crane:
   Inherits: crane
   Model:
+    Scale: 0.65
     Parts:
       body:
         Resource: res://resources/buildings/isometric/radar.tres
@@ -703,6 +730,7 @@ iso-crane:
 iso-helipad:
   Inherits: helipad
   Model:
+    Scale: 0.75
     Parts:
       body:
         Resource: res://resources/buildings/isometric/helipad.tres
@@ -713,6 +741,7 @@ iso-helipad:
 iso-airfield:
   Inherits: airfield
   Model:
+    Scale: 0.75
     Parts:
       body:
         Resource: res://resources/buildings/isometric/airfield.tres
@@ -723,6 +752,7 @@ iso-airfield:
 iso-bunker:
   Inherits: bunker-upgradable
   Model:
+    Scale: 0.9
     Parts:
       body:
         Resource: res://resources/buildings/isometric/bunker.tres
@@ -805,6 +835,7 @@ iso-bunker-mixed:
 iso-stealth-generator:
   Inherits: ^building-model
   Model:
+    Scale: 0.75
     Parts:
       body:
         Resource: res://resources/buildings/isometric/stealth-generator.tres
@@ -828,6 +859,7 @@ iso-stealth-generator:
 iso-shield-generator:
   Inherits: shield-generator
   Model:
+    Scale: 0.75
     Parts:
       body:
         Resource: res://resources/buildings/isometric/shield-generator.tres
@@ -853,6 +885,7 @@ iso-teleport-gate:
 iso-supply-center:
   Inherits: supply-center
   Model:
+    Scale: 0.6
     Parts:
       body:
         Resource: res://resources/buildings/supply-center.tres
@@ -898,6 +931,7 @@ iso-oil-derrick:
 iso-barracks:
   Inherits: barracks
   Model:
+    Scale: 0.7
     Parts:
       body:
         Resource: res://resources/buildings/isometric/barracks.tres
@@ -914,6 +948,7 @@ iso-barracks:
 iso-factory:
   Inherits: upgradable-factory
   Model:
+    Scale: 0.65
     Parts:
       body:
         Resource: res://resources/buildings/isometric/factory.tres

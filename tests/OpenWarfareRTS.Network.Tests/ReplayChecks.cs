@@ -24,7 +24,7 @@ internal static class ReplayChecks
         var descriptor = new MatchDescriptor("replay-fixture", Catalog.Value.Summary.Fingerprint, recipe, 1, EndTick: ticks);
         var state = new MatchState(Guid.NewGuid(), 1, 0, MatchPhase.Playing, [new(1, SlotController.Human, true, true), new(2, SlotController.Human, true, true)], "start");
         using var output = new MemoryStream(); using var log = new StarJournal(output, descriptor, world.Report().StateHash, StarProtocol.WriteState(state), recipe);
-        WorldCommand[] input = recipe switch { "production" => ProductionScenario.Commands(Catalog.Value), "aviation" => AviationScenario.Commands, _ => FogScenario.RadarCommands };
+        WorldCommand[] input = recipe switch { "production" => ProductionScenario.Commands(Catalog.Value), "aviation" => AviationScenario.Commands(Catalog.Value), _ => FogScenario.RadarCommands };
         var hashes = new string[ticks + 1]; hashes[0] = world.Report().StateHash;
         var commands = new WorldCommand[ticks + 1][]; commands[0] = [];
         long[] sequence = new long[3];

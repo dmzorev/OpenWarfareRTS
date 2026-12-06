@@ -32,18 +32,11 @@ public sealed record ModelDefinition(string Id, ReadOnlyCollection<ModelPart> Pa
 public sealed class ModelCatalog
 {
     public ReadOnlyDictionary<string, ModelDefinition> Models { get; }
-    private readonly float _unitScale;
-    private ModelCatalog(Dictionary<string, ModelDefinition> models, float unitScale)
-    {
-        Models = new(models);
-        _unitScale = unitScale;
-    }
-
-    public float ScaleFor(UnitDefinition unit, ModelDefinition? model = null) => (unit.Movable ? _unitScale : 1f) * (float)(model?.Scale ?? 1);
+    private ModelCatalog(Dictionary<string, ModelDefinition> models) => Models = new(models);
     public static ModelCatalog Load(IEnumerable<ContentSource> sources) => Load(sources, null, null);
 
     internal static ModelCatalog Load(IEnumerable<ContentSource> sources, IEnumerable<ContentSource>? icons,
-        IReadOnlyDictionary<string, string>? overrides, float unitScale = 1f)
+        IReadOnlyDictionary<string, string>? overrides)
     {
         var iconDeclarations = new Dictionary<string, (string Path, Source Source)>(StringComparer.Ordinal);
         foreach (var source in icons ?? Array.Empty<ContentSource>())
@@ -143,7 +136,7 @@ public sealed class ModelCatalog
             }
         }
         ApplyIcons(models, iconDeclarations);
-        if (overrides is null || overrides.Count == 0) return new(models, unitScale);
+        if (overrides is null || overrides.Count == 0) return new(models);
         var selected = new Dictionary<string, ModelDefinition>(models, StringComparer.Ordinal);
         foreach (var (id, alternative) in overrides)
         {
@@ -153,7 +146,7 @@ public sealed class ModelCatalog
         }
         // A replacement carries its own icon into the override; an explicit icon for the replaced ID still wins.
         ApplyIcons(selected, iconDeclarations);
-        return new(selected, unitScale);
+        return new(selected);
     }
 
     private static void ApplyIcons(Dictionary<string, ModelDefinition> models,

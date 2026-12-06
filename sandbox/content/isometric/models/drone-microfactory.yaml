@@ -1,6 +1,7 @@
 iso-drone-microfactory:
   Inherits: ^building-model
   Model:
+    Scale: 0.67
     Icon: res://assets/icons/isometric-game/iso-drone-microfactory.png
     Parts:
       body:

@@ -8,6 +8,7 @@ Presentation:
     tank: iso-tank
     tank-mixed: iso-tank-mixed
     radar-buggy: iso-radar-buggy
+    scout-flying-wing: iso-scout-flying-wing
     fighter: iso-fighter
     interceptor: iso-interceptor
     attack-aircraft: iso-attack-aircraft

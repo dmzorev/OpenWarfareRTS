@@ -1,6 +1,12 @@
+iso-scout-flying-wing:
+  Inherits: scout-flying-wing
+  Model:
+    Scale: 0.5
+
 iso-quad-drone:
   Inherits: ^sprite
   Model:
+    Scale: 0.55
     States:
       airborne: { Tint: [1, 1, 1] }
     Parts:
@@ -29,7 +35,7 @@ iso-quad-drone:
 iso-quad-drone-grenade:
   Inherits: iso-quad-drone
   Model:
-    Scale: 0.5
+    Scale: 0.4
     States:
       spent: { Tint: [1, 1, 1] }
     Parts:
@@ -75,6 +81,7 @@ iso-ring-drone:
 iso-twin-duct-drone:
   Inherits: ^sprite
   Model:
+    Scale: 0.55
     States:
       airborne: { Tint: [1, 1, 1] }
     Parts:
@@ -92,7 +99,7 @@ iso-twin-duct-drone:
 iso-kamikaze-drone:
   Inherits: ^sprite
   Model:
-    Scale: 0.5
+    Scale: 0.3
     States:
       airborne: { Tint: [1, 1, 1] }
     Parts:
@@ -110,6 +117,7 @@ iso-kamikaze-drone:
 iso-construction-drone:
   Inherits: ^sprite
   Model:
+    Scale: 0.55
     States:
       airborne: { Tint: [1, 1, 1] }
     Parts:

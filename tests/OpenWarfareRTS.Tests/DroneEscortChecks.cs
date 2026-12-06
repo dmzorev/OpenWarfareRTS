@@ -236,7 +236,7 @@ internal static class DroneEscortChecks
         using var world = Create();
         var initial = Poses(world);
         EntityId Find(string type) => initial.Single(p => catalog.Units[p.UnitType].Id == type).Id;
-        EntityId At(int x, int y) => initial.Single(p => p.Current.X == x * 1024 + 512 && p.Current.Y == y * 1024).Id;
+        EntityId At(int x, int y) => initial.Single(p => p.Current.X == x * 1024 && p.Current.Y == y * 1024).Id;
         var mobile = Find("uav-operator"); var station = Find("drone-microfactory");
         var mobileTarget = At(17, 7); var stationTarget = At(20, 17);
         world.Step([]);

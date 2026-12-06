@@ -28,11 +28,11 @@ terrain:
     - GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
 slots: [blue, red]
 objects:
-  - {id: radar, type: headquarters, position: [24576, 15872], owner: blue}
+  - {id: radar, type: headquarters, position: [25088, 15360], owner: blue}
   - {id: mobile-aa, type: mobile-aa, position: [17920, 10752], owner: blue}
   - {id: bunker, type: bunker, position: [14336, 11264], owner: blue}
   - {id: engineer, type: engineer, position: [14848, 9728], owner: blue}
-  - {id: defended-site, type: power-plant, position: [20992, 10240], owner: blue}
+  - {id: defended-site, type: power-plant, position: [20480, 10240], owner: blue}
   - {id: cruise-launcher, type: tomahawk, position: [5120, 7168], owner: red}
   - {id: ballistic-launcher, type: scud, position: [4608, 14592], owner: red}
-  - {id: red-observer, type: power-plant, position: [27136, 12288], owner: red}
+  - {id: red-observer, type: power-plant, position: [26624, 12288], owner: red}

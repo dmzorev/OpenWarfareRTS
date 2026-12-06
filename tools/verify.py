@@ -119,7 +119,7 @@ def main():
     print("PASS Godot wheel focus, zoom, pan and playback input handlers", flush=True)
 
     presentation = run([godot, "--headless", "--path", str(ROOT / "sandbox"), "--", "--verify-presentation"])
-    showcase = report(run(headless + ["--showcase", "--ticks=12"]).stdout, "OPENRTS_SIMULATION:")
+    showcase = report(run(headless + ["--verify-presentation", "--ticks=12"]).stdout, "OPENRTS_SIMULATION:")
     if "ERROR:" in presentation.stderr or "OPENRTS_PRESENTATION:PASS" not in presentation.stdout or "OPENRTS_COMBAT_PRESENTATION:PASS" not in presentation.stdout or report(presentation.stdout, "OPENRTS_SIMULATION:") != showcase:
         raise RuntimeError("Presentation verification failed:\n" + presentation.stdout + presentation.stderr)
     controls = run([godot, "--headless", "--path", str(ROOT / "sandbox"), "--", "--showcase", "--verify-controls"])
@@ -181,7 +181,7 @@ def main():
         ("skirmish.yaml", 14, ["--mod=topdown", "--start-set=topdown/start-sets/infantry.yaml"]),
         ("crossroads.yaml", 31, []),
         ("riverside-station.yaml", 37, ["--mod=topdown", "--start-set=topdown/start-sets/infantry.yaml"]),
-        ("lake-escarpment.mapsource.json", 30, []),
+        ("lake-escarpment.mapsource.json", 28, []),
     ]:
         args = ["--map=common/maps/" + file, "--ticks=3", *extra]
         direct = report(run(headless + args + ["--workers=1"]).stdout, "OPENRTS_SIMULATION:")

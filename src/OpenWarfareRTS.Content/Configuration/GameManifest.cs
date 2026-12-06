@@ -84,6 +84,5 @@ public sealed class GameManifest
         UnitCatalog.Load(rules ?? Rules, Terrain.Count == 0 ? null : LocomotionCatalog.Load(Terrain),
             Weapons.Count == 0 && weapons is null ? null : WeaponCatalog.Load(weapons ?? Weapons, Armor), Armor);
 
-    public ModelCatalog LoadModels() => ModelCatalog.Load(Models, Icons, Settings.Presentation.ModelOverrides,
-        Settings.Presentation.Camera == GameCamera.Isometric ? 0.75f : 1f);
+    public ModelCatalog LoadModels() => ModelCatalog.Load(Models, Icons, Settings.Presentation.ModelOverrides);
 }

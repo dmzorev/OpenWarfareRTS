@@ -946,10 +946,12 @@ public partial class Sandbox
                 }
                 else if (_catalog.Presentations[p.UnitType].Model is { } model)
                 {
-                    foreach (var part in _modelCatalog!.Models[model].Parts)
+                    var definition = _modelCatalog!.Models[model];
+                    float scale = (float)(definition.Scale * (_sprites.ObjectScales?.GetValueOrDefault(p.Id, 1) ?? 1));
+                    foreach (var part in definition.Parts)
                     {
                         if (part.Parent >= 0) continue;
-                        float radius = (float)Math.Max(part.Width, part.Height) / 2;
+                        float radius = (float)Math.Max(part.Width, part.Height) * scale / 3;
                         halfWidth = Math.Max(halfWidth, radius);
                         halfHeight = Math.Max(halfHeight, radius);
                     }
@@ -960,9 +962,8 @@ public partial class Sandbox
                     position.Y = (_displayGrid?.SurfaceElevationAt(p.Current) ?? 0) / 1024f;
                 }
             }
-            float ringScale = isometric && type.Movable ? 0.5f : 1f;
-            _ringBuffer[at] = (halfWidth + 0.2f) / 0.88f * ringScale;
-            _ringBuffer[at + 10] = (halfHeight + 0.2f) / 0.88f * ringScale;
+            _ringBuffer[at] = (halfWidth + 0.2f) / 0.88f;
+            _ringBuffer[at + 10] = (halfHeight + 0.2f) / 0.88f;
             _ringBuffer[at + 5] = 1;
             _ringBuffer[at + 3] = position.X;
             _ringBuffer[at + 7] = position.Y + (isometric ? SpriteWorldView.GroundMarkerHeight : SpriteWorldView.OverlayHeight);

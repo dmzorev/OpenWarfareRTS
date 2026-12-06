@@ -1,5 +1,6 @@
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Samples;
 
 internal static class ConstructionChecks
 {
@@ -58,7 +59,7 @@ internal static class ConstructionChecks
                 using var world = new SimulationWorld(units, 24576, 20480,
                     navigationGrid: new(24, 20, terrain: Enumerable.Repeat(grass, 24 * 20)), players: [new(1, "Blue", 5000)]);
                 var engineer = world.AddInitialUnit(Type("construction-engineer"), new(4096, 15360), 1);
-                var center = new WorldPosition(10240, 10240);
+                var center = BuildingScenario.FootprintCenter(new(10240, 10240), units[Type("helipad")].Footprint!);
                 var tank = world.AddInitialUnit(Type("tank"), center with { Y = 6144 }, 1);
                 world.Step([new(1, 1, 1, CommandKind.PlanConstruction, engineer, center, Action: "site-helipad")]);
                 var project = Projects(world).Single();

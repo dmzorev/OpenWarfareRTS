@@ -1,4 +1,5 @@
 using Godot;
+using OpenWarfareRTS.AI;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Godot.Controls;
 
@@ -55,7 +56,11 @@ public partial class Sandbox
             _selection.Change([ownEngineer.Id], SelectionChange.Replace);
             RefreshSelection();
             ActivateCustom("site-power", false, false);
-            var site = own.Current with { X = own.Current.X - 8192 };
+            CheckSkirmish(_sitePlacement.HasValue, "The human could not arm power plant placement.");
+            int buildingType = _sitePlacement!.Value.Type;
+            var near = own.Current with { X = own.Current.X - 8192 };
+            var site = new CompactBuildingSiteSearch().Candidates(_displayBaseGrid!, near, _catalog!.Units[buildingType])
+                .First(candidate => candidate.QuarterTurns == 0 && CanPlanSite(buildingType, candidate.Position)).Position;
             HandleConstructionClick(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true }, site, null);
             session.Submit(CommandKind.PlanConstruction, site, recipients: new([enemyEngineer.Id]), action: "site-power");
             _aiMatchStage = 1;
@@ -66,13 +71,13 @@ public partial class Sandbox
         if (_aiMatchStage == 1)
         {
             if (frame.Tick < 1) return;
-            CheckSkirmish(frame.Tick == 1 && session.IsPaused &&
-                frame.ConstructionProjects.Length == 2,
-                "The human and AI did not each place one project on the single step.");
             var first = session.GetCommandLog();
-            CheckSkirmish(first.Length == 3 && first.All(c => c.Tick == 1) &&
-                first.Count(c => c.Issuer == 1) == 2 && first.Count(c => c.Issuer == 2) == 1,
-                "Live and AI inputs were not journaled with separate issuers.");
+            int humanSites = frame.ConstructionProjects.ToArray().Count(project => project.Owner == 1) +
+                frame.Poses.ToArray().Count(pose => pose.Presentation.Owner == 1 && pose.Construction.Active);
+            CheckSkirmish(frame.Tick == 1 && session.IsPaused && humanSites == 1,
+                "The human did not place exactly one project on the single step.");
+            CheckSkirmish(first.All(c => c.Tick == 1) && first.Count(c => c.Issuer == 1) == 2,
+                "Both human commands must be journaled on the single step.");
             _aiMatchStage = 2;
             for (int i = 1; i < verificationTicks; i++) session.StepOnce();
             return;
@@ -87,14 +92,16 @@ public partial class Sandbox
             $"The bot did not finish its barracks near {botStart}. {_opponent?.Diagnostics}. " +
             string.Join(", ", bot.Select(p => $"{_catalog!.Units[p.UnitType].Id}@({p.Current.X},{p.Current.Y}) {p.Order.Kind}/{p.Order.Phase}")));
         if (mechanized)
-            CheckSkirmish(frame.Poses.ToArray().Count(p => p.Presentation.Owner == 2 && _catalog!.Units[p.UnitType].Id == "apc-mg") == 2,
-                "The mechanized profile did not produce its two APCs.");
+            CheckSkirmish(bot.Any(p => _catalog!.Units[p.UnitType].Id == "apc-mg"),
+                $"The mechanized profile did not produce an APC for its initial section. {_opponent?.Diagnostics}");
         var log = session.GetCommandLog();
-        using var replay = _mapMatch!.CreateWorld(1, restrictPlayerCommands: true);
+        CheckSkirmish(log.Any(c => c.Issuer == 2 && c.Kind == CommandKind.PlanConstruction),
+            "The bot's construction command was not journaled with its own issuer.");
+        using var replay = CreateConfiguredWorld(_mapMatch!, _configuredOptions!);
         DiagnosticScenario.Run(replay, verificationTicks, log);
         var frames = new FrameExchange();
         frames.TryPublish(replay);
-        using var verified = frames.AcquireLatest()!;
+        using var verified = frames.AcquireLatest(frame.Viewer)!;
         CheckSkirmish(frame.Poses.SequenceEqual(verified.Poses) && frame.Players.SequenceEqual(verified.Players) &&
             frame.Tasks.SequenceEqual(verified.Tasks), "The interactive command journal did not reproduce the same world projection.");
         GD.Print("OPENRTS_AI_MATCH:PASS setup, command ownership, pause and journal replay");

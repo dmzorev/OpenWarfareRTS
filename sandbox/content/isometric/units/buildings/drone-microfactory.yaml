@@ -7,7 +7,7 @@ drone-microfactory:
   Health: { HP: 800 }
   DroneEscort: { Unit: ring-drone, Count: 3, Radius: 18192, RespawnTicks: 125 }
   Footprint:
-    Rows: ["###", "###", "###"]
+    Rows: ["##", "##"]
   Presentation:
     Model: iso-drone-microfactory
     Name: Оборонительный пост дронов

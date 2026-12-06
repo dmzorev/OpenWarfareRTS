@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Godot;
 using System.Linq;
 using OpenWarfareRTS.Core;
@@ -25,6 +26,17 @@ public partial class Sandbox
     }
     private string ShowcaseLabel(long tick)
     {
+        if (_assetShowcase)
+        {
+            const string controls = "Колесо — масштаб · СКМ — камера · P — пауза · R — сброс";
+            if (Selected() is not { } sample)
+                return $"Витрина моделей{(_paused ? " · пауза" : "")}\nЛКМ — параметры модели и фундамент\n{controls}";
+            var binding = _catalog!.Presentations[sample.UnitType];
+            var type = _catalog.Units[sample.UnitType].WithRotation(sample.QuarterTurns);
+            string scale = binding.Model is { } model ? $"Scale {_modelCatalog!.Models[model].Scale:0.#####}" : "";
+            string cells = type.Footprint is { } footprint ? $" · {footprint.Width}×{footprint.Height} клеток" : "";
+            return $"{binding.Name}\n{scale}{cells}\n{controls}";
+        }
         if (_bridges)
         {
             string picked = Selected() is { } selected
@@ -85,6 +97,20 @@ public partial class Sandbox
         return $"OPENWARFARE RTS  /  {title}\n\n{selection}\n{_displayCount} объектов · тик {tick} · ×{_playbackSpeed:0.###}{(_paused ? " · ПАУЗА" : "")}" +
             (_notice.Length == 0 ? "" : "\n" + _notice);
     }
+
+    private async void CaptureShowcase(string path)
+    {
+        try
+        {
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            path = Path.GetFullPath(path);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            using var image = GetViewport().GetTexture().GetImage();
+            if (image.SavePng(path) != Error.Ok) throw new IOException($"Could not save capture to {path}.");
+        }
+        catch (Exception error) { GD.PushError(error.ToString()); }
+    }
+
     private static string WeaponName(string id) => id switch { "rifle" => "автомат", "cannon" => "пушка", "missile" => "ракеты", "grenade" => "граната", "repair" => "ремонт", _ => id };
     private void AddShowcaseFooter()
     {

@@ -34,7 +34,7 @@ public partial class Sandbox : Node3D
     private WorldView? _view;
     private SpriteWorldView? _sprites;
     private CombatEffectsView? _combatEffects;
-    private bool _showcase, _verifyPresentation;
+    private bool _showcase, _assetShowcase, _verifyPresentation;
     private bool _verifyActions, _productionScenario;
     private readonly SelectionState _selection = new();
     private EntityId _selected { get => _selection.Primary; set => _selection.Change(value.Value == 0 ? [] : [value], SelectionChange.Replace); }
@@ -215,6 +215,8 @@ public partial class Sandbox : Node3D
             manifestPath ??= topdownVerification ? ContentRoot + "topdown/game.yaml" : ContentRoot + GameContent.ResolveManifest(contentFiles, null);
             _activeManifestPath = manifestPath;
             _manifest = LoadManifest(_activeManifestPath);
+            _assetShowcase = _showcase && !_buildings && !_fogScenario && !_bridges && !_ramps &&
+                !_verifyPresentation && !_verifyControls && _manifest.Settings.Presentation.Camera == GameCamera.Isometric;
             LoadRangeDefaults(_manifest.Settings.SensorRanges);
             if (_showcase) LoadTerminalSettings(loadView: showSetup || !_verifySimulation);
             var unitSources = _manifest.Rules.Select(source =>
@@ -333,6 +335,8 @@ public partial class Sandbox : Node3D
             var view = _rampTerrain is not null || entry?.DrawCompiledTerrain == false ? null : _bridges ? BuildBridgeTerrain(TextureFor) : map is not null
                 ? new TerrainView(map.Grid.Width, map.Grid.Height, 1, _coastalWater?.GroundIds ?? map.VisualIds,
                     _coastalWater is { } coast ? coast.GroundAt : map.VisualAt, TextureFor)
+                : _assetShowcase ? new TerrainView(AssetShowcaseScenario.Size, AssetShowcaseScenario.Size, AssetShowcaseScenario.TileSize,
+                    ["grass"], (_, _) => "grass", TextureFor)
                 : new TerrainView(_buildings ? BuildingScenario.Width : ShowcaseScenario.Width,
                     _buildings ? BuildingScenario.Height : ShowcaseScenario.Height, _buildings ? 1 : ShowcaseScenario.TileSize,
                     ShowcaseScenario.TerrainIds, _buildings ? BuildingScenario.TerrainAt : ShowcaseScenario.TerrainAt, TextureFor);
@@ -383,8 +387,9 @@ public partial class Sandbox : Node3D
     {
         _session?.Dispose();
         _session = null;
+        if (_assetShowcase) _paused = true;
         _leftGoal = false; _networkEnded = false;
-        if (_showcase) { _selection.Reset(); ResetQuickSelector(); _selected = _skirmish || _bridges ? default : new(1); _armedAction = null; _armedCustom = null; _armedGlobal = null; _productionPlacement = null; _placing = false; _panelRevision = -1; _panelTick = -1; _panelDirty = true; _pointerDown = false; }
+        if (_showcase) { _selection.Reset(); ResetQuickSelector(); _selected = _skirmish || _bridges || _assetShowcase ? default : new(1); _armedAction = null; _armedCustom = null; _armedGlobal = null; _productionPlacement = null; _placing = false; _panelRevision = -1; _panelTick = -1; _panelDirty = true; _pointerDown = false; }
         _notice = "";
         _focusStartingBase = _terminal is not null;
         ResetPlacementRotation();
@@ -400,8 +405,9 @@ public partial class Sandbox : Node3D
                 .Select(p => SkirmishAiScenario.Create(catalog, _opponentProfile, map.Map, (uint)p.i + 1, _opponentStarts, opponents: configured.Opponents((uint)p.i + 1))).ToArray() : [];
         _opponent = offlineAis.FirstOrDefault();
         var recorder = _recordPlaytest ? CreateLocalRecorder() : null;
-        _session = new SandboxSession(new SimulationSession(() => _bridges ? CreateBridgeWorld(catalog) : _rampScenario is { } ramps ? ramps.CreateWorld(_workers) : _jammingScenario ? JammingScenario.Create(catalog) : _fogScenario && (!_sensorScenario || map is null) ? FogScenario.Create(catalog, _fogHoldTicks, _sensorScenario) : map is not null ? _configuredOptions is { } selectedOptions ? CreateConfiguredWorld(map, selectedOptions) : CreateDefaultMapWorld(map, _workers, restrictPlayerCommands: offlineAis.Length != 0) : _buildings ? BuildingScenario.Create(catalog, _workers) : _showcase ? ShowcaseScenario.Create(catalog) : _navigation ? NavigationScenario.Create(catalog, _count, _workers, _reverseJobs, globalRoutes: _navigationL2) : DiagnosticScenario.Create(catalog, _count),
-            _verifySensors ? FogScenario.RadarCommands : _verifyFog ? FogScenario.Commands : _verifyAviation ? AviationScenario.Commands.Where(c => c.Tick <= _ticks).ToArray() :
+        _session = new SandboxSession(new SimulationSession(() => _assetShowcase ? AssetShowcaseScenario.Create(catalog)
+            : _bridges ? CreateBridgeWorld(catalog) : _rampScenario is { } ramps ? ramps.CreateWorld(_workers) : _jammingScenario ? JammingScenario.Create(catalog) : _fogScenario && (!_sensorScenario || map is null) ? FogScenario.Create(catalog, _fogHoldTicks, _sensorScenario) : map is not null ? _configuredOptions is { } selectedOptions ? CreateConfiguredWorld(map, selectedOptions) : CreateDefaultMapWorld(map, _workers, restrictPlayerCommands: offlineAis.Length != 0) : _buildings ? BuildingScenario.Create(catalog, _workers) : _showcase ? ShowcaseScenario.Create(catalog) : _navigation ? NavigationScenario.Create(catalog, _count, _workers, _reverseJobs, globalRoutes: _navigationL2) : DiagnosticScenario.Create(catalog, _count),
+            _verifySensors ? FogScenario.RadarCommands : _verifyFog ? FogScenario.Commands : _verifyAviation ? AviationScenario.Commands(catalog).Where(c => c.Tick <= _ticks).ToArray() :
                 map?.Map.Id == InterceptionScenario.Id ? InterceptionScenario.Commands.Where(c => !_verifySimulation || c.Tick <= _ticks).ToArray() :
                 _bridges || map is not null ? [] : _productionScenario ? ProductionScenario.Commands(catalog) : _buildings ? BuildingScenario.Commands(catalog) : _showcase ? (_verifyPresentation ? ShowcaseScenario.VerificationCommands(catalog) : []) : _navigation ? (_verifySimulation ? NavigationScenario.Commands(_count, _ticks) : [])
                 : DiagnosticScenario.Commands(_count, _verifySimulation ? _ticks : long.MaxValue),
@@ -552,8 +558,13 @@ public partial class Sandbox : Node3D
             if (_showcase && DiagnosticsVisible && _label is not null)
             {
                 _label.Text = ShowcaseLabel(frame.Tick);
-                if (!_bridges)
+                if (!_bridges && !_assetShowcase)
                     _label.Text += ConstructionStatus() + "\n" + string.Join("\n", frame.Players.ToArray().Where(p => p.Id != 0).Select(p => $"{p.Name}: кредиты {p.Credits} · энергия {p.EnergyProduced}/{p.EnergyConsumed}{(p.LowPower ? " · LOWPOWER" : "")}")) + (_skirmish ? $"\n{Engine.GetFramesPerSecond()} FPS · P пауза · N шаг · +/− темп · R сброс · F12 скрыть" : "");
+            }
+            if (_assetShowcase && _capturePath is { } showcaseCapture && DisplayServer.GetName() != "headless")
+            {
+                _capturePath = null;
+                CaptureShowcase(showcaseCapture);
             }
             if (DiagnosticsVisible && _label is not null && _opponent is { } ai) _label.Text += "\nИИ · " + ai.Diagnostics;
             else if (!_showcase && _label is not null)
@@ -577,7 +588,7 @@ public partial class Sandbox : Node3D
             {
                 VerifyPresentation(frame); return;
             }
-            if (_verifySimulation && completed && _mapMatch is not null)
+            if (_verifySimulation && completed && (_mapMatch is not null || _assetShowcase))
             {
                 var report = _session.Completion.GetAwaiter().GetResult();
                 using var fullFrame = PlayerFog ? _session.Frames.AcquireLatest() : null;
@@ -816,7 +827,9 @@ public partial class Sandbox : Node3D
         Vector2 groundSize = new(side, side);
         if (_navigation || _showcase)
         {
-            var grid = _bridgeGrid ?? _rampScenario?.Grid ?? _mapMatch?.Map.Grid ?? (_buildings ? BuildingScenario.Grid(catalog.Locomotion!) : _showcase ? ShowcaseScenario.Grid(catalog.Locomotion) : NavigationScenario.Grid(count));
+            var grid = _bridgeGrid ?? _rampScenario?.Grid ?? _mapMatch?.Map.Grid ??
+                (_assetShowcase ? AssetShowcaseScenario.Grid(catalog.Locomotion!) : _buildings ? BuildingScenario.Grid(catalog.Locomotion!) :
+                    _showcase ? ShowcaseScenario.Grid(catalog.Locomotion) : NavigationScenario.Grid(count));
             float sample = grid.CellSize / (float)WorldPosition.UnitsPerCell;
             side = Math.Max(grid.Width, grid.Height) * sample;
             center = new(grid.Width * sample / 2f, 0, grid.Height * sample / 2f);
@@ -837,7 +850,7 @@ public partial class Sandbox : Node3D
         var camera = new Camera3D
         {
             Projection = Camera3D.ProjectionType.Orthogonal,
-            Size = _bridges ? 18 + (_bridgeSections - 4) * 0.8f : _rampTerrain is not null ? side * (26f / 32f) : _skirmish ? 24 : _mapMatch is not null ? side * 1.18f : _buildings ? 64 : _showcase ? 28 : side * 1.18f,
+            Size = _assetShowcase ? 40 : _bridges ? 18 + (_bridgeSections - 4) * 0.8f : _rampTerrain is not null ? side * (26f / 32f) : _skirmish ? 24 : _mapMatch is not null ? side * 1.18f : _buildings ? 64 : _showcase ? 28 : side * 1.18f,
             Position = center + new Vector3(0, side, 0),
             Far = side * 4,
             Current = true
@@ -869,7 +882,8 @@ public partial class Sandbox : Node3D
         _baseCameraSize = camera.Size;
         _mapWidth = groundSize.X; _mapDepth = groundSize.Y;
         _label = AddOverlay("OpenWarfare RTS · запуск симуляции…");
-        if (_skirmish || _fogScenario) AddTerminalHud();
+        if (_assetShowcase) AddFootprintView();
+        else if (_skirmish || _fogScenario) AddTerminalHud();
         else if (_showcase) AddShowcaseFooter();
     }
 
@@ -877,16 +891,16 @@ public partial class Sandbox : Node3D
     {
         var layer = new CanvasLayer { Layer = _showcase ? 3 : 1 };
         AddChild(layer);
-        var panel = new PanelContainer { Position = new Vector2(24, 24) };
+        var panel = new PanelContainer { Position = _assetShowcase ? new Vector2(16, 16) : new Vector2(24, 24) };
         layer.AddChild(panel);
         if (_showcase) _rtsPanels.Add(panel);
         if ((_skirmish || _fogScenario) && _diagnostics is null) { _diagnostics = panel; panel.Hide(); }
         var margin = new MarginContainer();
         foreach (string side in new[] { "left", "top", "right", "bottom" })
-            margin.AddThemeConstantOverride("margin_" + side, 18);
+            margin.AddThemeConstantOverride("margin_" + side, _assetShowcase ? 12 : 18);
         panel.AddChild(margin);
         var label = new Label { Text = text };
-        label.AddThemeFontSizeOverride("font_size", 18);
+        label.AddThemeFontSizeOverride("font_size", _assetShowcase ? 16 : 18);
         margin.AddChild(label);
         return label;
     }

@@ -10,7 +10,6 @@ public sealed partial class CombatEffectsView
     private readonly UnitCatalog _units;
     private readonly EffectCatalog _effects;
     private readonly ModelDefinition?[] _models;
-    private readonly ModelCatalog? _modelCatalog;
     private readonly List<WorldEvent> _events = [];
     private readonly Dictionary<EntityId, EntityPose> _workSources = [];
     private readonly Dictionary<string, (ColoredMeshBatch Batch, float Aspect)> _projectileSprites = new(StringComparer.Ordinal);
@@ -31,7 +30,7 @@ public sealed partial class CombatEffectsView
 
     public CombatEffectsView(UnitCatalog units, EffectCatalog effects, ModelCatalog? models = null)
     {
-        _units = units; _effects = effects; _modelCatalog = models;
+        _units = units; _effects = effects;
         _models = units.Presentations.Select(binding => binding.Model is { } id ? models?.Models.GetValueOrDefault(id) : null).ToArray();
         foreach (var type in units.Units) foreach (var mount in type.Weapons)
         {

@@ -1,6 +1,7 @@
 using DeclarativeContent;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Samples;
 using static NavigationChecks;
 
 internal static class ConfigurationChecks
@@ -215,6 +216,26 @@ internal static class ConfigurationChecks
             Check(GameContent.ResolveManifest(files, "topdown") == "topdown/game.yaml", "A mod ID did not resolve");
             Check(GameContent.LoadManifest("sandbox/content", "topdown").Settings.Presentation.Camera == GameCamera.Default,
                 "The filesystem host did not resolve a mod ID");
+        });
+        test("Configuration: isometric Showcase places every actor with its declared model scale", () =>
+        {
+            var manifest = LiveContent.Manifest("isometric/game.yaml");
+            var catalog = manifest.LoadUnits();
+            var models = manifest.LoadModels();
+            var expected = catalog.Presentations.Where(binding => binding.Model is not null && binding.UnitId != "road-bridge")
+                .Select(binding => binding.UnitId).Order(StringComparer.Ordinal);
+            using var world = AssetShowcaseScenario.Create(catalog);
+            var poses = new EntityPose[world.Count];
+            world.CopyPoses(poses);
+            var displayed = poses.Select(pose => catalog.Units[pose.UnitType].Id).Order(StringComparer.Ordinal);
+            Check(displayed.SequenceEqual(expected), "The Showcase must include each actor once; bridges have their own scenario.");
+            foreach (var pose in poses)
+            {
+                var type = catalog.Units[pose.UnitType];
+                var model = models.Models[catalog.Presentations[pose.UnitType].Model!];
+                Check(!type.Movable || model.Scale < 1, $"The isometric model for {type.Id} needs a reduced Scale.");
+                Check(type.Flight is null || pose.Flight.Airborne, $"The Showcase aircraft {type.Id} is on the ground.");
+            }
         });
         test("Configuration: test snapshot is self-contained and independent of live content", () =>
         {

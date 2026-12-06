@@ -49,7 +49,7 @@ crane:
   Armaments:
     Mounts:
       repair: { Weapon: crane-repair, Animation: produce }
-  Footprint: { Rows: ["####", "####", "####"] }
+  Footprint: { Rows: ["##", "##", "##"] }
   Presentation: { Model: crane, Name: Кран }
 
 supply-center:
@@ -59,17 +59,17 @@ supply-center:
   Economy: { Energy: 0 }
   Supply: { Role: Depot }
   Production@vehicles:
-    Queue: {Capacity: 5, Payment: Upfront, WorkingState: working, ExitAnimation: door, Exit: [1536, 2560]}
+    Queue: {Capacity: 5, Payment: Upfront, WorkingState: working, ExitAnimation: door, Exit: [1024, 1536]}
     Products:
       engineer: {Unit: construction-engineer, Label: Инженер, Order: 1}
       truck: {Unit: supply-truck, Label: Грузовик снабжения, Order: 0}
-  Footprint: { Rows: ["#####", "###==", "###==", "###++"] }
+  Footprint: { Rows: ["###", "#=="] }
   Presentation: { Model: supply-center, Name: Центр снабжения }
 
 power-plant:
   Inherits: ^building
   Economy: { Energy: 50 }
-  Footprint: { Rows: ["###", "###"] }
+  Footprint: { Rows: ["##", "##"] }
   Presentation: { Model: power-plant, Name: Электростанция }
 
 barracks:
@@ -82,14 +82,14 @@ barracks:
       sniper: {Unit: sniper, Label: Снайпер}
       rocketeer: {Unit: rocketeer, Label: Ракетчик}
       uav-operator: {Unit: uav-operator, Label: Оператор БПЛА}
-  Footprint: { Rows: ["####", "#++#", "#++#"] }
+  Footprint: { Rows: ["###", "#+#"] }
   Presentation: { Model: barracks, Name: Бараки }
 
 factory:
   QuickSelector: {Type: Factory}
   Inherits: ^building
   Production@vehicles:
-    Queue: {Capacity: 12, Payment: Progressive, WorkingState: working, ExitAnimation: door, Exit: [0, 3328]}
+    Queue: {Capacity: 12, Payment: Progressive, WorkingState: working, ExitAnimation: door, Exit: [0, 2496]}
     Products:
       truck: {Unit: supply-truck, Label: Грузовик снабжения, Order: 0}
       engineer: {Unit: construction-engineer, Label: Инженер, Order: 1}
@@ -109,7 +109,7 @@ factory:
   # ActionPanel:
   #   Buttons:
   #     repair: {Label: Ремонт, Cursor: repair, Order: 4}
-  Footprint: { Rows: ["#####", "#####", "#####", ".+++.", ".+++."] }
+  Footprint: { Rows: ["###", "###", "+++", "+++"] }
   Armaments:
     Mounts:
       repair: { Weapon: factory-repair, Animation: produce }
@@ -158,7 +158,7 @@ headquarters:
           Display: Classified,
         },
       ]
-  Footprint: { Rows: ["####", "####", "####"] }
+  Footprint: { Rows: ["###", "###"] }
   Presentation: { Model: headquarters, Name: HQ · Радар }
 
 helipad:
@@ -169,7 +169,7 @@ helipad:
   Economy: { Energy: -10 }
   Footprint:
     {
-      Rows: ["++++", "++++", "++++", "++++"],
+      Rows: ["+++", "+++", "+++"],
       Types: { "+": { Traverse: true, CanStop: false, Targetable: true } },
     }
   Airbase:
@@ -199,23 +199,21 @@ airfield:
   Footprint:
     Rows:
       [
-        "########",
-        "########",
-        "++++++##",
-        "++++++##",
-        "++++++++",
-        "++++++++",
-        "++++++++",
-        "++++++++",
-        "++++++++",
-        "++++++++",
+        "######",
+        "######",
+        "++++##",
+        "++++++",
+        "++++++",
+        "++++++",
+        "++++++",
+        "++++++",
       ]
     Types: { "+": { Traverse: true, CanStop: false } }
   Airbase:
-    Slots: [[-2624, -2432], [-576, -2432], [1600, -1152], [1600, 1024]]
+    Slots: [[-1968, -1824], [-432, -1824], [1200, -864], [1200, 768]]
     Accepts: [fighter]
-    RunwayStart: [-1664, -1536]
-    RunwayEnd: [-1664, 4608]
+    RunwayStart: [-1248, -1152]
+    RunwayEnd: [-1248, 3456]
     ReverseLanding: true
     KeepsParking: true
     ReloadTicks: 12
@@ -235,7 +233,7 @@ stealth-generator:
   Inherits: ^building
   Buildable: { Ticks: 425, Cost: 1800 }
   Sensors: { JamRange: 12288, StealthRange: 8192, DeployTicks: 50 }
-  Footprint: { Rows: ["####", "####", "####", "####"] }
+  Footprint: { Rows: ["###", "###", "###"] }
   Presentation: { Model: stealth-generator, Name: Стелс-генератор }
 
 shield-generator:
@@ -243,5 +241,5 @@ shield-generator:
   Vision: { Radius: 0 }
   Buildable: { Ticks: 225, Cost: 1100 }
   Economy: { Energy: 0 }
-  Footprint: { Rows: ["####", "####", "####", "####"] }
+  Footprint: { Rows: ["###", "###", "###"] }
   Presentation: { Model: shield-generator, Name: Генератор щита }

@@ -39,8 +39,9 @@ public partial class Sandbox
                 if (_selected.Value != 3) throw new InvalidOperationException("Showcase click selection failed.");
                 _UnhandledInput(new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Right, Position = Pixel(new(21 * 1024, 16 * 1024)) });
                 _UnhandledInput(new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Right, AltPressed = true, Position = Pixel(target.Current) });
+                // Ctrl+F reaches the animation shortcut without arming Force Fire.
                 foreach (var code in new[] { Key.F, Key.K, Key.V, Key.K, Key.K })
-                    _UnhandledInput(new InputEventKey { PhysicalKeycode = code, Pressed = true });
+                    _UnhandledInput(new InputEventKey { PhysicalKeycode = code, CtrlPressed = code == Key.F, Pressed = true });
             }
             _UnhandledInput(new InputEventKey { Keycode = Key.N, Pressed = true });
             _UnhandledInput(new InputEventKey { Keycode = Key.N, Pressed = true });

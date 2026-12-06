@@ -1,6 +1,7 @@
 iso-awacs:
   Inherits: awacs
   Model:
+    Scale: 0.65
     Parts:
       body:
         Resource: res://resources/units/isometric/awacs.tres
@@ -16,6 +17,7 @@ iso-awacs:
 iso-attack-aircraft:
   Inherits: attack-aircraft
   Model:
+    Scale: 0.65
     Parts:
       body:
         Resource: res://resources/units/isometric/attack-aircraft.tres
@@ -31,6 +33,7 @@ iso-attack-aircraft:
 iso-bomber:
   Inherits: bomber
   Model:
+    Scale: 0.5
     Parts:
       body:
         Resource: res://resources/units/isometric/bomber.tres
@@ -46,6 +49,7 @@ iso-bomber:
 iso-interceptor:
   Inherits: interceptor
   Model:
+    Scale: 0.5
     Parts:
       body:
         Resource: res://resources/units/isometric/interceptor.tres
@@ -61,6 +65,7 @@ iso-interceptor:
 iso-transport-aircraft:
   Inherits: transport-aircraft
   Model:
+    Scale: 0.6
     CargoParachute: res://assets/effects/transport-aircraft-parachute.png
     Parts:
       body:

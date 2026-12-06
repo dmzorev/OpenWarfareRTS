@@ -21,7 +21,11 @@ public partial class Sandbox
             Check(grid.TerrainAt(grid.CellAt(new(68 * 1024, 28 * 1024))) == _catalog.Locomotion.TerrainIndex("mountains"), "Cliff did not override terrain");
             Check(!grid.IsBlocked(grid.CellAt(new(51 * 1024, 42 * 1024))), "Wreck retained a blocking footprint");
             Check(_catalog.Units.Single(u => u.Id == "light-infantry").Body.HalfWidth == 160 && _catalog.Units.Single(u => u.Id == "large-tank").Body.HalfWidth == 640, "Mixed body sizes missing");
-            Check(Pick(new(51 * 1024 + 100, 10 * 1024 + 100))?.Id.Value == 3, "Building picking still uses the center");
+            var factoryPose = poses.Single(p => p.Id.Value == 3);
+            var factoryFootprint = _catalog.Units[factoryPose.UnitType].Footprint!;
+            var corner = factoryPose.Current with { X = factoryPose.Current.X - factoryFootprint.HalfWidth + 100,
+                Y = factoryPose.Current.Y - factoryFootprint.HalfHeight + 100 };
+            Check(Pick(corner)?.Id.Value == 3, "Building picking still uses the center");
             _placeableId = "barracks"; var snapped = PlacementPoint(new(60 * 1024 + 137, 32 * 1024 + 50)); var fp = _catalog.Units[PlaceableType].Footprint!;
             Check((snapped.X - fp.HalfWidth) % 1024 == 0 && (snapped.Y - fp.HalfHeight) % 1024 == 0, "Placement anchor not aligned");
             HandleBuildingKey(Key.B); Check(_placing, "Placement mode missing"); HandleBuildingKey(Key.Escape); Check(!_placing, "Placement cancel missing");
@@ -317,13 +321,13 @@ public partial class Sandbox
                 int Type(string id) => units.FindIndex(unit => unit.Id == id);
                 int shieldType = Type("shield-generator");
                 var shield = units[shieldType];
-                Check(shield.Footprint is { Width: 4, Height: 4 } && shield.VisionRadius == 0 &&
+                Check(shield.Footprint is { Width: 3, Height: 3 } && shield.VisionRadius == 0 &&
                     shield.Economy?.Energy == 0 && shield.Products.Count == 0 && shield.Weapons.Count == 0 &&
                     shield.Abilities.Count == 0 && shield.Sensors is { StealthRange: 0, JamRange: 0 },
-                    "The shield generator must be a passive 4x4 structure.");
+                    "The isometric shield generator must be a passive 3x3 structure.");
                 using var world = new SimulationWorld(units, 40 * 1024, 40 * 1024,
                     navigationGrid: new(40, 40), players: [new(1, "Blue", 10000)]);
-                var center = new WorldPosition(20 * 1024, 20 * 1024);
+                var center = new WorldPosition(20 * 1024 + 512, 20 * 1024 + 512);
                 if (units.Any(unit => unit.Products.Any(product => product.Id == "site-shield")))
                 {
                     var engineer = world.AddInitialUnit(Type("construction-engineer"), center with { X = 16 * 1024 }, 1);
@@ -379,7 +383,7 @@ public partial class Sandbox
                 CheckAnchor(hull, pose, "body", "units");
                 CheckAnchor(turret, pose, "turret", "units");
                 var buffer = IsometricBatch(hull, "units").Multimesh.Buffer;
-                Check(Mathf.IsEqualApprox(buffer[0], 3.43796f * 0.75f), "Isometric tank mesh did not use the reduced width.");
+                Check(Mathf.IsEqualApprox(buffer[0], 3.43796f * Scale(typeIndex)), "Isometric tank mesh did not use the reduced width.");
 
                 var nextFacing = new FacingDirection(199, -1000);
                 var turning = pose with { Presentation = pose.Presentation with
@@ -392,7 +396,7 @@ public partial class Sandbox
 
                 var style = OpenWarfareRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons["cannon"];
                 var muzzle = _combatEffects!.LaunchVisual(typeIndex, 0, new(1, pose.Id, pose.Current, north, east), style, Vector3.Right);
-                var expected = new Vector3(pose.Current.X / 1024f, 0, pose.Current.Y / 1024f) + new Vector3(1.474f, 0.917f, 0) * 0.75f;
+                var expected = new Vector3(pose.Current.X / 1024f, 0, pose.Current.Y / 1024f) + new Vector3(1.474f, 0.917f, 0) * Scale(typeIndex);
                 Check(muzzle is { } launch && _camera!.UnprojectPosition(launch.Center).DistanceTo(_camera.UnprojectPosition(expected)) < 0.05f,
                     "The cannon effect missed the visible muzzle of the east-facing turret.");
                 _sprites.Apply(poses, 1, tick, rate, weapons);
@@ -431,7 +435,7 @@ public partial class Sandbox
                 CheckAnchor(bodyAtlas, gunApc, "body", "units");
                 var center = new Vector3(gunApc.Current.X / 1024f, 0, gunApc.Current.Y / 1024f);
                 var pivot = SpriteScreenPivot(mainTurret, gunApc, "turret", "units");
-                Check(pivot.DistanceTo(_camera!.UnprojectPosition(center + Vector3.Right * (0.246f * 0.75f))) < 0.05f,
+                Check(pivot.DistanceTo(_camera!.UnprojectPosition(center + Vector3.Right * (0.246f * Scale(apc)))) < 0.05f,
                     "The APC turret socket did not rotate with the hull.");
                 var driving = gunApc with { Presentation = gunApc.Presentation with { Body = new(units[apc].MoveAnimation, 0, 0) } };
                 _sprites.Apply([driving], 0, (int)Math.Ceiling(rate / 12d), rate);
@@ -440,7 +444,7 @@ public partial class Sandbox
                 var effect = OpenWarfareRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons["rifle"];
                 var muzzle = _combatEffects!.LaunchVisual(apc, 0, new(1, gunApc.Id, gunApc.Current, east, north), effect, Vector3.Forward);
                 var muzzleOffset = isometricApc ? new Vector3(0f, 1.116f, -.210f) : new Vector3(.288f, 1.098f, -.563f);
-                var expectedMuzzle = _camera.UnprojectPosition(center + muzzleOffset * 0.75f);
+                var expectedMuzzle = _camera.UnprojectPosition(center + muzzleOffset * Scale(apc));
                 var actualMuzzle = muzzle is { } l ? _camera.UnprojectPosition(l.Center) : Vector2.Zero;
                 Check(muzzle is { } launch && actualMuzzle.DistanceTo(expectedMuzzle) < (isometricApc ? 2.5f : 0.05f),
                     $"The APC shot effect did not follow the off-center turret: {actualMuzzle} vs {expectedMuzzle}.");
@@ -530,7 +534,7 @@ public partial class Sandbox
                     var launch = _combatEffects!.LaunchVisual(truck.UnitType, 0,
                         new(1, truck.Id, truck.Current, north, east), style, Vector3.Right);
                     var offset = style.MountedRocket is null ? new Vector3(0.58f, 1.019f, 0.56f) : new Vector3(-0.94f, 0.994f, 0.56f);
-                    var expected = new Vector3(truck.Current.X / 1024f, 0, truck.Current.Y / 1024f) + offset * 0.75f;
+                    var expected = new Vector3(truck.Current.X / 1024f, 0, truck.Current.Y / 1024f) + offset * Scale(truck.UnitType);
                     Check(launch.HasValue, file + " did not publish a visual launch point.");
                     var (flightDirection, center) = launch!.Value;
                     var anchor = style.MountedRocket is null ? center : center - flightDirection * (float)style.Size;
@@ -606,7 +610,7 @@ public partial class Sandbox
                 var missileFrame = SpriteFrame(launcher, "units");
                 var radarFrame = SpriteFrame(radar, "units");
                 var antenna = SpriteScreenPivot(radar, aa, "radar", "units");
-                var expected = _camera!.UnprojectPosition(new Vector3(32 - 0.304f * 0.75f, 0, 36 + 0.52f * 0.75f));
+                var expected = _camera!.UnprojectPosition(new Vector3(32 - 0.304f * Scale(antiAirType), 0, 36 + 0.52f * Scale(antiAirType)));
                 Check(antenna.DistanceTo(expected) < 0.05f && SpriteFrame(hull, "units") == chassisFrame,
                     "The radar socket must rotate with the launcher while both variants share one hull.");
                 _sprites.Apply([aa], 1, rate / 2, rate);
@@ -638,7 +642,7 @@ public partial class Sandbox
                     SpriteFrame(rack, "units").Y == 0 && SpriteFrame("medium-tank-hull", "units").Y == 0,
                     "The mixed tank must use the standard hull and aim guns and missiles independently.");
                 var radarFrame = SpriteFrame(radar, "units");
-                var radarPoint = _camera!.UnprojectPosition(new Vector3(32 - .293f * 0.75f, 0, 36));
+                var radarPoint = _camera!.UnprojectPosition(new Vector3(32 - .293f * Scale(type), 0, 36));
                 _sprites.Apply([tank], 1, rate / 2, rate, mounts);
                 Check(SpriteFrame(radar, "units") != radarFrame &&
                     radarPoint.DistanceTo(SpriteScreenPivot(radar, tank, "radar", "units")) < 0.05f,
@@ -649,7 +653,7 @@ public partial class Sandbox
                 {
                     bool cannon = definition.Weapons[mount.Mount].Id == "main";
                     var offset = cannon ? new Vector3(1.039f, 1.036f, 0) : new Vector3(.53f, 1.385f, -.433f);
-                    var expected = new Vector3(32, 0, 36) + offset * 0.75f;
+                    var expected = new Vector3(32, 0, 36) + offset * Scale(type);
                     var launch = _combatEffects!.LaunchVisual(type, mount.Mount,
                         new(1, tank.Id, tank.Current, north, mount.Facing), styles[definition.Weapons[mount.Mount].Weapon.Id], Vector3.Forward);
                     Check(launch is { } firing &&
@@ -675,7 +679,7 @@ public partial class Sandbox
                 var aimFrame = SpriteFrame(turret, "units");
                 Check(_sprites.SpriteCount == 2 && idleFrame.Y == 0 && aimFrame.Y == 0.5f,
                     "The radar buggy's turret must aim independently of the hull.");
-                var mountPoint = _camera!.UnprojectPosition(new Vector3(32, 0, 36 - .035f * 0.75f));
+                var mountPoint = _camera!.UnprojectPosition(new Vector3(32, 0, 36 - .035f * Scale(type)));
                 Check(mountPoint.DistanceTo(SpriteScreenPivot(turret, buggy, "turret", "units")) < 0.05f,
                     "The radar buggy turret must pivot at its hull socket.");
 
@@ -686,7 +690,7 @@ public partial class Sandbox
                 var styles = OpenWarfareRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons;
                 var launch = _combatEffects!.LaunchVisual(type, 0, new(1, buggy.Id, point, north, east),
                     styles[unit.Weapons[0].Weapon.Id], Vector3.Forward);
-                var muzzle = new Vector3(32, 0, 36) + new Vector3(.614f, 1.532f, -.035f) * 0.75f;
+                var muzzle = new Vector3(32, 0, 36) + new Vector3(.614f, 1.532f, -.035f) * Scale(type);
                 Check(launch is { } firing &&
                     _camera.UnprojectPosition(_combatEffects.Node.ToGlobal(firing.Center)).DistanceTo(_camera.UnprojectPosition(muzzle)) < 0.05f,
                     "The radar buggy's shot must start at the rotated muzzle.");
@@ -851,6 +855,8 @@ public partial class Sandbox
                 }
             }
 
+            float Scale(int type) => (float)_modelCatalog!.Models[_catalog!.Presentations[type].Model!].Scale;
+
             void CheckAnchor(string file, EntityPose pose, string partId, string category = "buildings")
             {
                 var pivot = SpriteScreenPivot(file, pose, partId, category);
@@ -878,19 +884,19 @@ public partial class Sandbox
                 var unit = poses.First(p => _catalog.Units[p.UnitType].Movable);
                 var definition = _catalog.Units[unit.UnitType];
                 var model = _modelCatalog!.Models[_catalog.Presentations[unit.UnitType].Model!];
-                float radius = (float)model.Parts.Where(part => part.Parent < 0).Max(part => Math.Max(part.Width, part.Height)) / 2;
-                CheckRing(building.Id, structure.HalfWidth / 1024f * MathF.Sqrt(2), structure.HalfHeight / 1024f * MathF.Sqrt(2), 1);
-                CheckRing(unit.Id, Math.Max(radius, definition.Body.HalfWidth / 1024f), Math.Max(radius, definition.Body.HalfHeight / 1024f), 0.5f);
+                float radius = (float)(model.Parts.Where(part => part.Parent < 0).Max(part => Math.Max(part.Width, part.Height)) * model.Scale) / 3;
+                CheckRing(building.Id, structure.HalfWidth / 1024f * MathF.Sqrt(2), structure.HalfHeight / 1024f * MathF.Sqrt(2));
+                CheckRing(unit.Id, Math.Max(radius, definition.Body.HalfWidth / 1024f), Math.Max(radius, definition.Body.HalfHeight / 1024f));
                 _selection.Change(selected, OpenWarfareRTS.Godot.Controls.SelectionChange.Replace);
                 UpdateSelection(1);
 
-                void CheckRing(EntityId id, float width, float height, float scale)
+                void CheckRing(EntityId id, float width, float height)
                 {
                     _selection.Change([id], OpenWarfareRTS.Godot.Controls.SelectionChange.Replace);
                     UpdateSelection(1);
                     Check(_selectionRing!.Multimesh.VisibleInstanceCount == 1 &&
-                        Mathf.IsEqualApprox(_ringBuffer[0], (width + 0.2f) / 0.88f * scale) &&
-                        Mathf.IsEqualApprox(_ringBuffer[10], (height + 0.2f) / 0.88f * scale), "Incorrect isometric selection ring size.");
+                        Mathf.IsEqualApprox(_ringBuffer[0], (width + 0.2f) / 0.88f) &&
+                        Mathf.IsEqualApprox(_ringBuffer[10], (height + 0.2f) / 0.88f), "Incorrect isometric selection ring size.");
                 }
             }
 
@@ -900,18 +906,20 @@ public partial class Sandbox
                 int Type(string id) => catalog.Units.ToList().FindIndex(unit => unit.Id == id);
                 int powerPlant = Type("power-plant"), apc = Type("apc-mg");
                 var ground = catalog.Locomotion!.TerrainIndex("grass");
-                var center = new WorldPosition(10752, 10752);
                 for (int turn = 0; turn < 4; turn++)
                 {
                     var grid = new NavigationGrid(20, 20, terrain: Enumerable.Repeat(ground, 400));
                     using var world = new SimulationWorld(catalog.Units, 20 * 1024, 20 * 1024,
                         navigationGrid: grid, players: [new(1, "Blue", 10000)]);
+                    var footprint = catalog.Units[factoryType].WithRotation(turn).Footprint!;
+                    var center = new WorldPosition(10240 + footprint.HalfWidth % 1024, 10240 + footprint.HalfHeight % 1024);
                     var factory = world.AddInitialMapUnit(factoryType, center, 1, isStart: false, quarterTurns: turn);
-                    world.AddInitialUnit(powerPlant, new(5632, 4096), 1);
-                    var (x, y) = turn switch { 1 => (-3328, 0), 2 => (0, -3328), 3 => (3328, 0), _ => (0, 3328) };
+                    world.AddInitialUnit(powerPlant, new(5120, 4096), 1);
+                    var (x, y) = turn switch { 1 => (-2496, 0), 2 => (0, -2496), 3 => (2496, 0), _ => (0, 2496) };
                     int apron = grid.CellAt(new(center.X + x / 2, center.Y + y / 2));
+                    int hall = grid.CellAt(new(center.X - x / 2, center.Y - y / 2));
                     Check(!world.NavigationGrid!.IsBlocked(apron) && !world.NavigationGrid.CanStop(apron)
-                        && world.NavigationGrid.IsBlocked(grid.CellAt(center)), "Factory footprint does not match the assembly hall and apron.");
+                        && world.NavigationGrid.IsBlocked(hall), "Factory footprint does not match the assembly hall and apron.");
                     world.Step([new(1, 0, 1, CommandKind.EnqueueTask, factory, Action: "apc")]);
                     while (world.Count == 2 && world.Tick < 300) world.Step();
                     Check(world.Count == 3, $"APC production did not finish at quarter turn {turn}.");

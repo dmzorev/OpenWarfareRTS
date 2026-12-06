@@ -1,6 +1,7 @@
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Navigation;
 using OpenWarfareRTS.Core.Orders;
+using OpenWarfareRTS.Samples;
 using static NavigationChecks;
 
 internal static class AirOperationsChecks
@@ -79,8 +80,8 @@ internal static class AirOperationsChecks
         byte grass = catalog.Locomotion!.TerrainIndex("grass");
         using var world = new SimulationWorld(units, 65536, 49152,
             navigationGrid: new NavigationGrid(64, 48, terrain: Enumerable.Repeat(grass, 64 * 48)));
-        var pad = new WorldPosition(12288, 12288);
-        var field = new WorldPosition(25600, 24576);
+        var pad = BuildingScenario.FootprintCenter(new(12288, 12288), units[types[0]].Footprint!);
+        var field = BuildingScenario.FootprintCenter(new(25600, 24576), units[types[2]].Footprint!);
         var offset = units[types[2]].Airbase!.Slots[0];
         world.AddInitialUnit(types[0], pad, 1);
         var tilt = world.AddInitialUnit(types[1], pad, 1);

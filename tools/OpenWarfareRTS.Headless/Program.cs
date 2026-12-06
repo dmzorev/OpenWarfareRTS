@@ -23,7 +23,7 @@ try
     string? navigationLocal = null;
     int forecastMinGroup = 0;
     uint? aiPlayer = null;
-    bool simulate = false, benchmark = false, hasPath = false, navigation = false, reverseJobs = false, showcase = false, buildings = false, sizeBenchmark = false, production = false, ecsBenchmark = false, skirmish = false, bridges = false, transit = false;
+    bool simulate = false, benchmark = false, hasPath = false, navigation = false, reverseJobs = false, showcase = false, verifyPresentation = false, buildings = false, sizeBenchmark = false, production = false, ecsBenchmark = false, skirmish = false, bridges = false, transit = false;
     int count = 10000, ticks = DiagnosticScenario.DefaultTicks, workers = 4;
     foreach (string argument in args)
     {
@@ -72,13 +72,14 @@ try
         else if (argument == "--production") { simulate = true; buildings = true; production = true; }
         else if (argument == "--buildings") { simulate = true; buildings = true; }
         else if (argument == "--showcase") { simulate = true; showcase = true; }
+        else if (argument == "--verify-presentation") { simulate = showcase = verifyPresentation = true; }
         else if (argument == "--navigation") { simulate = true; navigation = true; }
         else if (argument == "--reverse-jobs") reverseJobs = true;
         else if (argument.StartsWith("--count=", StringComparison.Ordinal) && int.TryParse(argument[8..], out int value) && value is >= 1 and <= 1000000) count = value;
         else if (argument.StartsWith("--ticks=", StringComparison.Ordinal) && int.TryParse(argument[8..], out value) && value is >= 1 and <= 1000000) { ticks = value; ticksSpecified = true; }
         else if (argument.StartsWith("--workers=", StringComparison.Ordinal) && int.TryParse(argument[10..], out value) && value is >= 1 and <= 64) workers = value;
         else if (!argument.StartsWith("--", StringComparison.Ordinal) && !hasPath) { path = argument; hasPath = true; }
-        else throw new ArgumentException($"Usage: OpenWarfareRTS.Headless [units.yaml] [--mod=id|path] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--navigation-baseline|--navigation-compare|--navigation-preparation|--navigation-live-compare|{L2CompareOption}[=case]|--navigation-local[=case]|--navigation-zones|--navigation-cache|--showcase|--buildings|--production|--bridges|--transit|--drones] [{ForecastOption}[=min-active-group]] [--navigation] [--navigation-l2] [--navigation-corridors] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json [--decorate=seed]] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
+        else throw new ArgumentException($"Usage: OpenWarfareRTS.Headless [units.yaml] [--mod=id|path] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--navigation-baseline|--navigation-compare|--navigation-preparation|--navigation-live-compare|{L2CompareOption}[=case]|--navigation-local[=case]|--navigation-zones|--navigation-cache|--showcase|--verify-presentation|--buildings|--production|--bridges|--transit|--drones] [{ForecastOption}[=min-active-group]] [--navigation] [--navigation-l2] [--navigation-corridors] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json [--decorate=seed]] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
     }
     if (decorationSeed.HasValue && compileMapPath is null)
         throw new ArgumentException("--decorate=seed requires --compile-map=output.ortmap.json.");
@@ -128,6 +129,7 @@ try
     if (!skirmishAi && (aiConfig is not null || aiPlayer.HasValue || aiProfile is not null))
         throw new ArgumentException("--ai-player, --ai-config and --ai-profile require --skirmish-ai.");
     if (aviation && !ticksSpecified) ticks = AviationScenario.Ticks;
+    if (verifyPresentation && !ticksSpecified) ticks = 12;
     if (skirmishAi && !ticksSpecified) ticks = SkirmishAiScenario.DefaultTicks;
     bool mapRequested = skirmish || skirmishAi || mapPath is not null || startSetPath is not null || compileMapPath is not null;
     if (mapRequested && (buildings || showcase || navigation || benchmark || ecsBenchmark || sizeBenchmark || skirmish && mapPath is not null))
@@ -211,9 +213,10 @@ try
     }
     if (simulate)
     {
+        bool assetShowcase = showcase && !verifyPresentation && settings.Presentation.Camera == GameCamera.Isometric;
         bool interception = mapPath == InterceptionScenario.Map;
         var map = localPlaytest is not null ? localPlaytest.Load(mapPath!, ReadMapSource, catalog, manifest!)
-            : aviation ? AviationScenario.Load(catalog, ReadMapSource)
+            : mapPath == AviationScenario.Map ? AviationScenario.Load(catalog, ReadMapSource)
             : interception ? InterceptionScenario.Load(catalog, ReadMapSource)
             : mapRequested ? MapScenario.Load(catalog, ReadMapSource, mapPath ?? settings.Match.DefaultMap, startSetPath, settings.Match.DefaultStartSet)
             : null;
@@ -221,11 +224,12 @@ try
             ? map.CreateWorld(new() { UseCoarseCorridors = coarseCorridors, UseGlobalRoutes = globalRoutes,
                 FogCellSize = interception ? 1024 : null, FogMode = interception ? FogMode.Hidden : default },
                 speedPerTick: settings.Simulation.SpeedPerTick, workers: workers, tickRate: settings.Simulation.TickRate)
-            : buildings ? BuildingScenario.Create(catalog, workers) : showcase ? ShowcaseScenario.Create(catalog)
+            : buildings ? BuildingScenario.Create(catalog, workers) : assetShowcase ? AssetShowcaseScenario.Create(catalog)
+            : showcase ? ShowcaseScenario.Create(catalog)
             : navigation ? NavigationScenario.Create(catalog, count, workers, reverseJobs, coarseCorridors, globalRoutes) : DiagnosticScenario.Create(catalog, count);
         using var world = Create();
-        var commands = fog ? [] : skirmish && startSetPath is null ? SkirmishScenario.Commands() : aviation ? AviationScenario.Commands :
-            interception ? InterceptionScenario.Commands : map is not null ? [] : production ? ProductionScenario.Commands(catalog) : buildings ? BuildingScenario.Commands(catalog) : showcase ? ShowcaseScenario.VerificationCommands(catalog) : navigation ? NavigationScenario.Commands(count, ticks) : benchmark
+        var commands = fog ? [] : skirmish && startSetPath is null ? SkirmishScenario.Commands(catalog) : aviation ? AviationScenario.Commands(catalog) :
+            interception ? InterceptionScenario.Commands : map is not null || assetShowcase ? [] : production ? ProductionScenario.Commands(catalog) : buildings ? BuildingScenario.Commands(catalog) : showcase ? ShowcaseScenario.VerificationCommands(catalog) : navigation ? NavigationScenario.Commands(count, ticks) : benchmark
             ? new WorldCommand[] { new(1, 0, 1, CommandKind.MoveAll, Position: new(world.Width, world.Depth)) }
             : DiagnosticScenario.Commands(count, ticks);
         SimulationReport report;

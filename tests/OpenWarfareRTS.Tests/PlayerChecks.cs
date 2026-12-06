@@ -256,7 +256,7 @@ internal static class PlayerChecks
             var match = MapScenario.Load(catalog, TestContent.Read, MapScenario.DefaultMap);
             using var a = match.CreateWorld(1); using var b = match.CreateWorld(4);
             long initialCredits = Player(a, 2).Credits;
-            var commands = SkirmishScenario.Commands();
+            var commands = SkirmishScenario.Commands(catalog);
             for (int tick = 1; tick <= 1800; tick++)
             {
                 var batch = commands.Where(c => c.Tick == tick).ToArray(); a.Step(batch); b.Step(batch);
