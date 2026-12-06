@@ -320,12 +320,19 @@ public partial class Sandbox : Node3D
             Texture2D TextureFor(string id) => entry is not null && entry.VisualTextures.TryGetValue(id, out var texture) && texture is not null
                 ? texture : GD.Load<Texture2D>("res://resources/terrain/" + id + ".tres");
             var map = _mapMatch?.Map;
+            if (map is not null && map.VisualIds.Contains(CoastalWaterView.Marker))
+            {
+                _coastalWater = new(map);
+                _sprites.UseWaterline(map.Catalog.Locomotion!.TerrainIndex("water"));
+                AddChild(_coastalWater.Node);
+            }
             var grid = _bridges ? _bridgeGrid : _rampScenario?.Grid ?? map?.Grid;
             BuildBridgeArtwork(_bridges ? LabBridges() : _mapMatch?.Bridges ?? [], grid);
             if (grid?.HasSurface == true || _bridges && _manifest.Settings.Presentation.Camera == GameCamera.Isometric)
                 AddRampTerrain(_underpassFloor ?? grid!, map, TextureFor);
             var view = _rampTerrain is not null || entry?.DrawCompiledTerrain == false ? null : _bridges ? BuildBridgeTerrain(TextureFor) : map is not null
-                ? new TerrainView(map.Grid.Width, map.Grid.Height, 1, map.VisualIds, map.VisualAt, TextureFor)
+                ? new TerrainView(map.Grid.Width, map.Grid.Height, 1, _coastalWater?.GroundIds ?? map.VisualIds,
+                    _coastalWater is { } coast ? coast.GroundAt : map.VisualAt, TextureFor)
                 : new TerrainView(_buildings ? BuildingScenario.Width : ShowcaseScenario.Width,
                     _buildings ? BuildingScenario.Height : ShowcaseScenario.Height, _buildings ? 1 : ShowcaseScenario.TileSize,
                     ShowcaseScenario.TerrainIds, _buildings ? BuildingScenario.TerrainAt : ShowcaseScenario.TerrainAt, TextureFor);
@@ -348,7 +355,7 @@ public partial class Sandbox : Node3D
             if (PlayerFog)
             {
                 _fogView = new() { SceneryMaterials = sceneryMaterials };
-                if (_rampTerrain is not null) _fogView.UseTerrainSurface(_rampTerrain);
+                if (_rampTerrain is not null) _fogView.UseTerrainSurface(_rampTerrain, _coastalWater?.Material);
                 AddChild(_fogView.Node);
             }
             CreateSelectionRing();

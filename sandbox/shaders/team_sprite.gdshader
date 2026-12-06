@@ -4,13 +4,23 @@ uniform sampler2D sprite_texture : source_color, filter_linear_mipmap, repeat_di
 uniform vec4 uv_rect = vec4(0.0, 0.0, 1.0, 1.0);
 uniform bool team_paint = true;
 varying vec4 team;
-void vertex() { team = INSTANCE_CUSTOM; }
+varying float waterline;
+varying float floating_body;
+void vertex() {
+    team = INSTANCE_CUSTOM;
+    floating_body = step(1.5, MODEL_MATRIX[1].y);
+    waterline = (VIEW_MATRIX * MODEL_MATRIX[3]).y + MODEL_MATRIX[1].y - 5.0;
+}
 void fragment() {
+    float above_water = VERTEX.y - waterline;
+    if (floating_body > 0.5 && above_water < 0.0) discard;
     vec4 sample_color = texture(sprite_texture, uv_rect.xy + UV * uv_rect.zw);
     float mask = team_paint ? smoothstep(0.12, 0.35, (min(sample_color.r, sample_color.b) - sample_color.g) / max(max(sample_color.r, sample_color.b), 0.001)) : 0.0;
     float paint_light = mix(0.52, 1.08, max(sample_color.r, sample_color.b));
     vec3 paint = team.rgb * paint_light;
     vec3 color = mix(sample_color.rgb, paint, mask) * COLOR.rgb;
+    if (floating_body > 0.5)
+        color = mix(color * vec3(0.69, 0.83, 0.84), color, smoothstep(0.0, 0.12, above_water));
     ALBEDO = mix(color, vec3(1.0, 0.82, 0.40), team.a);
     ALPHA = sample_color.a * COLOR.a;
     ALPHA_SCISSOR_THRESHOLD = 0.08;

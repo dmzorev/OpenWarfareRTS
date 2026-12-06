@@ -78,11 +78,15 @@ public sealed class SpriteWorldView
     private Vector2 _sortAxis = Vector2.Down;
     private float _flightSurface;
     private NavigationGrid? _reliefSurface;
+    private NavigationGrid? _waterGrid;
+    private byte? _waterTerrain;
+    private Vector3 _waterlineUp;
     internal float FlightSurface => _flightSurface;
 
     internal void AlignDepthWithCamera(Camera3D camera, bool sortDepth = true)
     {
         var back = camera.Basis.Z;
+        _waterlineUp = camera.Basis.Y;
         // Moving along an orthographic view ray preserves the projected anchor.
         var viewRay = back / back.Y;
         // Parts move on screen according to height while the declared layers keep their draw order.
@@ -96,7 +100,10 @@ public sealed class SpriteWorldView
     {
         _flightSurface = grid?.HasSurface == true ? grid.SurfaceAt(0).Elevation / 1024f : 0;
         _reliefSurface = reliefProjection ? grid : null;
+        if (_waterTerrain.HasValue) _waterGrid = grid;
     }
+
+    internal void UseWaterline(byte waterTerrain) => _waterTerrain = waterTerrain;
 
     /// <summary>Interpolated sprite anchor, including the screen lift of a hovering aircraft.</summary>
     public Vector3 DisplayPosition(in EntityPose pose, float alpha = 1)
@@ -367,6 +374,17 @@ public sealed class SpriteWorldView
             float surface = FlightSurfaceAt(anchorModel, point);
             float elevation = FlightVisualElevation(anchorModel, point, surface);
             float height = Math.Max(0, elevation - surface);
+            float immersion = 0;
+            if (!ghost && !pose.ExternalCargo && !pose.Flight.Airborne && model.Unit.Movable &&
+                model.Unit.Locomotor.Id == "amphibious" && _waterGrid is { } waterGrid && _waterTerrain is { } water)
+            {
+                bool WasWet(WorldPosition p) => waterGrid.TerrainAt(p) == water;
+                immersion = Mathf.Lerp(WasWet(pose.Previous) ? 1f : 0f, WasWet(pose.Current) ? 1f : 0f, alpha);
+            }
+            float? waterline = immersion > 0 && _waterlineUp.Y > 0.3f
+                ? _waterlineUp.Dot(point) - Mathf.Lerp(1.0f, 0.085f, immersion) * baseScale : null;
+            if (waterline.HasValue)
+                elevation += immersion * (MathF.Sin((float)(time / tickRate * 3.1 + point.X * 0.8)) * 0.025f - 0.034f);
             float lift = HoverLift(anchorType, elevation);
             Vector2 origin = new(point.X, point.Z - lift);
             float body = _workFlights.Heading(anchor, time, Angle(anchor.Presentation.PreviousBodyFacing, anchor.Presentation.BodyFacing, alpha));
@@ -555,10 +573,11 @@ public sealed class SpriteWorldView
                     ? farLayer : part.Layer;
                 var position = new Vector3(center.X, elevation, center.Y) + _depthAxis * (depth + partLayer * (stride / model.PartLayerCount));
                 position += _partHeightProjection * (runtime.Height * scale + cargoOffset.Y);
-                TintedBatch(frame, partTint).Add(position, drawAngle, size, partTint, team);
+                float? cut = waterline - _waterlineUp.Dot(position);
+                TintedBatch(frame, partTint).Add(position, drawAngle, size, partTint, team, cut);
                 // The inverted depth test draws the silhouette only where the normal sprite is covered.
                 if (silhouette)
-                    OccludedBatch(frame).Add(position, drawAngle, size, partTint, team);
+                    OccludedBatch(frame).Add(position, drawAngle, size, partTint, team, cut);
                 SpriteCount++;
             }
         }

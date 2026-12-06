@@ -55,7 +55,7 @@ internal sealed class SpriteBatch
         }
     }
     internal void Clear() => Count = 0;
-    internal void Add(Vector3 position, float angle, Vector2 size, Color tint, Color team)
+    internal void Add(Vector3 position, float angle, Vector2 size, Color tint, Color team, float? waterline = null)
     {
         if (Count >= Capacity)
         {
@@ -65,7 +65,9 @@ internal sealed class SpriteBatch
         int i = Count++ * 20; float c = MathF.Cos(angle), s = MathF.Sin(angle);
         // Godot's MultiMesh buffer stores three row-major transform rows, then color and custom data.
         _buffer[i] = c * size.X; _buffer[i + 1] = 0; _buffer[i + 2] = -s * size.Y; _buffer[i + 3] = position.X;
-        _buffer[i + 4] = 0; _buffer[i + 5] = 1; _buffer[i + 6] = 0; _buffer[i + 7] = position.Y;
+        // The quad has no local Y extent, so that scale component carries the per-instance waterline.
+        _buffer[i + 4] = 0; _buffer[i + 5] = waterline is { } cut ? 5 + Math.Clamp(cut, -3f, 3f) : 1;
+        _buffer[i + 6] = 0; _buffer[i + 7] = position.Y;
         _buffer[i + 8] = s * size.X; _buffer[i + 9] = 0; _buffer[i + 10] = c * size.Y; _buffer[i + 11] = position.Z;
         _buffer[i + 12] = tint.R; _buffer[i + 13] = tint.G; _buffer[i + 14] = tint.B; _buffer[i + 15] = tint.A;
         _buffer[i + 16] = team.R; _buffer[i + 17] = team.G; _buffer[i + 18] = team.B; _buffer[i + 19] = team.A;
