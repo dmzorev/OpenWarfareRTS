@@ -202,14 +202,11 @@ public sealed partial class MatchSetupScreen
             var select = Button("Выбрать", () => { if (!Editable) return; _maps.Select(index); _maps.EmitSignal(OptionButton.SignalName.ItemSelected, index); ShowPage("lobby"); }, "SelectMap" + index); select.Disabled = !Editable || _networkSession?.State.Slots.Any(s => s.Connected && s.Player > map.Map.Slots.Count) == true; tile.AddChild(select);
         }
     }
-    private void BuildSettings()
+    private void BuildSettings(Action<VBoxContainer> buildSettings)
     {
         var box = Page("settings", "Настройки");
-        var fullscreen = new CheckButton { Text = "Полноэкранный режим", ButtonPressed = DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Fullscreen };
-        fullscreen.Toggled += enabled => DisplayServer.WindowSetMode(enabled ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed); box.AddChild(fullscreen);
-        Field(box, "Отображение тумана", _fogStyle); Field(box, "Отображение радарных контактов", _radarStyle);
-        box.AddChild(Button("Сохранить", () => { var config = new ConfigFile(); config.SetValue("view", "fog", _fogStyle.Selected); config.SetValue("view", "radar", _radarStyle.Selected); config.Save("user://menu.cfg"); ShowPage("main"); }));
-        var saved = new ConfigFile(); if (saved.Load("user://menu.cfg") == Error.Ok) { _fogStyle.Select(Math.Clamp((int)saved.GetValue("view", "fog", 1), 0, 2)); _radarStyle.Select(Math.Clamp((int)saved.GetValue("view", "radar", 1), 0, 2)); }
+        buildSettings(box);
+        _fogStyle = box.FindChild("FogStyle", owned: false) as OptionButton;
     }
     public override void _Process(double delta)
     {

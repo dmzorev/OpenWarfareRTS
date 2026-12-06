@@ -9,7 +9,6 @@ public partial class Sandbox
     private static readonly Color TerminalAmber = new("#efbb60");
     private static readonly Color HudCyan = new("#72e5f4");
     private const int FooterHeight = 278, BuildWidth = 272, QueueTileSize = 48, UnitWidth = 374, HudMargin = 12;
-    private const string TerminalSettingsPath = "user://terminal.cfg";
     private Control? _terminal;
     private PanelContainer? _diagnostics, _terminalRadar, _terminalUnitCard, _terminalBuildPanel, _bottomResources;
     private VBoxContainer? _terminalUnit, _radarContent;
@@ -25,7 +24,6 @@ public partial class Sandbox
     private ProgressBar? _terminalHealth;
     private Control? _matchMenu;
     private Button? _layoutButton;
-    private CheckButton? _fullscreenButton;
     private bool _exclusiveFullscreen, _windowedBorderless;
     private Window.ModeEnum _windowedMode = Window.ModeEnum.Windowed;
     private bool _rightHud = true, _edgeScroll = true, _allHealth, _pauseBeforeMenu, _focusStartingBase;
@@ -70,18 +68,6 @@ public partial class Sandbox
 
     private void AddTerminalHud()
     {
-        var settings = new ConfigFile();
-        if (!_verifySkirmish && !_verifyMatchSetup && !(_jammingScenario && _verifySimulation) && settings.Load(TerminalSettingsPath) == Error.Ok)
-        {
-            _rightHud = (bool)settings.GetValue("hud", "right", true);
-            _edgeScroll = (bool)settings.GetValue("camera", "edge_scroll", true);
-            _edgeSpeed = Mathf.Clamp((float)settings.GetValue("camera", "edge_speed", 0.7f), 0.2f, 1.4f);
-            _allHealth = (bool)settings.GetValue("hud", "all_health", false);
-            LoadRangeSettings(settings);
-            if ((bool)settings.GetValue("display", "exclusive_fullscreen", false))
-                SetTerminalFullscreen(true, save: false);
-        }
-
         var layer = new CanvasLayer { Layer = 2 };
         AddChild(layer);
         _terminal = new Control { Name = "MatchHud", Theme = TerminalTheme(), MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -298,26 +284,17 @@ public partial class Sandbox
             : new(Math.Min(bottomQueueWidth, tileSpan), QueueTileSize + (tileSpan > bottomQueueWidth ? 10 : 0));
     }
 
-    private void ToggleTerminalLayout()
-    {
-        var center = GroundPoint(Playfield().GetCenter());
-        _rightHud = !_rightHud;
-        ConfigureTerminalLayout();
-        if (center is { } point) CenterCamera(new(point.X, point.Z));
-        SaveTerminalSettings();
-    }
+    private void ToggleTerminalLayout() => SetTerminalLayout(!_rightHud);
 
-    private void SaveTerminalSettings()
+    private void SetTerminalLayout(bool right)
     {
-        if (_verifySkirmish) return;
-        var settings = new ConfigFile();
-        settings.SetValue("hud", "right", _rightHud);
-        settings.SetValue("hud", "all_health", _allHealth);
-        settings.SetValue("camera", "edge_scroll", _edgeScroll);
-        settings.SetValue("camera", "edge_speed", _edgeSpeed);
-        settings.SetValue("display", "exclusive_fullscreen", _exclusiveFullscreen);
-        SaveRangeSettings(settings);
-        if (settings.Save(TerminalSettingsPath) != Error.Ok) GD.PushWarning("Не удалось сохранить настройки HUD.");
+        if (_rightHud == right) return;
+        var center = _terminal is null ? null : GroundPoint(Playfield().GetCenter());
+        _rightHud = right;
+        if (_terminal is not null) ConfigureTerminalLayout();
+        if (center is { } point) CenterCamera(new(point.X, point.Z));
+        if (GodotObject.IsInstanceValid(_layoutOption)) _layoutOption!.Select(_rightHud ? 0 : 1);
+        SaveTerminalSettings();
     }
 
     private void SetTerminalFullscreen(bool enabled, bool save = true)
@@ -336,7 +313,7 @@ public partial class Sandbox
             window.Borderless = _windowedBorderless;
         }
         _exclusiveFullscreen = enabled;
-        _fullscreenButton?.SetPressedNoSignal(enabled);
+        if (GodotObject.IsInstanceValid(_fullscreenButton)) _fullscreenButton!.SetPressedNoSignal(enabled);
         if (save) SaveTerminalSettings();
     }
 
@@ -350,33 +327,16 @@ public partial class Sandbox
         _matchMenu = modal;
         _rtsPanels.Add(modal);
 
-        var scroll = new ScrollContainer();
-        modal.AddChild(scroll);
-        scroll.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect, margin: 16);
-        var center = new CenterContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-        scroll.AddChild(center);
-        var menu = AddSection(center, "OPENWARFARE RTS   /   МЕНЮ МАТЧА");
-        menu.CustomMinimumSize = new(280, 0);
+        var menu = AddPage("MatchMenuPage", "МЕНЮ МАТЧА", 280, out _matchMenuPage);
+        var settings = AddPage("MatchSettingsPage", "НАСТРОЙКИ", 460, out _matchSettingsPage);
+        _matchSettingsPage.Hide();
+        settings.AddChild(TerminalButton("‹ Назад", "Esc", () => ShowMatchSettings(false)));
+        _matchSettingsControls = new VBoxContainer();
+        settings.AddChild(_matchSettingsControls);
         menu.AddChild(TerminalButton("Продолжить", "Esc", ToggleMatchMenu));
-        menu.AddChild(TerminalButton("Сменить расположение панели", "F10", ToggleTerminalLayout));
-        _fullscreenButton = new CheckButton
-        {
-            Text = "Полноэкранный режим", TooltipText = "F11", ButtonPressed = _exclusiveFullscreen,
-            FocusMode = Control.FocusModeEnum.None
-        };
-        _fullscreenButton.Toggled += enabled => SetTerminalFullscreen(enabled);
-        menu.AddChild(_fullscreenButton);
-        var edge = new CheckButton { Text = "Прокрутка у края", ButtonPressed = _edgeScroll, FocusMode = Control.FocusModeEnum.None };
-        edge.Toggled += enabled => { _edgeScroll = enabled; SaveTerminalSettings(); };
-        menu.AddChild(edge);
-        menu.AddChild(new Label { Text = "Скорость прокрутки у края" });
-        var speed = new HSlider { MinValue = 0.2, MaxValue = 1.4, Step = 0.1, Value = _edgeSpeed, FocusMode = Control.FocusModeEnum.None };
-        speed.ValueChanged += value => { _edgeSpeed = (float)value; SaveTerminalSettings(); };
-        menu.AddChild(speed);
-        var health = new CheckButton { Text = "Показывать здоровье всех объектов", ButtonPressed = _allHealth, FocusMode = Control.FocusModeEnum.None };
-        health.Toggled += enabled => { _allHealth = enabled; SaveTerminalSettings(); };
-        menu.AddChild(health);
-        AddRangeSettings(menu);
+        var settingsButton = TerminalButton("Настройки", "Управление и отображение", () => ShowMatchSettings(true));
+        settingsButton.Name = "MatchSettings";
+        menu.AddChild(settingsButton);
         menu.AddChild(TerminalButton("Консоль разработчика", "F12", () => { ToggleMatchMenu(); _diagnostics!.Visible = !_diagnostics.Visible; }));
         if (_networkMode == 0 && _session?.Replay is null) menu.AddChild(TerminalButton("Перезапустить матч", "Сбросить текущий матч", () => { ToggleMatchMenu(); StartSession(); }));
         if (_recordPlaytest) menu.AddChild(TerminalButton("Сохранить повтор и выйти", "Записать завершённые игровые тики", () =>
@@ -414,6 +374,22 @@ public partial class Sandbox
             menu.AddChild(TerminalButton("Покинуть матч", "Хост завершает матч; выход гостя ставит оставшихся на общую паузу", () => { if (!network.Completion.IsCompleted) network.Leave(); }));
         }
         menu.AddChild(TerminalButton("Выйти", "Закрыть OpenWarfare RTS", () => GetTree().Quit()));
+
+        VBoxContainer AddPage(string name, string title, int width, out ScrollContainer page)
+        {
+            page = new ScrollContainer { Name = name, FollowFocus = true };
+            modal.AddChild(page);
+            page.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect, margin: 16);
+            var center = new CenterContainer
+            {
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                SizeFlagsVertical = Control.SizeFlags.ExpandFill
+            };
+            page.AddChild(center);
+            var column = AddSection(center, title);
+            column.CustomMinimumSize = new(width, 0);
+            return column;
+        }
     }
 
     private void ToggleMatchMenu()
@@ -421,6 +397,7 @@ public partial class Sandbox
         if (_session is null) return;
         if (!_matchMenu!.Visible)
         {
+            ShowMatchSettings(false);
             _pauseBeforeMenu = _paused;
             if (_networkMode == 0) _paused = true;
             _pointerDown = false;

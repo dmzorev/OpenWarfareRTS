@@ -216,6 +216,7 @@ public partial class Sandbox : Node3D
             _activeManifestPath = manifestPath;
             _manifest = LoadManifest(_activeManifestPath);
             LoadRangeDefaults(_manifest.Settings.SensorRanges);
+            if (_showcase) LoadTerminalSettings(loadView: showSetup || !_verifySimulation);
             var unitSources = _manifest.Rules.Select(source =>
             {
                 string text = source.Text;
@@ -655,6 +656,11 @@ public partial class Sandbox : Node3D
             if (input is InputEventKey { Pressed: true, Echo: false } key)
             {
                 Key code = key.PhysicalKeycode == Key.None ? key.Keycode : key.PhysicalKeycode;
+                if (MatchSettingsOpen && code is not (Key.F10 or Key.F11))
+                {
+                    if (code == Key.Escape) ShowMatchSettings(false);
+                    return;
+                }
                 if (HandleReplayKey(code)) return;
                 if (_networkMode != 0 && code is Key.R or Key.P or Key.N or Key.Period or Key.Comma or Key.Bracketleft or Key.Bracketright or Key.Equal or Key.Plus or Key.KpAdd or Key.Minus or Key.KpSubtract) return;
                 if (PlayerFog && code == Key.F8 && _opponentProfile is null && _networkMode == 0) SwitchFogViewer();

@@ -75,6 +75,7 @@ public partial class Sandbox
                 using var picture = GetViewport().GetTexture().GetImage();
                 if (picture.SavePng(Path.GetFullPath(_capturePath)) != Error.Ok) throw new IOException("Jamming capture failed.");
                 _matchMenu.Visible = true;
+                ShowMatchSettings(true);
                 ((Control)_matchMenu.FindChild("SensorRangeSettings", true, false)).Visible = true;
                 _rtsOverlay.ShowCursor = false;
                 Input.MouseMode = Input.MouseModeEnum.Visible;

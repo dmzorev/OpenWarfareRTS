@@ -61,12 +61,19 @@ public partial class Sandbox
         UpdateRtsCursor();
     }
 
+    private EntityPose? PlacementSource()
+    {
+        EntityId id = _productionPlacement?.Producer ?? (_sitePlacement is { } site
+            ? SiteRecipients(site.Action, site.Type).FirstOrDefault() : default);
+        return _selectionPoses.TryGetValue(id, out var source) ? source : null;
+    }
+
     private ConstructionProjectPose? BuildingPreview()
     {
         if (!IsPlacingBuilding || (_placementDrag?.Anchor ?? CommandPoint(_pointer)) is not { } point) return null;
         int type = _sitePlacement?.Type ?? PlaceableType;
         uint owner = _sitePlacement is not null || _productionPlacement is not null
-            ? Selected()?.Presentation.Owner ?? _constructionViewer
+            ? PlacementSource()?.Presentation.Owner ?? _constructionViewer
             : _placeableId.StartsWith("nature-", StringComparison.Ordinal) ? 0u : 1u;
         return new(default, owner, type, PlacementPoint(point, type), false) { QuarterTurns = _placementTurns };
     }
@@ -151,11 +158,12 @@ public partial class Sandbox
         _footprintView.Apply(definition, project.Id.Value != 0 ? project.Position : selected?.Current ?? default, preview, point, valid);
 
         int radius = 0;
-        if (selected is { } builder && !builder.Construction.Active && Controls(builder.Presentation.Owner))
+        var rangeSource = _sitePlacement is not null ? PlacementSource() : selected;
+        if (rangeSource is { } builder && !builder.Construction.Active && Controls(builder.Presentation.Owner))
         {
             var type = _catalog!.Units[builder.UnitType];
             if (!type.Movable) radius = type.ConstructionRange;
         }
-        _footprintView.SetRange(selected?.Current ?? default, radius, _sitePlacement is not null);
+        _footprintView.SetRange(rangeSource?.Current ?? default, radius, _sitePlacement is not null);
     }
 }

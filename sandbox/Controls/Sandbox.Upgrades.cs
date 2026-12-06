@@ -10,10 +10,14 @@ public partial class Sandbox
     private readonly Dictionary<string, Button> _upgradeButtons = new();
     private uint UpgradeOwner => _quickProducers.Length > 0 && _selectionPoses.TryGetValue(_quickProducers[0], out var producer)
         ? producer.Presentation.Owner : CommandOwner != 0 ? CommandOwner : _constructionViewer;
-    private IEnumerable<EntityPose> UpgradeTargets() => _quickProductionType != QuickSelectorType.None
-        ? _quickProducers.Where(_selectionPoses.ContainsKey).Select(id => _selectionPoses[id])
-        : _selection.Snapshot().Where(id => _selectionPoses.TryGetValue(id, out var pose) && pose.UnitType == _activeType)
+    private IEnumerable<EntityPose> UpgradeTargets()
+    {
+        if (_quickProductionType != QuickSelectorType.None)
+            return ProductionRecipients().Select(id => _selectionPoses[id]);
+        int type = SelectionProductionType();
+        return _selection.Snapshot().Where(id => _selectionPoses.TryGetValue(id, out var pose) && pose.UnitType == type)
             .Select(id => _selectionPoses[id]);
+    }
 
     private static string UpgradeLabel(string id) => id switch
     {
@@ -87,8 +91,8 @@ public partial class Sandbox
 
     private EntityPose? PendingPanelUpgrade()
     {
-        if (_quickProductionType == QuickSelectorType.None)
-            return Selected() is { } selected && selected.Upgrade.Project is not null && Controls(selected.Upgrade.Payer) ? selected : null;
+        if (_quickProductionType == QuickSelectorType.None && Selected() is { } selected && selected.UnitType == SelectionProductionType())
+                return selected.Upgrade.Project is not null && Controls(selected.Upgrade.Payer) ? selected : null;
         var running = UpgradeTargets().FirstOrDefault(pose => pose.Upgrade.Project is not null && Controls(pose.Upgrade.Payer));
         return running.Id == default ? null : running;
     }

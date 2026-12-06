@@ -20,7 +20,7 @@ public partial class Sandbox
     private readonly Dictionary<string, Label> _abilityBadges = new();
     private readonly Dictionary<int, Texture2D?> _icons = new();
     private int[] _panelTypes = []; private int _activeType = -1;
-    private long _panelRevision = -1, _displayTick; private int _displayRate = 25;
+    private long _panelRevision = -1, _panelInputRevision = -1, _displayTick; private int _displayRate = 25;
     private WeaponPose[] _displayWeapons = []; private int _displayWeaponCount;
     private TaskPose[] _displayTasks = []; private int _displayTaskCount;
     private string? _armedCustom;
@@ -146,6 +146,11 @@ public partial class Sandbox
         _panelRevision = _selection.Revision; _panelTypes = types;
         _activeType = _selection.Preferred is { Value: > 0 } primary && _selectionPoses.TryGetValue(primary, out var pose)
             ? pose.UnitType : types.FirstOrDefault(-1);
+        if (_panelInputRevision != _selection.InputRevision)
+        {
+            _panelInputRevision = _selection.InputRevision;
+            FollowProductionSelection();
+        }
         _armedCustom = null;
         RebuildCommandPanel();
     }
@@ -170,7 +175,7 @@ public partial class Sandbox
                 : HudTile(UnitIcon(type), $"{name} ×{count}", $"×{count}", iconWidth: 34);
             button.TooltipText = name + " · Tab / Shift+Tab";
             button.Modulate = type == _activeType ? ActiveButtonColor : Colors.White;
-            button.Pressed += () => { _activeType = type; _armedCustom = null; RebuildCommandPanel(); };
+            button.Pressed += () => ChangeCommandType(type);
             _typeRow.AddChild(button);
         }
         if (_terminal is not null)
@@ -271,8 +276,18 @@ public partial class Sandbox
     private bool CycleCommandType(bool previous)
     {
         if (_panelTypes.Length == 0) return false;
-        int current = Array.IndexOf(_panelTypes, _activeType); _activeType = _panelTypes[(current + (previous ? _panelTypes.Length - 1 : 1)) % _panelTypes.Length];
-        _armedCustom = null; RebuildCommandPanel(); return true;
+        int current = Array.IndexOf(_panelTypes, _activeType);
+        ChangeCommandType(_panelTypes[(current + (previous ? _panelTypes.Length - 1 : 1)) % _panelTypes.Length]);
+        return true;
+    }
+
+    private void ChangeCommandType(int type)
+    {
+        if (_activeType == type) return;
+        _activeType = type;
+        _armedCustom = null;
+        if (HasProductionMenu(type)) FollowProductionSelection();
+        RebuildCommandPanel();
     }
     private WeaponPose? AbilityPose(EntityId id, string action) => MountedAbilityPose(_selectionPoses[id], action);
     private WeaponPose? MountedAbilityPose(EntityPose pose, string action)

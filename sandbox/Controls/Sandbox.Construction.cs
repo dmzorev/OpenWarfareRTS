@@ -99,14 +99,16 @@ public partial class Sandbox
         return _sitePlacement is { } placement && SiteRecipients(placement.Action, type, point).Any();
     }
 
-    private IEnumerable<EntityId> SiteRecipients(string action, int type, WorldPosition point)
+    private IEnumerable<EntityId> SiteRecipients(string action, int type, WorldPosition? point = null)
     {
+        string building = _catalog!.Units[type].Id;
         foreach (var id in ProductionRecipients())
         {
             var builder = _selectionPoses[id];
             var definition = _catalog!.Units[builder.UnitType];
-            if (builder.Construction.Active || !definition.Products.Any(p => p.OnSite && p.Id == action && p.Unit == _catalog.Units[type].Id)) continue;
-            if (definition.Movable || WithinConstructionRadius(builder, point, definition.ConstructionRange)) yield return id;
+            if (builder.Construction.Active || !definition.Products.Any(p => p.OnSite && p.Id == action && p.Unit == building) ||
+                !definition.ProductEnabled(action, builder.Upgrade.Completed)) continue;
+            if (point is not { } position || definition.Movable || WithinConstructionRadius(builder, position, definition.ConstructionRange)) yield return id;
         }
     }
 

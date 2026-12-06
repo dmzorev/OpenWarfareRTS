@@ -68,7 +68,7 @@ public partial class Sandbox
         ListenForGameLists();
         _matchSetup = new() { LocalRegistry = _lanRegistry };
         AddChild(_matchSetup);
-        _matchSetup.Build(TerminalTheme(), catalog.Locomotion!, maps, modes,
+        _matchSetup.Build(TerminalTheme(), catalog.Locomotion!, maps, modes, AddSettingsControls,
             availableMaps.FindIndex(item => item.Choice.Path == settings.DefaultMap),
             Array.FindIndex(setChoices, choice => choice.Path == settings.DefaultStartSet), _manifest.Settings.Simulation.SpeedPerTick, _fogHoldTicks, catalog.Summary.Fingerprint);
         _matchSetup.Launch += BeginMatchFromSetup;
@@ -97,8 +97,6 @@ public partial class Sandbox
             _networkPlayer = _matchSetup.NetworkPlayer; _networkAiPlayers = _matchSetup.NetworkAiPlayers; _networkCapacity = _matchSetup.NetworkCapacity;
             _fogViewer = _networkMode == 2 ? _networkPlayer : 1u;
             _matchFogMode = _matchSetup!.SelectedFog;
-            _fogStyle = _matchSetup.SelectedFogStyle;
-            _radarStyle = _matchSetup.SelectedRadarStyle;
             _configuredOptions = _matchSetup.Options;
             _mapMatch = PrepareMap(_configuredOptions);
             bool canPlanAi = aiOpponent || _networkMode != 0;

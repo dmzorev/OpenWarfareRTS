@@ -58,10 +58,36 @@ public partial class Sandbox
             Number(4);
             CheckSkirmish(before != _camera.Position, "Repeating the selected group did not center the camera");
 
+            _selection.Change([MinimapTruck], SelectionChange.Replace);
+            RefreshSelection();
             Category(QuickSelectorType.Builders);
             int builder = _quickSlots[QuickSelectorType.Builders].IndexOf(engineer) + 1;
             Number(builder);
-            CheckSkirmish(Selected()?.Id == engineer, "Builder slot did not select a builder");
+            CheckSkirmish(Selected()?.Id == MinimapTruck && ProductionRecipients().SequenceEqual([engineer]),
+                "Builder category and slot must show production without selecting the builder");
+            ProductionButton("site-power").EmitSignal(Control.SignalName.GuiInput,
+                new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
+            CheckSkirmish(_sitePlacement is not null && PlacementSource()?.Id == engineer,
+                "The production button did not arm placement for the viewed builder");
+            var point = new WorldPosition(18 * 1024 + 512, 14 * 1024);
+            CheckSkirmish(HandleConstructionClick(new() { ButtonIndex = MouseButton.Left, Pressed = true }, point, null) &&
+                _sitePlacement is null && Selected()?.Id == MinimapTruck, "Placing from the builder catalogue did not preserve selection");
+
+            Category(QuickSelectorType.Barracks);
+            _selection.Change([MinimapTruck], SelectionChange.Replace);
+            RefreshSelection();
+            CheckSkirmish(_quickProductionType == QuickSelectorType.Barracks, "Selecting a truck without production lost the viewed catalogue");
+            _selection.Change([new(1)], SelectionChange.Replace);
+            RefreshSelection();
+            CheckSkirmish(_followProductionSelection && _quickProductionType == QuickSelectorType.None &&
+                _productCards.Any(card => card.Recipe.Id == "truck"), "Default preference did not follow a newly selected producer");
+            _followProductionSelection = false;
+            Category(QuickSelectorType.Barracks);
+            _selection.Change([engineer], SelectionChange.Replace);
+            RefreshSelection();
+            CheckSkirmish(Selected()?.Id == engineer && ProductionRecipients().SequenceEqual([_selectorFirstBarracks]),
+                "Keeping the Quick Selector catalogue did not survive a new builder selection");
+            _followProductionSelection = true;
             Category(QuickSelectorType.Airfields);
             CheckSkirmish(ProductionRecipients().SequenceEqual([_quickSlots[QuickSelectorType.Airfields][0]]) &&
                 _selection.Ids.SequenceEqual([engineer]), "Airfields did not open the first producer without changing selection");
@@ -70,8 +96,8 @@ public partial class Sandbox
                 _productCards.Any(card => card.Recipe.Unit == "tiltrotor"), "All airfields did not combine plane and rotorcraft recipes");
 
             Category(QuickSelectorType.Builders);
-            CheckSkirmish(_quickProductionType == QuickSelectorType.Airfields && _selection.Ids.SequenceEqual([engineer]),
-                "Opening the builders category changed selection or production");
+            CheckSkirmish(_quickProductionType == QuickSelectorType.Builders && _selection.Ids.SequenceEqual([engineer]),
+                "Opening the builders category did not retain selection");
             Category(QuickSelectorType.None);
             CheckSkirmish(_quickProductionType == QuickSelectorType.None && _selection.Ids.SequenceEqual([engineer]),
                 "Group category did not return to the current selection's production");
@@ -105,6 +131,10 @@ public partial class Sandbox
                 orders[1].Recipients!.Ids.SequenceEqual([_selectorFirstBarracks, _selectorSecondBarracks]) &&
                 frame.Tasks.ToArray().Any(task => task.Producer == _selectorSecondBarracks),
                 "Production commands did not reach the viewed barracks and distribute across All");
+            var plan = _session.GetCommandLog().Single(c => c.Tick == frame.Tick && c.Kind == CommandKind.PlanConstruction);
+            CheckSkirmish(plan.Recipients!.Ids.SequenceEqual([new EntityId(2)]) && frame.Poses.ToArray()
+                .Single(p => p.Id.Value == 2).Order.Kind == OpenWarfareRTS.Core.Orders.UnitActionKind.Build,
+                "The blueprint was not assigned to the builder from Quick Selector");
             Category(QuickSelectorType.Barracks);
             Number(1);
             _session.Submit(CommandKind.Remove, entity: _selectorFirstBarracks);

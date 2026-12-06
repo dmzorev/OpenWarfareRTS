@@ -155,7 +155,7 @@ public partial class Sandbox
         all.Disabled = _quickTab == QuickSelectorType.None || !slots.Any(_selectionPoses.ContainsKey);
         all.Modulate = _quickTab != QuickSelectorType.None && _quickProductionType == _quickTab && _quickProductionSlot == 0
             ? ActiveButtonColor : Colors.White;
-        all.TooltipText = _quickTab == QuickSelectorType.Builders ? "Выбрать всех строителей" : "Производство во всех зданиях категории";
+        all.TooltipText = _quickTab == QuickSelectorType.Builders ? "Строительство всеми подходящими строителями" : "Производство во всех зданиях категории";
         bool canCreateGroup = _quickTab == QuickSelectorType.None && CanIssue(UnitActionKind.Stop);
         for (int index = 1; index <= QuickSlotsPerPage; index++)
         {
@@ -182,8 +182,7 @@ public partial class Sandbox
                 button.Disabled = id == default;
                 button.Modulate = id != default && (_quickProducer == id || _selection.Contains(id)) ? ActiveButtonColor : Colors.White;
                 button.TooltipText = _selectionPoses.TryGetValue(id, out var pose)
-                    ? _catalog!.Presentations[pose.UnitType].Name + (_quickTab == QuickSelectorType.Builders
-                        ? " · Shift — добавить к выделению" : " · двойной клик — выделить · Shift — добавить") : "";
+                    ? _catalog!.Presentations[pose.UnitType].Name + " · двойной клик — выделить · Shift — добавить" : "";
             }
         }
     }
@@ -193,7 +192,7 @@ public partial class Sandbox
         _quickTab = type;
         _quickPage = 0;
         if (type == QuickSelectorType.None) ShowQuickProduction(QuickSelectorType.None, 0, default);
-        else if (type != QuickSelectorType.Builders)
+        else
         {
             for (int number = 1; number <= _quickSlots[type].Count; number++)
             {
@@ -219,12 +218,8 @@ public partial class Sandbox
             EntityId[] ids = number == 0 ? _quickSlots[_quickTab].Where(_selectionPoses.ContainsKey).ToArray()
                 : id == default ? [] : [id];
             if (ids.Length == 0) return;
-            if (_quickTab == QuickSelectorType.Builders || shift || doubleClick)
-            {
-                bool center = !shift && _quickTab == QuickSelectorType.Builders &&
-                    (doubleClick || _selection.Ids.SequenceEqual(ids.OrderBy(member => member.Value).ToArray()));
-                SelectQuickActors(ids, shift, center, primary: shift ? id : default);
-            }
+            if (shift || doubleClick)
+                SelectQuickActors(ids, shift, center: false, primary: shift ? id : default);
             else if (number != 0 && _selection.Contains(id))
             {
                 ShowQuickProduction(_quickTab, number, id);
@@ -263,7 +258,7 @@ public partial class Sandbox
         (float)ids.Average(id => _selectionPoses[id].Current.X) / WorldPosition.UnitsPerCell,
         (float)ids.Average(id => _selectionPoses[id].Current.Y) / WorldPosition.UnitsPerCell));
 
-    private void ShowQuickProduction(QuickSelectorType type, int slot, EntityId producer)
+    private void ShowQuickProduction(QuickSelectorType type, int slot, EntityId producer, bool rebuild = true)
     {
         EntityId[] ids = type == QuickSelectorType.None ? []
             : slot == 0 ? _quickSlots[type].Where(_selectionPoses.ContainsKey).ToArray()
@@ -282,6 +277,6 @@ public partial class Sandbox
             _terminalBuildTitle.Text = type == QuickSelectorType.None ? "СТРОИТЕЛЬСТВО И УЛУЧШЕНИЯ"
                 : slot == 0 ? $"{label} · All" : $"{label} · {slot}";
         }
-        RebuildProductionPanel();
+        if (rebuild) RebuildProductionPanel();
     }
 }

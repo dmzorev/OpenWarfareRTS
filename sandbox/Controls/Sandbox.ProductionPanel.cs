@@ -10,12 +10,40 @@ public partial class Sandbox
     private sealed record ProductCard(ActionButtonBinding Binding, ProductionDefinition Recipe, Button Button);
     private readonly List<ProductCard> _productCards = [];
 
-    private EntityId[] ProductionRecipients() => _quickProductionType == QuickSelectorType.None ? ActiveRecipients()
-        : _quickProducers.Where(id => _selectionPoses.TryGetValue(id, out var pose) && pose.Presentation.Owner == QuickSelectorOwner &&
-            !pose.Construction.Active).ToArray();
-    private IEnumerable<int> ProductionTypes() => _quickProductionType == QuickSelectorType.None
-        ? _activeType < 0 ? [] : [_activeType]
-        : ProductionRecipients().Select(id => _selectionPoses[id].UnitType).Distinct();
+    private int SelectionProductionType() => _activeType >= 0 && HasProductionMenu(_activeType)
+        ? _activeType : _panelTypes.FirstOrDefault(HasProductionMenu, _activeType);
+
+    private bool HasProductionMenu(int type)
+    {
+        var presentation = _catalog!.Presentations[type];
+        return presentation.Production.Any(button => !button.Hidden) || _catalog.Units[type].Upgrades.Any(upgrade =>
+            !presentation.UpgradeButtons.Any(button => button.Id == upgrade.Id && button.Hidden));
+    }
+
+    private EntityId[] ProductionRecipients()
+    {
+        if (_quickProductionType != QuickSelectorType.None)
+            return _quickProducers.Where(id => _selectionPoses.TryGetValue(id, out var pose) && pose.Presentation.Owner == QuickSelectorOwner &&
+                !pose.Construction.Active).ToArray();
+        int type = SelectionProductionType();
+        if (type < 0) return [];
+        return type == _activeType ? ActiveRecipients() : Controlled().Where(id => _selectionPoses[id].UnitType == type).ToArray();
+    }
+
+    private IEnumerable<int> ProductionTypes()
+    {
+        if (_quickProductionType != QuickSelectorType.None)
+            return ProductionRecipients().Select(id => _selectionPoses[id].UnitType).Distinct();
+        int type = SelectionProductionType();
+        return type < 0 ? [] : [type];
+    }
+
+    private void FollowProductionSelection()
+    {
+        if (_followProductionSelection && _quickProductionType != QuickSelectorType.None &&
+            SelectionProductionType() is >= 0 and var type && HasProductionMenu(type))
+            ShowQuickProduction(QuickSelectorType.None, 0, default, rebuild: false);
+    }
 
     private bool OffersProduct(EntityId id, ProductionDefinition recipe)
     {
@@ -73,7 +101,7 @@ public partial class Sandbox
     private string ProductionHotkey(ProductCard card)
     {
         string key = PanelHotkey(card.Binding);
-        if (_quickProductionType == QuickSelectorType.None || key.Length == 0) return key;
+        if (key.Length == 0 || _quickProductionType == QuickSelectorType.None && SelectionProductionType() == _activeType) return key;
         if (_quickOrderKeys.Keys.Any(code => MatchesHotkey(key, code)) ||
             _activeType >= 0 && (_catalog!.Presentations[_activeType].Actions?.Any(binding =>
                 string.Equals(PanelHotkey(binding), key, StringComparison.OrdinalIgnoreCase)) == true)) return "";

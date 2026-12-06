@@ -18,7 +18,8 @@ public sealed partial class MatchSetupScreen : CanvasLayer
     private readonly SpinBox _networkAi = new() { Name = "NetworkAi", MinValue = 0, MaxValue = MapScenario.MaximumPlayers - 1, Value = 0 };
     private readonly SpinBox _delay = new() { Name = "NetworkDelay", MinValue = 1, MaxValue = 16, Value = 6 };
     private readonly OptionButton _maps = new() { Name = "Maps" }, _modes = new() { Name = "Modes" }, _count = new() { Name = "PlayerCount" };
-    private readonly OptionButton _fog = new() { Name = "Fog" }, _fogStyle = new() { Name = "FogStyle" }, _radarStyle = new() { Name = "RadarStyle" };
+    private readonly OptionButton _fog = new() { Name = "Fog" };
+    private OptionButton? _fogStyle;
     private readonly OptionButton _speed = new() { Name = "GameSpeed" };
     private readonly CheckButton _opponent = new() { Name = "AiOpponent", Text = "Играть против ИИ" };
     private readonly HBoxContainer _playerCountRow = new();
@@ -56,8 +57,6 @@ public sealed partial class MatchSetupScreen : CanvasLayer
     public uint[] ClosedPlayers => _seats.Select((s, i) => (s, i)).Where(p => p.s.Controller == SlotController.None).Select(p => (uint)p.i + 1).ToArray();
     public SlotController[] Controllers => _seats.Select(s => s.Controller).ToArray();
     public OpenWarfareRTS.Core.Visibility.FogMode SelectedFog => (OpenWarfareRTS.Core.Visibility.FogMode)_fog.Selected;
-    public OpenWarfareRTS.Godot.Rendering.FogDisplayStyle SelectedFogStyle => (OpenWarfareRTS.Godot.Rendering.FogDisplayStyle)_fogStyle.Selected;
-    public OpenWarfareRTS.Godot.Rendering.ContactDisplayStyle SelectedRadarStyle => (OpenWarfareRTS.Godot.Rendering.ContactDisplayStyle)_radarStyle.Selected;
     public MatchSetupOptions Options => new MatchSetupOptions(CurrentMap.Id, _modeChoices[_modes.Selected].Set.Id, _fog.Selected, (int)_delay.Value,
         new[] { 15, 25, 40 }[_speed.Selected], _seats.Take(RecipeSeatCount).ToArray(), _simulationSpeed, _retentionTicks, ColorSeed: _colorSeed)
         .Bind(CurrentMap, _modeChoices[_modes.Selected].Set);
@@ -69,7 +68,7 @@ public sealed partial class MatchSetupScreen : CanvasLayer
     private bool Editable => NetworkMode != 2 && (!_busy || NetworkMode == 1 && _networkSession?.State.Phase == MatchPhase.Lobby);
 
     public void Build(Theme theme, LocomotionCatalog terrain, (string Title, string Description, GameMap Map)[] maps,
-        (string Title, StartingSet Set)[] modes, int defaultMap = 0, int defaultMode = 0, int speedPerTick = 128, int fogHoldTicks = 0, string contentFingerprint = "")
+        (string Title, StartingSet Set)[] modes, Action<VBoxContainer> buildSettings, int defaultMap = 0, int defaultMode = 0, int speedPerTick = 128, int fogHoldTicks = 0, string contentFingerprint = "")
     {
         _directoryContent = contentFingerprint;
         Name = "MatchSetup"; Layer = 10; _simulationSpeed = speedPerTick; _retentionTicks = fogHoldTicks; _mapChoices = maps; _modeChoices = modes; _terrain = terrain;
@@ -81,13 +80,11 @@ public sealed partial class MatchSetupScreen : CanvasLayer
         foreach (var item in maps) _maps.AddItem(item.Title); foreach (var item in modes) _modes.AddItem(item.Title);
         _maps.Select(Math.Max(0, defaultMap)); _modes.Select(Math.Max(0, defaultMode));
         foreach (string s in new[] { "Скрыта", "Разведана", "Видима" }) _fog.AddItem(s);
-        foreach (string s in new[] { "Точная сетка", "Круги обзора", "Круги и сетка" }) _fogStyle.AddItem(s); _fogStyle.Select(1);
-        foreach (string s in new[] { "Иконки", "Модели зданий", "Все модели" }) _radarStyle.AddItem(s); _radarStyle.Select(1);
         foreach (string s in new[] { "Медленно · 15", "Обычно · 25", "Быстро · 40" }) _speed.AddItem(s); _speed.Select(1);
         _joinRole.AddItem("Игрок"); _joinRole.AddItem("Зритель");
         // Hidden selectors keep diagnostic scenarios on the same public controls as the shell.
         foreach (Control c in new Control[] { _network, _maps, _networkAi, _opponent, _port, _pin, _networkPlayer, _joinRole, _address }) { _root.AddChild(c); c.Hide(); }
-        BuildMain(); BuildBrowser(); BuildLobby(); BuildMaps(); BuildSettings(); BuildReplays();
+        BuildMain(); BuildBrowser(); BuildLobby(); BuildMaps(); BuildSettings(buildSettings); BuildReplays();
         _maps.ItemSelected += _ => { SelectMap(); Changed(); };
         _count.ItemSelected += _ => {
             bool addAi = NetworkMode == 0 && Capacity > MatchSetupOptions.LegacySeatCount && _modeChoices[_modes.Selected].Set.Id == "supply";
@@ -226,7 +223,8 @@ public sealed partial class MatchSetupScreen : CanvasLayer
         _opponent.SetPressedNoSignal(_seats[1].Controller == SlotController.Ai);
         _title.Text = NetworkMode == 0 ? "Skirmish" : NetworkMode == 1 ? "Лобби · Host" : NetworkPlayer == 0 ? "Лобби · Зритель" : "Лобби · Игрок " + NetworkPlayer;
         _maps.Disabled = _modes.Disabled = _count.Disabled = _fog.Disabled = _speed.Disabled = _mapButton.Disabled = !Editable;
-        _delay.Editable = Editable; _fogStyle.Disabled = _fog.Selected == 2;
+        _delay.Editable = Editable;
+        if (_fogStyle is not null) _fogStyle.Disabled = _fog.Selected == 2;
         for (int i = 0; i < _roles.Count; i++)
         {
             bool connected = _networkSession?.State.Slots[i].Connected == true;

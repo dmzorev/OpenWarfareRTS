@@ -18,6 +18,7 @@ public sealed class SelectionState
     }
     public int Count => _ids.Count;
     public long Revision { get; private set; }
+    public long InputRevision { get; private set; }
     public EntityId Primary => _primary != default ? _primary : Ids.Length == 0 ? default : Ids[0];
     public EntityId Preferred => _primary;
     public void SetPrimary(EntityId id)
@@ -25,6 +26,7 @@ public sealed class SelectionState
         if (!_ids.Contains(id) || _primary == id) return;
         _primary = id;
         Revision++;
+        InputRevision++;
     }
     public bool Contains(EntityId id) => _ids.Contains(id);
     public EntityId[] Snapshot() => Ids.ToArray();
@@ -38,6 +40,7 @@ public sealed class SelectionState
         }
         if (!_ids.Contains(_primary)) _primary = default;
         Revision++;
+        InputRevision++;
     }
     public void Prune(Func<EntityId, bool> exists)
     {

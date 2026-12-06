@@ -56,11 +56,32 @@ public partial class Sandbox
             CheckSkirmish(screen.Options.Seats[0].ColorFor(0) == PlayerPalette.Black && screen.Options.Seats[1].ColorFor(1) == 2,
                 "Exchanging starts exchanged colors.");
             await CaptureMenu("lobby"); Click("AdvancedOptions"); await CaptureMenu("advanced"); Back("advanced"); Back("lobby");
-            Click("MainSettings"); await CaptureMenu("settings"); Back("settings");
+            Click("MainSettings");
+            var productionOption = (OptionButton)screen.FindChild("ProductionSelection", owned: false);
+            CheckSkirmish(productionOption.Selected == 1 && ReadFollowProductionSelection(new ConfigFile()),
+                "New games must follow production selection by default");
+            Choose("ProductionSelection", 0);
+            var preferences = new ConfigFile();
+            WriteTerminalSettings(preferences);
+            CheckSkirmish(!ReadFollowProductionSelection(preferences), "Production selection preference was not saved in settings");
+            await CaptureMenu("settings"); Back("settings");
             Click("MainMultiplayer"); await CaptureMenu("multiplayer"); Back("browser"); Click("MainSkirmish");
             Click("Launch");
             for (int i = 0; i < 120 && _matchSetup is not null; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             CheckSkirmish(_matchSetup is null && _session is not null && _configuredOptions!.Seats[2].Controller == OpenWarfareRTS.Network.SlotController.Ai, "Shell did not launch the selected setup.");
+            ToggleMatchMenu();
+            CheckSkirmish(_matchMenu!.FindChild("ProductionSelection", owned: false) is null && _session!.IsPaused,
+                "Settings controls appeared directly in the pause menu");
+            ((Button)_matchMenu.FindChild("MatchSettings", owned: false)).EmitSignal(Button.SignalName.Pressed);
+            var option = (OptionButton)_matchSettingsPage!.FindChild("ProductionSelection", owned: false);
+            CheckSkirmish(MatchSettingsOpen && !_matchMenuPage!.Visible && option.Selected == 0 && _session!.IsPaused,
+                "The match did not open the shared settings with preferences from the main menu");
+            option.Select(1);
+            option.EmitSignal(OptionButton.SignalName.ItemSelected, 1);
+            _UnhandledInput(new InputEventKey { Pressed = true, Keycode = Key.Escape });
+            CheckSkirmish(_followProductionSelection && !MatchSettingsOpen && _matchMenu.Visible && _session!.IsPaused,
+                "Closing settings did not return to the paused match menu");
+            ToggleMatchMenu();
             using var frame = _session!.Frames.AcquireLatest();
             CheckSkirmish(frame is not null && !frame.Poses.ToArray().Any(p => p.Presentation.Owner == 4) && frame.Poses.ToArray().Any(p => p.Presentation.Owner == 3), "Closed slot spawned units or the third AI was lost.");
             var expectedPaint = PlayerPalette.Paint(PlayerPalette.Black);
@@ -80,7 +101,7 @@ public partial class Sandbox
                 }), "Sprite instances lost the selected color for " + unit);
             }
             static bool SameChannel(float actual, float expected) => Mathf.Abs(actual - expected) <= 1f / 255;
-            GD.Print("OPENRTS_MENU_PASS: main, skirmish, multiplayer, map catalog, palette, independent starts, painted buildings and vehicles, AI and closed slots");
+            GD.Print("OPENRTS_MENU_PASS: main, skirmish, multiplayer, map catalog, palette, shared settings, independent starts, painted buildings and vehicles, AI and closed slots");
             GetTree().Quit();
         }
         catch (Exception error) { GD.PushError(error.ToString()); GetTree().Quit(1); }
