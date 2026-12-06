@@ -1,4 +1,5 @@
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Samples;
 
 internal static partial class LocalNavigationBenchmark
 {
@@ -66,27 +67,16 @@ internal static partial class LocalNavigationBenchmark
 
     private static Scenario Exit(bool blocked, int workers, bool reverseJobs, bool mapBridge)
     {
-        const int release = 260;
-        var grid = Barrier(56, 34, 1536, 18, 37, 15, 16);
-        var body = BodyShape.Box(320, 384);
-        UnitDefinition[] types = [new("through-flow", 100, body: body), new("exit-actor", 100, body: body)];
-        var world = CreateBridgeWorld(grid, ref types, workers, reverseJobs, mapBridge, 18, 37, 15, 16);
-        var exitActor = world.AddInitialUnit(1, Center(grid, 42, 23), 1);
-        var members = new EntityId[24];
-        for (int i = 0; i < members.Length; i++)
-            members[i] = world.AddInitialUnit(0, Center(grid, 5 + i % 6, 13 + i / 6), 1);
-        var leg = new Leg("through", members, 72, Center(grid, 48, 15));
-        var commands = new List<WorldCommand> { Move(leg, 2) };
-        var legs = new List<Leg> { leg, leg with { Name = "through-before-release", Until = release - 1 } };
+        var fixture = BridgeDischargeScenario.Create(blocked, mapBridge, workers, reverseJobs);
+        const int beforeRelease = BridgeDischargeScenario.ReleaseTick - 1;
+        var leg = new Leg("through", fixture.Column, BridgeDischargeScenario.MoveTick, BridgeDischargeScenario.Goal);
+        var legs = new List<Leg> { leg, leg with { Name = "through-before-release", Until = beforeRelease } };
         if (blocked)
-        {
-            var parked = Center(grid, 33, 15);
-            commands.Add(new(1, 0, 1, CommandKind.Move, exitActor, parked));
-            commands.Add(new(release, 0, 3, CommandKind.Move, exitActor, Center(grid, 42, 23)));
-            legs.Add(new("parked-at-exit", [exitActor], 1, parked, Until: release - 1));
-        }
-        return new(world, types, 720, Gate(grid, 18, 37, 15, 16), commands.ToArray(), legs.ToArray(),
-            ExitBlocker: blocked ? exitActor : default);
+            legs.Add(new("parked-at-exit", [fixture.Blocker], 1, BridgeDischargeScenario.Parked, Until: beforeRelease));
+        var passage = Gate(fixture.World.NavigationGrid!, BridgeDischargeScenario.Left, BridgeDischargeScenario.Right,
+            BridgeDischargeScenario.Row, BridgeDischargeScenario.Row + 1);
+        return new(fixture.World, fixture.Types, BridgeDischargeScenario.Ticks, passage, fixture.Commands, legs.ToArray(),
+            ExitBlocker: fixture.Blocker);
     }
 
     private static Scenario Passing(string name, int workers, bool reverseJobs)

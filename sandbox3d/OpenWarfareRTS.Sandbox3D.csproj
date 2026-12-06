@@ -6,13 +6,14 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../src/OpenWarfareRTS.Content/OpenWarfareRTS.Content.csproj" />
-    <Compile Include="../src/OpenWarfareRTS.Godot/Controls/PlanarCamera.cs;../src/OpenWarfareRTS.Godot/Controls/SelectionState.cs" Link="Controls/%(Filename)%(Extension)" />
+    <Compile Include="../src/OpenWarfareRTS.Godot/Controls/PlanarCamera.cs;../src/OpenWarfareRTS.Godot/Controls/SelectionState.cs;../src/OpenWarfareRTS.Godot/Controls/TerminalStyle.cs" Link="Controls/%(Filename)%(Extension)" />
     <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/ContactDisplayStyle.cs;../src/OpenWarfareRTS.Godot/Rendering/TerrainSurface.cs" Link="Rendering/ContactDisplayStyle.cs;../src/OpenWarfareRTS.Godot/Rendering/TerrainSurface.cs" />
-    <Compile Remove="Controls/Shared/RtsOverlay.cs" />
-    <Compile Include="Controls/Shared/RtsOverlay.cs" />
+    <SharedControl Include="../src/OpenWarfareRTS.Godot/Controls/RtsOverlay.cs;../src/OpenWarfareRTS.Godot/Controls/TerminalMinimap.cs" />
+    <Compile Remove="Controls/Shared/*.cs" />
+    <Compile Include="@(SharedControl->'Controls/Shared/%(Filename)%(Extension)')" />
   </ItemGroup>
-  <!-- Godot registers the resource path of the Control script for exports. -->
-  <Target Name="CopySharedOverlay" BeforeTargets="PrepareForBuild">
-    <Copy SourceFiles="../src/OpenWarfareRTS.Godot/Controls/RtsOverlay.cs" DestinationFolder="Controls/Shared" SkipUnchangedFiles="true" />
+  <!-- Godot registers the resource paths of the Control scripts for exports. -->
+  <Target Name="CopySharedControls" BeforeTargets="PrepareForBuild">
+    <Copy SourceFiles="@(SharedControl)" DestinationFolder="Controls/Shared" SkipUnchangedFiles="true" />
   </Target>
 </Project>

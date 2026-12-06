@@ -131,6 +131,12 @@ try {
                     if (!($output -match '^Sandbox3D verified:')) {
                         throw 'Sandbox3D did not report a completed verification.'
                     }
+                    $output = Invoke-Native $godot @('--headless', '--max-fps', '60', '--quit-after', '600',
+                                                     '--path', $sandbox3d, '--', '--verify-base')
+                    $output
+                    if (!($output -match '^Sandbox3D base match verified:')) {
+                        throw 'Sandbox3D did not report a completed local base match.'
+                    }
                 } else {
                     Invoke-Native $godot (@('--path', $sandbox3d, '--') + $forwarded)
                 }

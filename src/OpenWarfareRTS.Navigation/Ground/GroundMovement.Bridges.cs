@@ -111,6 +111,53 @@ public sealed partial class GroundMovement
                 BodyGeometry.SweptBox(from, to, gate.Bounds, body) ? gate.MouthEntry(from, to, body) : 0;
         }
 
+        private void ExchangeSlotsOnDeparture(PassageAdmission gate, int index, WorldPosition from, WorldPosition next,
+            BodyShape body)
+        {
+            int direction = gate.ClearedMouth(from, next, body);
+            if (direction == 0) return;
+            var actor = _entityHandles[index];
+            var identity = actor.Get<EntityIdentity>();
+            long group = actor.Get<NavigationAgentState>().OrderGroup;
+            var target = actor.Get<MotionState>().Target;
+            var exit = gate.Orient(next);
+            int currentDepth = direction * gate.Orient(target).X;
+            if (currentDepth <= direction * exit.X || !StopAllowed(identity.Type, target)) return;
+
+            // Fill the deepest available row first so parked members leave the remaining rows accessible.
+            int bestIndex = -1, bestDepth = currentDepth, bestLateral = int.MaxValue;
+            uint bestId = uint.MaxValue;
+            var area = gate.ApproachBounds;
+            _motion.Query(new(area.MinX, area.MinY), new(area.MaxX, area.MaxY), 0, _state._bridgeTraffic);
+            foreach (var id in _state._bridgeTraffic)
+            {
+                if (id == identity.Id) continue;
+                int candidate = _indices[id];
+                var intent = _state._bridgeIntent[candidate];
+                if (intent.Gate != gate) continue;
+                var other = _entityHandles[candidate];
+                ref var agent = ref other.Get<NavigationAgentState>();
+                ref var motion = ref other.Get<MotionState>();
+                if (!agent.GroupMember || agent.OrderGroup != group || agent.YieldFor != default || !motion.Moving ||
+                    other.Get<EntityIdentity>().Type != identity.Type || !_state._rules.SameOwner(actor, other)) continue;
+                var position = other.Get<SpatialState>().Position;
+                if (gate.IsPastMouth(position, body, direction) ||
+                    intent.Direction != direction && !BodyGeometry.SweptBox(position, position, gate.Bounds, body)) continue;
+
+                var slot = gate.Orient(motion.Target);
+                int depth = direction * slot.X, lateral = Math.Abs(slot.Y - exit.Y);
+                if (depth <= currentDepth || depth < bestDepth ||
+                    depth == bestDepth && (lateral > bestLateral || lateral == bestLateral && id.Value >= bestId)) continue;
+                if (!StopAllowed(identity.Type, motion.Target) || !ClearTerrain(index, next, motion.Target) ||
+                    !ClearTerrain(index, target, motion.Target)) continue;
+                bestIndex = candidate;
+                bestDepth = depth;
+                bestLateral = lateral;
+                bestId = id.Value;
+            }
+            if (bestIndex >= 0) ExchangeGroupGoals(index, bestIndex);
+        }
+
         private bool CheckBridgeMouth(WorldPosition from, WorldPosition next, BodyShape body, bool commit = false)
         {
             foreach (var gate in _state._bridgePassages.Values)

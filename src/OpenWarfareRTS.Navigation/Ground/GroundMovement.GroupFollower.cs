@@ -113,6 +113,20 @@ public sealed partial class GroundMovement
             long newCost = DistanceSquared(requesterSpatial.Position, blockerMotion.Target) + DistanceSquared(blockerSpatial.Position, requesterMotion.Target);
             if (newCost >= oldCost || !StopAllowed(requesterIdentity.Type, blockerMotion.Target) || !ClearTerrain(requesterIndex, requesterSpatial.Position, blockerMotion.Target) ||
                 !StopAllowed(blockerIdentity.Type, requesterMotion.Target) || !ClearTerrain(blockerIndex, blockerSpatial.Position, requesterMotion.Target)) return false;
+            ExchangeGroupGoals(requesterIndex, blockerIndex);
+            return true;
+        }
+
+        private void ExchangeGroupGoals(int requesterIndex, int blockerIndex)
+        {
+            var requester = _entityHandles[requesterIndex];
+            var requesterSpatial = requester.Get<SpatialState>();
+            ref var requesterNavigation = ref requester.Get<NavigationAgentState>();
+            ref var requesterMotion = ref requester.Get<MotionState>();
+            var blocker = _entityHandles[blockerIndex];
+            var blockerSpatial = blocker.Get<SpatialState>();
+            ref var blockerNavigation = ref blocker.Get<NavigationAgentState>();
+            ref var blockerMotion = ref blocker.Get<MotionState>();
             var oldTarget = requesterMotion.Target;
             requesterMotion.Target = _lower is null ? blockerMotion.Target with { Elevation = requesterSpatial.Position.Elevation } : blockerMotion.Target;
             blockerMotion.Target = _lower is null ? oldTarget with { Elevation = blockerSpatial.Position.Elevation } : oldTarget;
@@ -124,7 +138,6 @@ public sealed partial class GroundMovement
             requesterMotion.Moving = requesterSpatial.Position != requesterMotion.Target; blockerMotion.Moving = blockerSpatial.Position != blockerMotion.Target;
             requesterNavigation.Route = null; blockerNavigation.Route = null;
             _state.NavigationGoalExchanges++;
-            return true;
         }
     }
 }

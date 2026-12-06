@@ -25,7 +25,8 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
             return new(Bounds.MinX - margin, Bounds.MinY - margin, Bounds.MaxX + margin, Bounds.MaxY + margin);
         }
     }
-    internal bool ClearsApproaches => clearApproaches && bounds.MaxY - bounds.MinY <= cellSize;
+    internal bool IsOneCellWide => bounds.MaxY - bounds.MinY <= cellSize;
+    internal bool ClearsApproaches => clearApproaches && IsOneCellWide;
     internal int Waits { get; private set; }
     internal int ExitWaits { get; private set; }
     internal Action<EntityId, bool>? ObserveEntry { get; set; }
@@ -248,6 +249,25 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
     {
         long distance = cellSize + Math.Max(body.HalfWidth, body.HalfHeight);
         return Bounds.DistanceSquared(position) <= distance * distance;
+    }
+
+    internal int ClearedMouth(WorldPosition from, WorldPosition to, BodyShape body)
+    {
+        from = Orient(from);
+        to = Orient(to);
+        body = Orient(body);
+        if (from.Y + body.HalfHeight <= bounds.MinY || from.Y - body.HalfHeight >= bounds.MaxY) return 0;
+        if (from.X - body.HalfWidth < bounds.MaxX && to.X - body.HalfWidth >= bounds.MaxX) return 1;
+        if (from.X + body.HalfWidth > bounds.MinX && to.X + body.HalfWidth <= bounds.MinX) return -1;
+        return 0;
+    }
+
+    internal bool IsPastMouth(WorldPosition position, BodyShape body, int direction)
+    {
+        position = Orient(position);
+        body = Orient(body);
+        return direction > 0 ? position.X - body.HalfWidth >= bounds.MaxX :
+            position.X + body.HalfWidth <= bounds.MinX;
     }
     internal void Close()
     {

@@ -1,4 +1,5 @@
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Samples;
 
 internal static partial class LocalNavigationBenchmark
 {
@@ -37,34 +38,13 @@ internal static partial class LocalNavigationBenchmark
 
     private static Scenario Mixed(int workers, bool reverseJobs)
     {
-        const int width = 96, height = 64;
-        var terrain = new byte[width * height];
-        for (int y = 0; y < height; y++)
-        for (int x = 0; x < width; x++)
-        {
-            bool barrier = x is >= 39 and <= 48 && y is not (>= 27 and <= 33);
-            bool island = x is >= 28 and <= 32 && y is >= 33 and <= 49;
-            bool mud = x is >= 18 and <= 38 && y is >= 22 and <= 42 ||
-                x is >= 51 and <= 70 && y is >= 16 and <= 40;
-            terrain[y * width + x] = barrier || island ? (byte)2 : mud ? (byte)1 : (byte)0;
-        }
-
-        string[] names = ["small", "medium", "heavy"];
-        BodyShape[] bodies = [BodyShape.Circle(256), BodyShape.Circle(512), BodyShape.Box(1024, 1024)];
-        int[] groundSpeed = [1024, 896, 768], mudSpeed = [768, 640, 384], mudCost = [1400, 1750, 2400];
-        var types = names.Select((id, i) => new UnitDefinition(id, 100, body: bodies[i], locomotor: new(id,
-            [new(true, true, groundSpeed[i], 1024), new(true, true, mudSpeed[i], mudCost[i]), TerrainRule.Blocked],
-            bodies[i]))).ToArray();
-        var grid = new NavigationGrid(width, height, terrain: terrain);
-        var world = CreateWorld(grid, types, workers, reverseJobs);
-        var ids = new EntityId[72];
-        for (int i = 0; i < ids.Length; i++)
-            ids[i] = world.AddInitialUnit(i % types.Length, Center(grid, 4 + 3 * (i % 8), 33 + 3 * (i / 8)), 1);
-        var goal = Center(grid, 79, 27);
+        var fixture = MixedTerrainScenario.Create(workers, reverseJobs);
+        var (world, types, ids, move) = fixture;
+        var goal = MixedTerrainScenario.Goal;
         var legs = new List<Leg> { new("mixed", ids, 1, goal) };
         for (int i = 0; i < types.Length; i++)
-            legs.Add(new(names[i], ids.Where((_, j) => j % types.Length == i).ToArray(), 1, goal));
-        return new(world, types, 1280, Gate(grid, 39, 49, 27, 34), [Move(legs[0], 1)], legs.ToArray());
+            legs.Add(new(types[i].Id, ids.Where((_, j) => j % types.Length == i).ToArray(), 1, goal));
+        return new(world, types, 1280, Gate(world.NavigationGrid!, 39, 49, 27, 34), [move], legs.ToArray());
     }
 
     private static Scenario Bridge(bool twoWay, int workers, bool reverseJobs, bool mapBridge)

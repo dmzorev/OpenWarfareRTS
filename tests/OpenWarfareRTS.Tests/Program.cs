@@ -94,6 +94,8 @@ Test("Bridges: occupied exit, reversal, and a restored queue in both orientation
             "Bridge admission differs by worker count.");
 });
 Test("Bridges: hold on a bridge and fire between deck and shore", BridgeScenario.VerifyDeckCombat);
+Test("Bridges: a discharged column fills its original group slots after restoring a snapshot", BridgeDischargeScenario.Verify);
+Test("Mixed terrain: the column fills its original group slots after restoring a snapshot", MixedTerrainScenario.Verify);
 Test("Bridges: simultaneous passage above and below, snapshot and collapse", BridgeScenario.VerifyUnderpass);
 Test("Bridges: the slab blocks cross-level sight, cliff shots and fire paths", BridgeScenario.VerifyUnderpassCombat);
 AirSupportChecks.Run(Test);

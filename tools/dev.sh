@@ -84,6 +84,12 @@ case "$action" in
         echo 'Sandbox3D did not report a completed verification.' >&2
         exit 1
       fi
+      verification_output="$("$godot_bin" --headless --max-fps 60 --quit-after 600 --path "$PWD/sandbox3d" -- --verify-base)"
+      printf '%s\n' "$verification_output"
+      if ! grep -q '^Sandbox3D base match verified:' <<< "$verification_output"; then
+        echo 'Sandbox3D did not report a completed local base match.' >&2
+        exit 1
+      fi
       exit 0
     fi
     exec "$godot_bin" --path "$PWD/sandbox3d" -- "$@"

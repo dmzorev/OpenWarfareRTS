@@ -12,8 +12,6 @@ using OpenWarfareRTS.Godot.Controls;
 public partial class Sandbox3D : Node3D
 {
     private const int CellSize = TerrainScenario.CellSize;
-    private static readonly Vector2 MapSize = new(TerrainScenario.Width, TerrainScenario.Depth);
-
     private readonly SelectionState _selection = new();
     private readonly Dictionary<EntityId, ActorView> _actors = new();
     private readonly HashSet<EntityId> _displayed = [];
@@ -26,10 +24,13 @@ public partial class Sandbox3D : Node3D
     private RtsOverlay _overlay = null!;
     private Label _status = null!;
     private MeshInstance3D _goal = null!;
-    private Mesh _selectionMesh = null!, _targetMesh = null!;
+    private Mesh _selectionMesh = null!, _targetMesh = null!, _blueMesh = null!;
     private Vector3 _cameraFocus;
     private float _cameraDistance, _baseCameraDistance, _goalTime;
     private bool _verify, _ridgeCombat, _failed;
+    private bool _verifyBase;
+    private uint _player = 1;
+    private Vector2 _mapSize;
     private Rect2 ViewRect => GetViewport().GetVisibleRect();
 
     public override void _Ready()
@@ -40,19 +41,26 @@ public partial class Sandbox3D : Node3D
         {
             var args = OS.GetCmdlineUserArgs();
             _verify = args.Contains("--verify");
-            _ridgeCombat = !_verify && args.Contains("--ridge-combat");
+            _verifyBase = !_verify && args.Contains("--verify-base");
+            _ridgeCombat = !_verify && !_verifyBase && args.Contains("--ridge-combat");
             var terrain = LocomotionCatalog.Load([ReadContent("res://terrain.yaml")]);
             const string armorPath = "res://armor.yaml";
             var armor = Godot.FileAccess.FileExists(armorPath) ? ArmorCatalog.Load([ReadContent(armorPath)]) : null;
             var weapons = WeaponCatalog.Load([ReadContent("res://weapons.yaml")], armor);
-            var catalog = UnitCatalog.Load([ReadContent("res://units.yaml")], terrain, weapons, armor);
-            _scenario = new(catalog);
-            _terrain = new(_scenario.Grid);
+            bool baseMatch = _verifyBase || !_verify && !_ridgeCombat && !args.Contains("--terrain-lab");
+            var unitSources = new List<ContentSource> { ReadContent("res://units.yaml") };
+            if (baseMatch) unitSources.Add(ReadContent("res://base-match-units.yaml"));
+            var catalog = UnitCatalog.Load(unitSources, terrain, weapons, armor);
+            if (baseMatch) _baseMatch = new(catalog);
+            else _scenario = new(catalog);
+            var grid = _baseMatch?.Grid ?? _scenario.Grid;
+            _mapSize = new(grid.Width, grid.Height);
+            _terrain = new(grid);
             GetNode<MeshInstance3D>("Ground").Mesh = _terrain.Mesh;
-            _models = catalog.Units.Select(LoadModel).ToArray();
+            _models = catalog.Units.Select((type, index) => LoadModel(type, catalog.Presentations[index].Name)).ToArray();
 
             _camera = GetNode<Camera3D>("Camera");
-            if (_verify && DisplayServer.GetName() == "headless")
+            if ((_verify || _verifyBase) && DisplayServer.GetName() == "headless")
                 window.Size = new(ProjectSettings.GetSetting("display/window/size/viewport_width").AsInt32(),
                     ProjectSettings.GetSetting("display/window/size/viewport_height").AsInt32());
             _cameraFocus = PlanarCamera.GroundPoint(_camera, ViewRect.GetCenter())!.Value;
@@ -65,6 +73,7 @@ public partial class Sandbox3D : Node3D
             }
             _selectionMesh = RingMesh(new Color("#84efb9"));
             _targetMesh = RingMesh(new Color("#f28b77"));
+            _blueMesh = RingMesh(new Color("#80bbff"));
             _goal = new MeshInstance3D { Mesh = RingMesh(new Color("#ffe184")), Visible = false };
             AddChild(_goal);
             CreateProjectileBatch();
@@ -80,6 +89,8 @@ public partial class Sandbox3D : Node3D
             var layer = new CanvasLayer();
             AddChild(layer);
             _overlay = new RtsOverlay { ShowCursor = false };
+            layer.AddChild(_overlay.WorldAnnotations);
+            _overlay.WorldAnnotations.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
             layer.AddChild(_overlay);
             var hints = new Label
             {
@@ -90,20 +101,29 @@ public partial class Sandbox3D : Node3D
                     (_ridgeCombat ? "F + ЛКМ по жёлтой метке — огонь по точке    S — прекратить огонь" :
                         "M — цель движения    S / H — стоп / удерживать    Ctrl+1–9 — сохранить группу")
             };
+            if (baseMatch)
+                hints.Text = "СКМ — сдвиг    Shift+СКМ — вращение    Колесо — масштаб    Ctrl+1–9 — сохранить группу";
             hints.AddThemeConstantOverride("outline_size", 5);
             hints.AddThemeColorOverride("font_outline_color", new Color("#141c1d"));
             layer.AddChild(hints);
-            _status = new Label { Position = new Vector2(16, 80), MouseFilter = Control.MouseFilterEnum.Ignore };
+            _status = new Label { Position = new Vector2(16, baseMatch ? 37 : 80), MouseFilter = Control.MouseFilterEnum.Ignore };
             _status.AddThemeConstantOverride("outline_size", 5);
             _status.AddThemeColorOverride("font_outline_color", new Color("#141c1d"));
             layer.AddChild(_status);
 
+            if (_baseMatch is not null)
+            {
+                CreateBaseHud(layer, catalog);
+                FocusBase();
+            }
             if (_verify)
             {
                 VerifyMixedRelief(catalog);
                 VerifyRidgeCombat();
             }
-            _session = new SimulationSession(_ridgeCombat ? _scenario.CreateRidgeWorld : _scenario.CreateWorld, startPaused: _verify);
+            Func<SimulationWorld> createWorld = _baseMatch is not null ? _baseMatch.CreateWorld :
+                _ridgeCombat ? _scenario.CreateRidgeWorld : _scenario.CreateWorld;
+            _session = new SimulationSession(createWorld, startPaused: _verify || _verifyBase);
             UpdateStatus();
         }
         catch (Exception error) { Fail(error); }
@@ -122,16 +142,19 @@ public partial class Sandbox3D : Node3D
         try
         {
             if (_session.Completion.IsCompleted) _session.Completion.GetAwaiter().GetResult();
-            if (!_verify) PanCamera(delta);
+            if (!_verify && !_verifyBase) PanCamera(delta);
             if (_goal.Visible && (_goalTime -= (float)delta) <= 0) _goal.Visible = false;
             using var frame = _session.Frames.AcquireLatest(_ridgeCombat ? 1u : 0u);
             if (frame is null) return;
 
-            float alpha = _verify ? 1 : RenderAlpha(frame, Stopwatch.GetTimestamp());
+            float alpha = _verify || _verifyBase ? 1 : RenderAlpha(frame, Stopwatch.GetTimestamp());
             UpdateActors(frame.Poses, frame.Weapons, alpha, frame.Tick);
             UpdateProjectiles(frame.Projectiles, alpha);
-            while (_session.TryReadEvent(out _)) { }
+            while (_session.TryReadEvent(out var e))
+                if (_baseMatch is not null) UpdateBaseNotice(e);
+            if (_baseMatch is not null) UpdateBaseHud(frame);
             if (_verify) VerifyControls(frame);
+            if (_verifyBase) VerifyBaseMatch(frame);
         }
         catch (Exception error) { Fail(error); }
     }
@@ -146,15 +169,17 @@ public partial class Sandbox3D : Node3D
         {
             if (pose.Carrier.Value != 0) continue;
             _displayed.Add(pose.Id);
-            if (!_actors.TryGetValue(pose.Id, out var actor))
+            _actors.TryGetValue(pose.Id, out var actor);
+            uint? previousOwner = actor?.Owner;
+            if (actor is null)
             {
-                var marker = pose.Presentation.Owner == 1 ? _selectionMesh : _targetMesh;
-                actor = new ActorView(_models[pose.UnitType], marker, pose.UnitType);
+                actor = new ActorView(_models[pose.UnitType], pose.UnitType);
                 AddChild(actor.Node);
                 _actors.Add(pose.Id, actor);
             }
             var weapon = pose.WeaponCount == 0 ? default : weapons[pose.WeaponOffset];
             actor.Apply(pose, alpha, _terrain, tick, weapon);
+            if (previousOwner != actor.Owner) UpdateMarker(pose.Id, actor);
         }
         _removed.Clear();
         foreach (var (id, actor) in _actors)
@@ -171,13 +196,25 @@ public partial class Sandbox3D : Node3D
 
     private void UpdateStatus()
     {
-        foreach (var (id, view) in _actors) view.SetSelected(_selection.Contains(id));
+        foreach (var (id, view) in _actors) UpdateMarker(id, view);
         _status.Text = _groundAction switch
         {
-            UnitActionKind.Move => "Укажите цель движения (ЛКМ)",
+            _ when _placingBarracks => "ЛКМ — площадка для казарм    ПКМ / Esc — отмена",
+            UnitActionKind.Move => RallyProducer is null ? "Укажите цель движения (ЛКМ)" : "Укажите точку сбора (ЛКМ)",
+            UnitActionKind.AttackMove => "ЛКМ по врагу — атаковать, по земле — движение с боем",
+            UnitActionKind.Patrol => "Укажите точку патруля (ЛКМ, Shift — очередь)",
             UnitActionKind.ForceFire => "Укажите точку обстрела (ЛКМ)",
-            _ => $"Выбрано: {_selection.Count}"
+            _ => _baseMatch is null ? $"Выбрано: {_selection.Count}" : ""
         };
+    }
+
+    private void UpdateMarker(EntityId id, ActorView view)
+    {
+        bool selected = _selection.Contains(id);
+        var marker = _baseMatch is null
+            ? view.Owner != _player ? _targetMesh : selected ? _selectionMesh : null
+            : selected ? _selectionMesh : view.Owner == 1 ? _blueMesh : view.Owner == 2 ? _targetMesh : null;
+        view.SetMarker(marker, selected);
     }
 
     public override void _ExitTree()

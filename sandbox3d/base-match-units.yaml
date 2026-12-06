@@ -1,0 +1,53 @@
+^match-building:
+  Health: { HP: 450 }
+  Movement: { Enabled: false, Locomotor: vehicle }
+  Footprint:
+    Types:
+      "#": { Traverse: false, CanStop: false }
+      "=": { Traverse: true, CanStop: true, Targetable: false }
+
+match-depot:
+  Inherits: ^match-building
+  Supply: { Role: Depot }
+  Footprint: { Rows: ["###", "==="] }
+  Presentation: { Model: supply-center, Name: Центр снабжения }
+
+match-mine:
+  Inherits: ^match-building
+  Health: { Destruction: Neutralize }
+  Supply: { Role: Mine, Capacity: 1536 }
+  Footprint: { Rows: ["###", "###", "==="] }
+  Presentation: { Model: mine, Name: Шахта }
+
+match-truck:
+  Health: { HP: 180 }
+  Movement: { Locomotor: vehicle }
+  Body: { Radius: 470 }
+  Supply: { Role: Truck, Capacity: 96 }
+  Actions:
+    Definitions:
+      harvest: { Harvest: true }
+  Presentation: { Model: supply-truck, Name: Грузовик снабжения }
+
+match-engineer:
+  Inherits: engineer
+  Builder: { Range: 2560 }
+  Production@sites:
+    Products:
+      site-barracks: { Unit: match-barracks, OnSite: true, Label: Построить казармы }
+  Presentation: { Model: engineer, Name: Инженер }
+
+match-barracks:
+  Inherits: ^match-building
+  Buildable: { Ticks: 40, Cost: 48, Kind: PlaceBuilding }
+  Footprint: { Rows: ["###", "#=#"] }
+  Production@infantry:
+    Queue: { Capacity: 9, Payment: Upfront, Exit: [0, 1536] }
+    Products:
+      infantry: { Unit: match-infantry, Label: Выпустить отряд }
+  Presentation: { Model: barracks, Name: Казармы }
+
+match-infantry:
+  Inherits: rocketeer
+  Buildable: { Ticks: 20, Cost: 16 }
+  Presentation: { Name: Гранатомётчик }

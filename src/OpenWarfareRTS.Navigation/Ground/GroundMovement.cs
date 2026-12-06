@@ -53,7 +53,7 @@ public sealed partial class GroundMovement(MovementProfile[] profiles, IGroundMo
     public int NavigationQueueWaitingCount { get; private set; }
     internal long NavigationMovementTicks { get; private set; }
     internal long NavigationForecastTicks { get; private set; }
-    internal int NavigationReusedLocalFailures => _localSearch.Attempts - _localSearch.Searches;
+    internal int NavigationReusedLocalFailures => _localSearch.ReusedFailures;
     internal Action<LocalNavigationEvent>? ObserveLocalNavigation { get; set; }
     internal NavigationForecastObserver? ObserveNavigationForecast { get; set; }
     internal PassageAdmission? PassageGate { get; set; }

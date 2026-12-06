@@ -10,9 +10,16 @@ public partial class Sandbox3D
     private bool _dragging, _dragAdd;
     private UnitActionKind? _groundAction;
 
+    public override void _Input(InputEvent input)
+    {
+        if (_baseMatch is null || input is not InputEventMouse mouse || !OverBaseHud(mouse.Position)) return;
+        if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false }) CancelDrag();
+        if (_placingBarracks) _sitePreview.Visible = false;
+    }
+
     public override void _UnhandledInput(InputEvent input)
     {
-        if (_session is null || _failed || _verify && input.Device != VerificationInputDevice) return;
+        if (_session is null || _failed || (_verify || _verifyBase) && input.Device != VerificationInputDevice) return;
         try
         {
             switch (input)
@@ -26,6 +33,7 @@ public partial class Sandbox3D
                     }
                     else
                         UpdateDrag(motion.Position);
+                    if (_placingBarracks) UpdateSitePreview(motion.Position);
                     break;
                 case InputEventMouseButton button when HandleMouse(button):
                 case InputEventKey { Pressed: true, Echo: false } key when HandleKey(key):
@@ -53,14 +61,20 @@ public partial class Sandbox3D
         if (button.ButtonIndex == MouseButton.Right && button.Pressed)
         {
             CancelDrag();
-            var target = _groundAction.HasValue ? default : Pick(pixel, hostile: true);
-            if (_selection.Count > 0 && target != default)
+            if (_placingBarracks)
             {
-                _session!.Issue(new UnitAction(UnitActionKind.Attack, new EntitySet(_selection.Snapshot()),
-                    Target: target, Queued: button.ShiftPressed));
-                _goal.Visible = false;
+                CancelPlacement();
+                UpdateStatus();
+                return true;
             }
-            else if (IssueGroundOrder(_groundAction ?? UnitActionKind.Move, pixel, button.ShiftPressed))
+            if (_baseMatch is not null && _groundAction.HasValue)
+            {
+                _groundAction = null;
+                UpdateStatus();
+                return true;
+            }
+            if (TryContextOrder(pixel, button.ShiftPressed)) return true;
+            if (IssueGroundOrder(_groundAction ?? UnitActionKind.Move, pixel, button.ShiftPressed, contextual: true))
             {
                 _groundAction = null;
                 UpdateStatus();
@@ -68,6 +82,11 @@ public partial class Sandbox3D
             return true;
         }
         if (button.ButtonIndex != MouseButton.Left) return false;
+        if (_placingBarracks)
+        {
+            if (button.Pressed) PlaceBarracks(pixel);
+            return true;
+        }
         if (button.Pressed && _groundAction is { } action)
         {
             if (IssueGroundOrder(action, pixel, button.ShiftPressed) && !button.ShiftPressed) _groundAction = null;
@@ -94,7 +113,8 @@ public partial class Sandbox3D
         {
             UpdateDrag(pixel);
             if (_dragging)
-                ChangeSelection(ActorsIn(_overlay.Marquee!.Value), _dragAdd ? SelectionChange.Add : SelectionChange.Replace);
+                ChangeSelection(ActorsIn(_overlay.Marquee!.Value).Where(id => IsMobile(_actors[id])),
+                    _dragAdd ? SelectionChange.Add : SelectionChange.Replace);
             else
             {
                 var picked = Pick(pixel);
@@ -121,12 +141,28 @@ public partial class Sandbox3D
 
     private EntityId Pick(Vector2 pixel, bool hostile = false)
     {
-        EntityId picked = default;
-        float best = float.PositiveInfinity;
-        if (!ViewRect.HasPoint(pixel)) return picked;
+        if (!ViewRect.HasPoint(pixel)) return default;
+        EntityId picked = default, building = default, label = default;
+        float best = float.PositiveInfinity, buildingDepth = float.PositiveInfinity, labelDepth = float.PositiveInfinity;
+        var origin = _camera.ProjectRayOrigin(pixel);
+        var ray = _camera.ProjectRayNormal(pixel);
         foreach (var (id, actor) in _actors)
         {
-            if ((actor.Owner != 1) != hostile) continue;
+            if (hostile ? actor.Owner == 0 || actor.Owner == _player : actor.Owner != _player) continue;
+            if (actor.IsBuilding)
+            {
+                if (actor.HitBuilding(origin, ray) is { } hit && origin.DistanceSquaredTo(hit) < buildingDepth)
+                {
+                    building = id;
+                    buildingDepth = origin.DistanceSquaredTo(hit);
+                }
+                else if (actor.HitsBuildingLabel(_camera, pixel) && origin.DistanceSquaredTo(actor.LabelCenter) < labelDepth)
+                {
+                    label = id;
+                    labelDepth = origin.DistanceSquaredTo(actor.LabelCenter);
+                }
+                continue;
+            }
             if (_camera.IsPositionBehind(actor.PickCenter)) continue;
             var screen = _camera.UnprojectPosition(actor.PickCenter);
             float distance = screen.DistanceSquaredTo(pixel);
@@ -135,17 +171,22 @@ public partial class Sandbox3D
             picked = id;
             best = distance;
         }
-        return picked;
+        if (building != default && (picked == default || buildingDepth <= origin.DistanceSquaredTo(_actors[picked].PickCenter)))
+            return building;
+        return picked == default ? label : picked;
     }
 
+    private bool IsMobile(ActorView actor) => _baseMatch is null ? !actor.IsBuilding : _baseCatalog.Units[actor.Type].Movable;
+
     private IEnumerable<EntityId> ActorsIn(Rect2 box) =>
-        _actors.Where(pair => pair.Value.Owner == 1 && !_camera.IsPositionBehind(pair.Value.PickCenter) &&
+        _actors.Where(pair => pair.Value.Owner == _player && !_camera.IsPositionBehind(pair.Value.PickCenter) &&
             box.HasPoint(_camera.UnprojectPosition(pair.Value.PickCenter))).Select(pair => pair.Key);
 
     private void ChangeSelection(IEnumerable<EntityId> ids, SelectionChange change)
     {
         _selection.Change(ids, change);
         _groundAction = null;
+        CancelPlacement();
         UpdateStatus();
     }
 
@@ -161,6 +202,7 @@ public partial class Sandbox3D
             {
                 _selection.RecallGroup(group, key.ShiftPressed, _actors.ContainsKey);
                 _groundAction = null;
+                CancelPlacement();
                 UpdateStatus();
             }
             return true;
@@ -168,13 +210,18 @@ public partial class Sandbox3D
         switch (code)
         {
             case Key.A when control:
-                ChangeSelection(_actors.Where(pair => pair.Value.Owner == 1).Select(pair => pair.Key), SelectionChange.Replace);
+                ChangeSelection(_actors.Where(pair => pair.Value.Owner == _player && IsMobile(pair.Value)).Select(pair => pair.Key),
+                    SelectionChange.Replace);
+                break;
+            case Key.F8 when _baseMatch is not null:
+                SwitchSide();
                 break;
             case Key.Escape:
-                if (_groundAction.HasValue || _dragStart.HasValue)
+                if (_groundAction.HasValue || _dragStart.HasValue || _placingBarracks)
                 {
                     _groundAction = null;
                     CancelDrag();
+                    CancelPlacement();
                     UpdateStatus();
                 }
                 else ChangeSelection([], SelectionChange.Replace);
@@ -183,18 +230,20 @@ public partial class Sandbox3D
                 CenterOnSelection();
                 break;
             case Key.M:
-            case Key.F when _ridgeCombat:
-                _groundAction = _selection.Count == 0 ? null : code == Key.M ? UnitActionKind.Move : UnitActionKind.ForceFire;
-                UpdateStatus();
+                ArmOrder(UnitActionKind.Move);
+                break;
+            case Key.A when _baseMatch is not null:
+                ArmOrder(UnitActionKind.AttackMove);
+                break;
+            case Key.G when _baseMatch is not null:
+                ArmOrder(UnitActionKind.Patrol);
+                break;
+            case Key.F when _ridgeCombat || _baseMatch is not null:
+                ArmOrder(UnitActionKind.ForceFire);
                 break;
             case Key.S:
             case Key.H:
-                if (_selection.Count > 0)
-                    _session!.Issue(new UnitAction(code == Key.S ? UnitActionKind.Stop : UnitActionKind.HoldPosition,
-                        new EntitySet(_selection.Snapshot())));
-                _goal.Visible = false;
-                _groundAction = null;
-                UpdateStatus();
+                ArmOrder(code == Key.S ? UnitActionKind.Stop : UnitActionKind.HoldPosition);
                 break;
             default:
                 return false;
@@ -202,19 +251,116 @@ public partial class Sandbox3D
         return true;
     }
 
-    private bool IssueGroundOrder(UnitActionKind action, Vector2 pixel, bool queued)
-    {
-        if (_selection.Count == 0 || !ViewRect.HasPoint(pixel) ||
-            _terrain.Pick(_camera, pixel) is not { } destination)
-            return false;
+    private ActorView? RallyProducer => _baseMatch is not null && SelectedActor is { } actor &&
+        actor.Type == _barracksType && !actor.Pose.Construction.Active ? actor : null;
 
-        _session!.Issue(new UnitAction(action, new EntitySet(_selection.Snapshot()), destination, Queued: queued));
+    private bool SupportsOrder(ActorView actor, UnitActionKind order)
+    {
+        if (_baseMatch is null) return true;
+        return order switch
+        {
+            UnitActionKind.Attack or UnitActionKind.AttackMove or UnitActionKind.ForceFire => actor.Pose.WeaponCount > 0,
+            _ => IsMobile(actor)
+        };
+    }
+
+    private bool CanIssueOrder(UnitActionKind order)
+    {
+        if (order == UnitActionKind.Move && RallyProducer is not null) return true;
+        foreach (var id in _selection.Ids)
+            if (SupportsOrder(_actors[id], order)) return true;
+        return false;
+    }
+
+    private void ArmOrder(UnitActionKind order)
+    {
+        CancelPlacement();
+        CancelDrag();
+        _groundAction = null;
+        if (CanIssueOrder(order))
+        {
+            if (order is UnitActionKind.Stop or UnitActionKind.HoldPosition)
+            {
+                SubmitOrder(order, default, default, false);
+                _goal.Visible = false;
+            }
+            else _groundAction = order;
+        }
+        UpdateStatus();
+    }
+
+    private bool TryContextOrder(Vector2 pixel, bool queued)
+    {
+        if (SelectedActor is not { } selected || _baseMatch is null) return false;
+        var friendly = Pick(pixel);
+        if (!_actors.TryGetValue(friendly, out var target)) return false;
+        var type = _baseCatalog.Units[selected.Type];
+        if (type.Supply?.Role == SupplyRole.Truck && _baseCatalog.Units[target.Type].Supply?.Role == SupplyRole.Mine &&
+            target.Pose.Supply.Amount > 0)
+        {
+            StartHarvest(selected.Pose.Id, friendly);
+            return true;
+        }
+        if (type.ConstructionRange <= 0 || !target.Pose.Construction.Active) return false;
+        _session!.Submit(CommandKind.BuildSite, entity: selected.Pose.Id, targetEntity: friendly, queued: queued);
+        return true;
+    }
+
+    private bool IssueGroundOrder(UnitActionKind action, Vector2 pixel, bool queued, bool contextual = false)
+    {
+        if (_selection.Count == 0 || !ViewRect.HasPoint(pixel)) return false;
+        var target = contextual || action == UnitActionKind.AttackMove ? Pick(pixel, hostile: true) : default;
+        if (target != default && RallyProducer is null && CanIssueOrder(UnitActionKind.Attack))
+            return SubmitOrder(UnitActionKind.Attack, default, target, queued);
+        return _terrain.Pick(_camera, pixel) is { } destination && SubmitOrder(action, destination, default, queued);
+    }
+
+    private bool SubmitOrder(UnitActionKind action, WorldPosition destination, EntityId target, bool queued)
+    {
+        if (action == UnitActionKind.Move && RallyProducer is { } producer)
+        {
+            _session!.Submit(CommandKind.SetRally, destination, entity: producer.Pose.Id);
+            _baseNotice = "Точка сбора отряда задана";
+        }
+        else
+        {
+            var ids = _selection.Snapshot().Where(id => SupportsOrder(_actors[id], action)).ToArray();
+            if (ids.Length == 0) return false;
+            if (action == UnitActionKind.Stop && _baseMatch is not null)
+                foreach (var id in ids)
+                    if (_actors[id].Pose.Supply.Automatic)
+                        _session!.Submit(CommandKind.SetAutoCast, entity: id, action: "harvest", enabled: false);
+            _session!.Issue(new UnitAction(action, new EntitySet(ids), destination, target, queued));
+        }
+        if (action is UnitActionKind.Stop or UnitActionKind.HoldPosition or UnitActionKind.Attack)
+        {
+            _goal.Visible = false;
+            return true;
+        }
         _goal.Position = Display(destination) + Vector3.Up * 0.05f;
         _goal.Quaternion = new Quaternion(Vector3.Up, _terrain.NormalAt(destination));
         _goal.Scale = new(0.35f, 0.4f, 0.35f);
         _goal.Visible = true;
         _goalTime = 1.5f;
         return true;
+    }
+
+    private void MinimapOrder(Vector2 point, InputEventMouseButton input)
+    {
+        if (_placingBarracks || _selection.Count == 0) return;
+        var action = _groundAction ?? UnitActionKind.Move;
+        var world = new WorldPosition((int)(point.X * CellSize), (int)(point.Y * CellSize));
+        world = world with { Elevation = _baseMatch!.Grid.SurfaceElevationAt(world) };
+        var enemy = _minimap.Pick(point, id => _actors.TryGetValue(id, out var actor) &&
+            actor.Owner != 0 && actor.Owner != _player).Entity;
+        bool attacked = enemy != default && RallyProducer is null &&
+            (_groundAction is null || action == UnitActionKind.AttackMove) &&
+            SubmitOrder(UnitActionKind.Attack, default, enemy, input.ShiftPressed);
+        if ((attacked || SubmitOrder(action, world, default, input.ShiftPressed)) && !input.ShiftPressed)
+        {
+            _groundAction = null;
+            UpdateStatus();
+        }
     }
 
     private float PickElevation(Vector2 pixel) => _terrain.Pick(_camera, pixel) is { } point
@@ -251,8 +397,8 @@ public partial class Sandbox3D
 
     private void PanCamera(Vector3 offset)
     {
-        _cameraFocus.X = Math.Clamp(_cameraFocus.X + offset.X, 0, MapSize.X);
-        _cameraFocus.Z = Math.Clamp(_cameraFocus.Z + offset.Z, 0, MapSize.Y);
+        _cameraFocus.X = Math.Clamp(_cameraFocus.X + offset.X, 0, _mapSize.X);
+        _cameraFocus.Z = Math.Clamp(_cameraFocus.Z + offset.Z, 0, _mapSize.Y);
         PositionCamera();
     }
 
@@ -267,7 +413,7 @@ public partial class Sandbox3D
             const int edge = 12;
             var view = ViewRect;
             var mouse = GetViewport().GetMousePosition();
-            if (view.HasPoint(mouse))
+            if (view.HasPoint(mouse) && !OverBaseHud(mouse))
                 direction = new(
                     mouse.X < view.Position.X + edge ? -1 : mouse.X >= view.End.X - edge ? 1 : 0,
                     mouse.Y < view.Position.Y + edge ? -1 : mouse.Y >= view.End.Y - edge ? 1 : 0);

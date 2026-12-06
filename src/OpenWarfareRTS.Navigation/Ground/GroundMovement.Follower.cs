@@ -186,6 +186,9 @@ public sealed partial class GroundMovement
                     if (entry != 0) passageGate!.Entered(entityIdentity.Id);
                     if (mouthEntry != 0) passageGate!.EnteredMouth();
                     if (bridgeStep) CheckBridgeMouth(entitySpatial.Position, next, type.Body, commit: true);
+                    if (bridgeStep && passageGate is { IsOneCellWide: true } && entityNavigation.GroupMember &&
+                        entityNavigation.YieldFor == default)
+                        ExchangeSlotsOnDeparture(passageGate, index, entitySpatial.Position, next, type.Body);
                     entitySpatial.Position = next; entityNavigation.LastProgressTick = Tick;
                     _motion.SetEnd(body, next); entityNavigation.WaitTicks = 0;
                     if (entityNavigation.YieldFor.Value == 0 && next == entityMotion.Target) entityMotion.Moving = false;

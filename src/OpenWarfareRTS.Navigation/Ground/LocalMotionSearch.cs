@@ -26,10 +26,11 @@ internal sealed class LocalMotionSearch
 
     internal int Attempts { get; private set; }
     internal int Searches { get; private set; }
+    internal int ReusedFailures { get; private set; }
 
     internal void BeginTick(NavigationGrid upper, NavigationGrid? lower)
     {
-        Attempts = Searches = 0;
+        Attempts = Searches = ReusedFailures = 0;
         if (ReferenceEquals(_upper, upper) && ReferenceEquals(_lower, lower)) return;
         _upper = upper; _lower = lower;
         // Keep the buffers, but release all references to the previous terrain.
@@ -40,9 +41,11 @@ internal sealed class LocalMotionSearch
     internal int Find(NavigationGrid grid, MotionIndex bodies, EntityId id, WorldPosition start, WorldPosition goal,
         Span<WorldPosition> path, WorldPosition? yieldFor = null, Locomotor? locomotor = null, BodyShape? requesterBody = null)
     {
-        // A cache hit still uses a scheduled attempt so cold and warm worlds have the same behavior.
+        // Even a cheap rejection uses a scheduled attempt so cold and warm worlds behave alike.
         Attempts++;
         var token = bodies.Resolve(id);
+        // Every detour must reach this exact endpoint. A yield can end at any suitable sample.
+        if (!yieldFor.HasValue && !bodies.ClearSegment(token, goal, goal)) return 0;
         var body = bodies.Shape(token);
         var key = new SearchKey(id, grid, locomotor, body, start, yieldFor.HasValue ? default : goal,
             yieldFor, requesterBody, bodies.SeparateElevations);
@@ -50,7 +53,11 @@ internal sealed class LocalMotionSearch
         var failure = _failures[slot];
         if (failure is not null && failure.Key == key &&
             bodies.CopyCollisionWindow(token, failure.Region, _collisionWindow) == failure.Count &&
-            _collisionWindow.AsSpan(0, failure.Count).SequenceEqual(failure.Bodies.AsSpan(0, failure.Count))) return 0;
+            _collisionWindow.AsSpan(0, failure.Count).SequenceEqual(failure.Bodies.AsSpan(0, failure.Count)))
+        {
+            ReusedFailures++;
+            return 0;
+        }
 
         Searches++;
         int length = Search(grid, bodies, token, body, start, goal, path, yieldFor, locomotor, requesterBody, out var region);

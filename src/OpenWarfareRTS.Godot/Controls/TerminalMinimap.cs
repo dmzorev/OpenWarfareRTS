@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using Godot;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Navigation;
+using OpenWarfareRTS.Core.Presentation;
 using OpenWarfareRTS.Core.Visibility;
 
 namespace OpenWarfareRTS.Godot.Controls;
@@ -15,6 +17,8 @@ public partial class TerminalMinimap : Control
     private Texture2D? _terrain;
     private Transform2D _projection;
     private Rect2 _viewport;
+    private readonly Vector2[] _groundView = new Vector2[4];
+    private bool _hasGroundView;
     private long _tick = -1;
     private bool _dragging;
     private Texture2D? _fog;
@@ -23,6 +27,7 @@ public partial class TerminalMinimap : Control
     public event Action<Vector2>? Navigate;
     public event Action<Vector2, InputEventMouseButton>? Order;
     public required Func<uint, Color> TeamColor { get; init; }
+    public bool NorthUp { get; init; }
 
     public void UpdateMap(NavigationGrid grid, LocomotionCatalog locomotion, ReadOnlySpan<EntityPose> poses, long tick, Camera3D camera,
         ReadOnlySpan<ContactPose> contacts = default)
@@ -31,7 +36,7 @@ public partial class TerminalMinimap : Control
         if (changed)
         {
             _grid = grid;
-            _terrain = CreateTerrainTexture(grid, locomotion);
+            _terrain = CreateTerrainTexture(grid, locomotion, shadeRelief: NorthUp);
         }
         if (changed || _tick != tick)
         {
@@ -52,11 +57,31 @@ public partial class TerminalMinimap : Control
             changed = true;
         }
         var size = MapSize;
+        var viewport = camera.GetViewport().GetVisibleRect();
+        if (NorthUp)
+        {
+            bool hadGroundView = _hasGroundView;
+            _hasGroundView = true;
+            var corners = Corners(viewport);
+            for (int i = 0; i < corners.Length; i++)
+            {
+                if (PlanarCamera.GroundPoint(camera, corners[i]) is not { } ground)
+                {
+                    _hasGroundView = false;
+                    break;
+                }
+                var point = new Vector2(ground.X, ground.Z);
+                changed |= _groundView[i] != point;
+                _groundView[i] = point;
+            }
+            _projection = Transform2D.Identity;
+            if (changed || hadGroundView != _hasGroundView) QueueRedraw();
+            return;
+        }
         var origin = camera.UnprojectPosition(Vector3.Zero);
         var projection = new Transform2D(
             (camera.UnprojectPosition(new(size.X, 0, 0)) - origin) / size.X,
             (camera.UnprojectPosition(new(0, 0, size.Y)) - origin) / size.Y, origin);
-        var viewport = camera.GetViewport().GetVisibleRect();
         if (changed || _projection != projection || _viewport != viewport) QueueRedraw();
         _projection = projection;
         _viewport = viewport;
@@ -77,12 +102,22 @@ public partial class TerminalMinimap : Control
         QueueRedraw();
     }
 
-    internal static Texture2D CreateTerrainTexture(NavigationGrid grid, LocomotionCatalog locomotion)
+    internal static Texture2D CreateTerrainTexture(NavigationGrid grid, LocomotionCatalog locomotion, bool shadeRelief = false)
     {
         using var image = Image.CreateEmpty(grid.Width, grid.Height, false, Image.Format.Rgb8);
         for (int y = 0; y < grid.Height; y++)
         for (int x = 0; x < grid.Width; x++)
-            image.SetPixel(x, y, TerrainColor(locomotion.Terrains[grid.TerrainAt(y * grid.Width + x)]));
+        {
+            int cell = y * grid.Width + x;
+            var color = TerrainColor(locomotion.Terrains[grid.TerrainAt(cell)]);
+            if (shadeRelief)
+            {
+                float height = grid.SurfaceAt(cell).Elevation / (float)WorldPosition.UnitsPerCell;
+                color = height >= 0 ? color.Lerp(new Color("#9ea16a"), Math.Clamp(height / 5, 0, 0.8f)) :
+                    color.Lerp(new Color("#253b35"), Math.Clamp(-height, 0, 0.8f));
+            }
+            image.SetPixel(x, y, color);
+        }
         return ImageTexture.CreateFromImage(image);
     }
 
@@ -133,7 +168,9 @@ public partial class TerminalMinimap : Control
             if (knowledge.Level >= SensorDisplay.Classified) DrawRect(new Rect2(point - Vector2.One * 3, Vector2.One * 6), radar, false, 1.5f);
             else DrawCircle(point, 2.5f, radar);
         }
-        foreach (var visible in Geometry2D.IntersectPolygons(Corners(camera), map * Corners(ground)))
+        if (NorthUp && !_hasGroundView) return;
+        var cameraOutline = NorthUp ? map * _groundView : Corners(camera);
+        foreach (var visible in Geometry2D.IntersectPolygons(cameraOutline, map * Corners(ground)))
             DrawPolyline([.. visible, visible[0]], new Color("#f3e5b5"), 1.5f, antialiased: true);
     }
 

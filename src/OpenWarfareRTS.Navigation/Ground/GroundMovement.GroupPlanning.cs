@@ -89,8 +89,43 @@ public sealed partial class GroundMovement
     public void AssignGroup(NavigationMap map, GroupPlan plan, Action<int, WorldPosition> assign)
     {
         if (!plan.Deferred) BeginGroup(map.Planner, plan);
-        GroupDestinations.Assign(plan.Members, plan.Slots, assign);
+        if (plan.Deferred || !map.Planner.UsesWeightedRoutes || !TryAssignByArrival(plan, assign))
+            GroupDestinations.Assign(plan.Members, plan.Slots, assign);
         if (!plan.Deferred) RememberGroup(plan);
+    }
+
+    private bool TryAssignByArrival(GroupPlan plan, Action<int, WorldPosition> assign)
+    {
+        var firstBody = _profiles[plan.Members[0].UnitType].Body;
+        if (!plan.Members.Any(member => _profiles[member.UnitType].Body != firstBody)) return false;
+        var speeds = plan.Members.Select(member => member.UnitType).Distinct()
+            .ToDictionary(type => type, type => _profiles[type].Locomotor.Rules.Max(rule => rule.Speed));
+        if (speeds.Values.Min() == speeds.Values.Max()) return false;
+
+        long dx = (long)plan.Anchor.X * plan.Members.Length - plan.Members.Sum(member => (long)member.Position.X);
+        long dy = (long)plan.Anchor.Y * plan.Members.Length - plan.Members.Sum(member => (long)member.Position.Y);
+        bool alongX = Math.Abs(dx) >= Math.Abs(dy);
+        int direction = (alongX ? dx : dy) >= 0 ? 1 : -1;
+        int Depth(WorldPosition point) => direction * (alongX ? point.X : point.Y);
+        if (plan.Members.Max(member => Depth(member.Position)) >= plan.Slots.Min(Depth)) return false;
+
+        // Faster arrivals fill deeper positions while the compact area's entrance is still clear.
+        var slots = plan.Slots.OrderByDescending(Depth).ToArray();
+        int offset = 0;
+        foreach (var group in plan.Members.GroupBy(ArrivalRank).OrderBy(group => group.Key))
+        {
+            var members = group.ToArray();
+            if (members.Length == 1) assign(members[0].Index, slots[offset]);
+            else GroupDestinations.Assign(members, slots.AsSpan(offset, members.Length).ToArray(), assign);
+            offset += members.Length;
+        }
+        return true;
+
+        long ArrivalRank(NavigationGroupMember member)
+        {
+            long speed = speeds[member.UnitType];
+            return DistanceSquared(member.Position, plan.Anchor) / (speed * speed);
+        }
     }
 
     private void BeginGroup(TerrainRoutePlanner planner, GroupPlan plan)
