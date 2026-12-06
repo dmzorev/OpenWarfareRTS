@@ -1,3 +1,118 @@
+rifle:
+  Weapon:
+    Range: 4096
+    AcquireRange: 8192
+    Damage: 12
+    Burst: 3
+    BurstIntervalTicks: 3
+    ReloadTicks: 24
+    WindupTicks: 1
+    Versus: { Living: 100, Light: 35, Mechanical: 10, Building: 10 }
+
+rifleman:
+  Inherits: rifle
+
+autocanon:
+  Weapon:
+    Range: 6144
+    AcquireRange: 8192
+    Targets: [ground, air]
+    Damage: 14
+    Burst: 5
+    BurstIntervalTicks: 5
+    ReloadTicks: 28
+    WindupTicks: 1
+    Versus: { Living: 100, Light: 55, Mechanical: 30, Building: 10 }
+
+cannon:
+  Weapon:
+    Range: 6144
+    AcquireRange: 8192
+    Projectile: Cannon
+    Speed: 448
+    Damage: 70
+    ReloadTicks: 38
+    WindupTicks: 3
+    Versus: { Living: 10, Light: 100, Mechanical: 150, Building: 90 }
+
+missile:
+  Weapon:
+    Range: 7192 # 6144
+    AcquireRange: 8192
+    Projectile: Missile
+    Targets: [ground, air]
+    SpatialTrajectory: true
+    Speed: 192
+    TravelLimit: 12288
+    Damage: 35
+    ReloadTicks: 48
+    WindupTicks: 4
+    Versus: { Living: 70, Light: 120, Mechanical: 100, Building: 100 }
+
+grenade:
+  Weapon:
+    Range: 3296
+    AcquireRange: 6144
+    Projectile: Grenade
+    Speed: 224
+    SplashRadius: 1800
+    Damage: 35
+    ReloadTicks: 65
+    WindupTicks: 4
+    Versus: { Living: 140, Light: 80, Mechanical: 20, Building: 160 }
+
+repair:
+  Weapon:
+    Effect: Repair
+    Range: 2048
+    AcquireRange: 2048
+    Damage: 10
+    ReloadTicks: 12
+    WindupTicks: 1
+    AnimationTicks: 6
+    Versus: { Living: 0, Light: 100, Mechanical: 100, Building: 100 }
+
+factory-repair:
+  Inherits: repair
+  Weapon: { Range: 4096, AcquireRange: 4096 }
+
+sniper-rifle:
+  Weapon:
+    Range: 10192
+    AcquireRange: 10192
+    Damage: 80
+    ReloadTicks: 65
+    WindupTicks: 6
+    PassengerDamage: 110
+    PassengerDamageSpill: false
+    Versus: { Living: 100, Light: 10, Mechanical: 1, Building: 1 }
+
+crane-repair:
+  Inherits: repair
+  Weapon: { Range: 8192, AcquireRange: 8192, Versus: { Mechanical: 0 } }
+
+fighter-missile:
+  Inherits: missile
+  Weapon:
+    Range: 7168
+    Targets: [ground, air]
+    SpatialTrajectory: true
+    Speed: 640
+    Damage: 70
+    ReloadTicks: 8
+    WindupTicks: 0
+    TravelLimit: 24576
+
+tiltrotor-autogun:
+  Inherits: rifle
+  Weapon: { Range: 5120, Damage: 7, Burst: 1, ReloadTicks: 3, WindupTicks: 0 }
+
+tiltrotor-missile:
+  Inherits: fighter-missile
+  Weapon:
+    Damage: 40
+    ReloadTicks: 10
+
 anti-air-missile:
   Inherits: missile
   Weapon:

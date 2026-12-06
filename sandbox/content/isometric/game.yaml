@@ -1,17 +1,12 @@
 Version: 1
 Title: OpenWarfare RTS Isometric
-Rules:
-  - common/units
-  - isometric/units
-Terrain: [common/terrain.yaml]
-TerrainArtwork: common/terrain-artwork.yaml
-Armor: [common/armor.yaml]
-Weapons: [common/weapons, isometric/weapons]
-Models: [common/models, isometric/models]
-Effects:
-  - common/effects/effects.yaml
-  - common/effects/indirect-fire-effects.yaml
-  - isometric/effects/rocket-effects.yaml
+Rules: [isometric/units]
+Terrain: [isometric/terrain.yaml]
+TerrainArtwork: isometric/terrain-artwork.yaml
+Armor: [isometric/armor.yaml]
+Weapons: [isometric/weapons]
+Models: [isometric/models]
+Effects: [isometric/effects]
 Settings:
   - common/settings
   - isometric/settings

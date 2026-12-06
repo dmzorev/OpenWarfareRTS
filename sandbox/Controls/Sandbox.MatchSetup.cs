@@ -76,13 +76,12 @@ public partial class Sandbox
         _matchSetup.ReplayRequested += BeginReplay;
         _matchSetup.ConfigurationChanged += () => _pendingLobbySettings = _matchSetup.Options.Serialize();
         _matchSetup.CancelNetwork += () => { if (_session?.Network is not null || _session?.Replay is not null) MatchSetupFailed(new OperationCanceledException("Подключение отменено."), true); };
-        if (!_verifyMatchSetup && !_verifyNetwork && _verifyReplayPath is null && _openReplayPath is null)
+        if (_activeManifestPath == ContentRoot + "isometric/game.yaml" &&
+            !_verifyMatchSetup && !_verifyNetwork && _verifyReplayPath is null && _openReplayPath is null)
         {
             try
             {
-                const string isometric = ContentRoot + "isometric/game.yaml";
-                var manifest = _activeManifestPath == isometric ? _manifest : LoadManifest(isometric);
-                _menuBattle = new(this, manifest, new MenuBattleScenario(manifest), TeamColor) { ShadowsEnabled = _showUnitShadows };
+                _menuBattle = new(this, _manifest, new MenuBattleScenario(_manifest), TeamColor) { ShadowsEnabled = _showUnitShadows };
             }
             catch (Exception error) when (!_verifyMenu) { GD.PushWarning("Фоновый матч: " + error.Message); }
         }

@@ -13,14 +13,14 @@ internal static class SkirmishAiChecks
         static ContentSource Read(string path) => TestContent.Read(path);
         var topdown = new Lazy<GameManifest>(() => TestContent.Manifest("topdown/game.yaml"));
         var units = new Lazy<UnitCatalog>(() => topdown.Value.LoadUnits());
-        var rules = new Lazy<ContentSource>(() => Read("common/ai/skirmish-ai.yaml"));
+        var rules = new Lazy<ContentSource>(() => Read("topdown/ai/skirmish-ai.yaml"));
         var defaultProfile = new Lazy<SkirmishAiProfile>(() => SkirmishAiCatalog.Load(rules.Value, units.Value, SkirmishAiScenario.ProfileId));
 
         test("NET3 AI takes control at a completed nonzero tick", () =>
         {
             var catalog = units.Value;
             var profile = defaultProfile.Value;
-            var map = MapScenario.Load(catalog, Read, MapScenario.DefaultMap);
+            var map = MapScenario.Load(catalog, Read, TestContent.DefaultMap, defaultStartSetPath: TestContent.DefaultStartSet);
             using var world = map.CreateWorld(1, restrictPlayerCommands: true);
             for (int tick = 0; tick < 12; tick++) world.Step([]);
             var ai = SkirmishAiScenario.Create(catalog, profile, map.Map, 2, initialTick: world.Tick);
@@ -84,7 +84,7 @@ internal static class SkirmishAiChecks
             var fixture = SkirmishAiCatalog.Load(source with { Text = Regex.Replace(source.Text, @"Min:\s*1\s+Max:\s*2", "Min: 1\n      Max: 1")
                 .Replace("Target: 5", "Target: 3").Replace("Min: 1, Target: 2, Recipe:", "Min: 1, Target: 1, Recipe:")
                 .Replace("EarliestTick: 900", "EarliestTick: 25") }, catalog, profile.Id);
-            var map = MapScenario.Load(catalog, Read, MapScenario.DefaultMap);
+            var map = MapScenario.Load(catalog, Read, TestContent.DefaultMap, defaultStartSetPath: TestContent.DefaultStartSet);
             using var world = map.CreateWorld(4, restrictPlayerCommands: true);
             int rifle = fixture.Sergeants.Single(r => r.Definition.Id == "rifle-section")
                 .Definition.Members.Single(m => m.Recipe.Action == "rifleman").Recipe.ProductType;
@@ -130,7 +130,7 @@ internal static class SkirmishAiChecks
                 .Replace("Min: 1, Max: 1, Priority: 50, EarliestTick: 900",
                     "Min: 0, Max: 1, Priority: 50, StartCredits: 4700, RetainCredits: 4650")
                 .Replace("MacroIntervalTicks: 25", "MacroIntervalTicks: 5") }, catalog, profile.Id);
-            var map = MapScenario.Load(catalog, Read, MapScenario.DefaultMap);
+            var map = MapScenario.Load(catalog, Read, TestContent.DefaultMap, defaultStartSetPath: TestContent.DefaultStartSet);
             using var world = map.CreateWorld();
             int Type(string id) => catalog.Units.ToList().FindIndex(u => u.Id == id);
             world.AddInitialUnit(Type("power-plant"), new(10752, 8192), player);
@@ -175,7 +175,7 @@ internal static class SkirmishAiChecks
                 "rocketeer: {Min: 1, Target: 1, Recipe: {Producer: barracks, Action: rocketeer}}");
             var fixture = SkirmishAiCatalog.Load(source with { Text = Regex.Replace(patrols, @"Min:\s*1\s+Max:\s*2", "Min: 1\n      Max: 1")
                 .Replace("EarliestTick: 900", "EarliestTick: 0").Replace("MacroIntervalTicks: 25", "MacroIntervalTicks: 1") }, definitions, profile.Id);
-            var map = MapScenario.Load(definitions, Read, MapScenario.DefaultMap);
+            var map = MapScenario.Load(definitions, Read, TestContent.DefaultMap, defaultStartSetPath: TestContent.DefaultStartSet);
             using var world = map.CreateWorld();
             int Type(string id) => definitions.Units.ToList().FindIndex(u => u.Id == id);
             NavigationChecks.Check(definitions.Units[Type("rocketeer")].Weapons.Count == 0, "The patrol fixture must be unarmed.");
@@ -208,7 +208,7 @@ internal static class SkirmishAiChecks
             var profile = defaultProfile.Value;
             for (uint player = 1; player <= 2; player++)
             {
-                var map = MapScenario.Load(catalog, Read, MapScenario.DefaultMap);
+                var map = MapScenario.Load(catalog, Read, TestContent.DefaultMap, defaultStartSetPath: TestContent.DefaultStartSet);
                 using var world = map.CreateWorld();
                 int sorties = 0;
                 var search = new InvalidFirstSearch();
@@ -242,7 +242,7 @@ internal static class SkirmishAiChecks
         {
             var catalog = units.Value;
             var profile = defaultProfile.Value;
-            var map = MapScenario.Load(catalog, Read, MapScenario.DefaultMap);
+            var map = MapScenario.Load(catalog, Read, TestContent.DefaultMap, defaultStartSetPath: TestContent.DefaultStartSet);
             using var single = map.CreateWorld(1);
             using var parallel = map.CreateWorld(4);
             using var replay = map.CreateWorld(1);
@@ -269,7 +269,7 @@ internal static class SkirmishAiChecks
         {
             var catalog = units.Value;
             var profile = defaultProfile.Value;
-            var map = MapScenario.Load(catalog, Read, MapScenario.DefaultMap);
+            var map = MapScenario.Load(catalog, Read, TestContent.DefaultMap, defaultStartSetPath: TestContent.DefaultStartSet);
             using var world = map.CreateWorld();
             int rifleman = catalog.Units.ToList().FindIndex(u => u.Id == "rifleman");
             var threat = world.AddInitialUnit(rifleman, new(33792, 17408), owner: 2);
@@ -296,11 +296,11 @@ internal static class SkirmishAiChecks
             var catalog = units.Value;
             var source = rules.Value;
             var profile = defaultProfile.Value;
-            var start = Read(MapScenario.DefaultStartSet);
-            var map = MapScenario.Load(catalog, path => path == MapScenario.DefaultStartSet
+            var start = Read(TestContent.DefaultStartSet);
+            var map = MapScenario.Load(catalog, path => path == TestContent.DefaultStartSet
                 ? start with { Text = string.Join('\n', start.Text.Replace("credits: 5000", "credits: 1000").Split('\n')
                     .Where(line => !line.Contains("type: supply-truck", StringComparison.Ordinal))) }
-                : Read(path), MapScenario.DefaultMap);
+                : Read(path), TestContent.DefaultMap, defaultStartSetPath: TestContent.DefaultStartSet);
             var frequent = SkirmishAiCatalog.Load(source with { Text = source.Text.Replace("MacroIntervalTicks: 25", "MacroIntervalTicks: 1") }, catalog, profile.Id);
             using var world = map.CreateWorld();
             var ai = SkirmishAiScenario.Create(catalog, frequent, map.Map, 2);
@@ -333,12 +333,12 @@ internal static class SkirmishAiChecks
                 int rifleCost = frequent.Sergeants.Single(r => r.Definition.Id == "rifle-section")
                     .Definition.Members.Single(m => m.Recipe.Action == "rifleman").Recipe.Cost;
                 int truckCost = frequent.Supply!.Truck.Cost;
-                var start = Read(MapScenario.DefaultStartSet);
+                var start = Read(TestContent.DefaultStartSet);
                 foreach (int surplus in new[] { -1, 0 })
                 {
                     int initial = frequent.CreditReserve + rifleCost + truckCost + surplus;
-                    var match = MapScenario.Load(definitions, path => path == MapScenario.DefaultStartSet
-                        ? start with { Text = start.Text.Replace("credits: 5000", $"credits: {initial}") } : Read(path), MapScenario.DefaultMap);
+                    var match = MapScenario.Load(definitions, path => path == TestContent.DefaultStartSet
+                        ? start with { Text = start.Text.Replace("credits: 5000", $"credits: {initial}") } : Read(path), TestContent.DefaultMap, defaultStartSetPath: TestContent.DefaultStartSet);
                     using var world = match.CreateWorld();
                     world.AddInitialUnit(powerType, new(59904, 45056), player);
                     var barracks = world.AddInitialUnit(barracksType, new(59392, 37376), player);
@@ -372,7 +372,7 @@ internal static class SkirmishAiChecks
             // The section now fields both APC and radar-buggy; count every deployed section vehicle.
             var vehicles = mechanized.Sergeants.Single(r => r.Definition.Id == "apc-section")
                 .Definition.Members.Select(m => m.Recipe.ProductType).ToHashSet();
-            var map = MapScenario.Load(catalog, Read, MapScenario.DefaultMap);
+            var map = MapScenario.Load(catalog, Read, TestContent.DefaultMap, defaultStartSetPath: TestContent.DefaultStartSet);
             for (uint player = 1; player <= 2; player++)
             {
                 using var world = map.CreateWorld(player == 1 ? 1 : 4, restrictPlayerCommands: true);
@@ -439,7 +439,7 @@ internal static class SkirmishAiChecks
             var catalog = units.Value;
             var profile = defaultProfile.Value;
             const uint player = 2;
-            var map = MapScenario.Load(catalog, Read, MapScenario.DefaultMap);
+            var map = MapScenario.Load(catalog, Read, TestContent.DefaultMap, defaultStartSetPath: TestContent.DefaultStartSet);
             using var world = map.CreateWorld(4, restrictPlayerCommands: true);
             var start = Poses(world).Where(p => p.Presentation.Owner == player).ToArray();
             var builder = start.Single(p => p.UnitType == profile.EngineerType).Id;
@@ -477,7 +477,7 @@ internal static class SkirmishAiChecks
             var catalog = units.Value;
             var profile = defaultProfile.Value;
             const int ticks = 350;
-            var map = MapScenario.Load(catalog, Read, MapScenario.DefaultMap);
+            var map = MapScenario.Load(catalog, Read, TestContent.DefaultMap, defaultStartSetPath: TestContent.DefaultStartSet);
             var ai = SkirmishAiScenario.Create(catalog, profile, map.Map, 2);
             var observations = new List<long>();
             using var session = new SimulationSession<SimulationWorld, WorldCommand, WorldEvent>(

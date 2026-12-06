@@ -17,7 +17,7 @@ internal static partial class LocalNavigationBenchmark
     private sealed record GuardLine(int Left, int Right, EntityId[] Members);
     private sealed record Logistics(EntityId Depot, EntityId[] Mines, EntityId[][] TrucksByMine);
     private sealed record Scenario(SimulationWorld World, UnitDefinition[] Types, int Ticks, Passage Passage,
-        WorldCommand[] Commands, Leg[] Legs, GuardLine? Guards = null, Logistics? Supply = null);
+        WorldCommand[] Commands, Leg[] Legs, GuardLine? Guards = null, Logistics? Supply = null, EntityId ExitBlocker = default);
 
     private static Scenario Create(string name, int workers, bool reverseJobs) => name switch
     {

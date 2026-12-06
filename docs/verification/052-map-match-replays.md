@@ -16,8 +16,8 @@
 Сквозной прогон проверяет паузу, шаг, скорость, POV игрока, переход вперёд и назад, запуск с начала и запрет ввода в повторе. Отправка неподдерживаемого локального приказа и превышение лимита пакета проверяются отдельной регрессией. Положительные результаты относятся к указанным картам и локальной сети.
 
 ```sh
-./tools/dev.sh map-build res://examples/maps/InitialPropertiesMapIsometric.tscn --verify
+./tools/dev.sh map-build res://content/labs/maps/InitialPropertiesMapIsometric.tscn --verify
 ./tools/dev.sh verify-replay --map=res://artifacts/maps/initial-properties-isometric.ortmap.json
-./tools/dev.sh verify-replay --mod=topdown --map=res://content/scene-maps/initial-properties-sample.scenemap.json
+./tools/dev.sh verify-replay --mod=topdown --map=res://content/labs/maps/initial-properties-sample.scenemap.json
 ./tools/dev.sh verify-replay
 ```

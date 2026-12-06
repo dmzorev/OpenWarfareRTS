@@ -1,12 +1,10 @@
 Version: 1
 Title: OpenWarfare RTS Test Topdown
-Rules:
-  - test/common/units
-  - test/topdown/units
-Terrain: [test/common/terrain.yaml]
-Armor: [common/armor.yaml]
-Weapons: [test/common/weapons]
-Models: [test/common/models]
+Rules: [test/topdown/units]
+Terrain: [test/topdown/terrain.yaml]
+Armor: [test/topdown/armor.yaml]
+Weapons: [test/topdown/weapons]
+Models: [test/topdown/models]
 Settings:
-  - test/common/settings
+  - test/settings
   - test/topdown/settings

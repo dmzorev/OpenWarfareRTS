@@ -208,7 +208,8 @@ public partial class Sandbox : Node3D
             string? manifestPath = modPath is null ? null : ResolveManifestPath(contentFiles, modPath);
             if ((mapPath ?? _replayMapPath) is { } bundleMap && SceneMapBundle.IsPath(bundleMap))
             {
-                string bundlePath = Path.IsPathRooted(bundleMap) || bundleMap.StartsWith("res://", StringComparison.Ordinal) ? bundleMap : "res://" + bundleMap;
+                string bundlePath = Path.IsPathRooted(bundleMap) || bundleMap.StartsWith("res://", StringComparison.Ordinal) ? bundleMap
+                    : bundleMap.StartsWith("content/", StringComparison.Ordinal) ? "res://" + bundleMap : ContentRoot + bundleMap;
                 manifestPath ??= SceneMapBundle.Read(ReadFile(bundlePath)).Mod;
             }
             bool topdownVerification = checkBundles || _verifySceneMapMenu || _verifyInitialProperties;
@@ -261,7 +262,7 @@ public partial class Sandbox : Node3D
                 }
                 else _mapMatch = SceneMapBundle.IsPath(selectedPath)
                     ? MapScenario.PrepareDefault(LoadSceneMap(selectedPath, _catalog), ReadMapSource, startSetPath, _manifest.Settings.Match.DefaultStartSet)
-                    : mapPath == AviationScenario.Map ? AviationScenario.Load(_catalog, ReadMapSource) : mapPath == InterceptionScenario.Map
+                    : mapPath == AviationScenario.Map ? AviationScenario.Load(_catalog, ReadMapSource(mapPath)) : mapPath == InterceptionScenario.Map
                         ? InterceptionScenario.Load(_catalog, ReadMapSource) : MapScenario.Load(_catalog, ReadMapSource, mapPath ?? _manifest.Settings.Match.DefaultMap, startSetPath, _manifest.Settings.Match.DefaultStartSet);
                 if (_sensorScenario || mapPath == InterceptionScenario.Map) _matchFogMode = OpenWarfareRTS.Core.Visibility.FogMode.Hidden;
                 if (_recordPlaytest) BindLocalRecording(localPlaytest!);

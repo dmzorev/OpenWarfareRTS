@@ -18,7 +18,7 @@
 
 [MapAuthoringChecks](../../sandbox/Verification/MapAuthoringChecks.cs) исполняется самим Godot, а не эмуляцией Nodes в .NET:
 
-1. Загружает [AuthoringMap](../../sandbox/examples/maps/AuthoringMap.tscn), её instanced squad с rifleman/tank/engineer и два starts; проверяет exported значения, префиксы IDs, точные X/Z координаты и Reverse.
+1. Загружает [AuthoringMap](../../sandbox/content/labs/maps/AuthoringMap.tscn), её instanced squad с rifleman/tank/engineer и два starts; проверяет exported значения, префиксы IDs, точные X/Z координаты и Reverse.
 2. Rename prefab, изменение порядка SceneTree, изменение только decoration и reparent внутри контекста не меняют canonical compiled данные.
 3. PackedScene pack/reopen сохраняет игровую проекцию; два instances получают раздельные namespace и явный order. Duplicate namespace отклоняется.
 4. Native duplicate конфликтует по ID/order; явная Repair устраняет конфликт. Отдельно проверена граница Int32 Order, без выдачи отрицательного ключа при переполнении.

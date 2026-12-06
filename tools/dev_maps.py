@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SANDBOX = ROOT / 'sandbox'
 PROJECT = 'sandbox/OpenWarfareRTS.Sandbox.csproj'
 AUTHORING_PLUGIN = '"res://addons/openrts_editor/plugin.cfg"'
-ROCKY_PASS = 'res://examples/maps/RockyPass.tscn'
-AUTHORING_MAP = 'res://examples/maps/AuthoringMap.tscn'
+ROCKY_PASS = 'res://content/labs/maps/RockyPass.tscn'
+AUTHORING_MAP = 'res://content/labs/maps/AuthoringMap.tscn'
 
 
 def build(target, root=ROOT):
@@ -105,7 +105,7 @@ def verify_map_export(godot):
         build(PROJECT, source)
         import_assets(godot, project)
         require_map_build(godot, project, ROCKY_PASS, '--format=compiled', '--verify')
-        (project / 'artifacts/maps/rocky-pass.ortmap.json').replace(project / 'content/scene-maps/rocky-pass.ortmap.json')
+        (project / 'artifacts/maps/rocky-pass.ortmap.json').replace(project / 'content/labs/maps/rocky-pass.ortmap.json')
         settings = project / 'project.godot'
         settings.write_text(settings.read_text(encoding='utf-8').replace(AUTHORING_PLUGIN, ''), encoding='utf-8')
         (project / '.godot').rename(staging / 'authoring-cache')
@@ -116,16 +116,16 @@ def verify_map_export(godot):
         menu_marker = 'OPENRTS_SCENE_MAP_MENU:PASS'
         simulation_marker = 'OPENRTS_SIMULATION:'
         check_map_run(godot, source, menu_marker, '--path', project, '--', '--verify-scene-map-menu')
-        compiled_args = ('--', '--map=res://content/scene-maps/rocky-pass.ortmap.json',
+        compiled_args = ('--', '--map=res://content/labs/maps/rocky-pass.ortmap.json',
                          '--mod=res://content/labs/rocky-pass-game.yaml', '--verify-simulation', '--ticks=8')
         loose_report = check_map_run(godot, source, simulation_marker, '--path', project, *compiled_args)
 
-        dependency = project / 'examples/maps/SceneDecoration.gd'
+        dependency = project / 'content/labs/maps/SceneDecoration.gd'
         dependency.rename(staging / dependency.name)
         result = subprocess.run([godot, '--headless', '--path', project, '--', '--check-scene-maps'],
                                 cwd=source, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 encoding='utf-8', errors='replace')
-        missing = 'missing dependency res://examples/maps/SceneDecoration.gd'
+        missing = 'missing dependency res://content/labs/maps/SceneDecoration.gd'
         if not result.returncode or missing not in result.stdout:
             print(result.stdout, end='', file=sys.stderr)
             raise RuntimeError('Scene map validation did not reject the missing dependency.')
@@ -191,11 +191,11 @@ def main():
                                 ('IsometricMountains', 'isometric-mountains'), ('IsometricHighway', 'isometric-highway')):
             decorated = SANDBOX / f'artifacts/maps/{artifact}.ortmap.json'
             editor_map = decorated.read_bytes()
-            require_map_build(godot, SANDBOX, f'res://examples/maps/{scene}.tscn', '--format=compiled', '--verify')
+            require_map_build(godot, SANDBOX, f'res://content/labs/maps/{scene}.tscn', '--format=compiled', '--verify')
             if decorated.read_bytes() != editor_map:
                 raise RuntimeError(f'{scene}: CLI decoration build differs from the verified editor preview.')
         check_map_run(godot, ROOT, 'OPENRTS_SIMULATION:', '--path', SANDBOX, '--',
-                      '--mod=res://content/labs/terrain-conditions-game.yaml', '--map=labs/terrain-conditions.yaml',
+                      '--mod=res://content/labs/terrain-conditions-game.yaml', '--map=labs/maps/terrain-conditions.yaml',
                       '--verify-simulation', '--ticks=8')
         require_map_build(godot, SANDBOX, ROCKY_PASS, '--format=compiled', '--verify')
         require_map_build(godot, SANDBOX, AUTHORING_MAP, '--format=bundle', '--verify', '--start=west',

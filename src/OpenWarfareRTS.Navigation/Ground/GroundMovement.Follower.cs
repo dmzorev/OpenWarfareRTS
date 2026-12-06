@@ -7,6 +7,8 @@ public sealed partial class GroundMovement
 {
     private readonly ref partial struct MovementTick
     {
+        private const int ProgressWindowTicks = 8;
+
         internal void Step(CancellationToken token)
         {
             if (_state._navigationGoals.Length < Count) Array.Resize(ref _state._navigationGoals, _entityHandles.Length);
@@ -17,7 +19,13 @@ public sealed partial class GroundMovement
             _state._localSearch.BeginTick(_navigation.Grid, _lower?.Grid);
             _navigation.ResetGroupMetrics();
             _state.GroupRouteBuildMilliseconds = 0; _state.GroupTranslating = false;
-            TryBulkStep();
+            var passageGate = _lower is null ? _state.PassageGate : null;
+            if (passageGate is null) TryBulkStep();
+            else
+            {
+                _state._bulkAllowed = false;
+                PreparePassage(passageGate);
+            }
             if (_navigation.UsesWeightedRoutes) PrepareWeightedRoutes(_navigation, token);
             else { PrepareGroupRoutes(token); PreparePointRoutes(token); }
             if (_lower is { } lower)
@@ -49,11 +57,21 @@ public sealed partial class GroundMovement
                         entityMotion.Moving = entitySpatial.Position != entityMotion.Target;
                         continue;
                     }
-                    bool waiting = _indices.TryGetValue(entityNavigation.YieldFor, out int requester) && _entityHandles[requester].Get<MotionState>().Moving &&
-                        DistanceSquared(entitySpatial.Position, _entityHandles[requester].Get<SpatialState>().Position) < 1536L * 1536 && Tick < entityNavigation.YieldDeadline;
                     if (entitySpatial.Position == entityNavigation.LocalTarget)
                     {
-                        if (waiting) { _state.NavigationWaitingCount++; continue; }
+                        if (_indices.TryGetValue(entityNavigation.YieldFor, out int requester))
+                        {
+                            var other = _entityHandles[requester];
+                            var otherPosition = other.Get<SpatialState>().Position;
+                            var otherMotion = other.Get<MotionState>();
+                            // Let a stalled pair past the outlet retry their routes before the yield deadline.
+                            bool stalledAtExit = passageGate is not null &&
+                                Tick - other.Get<NavigationAgentState>().LastProgressTick > ProgressWindowTicks &&
+                                passageGate.BeyondSameExit(entitySpatial.Position, entityMotion.Target, otherPosition, otherMotion.Target);
+                            if (otherMotion.Moving && !stalledAtExit &&
+                                DistanceSquared(entitySpatial.Position, otherPosition) < 1536L * 1536)
+                            { _state.NavigationWaitingCount++; continue; }
+                        }
                         entityNavigation.YieldFor = default; entityNavigation.YieldDeadline = 0; entityNavigation.Route = null;
                         entityMotion.Moving = entitySpatial.Position != entityMotion.Target;
                         continue;
@@ -72,13 +90,24 @@ public sealed partial class GroundMovement
                     if (entityNavigation.PathCursor < entityNavigation.PathLength) waypoint = Path(index)[entityNavigation.PathCursor];
                 }
                 waypoint = GroundPosition(waypoint, entitySpatial.Position.Elevation, grid);
+                int remainder = entityMotion.MovementRemainder;
                 var next = TerrainStep(entitySpatial.Position, ref entityMotion, type.Locomotor, waypoint, grid);
                 if (next == entitySpatial.Position) continue;
+                int entry = passageGate is not null && !type.Aircraft && type.Body.Kind != BodyKind.None
+                    ? passageGate.Entry(entitySpatial.Position, next, entityMotion.Target, type.Body) : 0;
+                if (entry != 0 && passageGate!.Hold(entry))
+                {
+                    entityMotion.MovementRemainder = remainder;
+                    entityNavigation.WaitTicks = 0;
+                    _state.NavigationWaitingCount++;
+                    continue;
+                }
                 bool terrain = ClearTerrain(type, entitySpatial.Position, next, grid);
                 EntityId blockedBy = default;
                 var body = terrain ? _motion.Resolve(entityIdentity.Id) : default;
                 if (terrain && _motion.ClearMove(body, next, out blockedBy))
                 {
+                    if (entry != 0) passageGate!.Entered();
                     entitySpatial.Position = next; entityNavigation.LastProgressTick = Tick;
                     _motion.SetEnd(body, next); entityNavigation.WaitTicks = 0;
                     if (entityNavigation.YieldFor.Value == 0 && next == entityMotion.Target) entityMotion.Moving = false;
@@ -122,6 +151,22 @@ public sealed partial class GroundMovement
                 _state.NavigationWaitingCount++;
             }
             if (movementStarted != 0) _state.NavigationMovementTicks = System.Diagnostics.Stopwatch.GetTimestamp() - movementStarted;
+        }
+
+        private void PreparePassage(PassageAdmission gate)
+        {
+            gate.BeginTick();
+            for (int i = 0; i < Count; i++)
+            {
+                var actor = _entityHandles[i];
+                var profile = _state._profiles[actor.Get<EntityIdentity>().Type];
+                if (profile.Aircraft || profile.Body.Kind == BodyKind.None || !_state._rules.IsOnMap(actor)) continue;
+                var motion = actor.Get<MotionState>();
+                ref var agent = ref actor.Get<NavigationAgentState>();
+                gate.Observe(actor.Get<SpatialState>().Position, motion.Target, profile.Body, motion.Moving,
+                    motion.Moving && Tick - agent.LastProgressTick <= ProgressWindowTicks);
+            }
+            gate.SelectDirection();
         }
 
         private void PreparePointRoutes(CancellationToken token)
@@ -210,7 +255,8 @@ public sealed partial class GroundMovement
             ref var bSpatial = ref b.Get<SpatialState>();
             ref var bMotion = ref b.Get<MotionState>();
             ref var bNavigation = ref b.Get<NavigationAgentState>();
-            if (!bMotion.Moving || bNavigation.YieldFor.Value != 0 || bSpatial.Position == bMotion.Target || Tick - bNavigation.LastProgressTick > 8) return false;
+            if (!bMotion.Moving || bNavigation.YieldFor.Value != 0 || bSpatial.Position == bMotion.Target ||
+                Tick - bNavigation.LastProgressTick > ProgressWindowTicks) return false;
             var aTarget = bNavigation.Route is { Crossings: not null } &&
                 a.Get<NavigationAgentState>().Route is { Crossings: not null, HasWaypoint: true } aRoute
                 ? aRoute.Waypoint : aMotion.Target;

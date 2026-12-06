@@ -46,10 +46,10 @@ howitzer:
 
 В Models точка `Muzzle: [x, y]` на части с указанным `Mount` задаётся в координатах исходного спрайта от верхнего левого угла, в диапазоне 0..1. Godot учитывает поворот части, её точку вращения и смещения родителей. Вспышка и первый кадр снаряда используют общий визуальный якорь. Для одиночных ракет таким якорем служит анимированная направляющая. Геометрия выстрела в симуляции остаётся независимой от спрайтов.
 
-[IndirectFire.tscn](../../../sandbox/examples/maps/IndirectFire.tscn) ставит колёсную гаубицу, РСЗО и пусковые баллистической и крылатой ракет напротив мишеней за диагональным обрывом. Сцену можно собрать через **Build and play map** или запустить из терминала.
+[IndirectFire.tscn](../../../sandbox/content/labs/maps/IndirectFire.tscn) ставит колёсную гаубицу, РСЗО и пусковые баллистической и крылатой ракет напротив мишеней за диагональным обрывом. Сцену можно собрать через **Build and play map** или запустить из терминала.
 
 ```sh
-./tools/dev.sh map-build res://examples/maps/IndirectFire.tscn --verify
+./tools/dev.sh map-build res://content/labs/maps/IndirectFire.tscn --verify
 ./tools/dev.sh run --map=res://artifacts/maps/indirect-fire.ortmap.json --mod=res://content/labs/indirect-fire-game.yaml
 ```
 

@@ -56,6 +56,7 @@ public sealed partial class GroundMovement(MovementProfile[] profiles, IGroundMo
     internal int NavigationReusedLocalFailures => _localSearch.Attempts - _localSearch.Searches;
     internal Action<LocalNavigationEvent>? ObserveLocalNavigation { get; set; }
     internal NavigationForecastObserver? ObserveNavigationForecast { get; set; }
+    internal PassageAdmission? PassageGate { get; set; }
 
     /// <summary>Advances a tick using the world's live handles, previously indexed bodies and canonical movement order.</summary>
     public void Step(NavigationMap map, NavigationMap? lower, MotionIndex index,
@@ -67,12 +68,14 @@ public sealed partial class GroundMovement(MovementProfile[] profiles, IGroundMo
     {
         writer.Write(_groupSlots.Length);
         foreach (var point in _groupSlots) { writer.Write(point.X); writer.Write(point.Y); }
+        PassageGate?.WriteState(writer);
     }
 
     public void SnapshotGroup(RuntimeArchive archive)
     {
         archive.Layout<WorldPosition>("X", "Y", "Elevation");
         archive.Fields(this, "_bulkAllowed", "_groupSlots");
+        PassageGate?.Snapshot(archive);
     }
 
     private static void EnsureSnapshotLayouts(RuntimeArchive archive, bool globalRoutes)

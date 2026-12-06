@@ -1,14 +1,11 @@
 Version: 1
 Title: OpenWarfare RTS Rocky Pass
 Rules:
-  - common/units
   - topdown/units
   - labs/ramp-units.yaml
-Terrain: [common/terrain.yaml, labs/ramp-locomotors.yaml]
-Armor: [common/armor.yaml]
-Weapons: [common/weapons]
-Models: [common/models]
-Effects:
-  - common/effects
-  - topdown/effects
-Settings: [common/settings]
+Terrain: [topdown/terrain.yaml, labs/ramp-locomotors.yaml]
+Armor: [topdown/armor.yaml]
+Weapons: [topdown/weapons]
+Models: [topdown/models]
+Effects: [topdown/effects]
+Settings: [common/settings, topdown/settings/match.yaml]

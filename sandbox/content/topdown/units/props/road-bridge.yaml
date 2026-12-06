@@ -1,0 +1,9 @@
+road-bridge:
+  Health: {HP: 125, Armor: Building}
+  Movement: {Enabled: false, Locomotor: infantry}
+  Presentation:
+    Model: road-bridge
+    Name: Мост
+    Animations: [idle]
+    Selectable: false
+    States: [bridge-deck]

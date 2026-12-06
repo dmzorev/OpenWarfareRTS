@@ -1,59 +1,20 @@
 Match:
-  DefaultMap: common/maps/skirmish.mapsource.json
-  DefaultStartSet: common/start-sets/supply.yaml
-  AiConfig: common/ai/skirmish-ai.yaml
+  DefaultMap: labs/maps/topdown-valley.mapsource.json
+  DefaultStartSet: topdown/start-sets/supply.yaml
+  AiConfig: topdown/ai/skirmish-ai.yaml
   AiProfile: combined-arms-skirmish
   Maps:
-    - Path: common/maps/skirmish.mapsource.json
+    - Path: labs/maps/topdown-valley.mapsource.json
       Title: Долина
       Description: Лесные островки и озеро разбивают открытую долину. Шоссе связывает подходы к шахтам и вышкам.
-    - Path: common/maps/crossroads.mapsource.json
-      Title: Перекрёсток
-      Description: Городские кварталы и вокзал у пересечения дорог. Три шахты лежат между стартовыми районами.
-    - Path: common/maps/riverside-station.mapsource.json
-      Title: Береговая станция
-      Description: Два разрушаемых моста соединяют посёлки. По обе стороны каждой переправы есть шахты.
-    - Path: scene-maps/terrain-authoring-sample.scenemap.json
+    - Path: labs/maps/terrain-authoring-sample.scenemap.json
       Title: Учебная карта Godot
       Description: Карта со сценой Godot, дорожными кистями и нейтральным заводом.
-    - Path: scene-maps/initial-properties-sample.scenemap.json
+    - Path: labs/maps/initial-properties-sample.scenemap.json
       Title: Начальные свойства
       Description: Раненый боец, ветеран и повёрнутая электростанция.
-    - Path: common/maps/north-lakes.mapsource.json
-      Title: Северные озёра
-      Description: Два озера оставляют три сухопутных маршрута. Шахты стоят между озёрами, вышки — на внешних берегах.
-    - Path: common/maps/forest-ring.mapsource.json
-      Title: Лесное кольцо
-      Description: Четыре просеки ведут к центральной поляне. Шахты стоят на подступах и в центре.
-    - Path: common/maps/salt-flats.mapsource.json
-      Title: Солончак
-      Description: Четыре песчаных спуска ведут с высоких берегов на дно высохшего озера. Узкое шоссе пересекает котловину.
-    - Path: common/maps/old-quarry.mapsource.json
-      Title: Царь горы
-      Description: Четыре базы на равнине, четыре шахты на песчаной террасе и узкие перевалы к двум шахтам и двум вышкам на вершине.
-    - Path: common/maps/basalt-terraces.mapsource.json
-      Title: Базальтовые террасы
-      Description: Две рампы поднимаются к шахтам и вышке на плато. Дополнительные шахты стоят на нижних обходах.
-    - Path: common/maps/red-canyons.mapsource.json
-      Title: Красные каньоны
-      Description: Два длинных хребта с рампами обрамляют низину. Шахты есть и наверху, и вдоль нижней дороги.
-    - Path: common/maps/lake-escarpment.mapsource.json
-      Title: Озёрный уступ
-      Description: Четыре висячих моста ведут с береговых уступов к острову. У каждого подъезда есть нефтяная вышка.
-    - Path: common/maps/three-passes.mapsource.json
-      Title: Три перевала
-      Description: Три пары стартов выходят к отдельным горным переходам. Дороги в двух ущельях связывают фронты.
-    - Path: common/maps/stone-crown.mapsource.json
-      Title: Каменная корона
-      Description: Восемь стартов вокруг высокого плато. Четыре рампы ведут к верхним шахтам и вышкам.
-    - Path: common/maps/great-rift.mapsource.json
-      Title: Большой разлом
-      Description: Базы на двух высоких уступах спускаются в речную долину. В её центре есть отдельный поднятый переход.
-    - Path: common/maps/tunnel-divide.mapsource.json
-      Title: Туннельный рубеж
-      Description: Два моста и рампы на плато связывают берега. Две независимые пары туннелей ведут между предгорьями.
   StartingSets:
-    - Path: common/start-sets/supply.yaml
+    - Path: topdown/start-sets/supply.yaml
       Title: Снабжение · центр, инженер и грузовик
     - Path: topdown/start-sets/infantry.yaml
       Title: Пехотный старт · площадка и два бойца

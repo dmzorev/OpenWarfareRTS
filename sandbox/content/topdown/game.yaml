@@ -1,17 +1,12 @@
 Version: 1
 Title: OpenWarfare RTS Topdown
-Rules:
-  - common/units
-  - topdown/units
-Terrain: [common/terrain.yaml]
-TerrainArtwork: common/terrain-artwork.yaml
-Armor: [common/armor.yaml]
-Weapons: [common/weapons]
-Models: [common/models]
-Effects:
-  - common/effects/effects.yaml
-  - common/effects/indirect-fire-effects.yaml
-  - topdown/effects/rocket-sprite-effects.yaml
+Rules: [topdown/units]
+Terrain: [topdown/terrain.yaml]
+TerrainArtwork: topdown/terrain-artwork.yaml
+Armor: [topdown/armor.yaml]
+Weapons: [topdown/weapons]
+Models: [topdown/models]
+Effects: [topdown/effects]
 Settings:
   - common/settings
   - topdown/settings

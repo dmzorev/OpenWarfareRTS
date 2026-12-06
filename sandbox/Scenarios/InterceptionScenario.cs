@@ -8,7 +8,7 @@ namespace OpenWarfareRTS.Samples;
 public static class InterceptionScenario
 {
     public const string Id = "interception-proving-ground";
-    public const string Map = "isometric/maps/interception.yaml";
+    public const string Map = "labs/maps/interception.yaml";
 
     public static MapMatch Load(UnitCatalog catalog, Func<string, ContentSource> read) =>
         GameMap.Load(read(Map), catalog).Prepare(new Dictionary<string, PlayerDefinition>(StringComparer.Ordinal)

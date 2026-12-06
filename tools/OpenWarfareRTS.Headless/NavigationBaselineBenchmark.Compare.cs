@@ -82,7 +82,7 @@ internal static partial class NavigationBaselineBenchmark
 
         var manifest = GameContent.LoadManifest(contentRoot, null);
         var catalog = manifest.LoadUnits();
-        var map = GameMap.Load(manifest.Files.Read("common/maps/old-quarry.yaml"), catalog);
+        var map = GameMap.Load(manifest.Files.Read("labs/maps/old-quarry.yaml"), catalog);
         yield return new("old-quarry", ticks, () =>
         {
             var grid = map.Grid;

@@ -1,3 +1,87 @@
+awacs:
+  Inherits: ^sprite
+  Model:
+    Icon: res://assets/icons/aircraft/awacs.png
+    States:
+      airborne: { Tint: [1, 1, 1] }
+    Parts:
+      body:
+        Resource: res://resources/units/awacs-top.tres
+        Size: [3.2, 3.2]
+        Facing: Body
+        HiddenWhen: [airborne]
+      flight:
+        Resource: res://resources/units/awacs-airborne-top.tres
+        Size: [3.2, 3.2]
+        Facing: Body
+        VisibleWhen: [airborne]
+    Animations:
+      idle: { Sequence: stand, Parts: [body, flight] }
+      move: { Sequence: stand, Parts: [body, flight] }
+
+attack-aircraft:
+  Inherits: ^sprite
+  Model:
+    Icon: res://assets/icons/aircraft/attack-aircraft.png
+    States:
+      airborne: { Tint: [1, 1, 1] }
+    Parts:
+      body:
+        Resource: res://resources/units/attack-aircraft-top.tres
+        Size: [3.2, 3.2]
+        Facing: Body
+        HiddenWhen: [airborne]
+      flight:
+        Resource: res://resources/units/attack-aircraft-airborne-top.tres
+        Size: [3.2, 3.2]
+        Facing: Body
+        VisibleWhen: [airborne]
+        Mount: main
+        MuzzleLocal: [0, 0.317, -1.13]
+    Animations:
+      idle: { Sequence: stand, Parts: [body, flight] }
+      move: { Sequence: stand, Parts: [body, flight] }
+      fire: { Sequence: stand, Parts: [body, flight], Flash: 0.1 }
+
+bomber:
+  Inherits: attack-aircraft
+  Model:
+    Icon: res://assets/icons/aircraft/bomber.png
+    Parts:
+      body:
+        Resource: res://resources/units/bomber-top.tres
+        Size: [4.2, 4.2]
+      flight:
+        Resource: res://resources/units/bomber-airborne-top.tres
+        Size: [4.2, 4.2]
+        MuzzleLocal: [0, 0.15, -0.04]
+    Animations:
+      fire: { Flash: 0 }
+
+interceptor:
+  Inherits: attack-aircraft
+  Model:
+    Icon: res://assets/icons/aircraft/interceptor.png
+    Parts:
+      body:
+        Resource: res://resources/units/interceptor-top.tres
+      flight:
+        Resource: res://resources/units/interceptor-airborne-top.tres
+        MuzzleLocal: [0.61, 0.21, -0.03]
+
+transport-aircraft:
+  Inherits: awacs
+  Model:
+    CargoParachute: res://assets/effects/cargo-parachute.png
+    Icon: res://assets/icons/aircraft/transport-aircraft.png
+    Parts:
+      body:
+        Resource: res://resources/units/transport-aircraft-top.tres
+        Size: [4.65, 4.65]
+      flight:
+        Resource: res://resources/units/transport-aircraft-airborne-top.tres
+        Size: [4.65, 4.65]
+
 iso-awacs:
   Inherits: awacs
   Model:

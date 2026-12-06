@@ -10,13 +10,13 @@
 
 ## Рабочий процесс
 
-1. В Godot открыть `res://examples/maps/TerrainAuthoringMap.tscn`. **Build scene-map bundle** сохраняет и публикует карту. **Build and play map** запускает Sandbox с готовым манифестом. Авторские карты используют эту кнопку для запуска. F6 открывает авторский корень напрямую и показывает диагностическое сообщение.
+1. В Godot открыть `res://content/labs/maps/TerrainAuthoringMap.tscn`. **Build scene-map bundle** сохраняет и публикует карту. **Build and play map** запускает Sandbox с готовым манифестом. Авторские карты используют эту кнопку для запуска. F6 открывает авторский корень напрямую и показывает диагностическое сообщение.
 2. Для запуска из меню указать путь к `.scenemap.json` в `Match.Maps` игрового манифеста. «Учебная карта Godot» зарегистрирована в Sandbox. Для локального запуска любого bundle доступен `--map`. Сетевой запуск scene-map запланирован для B6.
 3. Для поставки разместить манифест и проекцию под `res://content/`. Пресет **Scene Map Pack** упаковывает ресурсы Godot, YAML и проекции. Каталог `artifacts/` предназначен для локальных сборок. Команда экспорта проверяет установленные 2D compiled maps, 3D bundles и их ресурсы до упаковки. В PCK проверяются доступность ресурсов с учётом remap Godot, проекция и соответствие корня карты. Сверка хешей исходных файлов выполняется до упаковки. [Документация Godot по экспорту](https://docs.godotengine.org/en/stable/tutorials/export/exporting_projects.html).
 
 ```sh
-./tools/dev.sh scene-map res://examples/maps/TerrainAuthoringMap.tscn
-./tools/dev.sh headless --mod=topdown --map=scene-maps/terrain-authoring-sample.scenemap.json --ticks=32
+./tools/dev.sh scene-map res://content/labs/maps/TerrainAuthoringMap.tscn
+./tools/dev.sh headless --mod=topdown --map=labs/maps/terrain-authoring-sample.scenemap.json --ticks=32
 ./tools/dev.sh scene-map-pack /tmp/openrts.pck
 ./tools/dev.sh verify-map-export
 ```
@@ -33,8 +33,8 @@ CLI читает сохранённую `.tscn`, при необходимост
 
 | Профиль | Сборка с проверкой | Результат |
 |---|---|---|
-| 2D compiled map | `./tools/dev.sh map-build res://examples/maps/RockyPass.tscn --format=compiled --verify` | `res://artifacts/maps/rocky-pass.ortmap.json` |
-| 3D bundle | `./tools/dev.sh map-build res://examples/maps/AuthoringMap.tscn --format=bundle --verify --start=west --start-set=topdown/start-sets/infantry.yaml` | `res://artifacts/maps/scene-authoring-sample.scenemap.json` и проекция рядом |
+| 2D compiled map | `./tools/dev.sh map-build res://content/labs/maps/RockyPass.tscn --format=compiled --verify` | `res://artifacts/maps/rocky-pass.ortmap.json` |
+| 3D bundle | `./tools/dev.sh map-build res://content/labs/maps/AuthoringMap.tscn --format=bundle --verify --start=west --start-set=topdown/start-sets/infantry.yaml` | `res://artifacts/maps/scene-authoring-sample.scenemap.json` и проекция рядом |
 
 При `--verify` без `--start` skirmish использует все старты карты в порядке ID. На картах с более чем четырьмя кандидатами передайте от одного до четырёх `--start=ID`. Порядок аргументов задаёт порядок игроков. Без `--start-set` используется набор из настроек манифеста. Без `--verify` сборка проверяет игровой контент и размещённые объекты.
 

@@ -18,7 +18,7 @@
 
 ## Работа кистью и undo
 
-Dock получает palette из текущего LocomotionCatalog, отдельные terrain/visual selectors, режим слоя, square size, quarter-turn и ResourcePicker для `.tres` shaped brush. Пример — [RoadBrush.tres](../../sandbox/examples/maps/RoadBrush.tres). Это новый authoring Resource; YAML brush parser не дублируется и не расширяется. Общая семантика применения остаётся `TerrainLayout`.
+Dock получает palette из текущего LocomotionCatalog, отдельные terrain/visual selectors, режим слоя, square size, quarter-turn и ResourcePicker для `.tres` shaped brush. Пример — [RoadBrush.tres](../../sandbox/content/labs/maps/RoadBrush.tres). Это новый authoring Resource; YAML brush parser не дублируется и не расширяется. Общая семантика применения остаётся `TerrainLayout`.
 
 В режиме **Paint terrain** left drag проецируется лучом viewport Camera3D на плоскость карты. Между mouse samples добавляются промежуточные клетки; одинаковые anchors внутри одного drag не повторяются. Alt и обычная навигация камерой проходят редактору; Esc, right-click во время мазка, смена сцены, выключение painting/plugin отменяют незавершённый мазок.
 
@@ -58,7 +58,7 @@ Compile в addon теперь дополнительно проверяет **т
 
 ## Как проверить
 
-1. `./tools/dev.sh editor`; открыть [TerrainAuthoringMap.tscn](../../sandbox/examples/maps/TerrainAuthoringMap.tscn).
+1. `./tools/dev.sh editor`; открыть [TerrainAuthoringMap.tscn](../../sandbox/content/labs/maps/TerrainAuthoringMap.tscn).
 2. Открыть OpenWarfare RTS dock через Project → Tools → OpenWarfare RTS map authoring. Models и terrain preview включены по умолчанию; при необходимости нажать **Load type catalog** или **Reload Models and textures**.
 3. Включить **Paint terrain**, выбрать IDs/слой/размер и рисовать left drag. Для shaped brush загрузить RoadBrush.tres в picker; выбрать quarter-turn.
 4. Выделить Factory или `patrol/tank`, посмотреть физические gizmos/Inspector. Изменить Transform, проверить undo. Сохранить сцену и **Compile map**.

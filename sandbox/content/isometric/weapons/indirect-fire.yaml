@@ -1,0 +1,73 @@
+howitzer:
+  Weapon:
+    Projectile: Cannon
+    MinimumContact: Contact
+    Trajectory: Arc
+    TrajectoryHeight: 2304
+    ScatterRadius: 580
+    MinRange: 2048
+    Range: 16168
+    AcquireRange: 16168
+    TravelLimit: 18384
+    Speed: 320
+    SplashRadius: 768
+    Damage: 85
+    ReloadTicks: 72
+    WindupTicks: 3
+
+salvo-rocket:
+  Weapon:
+    Projectile: Missile
+    MinimumContact: Contact
+    Trajectory: Ballistic
+    TrajectoryHeight: 4096
+    Homing: false
+    ScatterRadius: 720
+    LaunchFan: 480
+    MinRange: 4072
+    Range: 14168
+    AcquireRange: 14168
+    TravelLimit: 20480
+    Speed: 340
+    SplashRadius: 440
+    Burst: 6
+    BurstIntervalTicks: 2
+    ReloadTicks: 100
+    WindupTicks: 2
+    Damage: 20
+
+cruise-missile:
+  Weapon:
+    Interceptable: { Health: 80, Armor: Missile, Categories: [munition] }
+    Projectile: Missile
+    MinimumContact: Contact
+    Trajectory: Cruise
+    TrajectoryHeight: 1536
+    Homing: true
+    MinRange: 4072
+    Range: 18192
+    AcquireRange: 18192
+    TravelLimit: 24576
+    Speed: 280
+    SplashRadius: 1224
+    ReloadTicks: 160
+    WindupTicks: 14
+    Damage: 220
+
+ballistic-missile:
+  Weapon:
+    Interceptable: { Health: 125, Armor: Missile, Categories: [munition] }
+    Projectile: Missile
+    MinimumContact: Contact
+    Trajectory: Ballistic
+    TrajectoryHeight: 5120
+    Homing: false
+    MinRange: 4072
+    Range: 22192
+    AcquireRange: 22192
+    TravelLimit: 26672
+    Speed: 228
+    SplashRadius: 1624
+    ReloadTicks: 220
+    WindupTicks: 26
+    Damage: 265

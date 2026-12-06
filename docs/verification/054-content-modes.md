@@ -20,8 +20,8 @@
 ```sh
 ./tools/dev.sh run --verify
 ./tools/dev.sh run --mod=topdown --verify
-./tools/dev.sh headless --mod=isometric --map=common/maps/skirmish.yaml --ticks=3
-./tools/dev.sh headless --mod=topdown --map=common/maps/skirmish.yaml --ticks=3
+./tools/dev.sh headless --mod=isometric --map=test/maps/skirmish.yaml --ticks=3
+./tools/dev.sh headless --mod=topdown --map=test/maps/skirmish.yaml --ticks=3
 ./tools/dev.sh run --check-scene-maps
 ./tools/dev.sh verify-authoring
 ./tools/dev.sh test

@@ -11,7 +11,7 @@ public partial class MapPreviewCapture : Node3D
         OpenRtsMap? root = null; MapEditorPreview? preview = null;
         try
         {
-            root = GD.Load<PackedScene>("res://examples/maps/TerrainAuthoringMap.tscn").Instantiate<OpenRtsMap>(); AddChild(root);
+            root = GD.Load<PackedScene>("res://content/labs/maps/TerrainAuthoringMap.tscn").Instantiate<OpenRtsMap>(); AddChild(root);
             var manifest = GameManifest.Load(ProjectSettings.GlobalizePath(root.ContentManifest)); var catalog = manifest.LoadUnits();
             var source = MapSceneExtractor.Extract(root); var identity = MapCompiler.Compile(source, catalog).GameplayFingerprint;
             preview = new(root, catalog, manifest.LoadModels()); preview.Apply(root, source);

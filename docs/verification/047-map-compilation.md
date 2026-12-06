@@ -33,11 +33,11 @@
 Успешны:
 
 ```sh
-./tools/dev.sh headless --map=common/maps/fixture.yaml --compile-map=/tmp/openrts-fixture.ortmap.json
+./tools/dev.sh headless --map=test/maps/fixture.yaml --compile-map=/tmp/openrts-fixture.ortmap.json
 ./tools/dev.sh headless --map=/tmp/openrts-fixture.ortmap.json --ticks=32
 ```
 
-После общей сборки исполнялись те же headless binaries без повторного build. Отдельно проверены компиляция [tiny mapsource](../../sandbox/content/common/maps/compilation-fixture.mapsource.json) и запуск его результата на 2 тиках.
+После общей сборки исполнялись те же headless binaries без повторного build. Отдельно проверены компиляция [tiny mapsource](../../sandbox/content/test/maps/compilation-fixture.mapsource.json) и запуск его результата на 2 тиках.
 
 Godot запущен с `--headless --path sandbox -- --verify-simulation --map=/tmp/openrts-fixture.ortmap.json --ticks=32`. Процесс завершился с code 0. M1 headless, compiled headless и compiled Godot дали одинаковый отчёт: tick 32, 3 entities, hash `F32969AC2EBC2531641DD5D0ABD2505CC93C31BF0FCC355017365DF51D3CE864`. [Отчёты хостов](047-map-compilation/hosts.json).
 

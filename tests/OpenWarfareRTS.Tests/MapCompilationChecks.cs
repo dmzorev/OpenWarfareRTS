@@ -11,7 +11,7 @@ internal static class MapCompilationChecks
         var topdown = new Lazy<GameManifest>(() => TestContent.Manifest("topdown/game.yaml"));
         var units = new Lazy<UnitCatalog>(() => topdown.Value.LoadUnits());
         static ContentSource Read(string name) => TestContent.Read(name);
-        var fixture = new Lazy<MapSource>(() => MapSource.FromM1(Read("common/maps/fixture.yaml"), units.Value));
+        var fixture = new Lazy<MapSource>(() => MapSource.FromM1(Read("maps/fixture.yaml"), units.Value));
         var players = new Dictionary<string, PlayerDefinition> { ["blue"] = new(1, "Blue"), ["red"] = new(2, "Red") };
         static MapSource Copy(MapSource s, MapLayer? terrain = null, MapLayer? visual = null,
             IReadOnlyList<MapSlotSource>? slots = null, IReadOnlyList<MapObjectSource>? objects = null) =>
@@ -438,13 +438,13 @@ internal static class MapCompilationChecks
             var catalog = units.Value;
             foreach (string path in new[] { "fixture", "skirmish", "crossroads", "riverside-station" })
             {
-                var input = Read($"common/maps/{path}.yaml");
+                var input = Read($"maps/{path}.yaml");
                 var legacy = GameMap.Load(input, catalog);
                 var compiled = MapCompiler.Compile(MapSource.Read(new("source.mapsource.json", MapSource.FromM1(input, catalog).Write())), catalog);
                 var loaded = GameMap.Load(new("test.ortmap.json", compiled.Write()), catalog);
                 var assignments = legacy.Slots.Select((id, i) => (id, player: new PlayerDefinition((uint)i + 1, "Player " + (i + 1))))
                     .ToDictionary(p => p.id, p => p.player);
-                var set = legacy.IsSkirmish ? StartingSet.Load(Read(MapScenario.DefaultStartSet)) : null;
+                var set = legacy.IsSkirmish ? StartingSet.Load(Read(TestContent.DefaultStartSet)) : null;
                 using var first = legacy.Prepare(assignments, set, 77).CreateWorld(1);
                 using var second = loaded.Prepare(assignments.Reverse().ToDictionary(), set, 77).CreateWorld(4);
                 for (int tick = 0; tick <= 32; tick++)
@@ -464,13 +464,13 @@ internal static class MapCompilationChecks
         {
             var live = LiveContent.Manifest("isometric/game.yaml");
             var rules = live.LoadUnits();
-            foreach (var (file, count) in new[] { ("riverside-station.yaml", 2), ("lake-escarpment.mapsource.json", 4) })
+            foreach (var (file, count) in new[] { ("labs/maps/riverside-station.yaml", 2), ("isometric/maps/lake-escarpment.mapsource.json", 4) })
             {
-                var input = LiveContent.Read($"common/maps/{file}");
+                var input = LiveContent.Read(file);
                 var source = file.EndsWith(".yaml", StringComparison.Ordinal) ? MapSource.FromM1(input, rules) : MapSource.Read(input);
                 var compiled = MapCompiler.Compile(MapSource.Read(new("bridge source", source.Write())), rules);
                 var loaded = MapCompiler.Read(new("bridge artifact", compiled.Write()), rules);
-                bool suspension = file == "lake-escarpment.mapsource.json";
+                bool suspension = count == 4;
                 if (suspension)
                 {
                     var plain = new MapSource(source.Id, source.IsSkirmish, source.Width, source.Height, source.Terrain,
@@ -521,9 +521,9 @@ internal static class MapCompilationChecks
 
         test("Maps shipped: Tunnel Divide keeps two independent tunnel routes and two bridge crossings", () =>
         {
-            var manifest = LiveContent.Manifest("topdown/game.yaml");
+            var manifest = LiveContent.Manifest("isometric/game.yaml");
             var rules = manifest.LoadUnits();
-            const string path = "common/maps/tunnel-divide.mapsource.json";
+            const string path = "isometric/maps/tunnel-divide.mapsource.json";
             var map = GameMap.Load(manifest.Files.Read(path), rules);
             var set = StartingSet.Load(manifest.Files.Read(manifest.Settings.Match.DefaultStartSet));
             var assignments = new Dictionary<string, PlayerDefinition> { ["west"] = new(1, "West"), ["east"] = new(2, "East") };
@@ -659,13 +659,13 @@ internal static class MapCompilationChecks
         test("Maps compiled: tiny independent fixture and rejected start configuration remain separate contracts", () =>
         {
             var catalog = units.Value;
-            var tiny = MapCompiler.Compile(MapSource.Read(Read("common/maps/compilation-fixture.mapsource.json")), catalog);
+            var tiny = MapCompiler.Compile(MapSource.Read(Read("maps/compilation-fixture.mapsource.json")), catalog);
             using var world = tiny.Map.Prepare(players).CreateWorld();
             NavigationChecks.Check(world.Count == 2 && world.Width == 4096 && world.Depth == 3072, "Independent fixture was not usable.");
-            var skirmish = MapCompiler.Compile(MapSource.FromM1(Read(MapScenario.DefaultMap), catalog), catalog).Map;
+            var skirmish = MapCompiler.Compile(MapSource.FromM1(Read(TestContent.DefaultMap), catalog), catalog).Map;
             var invalid = StartingSet.Load(new("invalid-start.yaml", "version: 1\nid: invalid\ncredits: 0\nunits:\n  - {type: rifleman, offset: [536870912, 0]}\n"));
             NavigationChecks.Reject<ContentException>(() => skirmish.Prepare(players, invalid));
-            using var valid = skirmish.Prepare(players, StartingSet.Load(Read(MapScenario.DefaultStartSet))).CreateWorld();
+            using var valid = skirmish.Prepare(players, StartingSet.Load(Read(TestContent.DefaultStartSet))).CreateWorld();
             NavigationChecks.Check(valid.Count > 2, "A rejected configuration invalidated the reusable map.");
         });
     }

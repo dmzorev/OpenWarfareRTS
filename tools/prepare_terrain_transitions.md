@@ -36,4 +36,4 @@
 | Трава и бетон | `GrassConcrete` | Угловатый | `grass` |
 | Грязь и бетон | `MudConcrete` | Угловатый | `mud` |
 
-См. [редактирование и сборку карт Godot](../docs/map-authoring.md) и [сцену DiagonalTransitions](../sandbox/examples/maps/DiagonalTransitions.tscn).
+См. [редактирование и сборку карт Godot](../docs/map-authoring.md) и [сцену DiagonalTransitions](../sandbox/content/labs/maps/DiagonalTransitions.tscn).

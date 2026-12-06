@@ -79,7 +79,7 @@ Godot рисует трассеры, попадания и снаряды пак
 
 ## Пример объявления
 
-Манифест игры указывает `Armor: [common/armor.yaml]`. Файл `common/armor.yaml` содержит список типов и броню по умолчанию.
+Манифест игры указывает `Armor: [isometric/armor.yaml]`. Файл `isometric/armor.yaml` содержит список типов и броню по умолчанию.
 
 ```yaml
 Types: [Living, Light, Mechanical, Building]

@@ -155,7 +155,7 @@ internal static class ConfigurationChecks
             using var original = match.CreateWorld();
             Check(world.TickRate == 40 && world.SpeedPerTick == 64 && original.TickRate == 25 && original.SpeedPerTick == 128, "Settings did not reach world");
             Check(world.Report().StateHash != original.Report().StateHash, "World settings are absent from state hash");
-            var fixedMatch = MapScenario.Load(catalog, files.Read, "common/maps/fixture.yaml", defaultStartSetPath: "unused.yaml");
+            var fixedMatch = MapScenario.Load(catalog, files.Read, "test/maps/fixture.yaml", defaultStartSetPath: "unused.yaml");
             Check(fixedMatch.UnitCount > 0, "Default starting set was forced on a fixed map");
         });
         test("Configuration: isometric mod applies its model overrides to its game catalog", () =>
@@ -203,10 +203,18 @@ internal static class ConfigurationChecks
             {
                 var manifest = GameManifest.Load(files, mod.Manifest);
                 var sources = manifest.Rules.Concat(manifest.Terrain).Concat(manifest.Weapons).Concat(manifest.Models)
-                    .Concat(manifest.Icons).Concat(manifest.Effects).Select(source => source.Name);
-                Check(sources.All(name => name.StartsWith("common/", StringComparison.Ordinal) ||
-                    name.StartsWith(mod.Id + "/", StringComparison.Ordinal)),
-                    $"Mod '{mod.Id}' depends on another mode: " + string.Join(", ", sources));
+                    .Concat(manifest.Icons).Concat(manifest.Effects).Select(source => source.Name)
+                    .Append(manifest.ReadTerrainArtwork()!.Name);
+                bool Owns(string path) => path.StartsWith(mod.Id + "/", StringComparison.Ordinal);
+                Check(sources.All(Owns), $"Mod '{mod.Id}' reads definitions outside its catalog: " + string.Join(", ", sources));
+                var match = manifest.Settings.Match;
+                Check(match.StartingSets.Select(choice => choice.Path).Append(match.DefaultStartSet).Append(match.AiConfig).All(Owns),
+                    $"Mod '{mod.Id}' reads a starting set or AI profile outside its catalog.");
+                Check(match.Maps.Select(choice => choice.Path).Append(match.DefaultMap).All(path => Owns(path) ||
+                    mod.Id == "topdown" && path.StartsWith("labs/maps/", StringComparison.Ordinal)),
+                    $"Mod '{mod.Id}' reads another mode's maps.");
+                foreach (var choice in match.Maps)
+                    files.Read(choice.Path);
             }
             Check(GameManifest.Load(files, mods.Require("isometric").Manifest).Settings.Presentation.Camera == GameCamera.Isometric,
                 "The isometric mode lost its camera");

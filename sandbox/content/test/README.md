@@ -1,24 +1,19 @@
 # Stable test content
 
-This directory is a frozen snapshot of the content required by unit tests and
-fast headless checks. Game changes under `common`, `topdown` or `isometric` do
-not affect these files.
+These frozen catalogs and maps support unit tests and fast headless checks.
 
-- `topdown/game.yaml` — full test catalog with models, for the bulk of unit tests.
-- `isometric/game.yaml` — unit/weapon/terrain snapshot for isometric-specific tests;
-  it intentionally has no Models because it is used by headless hosts.
-- `common/` — copied rules, terrain, weapons, models, selected maps, start sets
-  and the AI profile.
-- `topdown/` and `isometric/` — copied mode-specific rules and start sets.
+- `topdown/` holds the test rules, weapons, models, terrain, AI and starting sets for the main test suite.
+- `isometric/` holds a separate catalog for isometric gameplay checks.
+- `settings/` holds the simulation and sensor settings used by both test catalogs.
+- `maps/` holds curated map fixtures.
 
-Regenerate deliberately with:
+To deliberately adopt live catalog changes, run:
 
 ```sh
 python3 tools/update_test_content.py
 ```
 
-Then review the snapshot diff; tests may need new expectations when intentionally
-adopting changed game data. Load a snapshot explicitly with:
+Review the snapshot diff and update the affected expectations. Edit the map fixtures separately. To launch a snapshot:
 
 ```sh
 ./tools/dev.sh headless --mod=res://content/test/topdown/game.yaml --buildings --ticks=24

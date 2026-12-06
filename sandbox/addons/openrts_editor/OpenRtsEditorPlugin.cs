@@ -93,7 +93,7 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
     }
 
     private OpenRtsMap Root() => EditorInterface.Singleton.GetEditedSceneRoot() as OpenRtsMap
-        ?? throw new ArgumentException("The edited scene root must be OpenRtsMap. Open examples/maps/AuthoringMap.tscn or create a new empty scene.");
+        ?? throw new ArgumentException("The edited scene root must be OpenRtsMap. Open content/labs/maps/AuthoringMap.tscn or create a new empty scene.");
 
     private static Node EditedMap() => EditorInterface.Singleton.GetEditedSceneRoot() switch
     {

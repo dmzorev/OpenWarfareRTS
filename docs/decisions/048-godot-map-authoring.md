@@ -54,10 +54,10 @@ Native Duplicate/Paste также доступны, но Godot копирует 
 
 ## Работа в Sandbox
 
-1. `./tools/dev.sh editor`; открыть `res://examples/maps/AuthoringMap.tscn`.
+1. `./tools/dev.sh editor`; открыть `res://content/labs/maps/AuthoringMap.tscn`.
 2. Если dock скрыт: Project → Tools → **OpenWarfare RTS map authoring**, либо Editor → Editor Docks → OpenWarfare RTS. Если plugin выключен — включить **OpenWarfare RTS Map Authoring** в Project Settings → Plugins после сборки C#.
 3. **Load type catalog**, выбрать тип, **Add object**. Выделять, двигать в 3D viewport и менять TypeId/OwnerSlot/Order в Inspector. Для старта — **Add start**, затем StartId/Reverse и Transform.
-4. Группу можно сохранить обычным Save Branch as Scene и использовать несколько раз с разными InstanceId/Order. Пример — [AuthoringSquad.tscn](../../sandbox/examples/maps/AuthoringSquad.tscn).
+4. Группу можно сохранить обычным Save Branch as Scene и использовать несколько раз с разными InstanceId/Order. Пример — [AuthoringSquad.tscn](../../sandbox/content/labs/maps/AuthoringSquad.tscn).
 5. Сохранить сцену; **Extract source** и/или **Compile map**. Пример пишет в `res://artifacts/maps/scene-authoring-sample.*` (ignored).
 6. Запустить проекцию независимым host:
 

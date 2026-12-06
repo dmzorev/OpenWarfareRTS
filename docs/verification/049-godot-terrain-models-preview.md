@@ -14,7 +14,7 @@
 
 ## Новые проверки
 
-[MapTerrainChecks](../../sandbox/Verification/MapTerrainChecks.cs) проверяет отдельные слои, sparse/rotated brush, retain пустых полей, порядок перекрытия, восстановление base при снятии strokes, malformed arrays, duplicate StrokeId, выход за bounds и unknown terrain. Рисование между редкими mouse samples не оставляет дыр. PackedScene сохраняет Resource strokes; исходный preset не сохраняется как изменяемый массив кисти. [Новый sample](../../sandbox/examples/maps/TerrainAuthoringMap.tscn) загружается и компилируется с четырьмя authored objects, двумя starts и shaped brushes.
+[MapTerrainChecks](../../sandbox/Verification/MapTerrainChecks.cs) проверяет отдельные слои, sparse/rotated brush, retain пустых полей, порядок перекрытия, восстановление base при снятии strokes, malformed arrays, duplicate StrokeId, выход за bounds и unknown terrain. Рисование между редкими mouse samples не оставляет дыр. PackedScene сохраняет Resource strokes; исходный preset не сохраняется как изменяемый массив кисти. [Новый sample](../../sandbox/content/labs/maps/TerrainAuthoringMap.tscn) загружается и компилируется с четырьмя authored objects, двумя starts и shaped brushes.
 
 [MapTerrainEditorChecks](../../sandbox/addons/openrts_editor/Tests/MapTerrainEditorChecks.cs) вместе с B2 checks проверяет:
 

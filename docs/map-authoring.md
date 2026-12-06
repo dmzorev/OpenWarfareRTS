@@ -6,12 +6,12 @@ YAML позволяет задать карту непосредственно �
 
 ## Запуск и компиляция YAML-карт
 
-Штатный skirmish читает [исходник карты «Долина»](../sandbox/content/common/maps/skirmish.mapsource.json) и [стартовый набор](../sandbox/content/common/start-sets/supply.yaml). Карта задаёт грунт, нейтральные объекты и точки старта. Набор задаёт кредиты игроков и состав сил с точными смещениями от стартовой точки. Для карты с готовой расстановкой используйте `kind: fixture` и именованные слоты владельцев.
+Штатный skirmish читает [исходник карты «Долина»](../sandbox/content/isometric/maps/skirmish.mapsource.json) и [стартовый набор](../sandbox/content/isometric/start-sets/supply.yaml). Карта задаёт грунт, нейтральные объекты и точки старта. Набор задаёт кредиты игроков и состав сил с точными смещениями от стартовой точки. Для карты с готовой расстановкой используйте `kind: fixture` и именованные слоты владельцев.
 
 ```sh
-./tools/dev.sh run --map=common/maps/fixture.yaml
+./tools/dev.sh run --map=test/maps/fixture.yaml
 ./tools/dev.sh run --skirmish --start-set=isometric/start-sets/infantry.yaml
-./tools/dev.sh headless --map=common/maps/skirmish.mapsource.json --start-set=isometric/start-sets/infantry.yaml --ticks=25
+./tools/dev.sh headless --map=isometric/maps/skirmish.mapsource.json --start-set=isometric/start-sets/infantry.yaml --ticks=25
 ```
 
 Относительные пути к картам и стартовым наборам отсчитываются от `sandbox/`. После редактирования карты запустите её заново. При прямом запуске оба хоста назначают до восьми игроков по порядку имён слотов. Флаги `--skirmish` и `--map` запускают матч сразу. Для конечного прогона в Godot добавьте `--verify-simulation` и `--ticks`. [Формат и правила загрузки](research/game-maps/README.md).
@@ -19,21 +19,21 @@ YAML позволяет задать карту непосредственно �
 Скомпилировать базовую карту и проверить результат можно в headless.
 
 ```sh
-./tools/dev.sh headless --map=common/maps/fixture.yaml --compile-map=/tmp/fixture.ortmap.json
+./tools/dev.sh headless --map=test/maps/fixture.yaml --compile-map=/tmp/fixture.ortmap.json
 ./tools/dev.sh headless --map=/tmp/fixture.ortmap.json --ticks=32
 ```
 
-Карты `.mapsource.json` можно открыть через `--map`, добавить в `Match.Maps` или предварительно скомпилировать. При прямой загрузке оба хоста компилируют их под активный манифест. [Пример MapSource](../sandbox/content/common/maps/compilation-fixture.mapsource.json) · [Контракт компиляции](decisions/047-map-compilation.md).
+Карты `.mapsource.json` можно открыть через `--map`, добавить в `Match.Maps` или предварительно скомпилировать. При прямой загрузке оба хоста компилируют их под активный манифест. [Пример MapSource](../sandbox/content/test/maps/compilation-fixture.mapsource.json) · [Контракт компиляции](decisions/047-map-compilation.md).
 
 ## Редактор Godot
 
-Запустите `./tools/dev.sh editor`. В sandbox опциональный addon OpenWarfare RTS Map Authoring включён по умолчанию. Для обзора возможностей откройте [AuthoringMap](../sandbox/examples/maps/AuthoringMap.tscn) или [TerrainAuthoringMap](../sandbox/examples/maps/TerrainAuthoringMap.tscn). В редакторе доступны повторно используемые группы, предпросмотр Models, тел и footprint. [Узлы и Inspector](decisions/048-godot-map-authoring.md) · [Кисти и предпросмотр](decisions/049-godot-terrain-models-preview.md) · [Стартовые свойства](decisions/051-map-initial-properties.md).
+Запустите `./tools/dev.sh editor`. В sandbox опциональный addon OpenWarfare RTS Map Authoring включён по умолчанию. Для обзора возможностей откройте [AuthoringMap](../sandbox/content/labs/maps/AuthoringMap.tscn) или [TerrainAuthoringMap](../sandbox/content/labs/maps/TerrainAuthoringMap.tscn). В редакторе доступны повторно используемые группы, предпросмотр Models, тел и footprint. [Узлы и Inspector](decisions/048-godot-map-authoring.md) · [Кисти и предпросмотр](decisions/049-godot-terrain-models-preview.md) · [Стартовые свойства](decisions/051-map-initial-properties.md).
 
 ### Нативное 2D-редактирование
 
 Чтобы начать 2D-карту, откройте пустую сцену и выберите **New top-down map** или **New isometric map** в панели OpenWarfare RTS. Рисуйте на `Terrain` обычными инструментами TileMapLayer. В панели можно выбрать тип и владельца нового объекта, добавить старт и дублировать маркеры. Положения и свойства маркеров редактируются в Inspector. Для skirmish доступны нейтральные объекты, для fixture также доступны владельцы из `FixtureSlots`.
 
-**Add reusable group** создаёт `OpenRtsMapGroup2D`. Добавляйте объекты, старты и вложенные группы в выбранную группу. Сохраните группу как отдельную сцену и добавляйте её как `PackedScene`. У каждого экземпляра должны быть свой `InstanceId` и свой `Order` в родительском контексте. Компилятор собирает ID по цепочке контекстов, например `squad/section/rifle`, и размещает объекты в порядке групп и локальных `Order`. Имена узлов можно менять. Применяйте к маркерам и их предкам только смещение, а поворот игрового footprint задавайте через `QuarterTurns`. **Editable Children** позволяет настроить свойства отдельного экземпляра в Inspector. **Duplicate selected** назначает копии новый внешний ID и сохраняет локальные ID и переопределения. Для повторов после обычного копирования есть **Repair IDs and order**. [Пример группы для изометрии](../sandbox/examples/maps/AuthoringSquad2D.tscn)
+**Add reusable group** создаёт `OpenRtsMapGroup2D`. Добавляйте объекты, старты и вложенные группы в выбранную группу. Сохраните группу как отдельную сцену и добавляйте её как `PackedScene`. У каждого экземпляра должны быть свой `InstanceId` и свой `Order` в родительском контексте. Компилятор собирает ID по цепочке контекстов, например `squad/section/rifle`, и размещает объекты в порядке групп и локальных `Order`. Имена узлов можно менять. Применяйте к маркерам и их предкам только смещение, а поворот игрового footprint задавайте через `QuarterTurns`. **Editable Children** позволяет настроить свойства отдельного экземпляра в Inspector. **Duplicate selected** назначает копии новый внешний ID и сохраняет локальные ID и переопределения. Для повторов после обычного копирования есть **Repair IDs and order**. [Пример группы для изометрии](../sandbox/content/labs/maps/AuthoringSquad2D.tscn)
 
 **2D Models + bodies and footprints** показывает статические спрайты из Models, физические контуры и повёрнутый footprint. Голубой контур показывает тело, синие клетки блокируют проход, оранжевые запрещают остановку, розовая диагональ отмечает клетку, которую нельзя выбрать целью. Красный отмечает ошибку размещения. Выберите стартовый набор в панели, чтобы увидеть его offsets, включая разворот `Reverse`. При выборе стартов в диалоге запуска предпросмотр показывает выбранные слоты. На рельефе маркеры остаются на плане XY, а рядом с поднятыми позициями показана вычисленная игровая высота.
 
@@ -41,29 +41,29 @@ YAML позволяет задать карту непосредственно �
 
 **2D relief seams and height steps** сравнивает высоты на общих гранях клеток. Красным выделяются несовпадающие стыки вдоль уклона, синим обозначаются остальные перепады, включая намеренные обрывы. Список показывает первые 512 граней, выбор строки подсвечивает клетку. Некорректный переворот или транспонирование рампы отклоняется при сборке. **Select error source** выбирает слой с ошибкой и подсвечивает координаты.
 
-В обоих 2D-шаблонах **Terrain → Terrains → Connect** подбирает переходы между **Grass** и **Dirt (visual)**. Четыре точных диагонали находятся в нижнем ряду **Tiles**. Выбирайте готовый тайл нужного направления. Трава, грунт и переходы этой кисти имеют один игровой тип `grass`. Ручной тайл дороги в том же ряду задаёт `road`. Готовый переход можно открыть и запустить через **Build and play map**. Атласы и текстурные ресурсы собираются из штатных текстур Godot-скриптом. [Сцена DiagonalTransitions](../sandbox/examples/maps/DiagonalTransitions.tscn) · [Инструкция генератора переходов](../tools/prepare_terrain_transitions.md).
+В обоих 2D-шаблонах **Terrain → Terrains → Connect** подбирает переходы между **Grass** и **Dirt (visual)**. Четыре точных диагонали находятся в нижнем ряду **Tiles**. Выбирайте готовый тайл нужного направления. Трава, грунт и переходы этой кисти имеют один игровой тип `grass`. Ручной тайл дороги в том же ряду задаёт `road`. Готовый переход можно открыть и запустить через **Build and play map**. Атласы и текстурные ресурсы собираются из штатных текстур Godot-скриптом. [Сцена DiagonalTransitions](../sandbox/content/labs/maps/DiagonalTransitions.tscn) · [Инструкция генератора переходов](../tools/prepare_terrain_transitions.md).
 
 ### Игровые карты
 
-Основные карты обоих режимов находятся в `sandbox/content/common/maps` в формате `.mapsource.json`. Слои `terrain` и `surface` задают игровую геометрию, `visual` хранит кисти, а `decorations.placements` хранит точную раскладку моделей. В источнике шоссе остаётся кистью `highway`, `highway-wide` или `highway-marked`. При сборке компилятор подставляет оформленные повороты и перекрёстки.
+Карты основного режима находятся в `sandbox/content/isometric/maps` в формате `.mapsource.json`. Карты для тестов лежат в `content/test/maps`, полигоны и учебные карты — в `content/labs/maps`. Слои `terrain` и `surface` задают игровую геометрию, `visual` хранит кисти, а `decorations.placements` хранит точную раскладку моделей. В источнике шоссе остаётся кистью `highway`, `highway-wide` или `highway-marked`. При сборке компилятор подставляет оформленные повороты и перекрёстки.
 
 «Береговая станция» и «Озёрный уступ» используют визуальную кисть `water-surface` на клетках `water`, включая воду под мостами. Godot строит по этим клеткам отдельный водный слой и смягчает береговую кромку. Кисть `shore-sand` на соседнем грунте задаёт песчаный берег. Остальные участки берега получают кромку по типу грунта. Цвет мелководья зависит от расстояния до берега. Высота и проходимость остаются в игровых слоях карты.
 
-В [«Туннельном рубеже»](../sandbox/content/common/maps/tunnel-divide.mapsource.json) два моста и дорога через плато связывают берега. Северная и южная пары туннельных входов используют разные `transitNetwork`.
+В [«Туннельном рубеже»](../sandbox/content/isometric/maps/tunnel-divide.mapsource.json) два моста и дорога через плато связывают берега. Северная и южная пары туннельных входов используют разные `transitNetwork`.
 
 Для висячего моста добавьте `suspension` после оси в массиве `bridge` нейтрального объекта. Пример `[44, 42, 14, 4, "x", "suspension"]` задаёт пролёт длиной 14 и шириной 4 клетки. Высота плоских клеток пролёта задаёт высоту настила. В игре под поднятым настилом отображается вода на нулевой отметке. Такой стиль добавляет башни и тросы и сохраняет игровой отпечаток той же геометрии.
 
 ### Декорации леса и гор
 
-Откройте [TerrainDecorationMap](../sandbox/examples/maps/TerrainDecorationMap.tscn) или свою 2D-карту. В стандартных TileSet лес и горы находятся в нижнем ряду **Tiles**, справа от дороги. На существующей карте с `forest` и `mountains` нажмите **Generate terrain decorations**. После этого предпросмотр обновляется при рисовании грунта. `DecorationSeed` в Inspector меняет раскладку, а значение `-1` выключает автоматическую расстановку.
+Откройте [TerrainDecorationMap](../sandbox/content/labs/maps/TerrainDecorationMap.tscn) или свою 2D-карту. В стандартных TileSet лес и горы находятся в нижнем ряду **Tiles**, справа от дороги. На существующей карте с `forest` и `mountains` нажмите **Generate terrain decorations**. После этого предпросмотр обновляется при рисовании грунта. `DecorationSeed` в Inspector меняет раскладку, а значение `-1` выключает автоматическую расстановку.
 
-В [IsometricForest](../sandbox/examples/maps/IsometricForest.tscn) лесные клетки автоматически получают дуб (`trees`), берёзу (`trees-small`) или сосну (`tree-pine`). Изометрический мод рисует деревья 3D-мешами, а 2D-редактор показывает их изометрические изображения из тех же моделей. Для запуска откройте сцену и нажмите **Build and play map**. [Модели и генератор](assets/README.md#деревья-для-изометрической-карты)
+В [IsometricForest](../sandbox/content/labs/maps/IsometricForest.tscn) лесные клетки автоматически получают дуб (`trees`), берёзу (`trees-small`) или сосну (`tree-pine`). Изометрический мод рисует деревья 3D-мешами, а 2D-редактор показывает их изометрические изображения из тех же моделей. Для запуска откройте сцену и нажмите **Build and play map**. [Модели и генератор](assets/README.md#деревья-для-изометрической-карты)
 
-На [IsometricMountains](../sandbox/examples/maps/IsometricMountains.tscn) автодекор сначала подбирает широкий хребет 6×6 и плато 6×4. Г-образный отрог 5×4 и П-образный цирк 5×5 обрамляют свободные участки. Седловина 6×2 предпочитает стыковаться обеими короткими сторонами с горными клетками, а осыпь 4×2 спускается в сторону открытого грунта. Небольшие пики, гребни и одиночные скалы заполняют оставшиеся горные клетки. Профили соседних моделей совпадают по общей грани. Автодекор сохраняет игровой грунт и учитывает ручные штампы, исключения и размещённые игровые объекты.
+На [IsometricMountains](../sandbox/content/labs/maps/IsometricMountains.tscn) автодекор сначала подбирает широкий хребет 6×6 и плато 6×4. Г-образный отрог 5×4 и П-образный цирк 5×5 обрамляют свободные участки. Седловина 6×2 предпочитает стыковаться обеими короткими сторонами с горными клетками, а осыпь 4×2 спускается в сторону открытого грунта. Небольшие пики, гребни и одиночные скалы заполняют оставшиеся горные клетки. Профили соседних моделей совпадают по общей грани. Автодекор сохраняет игровой грунт и учитывает ручные штампы, исключения и размещённые игровые объекты.
 
 На рельефных картах деревья стоят на ровных площадках на высоте клетки, включая плато. На рампах и клетках с раздельным грунтом расстановка пропускается. Для отвесных скал используйте клетки с заданной вершиной. Переходы грунта и вариации текстур работают и на возвышенных площадках.
 
-Авиация заранее набирает высоту над клетками `mountains`. Высоту препятствия задаёт `FlightObstacleHeight` в [terrain.yaml](../sandbox/content/common/terrain.yaml). Значение 4864 мировых единицы покрывает самый высокий меш полигона (4595). Для новой модели с более высокой вершиной проверьте этот предел. После изменения игрового каталога пересоберите карту.
+Авиация заранее набирает высоту над клетками `mountains`. Высоту препятствия задаёт `FlightObstacleHeight` в [terrain.yaml](../sandbox/content/isometric/terrain.yaml). Значение 4864 мировых единицы покрывает самый высокий меш полигона (4595). Для новой модели с более высокой вершиной проверьте этот предел. После изменения игрового каталога пересоберите карту.
 
 Включите **Stamp decorations (left click)**, выберите вариант и щёлкните по клетке. Штамп задаёт грунт во всех клетках своей формы. **Exclude from auto-decoration** резервирует одну клетку. **Clear stamp or exclusion** снимает ручную правку и восстанавливает базовый грунт. Большой штамп можно удалить щелчком по любой занятой им клетке. Для выхода из режима штампа нажмите Esc. Ручные правки доступны в Undo/Redo.
 
@@ -75,7 +75,7 @@ YAML позволяет задать карту непосредственно �
 
 ### Автоматические кисти для грунта
 
-При включённом `DecorationSeed` плоские карты используют [terrain-artwork.yaml](../sandbox/content/common/terrain-artwork.yaml), указанный в манифесте мода как `TerrainArtwork`. На [IsometricHighway](../sandbox/examples/maps/IsometricHighway.tscn) есть переходы травы к воде, грязи, болоту и лесу, а также воды к грязи. Сухая и более зелёная трава встречаются внутри однородных участков.
+При включённом `DecorationSeed` плоские карты используют [terrain-artwork.yaml](../sandbox/content/isometric/terrain-artwork.yaml), указанный в манифесте мода как `TerrainArtwork`. На [IsometricHighway](../sandbox/content/labs/maps/IsometricHighway.tscn) есть переходы травы к воде, грязи, болоту и лесу, а также воды к грязи. Сухая и более зелёная трава встречаются внутри однородных участков.
 
 - `Solid` задаёт сплошную фактуру для игрового типа. У `road` это бетон с прямой кромкой по границе тайла.
 - `Bevel` добавляет диагональный скос в ячейке короткого поворота или на конце выступа, если снаружи лежит указанный грунт. Заполненный угол и Г-образный угол с двумя плечами по три клетки и длиннее сохраняют прямую кромку. Длина плеча включает угловую клетку.
@@ -95,14 +95,14 @@ YAML позволяет задать карту непосредственно �
 
 **Paint concrete bevels** открывает отдельный визуальный слой для ручной правки скосов. В **Tiles** можно выбрать угол или комбинацию углов. Такой тайл имеет приоритет над автоматической кистью.
 
-Бетон, скосы, узкие и широкие дороги используют разные визуальные ID. У площадок и дорог на [IsometricHighway](../sandbox/examples/maps/IsometricHighway.tscn) общий игровой тип `road`. Этот тип определяет скорость и поиск пути.
+Бетон, скосы, узкие и широкие дороги используют разные визуальные ID. У площадок и дорог на [IsometricHighway](../sandbox/content/labs/maps/IsometricHighway.tscn) общий игровой тип `road`. Этот тип определяет скорость и поиск пути.
 
 **Build and play map** запускает готовую раскладку. Чтобы пакетно обработать существующую YAML-карту, укажите seed и отдельный выходной файл. Эта же команда принимает `.mapsource.json` и старые `.ortmap.json` без декора. Сохранённую 2D-сцену с ручными штампами собирает `map-build`.
 
 ```sh
-./tools/dev.sh map-build res://examples/maps/TerrainDecorationMap.tscn --verify
-./tools/dev.sh map-build res://examples/maps/IsometricMountains.tscn --verify
-./tools/dev.sh headless --mod=topdown --map=common/maps/forest-ring.yaml --decorate=41 --compile-map=/tmp/forest-ring.ortmap.json
+./tools/dev.sh map-build res://content/labs/maps/TerrainDecorationMap.tscn --verify
+./tools/dev.sh map-build res://content/labs/maps/IsometricMountains.tscn --verify
+./tools/dev.sh headless --mod=topdown --map=labs/maps/forest-ring.yaml --decorate=41 --compile-map=/tmp/forest-ring.ortmap.json
 ./tools/dev.sh run --mod=topdown --map=/tmp/forest-ring.ortmap.json
 ```
 
@@ -117,8 +117,8 @@ YAML позволяет задать карту непосредственно �
 **Build and record playtest** запускает локальный матч с записью. У запущенного матча **Stop playtest** сохраняет повтор. Путь появляется в **Playtest output**. Из игры для этого можно выбрать **Сохранить повтор и выйти**. Зарегистрированные 2D compiled maps и 3D bundles доступны в сетевом лобби. Повтор можно открыть в Godot или проверить командой `./tools/dev.sh replay /path/to/match.journal`. Для архивной карты укажите исходный артефакт. [Запуск, совместимость и проверка B6](decisions/052-map-match-replays.md).
 
 ```sh
-./tools/dev.sh map-build res://examples/maps/RockyPass.tscn --format=compiled --verify
-./tools/dev.sh map-build res://examples/maps/AuthoringMap.tscn --format=bundle --verify --start=west --start-set=topdown/start-sets/infantry.yaml
+./tools/dev.sh map-build res://content/labs/maps/RockyPass.tscn --format=compiled --verify
+./tools/dev.sh map-build res://content/labs/maps/AuthoringMap.tscn --format=bundle --verify --start=west --start-set=topdown/start-sets/infantry.yaml
 ./tools/dev.sh verify-authoring
 ```
 
@@ -126,7 +126,7 @@ YAML позволяет задать карту непосредственно �
 
 ## Пример с высотой и рампами
 
-Для редактирования «Скалистого перевала» откройте сцену, выберите `Terrain` и используйте обычную кисть TileMap. В палитре слева направо идут низина, плато и восемь участков рампы сверху вниз. Маркеры размещаются на базовой XY-сетке. Высоту старта или объекта компилятор вычисляет по выбранному тайлу. В панели OpenWarfare RTS нажмите **Build and play map**, чтобы запустить результат в обычном sandbox. [Сцена RockyPass](../sandbox/examples/maps/RockyPass.tscn) · [Контракт рельефной карты](decisions/047-map-compilation.md#версия-3--одна-поверхность).
+Для редактирования «Скалистого перевала» откройте сцену, выберите `Terrain` и используйте обычную кисть TileMap. В палитре слева направо идут низина, плато и восемь участков рампы сверху вниз. Маркеры размещаются на базовой XY-сетке. Высоту старта или объекта компилятор вычисляет по выбранному тайлу. В панели OpenWarfare RTS нажмите **Build and play map**, чтобы запустить результат в обычном sandbox. [Сцена RockyPass](../sandbox/content/labs/maps/RockyPass.tscn) · [Контракт рельефной карты](decisions/047-map-compilation.md#версия-3--одна-поверхность).
 
 После **Compile map** ту же карту можно запустить из терминала.
 
@@ -141,22 +141,22 @@ YAML позволяет задать карту непосредственно �
 
 ## Полигон диагональных рамп и обрывов
 
-Откройте [DiagonalRamps.tscn](../sandbox/examples/maps/DiagonalRamps.tscn) в Godot и нажмите **Build and play map**. На северо-западе карты находится диагональный подъём, с юга и востока плато обрывается. Выберите пехотинца или танк, отдайте приказ подняться на плато, затем нажмите ПКМ на низине за южным обрывом. Чтобы попасть туда, юнит обходит стенку и спускается по склону.
+Откройте [DiagonalRamps.tscn](../sandbox/content/labs/maps/DiagonalRamps.tscn) в Godot и нажмите **Build and play map**. На северо-западе карты находится диагональный подъём, с юга и востока плато обрывается. Выберите пехотинца или танк, отдайте приказ подняться на плато, затем нажмите ПКМ на низине за южным обрывом. Чтобы попасть туда, юнит обходит стенку и спускается по склону.
 
 ```sh
-./tools/dev.sh map-build res://examples/maps/DiagonalRamps.tscn --verify
+./tools/dev.sh map-build res://content/labs/maps/DiagonalRamps.tscn --verify
 ./tools/dev.sh run --map=res://artifacts/maps/diagonal-ramps.ortmap.json --mod=res://content/labs/rocky-pass-game.yaml
 ./tools/dev.sh run --map=res://artifacts/maps/diagonal-ramps.ortmap.json --mod=res://content/labs/rocky-pass-game.yaml --verify-ramps
 ```
 
-В [TileSet полигона](../sandbox/examples/maps/DiagonalRampTiles.tres) есть участки с подъёмом по двум осям, переходы к ровной поверхности и скальные клетки с заданными высотами.
+В [TileSet полигона](../sandbox/content/labs/maps/DiagonalRampTiles.tres) есть участки с подъёмом по двум осям, переходы к ровной поверхности и скальные клетки с заданными высотами.
 
 ## Клетки отвесной скалы
 
-На карте с рельефом у скалы задайте `TerrainId = mountains`, `Elevation` равным абсолютной высоте вершины и `Rise = (0, 0)`. Эта высота действует на всю клетку для авиации. Графика стыкует скалу с поверхностью соседей и строит её стенку внутри клетки. Положите скальные клетки по диагонали, чтобы получить диагональный обрыв. Наземные юниты обходят весь контур, а клик по скальной клетке пропускается. [Сцена DiagonalCliffs](../sandbox/examples/maps/DiagonalCliffs.tscn) · [Палитра](../sandbox/examples/maps/DiagonalCliffTiles.tres).
+На карте с рельефом у скалы задайте `TerrainId = mountains`, `Elevation` равным абсолютной высоте вершины и `Rise = (0, 0)`. Эта высота действует на всю клетку для авиации. Графика стыкует скалу с поверхностью соседей и строит её стенку внутри клетки. Положите скальные клетки по диагонали, чтобы получить диагональный обрыв. Наземные юниты обходят весь контур, а клик по скальной клетке пропускается. [Сцена DiagonalCliffs](../sandbox/content/labs/maps/DiagonalCliffs.tscn) · [Палитра](../sandbox/content/labs/maps/DiagonalCliffTiles.tres).
 
 ```sh
-./tools/dev.sh map-build res://examples/maps/DiagonalCliffs.tscn --verify
+./tools/dev.sh map-build res://content/labs/maps/DiagonalCliffs.tscn --verify
 ./tools/dev.sh run --map=res://artifacts/maps/diagonal-cliffs.ortmap.json --mod=res://content/labs/rocky-pass-game.yaml
 ```
 
@@ -176,4 +176,4 @@ YAML позволяет задать карту непосредственно �
 
 ## Полигон непрямого огня
 
-Откройте [IndirectFire.tscn](../sandbox/examples/maps/IndirectFire.tscn) и нажмите **Build and play map**. Колёсная гаубица, установка залпового огня и две установки одиночных ракет стреляют по мишеням за обрывом. На пусковых видны заряженная ракета, её подъём и пустая направляющая во время перезарядки. [Режимы полёта, параметры оружия и команды запуска](research/weapons-and-projectiles/flight-profiles.md).
+Откройте [IndirectFire.tscn](../sandbox/content/labs/maps/IndirectFire.tscn) и нажмите **Build and play map**. Колёсная гаубица, установка залпового огня и две установки одиночных ракет стреляют по мишеням за обрывом. На пусковых видны заряженная ракета, её подъём и пустая направляющая во время перезарядки. [Режимы полёта, параметры оружия и команды запуска](research/weapons-and-projectiles/flight-profiles.md).

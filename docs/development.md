@@ -53,7 +53,7 @@ pwsh -File .\tools\dev.ps1 scene-map-pack 'C:\Temp\openrts.pck'
 
 ## Стабильный тестовый контент
 
-`sandbox/content/test` — замороженный снимок правил, карт и стартовых наборов для unit-тестов и быстрых headless-прогонов. Он не меняется вместе с игровым контентом. Unit-тесты читают его через `TestContent`, а проверки самих игровых манифестов — через `LiveContent`. Пересобрать снимок осознанно:
+`sandbox/content/test` — замороженный снимок правил, карт и стартовых наборов для unit-тестов и быстрых headless-прогонов. Он не меняется вместе с игровым контентом. Unit-тесты читают его через `TestContent`, а проверки самих игровых манифестов — через `LiveContent`. Команда ниже обновляет только каталоги. Карты из `test/maps` обновляются отдельно.
 
 ```sh
 python3 tools/update_test_content.py
@@ -105,6 +105,6 @@ python3 tools/update_test_content.py
 
 ## Игровой манифест и ресурсы
 
-Режимы объявлены в [sandbox/content/mods.yaml](../sandbox/content/mods.yaml). `Default: isometric` выбирает основной режим; `--mod=isometric` и `--mod=topdown` принимают идентификаторы оттуда, а явный путь остаётся для лабораторий и карт. Манифесты режимов подключают общие файлы из [common](../sandbox/content/common/) и только свои определения из [isometric](../sandbox/content/isometric/) или [topdown](../sandbox/content/topdown/). Источники и пути `Match` разрешаются от корня `sandbox/content`. [Контракт манифеста](decisions/035-game-manifest.md) · [План параметров](research/game-configuration/README.md).
+Режимы объявлены в [sandbox/content/mods.yaml](../sandbox/content/mods.yaml). `Default: isometric` выбирает основной режим; `--mod=isometric` и `--mod=topdown` принимают идентификаторы оттуда, а явный путь остаётся для лабораторий и карт. У каждого режима свой каталог определений в [isometric](../sandbox/content/isometric/) или [topdown](../sandbox/content/topdown/). Общие настройки лежат в [common/settings](../sandbox/content/common/settings/). Источники и пути `Match` разрешаются от корня `sandbox/content`. [Контракт манифеста](decisions/035-game-manifest.md) · [План параметров](research/game-configuration/README.md).
 
-Игровые определения лежат в каталогах [units](../sandbox/content/common/units/) и [weapons](../sandbox/content/common/weapons/). Представление настраивается через [models](../sandbox/content/common/models/) и [effects.yaml](../sandbox/content/common/effects/effects.yaml). Ресурсы SpriteFrames и Texture2D находятся в [sandbox/resources](../sandbox/resources/). [Семантика представления](decisions/007-presentation.md) · [Источники графики](assets/README.md).
+Игровые определения лежат в каталогах [units](../sandbox/content/isometric/units/) и [weapons](../sandbox/content/isometric/weapons/). Представление настраивается через [models](../sandbox/content/isometric/models/) и [effects.yaml](../sandbox/content/isometric/effects/effects.yaml). Ресурсы SpriteFrames и Texture2D находятся в [sandbox/resources](../sandbox/resources/). [Семантика представления](decisions/007-presentation.md) · [Источники графики](assets/README.md).

@@ -5,21 +5,29 @@ using OpenWarfareRTS.Core;
 internal static partial class LocalNavigationBenchmark
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static readonly string[] AdmissionCases = ["bridge-one-way", "bridge-head-on", "exit-spillback"];
 
-    public static void Run(string selected, int? ticks, int workers, bool reverseJobs, int forecastMinGroup)
+    public static void Run(string selected, int? ticks, int workers, bool reverseJobs, int forecastMinGroup, bool admission)
     {
-        foreach (string name in selected.Length == 0 ? Cases : [selected])
-            RunCase(name, ticks, workers, reverseJobs, forecastMinGroup);
+        if (admission && selected.Length != 0 && !AdmissionCases.Contains(selected))
+            throw new ArgumentException($"Passage admission is available for {string.Join(", ", AdmissionCases)}.");
+        foreach (string name in selected.Length == 0 ? (admission ? AdmissionCases : Cases) : [selected])
+            RunCase(name, ticks, workers, reverseJobs, forecastMinGroup, admission);
     }
 
-    private static void RunCase(string name, int? tickLimit, int workers, bool reverseJobs, int forecastMinGroup)
+    private static void RunCase(string name, int? tickLimit, int workers, bool reverseJobs, int forecastMinGroup, bool admission)
     {
         var scenario = Create(name, workers, reverseJobs);
         using var world = scenario.World;
+        var passage = scenario.Passage;
+        var gate = admission ? new PassageAdmission(
+            new(passage.Left, passage.MainMinY, passage.Right, passage.MainMaxY), world.NavigationGrid!.CellSize) : null;
+        world.NavigationMovementDiagnostics.PassageGate = gate;
         int ticks = tickLimit ?? scenario.Ticks;
         var poses = new EntityPose[world.Count];
         world.CopyPoses(poses);
         var poseIndices = poses.Select((pose, i) => (pose.Id, i)).ToDictionary(p => p.Id, p => p.i);
+        int exitBlocker = admission ? poseIndices.GetValueOrDefault(scenario.ExitBlocker, -1) : -1;
         var typesByEntity = poses.ToDictionary(p => p.Id, p => scenario.Types[p.UnitType].Id);
         var legs = scenario.Legs.Where(leg => leg.Tick <= ticks).Select(leg => new LegProgress(leg, poseIndices)).ToArray();
         var journal = scenario.Commands.OrderBy(command => command.Tick).ThenBy(command => command.Sequence).ToArray();
@@ -58,6 +66,8 @@ internal static partial class LocalNavigationBenchmark
         long[] durations = new long[ticks];
         int cursor = 0, noRoute = 0, adjusted = 0, sharedCellTicks = 0;
         long searches = 0, yields = 0, queueWaits = 0, waiting = 0, exchanges = 0;
+        long admissionWaits = 0, exitWaits = 0;
+        int lastPassageDirection = 0, turns = 0;
         for (int tick = 1; tick <= ticks; tick++)
         {
             foreach (var leg in legs)
@@ -82,10 +92,21 @@ internal static partial class LocalNavigationBenchmark
             queueWaits += world.NavigationQueueWaitingCount;
             waiting += world.NavigationWaitingCount;
             exchanges += world.NavigationGoalExchanges;
+            if (gate is not null)
+            {
+                admissionWaits += gate.Waits;
+                exitWaits += gate.ExitWaits;
+                if (gate.ActiveDirection != 0 && gate.ActiveDirection != lastPassageDirection)
+                {
+                    if (lastPassageDirection != 0) turns++;
+                    lastPassageDirection = gate.ActiveDirection;
+                }
+            }
 
             world.CopyPoses(poses);
             forecast?.ObserveResult(tick, world.NavigationMovementDiagnostics.NavigationForecastTicks, poses);
             CheckSweeps(world, scenario.Types, poses);
+            if (exitBlocker >= 0) CheckBlockedExit(scenario, poses, exitBlocker);
             if (ShareCellWhileMoving(world.NavigationGrid!, poses, movingTypesByCell)) sharedCellTicks++;
             foreach (var leg in legs)
                 if (tick >= leg.Leg.Tick && tick <= leg.Leg.Until) leg.Read(world, poses, scenario.Passage, tick);
@@ -108,6 +129,7 @@ internal static partial class LocalNavigationBenchmark
             Guards = guards?.Result(world.NavigationGrid.CellSize),
             Supply = supply?.Result(poses),
             Forecast = forecast?.Result(),
+            PassageAdmission = gate is null ? null : new { WaitTicks = admissionWaits, ExitWaitTicks = exitWaits, DirectionChanges = turns },
             Navigation = new
             {
                 NoRoute = noRoute, Adjusted = adjusted, WaypointWaits = waypointWaits, TerrainBlocks = terrainBlocks,
@@ -166,6 +188,27 @@ internal static partial class LocalNavigationBenchmark
                 if (BodyGeometry.Overlap(a.Previous, a.Current, type.Body, b.Previous, b.Current, other.Body))
                     throw new InvalidOperationException($"Bodies {a.Id} and {b.Id} intersect at tick {world.Tick}.");
             }
+        }
+    }
+
+    // The blocker must clear the outlet with its entire body before incoming bodies cross the mouth.
+    private static void CheckBlockedExit(Scenario scenario, EntityPose[] poses, int blockerIndex)
+    {
+        var passage = scenario.Passage;
+        var blocker = poses[blockerIndex];
+        var body = scenario.Types[blocker.UnitType].Body;
+        var previous = blocker.Previous;
+        int outlet = passage.Right + scenario.World.NavigationGrid!.CellSize / 2;
+        if (previous.X + body.HalfWidth <= passage.X || previous.X - body.HalfWidth >= outlet ||
+            previous.Y + body.HalfHeight <= passage.MainMinY || previous.Y - body.HalfHeight >= passage.MainMaxY)
+            return;
+
+        foreach (var pose in poses)
+        {
+            if (pose.Id == blocker.Id) continue;
+            int halfWidth = scenario.Types[pose.UnitType].Body.HalfWidth;
+            if (pose.Previous.X + halfWidth <= passage.Left && pose.Current.X + halfWidth > passage.Left)
+                throw new InvalidOperationException($"Body {pose.Id} entered before the outlet cleared at tick {scenario.World.Tick}.");
         }
     }
 

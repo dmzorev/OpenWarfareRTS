@@ -4,13 +4,14 @@ using OpenWarfareRTS.Core;
 public partial class Sandbox
 {
     private bool _verifySceneMapMenu, _verifyInitialProperties;
+    private string VerificationSceneMapId => _verifyInitialProperties ? "initial-properties-sample" : "terrain-authoring-sample";
 
     private void SelectSceneMapVerification()
     {
         var maps = (OptionButton)_matchSetup!.FindChild("Maps", owned: false);
         var modes = (OptionButton)_matchSetup.FindChild("Modes", owned: false);
-        int mapIndex = _verifyInitialProperties ? 4 : 3;
-        CheckSkirmish(maps.ItemCount > mapIndex, "Published scene map is missing from the menu.");
+        int mapIndex = Array.IndexOf(_setupMaps.Keys.ToArray(), VerificationSceneMapId);
+        CheckSkirmish(mapIndex >= 0, "Published scene map is missing from the menu.");
         maps.Select(mapIndex);
         maps.EmitSignal(OptionButton.SignalName.ItemSelected, mapIndex);
         var players = (OptionButton)_matchSetup.FindChild("PlayerCount", owned: false);
@@ -26,10 +27,9 @@ public partial class Sandbox
 
     private void VerifySceneMapMenu(FrameExchange.FrameLease frame)
     {
-        string mapId = _verifyInitialProperties ? "initial-properties-sample" : "terrain-authoring-sample";
         var entry = GetNodeOrNull<Node3D>(_verifyInitialProperties ? "InitialPropertiesMap" : "TerrainAuthoringMap");
         var decoration = entry?.GetNodeOrNull<Node>("Decoration");
-        CheckSkirmish(frame.Tick == 0 && frame.Poses.Length == (_verifyInitialProperties ? 13 : 10) && _mapMatch?.Map.Id == mapId,
+        CheckSkirmish(frame.Tick == 0 && frame.Poses.Length == (_verifyInitialProperties ? 13 : 10) && _mapMatch?.Map.Id == VerificationSceneMapId,
              $"Scene-map selection did not launch its compiled projection ({_mapMatch?.Map.Id}, tick {frame.Tick}, {frame.Poses.Length} poses).");
         CheckSkirmish(decoration is not null && decoration.IsInGroup("scene_map_decoration") &&
             decoration.HasMeta("scene_map_ready") && decoration.GetNodeOrNull<WorldEnvironment>("Environment") is not null,

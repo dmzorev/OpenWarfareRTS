@@ -7,11 +7,11 @@ namespace OpenWarfareRTS.Samples;
 
 public static class AviationScenario
 {
-    public const string Map = "common/maps/aviation.yaml";
+    public const string Map = "labs/maps/aviation.yaml";
     public const int Ticks = 1200;
-    public static MapMatch Load(UnitCatalog catalog, Func<string, ContentSource> read)
+    public static MapMatch Load(UnitCatalog catalog, ContentSource input)
     {
-        var source = MapSource.FromM1(read(Map), catalog);
+        var source = MapSource.FromM1(input, catalog);
         var types = catalog.Units.ToDictionary(unit => unit.Id);
         var objects = source.Objects.Select(obj => types[obj.Type].Footprint is { } footprint
             ? obj with { Position = BuildingScenario.FootprintCenter(obj.Position, footprint) } : obj).ToArray();

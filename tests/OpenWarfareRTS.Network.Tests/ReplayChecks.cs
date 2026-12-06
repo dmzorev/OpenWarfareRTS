@@ -13,7 +13,7 @@ internal static class ReplayChecks
     private static ContentSource Read(string path) => TestContent.Read(path);
     private static SimulationWorld World(string recipe, int workers = 1) => recipe switch {
         "production" => BuildingScenario.Create(Catalog.Value, workers),
-        "aviation" => AviationScenario.Load(Catalog.Value, Read).CreateWorld(workers, restrictPlayerCommands: true),
+        "aviation" => AviationScenario.Load(Catalog.Value, Read("maps/aviation.yaml")).CreateWorld(workers, restrictPlayerCommands: true),
         "sensors" => FogScenario.Create(Catalog.Value, holdTicks: 12, sensors: true),
         _ => throw new InvalidDataException("Unknown replay fixture.")
     };
@@ -74,7 +74,7 @@ internal static class ReplayChecks
             var slots = Enumerable.Range(0, 8).Select(i => new MapSlotSource($"start-{i}", new(4608 + i * 10240, 7168))).ToArray();
             var source = new MapSource("eight-seats", true, 96, 16, ground, ground, slots, []);
             var map = GameMap.Load(new("eight-seats.mapsource.json", source.Write()), catalog);
-            var set = StartingSet.Load(Read("common/start-sets/supply.yaml"));
+            var set = StartingSet.Load(Read("topdown/start-sets/supply.yaml"));
             foreach (int active in new[] { 6, 8 })
             {
                 var seats = Enumerable.Range(0, 8).Select(i => new MatchSeat(
@@ -215,7 +215,7 @@ internal static class ReplayChecks
         test("Replay bootstrap rejects a mismatched authored map initializer", () =>
         {
             var catalog = Catalog.Value;
-            var original = MapSource.Read(Read("common/maps/compilation-fixture.mapsource.json"));
+            var original = MapSource.Read(Read("maps/compilation-fixture.mapsource.json"));
             CompiledMap Compile(int hp)
             {
                 var placements = original.Objects.ToArray();

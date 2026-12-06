@@ -16,7 +16,7 @@ internal static class MapEditorChecks
         try
         {
             var editor = EditorInterface.Singleton;
-            editor.OpenSceneFromPath("res://examples/maps/AuthoringMap.tscn");
+            editor.OpenSceneFromPath("res://content/labs/maps/AuthoringMap.tscn");
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             OpenRtsMap? root = null;
@@ -31,7 +31,7 @@ internal static class MapEditorChecks
             await CheckIsometricForest(plugin, tree, Check);
             await CheckIsometricMountains(plugin, tree, Check);
             await CheckIsometricHighway(plugin, tree, Check);
-            editor.OpenSceneFromPath("res://examples/maps/AuthoringMap.tscn");
+            editor.OpenSceneFromPath("res://content/labs/maps/AuthoringMap.tscn");
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             root = editor.GetEditedSceneRoot() as OpenRtsMap
@@ -155,7 +155,7 @@ internal static class MapEditorChecks
 
     private static async Task CheckDecorationMap(OpenRtsEditorPlugin plugin, SceneTree tree, Action<bool, string> check)
     {
-        const string scenePath = "res://examples/maps/TerrainDecorationMap.tscn";
+        const string scenePath = "res://content/labs/maps/TerrainDecorationMap.tscn";
         var editor = EditorInterface.Singleton;
         editor.OpenSceneFromPath(scenePath);
         for (int i = 0; i < 120 && editor.GetEditedSceneRoot()?.SceneFilePath != scenePath; i++)
@@ -233,7 +233,7 @@ internal static class MapEditorChecks
 
     private static async Task CheckIsometricForest(OpenRtsEditorPlugin plugin, SceneTree tree, Action<bool, string> check)
     {
-        const string scenePath = "res://examples/maps/IsometricForest.tscn";
+        const string scenePath = "res://content/labs/maps/IsometricForest.tscn";
         var editor = EditorInterface.Singleton;
         editor.OpenSceneFromPath(scenePath);
         for (int i = 0; i < 120 && editor.GetEditedSceneRoot()?.SceneFilePath != scenePath; i++)
@@ -265,7 +265,7 @@ internal static class MapEditorChecks
 
     private static async Task CheckIsometricMountains(OpenRtsEditorPlugin plugin, SceneTree tree, Action<bool, string> check)
     {
-        const string scenePath = "res://examples/maps/IsometricMountains.tscn";
+        const string scenePath = "res://content/labs/maps/IsometricMountains.tscn";
         var editor = EditorInterface.Singleton;
         editor.OpenSceneFromPath(scenePath);
         for (int i = 0; i < 120 && editor.GetEditedSceneRoot()?.SceneFilePath != scenePath; i++)
@@ -317,7 +317,7 @@ internal static class MapEditorChecks
 
     private static async Task CheckIsometricHighway(OpenRtsEditorPlugin plugin, SceneTree tree, Action<bool, string> check)
     {
-        const string scenePath = "res://examples/maps/IsometricHighway.tscn";
+        const string scenePath = "res://content/labs/maps/IsometricHighway.tscn";
         var editor = EditorInterface.Singleton;
         editor.OpenSceneFromPath(scenePath);
         for (int i = 0; i < 120 && editor.GetEditedSceneRoot()?.SceneFilePath != scenePath; i++)
@@ -362,7 +362,7 @@ internal static class MapEditorChecks
     private static async Task CheckMap2D(OpenRtsEditorPlugin plugin, SceneTree tree, Action<bool, string> check,
         string sceneName, bool isometric)
     {
-        using var baselineScene = GD.Load<PackedScene>("res://examples/maps/InitialPropertiesMap.tscn");
+        using var baselineScene = GD.Load<PackedScene>("res://content/labs/maps/InitialPropertiesMap.tscn");
         var baseline = baselineScene.Instantiate<OpenRtsMap>();
         CompiledMap expected;
         try
@@ -372,7 +372,7 @@ internal static class MapEditorChecks
         finally { baseline.Free(); }
 
         var editor = EditorInterface.Singleton;
-        string scenePath = $"res://examples/maps/{sceneName}.tscn";
+        string scenePath = $"res://content/labs/maps/{sceneName}.tscn";
         editor.OpenSceneFromPath(scenePath);
         OpenRtsMap2D? map = null;
         for (int i = 0; i < 120 && map is null; i++)
@@ -447,7 +447,7 @@ internal static class MapEditorChecks
 
     private static void CheckPrefab2D(OpenRtsEditorPlugin plugin, OpenRtsMap2D map, Action<bool, string> check)
     {
-        using var prefab = GD.Load<PackedScene>("res://examples/maps/AuthoringSquad2D.tscn");
+        using var prefab = GD.Load<PackedScene>("res://content/labs/maps/AuthoringSquad2D.tscn");
         var group = prefab.Instantiate<OpenRtsMapGroup2D>(PackedScene.GenEditState.Instance);
         group.Position = map.Terrain!.MapToLocal(new(5, 10));
         group.Order = MapAuthoringIdentity.NextOrder(map);
@@ -662,7 +662,7 @@ internal static class MapEditorChecks
             catch (InvalidDataException) { staleRejected = true; }
             check(staleRejected, "A replaced artifact passed the local launch check.");
             bool changedSetRejected = false;
-            try { (receipt with { StartSetPath = MapScenario.DefaultStartSet }).ReadStartingSet(manifest); }
+            try { (receipt with { StartSetPath = manifest.Settings.Match.DefaultStartSet }).ReadStartingSet(manifest); }
             catch (InvalidDataException) { changedSetRejected = true; }
             check(changedSetRejected, "A replaced starting set passed the local launch check.");
 
@@ -717,7 +717,7 @@ internal static class MapEditorChecks
 
     private static async Task CheckReliefMap(OpenRtsEditorPlugin plugin, SceneTree tree, Action<bool, string> check)
     {
-        const string scenePath = "res://examples/maps/RockyPass.tscn";
+        const string scenePath = "res://content/labs/maps/RockyPass.tscn";
         var editor = EditorInterface.Singleton;
         editor.OpenSceneFromPath(scenePath);
         OpenRtsMap2D? map = null;

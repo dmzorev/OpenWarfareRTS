@@ -10,7 +10,7 @@ using OpenWarfareRTS.Godot.Rendering;
 /// <summary>Executed by Godot itself: tests scene serialization, transforms and headless independent output.</summary>
 public partial class MapAuthoringChecks : Node
 {
-    internal const string Sample = "res://examples/maps/AuthoringMap.tscn";
+    internal const string Sample = "res://content/labs/maps/AuthoringMap.tscn";
     private int _checks;
 
     public override void _Ready()
@@ -173,7 +173,7 @@ public partial class MapAuthoringChecks : Node
 
     private void CheckVisualLayers2D()
     {
-        var root = GD.Load<PackedScene>("res://examples/maps/RockyPass.tscn").Instantiate<OpenRtsMap2D>();
+        var root = GD.Load<PackedScene>("res://content/labs/maps/RockyPass.tscn").Instantiate<OpenRtsMap2D>();
         AddChild(root);
         var catalog = GameManifest.Load(ProjectSettings.GlobalizePath(root.ContentManifest)).LoadUnits();
         var original = MapCompiler.Compile(MapSceneExtractor2D.Extract(root), catalog);
@@ -216,7 +216,7 @@ public partial class MapAuthoringChecks : Node
         terrain.SetCell(ramp, source, atlas, (int)TileSetAtlasSource.TransformFlipH);
         Reject(() => MapSceneExtractor2D.Extract(root), "A visual layer hid an invalid flipped gameplay ramp.");
 
-        var cliff = GD.Load<PackedScene>("res://examples/maps/DiagonalCliffs.tscn").Instantiate<OpenRtsMap2D>();
+        var cliff = GD.Load<PackedScene>("res://content/labs/maps/DiagonalCliffs.tscn").Instantiate<OpenRtsMap2D>();
         AddChild(cliff);
         var cliffCatalog = GameManifest.Load(ProjectSettings.GlobalizePath(cliff.ContentManifest)).LoadUnits();
         var before = MapCompiler.Compile(MapSceneExtractor2D.Extract(cliff), cliffCatalog);
@@ -312,7 +312,7 @@ public partial class MapAuthoringChecks : Node
 
     private void CheckIndirectFireMap(bool isometric = false)
     {
-        var root = GD.Load<PackedScene>("res://examples/maps/IndirectFire.tscn").Instantiate<OpenRtsMap2D>();
+        var root = GD.Load<PackedScene>("res://content/labs/maps/IndirectFire.tscn").Instantiate<OpenRtsMap2D>();
         AddChild(root);
         var manifest = GameManifest.Load(ProjectSettings.GlobalizePath(isometric ? "res://content/isometric/game.yaml" : root.ContentManifest));
         var catalog = manifest.LoadUnits();
@@ -514,7 +514,7 @@ public partial class MapAuthoringChecks : Node
         var poses = new EntityPose[1];
         foreach (var (scene, start, target) in routes)
         {
-            var map = GD.Load<PackedScene>($"res://examples/maps/{scene}.tscn").Instantiate<OpenRtsMap2D>();
+            var map = GD.Load<PackedScene>($"res://content/labs/maps/{scene}.tscn").Instantiate<OpenRtsMap2D>();
             AddChild(map);
             var catalog = GameManifest.Load(ProjectSettings.GlobalizePath(map.ContentManifest)).LoadUnits();
             var compiled = MapCompiler.Compile(MapSceneExtractor2D.Extract(map), catalog);
@@ -561,7 +561,7 @@ public partial class MapAuthoringChecks : Node
     private void CheckAircraftOverMountainDecorations()
     {
         const int size = WorldPosition.UnitsPerCell;
-        var root = GD.Load<PackedScene>("res://examples/maps/IsometricMountains.tscn").Instantiate<OpenRtsMap2D>();
+        var root = GD.Load<PackedScene>("res://content/labs/maps/IsometricMountains.tscn").Instantiate<OpenRtsMap2D>();
         AddChild(root);
         try
         {
@@ -628,7 +628,7 @@ public partial class MapAuthoringChecks : Node
 
     private void CheckDiagonalRelief()
     {
-        var map = GD.Load<PackedScene>("res://examples/maps/RockyPass.tscn").Instantiate<OpenRtsMap2D>();
+        var map = GD.Load<PackedScene>("res://content/labs/maps/RockyPass.tscn").Instantiate<OpenRtsMap2D>();
         AddChild(map);
         var layer = map.Terrain!;
         var atlas = (TileSetAtlasSource)layer.TileSet!.GetSource(0);
@@ -678,7 +678,7 @@ public partial class MapAuthoringChecks : Node
 
     private void CheckDiagonalCliffMap()
     {
-        var map = GD.Load<PackedScene>("res://examples/maps/DiagonalCliffs.tscn").Instantiate<OpenRtsMap2D>();
+        var map = GD.Load<PackedScene>("res://content/labs/maps/DiagonalCliffs.tscn").Instantiate<OpenRtsMap2D>();
         AddChild(map);
         var catalog = GameManifest.Load(ProjectSettings.GlobalizePath(map.ContentManifest)).LoadUnits();
         var source = MapSceneExtractor2D.Extract(map);
@@ -745,7 +745,7 @@ public partial class MapAuthoringChecks : Node
 
     private void CheckDiagonalRampsRocketeers()
     {
-        var scene = GD.Load<PackedScene>("res://examples/maps/DiagonalRamps.tscn").Instantiate<OpenRtsMap2D>();
+        var scene = GD.Load<PackedScene>("res://content/labs/maps/DiagonalRamps.tscn").Instantiate<OpenRtsMap2D>();
         AddChild(scene);
         var catalog = GameManifest.Load(ProjectSettings.GlobalizePath(scene.ContentManifest)).LoadUnits();
         var source = MapSceneExtractor2D.Extract(scene);
@@ -847,7 +847,7 @@ public partial class MapAuthoringChecks : Node
         Check(MapCompiler.Compile(MapSceneExtractor.Extract(reloaded), catalog).Write() == baseline, "Pack/reopen changed stable ID/order/positions.");
         RemoveChild(reloaded); reloaded.Free(); packed.Dispose();
 
-        var other = GD.Load<PackedScene>("res://examples/maps/AuthoringSquad.tscn").Instantiate<OpenRtsMapGroup>();
+        var other = GD.Load<PackedScene>("res://content/labs/maps/AuthoringSquad.tscn").Instantiate<OpenRtsMapGroup>();
         other.InstanceId = "second"; other.Order = 3; other.Position = new(12, 0, 16); root.AddChild(other);
         var instanced = MapSceneExtractor.Extract(root);
         Check(instanced.Objects.Count == 6 && instanced.Objects[0].Id == "second/rifle", "Instance context or explicit group order was lost.");

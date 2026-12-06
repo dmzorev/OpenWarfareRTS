@@ -133,7 +133,7 @@ internal static class SupplyChecks
             NavigationChecks.Check(oil.Build is null && oil.Capturable is not null && oil.Economy?.Income > 0 &&
                 depot.ConstructionRange == 0 && depot.Products.Any(p => p.Unit == "supply-truck"),
                 "Oil or depot content no longer meets the supply contract");
-            var map = MapScenario.Load(catalog, Read, MapScenario.DefaultMap);
+            var map = MapScenario.Load(catalog, Read, TestContent.DefaultMap, defaultStartSetPath: TestContent.DefaultStartSet);
             using var a = map.CreateWorld(1);
             using var b = map.CreateWorld(4);
             var initial = Poses(a);

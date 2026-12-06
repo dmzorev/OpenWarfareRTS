@@ -1,10 +1,10 @@
 Version: 1
 Title: OpenWarfare RTS Terrain Conditions
-Rules: [common/units, isometric/units, labs/terrain-conditions-units.yaml]
-Terrain: [common/terrain.yaml]
-Armor: [common/armor.yaml]
-Weapons: [common/weapons, isometric/weapons]
-Models: [common/models, isometric/models, labs/terrain-conditions-models.yaml]
-Effects: [common/effects, isometric/effects]
+Rules: [isometric/units, labs/terrain-conditions-units.yaml]
+Terrain: [isometric/terrain.yaml]
+Armor: [isometric/armor.yaml]
+Weapons: [isometric/weapons]
+Models: [isometric/models, labs/terrain-conditions-models.yaml]
+Effects: [isometric/effects]
 Settings: [common/settings, isometric/settings]
 Icons: [isometric/icons/icons.yaml]

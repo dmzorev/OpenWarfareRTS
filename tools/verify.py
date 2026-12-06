@@ -177,13 +177,13 @@ def main():
         print(f"PASS AI match {profile}: setup, command ownership, pause and journal replay", flush=True)
 
     for file, count, extra in [
-        ("fixture.yaml", 3, []),
-        ("skirmish.yaml", 14, ["--mod=topdown", "--start-set=topdown/start-sets/infantry.yaml"]),
-        ("crossroads.yaml", 31, []),
-        ("riverside-station.yaml", 37, ["--mod=topdown", "--start-set=topdown/start-sets/infantry.yaml"]),
-        ("lake-escarpment.mapsource.json", 28, []),
+        ("test/maps/fixture.yaml", 3, []),
+        ("test/maps/skirmish.yaml", 14, ["--mod=topdown", "--start-set=topdown/start-sets/infantry.yaml"]),
+        ("test/maps/crossroads.yaml", 31, []),
+        ("labs/maps/riverside-station.yaml", 37, ["--mod=topdown", "--start-set=topdown/start-sets/infantry.yaml"]),
+        ("isometric/maps/lake-escarpment.mapsource.json", 28, []),
     ]:
-        args = ["--map=common/maps/" + file, "--ticks=3", *extra]
+        args = ["--map=" + file, "--ticks=3", *extra]
         direct = report(run(headless + args + ["--workers=1"]).stdout, "OPENRTS_SIMULATION:")
         host = run([godot, "--headless", "--path", str(ROOT / "sandbox"), "--",
                     "--verify-simulation", "--workers=4", *args])

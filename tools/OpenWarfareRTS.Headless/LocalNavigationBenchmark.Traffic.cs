@@ -85,7 +85,8 @@ internal static partial class LocalNavigationBenchmark
             commands.Add(new(release, 0, 3, CommandKind.Move, exitActor, Center(grid, 42, 23)));
             legs.Add(new("parked-at-exit", [exitActor], 1, parked, Until: release - 1));
         }
-        return new(world, types, 720, Gate(grid, 18, 37, 15, 16), commands.ToArray(), legs.ToArray());
+        return new(world, types, 720, Gate(grid, 18, 37, 15, 16), commands.ToArray(), legs.ToArray(),
+            ExitBlocker: blocked ? exitActor : default);
     }
 
     private static Scenario Passing(string name, int workers, bool reverseJobs)

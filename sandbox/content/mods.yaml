@@ -9,5 +9,5 @@ Mods:
     Manifest: isometric/game.yaml
   topdown:
     Title: Сверху
-    Description: Прежний режим с видом сверху и спрайтовыми моделями.
+    Description: Демонстрационный мод с видом сверху и спрайтовыми моделями.
     Manifest: topdown/game.yaml

@@ -20,14 +20,14 @@ Godot и headless запустили `scene-maps/initial-properties-sample.scene
 
 ```sh
 ./tools/dev.sh run --verify-initial-properties
-./tools/dev.sh headless --mod=topdown --map=scene-maps/initial-properties-sample.scenemap.json --start-set=topdown/start-sets/infantry.yaml --ticks=32
+./tools/dev.sh headless --mod=topdown --map=labs/maps/initial-properties-sample.scenemap.json --start-set=topdown/start-sets/infantry.yaml --ticks=32
 ```
 
 Проверка editor preview проходила автоматически через Godot. Ручной визуальный проход и сборка отдельного приложения в B5 не выполнялись.
 
 ## Пилот нативного 2D-редактора
 
-В Godot откройте [InitialPropertiesMap2D.tscn](../../sandbox/examples/maps/InitialPropertiesMap2D.tscn) в проекте `sandbox`. Грунт редактируется обычными инструментами `TileMapLayer`. Тайлы содержат строковые custom data `TerrainId` и `VisualId`. В Inspector маркеров можно менять старт, тип объекта, порядок расстановки, начальное HP, вариант здоровья и поворот footprint. Размер тайла сцены — 32 пикселя, игровая клетка — 1024 единицы. Маркеры задают точную позицию внутри клетки.
+В Godot откройте [InitialPropertiesMap2D.tscn](../../sandbox/content/labs/maps/InitialPropertiesMap2D.tscn) в проекте `sandbox`. Грунт редактируется обычными инструментами `TileMapLayer`. Тайлы содержат строковые custom data `TerrainId` и `VisualId`. В Inspector маркеров можно менять старт, тип объекта, порядок расстановки, начальное HP, вариант здоровья и поворот footprint. Размер тайла сцены — 32 пикселя, игровая клетка — 1024 единицы. Маркеры задают точную позицию внутри клетки.
 
 В панели OpenWarfare RTS работают **Extract source** и **Compile map**. Результаты сохраняются в `res://artifacts/maps/initial-properties-2d.mapsource.json` и `res://artifacts/maps/initial-properties-2d.ortmap.json`. Пилот использует квадратную top-down сетку, один полностью заполненный слой и маркеры — прямые дочерние узлы. ID объектов исходной prefab-группы сохранены в маркерах. Игровая сцена B4 и рендер в пилот не входят.
 
@@ -37,7 +37,7 @@ Godot и headless запустили `scene-maps/initial-properties-sample.scene
 
 ## Пилот нативной изометрии
 
-В проекте `sandbox` откройте [InitialPropertiesMapIsometric.tscn](../../sandbox/examples/maps/InitialPropertiesMapIsometric.tscn). Карта использует нативный `TileMapLayer` с ромбами 64×32 и layout **Diamond Down**. Тайлы по-прежнему задают `TerrainId` и `VisualId`, а старты и объекты редактируются как `Marker2D`. В панели OpenWarfare RTS доступны те же **Extract source** и **Compile map**. Результаты сохраняются в `res://artifacts/maps/initial-properties-isometric.mapsource.json` и `res://artifacts/maps/initial-properties-isometric.ortmap.json`. [TileSet Godot](https://docs.godotengine.org/en/4.7/classes/class_tileset.html).
+В проекте `sandbox` откройте [InitialPropertiesMapIsometric.tscn](../../sandbox/content/labs/maps/InitialPropertiesMapIsometric.tscn). Карта использует нативный `TileMapLayer` с ромбами 64×32 и layout **Diamond Down**. Тайлы по-прежнему задают `TerrainId` и `VisualId`, а старты и объекты редактируются как `Marker2D`. В панели OpenWarfare RTS доступны те же **Extract source** и **Compile map**. Результаты сохраняются в `res://artifacts/maps/initial-properties-isometric.mapsource.json` и `res://artifacts/maps/initial-properties-isometric.ortmap.json`. [TileSet Godot](https://docs.godotengine.org/en/4.7/classes/class_tileset.html).
 
 Индексы клеток остаются координатами сетки симуляции. Для маркеров экстрактор восстанавливает непрерывные XY по трём центрам тайлов из `MapToLocal`. Начало координат сдвинуто к углу клетки (0, 0), чтобы сохранить прежнюю привязку мира. Результат округляется один раз в целочисленные единицы симуляции. [TileMapLayer Godot](https://docs.godotengine.org/en/4.7/classes/class_tilemaplayer.html).
 

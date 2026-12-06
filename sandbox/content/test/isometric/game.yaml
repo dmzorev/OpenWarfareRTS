@@ -1,11 +1,9 @@
 Version: 1
 Title: OpenWarfare RTS Test Isometric
-Rules:
-  - test/common/units
-  - test/isometric/units
-Terrain: [test/common/terrain.yaml]
-Armor: [common/armor.yaml]
-Weapons: [test/common/weapons, test/isometric/weapons]
+Rules: [test/isometric/units]
+Terrain: [test/isometric/terrain.yaml]
+Armor: [test/isometric/armor.yaml]
+Weapons: [test/isometric/weapons]
 Settings:
-  - test/common/settings
+  - test/settings
   - test/isometric/settings

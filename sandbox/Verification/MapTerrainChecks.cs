@@ -57,7 +57,7 @@ internal static class MapTerrainChecks
             try { check(MapSceneExtractor.Extract(root).Write() == MapSceneExtractor.Extract(loaded).Write(), "Brush resources did not survive scene serialization."); }
             finally { loaded.Free(); }
             check(shaped.Snapshot().Terrain is var copy && !ReferenceEquals(copy, shaped.Terrain), "Stroke retains mutable palette arrays from the tool preset.");
-            var sample = GD.Load<PackedScene>("res://examples/maps/TerrainAuthoringMap.tscn").Instantiate<OpenRtsMap>();
+            var sample = GD.Load<PackedScene>("res://content/labs/maps/TerrainAuthoringMap.tscn").Instantiate<OpenRtsMap>();
             try
             {
                 var result = MapCompiler.Compile(MapSceneExtractor.Extract(sample), catalog);

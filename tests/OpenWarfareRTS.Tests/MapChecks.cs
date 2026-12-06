@@ -8,7 +8,7 @@ internal static class MapChecks
     public static void Run(Action<string, Action> test)
     {
         static ContentSource Read(string path) => TestContent.Read(path);
-        const string fixturePath = "common/maps/fixture.yaml";
+        const string fixturePath = "maps/fixture.yaml";
         var units = new Lazy<UnitCatalog>(() => TestContent.Manifest("topdown/game.yaml").LoadUnits());
         var players = new Dictionary<string, PlayerDefinition> { ["red"] = new(23, "Red"), ["blue"] = new(17, "Blue", 450) };
 
@@ -94,8 +94,8 @@ internal static class MapChecks
         test("Maps: a different start set changes the same map with deterministic player assignment", () =>
         {
             var catalog = units.Value;
-            var map = GameMap.Load(Read(MapScenario.DefaultMap), catalog);
-            var standard = StartingSet.Load(Read(MapScenario.DefaultStartSet));
+            var map = GameMap.Load(Read(TestContent.DefaultMap), catalog);
+            var standard = StartingSet.Load(Read(TestContent.DefaultStartSet));
             var alternate = StartingSet.Load(Read(MapScenario.InfantryStartSet));
             using var first = map.Prepare(players, standard).CreateWorld();
             using var second = map.Prepare(players, alternate).CreateWorld(4);
@@ -108,11 +108,11 @@ internal static class MapChecks
         test("Maps: both city maps support every start with either mode and allow open slots", () =>
         {
             var catalog = units.Value;
-            foreach (string path in new[] { MapScenario.CrossroadsMap, MapScenario.RiversideMap })
+            foreach (string path in new[] { "maps/crossroads.yaml", "maps/riverside-station.yaml" })
             {
                 var map = GameMap.Load(Read(path), catalog);
                 CheckCityStarts(map);
-                using var solo = MapScenario.Prepare(map, StartingSet.Load(Read(MapScenario.DefaultStartSet)), [map.Slots[^1]]).CreateWorld();
+                using var solo = MapScenario.Prepare(map, StartingSet.Load(Read(TestContent.DefaultStartSet)), [map.Slots[^1]]).CreateWorld();
                 var poses = Poses(solo);
                 NavigationChecks.Check(solo.PlayerCount == 2 && poses.Count(p => p.Presentation.Owner == 1) == 3 &&
                     poses.Any(p => p.Presentation.Owner == 1 && p.Current == map.StartPosition(map.Slots[^1])),
@@ -123,13 +123,13 @@ internal static class MapChecks
 
             void CheckCityStarts(GameMap map)
             {
-                foreach (string path in new[] { MapScenario.DefaultStartSet, MapScenario.InfantryStartSet })
+                foreach (string path in new[] { TestContent.DefaultStartSet, MapScenario.InfantryStartSet })
                 {
                     var mode = StartingSet.Load(Read(path));
                     using var world = MapScenario.Prepare(map, mode, map.Slots).CreateWorld();
                     NavigationChecks.Check(world.PlayerCount == 5, "Four configured slots did not spawn four players.");
                 }
-                var standard = StartingSet.Load(Read(MapScenario.DefaultStartSet));
+                var standard = StartingSet.Load(Read(TestContent.DefaultStartSet));
                 NavigationChecks.Reject<ContentException>(() => MapScenario.Prepare(map, standard, []));
                 NavigationChecks.Reject<ArgumentException>(() => MapScenario.Prepare(map, standard, [map.Slots[0], map.Slots[0]]));
             }

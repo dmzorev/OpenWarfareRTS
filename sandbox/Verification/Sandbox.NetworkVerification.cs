@@ -59,7 +59,7 @@ public partial class Sandbox
             Choose("Modes", Array.IndexOf(_setupSets.Keys.ToArray(), "infantry"));
         }
         else if (_networkVerifyNet3 && _networkVerifyRole == "host")
-            Choose("Maps", Array.FindIndex(_manifest.Settings.Match.Maps, map => map.Path == MapScenario.CrossroadsMap));
+            Choose("Maps", Array.IndexOf(_setupMaps.Keys.ToArray(), "crossroads"));
         Choose("PlayerCount", _networkVerifyNet3 && _networkVerifyRole == "host" ? 3 : 1);
         ((SpinBox)_matchSetup!.FindChild("NetworkPlayer", owned: false)).Value = _networkVerifyRole == "join3" ? 3 : 2;
         if (_networkVerifyRole == "watch") Choose("JoinRole", 1);

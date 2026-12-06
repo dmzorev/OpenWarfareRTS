@@ -6,12 +6,8 @@ namespace OpenWarfareRTS.Samples;
 
 public static class MapScenario
 {
-	public const string DefaultMap = "common/maps/skirmish.yaml";
-	public const string DefaultStartSet = "common/start-sets/supply.yaml";
 	public const string InfantryStartSet = "topdown/start-sets/infantry.yaml";
-	public const string CrossroadsMap = "common/maps/crossroads.yaml";
-	public const string RiversideMap = "common/maps/riverside-station.yaml";
-	public const string DroneMap = "isometric/maps/drones.yaml";
+	public const string DroneMap = "labs/maps/drones.yaml";
 	public const int MaximumPlayers = 8;
 
 	private static readonly string[] PlayerNames =
@@ -43,7 +39,9 @@ public static class MapScenario
 	{
 		if (!map.IsSkirmish && startSetPath is not null)
 			throw new ArgumentException($"Map '{map.Id}' has fixed placements and does not accept a starting set.");
-		var startingSet = map.IsSkirmish ? StartingSet.Load(read(startSetPath ?? defaultStartSetPath ?? DefaultStartSet)) : null;
+		var startingSet = map.IsSkirmish
+			? StartingSet.Load(read(startSetPath ?? defaultStartSetPath ?? MatchSettings.DefaultStartingSetPath))
+			: null;
 		return Prepare(map, startingSet, map.Slots);
 	}
 }

@@ -8,11 +8,11 @@
 Version: 1
 Title: My RTS
 Rules: [common/rules]
-Terrain: [common/terrain.yaml]
-Weapons: [common/weapons]
-Models: [common/models]
+Terrain: [isometric/terrain.yaml]
+Weapons: [isometric/weapons]
+Models: [isometric/models]
 Icons: [isometric/icons/icons.yaml]
-Effects: [common/effects/effects.yaml]
+Effects: [isometric/effects/effects.yaml]
 Settings: [common/settings]
 ```
 
@@ -45,7 +45,7 @@ Simulation settings относятся к запускам карт. Диагн�
 
 Старый positional `units.yaml` в headless сохранён со старым поиском соседних файлов; одновременно с `--mod` он запрещён. Относительные `--map`/`--start-set` при работе с манифестом разрешаются от его корня; абсолютные CLI-пути поддерживаются. Явный headless `--ai-config` сохраняет разрешение от рабочего каталога, default `AiConfig` — от корня манифеста.
 
-Общие файлы находятся в `content/common`, режимные — в `content/isometric` и `content/topdown`, лаборатории — в `content/labs`. Манифест режима ссылается только на `common` и собственную директорию. Подкаталоги rules проверяются временным набором с наследованием. `Settings: [common/settings]` демонстрирует директорию на реальном контенте.
+Общие настройки находятся в `content/common/settings`, объявления режимов — в `content/isometric` и `content/topdown`, лаборатории — в `content/labs`. Манифест режима загружает собственные определения и общие настройки. Подкаталоги rules проверяются временным набором с наследованием. `Settings: [common/settings]` демонстрирует директорию на реальном контенте.
 
 [План остальных настроек](../research/game-configuration/README.md) отделяет предложения от реализованного контракта. Дополнительные поля требуют реального типизированного потребителя, валидации и проверки воспроизводимости. Алгоритмические пределы не становятся параметрами YAML автоматически.
 

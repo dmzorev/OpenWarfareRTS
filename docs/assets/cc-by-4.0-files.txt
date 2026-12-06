@@ -361,10 +361,10 @@ sandbox/assets/units/tank-turret.png
 sandbox/assets/units/tiltrotor.png
 sandbox/assets/units/transport-aircraft-airborne-top.png
 sandbox/assets/units/transport-aircraft-top.png
-sandbox/examples/maps/DiagonalCliffTiles.png
-sandbox/examples/maps/DiagonalRampTiles.png
-sandbox/examples/maps/IsometricTerrain.png
-sandbox/examples/maps/RockyPassTiles.png
+sandbox/content/labs/maps/DiagonalCliffTiles.png
+sandbox/content/labs/maps/DiagonalRampTiles.png
+sandbox/content/labs/maps/IsometricTerrain.png
+sandbox/content/labs/maps/RockyPassTiles.png
 sandbox/resources/ui/radar-contacts.png
 sandbox3d/assets/civilian/civilian-apartments-damaged.glb
 sandbox3d/assets/civilian/civilian-apartments-garrison.glb

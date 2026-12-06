@@ -1,0 +1,193 @@
+fighter:
+  Inherits: ^unit
+  Movement: { Locomotor: air }
+  Health: { HP: 280, Armor: Light }
+  Body: { Radius: 320 }
+  Buildable: { Ticks: 450, Cost: 1200 }
+  Aircraft:
+    Mode: ForwardFlight
+    Speed: 256
+    MinimumSpeed: 160
+    TurnRate: 12
+    CruiseAltitude: 5120
+    VerticalSpeed: 160
+    Ammo: 6
+    ServiceType: fighter
+    Categories: [air, airplane]
+    NeedsRunway: true
+  Armaments:
+    Mounts:
+      main: { Weapon: fighter-missile, FireWhileMoving: true }
+  Presentation:
+    Model: fighter
+    Name: Истребитель
+    States: [damaged, airborne]
+
+interceptor:
+  Inherits: fighter
+  Buildable: { Ticks: 475, Cost: 1450 }
+  Aircraft: { Speed: 320, MinimumSpeed: 176, TurnRate: 16 }
+  Armaments:
+    Mounts:
+      main: { Weapon: interceptor-missile, FireWhileMoving: true }
+  Presentation: { Model: interceptor, Name: Перехватчик }
+
+attack-aircraft:
+  Inherits: fighter
+  Health: { HP: 360 }
+  Buildable: { Ticks: 475, Cost: 1350 }
+  Aircraft: { Speed: 224, MinimumSpeed: 152, Ammo: 12 } # Ammo 30
+  Armaments:
+    Mounts:
+      # main: { Weapon: attack-aircraft-autocannon, FireWhileMoving: true }
+      main: { Weapon: attack-aircraft-rockets, FireWhileMoving: true }
+  Presentation: { Model: attack-aircraft, Name: Штурмовик }
+
+awacs:
+  Inherits: fighter
+  -Armaments:
+  Health: { HP: 330 }
+  Buildable: { Ticks: 500, Cost: 1500 }
+  Aircraft: { Speed: 208, MinimumSpeed: 144, Ammo: 0 }
+  Vision: { Radius: 8192 }
+  Sensors:
+    Detectors:
+      - {
+          Channel: radar,
+          Signature: radar.ground,
+          Range: 24576,
+          Display: Classified,
+        }
+      - {
+          Channel: radar,
+          Signature: radar.air,
+          Range: 24576,
+          Display: Classified,
+        }
+  Presentation:
+    { Model: awacs, Name: Разведчик AWACS, Animations: [idle, move] }
+
+bomber:
+  Inherits: fighter
+  Health: { HP: 450 }
+  Buildable: { Ticks: 625, Cost: 1950 }
+  Aircraft: { Speed: 200, MinimumSpeed: 144, Ammo: 4 }
+  Armaments:
+    Mounts:
+      main: { Weapon: bomber-bomb, FireWhileMoving: true }
+  Presentation: { Model: bomber, Name: Бомбардировщик }
+
+transport-aircraft:
+  Inherits: fighter
+  Buildable: { Ticks: 575, Cost: 1600 }
+  -Armaments:
+  Health: { HP: 600 }
+  Body: { Radius: 480 }
+  Aircraft: { Speed: 200, MinimumSpeed: 144, TurnRate: 10, Ammo: 0 }
+  Transport:
+    Accepts: [infantry, vehicle]
+    Slots: 16
+    UnloadDistance: 768
+    Unloading: { Mode: parachute, VerticalSpeed: 120 }
+  Presentation:
+    {
+      Model: transport-aircraft,
+      Name: Транспортный самолёт,
+      Animations: [idle, move],
+    }
+
+tiltrotor:
+  Inherits: ^unit
+  Movement: { Locomotor: air }
+  Health: { HP: 250, Armor: Light }
+  Body: { Radius: 320 }
+  Buildable: { Ticks: 325, Cost: 1000 }
+  Aircraft:
+    Mode: Hover
+    Speed: 192
+    CruiseAltitude: 3584
+    VerticalSpeed: 144
+    Ammo: 0
+    ServiceType: rotorcraft
+    Categories: [air, helicopter, tiltrotor]
+  Armaments:
+    Mounts:
+      main: { Weapon: tiltrotor-autogun, FireWhileMoving: true }
+  Transport: { Accepts: [infantry], Slots: 4, UnloadDistance: 768 }
+  Presentation:
+    Model: tiltrotor
+    Name: Конвертоплан поддержки
+    States: [damaged, airborne]
+
+missile-tiltrotor:
+  Inherits: tiltrotor
+  -Transport:
+  Aircraft: { Ammo: 8 }
+  Armaments:
+    Mounts:
+      main: { Weapon: tiltrotor-missile, FireWhileMoving: true }
+  Presentation: { Model: missile-tiltrotor, Name: Ракетный конвертоплан }
+
+engineering-tiltrotor:
+  Inherits: construction-engineer
+  Movement: { Locomotor: air }
+  -Passenger:
+  Builder: { Range: 1536, WorkInterval: 2 }
+  Body: { Radius: 320 }
+  Buildable: { Ticks: 550, Cost: 1300 }
+  Aircraft:
+    WorkRoaming: true
+    Mode: Hover
+    Speed: 192
+    CruiseAltitude: 3584
+    VerticalSpeed: 144
+    ServiceType: rotorcraft
+    Categories: [air, helicopter, tiltrotor]
+  Presentation:
+    Model: engineering-tiltrotor
+    Name: Воздушный инженер
+    States: [damaged, airborne]
+
+supply-tiltrotor:
+  Inherits: supply-truck
+  Movement: { Locomotor: air }
+  -Passenger:
+  Body: { Radius: 320 }
+  Buildable: { Ticks: 425, Cost: 1100 }
+  Supply: { Role: Truck, Capacity: 400 }
+  Aircraft:
+    Mode: Hover
+    Speed: 192
+    CruiseAltitude: 3584
+    VerticalSpeed: 144
+    ServiceType: rotorcraft
+    Categories: [air, helicopter, tiltrotor]
+  Presentation:
+    Model: supply-tiltrotor
+    Name: Конвертоплан снабжения
+    States: [damaged, loaded, airborne]
+
+heavy-air-transport:
+  Inherits: tiltrotor
+  -Armaments:
+  Body: { Radius: 480 }
+  Health: { HP: 800 }
+  Buildable: { Ticks: 375, Cost: 1800 }
+  Aircraft: { Ammo: 0, Speed: 144 }
+  Transport: { Accepts: [infantry, vehicle], Slots: 12, UnloadDistance: 1024 }
+  Presentation:
+    Model: heavy-air-transport
+    Name: Тяжёлый воздушный транспорт
+
+carryall:
+  Inherits: heavy-air-transport
+  Health: { HP: 550 }
+  Buildable: { Ticks: 350, Cost: 1400 }
+  Transport:
+    Accepts: [vehicle]
+    Slots: 6
+    UnloadDistance: 384
+    External: true
+    Loading: { Mode: low-hover, VerticalSpeed: 112, Ticks: 5 }
+    Unloading: { Mode: low-hover, VerticalSpeed: 112, Ticks: 5 }
+  Presentation: { Model: carryall, Name: Carryall }
