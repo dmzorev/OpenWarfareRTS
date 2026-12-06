@@ -1,7 +1,7 @@
 iso-infantry-rifle:
   Inherits: infantry-rifleman
   Model:
-    Scale: 0.6
+    Scale: 0.5
     Parts:
       body:
         Resource: res://resources/units/isometric/swat-rifleman.tres
@@ -31,7 +31,7 @@ iso-infantry-rifle:
 iso-infantry-sniper:
   Inherits: infantry-sniper
   Model:
-    Scale: 0.6
+    Scale: 0.5
     Parts:
       body:
         Resource: res://resources/units/isometric/sniper.tres
@@ -56,7 +56,7 @@ iso-infantry-sniper:
 iso-infantry-rocketeer:
   Inherits: infantry-rocket
   Model:
-    Scale: 0.6
+    Scale: 0.5
     Parts:
       body:
         Resource: res://resources/units/isometric/rocketeer.tres
@@ -81,7 +81,7 @@ iso-infantry-rocketeer:
 iso-uav-operator:
   Inherits: ^sprite
   Model:
-    Scale: 0.6
+    Scale: 0.5
     Parts:
       body:
         Resource: res://resources/units/isometric/uav-operator.tres

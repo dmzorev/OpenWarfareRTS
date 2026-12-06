@@ -27,7 +27,7 @@ internal sealed class MenuBattle : IDisposable
         var map = scenario.Map;
         _catalog = map.Catalog;
         var models = manifest.LoadModels();
-        _sprites = new(map.Catalog, models, teamColor);
+        _sprites = new(map.Catalog, models, teamColor, groundShadows: false);
         _effects = new(map.Catalog, EffectCatalog.Load(manifest.Effects), models);
         var terrain = new TerrainView(map.Grid.Width, map.Grid.Height, 1, map.VisualIds, map.VisualAt,
             tile => GD.Load<Texture2D>("res://resources/terrain/" + tile + ".tres"));
@@ -35,8 +35,12 @@ internal sealed class MenuBattle : IDisposable
         _cameraDistance = Math.Max(map.Grid.Width, map.Grid.Height);
         _camera = new()
         {
-            Name = "MenuBattleCamera", Current = true, Projection = Camera3D.ProjectionType.Orthogonal,
-            Size = 20, Far = _cameraDistance * 4, RotationDegrees = new(-35.26439f, 45, 0)
+            Name = "MenuBattleCamera",
+            Current = true,
+            Projection = Camera3D.ProjectionType.Orthogonal,
+            Size = 20,
+            Far = _cameraDistance * 4,
+            RotationDegrees = new(-35.26439f, 45, 0)
         };
         Node.AddChild(terrain.Node);
         Node.AddChild(scenery.Node);

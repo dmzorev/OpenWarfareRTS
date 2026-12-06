@@ -315,7 +315,7 @@ public partial class Sandbox : Node3D
         if (_showcase)
         {
             _modelCatalog = _manifest.LoadModels();
-            _sprites = new(catalog, _modelCatalog, TeamColor) { ObjectScales = _mapMatch?.ObjectScales };
+            _sprites = new(catalog, _modelCatalog, TeamColor, groundShadows: false) { ObjectScales = _mapMatch?.ObjectScales };
             _combatEffects = new(catalog, EffectCatalog.Load(_manifest.Effects), _modelCatalog) { ObjectScales = _mapMatch?.ObjectScales };
             AddChild(_combatEffects.Node);
             var entry = InstantiateMapScene(_mapMatch?.Map);
@@ -425,14 +425,23 @@ public partial class Sandbox : Node3D
 
     private Color TeamColor(uint owner) => ConfiguredColor(owner) is int color and > 0 ? PlayerPalette.Paint(color) : owner switch
     {
-        1 => new(0.14f, 0.52f, 1), 2 => new(1, 0.20f, 0.16f), 3 => new("#66bf53"), 4 => new("#ffc149"),
-        5 => new("#39d4c5"), 6 => new("#a688f4"), 7 => new("#fa872d"), 8 => new("#ee8cb9"),
+        1 => new(0.14f, 0.52f, 1),
+        2 => new(1, 0.20f, 0.16f),
+        3 => new("#66bf53"),
+        4 => new("#ffc149"),
+        5 => new("#39d4c5"),
+        6 => new("#a688f4"),
+        7 => new("#fa872d"),
+        8 => new("#ee8cb9"),
         _ => new(0.72f, 0.78f, 0.80f)
     };
 
     private Color TeamMarkerColor(uint owner) => ConfiguredColor(owner) is int color and > 0 ? PlayerPalette.Marker(color) : owner switch
     {
-        1 => new("#70baff"), 2 => new("#ff6651"), 0 => PlayerPalette.NeutralMarker, _ => TeamColor(owner)
+        1 => new("#70baff"),
+        2 => new("#ff6651"),
+        0 => PlayerPalette.NeutralMarker,
+        _ => TeamColor(owner)
     };
 
     public override void _Process(double delta)

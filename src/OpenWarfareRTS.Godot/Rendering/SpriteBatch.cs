@@ -14,9 +14,9 @@ internal sealed class SpriteBatch
     private readonly bool _teamPaint;
     private const string AlphaCutout = "ALPHA_SCISSOR_THRESHOLD = 0.08;";
     private static Shader? _translucentShader, _occludedShader, _visibleSpriteShader;
-    internal SpriteBatch Translucent() => new(_texture, _region, _teamPaint, translucent: true);
+    internal SpriteBatch Translucent(int priority = 0) => new(_texture, _region, _teamPaint, translucent: true, priority: priority);
     internal SpriteBatch Occluded() => new(_texture, _region, _teamPaint, translucent: true, occluded: true);
-    internal SpriteBatch(Texture2D texture, Rect2 region, bool teamPaint, bool translucent = false, bool occluded = false)
+    internal SpriteBatch(Texture2D texture, Rect2 region, bool teamPaint, bool translucent = false, bool occluded = false, int priority = 0)
     {
         _texture = texture; _region = region; _teamPaint = teamPaint;
         var opaque = GD.Load<Shader>("res://shaders/team_sprite.gdshader");
@@ -30,7 +30,7 @@ internal sealed class SpriteBatch
                 .Replace("* COLOR.rgb;", "* COLOR.rgb * vec3(0.57, 0.62, 0.69);")
                 .Replace("sample_color.a * COLOR.a;", "sample_color.a * COLOR.a * 0.58;")
         };
-        var material = MakeMaterial(shader);
+        var material = MakeMaterial(shader, priority);
         if (occluded)
         {
             // Restore visible opaque parts over the silhouette, including a turret covering its own hull.

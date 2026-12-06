@@ -63,6 +63,8 @@ public sealed class SpriteWorldView
     private readonly List<SpriteBatch> _batches = [];
     private readonly Dictionary<SpriteBatch, SpriteBatch> _translucentBatches = [];
     private readonly Dictionary<SpriteBatch, SpriteBatch> _occludedBatches = [];
+    private readonly Dictionary<SpriteBatch, SpriteBatch> _groundShadowBatches = [];
+    private readonly Node3D? _groundShadows;
     private readonly Dictionary<(ulong, Rect2), SpriteBatch> _textures = new();
     public Node3D Node { get; } = new() { Name = "SpriteUnits" };
     public int BatchCount => _batches.Count;
@@ -139,10 +141,16 @@ public sealed class SpriteWorldView
         return (MathF.Sqrt(squared) + 4) * model.PickScale;
     }
 
-    public SpriteWorldView(UnitCatalog units, ModelCatalog models, Func<uint, Color>? ownerColor = null, Func<string, SpriteFrames>? framesFor = null)
+    public SpriteWorldView(UnitCatalog units, ModelCatalog models, Func<uint, Color>? ownerColor = null,
+        Func<string, SpriteFrames>? framesFor = null, bool groundShadows = false)
     {
         try
         {
+            if (groundShadows)
+            {
+                _groundShadows = new() { Name = "GroundShadows" };
+                Node.AddChild(_groundShadows);
+            }
             _ownerColor = ownerColor ?? (_ => Colors.White);
             framesFor ??= GD.Load<SpriteFrames>;
             var resources = new Dictionary<string, SpriteFrames>(StringComparer.Ordinal);
@@ -255,6 +263,16 @@ public sealed class SpriteWorldView
         if (_occludedBatches.TryGetValue(frame, out var batch)) return batch;
         batch = frame.Occluded();
         _occludedBatches.Add(frame, batch); _batches.Add(batch); Node.AddChild(batch.Node);
+        return batch;
+    }
+
+    private SpriteBatch GroundShadowBatch(SpriteBatch frame)
+    {
+        if (_groundShadowBatches.TryGetValue(frame, out var batch)) return batch;
+        batch = frame.Translucent(priority: -3);
+        _groundShadowBatches.Add(frame, batch);
+        _batches.Add(batch);
+        _groundShadows!.AddChild(batch.Node);
         return batch;
     }
 
@@ -391,6 +409,8 @@ public sealed class SpriteWorldView
                 ? _waterlineUp.Dot(point) - Mathf.Lerp(1.0f, 0.085f, immersion) * baseScale : null;
             if (waterline.HasValue)
                 elevation += immersion * (MathF.Sin((float)(time / tickRate * 3.1 + point.X * 0.8)) * 0.025f - 0.034f);
+            bool groundShadow = _groundShadows is not null && !ghost && !pose.ExternalCargo && immersion < 1 &&
+                model.Unit is { Movable: true, Footprint: null, Flight: null } && (view.States & model.Destroyed) == 0;
             float lift = HoverLift(anchorType, elevation);
             Vector2 origin = new(point.X, point.Z - lift);
             float body = _workFlights.Heading(anchor, time, Angle(anchor.Presentation.PreviousBodyFacing, anchor.Presentation.BodyFacing, alpha));
@@ -557,6 +577,16 @@ public sealed class SpriteWorldView
                 team.A = Math.Max(stateFlash, Math.Max(pulse * (float)effect.Flash, extraFlash));
                 var directions = windingUp ?? runtime.Sequences[animation]!;
                 var frame = directions[directions.Length == 1 ? 0 : direction].At(playback, time, tickRate);
+                if (groundShadow && part.Parent < 0)
+                {
+                    // Cast one silhouette from the hull so overlapping attachments do not darken it.
+                    const float shadowScale = 0.9f;
+                    var shadowCenter = mount + (center - mount) * shadowScale + new Vector2(1, 0.65f) * (size.X * 0.22f);
+                    var shadow = new Color(0, 0, 0, 0.3f * partTint.A * (1 - immersion));
+                    GroundShadowBatch(frame).Add(new(shadowCenter.X, point.Y + GroundMarkerHeight, shadowCenter.Y),
+                        drawAngle, size * shadowScale, shadow, Colors.Transparent);
+                    groundShadow = false;
+                }
                 if (model.Unit.Flight is { } flight && part.Parent < 0 && height > 0.25f && !ghost)
                 {
                     float shadowOffset = flight.Mode == FlightMode.Hover ? 0 : height * 0.28f;
