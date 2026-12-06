@@ -653,7 +653,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         if (!replacing && stamped && _baseGrid is not null) CommitGrid(ComposeFootprints(_baseGrid));
     }
 
-    private bool SetTarget(int index, WorldPosition position, bool requireMove = false)
+    private bool SetTarget(int index, WorldPosition position, bool requireMove = false, bool preservePursuitRoute = false)
     {
         ref var entity = ref _entityHandles[index];
         ref var entitySpatial = ref entity.Get<SpatialState>();
@@ -669,9 +669,12 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             GroundMovement.SetAirTarget(entity, position, body, Width, Depth);
             return true;
         }
+        NavigationMap? pursuitMap = null;
         if (_navigation is not null)
         {
             var planner = SelectRoutePlanner(entityIdentity.Type, entitySpatial.Position, position);
+            if (preservePursuitRoute && planner == RoutePlanner(entity) && !_journeys.ContainsKey(entityIdentity.Id.Value))
+                pursuitMap = planner;
             if (IsUnderpassCell(position) && OnLowerSurface(position) != (planner == _underpassNavigation))
             {
                 EmitEvent(new(Tick, WorldEventKind.NoRoute, entityIdentity.Id, position, entityIdentity.Type));
@@ -702,6 +705,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         var target = _mechanics.SpatialMovement || _underpassNavigation is not null
             ? position : GroundPosition(position, entitySpatial.Position.Elevation);
         if (requireMove && target == entitySpatial.Position) return false;
+        if (pursuitMap is not null && _groundMovement.TryRetargetPursuit(entity, target, pursuitMap)) return true;
         GroundMovement.SetTarget(entity, target, _navigation);
         return true;
     }

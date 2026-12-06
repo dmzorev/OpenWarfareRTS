@@ -47,12 +47,13 @@ public sealed partial class GroundMovement(MovementProfile[] profiles, IGroundMo
     public double GroupRouteBuildMilliseconds { get; private set; }
     public bool GroupTranslating { get; private set; }
     public int NavigationWaitingCount { get; private set; }
-    public int NavigationLocalSearches { get; private set; }
+    public int NavigationLocalSearches => _localSearch.Searches;
     public int NavigationYields { get; private set; }
     public int NavigationGoalExchanges { get; private set; }
     public int NavigationQueueWaitingCount { get; private set; }
     internal long NavigationMovementTicks { get; private set; }
     internal long NavigationForecastTicks { get; private set; }
+    internal int NavigationReusedLocalFailures => _localSearch.Attempts - _localSearch.Searches;
     internal Action<LocalNavigationEvent>? ObserveLocalNavigation { get; set; }
     internal NavigationForecastObserver? ObserveNavigationForecast { get; set; }
 

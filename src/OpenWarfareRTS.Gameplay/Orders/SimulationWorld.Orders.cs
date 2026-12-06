@@ -388,7 +388,8 @@ public sealed partial class SimulationWorld
                 if (!entityMotion.Moving || (Tick + entityIdentity.Id.Value) % 4 == 0)
                 {
                     var goal = AimPoint(i, target);
-                    if (entityMotion.Target != goal) SetTarget(i, goal);
+                    if (entityMotion.Target != goal)
+                        SetTarget(i, goal, preservePursuitRoute: !repair && entityOrders.OrderPhase == OrderPhase.Approaching);
                 }
                 entityOrders.OrderPhase = entityMotion.Moving ? OrderPhase.Approaching : OrderPhase.Waiting;
             }

@@ -111,6 +111,26 @@ internal sealed partial class TerrainRoutePlanner
     internal void PrepareWeighted(ReadOnlySpan<RouteRequest> requests, CancellationToken token, Func<RouteRequest, bool>? tryCorridor = null) =>
         _weighted!.Prepare(requests, token, tryCorridor);
 
+    internal WorldPosition[]? ShortWeightedRoute(DestinationResolver resolver, WorldPosition origin, WorldPosition target)
+    {
+        var geometry = resolver.Geometry;
+        if (!geometry.Exact) return null;
+        int start = geometry.NearestSampleIfClear(origin), goal = geometry.NearestSampleIfClear(target);
+        if (start < 0 || goal < 0) return null;
+        if (start == goal) return [target];
+
+        int width = geometry.Nodes.Width, delta = Math.Abs(start - goal);
+        if (delta != width && (delta != 1 || start / width != goal / width)) return null;
+        if (!TerrainGeometry.Clear(Grid, geometry.Point(Math.Min(start, goal)), geometry.Point(Math.Max(start, goal)),
+            resolver.Profile.Body, resolver.Profile)) return null;
+
+        // Any route around a cardinal edge needs at least three edges. Require a strict win to preserve path ties.
+        long cost = geometry.Cost(start, goal);
+        if (cost >= 6L * geometry.Nodes.CellSize * resolver.Profile.MinimumCost ||
+            cost != geometry.Cost(goal, start)) return null;
+        return [geometry.Point(start) with { Elevation = target.Elevation }, target];
+    }
+
     internal bool CanReach(int profile, int start, int goal, CancellationToken token) => _weighted!.CanReach(profile, start, goal, token);
 
     internal bool HasWeightedField(RouteRequest request, int start) => _weighted!.TryCost(request, start, out _);

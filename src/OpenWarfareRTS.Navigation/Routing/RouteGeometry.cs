@@ -77,17 +77,42 @@ internal sealed class RouteGeometry
     internal int Anchor(WorldPosition point, CancellationToken token = default)
     {
         if (!Exact) return Cell(point);
-        int root = Cell(point), best = -1; long distance = long.MaxValue;
+        int root = Cell(point), rootX = root % Nodes.Width, rootY = root / Nodes.Width;
         int step = Nodes.CellSize;
+        int nearest = NearestSample(point, root);
+        if (Open(nearest, token) && TerrainGeometry.Clear(Terrain, point, Point(nearest), Profile.Body, Profile)) return nearest;
+
+        int best = -1; long distance = long.MaxValue;
         int reach = Math.Max(2, (Math.Max(Profile.Body.HalfWidth, Profile.Body.HalfHeight) + step - 1) / step + 1);
-        for (int y = Math.Max(0, root / Nodes.Width - reach); y <= Math.Min(Nodes.Height - 1, root / Nodes.Width + reach); y++)
-            for (int x = Math.Max(0, root % Nodes.Width - reach); x <= Math.Min(Nodes.Width - 1, root % Nodes.Width + reach); x++)
+        for (int y = Math.Max(0, rootY - reach); y <= Math.Min(Nodes.Height - 1, rootY + reach); y++)
+            for (int x = Math.Max(0, rootX - reach); x <= Math.Min(Nodes.Width - 1, rootX + reach); x++)
             {
-                int cell = y * Nodes.Width + x; if (!Open(cell, token)) continue;
+                int cell = y * Nodes.Width + x;
+                if (cell == nearest) continue;
                 var p = Point(cell); long dx = (long)p.X - point.X, dy = (long)p.Y - point.Y, squared = dx * dx + dy * dy;
-                if (squared > distance || squared == distance && cell >= best || !TerrainGeometry.Clear(Terrain, point, p, Profile.Body, Profile)) continue;
+                if (squared > distance || squared == distance && cell >= best || !Open(cell, token) ||
+                    !TerrainGeometry.Clear(Terrain, point, p, Profile.Body, Profile)) continue;
                 best = cell; distance = squared;
             }
         return best;
+    }
+
+    internal int NearestSampleIfClear(WorldPosition point)
+    {
+        int cell = NearestSample(point, Cell(point));
+        var sample = Point(cell);
+        return TerrainGeometry.Clear(Terrain, sample, sample, Profile.Body, Profile) &&
+            TerrainGeometry.Clear(Terrain, point, sample, Profile.Body, Profile) ? cell : -1;
+    }
+
+    private int NearestSample(WorldPosition point, int root)
+    {
+        int step = Nodes.CellSize;
+        if ((step & 1) != 0) return root;
+        int x = root % Nodes.Width, y = root / Nodes.Width;
+        // A point on a boundary between equally close samples prefers the lower row, then the lower column.
+        if (y > 0 && point.Y == y * step) root -= Nodes.Width;
+        if (x > 0 && point.X == x * step) root--;
+        return root;
     }
 }

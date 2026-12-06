@@ -5,20 +5,86 @@ internal sealed class LocalMotionSearch
 {
     internal const int PathCapacity = 16;
     private const int Radius = 16, Side = Radius * 2 + 1, Sample = MotionIndex.BodyRadius;
+    private const int FailureSlots = 2048, MaximumCachedBodies = 96;
     private readonly int[] _queue = new int[Side * Side], _parents = new int[Side * Side], _depth = new int[Side * Side];
     private readonly long[] _costs = new long[Side * Side];
+    private readonly PriorityQueue<int, (long Cost, int Node)> _weightedQueue = new();
+    private readonly FailedSearch?[] _failures = new FailedSearch?[FailureSlots];
+    private readonly MotionIndex.CollisionBody[] _collisionWindow = new MotionIndex.CollisionBody[MaximumCachedBodies];
+    private NavigationGrid? _upper, _lower;
+
+    private readonly record struct SearchKey(EntityId Actor, NavigationGrid Grid, Locomotor? Locomotor, BodyShape Body,
+        WorldPosition Start, WorldPosition Goal, WorldPosition? YieldFor, BodyShape? RequesterBody, bool SeparateElevations);
+
+    private sealed class FailedSearch
+    {
+        internal SearchKey Key;
+        internal WorldBox Region;
+        internal MotionIndex.CollisionBody[] Bodies = [];
+        internal int Count;
+    }
+
+    internal int Attempts { get; private set; }
+    internal int Searches { get; private set; }
+
+    internal void BeginTick(NavigationGrid upper, NavigationGrid? lower)
+    {
+        Attempts = Searches = 0;
+        if (ReferenceEquals(_upper, upper) && ReferenceEquals(_lower, lower)) return;
+        _upper = upper; _lower = lower;
+        // Keep the buffers, but release all references to the previous terrain.
+        foreach (var failure in _failures)
+            if (failure is not null) failure.Key = default;
+    }
 
     internal int Find(NavigationGrid grid, MotionIndex bodies, EntityId id, WorldPosition start, WorldPosition goal,
         Span<WorldPosition> path, WorldPosition? yieldFor = null, Locomotor? locomotor = null, BodyShape? requesterBody = null)
     {
+        // A cache hit still uses a scheduled attempt so cold and warm worlds have the same behavior.
+        Attempts++;
         var token = bodies.Resolve(id);
         var body = bodies.Shape(token);
+        var key = new SearchKey(id, grid, locomotor, body, start, yieldFor.HasValue ? default : goal,
+            yieldFor, requesterBody, bodies.SeparateElevations);
+        int slot = (int)(id.Value % (FailureSlots / 2)) * 2 + (yieldFor.HasValue ? 1 : 0);
+        var failure = _failures[slot];
+        if (failure is not null && failure.Key == key &&
+            bodies.CopyCollisionWindow(token, failure.Region, _collisionWindow) == failure.Count &&
+            _collisionWindow.AsSpan(0, failure.Count).SequenceEqual(failure.Bodies.AsSpan(0, failure.Count))) return 0;
+
+        Searches++;
+        int length = Search(grid, bodies, token, body, start, goal, path, yieldFor, locomotor, requesterBody, out var region);
+        if (length != 0) return length;
+        int count = bodies.CopyCollisionWindow(token, region, _collisionWindow);
+        if (count < 0) return 0;
+
+        failure ??= _failures[slot] = new();
+        if (failure.Bodies.Length < count)
+            Array.Resize(ref failure.Bodies, Math.Min(MaximumCachedBodies, Math.Max(count, failure.Bodies.Length * 2)));
+        _collisionWindow.AsSpan(0, count).CopyTo(failure.Bodies);
+        failure.Key = key;
+        failure.Region = region;
+        failure.Count = count;
+        return 0;
+    }
+
+    private int Search(NavigationGrid grid, MotionIndex bodies, MotionIndex.BodyToken token, BodyShape body, WorldPosition start,
+        WorldPosition goal, Span<WorldPosition> path, WorldPosition? yieldFor, Locomotor? locomotor, BodyShape? requesterBody, out WorldBox region)
+    {
+        region = default;
+        int minX = start.X, maxX = start.X, minY = start.Y, maxY = start.Y;
         Array.Fill(_parents, -2);
         int origin = Radius * Side + Radius, head = 0, tail = 1;
         _queue[0] = origin; _parents[origin] = -1; _depth[origin] = 0;
         PriorityQueue<int, (long Cost, int Node)>? pending = null;
         if (locomotor is not null)
-        { Array.Fill(_costs, long.MaxValue); _costs[origin] = 0; pending = new(); pending.Enqueue(origin, (0, origin)); }
+        {
+            Array.Fill(_costs, long.MaxValue);
+            _costs[origin] = 0;
+            pending = _weightedQueue;
+            pending.Clear();
+            pending.Enqueue(origin, (0, origin));
+        }
         while (pending is null ? head < tail : pending.Count > 0)
         {
             int node;
@@ -29,16 +95,19 @@ internal sealed class LocalMotionSearch
                 if (priority.Cost != _costs[node]) continue;
             }
             var point = Position(node);
-            bool found;
-            if (yieldFor is { } requester)
+            minX = Math.Min(minX, point.X); maxX = Math.Max(maxX, point.X);
+            minY = Math.Min(minY, point.Y); maxY = Math.Max(maxY, point.Y);
+            bool found = false;
+            if (node != origin && yieldFor is { } requester)
             {
                 long dx = (long)start.X - requester.X, dy = (long)start.Y - requester.Y;
                 Int128 cross = ((Int128)point.X - start.X) * dy - ((Int128)point.Y - start.Y) * dx;
                 int clearance = Math.Max(body.HalfWidth, body.HalfHeight) + Math.Max((requesterBody ?? BodyShape.Default).HalfWidth, (requesterBody ?? BodyShape.Default).HalfHeight);
                 found = cross * cross >= (Int128)clearance * clearance * (dx * dx + dy * dy);
             }
-            else found = TerrainGeometry.Clear(grid, point, goal, body, locomotor) && bodies.ClearSegment(token, point, goal);
-            if (node != origin && found && _depth[node] < PathCapacity &&
+            else if (node != origin)
+                found = TerrainGeometry.Clear(grid, point, goal, body, locomotor) && bodies.ClearSegment(token, point, goal);
+            if (found && _depth[node] < PathCapacity &&
                 (yieldFor is null || locomotor is null || (grid.HasSplitTerrain
                     ? TerrainGeometry.CanStop(grid, point, body, locomotor) : locomotor.At(grid, point).CanStop)))
             {
@@ -55,7 +124,8 @@ internal sealed class LocalMotionSearch
                 int y = node / Side + (direction switch { 0 or 4 or 5 => -1, 3 or 6 or 7 => 1, _ => 0 });
                 if ((uint)x >= Side || (uint)y >= Side) continue;
                 int next = y * Side + x;
-                if (pending is null && _parents[next] != -2) continue;
+                // A positive edge cannot improve a sample already reached at this cost or less.
+                if (pending is null ? _parents[next] != -2 : _costs[next] <= _costs[node]) continue;
                 var target = Position(next);
                 if (!TerrainGeometry.Clear(grid, point, target, body, locomotor) || !bodies.ClearSegment(token, point, target)) continue;
                 if (pending is not null)
@@ -70,6 +140,11 @@ internal sealed class LocalMotionSearch
                 _parents[next] = node; _depth[next] = _depth[node] + 1;
             }
         }
+        // Each edge probe goes at most one sample from a visited node. Ordinary detours can also test a segment to the horizon.
+        region = yieldFor.HasValue
+            ? new(minX - Sample, minY - Sample, maxX + Sample, maxY + Sample)
+            : new(Math.Min(minX - Sample, goal.X), Math.Min(minY - Sample, goal.Y),
+                Math.Max(maxX + Sample, goal.X), Math.Max(maxY + Sample, goal.Y));
         return 0;
         WorldPosition Position(int node) => new(start.X + (node % Side - Radius) * Sample,
             start.Y + (node / Side - Radius) * Sample, start.Elevation);

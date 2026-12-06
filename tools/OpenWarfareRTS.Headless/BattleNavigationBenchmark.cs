@@ -152,7 +152,7 @@ internal static class BattleNavigationBenchmark
             samples.Add(new(tick, stepMs, aiMs, Ms(world.NavigationDestinationTicks), Ms(world.NavigationPhaseTicks),
                 world.NavigationBuildMilliseconds, Ms(world.NavigationCombatTicks), publishMs, viewMs,
                 world.NavigationDestinationQueries, adjusted, noRoute, world.NavigationBuiltFields,
-                world.NavigationLocalSearches, world.NavigationWaitingCount, shots));
+                world.NavigationLocalSearches, world.NavigationMovementDiagnostics.NavigationReusedLocalFailures, world.NavigationWaitingCount, shots));
         }
 
         int splitAt = attackTick == 0 ? 41 : attackTick;
@@ -189,7 +189,8 @@ internal static class BattleNavigationBenchmark
         OverBudget = samples.Count(x => x.StepMs + x.AiMs + x.PublishMs > budget),
         DestinationQueries = samples.Sum(x => x.DestinationQueries), Adjusted = samples.Sum(x => x.Adjusted),
         NoRoute = samples.Sum(x => x.NoRoute), Fields = samples.Sum(x => x.Fields),
-        LocalSearches = samples.Sum(x => x.LocalSearches), Shots = samples.Sum(x => x.Shots),
+        LocalSearches = samples.Sum(x => x.LocalSearches), ReusedLocalFailures = samples.Sum(x => x.ReusedLocalFailures),
+        Shots = samples.Sum(x => x.Shots),
         Slowest = samples.MaxBy(x => x.StepMs)
     };
 
@@ -204,5 +205,5 @@ internal static class BattleNavigationBenchmark
 
     private sealed record TickSample(int Tick, double StepMs, double AiMs, double DestinationMs, double NavigationMs,
         double FieldBuildMs, double CombatMs, double PublishMs, double ViewMs, int DestinationQueries, int Adjusted,
-        int NoRoute, int Fields, int LocalSearches, int Waiting, int Shots);
+        int NoRoute, int Fields, int LocalSearches, int ReusedLocalFailures, int Waiting, int Shots);
 }

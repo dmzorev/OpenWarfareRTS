@@ -52,8 +52,12 @@ public sealed partial class GroundMovement
             }
             components[profile] = (resolver, component);
         }
-        bool Valid(WorldPosition point) => components.Values.All(c => c.Resolver.CanStop(point) &&
-            c.Resolver.InComponent(point, c.Component, token));
+        bool Valid(WorldPosition point)
+        {
+            foreach (var (resolver, component) in components.Values)
+                if (!resolver.CanStop(point) || !resolver.InComponent(point, component, token)) return false;
+            return true;
+        }
         var anchor = Valid(requested) ? requested : DestinationResolver.Nearest(grid, requested, Valid, token);
         if (anchor is not { } destination)
         {

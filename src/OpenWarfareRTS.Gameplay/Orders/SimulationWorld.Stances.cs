@@ -201,8 +201,10 @@ public sealed partial class SimulationWorld
 
         if (target >= 0)
         {
-            orders.CombatTarget = _entityHandles[target].Get<EntityIdentity>().Id;
-            EngageAutomatic(index, target, weapon!, pursue, keepMoving: !pursue);
+            var targetId = _entityHandles[target].Get<EntityIdentity>().Id;
+            bool sameTarget = orders.CombatTarget == targetId;
+            orders.CombatTarget = targetId;
+            EngageAutomatic(index, target, weapon!, pursue, keepMoving: !pursue, sameTarget: sameTarget);
             return;
         }
 
@@ -318,7 +320,7 @@ public sealed partial class SimulationWorld
         return radius != 0 && DistanceSquared(anchor, position) <= radius * radius;
     }
 
-    private void EngageAutomatic(int index, int target, WeaponDefinition weapon, bool pursue, bool keepMoving)
+    private void EngageAutomatic(int index, int target, WeaponDefinition weapon, bool pursue, bool keepMoving, bool sameTarget = true)
     {
         var actor = _entityHandles[index];
         var id = actor.Get<EntityIdentity>();
@@ -345,7 +347,8 @@ public sealed partial class SimulationWorld
         if (pursue && TypeOf(actor).Movable && (!motion.Moving || newDefense || (Tick + id.Id.Value) % 4 == 0))
         {
             var goal = AimPoint(index, target);
-            if (!motion.Moving || motion.Target != goal) SetTarget(index, goal);
+            if (!motion.Moving || motion.Target != goal)
+                SetTarget(index, goal, preservePursuitRoute: sameTarget && orders.OrderPhase == OrderPhase.Approaching);
             orders.OrderPhase = motion.Moving ? OrderPhase.Approaching : OrderPhase.Waiting;
         }
     }

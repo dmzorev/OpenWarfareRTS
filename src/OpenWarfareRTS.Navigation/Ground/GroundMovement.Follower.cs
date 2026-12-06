@@ -13,7 +13,8 @@ public sealed partial class GroundMovement
             if (_state._handled.Length < _entityHandles.Length)
             { Array.Resize(ref _state._handled, _entityHandles.Length); Array.Resize(ref _state._cohort, _entityHandles.Length); Array.Resize(ref _state._cohortIds, _entityHandles.Length); }
             Array.Clear(_state._handled, 0, Count);
-            _state.NavigationWaitingCount = _state.NavigationLocalSearches = _state.NavigationYields = _state.NavigationGoalExchanges = _state.NavigationQueueWaitingCount = 0;
+            _state.NavigationWaitingCount = _state.NavigationYields = _state.NavigationGoalExchanges = _state.NavigationQueueWaitingCount = 0;
+            _state._localSearch.BeginTick(_navigation.Grid, _lower?.Grid);
             _navigation.ResetGroupMetrics();
             _state.GroupRouteBuildMilliseconds = 0; _state.GroupTranslating = false;
             TryBulkStep();
@@ -107,12 +108,11 @@ public sealed partial class GroundMovement
                 {
                     if (entityNavigation.WaitTicks >= 8) entityNavigation.PathLength = entityNavigation.PathCursor = 0;
                 }
-                else if (entityNavigation.WaitTicks >= 4 && (Tick + entityIdentity.Id.Value) % 8 == 0 && _state.NavigationLocalSearches < LocalSearchBudget)
+                else if (entityNavigation.WaitTicks >= 4 && (Tick + entityIdentity.Id.Value) % 8 == 0 && _state._localSearch.Attempts < LocalSearchBudget)
                 {
-                    _state.NavigationLocalSearches++;
                     var horizon = MovementMath.StepTowards(entitySpatial.Position, waypoint, 2048);
                     entityNavigation.PathLength = _state._localSearch.Find(grid, _motion, entityIdentity.Id, entitySpatial.Position, horizon, Path(index), locomotor: PhysicalProfile(index)); entityNavigation.PathCursor = 0;
-                    if (entityNavigation.PathLength == 0 && blocker >= 0 && _state.NavigationLocalSearches < LocalSearchBudget) TryYield(index, blocker);
+                    if (entityNavigation.PathLength == 0 && blocker >= 0 && _state._localSearch.Attempts < LocalSearchBudget) TryYield(index, blocker);
                 }
                 if (!terrain && entityNavigation.YieldFor.Value == 0)
                 {
@@ -237,7 +237,6 @@ public sealed partial class GroundMovement
             if (!_state._rules.CanYield(requester, blocker) || blockerNavigation.YieldFor.Value != 0 || IsFollowing(requesterIndex, blockerIndex) ||
                 !requesterNavigation.GroupMember && requesterMotion.Target == blockerSpatial.Position) return;
             if (blockerMotion.Moving && blockerIdentity.Id.Value < requesterIdentity.Id.Value) return;
-            _state.NavigationLocalSearches++;
             int length = _state._localSearch.Find(RoutePlanner(blocker).Grid, _motion, blocker.Get<EntityIdentity>().Id, blockerSpatial.Position, blockerMotion.Target,
                 Path(blockerIndex), requester.Get<SpatialState>().Position, PhysicalProfile(blockerIndex), _state._profiles[requesterIdentity.Type].Body);
             if (length == 0) return;

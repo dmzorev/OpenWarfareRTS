@@ -114,8 +114,10 @@ public sealed partial class SimulationWorld
             if (fighting) ResumePatrolAfterCombat(index, rejoin: orders.Stance == UnitStance.Defensive);
             return;
         }
-        orders.CombatTarget = _entityHandles[target].Get<EntityIdentity>().Id;
-        EngageAutomatic(index, target, weapon!, pursue, keepMoving: !pursue);
+        var targetId = _entityHandles[target].Get<EntityIdentity>().Id;
+        bool sameTarget = orders.CombatTarget == targetId;
+        orders.CombatTarget = targetId;
+        EngageAutomatic(index, target, weapon!, pursue, keepMoving: !pursue, sameTarget: sameTarget);
         if (orders.OrderPhase == OrderPhase.Waiting && !motion.Moving)
             ResumePatrolAfterCombat(index);
     }

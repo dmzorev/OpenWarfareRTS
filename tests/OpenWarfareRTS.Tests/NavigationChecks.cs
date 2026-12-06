@@ -157,6 +157,111 @@ internal static class NavigationChecks
                 return result;
             }
         });
+        test("Exact routing picks the first nearest clear sample, even on a lattice boundary", () =>
+        {
+            var profile = new Locomotor("small", [TerrainRule.Ground], BodyShape.Circle(64));
+            var clear = new DestinationResolver(new NavigationGrid(4, 4), profile, exactGeometry: true);
+            Check(clear.NodeAt(new(1024, 1024)) == 1 + 8, "An equal-distance anchor must prefer the lower Y then X.");
+            Check(clear.NodeAt(new(1025, 1025)) == 2 + 2 * 8, "The interior anchor must use its nearest sample.");
+
+            var obstacle = new WorldBox(1240, 1230, 1310, 1330);
+            var blocked = new DestinationResolver(new NavigationGrid(4, 4, obstacles: [obstacle]), profile, exactGeometry: true);
+            Check(blocked.NodeAt(new(1089, 1280)) == 1 + 2 * 8, "A blocked nearest sample must fall back to a clear connection.");
+        });
+        test("Short weighted moves skip the field only when one lattice edge is provably cheapest", () =>
+        {
+            const int size = 8, cell = WorldPosition.UnitsPerCell;
+            var start = new WorldPosition(3 * cell + 256, 3 * cell);
+            var goal = start with { X = 3 * cell };
+            using var shortEdge = Create(1366);
+            using var possibleTie = Create(5120);
+            var move = new WorldCommand(1, 0, 1, CommandKind.Move, new(1), goal);
+            shortEdge.Step([move]);
+            possibleTie.Step([move]);
+            Check(shortEdge.NavigationBuiltFields == 0 && Poses(shortEdge)[0].Current == goal,
+                "A short clear edge cheaper than any detour should not need a global field.");
+            Check(possibleTie.NavigationBuiltFields == 1, "An edge at the detour cost bound still needs weighted routing.");
+
+            SimulationWorld Create(int cost)
+            {
+                var profile = new Locomotor("grass", [TerrainRule.Ground, TerrainRule.Ground with { Cost = cost }], BodyShape.Circle(128));
+                var terrain = Enumerable.Repeat((byte)1, size * size).ToArray();
+                terrain[2 * size + 3] = 0;
+                var grid = new NavigationGrid(size, size, terrain: terrain);
+                var world = new SimulationWorld([new("unit", 100, body: profile.Body, locomotor: profile)],
+                    size * cell, size * cell, speedPerTick: 256, navigationGrid: grid);
+                world.AddInitialUnit(0, start);
+                return world;
+            }
+        });
+        test("Weighted routes use a ready field before a new request evicts it", () =>
+        {
+            var grid = new NavigationGrid(16, 15, Enumerable.Range(1, 13).Select(y => new GridCell(7, y)));
+            WorldPosition At(int x, int y) => grid.Center(grid.Index(new(x, y)));
+            using var world = new SimulationWorld([new("unit", 100, body: BodyShape.Circle(128))],
+                grid.Width * grid.CellSize, grid.Height * grid.CellSize, speedPerTick: 128,
+                navigationGrid: grid, fieldsPerTick: 1, cachedFields: 1);
+            var first = world.AddInitialUnit(0, At(4, 8));
+            var second = world.AddInitialUnit(0, At(3, 10));
+            var cachedGoal = At(11, 8);
+            world.Step([new(1, 0, 1, CommandKind.Move, first, cachedGoal)]);
+            Check(world.NavigationBuiltFields == 1, "The first order must fill the single field slot.");
+            var before = Poses(world);
+
+            world.Step([new(2, 0, 1, CommandKind.Move, first, cachedGoal),
+                new(2, 0, 2, CommandKind.Move, second, At(11, 11))]);
+            Check(world.NavigationBuiltFields == 1, "The second destination must build a new field.");
+            var after = Poses(world);
+            Check(after[0].Current != before[0].Current && after[1].Current != before[1].Current,
+                "Both orders should use their fields and advance in the same tick.");
+        });
+        test("Pursuit keeps a weighted route while its target moves along the far side of a wall", () =>
+        {
+            var grid = new NavigationGrid(16, 15, Enumerable.Range(1, 13).Select(y => new GridCell(7, y)));
+            var hunter = new EntityId(1);
+            var enemy = new EntityId(2);
+            using var world = Create(4, false);
+            world.Step([new(1, 0, 1, CommandKind.AttackTarget, hunter, TargetEntity: enemy)]);
+            Check(world.NavigationBuiltFields == 1, "The first pursuit must plan around the wall.");
+            using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), () => Create(1, true));
+
+            var destinations = new HashSet<int>();
+            for (int tick = 2; tick <= 28; tick++)
+            {
+                WorldCommand[] commands = tick == 2 ? [new(tick, 0, 1, CommandKind.Move, enemy, At(11, 13))] : [];
+                Advance(commands);
+                var pose = Poses(world).Single(p => p.Id == hunter);
+                Check(pose.Current.X < 7 * grid.CellSize && pose.Order.Target == enemy, "The test left pursuit across the wall.");
+                destinations.Add(grid.CellAt(pose.Order.Destination));
+                Check(world.NavigationBuiltFields == 0, "A nearby moving endpoint rebuilt the field.");
+            }
+            Check(destinations.Count > 1, "The endpoint did not follow the enemy across cells.");
+
+            Advance([new(29, 0, 1, CommandKind.BlockCell, Position: At(7, 14))]);
+            Check(world.NavigationBuiltFields > 0, "An old route survived a change that closed its passage.");
+
+            void Advance(WorldCommand[] commands)
+            {
+                world.Step(commands);
+                restored.Step(commands);
+                Check(world.Report() == restored.Report() && world.Events.SequenceEqual(restored.Events),
+                    "Pursuit depends on the worker count or snapshot restore.");
+            }
+
+            WorldPosition At(int x, int y) => grid.Center(grid.Index(new(x, y)));
+
+            SimulationWorld Create(int workers, bool reverse)
+            {
+                var world = new SimulationWorld(
+                    [new("hunter", 100, ["idle", "move", "fire"], body: BodyShape.Circle(128), weapon: new(512, 8192, 1, 8)),
+                        new("enemy", 100, body: BodyShape.Circle(128))],
+                    grid.Width * grid.CellSize, grid.Height * grid.CellSize, navigationGrid: grid, speedPerTick: 128,
+                    navigationWorkers: workers, reverseNavigationJobs: reverse);
+                world.AddInitialUnit(0, At(4, 9), 1);
+                world.AddInitialUnit(1, At(11, 9), 2);
+                return world;
+            }
+        });
         test("Units cannot occupy the same point or cross through one another", () =>
         {
             var grid = new NavigationGrid(3, 3); using var world = World(grid, [new(0, 1), new(2, 1)]);
@@ -169,6 +274,57 @@ internal static class NavigationChecks
             var before = Poses(headOn);
             headOn.Step([new(1, 0, 1, CommandKind.Move, new(1), before[1].Current), new(1, 0, 2, CommandKind.Move, new(2), before[0].Current)]);
             Check(Poses(headOn).Select(p => p.Current).SequenceEqual(before.Select(p => p.Current)), "Head-on cell swap was allowed");
+        });
+        test("Local search reuses a failed detour until the collision region changes", () =>
+        {
+            var grid = new NavigationGrid(7, 4,
+                Enumerable.Range(0, 7).SelectMany(x => new GridCell[] { new(x, 0), new(x, 3) }));
+            var goal = grid.Center(grid.Index(new(5, 2)));
+            using var world = Create();
+            world.Step([new(1, 0, 1, CommandKind.Move, new(1), goal)]);
+            int searches = 0;
+            for (int i = 0; i < 80; i++)
+            {
+                world.Step();
+                searches += world.NavigationLocalSearches;
+            }
+            Check(searches is > 0 and < 5 && world.MovingCount == 1, "The sealed passage did not reuse failed searches.");
+
+            using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
+            int coldSearches = 0;
+            for (int i = 0; i < 16; i++)
+            {
+                world.Step();
+                restored.Step();
+                coldSearches += restored.NavigationLocalSearches;
+                Check(world.NavigationLocalSearches == 0 && world.Report() == restored.Report() && world.Events.SequenceEqual(restored.Events),
+                    "A cold failure cache changed a completed tick.");
+            }
+            Check(coldSearches > 0, "Restoring the snapshot unexpectedly retained a derived failure.");
+
+            // Opening the side lane keeps the direct step blocked and the terrain revision intact.
+            WorldCommand[] remove = [new(world.Tick + 1, 0, 2, CommandKind.Remove, new(3))];
+            world.Step(remove);
+            restored.Step(remove);
+            Check(world.Report() == restored.Report() && world.Events.SequenceEqual(restored.Events),
+                "Body removal changed the result of a warm search.");
+            for (int i = 0; i < 100 && world.MovingCount != 0; i++)
+            {
+                world.Step();
+                restored.Step();
+                Check(world.Report() == restored.Report() && world.Events.SequenceEqual(restored.Events), "Detour depends on cached failures.");
+            }
+            Check(Poses(world).First().Current == goal && world.Count == 2, "The released side lane was not used.");
+
+            SimulationWorld Create()
+            {
+                var world = new SimulationWorld([new("mover", 100), new("blocker", 100, movable: false, body: BodyShape.Box(500, 500))],
+                    grid.Width * grid.CellSize, grid.Height * grid.CellSize, navigationGrid: grid);
+                world.AddInitialUnit(0, grid.Center(grid.Index(new(1, 2))));
+                world.AddInitialUnit(1, grid.Center(grid.Index(new(3, 2))));
+                world.AddInitialUnit(1, grid.Center(grid.Index(new(3, 1))));
+                return world;
+            }
         });
         test("Perpendicular movement through nearby samples stays safe throughout interpolation", () =>
         {

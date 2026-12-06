@@ -131,6 +131,29 @@ public sealed class MotionIndex(int maximumStep)
                 BodyGeometry.Overlap(from, to, shape, _bodies[other].End, _bodies[other].End, _bodies[other].Shape)) return false;
         return true;
     }
+
+    internal readonly record struct CollisionBody(WorldPosition End, BodyShape Shape, WorldBox Bins);
+
+    internal int CopyCollisionWindow(BodyToken token, WorldBox region, Span<CollisionBody> destination)
+    {
+        int index = token.Index;
+        var shape = BodyAt(token).Shape;
+        QuerySlots(new(region.MinX, region.MinY), new(region.MaxX, region.MaxY),
+            Math.Max(shape.HalfWidth, shape.HalfHeight), _candidates);
+        int count = 0;
+        foreach (int candidate in _candidates)
+        {
+            if (candidate == index) continue;
+            ref var body = ref _bodies[candidate];
+            int x = shape.HalfWidth + body.Shape.HalfWidth, y = shape.HalfHeight + body.Shape.HalfHeight;
+            if (body.End.X + x < region.MinX || body.End.X - x > region.MaxX ||
+                body.End.Y + y < region.MinY || body.End.Y - y > region.MaxY) continue;
+            if (count == destination.Length) return -1;
+            destination[count++] = new(body.End, body.Shape, body.Bins);
+        }
+        return count;
+    }
+
     internal bool ClearMove(EntityId id, WorldPosition destination, out EntityId blocker, bool ignoreCohort = false)
         => ClearMove(Resolve(id), destination, out blocker, ignoreCohort);
     internal bool ClearMove(BodyToken token, WorldPosition destination, out EntityId blocker, bool ignoreCohort = false)

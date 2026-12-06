@@ -174,7 +174,7 @@ public sealed partial class WeightedNavigator
             for (int d = 0; d < 4; d++)
             {
                 int next = graph.Neighbor(cell, d);
-                if (next < 0 || !graph.Edge(cell, next, token)) continue;
+                if (next < 0 || costs[next] <= priority.Cost || !graph.Edge(cell, next, token)) continue;
                 long edge = travelTime ? TerrainCost.Travel(graph.Terrain, graph.Profile, graph.Point(cell), graph.Point(next)) : graph.Cost(cell, next);
                 if (edge == long.MaxValue) continue;
                 long cost = priority.Cost + edge;

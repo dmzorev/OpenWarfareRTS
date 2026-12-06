@@ -44,7 +44,7 @@ internal sealed class SharedRouteTree
                     for (int d = 0; d < 4; d++)
                     {
                         int next = _geometry.Neighbor(cell, d);
-                        if (next < 0 || !_geometry.Edge(cell, next, token)) continue;
+                        if (next < 0 || costs[next] <= priority.Cost || !_geometry.Edge(cell, next, token)) continue;
                         long cost = priority.Cost + _geometry.Cost(cell, next);
                         if (cost >= costs[next]) continue;
                         costs[next] = cost; _parent[next] = cell; pending.Enqueue(next, (cost, next));

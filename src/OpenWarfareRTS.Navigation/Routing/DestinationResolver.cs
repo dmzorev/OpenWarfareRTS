@@ -229,9 +229,12 @@ public sealed class DestinationResolver
             xs[0] = Math.Clamp(requested.X, left, left + size - 1); ys[0] = Math.Clamp(requested.Y, top, top + size - 1);
             long dx = (long)xs[0] - requested.X, dy = (long)ys[0] - requested.Y;
             if (dx * dx + dy * dy > distance) return;
-            xs[1] = Math.Clamp(requested.X, left + inset, left + size - inset); xs[2] = left + size / 2;
-            ys[1] = Math.Clamp(requested.Y, top + inset, top + size - inset); ys[2] = top + size / 2;
-            for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++)
+            int columns = 1, rows = 1;
+            AddSample(xs, ref columns, Math.Clamp(requested.X, left + inset, left + size - inset));
+            AddSample(xs, ref columns, left + size / 2);
+            AddSample(ys, ref rows, Math.Clamp(requested.Y, top + inset, top + size - inset));
+            AddSample(ys, ref rows, top + size / 2);
+            for (int y = 0; y < rows; y++) for (int x = 0; x < columns; x++)
             {
                 var candidate = new WorldPosition(xs[x], ys[y], requested.Elevation);
                 dx = (long)candidate.X - requested.X; dy = (long)candidate.Y - requested.Y; long next = dx * dx + dy * dy;
@@ -239,6 +242,11 @@ public sealed class DestinationResolver
                 if (!valid(candidate)) continue;
                 best = candidate; distance = next;
             }
+        }
+
+        static void AddSample(Span<int> samples, ref int count, int point)
+        {
+            if (!samples[..count].Contains(point)) samples[count++] = point;
         }
     }
 }
