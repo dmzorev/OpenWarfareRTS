@@ -7,7 +7,8 @@ internal static partial class LocalNavigationBenchmark
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private const int SupplyBatchSize = 16;
     private static readonly string[] AdmissionCases =
-        ["bridge-one-way", "bridge-head-on", "bridge-late-wave", "bridge-repeated-waves", "exit-spillback", "supply-only", "supply-traffic"];
+        ["bridge-one-way", "bridge-head-on", "bridge-late-wave", "bridge-repeated-waves", "exit-spillback", "supply-only", "supply-traffic",
+            "base-clear", "base-blocked", "base-bypass", "base-detour"];
 
     public static void Run(string selected, int? ticks, int workers, bool reverseJobs, int forecastMinGroup, int? passageBatch)
     {
@@ -26,9 +27,13 @@ internal static partial class LocalNavigationBenchmark
         bool clearApproaches = scenario.Supply is not null;
         int passageBatch = requestedBatch is > 0 ? requestedBatch.Value :
             clearApproaches ? SupplyBatchSize : PassageAdmission.DefaultBatchSize;
-        var gate = requestedBatch.HasValue ? new PassageAdmission(
-            new(passage.Left, passage.MainMinY, passage.Right, passage.MainMaxY), world.NavigationGrid!.CellSize, passageBatch, clearApproaches) : null;
+        var passageBounds = new WorldBox(passage.Left, passage.MainMinY, passage.Right, passage.MainMaxY);
+        var alley = requestedBatch.HasValue && scenario.Guards is not null
+            ? new AlleyRecovery(passageBounds, scenario.Bypass, world.NavigationGrid!.CellSize) : null;
+        var gate = requestedBatch.HasValue && alley is null
+            ? new PassageAdmission(passageBounds, world.NavigationGrid!.CellSize, passageBatch, clearApproaches) : null;
         world.NavigationMovementDiagnostics.PassageGate = gate;
+        world.NavigationMovementDiagnostics.BaseAlley = alley;
         int ticks = tickLimit ?? scenario.Ticks;
         var poses = new EntityPose[world.Count];
         world.CopyPoses(poses);
@@ -127,6 +132,7 @@ internal static partial class LocalNavigationBenchmark
             CheckSweeps(world, scenario.Types, poses);
             if (exitBlocker >= 0) CheckBlockedExit(scenario, poses, exitBlocker);
             if (checkBridgeDirection) CheckBridgeDirection(scenario, poses, previousDirection, gate!.ActiveDirection);
+            if (alley is not null) guards!.CheckAlleyEntry(world, scenario.Types, poses, passage);
             if (ShareCellWhileMoving(world.NavigationGrid!, poses, movingTypesByCell)) sharedCellTicks++;
             foreach (var leg in legs)
                 if (tick >= leg.Leg.Tick && tick <= leg.Leg.Until) leg.Read(world, poses, scenario.Passage, tick);
@@ -417,6 +423,7 @@ internal static partial class LocalNavigationBenchmark
         private readonly WorldPosition[] _starts = line.Members.Select(id => initial[indices[id]].Current).ToArray();
         private readonly double[] _displacements = new double[line.Members.Length];
         private readonly bool[] _cleared = new bool[line.Members.Length];
+        private readonly bool[] _atPost = new bool[line.Members.Length];
 
         public void Read(EntityPose[] poses)
         {
@@ -426,6 +433,32 @@ internal static partial class LocalNavigationBenchmark
                 _displacements[i] = Math.Max(_displacements[i], Math.Sqrt(
                     Math.Pow(point.X - _starts[i].X, 2) + Math.Pow(point.Y - _starts[i].Y, 2)));
                 _cleared[i] |= point.X < line.Left || point.X >= line.Right;
+                _atPost[i] = point == _starts[i];
+            }
+        }
+
+        public void CheckAlleyEntry(SimulationWorld world, UnitDefinition[] types, EntityPose[] poses, Passage passage)
+        {
+            bool blocked = false;
+            for (int i = 0; i < _indices.Length; i++)
+            {
+                var guard = poses[_indices[i]];
+                if (!world.TryReadNavigationProgress(guard.Id, out _, out var goal, out _) || goal != _starts[i])
+                    throw new InvalidOperationException($"Guard {guard.Id} lost its original post at tick {world.Tick}.");
+                var body = types[guard.UnitType].Body;
+                var from = guard.Previous;
+                if (from.X + body.HalfWidth > passage.Left && from.X - body.HalfWidth < passage.Right &&
+                    from.Y + body.HalfHeight > passage.MainMinY && from.Y - body.HalfHeight < passage.MainMaxY)
+                    blocked = true;
+            }
+            if (!blocked) return;
+            foreach (var actor in poses)
+            {
+                var body = types[actor.UnitType].Body;
+                if (actor.Previous.X + body.HalfWidth <= passage.Left && actor.Current.X + body.HalfWidth > passage.Left &&
+                    Math.Max(actor.Previous.Y, actor.Current.Y) + body.HalfHeight > passage.MainMinY &&
+                    Math.Min(actor.Previous.Y, actor.Current.Y) - body.HalfHeight < passage.MainMaxY)
+                    throw new InvalidOperationException($"Body {actor.Id} entered the blocked alley at tick {world.Tick}.");
             }
         }
 
@@ -433,6 +466,7 @@ internal static partial class LocalNavigationBenchmark
         {
             Count = _indices.Length, Moved = _displacements.Count(distance => distance > 0),
             ClearedAlley = _cleared.Count(clear => clear),
+            ReturnedToPost = _cleared.Where((cleared, i) => cleared && _atPost[i]).Count(),
             MinDistanceToYardCells = _starts.Length == 0 ? (double?)null :
                 _starts.Min(p => Math.Min(p.X - line.Left, line.Right - p.X)) / (double)cellSize,
             MaxDisplacementCells = _displacements.DefaultIfEmpty().Max() / cellSize

@@ -20,11 +20,13 @@ public sealed partial class GroundMovement
             _navigation.ResetGroupMetrics();
             _state.GroupRouteBuildMilliseconds = 0; _state.GroupTranslating = false;
             var passageGate = _lower is null ? _state.PassageGate : null;
-            if (passageGate is null) TryBulkStep();
+            var alley = _lower is null && !_navigation.UsesWeightedRoutes ? _state.BaseAlley : null;
+            if (alley is not null) PrepareAlley(alley, token);
+            if (passageGate is null && alley is not { Phase: not AlleyRecovery.Stage.Idle }) TryBulkStep();
             else
             {
                 _state._bulkAllowed = false;
-                PreparePassage(passageGate);
+                if (passageGate is not null) PreparePassage(passageGate);
             }
             if (_navigation.UsesWeightedRoutes) PrepareWeightedRoutes(_navigation, token);
             else { PrepareGroupRoutes(token); PreparePointRoutes(token); }
@@ -59,6 +61,9 @@ public sealed partial class GroundMovement
                     }
                     if (entitySpatial.Position == entityNavigation.LocalTarget)
                     {
+                        if (alley is { Phase: AlleyRecovery.Stage.Yielding } && entityNavigation.YieldDeadline == alley.Deadline &&
+                            Array.BinarySearch(alley.Yielders, entityIdentity.Id.Value) >= 0)
+                        { _state.NavigationWaitingCount++; continue; }
                         if (_indices.TryGetValue(entityNavigation.YieldFor, out int requester))
                         {
                             var other = _entityHandles[requester];
@@ -81,7 +86,8 @@ public sealed partial class GroundMovement
                 else
                 {
                     if (entitySpatial.Position == entityMotion.Target) { entityMotion.Moving = false; entityNavigation.WaitTicks = 0; continue; }
-                    if (!TryWaypoint(index, out waypoint))
+                    bool detouring = alley is { Phase: AlleyRecovery.Stage.Detour } && InAlleyCohort(entity, alley);
+                    if (!(detouring ? TryAlleyDetour(index, alley!, out waypoint) : TryWaypoint(index, out waypoint)))
                     {
                         _state.ObserveLocalNavigation?.Invoke(new(LocalNavigationEventKind.WaypointWait, entityIdentity.Id));
                         _state.NavigationWaitingCount++;
@@ -107,6 +113,13 @@ public sealed partial class GroundMovement
                 int remainder = entityMotion.MovementRemainder;
                 var next = TerrainStep(entitySpatial.Position, ref entityMotion, type.Locomotor, waypoint, grid);
                 if (next == entitySpatial.Position) continue;
+                if (alley is not null && InAlleyCohort(entity, alley) && alley.HoldsEntry(entitySpatial.Position, next, type.Body))
+                {
+                    entityMotion.MovementRemainder = remainder;
+                    entityNavigation.WaitTicks = 0;
+                    _state.NavigationWaitingCount++;
+                    continue;
+                }
                 int entry = 0, mouthEntry = 0;
                 bool held = false;
                 if (passageGate is not null && !type.Aircraft && type.Body.Kind != BodyKind.None)

@@ -139,7 +139,7 @@ python3 tools/build_unit_icons.py sandbox/content/isometric/game.yaml --vehicles
 
 ## Отдельный 3D-полигон
 
-[`sandbox3d`](../sandbox3d/project.godot) — отдельный Godot-полигон для 3D-карт и поведения юнитов. В стартовой сцене можно щёлкнуть по плато и провести отряд из восьми юнитов на высоту через рампу. [План развития полигона](research/3d-terrain/plan.md#план-sandbox3d).
+[`sandbox3d`](../sandbox3d/project.godot) — отдельный Godot-полигон для 3D-карт и поведения юнитов. В стартовой сцене можно щёлкнуть по плато и провести отряд на высоту через рампу. [План самостоятельной 3D-игры](research/3d-terrain/sandbox3d-parity.md) · [Развитие геометрии](research/3d-terrain/plan.md)
 
 ```sh
 ./tools/dev.sh run3d

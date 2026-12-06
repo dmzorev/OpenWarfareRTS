@@ -18,7 +18,7 @@ internal static partial class LocalNavigationBenchmark
     private sealed record Logistics(EntityId Depot, EntityId[] Mines, EntityId[][] TrucksByMine);
     private sealed record Scenario(SimulationWorld World, UnitDefinition[] Types, int Ticks, Passage Passage,
         WorldCommand[] Commands, Leg[] Legs, GuardLine? Guards = null, Logistics? Supply = null,
-        EntityId ExitBlocker = default, int LateWaveCount = 0);
+        EntityId ExitBlocker = default, int LateWaveCount = 0, WorldBox? Bypass = null);
 
     private static Scenario Create(string name, int workers, bool reverseJobs) => name switch
     {
@@ -136,8 +136,9 @@ internal static partial class LocalNavigationBenchmark
         for (int i = 0; i < members.Length; i++)
             members[i] = world.AddInitialUnit(0, Center(grid, 4 + i % 8, 15 + i / 8), 1);
         var leg = new Leg("through-base", members, 1, Center(grid, 66, 17));
-        return new(world, types, 1280, Gate(grid, 16, 56, 17, 18), [Move(leg, 1)], [leg],
-            new(16 * grid.CellSize, 56 * grid.CellSize, guards));
+        var alley = Gate(grid, 16, 56, 17, 18);
+        WorldBox? bypass = name == "base-blocked" ? null : new(alley.Left, 29 * grid.CellSize, alley.Right, 35 * grid.CellSize);
+        return new(world, types, 1280, alley, [Move(leg, 1)], [leg], new(alley.Left, alley.Right, guards), Bypass: bypass);
     }
 
     private static Scenario Supply(string name, int workers, bool reverseJobs)
