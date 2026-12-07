@@ -1,0 +1,188 @@
+^naval-model:
+  Inherits: ^sprite
+  Model:
+    Animations:
+      idle: { Sequence: stand, Parts: [body] }
+      move: { Sequence: stand, Parts: [body] }
+
+^hovercraft-model:
+  Inherits: ^naval-model
+  Model:
+    Scale: 0.82
+    WaterDraft: 0.095
+    States:
+      ramp-open: {}
+    Animations:
+      idle: { Parts: [body, ramp] }
+
+bow-ramp-ferry:
+  Inherits: ^hovercraft-model
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/naval/bow-ramp-ferry.tres
+        HeightAtlas: res://assets/units/isometric/naval/bow-ramp-ferry-height.png
+        Size: [7.445255, 7.467153]
+        Pivot: [0.567647, 0.568915]
+        Facings: 32
+        HiddenWhen: [ramp-open]
+      ramp:
+        Resource: res://resources/units/isometric/naval/bow-ramp-ferry-ramp.tres
+        HeightAtlas: res://assets/units/isometric/naval/bow-ramp-ferry-height.png
+        Size: [7.445255, 7.467153]
+        Pivot: [0.567647, 0.568915]
+        Facings: 32
+        VisibleWhen: [ramp-open]
+
+stern-ramp-shuttle:
+  Inherits: ^hovercraft-model
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/naval/stern-ramp-shuttle.tres
+        HeightAtlas: res://assets/units/isometric/naval/stern-ramp-shuttle-height.png
+        Size: [7.423358, 7.445255]
+        Pivot: [0.566372, 0.564706]
+        Facings: 32
+        HiddenWhen: [ramp-open]
+      ramp:
+        Resource: res://resources/units/isometric/naval/stern-ramp-shuttle-ramp.tres
+        HeightAtlas: res://assets/units/isometric/naval/stern-ramp-shuttle-height.png
+        Size: [7.423358, 7.445255]
+        Pivot: [0.566372, 0.564706]
+        Facings: 32
+        VisibleWhen: [ramp-open]
+
+^armed-naval-model:
+  Inherits: ^naval-model
+  Model:
+    Parts:
+      body: { Layer: 2, Facings: 32 }
+      turret:
+        Parent: body
+        Facing: Weapon
+        Mount: main
+        Layer: 3
+        Facings: 32
+    Animations:
+      idle: { Parts: [body, turret] }
+      fire: { Sequence: stand, Parts: [turret], Flash: 0.32 }
+
+^corvette-model:
+  Inherits: ^armed-naval-model
+  Model:
+    Scale: 0.9
+    WaterDraft: 0.32
+    Parts:
+      turret:
+        Resource: res://resources/units/isometric/naval/corvette-turret.tres
+        HeightAtlas: res://assets/units/isometric/naval/corvette-turret-height.png
+        Size: [1.620438, 1.620438]
+        Pivot: [0.689189, 0.689189]
+        HeightOffset: 0.769
+
+^corvette-missile-model:
+  Model:
+    Parts:
+      turret:
+        Resource: res://resources/units/isometric/naval/corvette-rocket-pod.tres
+        HeightAtlas: res://assets/units/isometric/naval/corvette-rocket-pod-height.png
+        Size: [1.510949, 1.532847]
+        Pivot: [0.710145, 0.700000]
+
+escort-corvette:
+  Inherits: ^corvette-model
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/naval/escort-corvette.tres
+        HeightAtlas: res://assets/units/isometric/naval/escort-corvette-height.png
+        Size: [6.218978, 6.218978]
+        Pivot: [0.577465, 0.577465]
+      turret: { Offset: [0, -1.669] }
+
+escort-corvette-missile:
+  Inherits: escort-corvette
+  Inherits@turret: ^corvette-missile-model
+
+faceted-corvette:
+  Inherits: ^corvette-model
+  Model:
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/naval/faceted-corvette.tres
+        HeightAtlas: res://assets/units/isometric/naval/faceted-corvette-height.png
+        Size: [6.459854, 6.459854]
+        Pivot: [0.576271, 0.576271]
+      turret: { Offset: [0, -1.832] }
+
+faceted-corvette-missile:
+  Inherits: faceted-corvette
+  Inherits@turret: ^corvette-missile-model
+
+faceted-destroyer:
+  Inherits: ^armed-naval-model
+  Model:
+    Scale: 0.95
+    WaterDraft: 0.365
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/naval/faceted-destroyer.tres
+        HeightAtlas: res://assets/units/isometric/naval/faceted-destroyer-height.png
+        Size: [9, 9]
+        Pivot: [0.569343, 0.569343]
+      turret:
+        Resource: res://resources/units/isometric/naval/destroyer-turret.tres
+        HeightAtlas: res://assets/units/isometric/naval/destroyer-turret-height.png
+        Size: [1.839416, 1.861314]
+        Pivot: [0.666667, 0.670588]
+        Offset: [0, -2.732]
+        HeightOffset: 0.782
+
+low-profile-submarine:
+  Inherits: ^naval-model
+  Model:
+    Scale: 0.80
+    WaterDraft: 0.825
+    States:
+      submerged: { Tint: [0.42, 0.69, 0.80], Opacity: 0.76 }
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/naval/low-profile-submarine.tres
+        HeightAtlas: res://assets/units/isometric/naval/low-profile-submarine-height.png
+        Size: [6.810219, 6.788321]
+        Pivot: [0.578778, 0.580645]
+        Facings: 32
+        HiddenWhen: [submerged]
+      submerged:
+        Resource: res://resources/units/isometric/naval/low-profile-submarine-submerged.tres
+        HeightAtlas: res://assets/units/isometric/naval/low-profile-submarine-height.png
+        Size: [6.810219, 6.788321]
+        Pivot: [0.578778, 0.580645]
+        Facings: 32
+        VisibleWhen: [submerged]
+    Animations:
+      idle: { Parts: [body, submerged] }
+      fire: { Sequence: stand, Parts: [body, submerged], Flash: 0.12 }
+
+naval-shipyard:
+  Inherits: ^naval-model
+  Model:
+    Scale: 0.95
+    WaterDraft: 0.26
+    States:
+      working: {}
+      destroyed: { Tint: [0.57, 0.53, 0.49] }
+    DestroyedState: destroyed
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/naval/naval-shipyard.tres
+        HeightAtlas: res://assets/buildings/isometric/naval-shipyard-height.png
+        Size: [7.839416, 7.839416]
+        Pivot: [0.575419, 0.575419]
+        Facings: 4
+        LoopWhen: working
+        LoopAnimation: produce
+    Animations:
+      construct: { Sequence: stand, Parts: [body], OpacityFrom: 0.25 }
+      produce: { Sequence: working, Parts: [body] }

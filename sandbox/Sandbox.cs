@@ -34,7 +34,7 @@ public partial class Sandbox : Node3D
     private WorldView? _view;
     private SpriteWorldView? _sprites;
     private CombatEffectsView? _combatEffects;
-    private bool _showcase, _assetShowcase, _verifyPresentation;
+    private bool _showcase, _assetShowcase, _verifyPresentation, _naval;
     private bool _verifyActions, _productionScenario;
     private readonly SelectionState _selection = new();
     private EntityId _selected { get => _selection.Primary; set => _selection.Change(value.Value == 0 ? [] : [value], SelectionChange.Replace); }
@@ -118,6 +118,7 @@ public partial class Sandbox : Node3D
                     if (arg == "--verify-sensors") { _verifySensors = _verifySimulation = true; _ticks = 6; }
                     continue;
                 }
+                if (arg == "--naval") { _naval = true; mapPath = NavalScenario.MapPath; continue; }
                 if (arg == "--aviation") { mapPath = AviationScenario.Map; continue; }
                 if (arg == "--drones") { mapPath = MapScenario.DroneMap; continue; }
                 if (arg == "--interception") { mapPath = InterceptionScenario.Map; continue; }
@@ -164,7 +165,7 @@ public partial class Sandbox : Node3D
                 if (arg.StartsWith("--ticks=", StringComparison.Ordinal) && int.TryParse(arg[8..], out value) && value is >= 1 and <= 1000000) { _ticks = value; continue; }
                 if (arg.StartsWith("--fps=", StringComparison.Ordinal) && int.TryParse(arg[6..], out value) && value is >= 1 and <= 240) { Engine.MaxFps = value; continue; }
                 if (arg.StartsWith("--workers=", StringComparison.Ordinal) && int.TryParse(arg[10..], out value) && value is >= 1 and <= 64) { _workers = value; continue; }
-                throw new ArgumentException("Параметры: --drones, --bridge-underpass, --verify-bridge-underpass, --bridges, --verify-bridges, --bridge-sections=2..6, --ramps, --verify-ramps, --mod=id|path, --sensors, --fog, --fog-hold=0..250, --skirmish, --verify-match-setup, --verify-ai-match, --ai-profile=id, --map=path, --start-set=path, --buildings, --verify-buildings, --verify-actions, --verify-production, --showcase, --verify-presentation, --capture=path, --verify, --verify-simulation, --verify-controls, --realtime, --navigation, --navigation-l2, --workers=1..64, --reverse-jobs, --count=1..1000000 (лимит диагностического стенда), --ticks=1..1000000, --fps=1..240.");
+                throw new ArgumentException("Параметры: --naval, --drones, --bridge-underpass, --verify-bridge-underpass, --bridges, --verify-bridges, --bridge-sections=2..6, --ramps, --verify-ramps, --mod=id|path, --sensors, --fog, --fog-hold=0..250, --skirmish, --verify-match-setup, --verify-ai-match, --ai-profile=id, --map=path, --start-set=path, --buildings, --verify-buildings, --verify-actions, --verify-production, --showcase, --verify-presentation, --capture=path, --verify, --verify-simulation, --verify-controls, --realtime, --navigation, --navigation-l2, --workers=1..64, --reverse-jobs, --count=1..1000000 (лимит диагностического стенда), --ticks=1..1000000, --fps=1..240.");
             }
             if (_navigationL2 && !_navigation) throw new ArgumentException("--navigation-l2 требует --navigation.");
             if (_verifyRamps && mapPath is null) _ramps = _showcase = true;
@@ -223,7 +224,7 @@ public partial class Sandbox : Node3D
             manifestPath ??= topdownVerification ? ContentRoot + "topdown/game.yaml" : ContentRoot + GameContent.ResolveManifest(contentFiles, null);
             _activeManifestPath = manifestPath;
             _manifest = LoadManifest(_activeManifestPath);
-            _assetShowcase = _showcase && !_buildings && !_fogScenario && !_bridges && !_ramps &&
+            _assetShowcase = _showcase && !_naval && !_buildings && !_fogScenario && !_bridges && !_ramps &&
                 !_verifyPresentation && !_verifyControls && _manifest.Settings.Presentation.Camera == GameCamera.Isometric;
             LoadRangeDefaults(_manifest.Settings.SensorRanges);
             if (_showcase) LoadTerminalSettings(loadView: showSetup || !_verifySimulation);
@@ -267,13 +268,15 @@ public partial class Sandbox : Node3D
                     }
                     _mapMatch = localPlaytest.Prepare(playable, _manifest);
                 }
+                else if (_naval)
+                    _mapMatch = NavalScenario.Load(_catalog, ReadMapSource(selectedPath));
                 else _mapMatch = SceneMapBundle.IsPath(selectedPath)
                     ? MapScenario.PrepareDefault(LoadSceneMap(selectedPath, _catalog), ReadMapSource, startSetPath, _manifest.Settings.Match.DefaultStartSet)
                     : mapPath == AviationScenario.Map ? AviationScenario.Load(_catalog, ReadMapSource(mapPath)) : mapPath == InterceptionScenario.Map
                         ? InterceptionScenario.Load(_catalog, ReadMapSource) : MapScenario.Load(_catalog, ReadMapSource, mapPath ?? _manifest.Settings.Match.DefaultMap, startSetPath, _manifest.Settings.Match.DefaultStartSet);
                 if (_sensorScenario || mapPath == InterceptionScenario.Map) _matchFogMode = OpenWarfareRTS.Core.Visibility.FogMode.Hidden;
                 if (_recordPlaytest) BindLocalRecording(localPlaytest!);
-                _skirmish = _mapMatch.Map.IsSkirmish || mapPath is AviationScenario.Map or MapScenario.DroneMap or InterceptionScenario.Map;
+                _skirmish = _naval || _mapMatch.Map.IsSkirmish || mapPath is AviationScenario.Map or MapScenario.DroneMap or InterceptionScenario.Map;
                 if (_mapMatch.Map.Grid.HasSurface && !_skirmish) _buildings = false;
                 if (_verifyRamps && !_mapMatch.Map.Grid.HasSlopedSurface)
                     throw new ArgumentException("--verify-ramps requires a reference map with ramps.");
@@ -403,7 +406,7 @@ public partial class Sandbox : Node3D
         _leftGoal = false; _networkEnded = false;
         if (_showcase) { _selection.Reset(); ResetQuickSelector(); _selected = _skirmish || _bridges || _assetShowcase ? default : new(1); _armedAction = null; _armedCustom = null; _armedGlobal = null; _productionPlacement = null; _placing = false; _panelRevision = -1; _panelTick = -1; _panelDirty = true; _pointerDown = false; }
         _notice = "";
-        _focusStartingBase = _terminal is not null;
+        _focusStartingBase = _terminal is not null && !_naval;
         ResetPlacementRotation();
         _sitePlacement = null; _selectedProject = default; _visibleProjects = []; _visibleProjectsTick = -1; _constructionViewer = _networkMode != 0 ? _fogViewer : 1;
         var catalog = _mapMatch?.Map.Catalog ?? _catalog ?? throw new InvalidOperationException("Контент не загружен.");
@@ -582,7 +585,7 @@ public partial class Sandbox : Node3D
                 if (!_bridges && !_assetShowcase)
                     _label.Text += ConstructionStatus() + "\n" + string.Join("\n", frame.Players.ToArray().Where(p => p.Id != 0).Select(p => $"{p.Name}: кредиты {p.Credits} · энергия {p.EnergyProduced}/{p.EnergyConsumed}{(p.LowPower ? " · LOWPOWER" : "")}")) + (_skirmish ? $"\n{Engine.GetFramesPerSecond()} FPS · P пауза · N шаг · +/− темп · R сброс · F12 скрыть" : "");
             }
-            if (_assetShowcase && _capturePath is { } showcaseCapture && DisplayServer.GetName() != "headless")
+            if ((_assetShowcase || _naval) && _capturePath is { } showcaseCapture && DisplayServer.GetName() != "headless")
             {
                 _capturePath = null;
                 CaptureShowcase(showcaseCapture);
@@ -711,6 +714,7 @@ public partial class Sandbox : Node3D
                 else if (_matchMenu?.Visible == true) { if (code == Key.Escape) ToggleMatchMenu(); }
                 else if (_diagnostics is not null && code == Key.F12) _diagnostics.Visible = !_diagnostics.Visible;
                 else if (_terminal is not null && code == Key.Escape && !HasTargetingMode()) ToggleMatchMenu();
+                else if (_naval && code == Key.V && HandleNavalPoseKey()) { }
                 else if (_showcase && HandleRtsKey(key, code)) { }
                 else if (_terminal is not null && !DiagnosticsVisible) return;
                 else if (code == Key.Escape) GetTree().Quit();
@@ -872,7 +876,7 @@ public partial class Sandbox : Node3D
         var camera = new Camera3D
         {
             Projection = Camera3D.ProjectionType.Orthogonal,
-            Size = _assetShowcase ? 40 : _bridges ? 18 + (_bridgeSections - 4) * 0.8f : _rampTerrain is not null ? side * (26f / 32f) : _skirmish ? 24 : _mapMatch is not null ? side * 1.18f : _buildings ? 64 : _showcase ? 28 : side * 1.18f,
+            Size = _naval ? 25 : _assetShowcase ? 40 : _bridges ? 18 + (_bridgeSections - 4) * 0.8f : _rampTerrain is not null ? side * (26f / 32f) : _skirmish ? 24 : _mapMatch is not null ? side * 1.18f : _buildings ? 64 : _showcase ? 28 : side * 1.18f,
             Position = center + new Vector3(0, side, 0),
             Far = side * 4,
             Current = true
@@ -882,7 +886,8 @@ public partial class Sandbox : Node3D
         if (isometric)
         {
             camera.RotationDegrees = new(-35.26439f, 45, 0);
-            camera.Position = center + camera.Basis.Z * side;
+            var focus = _naval ? new Vector3(NavalScenario.Focus.X / 1024f, 0, NavalScenario.Focus.Y / 1024f) : center;
+            camera.Position = focus + camera.Basis.Z * side;
             _sprites?.AlignDepthWithCamera(camera);
             _combatEffects?.AlignDepthWithCamera(camera);
         }

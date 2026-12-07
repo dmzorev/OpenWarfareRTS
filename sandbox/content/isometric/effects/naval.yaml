@@ -1,0 +1,6 @@
+naval-heavy-gun:
+  Inherits: cannon
+
+naval-submarine-strike:
+  Inherits: rifle
+  Effect: { Color: [0.42, 0.79, 0.92], ImpactColor: [0.65, 0.85, 0.95], Size: 0.1, ImpactSize: 0.6 }

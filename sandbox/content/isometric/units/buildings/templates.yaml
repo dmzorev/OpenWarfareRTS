@@ -30,4 +30,5 @@
       site-stealth: {Unit: stealth-generator, OnSite: true, Label: Стелс-генератор, Order: 9}
       site-teleport: {Unit: teleport-gate, OnSite: true, Label: Телепорт, Order: 10}
       site-microfactory: {Unit: drone-microfactory, OnSite: true, Label: Оборонительный пост дронов, Order: 8}
+      site-naval-shipyard: {Unit: naval-shipyard, OnSite: true, Label: Морская верфь, Order: 11}
       # site-shield: {Unit: shield-generator, OnSite: true, Label: Генератор щита, Order: 12}

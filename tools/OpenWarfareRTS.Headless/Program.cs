@@ -28,6 +28,7 @@ try
     int forecastMinGroup = 0;
     uint? aiPlayer = null;
     bool simulate = false, benchmark = false, hasPath = false, navigation = false, reverseJobs = false, showcase = false, verifyPresentation = false, buildings = false, sizeBenchmark = false, production = false, ecsBenchmark = false, skirmish = false, bridges = false, transit = false;
+    bool naval = false;
     int count = 10000, ticks = DiagnosticScenario.DefaultTicks, workers = 4;
     foreach (string argument in args)
     {
@@ -35,6 +36,7 @@ try
         else if (argument == "--fog-groups-benchmark") fogGroupsBenchmark = true;
         else if (argument == "--fog-benchmark") fogBenchmark = true;
         else if (argument == "--fog") { fog = simulate = true; }
+        else if (argument == "--naval") { naval = simulate = true; mapPath = NavalScenario.MapPath; }
         else if (argument == "--aviation") { aviation = simulate = true; mapPath = AviationScenario.Map; }
         else if (argument == "--drones") { simulate = true; mapPath = MapScenario.DroneMap; }
         else if (argument == "--interception") { simulate = true; mapPath = InterceptionScenario.Map; }
@@ -89,7 +91,7 @@ try
         else if (argument.StartsWith("--ticks=", StringComparison.Ordinal) && int.TryParse(argument[8..], out value) && value is >= 1 and <= 1000000) { ticks = value; ticksSpecified = true; }
         else if (argument.StartsWith("--workers=", StringComparison.Ordinal) && int.TryParse(argument[10..], out value) && value is >= 1 and <= 64) workers = value;
         else if (!argument.StartsWith("--", StringComparison.Ordinal) && !hasPath) { path = argument; hasPath = true; }
-        else throw new ArgumentException($"Usage: OpenWarfareRTS.Headless [units.yaml] [--mod=id|path] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--navigation-baseline|--navigation-compare|--navigation-preparation|--navigation-live-compare|{L2CompareOption}[=case]|{BattleOption}[=case]|--navigation-local[=case]|--navigation-zones|--navigation-cache|--showcase|--verify-presentation|--buildings|--production|--bridges|--transit|--drones] [{ForecastOption}[=min-active-group]] [{AdmissionOption}[=batch-size]] [--navigation] [--navigation-l2] [--navigation-corridors] [--skirmish|--skirmish-ai|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json [--decorate=seed]] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
+        else throw new ArgumentException($"Usage: OpenWarfareRTS.Headless [units.yaml] [--mod=id|path] [--simulate|--benchmark|--fog-retention-benchmark|--ecs-benchmark|--size-benchmark|--navigation-baseline|--navigation-compare|--navigation-preparation|--navigation-live-compare|{L2CompareOption}[=case]|{BattleOption}[=case]|--navigation-local[=case]|--navigation-zones|--navigation-cache|--showcase|--verify-presentation|--buildings|--production|--bridges|--transit|--drones] [{ForecastOption}[=min-active-group]] [{AdmissionOption}[=batch-size]] [--navigation] [--navigation-l2] [--navigation-corridors] [--skirmish|--skirmish-ai|--naval|--map=path] [--ai-player=1..{MapScenario.MaximumPlayers}] [--ai-config=path] [--ai-profile=id] [--start-set=path] [--compile-map=output.ortmap.json [--decorate=seed]] [--workers=1..64] [--reverse-jobs] [--count=1..1000000] [--ticks=1..1000000]");
     }
     if (decorationSeed.HasValue && compileMapPath is null)
         throw new ArgumentException("--decorate=seed requires --compile-map=output.ortmap.json.");
@@ -239,13 +241,14 @@ try
         bool assetShowcase = showcase && !verifyPresentation && settings.Presentation.Camera == GameCamera.Isometric;
         bool interception = mapPath == InterceptionScenario.Map;
         var map = localPlaytest is not null ? localPlaytest.Load(mapPath!, ReadMapSource, catalog, manifest!)
+            : naval ? NavalScenario.Load(catalog, ReadMapSource(mapPath!))
             : mapPath == AviationScenario.Map ? AviationScenario.Load(catalog, ReadMapSource(mapPath))
             : interception ? InterceptionScenario.Load(catalog, ReadMapSource)
             : mapRequested ? MapScenario.Load(catalog, ReadMapSource, mapPath ?? settings.Match.DefaultMap, startSetPath, settings.Match.DefaultStartSet)
             : null;
         SimulationWorld Create() => fog ? FogScenario.Create(catalog) : map is not null
             ? map.CreateWorld(new() { UseCoarseCorridors = coarseCorridors, UseGlobalRoutes = globalRoutes,
-                FogCellSize = interception ? 1024 : null, FogMode = interception ? FogMode.Hidden : default },
+                FogCellSize = interception ? 1024 : null, FogMode = naval ? FogMode.Visible : default },
                 speedPerTick: settings.Simulation.SpeedPerTick, workers: workers, tickRate: settings.Simulation.TickRate)
             : buildings ? BuildingScenario.Create(catalog, workers) : assetShowcase ? AssetShowcaseScenario.Create(catalog)
             : showcase ? ShowcaseScenario.Create(catalog)

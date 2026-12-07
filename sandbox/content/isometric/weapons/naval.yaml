@@ -1,0 +1,17 @@
+naval-heavy-gun:
+  Inherits: cannon
+  Weapon:
+    Range: 9216
+    AcquireRange: 10240
+    Damage: 105
+    ReloadTicks: 54
+
+naval-submarine-strike:
+  Weapon:
+    Range: 6656
+    AcquireRange: 7168
+    Targets: [ground]
+    Damage: 90
+    ReloadTicks: 70
+    WindupTicks: 5
+    Versus: { Living: 10, Light: 50, Mechanical: 120, Building: 70 }

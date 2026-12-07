@@ -7,6 +7,17 @@ using OpenWarfareRTS.Core.Orders;
 
 public partial class Sandbox
 {
+    private bool HandleNavalPoseKey()
+    {
+        if (_networkMode != 0 || Selected() is not { } unit || !CanControlPose(unit)) return false;
+        var type = _catalog!.Units[unit.UnitType];
+        string? state = type.States.Contains("ramp-open") ? "ramp-open" :
+            type.States.Contains("submerged") ? "submerged" : type.Id == "naval-shipyard" ? "working" : null;
+        if (state is null) return false;
+        _session!.Submit(CommandKind.ToggleVisualState, entity: unit.Id, states: type.StateMask(state));
+        return true;
+    }
+
     private bool HandleShowcaseKey(Key key)
     {
         if (_networkMode != 0) return false;

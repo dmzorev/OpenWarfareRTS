@@ -13,6 +13,7 @@
 | Электростанция, радар, кран, вертолётная площадка | `infrastructure/*.glb` | Модели OpenWarfare RTS по концептам из соседнего репозитория `Assets/buildings/base-infrastructure-concepts`. Исходники Blender и рецепты в `Assets/buildings/infrastructure`. |
 | Шахта | `infrastructure/mine.glb`, `infrastructure/mine-upgraded.glb` | Общая площадка 3×4, открытый копёр у нейтральной шахты и высокая надстройка с погрузчиком после улучшения. Исходник Blender и рецепт в `GameAssets/buildings/infrastructure/mine`. |
 | Нефтяная вышка | `infrastructure/oil-derrick.glb` | Решётчатая мачта с площадками обслуживания, нефтехранилище и насосный блок на основании 3×3. Исходник Blender и рецепт в `GameAssets/buildings/infrastructure/oil-derrick`. |
+| Морская верфь | [`infrastructure/naval-shipyard.glb`](../../sandbox3d/assets/infrastructure/naval-shipyard.glb) | Два понтона с открытым судовым проходом, мастерской и поворотным краном. Подвижные детали имеют собственные узлы. Исходник Blender, предпросмотр и рецепт в `GameAssets/general-models/buildings/infrastructure/naval-shipyard`. |
 | Аэродром | `infrastructure/airfield.glb` | Модель OpenWarfare RTS с компоновкой по референсу USA Airfield из C&C Generals. Исходник Blender в `Assets/buildings/infrastructure/airfield`. |
 | Истребитель | `vehicles/fighter.glb` | Оригинальный самолёт со стреловидным крылом, двумя килями и отдельным мешем шасси. Исходник Blender и рецепт в `GameAssets/vehicles/fighter`. |
 | AWACS и штурмовик | `vehicles/awacs.glb`, `vehicles/attack-aircraft.glb` | Двухбалочный разведчик с круглым диском радара и штурмовик с двумя гондолами. По 32 изометрических ракурса на земле и в воздухе, вид сверху и иконки. Исходники Blender в `GameAssets/vehicles/fixed-wing`. [AWACS](sources/awacs-twin-boom-concept.png) · [Штурмовик](sources/attack-armored-concept.png) |
@@ -72,6 +73,8 @@
 В [сцене гражданского квартала](../../sandbox3d/CivilianShowcase.tscn) показаны семь зданий в обычном, гарнизонном и повреждённом состояниях. Откройте сцену в Godot и запустите её клавишей F6. Исходники Blender и рецепт находятся в `GameAssets/buildings/civilian`.
 
 ## 2D-полигон
+
+У морской верфи восемь подготовленных кадров с общей опорой. Четыре изометрических ракурса показаны в покое и в работе. Для ватерлинии на высоте 0,26 м над днищем используется линейная карта высот в диапазоне 0–2 м. [Цветной атлас](../../sandbox/assets/buildings/isometric/naval-shipyard-isometric.png) · [Карта высот](../../sandbox/assets/buildings/isometric/naval-shipyard-height.png)
 
 У тяжёлого транспорта 32 изометрических ракурса для каждого положения аппарели и две фазы винтов в полёте. Аппарель опущена на земле и закрыта в воздухе. Вид сверху использует ту же модель и оба состояния. [Наземный атлас тяжёлого транспорта](../../sandbox/assets/units/isometric/heavy-air-transport.png) · [Полётный атлас тяжёлого транспорта](../../sandbox/assets/units/isometric/heavy-air-transport-airborne.png)
 
@@ -165,6 +168,12 @@ python3 tools/pack_swat_art.py "$work" --rocketeer
 Файл `*-height.png` повторяет размер, обрезку и раскладку цветного атласа. Каждый пиксель хранит линейную высоту ближайшей видимой поверхности. Значение 0 соответствует отсутствию поверхности, значения 1–255 покрывают диапазон высот 0–2 в единицах модели. Альфа берётся из цветного кадра. Для полупрозрачных краёв высота продолжается из ближайших пикселей геометрии. Импортируйте карту высот как числовую текстуру с хранением без потерь, без sRGB-преобразования и mipmaps. Шейдер читает её ближайшим отсчётом.
 
 В описании модели укажите `Model.Parts.<часть>.HeightAtlas` для запечённых частей и `Model.WaterDraft` для осадки всей машины в тех же единицах до применения `Model.Scale`. Сейчас осадка БТР составляет 0.43, инженерной машины — 0.50. Адаптер плавно смешивает сухую и плавающую позы по доле воды под носом, серединой и кормой. На мостах используется сухая поза. Ватерлиния и атласы относятся к отображению. Подготовка новых атласов описана в репозитории GameAssets, в `general-models/vehicles/amphibious-height-atlases.md`. [БТР](../../sandbox/content/isometric/models/apcs.yaml) · [Инженерная машина](../../sandbox/content/isometric/models/support-vehicles.yaml)
+
+### Изометрический флот
+
+Цветные атласы и карты высот флота запечены из моделей в `GameAssets/general-models`. У судов 32 ракурса, у верфи — четыре. Орудия и ракетные установки корветов и орудие эсминца используют независимые слои на сокетах корпусов. Подводная лодка, транспорты и верфь имеют дополнительные кадры для погружения, открытых аппарелей и рабочей позы крана. [Происхождение и SHA-256](naval-art.json) · [Модели в игре](../../sandbox/content/isometric/models/naval.yaml).
+
+`python3 tools/prepare_naval_art.py ../GameAssets/general-models` копирует атласы и пересобирает SpriteFrames. Для проверки на воде запустите `./tools/dev.sh run --naval`.
 
 ### Деревья для изометрической карты
 

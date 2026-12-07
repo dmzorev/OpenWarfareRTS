@@ -1,0 +1,77 @@
+^naval-vessel:
+  Inherits: ^unit
+  Movement: { Locomotor: naval }
+  Health: { HP: 450, Armor: Mechanical }
+  Body: { Radius: 960 }
+  Buildable: { Ticks: 300, Cost: 850 }
+  Vision: { Radius: 8192 }
+
+^hovercraft:
+  Inherits: ^unit
+  Movement: { Locomotor: amphibious }
+  Passenger: { Type: vehicle, Slots: 7 }
+  Health: { HP: 350, Armor: Mechanical }
+  Body: { Radius: 896 }
+  Buildable: { Ticks: 270, Cost: 650 }
+  Presentation: { Animations: [idle, move], States: [damaged, swimming, ramp-open] }
+
+bow-ramp-ferry:
+  Inherits: ^hovercraft
+  Transport: { Accepts: [infantry, vehicle], Slots: 12, UnloadDistance: 1536 }
+  Health: { HP: 410 }
+  Presentation: { Model: bow-ramp-ferry, Name: Паром с носовой аппарелью }
+
+stern-ramp-shuttle:
+  Inherits: ^hovercraft
+  Transport: { Accepts: [infantry], Slots: 10, UnloadDistance: 1536 }
+  Presentation: { Model: stern-ramp-shuttle, Name: Транспорт с кормовой аппарелью }
+
+escort-corvette:
+  Inherits: ^naval-vessel
+  Armaments:
+    Mounts:
+      main: { Weapon: cannon, FireWhileMoving: true }
+  Presentation: { Model: escort-corvette, Name: Эскортный корвет, SelectionType: escort-corvette }
+
+escort-corvette-missile:
+  Inherits: escort-corvette
+  Buildable: { Ticks: 350, Cost: 1050 }
+  Armaments:
+    Mounts:
+      main: { Weapon: missile, FireWhileMoving: true }
+  Presentation: { Model: escort-corvette-missile, Name: Эскортный корвет · ракетный }
+
+faceted-corvette:
+  Inherits: escort-corvette
+  Health: { HP: 390 }
+  Buildable: { Ticks: 290, Cost: 800 }
+  Presentation: { Model: faceted-corvette, Name: Низкопрофильный корвет, SelectionType: faceted-corvette }
+
+faceted-corvette-missile:
+  Inherits: faceted-corvette
+  Buildable: { Ticks: 335, Cost: 1000 }
+  Armaments:
+    Mounts:
+      main: { Weapon: missile, FireWhileMoving: true }
+  Presentation: { Model: faceted-corvette-missile, Name: Низкопрофильный корвет · ракетный }
+
+faceted-destroyer:
+  Inherits: ^naval-vessel
+  Health: { HP: 860 }
+  Body: { Radius: 1344 }
+  Buildable: { Ticks: 500, Cost: 1750 }
+  Vision: { Radius: 10240 }
+  Armaments:
+    Mounts:
+      main: { Weapon: naval-heavy-gun, FireWhileMoving: true, TurnRate: 16 }
+  Presentation: { Model: faceted-destroyer, Name: Гранёный эсминец }
+
+low-profile-submarine:
+  Inherits: ^naval-vessel
+  Health: { HP: 300 }
+  Body: { Radius: 832 }
+  Buildable: { Ticks: 425, Cost: 1150 }
+  Armaments:
+    Mounts:
+      main: { Weapon: naval-submarine-strike, FireWhileMoving: true }
+  Presentation: { Model: low-profile-submarine, Name: Низкопрофильная ПЛ, States: [damaged, submerged] }

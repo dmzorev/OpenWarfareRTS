@@ -1,0 +1,53 @@
+[gd_resource type="SpriteFrames" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/buildings/isometric/naval-shipyard-isometric.png" id="1"]
+
+[sub_resource type="AtlasTexture" id="stand_0"]
+atlas = ExtResource("1")
+region = Rect2(0, 0, 358, 358)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_1"]
+atlas = ExtResource("1")
+region = Rect2(0, 358, 358, 358)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_2"]
+atlas = ExtResource("1")
+region = Rect2(0, 716, 358, 358)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_3"]
+atlas = ExtResource("1")
+region = Rect2(0, 1074, 358, 358)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="working_0"]
+atlas = ExtResource("1")
+region = Rect2(358, 0, 358, 358)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="working_1"]
+atlas = ExtResource("1")
+region = Rect2(358, 358, 358, 358)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="working_2"]
+atlas = ExtResource("1")
+region = Rect2(358, 716, 358, 358)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="working_3"]
+atlas = ExtResource("1")
+region = Rect2(358, 1074, 358, 358)
+filter_clip = true
+
+[resource]
+animations = [{"frames": [{"duration": 1.0, "texture": SubResource("stand_0")}], "loop": true, "name": &"stand-0", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_1")}], "loop": true, "name": &"stand-1", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_2")}], "loop": true, "name": &"stand-2", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_3")}], "loop": true, "name": &"stand-3", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("working_0")}], "loop": true, "name": &"working-0", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("working_1")}], "loop": true, "name": &"working-1", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("working_2")}], "loop": true, "name": &"working-2", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("working_3")}], "loop": true, "name": &"working-3", "speed": 10.0}]

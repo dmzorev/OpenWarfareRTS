@@ -1,0 +1,176 @@
+{
+  "bow-ramp-ferry": {
+    "source": "vehicles/transport-hovercraft/bow-ramp-ferry",
+    "color_sha256": "a847fdb43aeeaa3846303d755854a34dcfc205529c4be41bbe284555d2fdde0a",
+    "height_sha256": "1336cf1eb2fb38be93fa833ca68de07113d2b195391f7e00800273662a3c879f",
+    "size": [
+      7.445255474452555,
+      7.467153284671533
+    ],
+    "pivot": [
+      0.5676470588235294,
+      0.5689149560117303
+    ],
+    "waterDraft": 0.095,
+    "turretSocket": null
+  },
+  "stern-ramp-shuttle": {
+    "source": "vehicles/transport-hovercraft/stern-ramp-shuttle",
+    "color_sha256": "75cdb770000e61b4a7a327d819961d55a89fd3c7355f2c9706428a0cbb2d89ce",
+    "height_sha256": "758cf10b0f1a2214d9ee7ba58b36cf9b5a223e6b314027b294f1c3168c67f880",
+    "size": [
+      7.423357664233577,
+      7.445255474452555
+    ],
+    "pivot": [
+      0.5663716814159292,
+      0.5647058823529412
+    ],
+    "waterDraft": 0.095,
+    "turretSocket": null
+  },
+  "escort-corvette": {
+    "source": "vehicles/corvettes/escort-monohull",
+    "color_sha256": "02f7d4a7525a14b69cbf5d235bb00c05f56f4f4291877786703b8f3302df6196",
+    "height_sha256": "3c4b85a0bac3288f65fee788b0860adc62034bed9e407dcf65ab433a4c44c602",
+    "size": [
+      6.218978102189781,
+      6.218978102189781
+    ],
+    "pivot": [
+      0.5774647887323944,
+      0.5774647887323944
+    ],
+    "waterDraft": 0.32,
+    "turretSocket": [
+      0.0,
+      -1.6690000295639038,
+      0.7689999938011169
+    ]
+  },
+  "faceted-corvette": {
+    "source": "vehicles/corvettes/faceted-low-profile-corvette",
+    "color_sha256": "9c980bb5042e5d573fd884a6fc4803184b928ba4d1250bbb24b17e731af2d48a",
+    "height_sha256": "f4a96fef71bf5013e0806416751afef29c415f669e6b30338ea070a165895949",
+    "size": [
+      6.45985401459854,
+      6.45985401459854
+    ],
+    "pivot": [
+      0.576271186440678,
+      0.576271186440678
+    ],
+    "waterDraft": 0.32,
+    "turretSocket": [
+      0.0,
+      -1.8320000171661377,
+      0.7689999938011169
+    ]
+  },
+  "corvette-turret": {
+    "source": "vehicles/corvettes/deck-turret",
+    "color_sha256": "a60afe6a0e110257ad0596a3846828367050a59b072cb2bc87aefe17fd9e3d12",
+    "height_sha256": "cf860c681b1b02ab0bc6a407da21698916fd067fe71dc2ea73f132c60eff324c",
+    "size": [
+      1.6204379562043796,
+      1.6204379562043796
+    ],
+    "pivot": [
+      0.6891891891891891,
+      0.6891891891891891
+    ],
+    "waterDraft": 0.0,
+    "turretSocket": [
+      0,
+      0,
+      0
+    ]
+  },
+  "corvette-rocket-pod": {
+    "source": "vehicles/corvettes/rocket-module",
+    "color_sha256": "39285de794259f18fdc51f9a376871a25ee09ef43967456d8a280d19a9cc07e2",
+    "height_sha256": "ac9860cc15711ab5fb5d102fd2c55cc474dca9d9f5aa71e701fc974cc5cccdc4",
+    "size": [
+      1.510948905109489,
+      1.5328467153284673
+    ],
+    "pivot": [
+      0.7101449275362319,
+      0.7
+    ],
+    "waterDraft": 0.0,
+    "turretSocket": [
+      0,
+      0,
+      0
+    ]
+  },
+  "low-profile-submarine": {
+    "source": "vehicles/low-profile-submarine",
+    "color_sha256": "eb838f2fc0a9d308a2d64618fb3a02188d8d5d47ed1393b67cc12a164bc20c3e",
+    "height_sha256": "ca2320beaa4d362816e72cb6c598e0a421ff32314be208318ceb20459f8ea4da",
+    "size": [
+      6.81021897810219,
+      6.788321167883212
+    ],
+    "pivot": [
+      0.5787781350482315,
+      0.5806451612903226
+    ],
+    "waterDraft": 0.825,
+    "turretSocket": null
+  },
+  "faceted-destroyer": {
+    "source": "vehicles/faceted-destroyer/faceted-flush-deck-destroyer",
+    "color_sha256": "7f4b8924f3fbe2755f0c3a07fcb0df96978fdb0b87e24e84932643a7dc521ac8",
+    "height_sha256": "dd7a75cf864fd73dfa02a529c53457e676b40271e2996c2e9ec5609af83ebc6c",
+    "size": [
+      9.0,
+      9.0
+    ],
+    "pivot": [
+      0.5693430656934306,
+      0.5693430656934306
+    ],
+    "waterDraft": 0.365,
+    "turretSocket": [
+      0.0,
+      -2.7320001125335693,
+      0.7820000052452087
+    ]
+  },
+  "destroyer-turret": {
+    "source": "vehicles/faceted-destroyer/destroyer-bow-turret",
+    "color_sha256": "feb9ff66c00a92c67e907cec675c36acc7e5aeb1a4a942622401540c4643c2b8",
+    "height_sha256": "cd1e2dd97bfdd2a3e0eee44829bfa85d55ea3e00135cb26213fdf875ccb627ea",
+    "size": [
+      1.8394160583941608,
+      1.8613138686131387
+    ],
+    "pivot": [
+      0.6666666666666666,
+      0.6705882352941176
+    ],
+    "waterDraft": 0.0,
+    "turretSocket": [
+      0,
+      0,
+      0
+    ]
+  },
+  "naval-shipyard": {
+    "source": "buildings/infrastructure/naval-shipyard",
+    "color_sha256": "fa406a2de89cfa78221ad239df5c6fd038480f74ba62b1c2d4d8cf0ee1067b6b",
+    "height_sha256": "d4550d3c7c22aa00209fd0ab34116639cbad97ac12a63e377268f284a2c70771",
+    "size": [
+      7.839416058394161,
+      7.839416058394161
+    ],
+    "pivot": [
+      0.5754189944134078,
+      0.5754189944134078
+    ],
+    "waterDraft": 0.26,
+    "turretSocket": null
+  }
+}

@@ -65,6 +65,7 @@ FogChecks.Run(Test);
 SensorChecks.Run(Test);
 PresentationChecks.Run(Test);
 LocomotionChecks.Run(Test, NavigationTest);
+NavalChecks.Run(Test);
 OrderChecks.Run(Test);
 WeaponChecks.Run(Test);
 AviationChecks.Run(Test);

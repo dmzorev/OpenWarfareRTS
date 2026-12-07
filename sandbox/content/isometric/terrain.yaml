@@ -49,3 +49,14 @@ air:
       forest: {Traverse: false}
       swamp: {Traverse: false}
       mountains: {Traverse: false}
+
+naval:
+  Locomotor:
+    Terrain:
+      road: {Traverse: false}
+      grass: {Traverse: false}
+      mud: {Traverse: false}
+      water: {Speed: 880, Cost: 1024}
+      forest: {Traverse: false}
+      swamp: {Traverse: false}
+      mountains: {Traverse: false}

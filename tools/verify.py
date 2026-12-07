@@ -181,7 +181,7 @@ def main():
         ("test/maps/skirmish.yaml", 14, ["--mod=topdown", "--start-set=topdown/start-sets/infantry.yaml"]),
         ("test/maps/crossroads.yaml", 31, []),
         ("labs/maps/riverside-station.yaml", 37, ["--mod=topdown", "--start-set=topdown/start-sets/infantry.yaml"]),
-        ("isometric/maps/lake-escarpment.mapsource.json", 28, []),
+        ("isometric/maps/lake-escarpment.mapsource.json", 32, []),
     ]:
         args = ["--map=" + file, "--ticks=3", *extra]
         direct = report(run(headless + args + ["--workers=1"]).stdout, "OPENRTS_SIMULATION:")

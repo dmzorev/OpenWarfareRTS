@@ -442,10 +442,12 @@ public sealed class SpriteWorldView
             float body = _workFlights.Heading(anchor, time, Angle(anchor.Presentation.PreviousBodyFacing, anchor.Presentation.BodyFacing, alpha));
             float immersion = 0, submersion = 0;
             float? waterline = null;
-            if (!ghost && !pose.ExternalCargo && !pose.Flight.Airborne && model.Unit.Movable &&
-                model.Unit.Locomotor.Id == "amphibious" && _waterGrid is { } waterGrid && _waterTerrain is { } water)
+            bool naval = model.Unit.Locomotor.Id == "naval";
+            bool amphibious = model.Unit.Movable && model.Unit.Locomotor.Id == "amphibious";
+            if (!ghost && !pose.ExternalCargo && !pose.Flight.Airborne &&
+                (amphibious || naval && model.WaterDraft > 0) && _waterGrid is { } waterGrid && _waterTerrain is { } water)
             {
-                float wave = MathF.Sin((float)(time / tickRate * 3.1 + point.X * 0.8)) * 0.025f;
+                float wave = model.Unit.Movable ? MathF.Sin((float)(time / tickRate * 3.1 + point.X * 0.8)) * 0.025f : 0;
                 if (model.WaterDraft > 0)
                 {
                     // The interpolated waterline replaces the instant swimming tint and scale.
@@ -457,12 +459,16 @@ public sealed class SpriteWorldView
                         Vector2 center = new(point.X, point.Z);
                         float halfLength = Math.Max(model.Unit.Body.HalfHeight / 1024f, 1.15f * baseScale);
                         Vector2 along = Rotate(new(0, halfLength), body);
-                        float coverage = (WaterCoverage(waterGrid, water, center - along) +
+                        float coverage = naval ? 1f : (WaterCoverage(waterGrid, water, center - along) +
                             2 * WaterCoverage(waterGrid, water, center) + WaterCoverage(waterGrid, water, center + along)) * 0.25f;
                         immersion = Mathf.SmoothStep(0.10f, 0.94f, coverage);
-                        elevation = Mathf.Lerp(elevation, wave - model.WaterDraft * baseScale, immersion);
-                        if (immersion > 0) submersion = Math.Max(0, -elevation);
-                        if (_amphibiousWater is { } effects && pose.Health > 0)
+                        bool submerged = naval && model.Unit.States.Contains("submerged") &&
+                            (view.States & model.Unit.StateMask("submerged")) != 0;
+                        float waterSurface = naval ? surface : 0;
+                        float draft = model.WaterDraft + (submerged ? 0.65f : 0);
+                        elevation = Mathf.Lerp(elevation, waterSurface + wave - draft * baseScale, immersion);
+                        if (!submerged && immersion > 0) submersion = Math.Max(0, waterSurface - elevation);
+                        if (model.Unit.Movable && !submerged && _amphibiousWater is { } effects && pose.Health > 0)
                         {
                             Vector2 delta = new((long)pose.Current.X - pose.Previous.X, (long)pose.Current.Y - pose.Previous.Y);
                             float halfWidth = Math.Max(model.Unit.Body.HalfWidth / 1024f, 0.68f * baseScale);

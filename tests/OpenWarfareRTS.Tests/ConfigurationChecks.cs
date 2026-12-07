@@ -232,7 +232,7 @@ internal static class ConfigurationChecks
             Check(GameContent.LoadManifest("sandbox/content", "topdown").Settings.Presentation.Camera == GameCamera.Default,
                 "The filesystem host did not resolve a mod ID");
         });
-        test("Configuration: isometric Showcase places every actor with its declared model scale", () =>
+        test("Configuration: the isometric showcases place every actor with its declared model scale", () =>
         {
             var manifest = LiveContent.Manifest("isometric/game.yaml");
             var catalog = manifest.LoadUnits();
@@ -242,9 +242,13 @@ internal static class ConfigurationChecks
             using var world = AssetShowcaseScenario.Create(catalog);
             var poses = new EntityPose[world.Count];
             world.CopyPoses(poses);
-            var displayed = poses.Select(pose => catalog.Units[pose.UnitType].Id).Order(StringComparer.Ordinal);
-            Check(displayed.SequenceEqual(expected), "The Showcase must include each actor once; bridges have their own scenario.");
-            foreach (var pose in poses)
+            using var naval = NavalScenario.Load(catalog, LiveContent.Read(NavalScenario.MapPath)).CreateWorld();
+            var lakePoses = new EntityPose[naval.Count];
+            naval.CopyPoses(lakePoses);
+            var showcase = poses.Concat(lakePoses.Where(pose => pose.Presentation.Owner == 1)).ToArray();
+            var displayed = showcase.Select(pose => catalog.Units[pose.UnitType].Id).Order(StringComparer.Ordinal);
+            Check(displayed.SequenceEqual(expected), "The general and naval showcases must cover each actor once, outside the bridge scenario.");
+            foreach (var pose in showcase)
             {
                 var type = catalog.Units[pose.UnitType];
                 var model = models.Models[catalog.Presentations[pose.UnitType].Model!];
