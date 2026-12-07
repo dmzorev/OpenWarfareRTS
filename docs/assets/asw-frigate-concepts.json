@@ -1,0 +1,27 @@
+{
+  "tool": "ImageGen (built-in)",
+  "concepts": [
+    {
+      "file": "sources/frigate/asw-twin-fin.png",
+      "width": 1536,
+      "height": 1024,
+      "sha256": "a582201e8500923d8944fa0e25e03e4d8c5d813656ca1fa22bb549a2ed727fca",
+      "prompt": "OpenWarfare fictional anti-submarine frigate game art. Landscape model reference sheet with four consistent exterior views of ONE vessel: upper left elevated isometric bow quarter, upper right elevated isometric stern quarter, lower left orthographic plan with bow left, lower right side elevation with bow left. Fit entire vessel comfortably in each view. Dark midnight navy background, small patches of quiet teal water under upper views. Stylized low-poly painted hard surface, gunmetal slate blue and light steel, magenta team-color inserts, amber lamps, blue glazing, legible at RTS scale. No text, numbers, diagrams, dimensions, exposed internals or combat action.\nUse the input image as the precise identity reference. Keep its long reversed bow, twin swept blades, faceted bridge, bow turret and vessel proportions. The art-direction change must be obvious: completely remove both old stern pods. Place a matching compact sealed torpedo housing snug against EACH side of the front portion of the bridge, alongside the windows at midships, in front of the fins. BOTH dark round decorative end caps on each housing face directly toward the pointed BOW, parallel to the hull; they are visible in the BOW three-quarter view. The aft faces are plain sloped steel, and the stern deck is clear. Use a short bright magenta band immediately behind the dark caps to make orientation visually obvious. A little ochre underwater survey float sits in a cradle on the aft deck centerline as a visual role cue. Preserve deck clearances and consistent placement in all four views.",
+      "reference": "sources/frigate/twin-fin-frigate-torpedo.png"
+    },
+    {
+      "file": "sources/frigate/asw-moonpool.png",
+      "width": 1672,
+      "height": 941,
+      "sha256": "5a33f0db540251965c8909257888377da1ff5ccf4f0df3cd1f433d665e05f2b1",
+      "prompt": "OpenWarfare fictional anti-submarine frigate game art. Landscape model reference sheet with four consistent exterior views of ONE vessel: upper left elevated isometric bow quarter, upper right elevated isometric stern quarter, lower left orthographic plan with bow left, lower right side elevation with bow left. Fit entire vessel comfortably in each view. Dark midnight navy background, small patches of quiet teal water under upper views. Stylized low-poly painted hard surface, gunmetal slate blue and light steel, magenta team-color inserts, amber lamps, blue glazing, legible at RTS scale. No text, numbers, diagrams, dimensions, exposed internals or combat action.\nCompletely original twin-hull listening frigate. Bold catamaran silhouette: two long equal knife bows separated by clearly visible teal water and a true open central slot. A single enclosed, low, wide bridge spans the two hulls like a compact arch near the front third; on its roof one squat saucer-shaped pale ceramic listening sensor. In the center behind it a bright ochre oval survey pod is suspended above the open water between hulls on a simple dark gantry, visually recognizable in both rear isometric and overhead. Keep the notch between the two bows and the negative space down the center striking. Wide usable side decks; very sparing, purposeful details. Asset must look like an elegant naval vessel of frigate size. No tall fins, no landing deck."
+    },
+    {
+      "file": "sources/frigate/asw-flight-deck.png",
+      "width": 1672,
+      "height": 941,
+      "sha256": "9cff7970e519dd81a7c6e77e43409606d18a7578a9545fe6f192b6c54043c571",
+      "prompt": "OpenWarfare fictional anti-submarine frigate game art. Landscape model reference sheet with four consistent exterior views of ONE vessel: upper left elevated isometric bow quarter, upper right elevated isometric stern quarter, lower left orthographic plan with bow left, lower right side elevation with bow left. Fit entire vessel comfortably in each view. Dark midnight navy background, small patches of quiet teal water under upper views. Stylized low-poly painted hard surface, gunmetal slate blue and light steel, magenta team-color inserts, amber lamps, blue glazing, legible at RTS scale. No text, numbers, diagrams, dimensions, exposed internals or combat action.\nEntirely new aviation-led anti-submarine frigate, long single displacement hull, upright flared bow, high stepped island concentrated at the forward third, a single compact enclosed vertical mast with a broad flat top, hangar face aft. The entire broad flat stern half is an unobstructed aviation deck outlined with thin ivory painted guides and one simple ivory landing circle. One clearly recognizable compact folded-rotor unmanned helicopter is parked on this circle, in the same position in all four views. Modest closed magenta-accented sonobuoy lockers along hangar side. Give this ship a purposeful seagoing silhouette almost like a tiny helicopter carrier, dark lower hull with pale grey upper island. Pay attention to long S-curve sheer and clean, large masses. No twin fins, no twin hull, no large guns."
+    }
+  ]
+}

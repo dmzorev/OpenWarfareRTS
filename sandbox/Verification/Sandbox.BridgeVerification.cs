@@ -172,7 +172,10 @@ public partial class Sandbox
         else if (_bridgeCheckPhase == 2 && AtExit(_selectionPoses[below].Current))
         {
             if (_selectionPoses[below].UnderBridge) throw new InvalidOperationException("The lower unit kept its state after leaving.");
-            Select(new(5));
+            EntityId builder = new(5);
+            Select(builder);
+            var recipe = _catalog!.Units[_selectionPoses[builder].UnitType].Products.Single(product => product.Id == "site-power");
+            ActivateProduction(recipe, right: false, shift: false);
             int plant = _catalog!.Units.ToList().FindIndex(unit => unit.Id == "power-plant");
             if (CanPlanSite(plant, PlacementPoint(top, plant)) || CanPlanSite(plant, PlacementPoint(floor, plant)) ||
                 !CanPlanSite(plant, PlacementPoint(UnderpassScenario.Point(10.5f, 5), plant)))

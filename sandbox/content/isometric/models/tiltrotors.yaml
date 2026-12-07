@@ -41,6 +41,36 @@ missile-tiltrotor:
         Size: [5.38686, 5.40876]
         Pivot: [0.70325, 0.70040]
 
+naval-asw-tiltrotor:
+  Inherits: ^sprite
+  Model:
+    Scale: 0.43
+    States:
+      airborne: { Tint: [1, 1, 1] }
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/naval/naval-asw-tiltrotor.tres
+        HeightAtlas: res://assets/units/isometric/naval/naval-asw-tiltrotor-height.png
+        HeightRange: 3
+        Size: [6.0, 6.0]
+        Pivot: [0.6532846715328468, 0.6532846715328468]
+        Facings: 32
+        HiddenWhen: [airborne]
+      flight:
+        Resource: res://resources/units/isometric/naval/naval-asw-tiltrotor-hover.tres
+        HeightAtlas: res://assets/units/isometric/naval/naval-asw-tiltrotor-hover-height.png
+        HeightRange: 3
+        Size: [6.0, 6.0]
+        Pivot: [0.6532846715328468, 0.6532846715328468]
+        Facings: 32
+        VisibleWhen: [airborne]
+        LoopWhen: airborne
+        LoopAnimation: move
+    Animations:
+      idle: { Sequence: stand, Parts: [body, flight] }
+      move: { Sequence: stand, Parts: [body, flight] }
+      fire: { Sequence: stand, Parts: [body], LaunchLocal: [0, 0.275, -0.021], Facing: Body }
+
 engineering-tiltrotor:
   Inherits: ^sprite
   Model:

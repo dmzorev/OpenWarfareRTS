@@ -99,20 +99,18 @@ public sealed partial class GroundMovement
         {
             var requester = _entityHandles[requesterIndex];
             ref var requesterSpatial = ref requester.Get<SpatialState>();
-            var requesterIdentity = requester.Get<EntityIdentity>();
             ref var requesterNavigation = ref requester.Get<NavigationAgentState>();
             ref var requesterMotion = ref requester.Get<MotionState>();
             var blocker = _entityHandles[blockerIndex];
             ref var blockerSpatial = ref blocker.Get<SpatialState>();
-            var blockerIdentity = blocker.Get<EntityIdentity>();
             ref var blockerNavigation = ref blocker.Get<NavigationAgentState>();
             ref var blockerMotion = ref blocker.Get<MotionState>();
             if (!requesterNavigation.GroupMember || !blockerNavigation.GroupMember || !_state._rules.SameOwner(requester, blocker) || requesterNavigation.OrderGroup != blockerNavigation.OrderGroup || blockerNavigation.YieldFor.Value != 0 || requesterNavigation.WaitTicks < 16) return false;
             if (_lower is not null && RoutePlanner(requester) != RoutePlanner(blocker)) return false;
             long oldCost = DistanceSquared(requesterSpatial.Position, requesterMotion.Target) + DistanceSquared(blockerSpatial.Position, blockerMotion.Target);
             long newCost = DistanceSquared(requesterSpatial.Position, blockerMotion.Target) + DistanceSquared(blockerSpatial.Position, requesterMotion.Target);
-            if (newCost >= oldCost || !StopAllowed(requesterIdentity.Type, blockerMotion.Target) || !ClearTerrain(requesterIndex, requesterSpatial.Position, blockerMotion.Target) ||
-                !StopAllowed(blockerIdentity.Type, requesterMotion.Target) || !ClearTerrain(blockerIndex, blockerSpatial.Position, requesterMotion.Target)) return false;
+            if (newCost >= oldCost || !StopAllowed(requester, blockerMotion.Target) || !ClearTerrain(requesterIndex, requesterSpatial.Position, blockerMotion.Target) ||
+                !StopAllowed(blocker, requesterMotion.Target) || !ClearTerrain(blockerIndex, blockerSpatial.Position, requesterMotion.Target)) return false;
             ExchangeGroupGoals(requesterIndex, blockerIndex);
             return true;
         }

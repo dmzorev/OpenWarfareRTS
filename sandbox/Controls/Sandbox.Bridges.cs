@@ -146,7 +146,7 @@ public partial class Sandbox
     {
         int x = point.X / WorldPosition.UnitsPerCell, y = point.Y / WorldPosition.UnitsPerCell;
         foreach (var (id, view) in _bridgeViews)
-            if (view.Deck.Contains(x, y) && (!_underpassScenario || point.Elevation >= view.Elevation) &&
+            if (view.Deck.Contains(x, y) && point.Elevation >= view.Elevation &&
                 _selectionPoses.TryGetValue(id, out var pose)) return pose;
         return null;
     }
@@ -170,7 +170,7 @@ public partial class Sandbox
     }
 
     // Raised bridge cells use the deck elevation for movement and a lower water plane for presentation.
-    private WorldPosition? BridgeSurfacePoint(Vector2 pixel)
+    private WorldPosition? BridgeSurfacePoint(Vector2 pixel, bool preferWater = false)
     {
         var camera = _camera!;
         if (_bridgeViews.Count == 0) return null;
@@ -187,7 +187,9 @@ public partial class Sandbox
             var point = BridgePoint(intersection.X, intersection.Z);
             if (point.X < 0 || point.Y < 0 || !view.Deck.Contains(point.X / 1024, point.Y / 1024)) continue;
             nearest = distance;
-            hit = point with { Elevation = view.Elevation };
+            int elevation = preferWater && _mapMatch?.Map.HasWaterUnderpass(view.Deck) == true
+                ? _mapMatch.Map.WaterBridgeFloor!.SurfaceElevationAt(point) : view.Elevation;
+            hit = point with { Elevation = elevation };
         }
         return hit;
     }

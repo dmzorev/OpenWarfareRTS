@@ -12,7 +12,7 @@ public sealed record ModelPart(string Id, int Parent, string Resource, ModelFaci
     double Spin = 0, string? SpinWhen = null, string? LoopWhen = null, string? LoopAnimation = null, int Facings = 0,
     ModelDrawLayer? DrawLayer = null, bool EmitterSpin = false, double SpriteRotation = 0, (double X, double Y)? Muzzle = null,
     bool AimAtConstruction = false, (double X, double Y, double Z)? MuzzleLocal = null, int? FarLayer = null, double HeightOffset = 0,
-    string? HeightAtlas = null);
+    string? HeightAtlas = null, double HeightRange = 2);
 public sealed record ModelAnimation(string Sequence, ReadOnlyCollection<string> Parts, double Bob, double Recoil, double Flash, double ScaleFrom = 1, double OpacityFrom = 1, double SlideX = 0, double SlideY = 0, ModelFacing? Facing = null, string? WindupSequence = null, (double X, double Y, double Z)? LaunchLocal = null);
 public sealed record ModelState(double Red, double Green, double Blue, double Scale, double Opacity, double Pulse = 0);
 public sealed record ModelDefinition(string Id, ReadOnlyCollection<ModelPart> Parts,
@@ -33,6 +33,7 @@ public sealed record ModelDefinition(string Id, ReadOnlyCollection<ModelPart> Pa
 /// <summary>Adapter declarations, loaded separately from UnitCatalog; never used by World.Step.</summary>
 public sealed class ModelCatalog
 {
+    public const int MaximumParts = 12;
     public ReadOnlyDictionary<string, ModelDefinition> Models { get; }
     private ModelCatalog(Dictionary<string, ModelDefinition> models) => Models = new(models);
     public static ModelCatalog Load(IEnumerable<ContentSource> sources) => Load(sources, null, null);
@@ -66,7 +67,7 @@ public sealed class ModelCatalog
             if (options.Kind != "Sprite") throw node.Error(id + ".Model.Kind", "This adapter currently supports Sprite models.");
             if (!Enum.IsDefined(options.DrawLayer) || !double.IsFinite(options.SortOffset))
                 throw node.Error(id + ".Model", "DrawLayer and SortOffset must be valid sprite ordering values.");
-            if (options.Parts.Count is < 1 or > 8) throw node.Error(id + ".Model.Parts", "A model requires 1..8 parts.");
+            if (options.Parts.Count is < 1 or > MaximumParts) throw node.Error(id + ".Model.Parts", $"A model requires 1..{MaximumParts} parts.");
             var ordered = new List<ModelPart>(); var pending = options.Parts.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToList();
             while (pending.Count > 0)
             {
@@ -101,7 +102,7 @@ public sealed class ModelCatalog
                             throw node.Error(id + ".Model.Parts." + name + ".Muzzle", "Each muzzle must name a distinct Mount.");
                     }
                     ordered.Add(new(name, parent, part.Resource, part.Facing, part.Size[0], part.Size[1], part.Pivot[0], part.Pivot[1], part.Offset[0], part.Offset[1], part.Layer, part.Mount, Array.AsReadOnly(part.VisibleWhen), Array.AsReadOnly(part.HiddenWhen), part.Spin, part.SpinWhen, part.LoopWhen, part.LoopAnimation, part.Facings, part.DrawLayer, part.EmitterSpin, part.SpriteRotation, part.Muzzle is { } point ? (point[0], point[1]) : null, part.AimAtConstruction,
-                        part.MuzzleLocal is { } local ? (local[0], local[1], local[2]) : null, part.FarLayer, part.HeightOffset, part.HeightAtlas));
+                        part.MuzzleLocal is { } local ? (local[0], local[1], local[2]) : null, part.FarLayer, part.HeightOffset, part.HeightAtlas, part.HeightRange));
                     pending.RemoveAt(i--); progress = true;
                 }
                 if (!progress) throw node.Error(id + ".Model.Parts", "Part parent cycle.");
@@ -207,6 +208,7 @@ public sealed class ModelCatalog
     {
         [Required] public string Resource { get; set; } = "";
         public string? HeightAtlas { get; set; }
+        [Range(0.01, 32.0)] public double HeightRange { get; set; } = 2;
         public string? Parent { get; set; }
         public string? Mount { get; set; }
         public double[]? Muzzle { get; set; }

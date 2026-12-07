@@ -99,11 +99,13 @@ public sealed partial class FrameExchange
                     Busy = states && w.Busy, Reloading = !states || w.Reloading, WindupEndTick = states ? w.WindupEndTick : 0 });
             }
             if ((source.PreviousObservers[i] & bit) == 0) p = p with { Previous = p.Current,
+                Submergence = p.Submergence with { PreviousDepth = p.Submergence.Depth },
                 Presentation = p.Presentation with { PreviousBodyFacing = p.Presentation.BodyFacing, PreviousWeaponFacing = p.Presentation.WeaponFacing } };
             p = p with { Emitter = mine ? p.Emitter : p.Emitter with { JamRange = 0, StealthRange = 0 }, WeaponOffset = start,
                 Stance = mine ? p.Stance : default,
                 Order = mine ? p.Order with { Target = visible.Contains(p.Order.Target) || ownProjects.Contains(p.Order.Target) ? p.Order.Target : default } : default,
                 Health = health ? p.Health : 0, Presentation = states ? p.Presentation : p.Presentation with { States = 0 },
+                Submergence = states ? p.Submergence : default,
                 TerrainStranded = states && p.TerrainStranded, Construction = states ? p.Construction : default,
                 Transit = mine ? p.Transit with { Exit = visible.Contains(p.Transit.Exit) ? p.Transit.Exit : default } : default,
                 TransitEndpoint = mine || states && p.Presentation.Owner == 0 ? p.TransitEndpoint : default,

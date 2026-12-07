@@ -1,0 +1,197 @@
+[gd_resource type="SpriteFrames" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/units/isometric/naval/escort-frigate-hull.png" id="1"]
+
+[sub_resource type="AtlasTexture" id="stand_0"]
+atlas = ExtResource("1")
+region = Rect2(0, 750, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_1"]
+atlas = ExtResource("1")
+region = Rect2(376, 750, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_2"]
+atlas = ExtResource("1")
+region = Rect2(752, 750, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_3"]
+atlas = ExtResource("1")
+region = Rect2(1128, 750, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_4"]
+atlas = ExtResource("1")
+region = Rect2(1504, 750, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_5"]
+atlas = ExtResource("1")
+region = Rect2(1880, 750, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_6"]
+atlas = ExtResource("1")
+region = Rect2(2256, 750, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_7"]
+atlas = ExtResource("1")
+region = Rect2(2632, 750, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_8"]
+atlas = ExtResource("1")
+region = Rect2(0, 1125, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_9"]
+atlas = ExtResource("1")
+region = Rect2(376, 1125, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_10"]
+atlas = ExtResource("1")
+region = Rect2(752, 1125, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_11"]
+atlas = ExtResource("1")
+region = Rect2(1128, 1125, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_12"]
+atlas = ExtResource("1")
+region = Rect2(1504, 1125, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_13"]
+atlas = ExtResource("1")
+region = Rect2(1880, 1125, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_14"]
+atlas = ExtResource("1")
+region = Rect2(2256, 1125, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_15"]
+atlas = ExtResource("1")
+region = Rect2(2632, 1125, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_16"]
+atlas = ExtResource("1")
+region = Rect2(0, 0, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_17"]
+atlas = ExtResource("1")
+region = Rect2(376, 0, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_18"]
+atlas = ExtResource("1")
+region = Rect2(752, 0, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_19"]
+atlas = ExtResource("1")
+region = Rect2(1128, 0, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_20"]
+atlas = ExtResource("1")
+region = Rect2(1504, 0, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_21"]
+atlas = ExtResource("1")
+region = Rect2(1880, 0, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_22"]
+atlas = ExtResource("1")
+region = Rect2(2256, 0, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_23"]
+atlas = ExtResource("1")
+region = Rect2(2632, 0, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_24"]
+atlas = ExtResource("1")
+region = Rect2(0, 375, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_25"]
+atlas = ExtResource("1")
+region = Rect2(376, 375, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_26"]
+atlas = ExtResource("1")
+region = Rect2(752, 375, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_27"]
+atlas = ExtResource("1")
+region = Rect2(1128, 375, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_28"]
+atlas = ExtResource("1")
+region = Rect2(1504, 375, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_29"]
+atlas = ExtResource("1")
+region = Rect2(1880, 375, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_30"]
+atlas = ExtResource("1")
+region = Rect2(2256, 375, 376, 375)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="stand_31"]
+atlas = ExtResource("1")
+region = Rect2(2632, 375, 376, 375)
+filter_clip = true
+
+[resource]
+animations = [{"frames": [{"duration": 1.0, "texture": SubResource("stand_0")}], "loop": true, "name": &"stand-0", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_1")}], "loop": true, "name": &"stand-1", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_2")}], "loop": true, "name": &"stand-2", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_3")}], "loop": true, "name": &"stand-3", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_4")}], "loop": true, "name": &"stand-4", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_5")}], "loop": true, "name": &"stand-5", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_6")}], "loop": true, "name": &"stand-6", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_7")}], "loop": true, "name": &"stand-7", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_8")}], "loop": true, "name": &"stand-8", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_9")}], "loop": true, "name": &"stand-9", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_10")}], "loop": true, "name": &"stand-10", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_11")}], "loop": true, "name": &"stand-11", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_12")}], "loop": true, "name": &"stand-12", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_13")}], "loop": true, "name": &"stand-13", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_14")}], "loop": true, "name": &"stand-14", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_15")}], "loop": true, "name": &"stand-15", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_16")}], "loop": true, "name": &"stand-16", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_17")}], "loop": true, "name": &"stand-17", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_18")}], "loop": true, "name": &"stand-18", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_19")}], "loop": true, "name": &"stand-19", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_20")}], "loop": true, "name": &"stand-20", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_21")}], "loop": true, "name": &"stand-21", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_22")}], "loop": true, "name": &"stand-22", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_23")}], "loop": true, "name": &"stand-23", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_24")}], "loop": true, "name": &"stand-24", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_25")}], "loop": true, "name": &"stand-25", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_26")}], "loop": true, "name": &"stand-26", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_27")}], "loop": true, "name": &"stand-27", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_28")}], "loop": true, "name": &"stand-28", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_29")}], "loop": true, "name": &"stand-29", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_30")}], "loop": true, "name": &"stand-30", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_31")}], "loop": true, "name": &"stand-31", "speed": 10.0}]

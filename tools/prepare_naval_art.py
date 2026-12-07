@@ -20,7 +20,22 @@ SOURCES = {
     "faceted-destroyer": "vehicles/faceted-destroyer/faceted-flush-deck-destroyer",
     "destroyer-turret": "vehicles/faceted-destroyer/destroyer-bow-turret",
     "naval-shipyard": "buildings/infrastructure/naval-shipyard",
+    "naval-mine": "vehicles/naval-deployables/naval-mine",
+    "sensor-buoy": "vehicles/naval-deployables/sensor-buoy",
+    "naval-asw-tiltrotor": "vehicles/asw-tiltrotor/landed",
+    "naval-asw-tiltrotor-hover": "vehicles/asw-tiltrotor/hover",
+    "faceted-frigate-hull-torpedo": "vehicles/faceted-frigate/hull-torpedo",
 }
+
+MODULES = {
+    "escort-frigate": ("hull", "t-mast", "radar-base", "radar-antenna",
+                       "aft-utility", "aft-flight-deck", "aa-turret"),
+    "faceted-frigate": ("hull", "bow-turret", "mine-deck", "torpedo-pod", "survey-float"),
+    "bastion-destroyer": ("hull", "railgun", "laser", "missile", "artillery",
+                         "radar-ring", "radar-bar", "radar-array", "aft-utility", "aft-flight-deck"),
+}
+for ship, parts in MODULES.items():
+    SOURCES.update({f"{ship}-{part}": f"vehicles/{ship}/{part}" for part in parts})
 
 
 def png_size(file, color_type):
@@ -30,22 +45,24 @@ def png_size(file, color_type):
     return struct.unpack_from(">II", data, 16)
 
 
-def sprite_frames(name, color_path, poses, width, height):
+def sprite_frames(name, color_path, poses, width, height, fps=10.0):
     frames, animations = [], []
     for pose, rectangles in poses.items():
         count = len(rectangles)
         # Vehicle source files face +Z at index zero. Game direction zero faces -Z.
         directions = rectangles if name == "naval-shipyard" else rectangles[count // 2:] + rectangles[:count // 2]
-        for direction, rect in enumerate(directions):
-            x, y, w, h = rect
-            if not (0 <= x < x+w <= width and 0 <= y < y+h <= height):
-                raise ValueError(f"{name}/{pose}-{direction} is outside the atlas")
-            ident = f"{pose}_{direction}"
-            frames.append(f'[sub_resource type="AtlasTexture" id="{ident}"]\n'
-                          f'atlas = ExtResource("1")\nregion = Rect2({x}, {y}, {w}, {h})\nfilter_clip = true\n')
-            animations.append('{"frames": [{"duration": 1.0, '
-                              f'"texture": SubResource("{ident}")}}], "loop": true, '
-                              f'"name": &"{pose}-{direction}", "speed": 10.0}}')
+        for direction, facing in enumerate(directions):
+            sequence = facing if isinstance(facing[0], list) else [facing]
+            textures = []
+            for phase, (x, y, w, h) in enumerate(sequence):
+                if not (0 <= x < x+w <= width and 0 <= y < y+h <= height):
+                    raise ValueError(f"{name}/{pose}-{direction} is outside the atlas")
+                ident = f"{pose}_{direction}" if len(sequence) == 1 else f"{pose}_{direction}_{phase}"
+                frames.append(f'[sub_resource type="AtlasTexture" id="{ident}"]\n'
+                              f'atlas = ExtResource("1")\nregion = Rect2({x}, {y}, {w}, {h})\nfilter_clip = true\n')
+                textures.append(f'{{"duration": 1.0, "texture": SubResource("{ident}")}}')
+            animations.append('{"frames": [' + ', '.join(textures) + '], "loop": true, '
+                              f'"name": &"{pose}-{direction}", "speed": {float(fps)}}}')
     return ('[gd_resource type="SpriteFrames" format=3]\n\n'
             f'[ext_resource type="Texture2D" path="res://{color_path}" id="1"]\n\n'
             + '\n'.join(frames) + '\n[resource]\nanimations = [' + ',\n'.join(animations) + ']\n')
@@ -80,15 +97,18 @@ def install(library):
             color_path = "assets/buildings/isometric/naval-shipyard-isometric.png"
             height_path = "assets/buildings/isometric/naval-shipyard-height.png"
         primary = {pose: frames for pose, frames in poses.items() if pose in ("stand", "working")}
-        resource = sprite_frames(name, color_path, primary, *size)
-        for file, path in ((color, color_path), (height, height_path)):
-            shutil.copyfile(file, ROOT / "sandbox" / path)
+        resource = sprite_frames(name, color_path, primary, *size, fps=layout.get("fps", 10.0))
+        shutil.copyfile(color, ROOT / "sandbox" / color_path)
+        shutil.copyfile(height, ROOT / "sandbox" / height_path)
         (resources / f"{name}.tres").write_text(resource)
         for pose, suffix in (("load", "ramp"), ("submerged", "submerged")):
             if pose in poses:
                 alternate = sprite_frames(name, color_path, {"stand": poses[pose]}, *size)
                 (resources / f"{name}-{suffix}.tres").write_text(alternate)
-        model = json.loads((source / "model.json").read_text())
+        metadata = source / "model.json"
+        if not metadata.is_file():
+            metadata = source.parent / "model.json"
+        model = json.loads(metadata.read_text())
         manifest[name] = {
             "source": folder,
             "color_sha256": hashlib.sha256(color.read_bytes()).hexdigest(),
@@ -98,6 +118,13 @@ def install(library):
             "waterDraft": layout["water_draft"],
             "turretSocket": model.get("mount_in_blender"),
         }
+        if layout.get("fps") is not None:
+            manifest[name]["fps"] = layout["fps"]
+            manifest[name]["framesPerFacing"] = len(poses["stand"][0])
+        if layout.get("height_range", 2) != 2:
+            manifest[name]["heightRange"] = layout["height_range"]
+        if sockets := model.get("sockets_blender"):
+            manifest[name]["sockets"] = sockets
     (ROOT / "docs/assets/naval-art.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 

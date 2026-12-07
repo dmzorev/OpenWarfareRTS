@@ -17,12 +17,15 @@ public sealed record WeaponDefinition
     public string Id { get; }
     public InterceptableProjectile? Interceptable { get; }
     public bool TrackRadar { get; }
+    public byte? RequiredTerrain { get; }
     public TargetCategories Targets { get; }
     public TargetCategories? ExcludedTargets { get; }
     public ProjectileTrajectory Trajectory { get; }
     public bool SpatialTrajectory => Trajectory != ProjectileTrajectory.Planar;
     public bool HasFlightProfile => Trajectory is ProjectileTrajectory.Arc or ProjectileTrajectory.Ballistic or ProjectileTrajectory.Cruise;
     public int TrajectoryHeight { get; }
+    public int VerticalLaunchTicks { get; }
+    public bool SeeksOnTerrain { get; }
     public bool Homing { get; }
     public int ScatterRadius { get; }
     public int LaunchFan { get; }
@@ -54,7 +57,8 @@ public sealed record WeaponDefinition
         SensorDisplay minimumContact = SensorDisplay.Model, ProjectileTrajectory? trajectory = null,
         int? trajectoryHeight = null, bool? homing = null, int scatterRadius = 0, int launchFan = 0,
         int minRange = 0, bool consumesSource = false, IReadOnlyDictionary<string, int>? modifiers = null,
-        InterceptableProjectile? interceptable = null, bool trackRadar = false)
+        InterceptableProjectile? interceptable = null, bool trackRadar = false, byte? requiredTerrain = null,
+        int verticalLaunchTicks = 0, bool seeksOnTerrain = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         Targets = targets ?? TargetCategories.Ground; ExcludedTargets = excludedTargets;
@@ -71,6 +75,10 @@ public sealed record WeaponDefinition
             throw new ArgumentOutOfRangeException(nameof(scatterRadius), "ScatterRadius requires an unguided flight profile and a radius in 0..8192.");
         if (launchFan is < 0 or > 1000 || launchFan > 0 && (Trajectory != ProjectileTrajectory.Ballistic || projectile != ProjectileKind.Missile || Homing || burst < 2))
             throw new ArgumentOutOfRangeException(nameof(launchFan), "LaunchFan requires a ballistic missile burst without homing and a spread in 0..1000.");
+        if (verticalLaunchTicks is < 0 or > 16 || verticalLaunchTicks > 0 &&
+            (Trajectory != ProjectileTrajectory.Ballistic || Homing || launchFan != 0))
+            throw new ArgumentException("VerticalLaunchTicks requires an unguided ballistic projectile without LaunchFan.");
+        VerticalLaunchTicks = verticalLaunchTicks;
         ScatterRadius = scatterRadius; LaunchFan = launchFan;
         MinimumContact = minimumContact;
         if (range is < 512 or > MaximumRange) throw new ArgumentOutOfRangeException(nameof(range), $"Weapon range must be in 512..{MaximumRange}.");
@@ -108,6 +116,13 @@ public sealed record WeaponDefinition
             throw new ArgumentException("Radar tracking requires a guided spatial missile capable of attacking contacts.", nameof(trackRadar));
         Interceptable = interceptable;
         TrackRadar = trackRadar;
+        if (seeksOnTerrain && (!requiredTerrain.HasValue || !ConsumesSource || WindupTicks != 0))
+            throw new ArgumentException("Terrain seekers require a terrain and an immediate consumable weapon.");
+        if (requiredTerrain.HasValue && !seeksOnTerrain &&
+            (Projectile != ProjectileKind.Cannon || Trajectory != ProjectileTrajectory.Direct || Effect != WeaponEffect.Damage))
+            throw new ArgumentException("Terrain-bound weapons require a direct cannon projectile.", nameof(requiredTerrain));
+        SeeksOnTerrain = seeksOnTerrain;
+        RequiredTerrain = requiredTerrain;
         if (modifiers is not null)
             foreach (var (armor, percent) in modifiers)
             {
@@ -122,6 +137,7 @@ public sealed record WeaponDefinition
     public bool CanAttackContact(SensorDisplay level) => Effect != WeaponEffect.Repair && level >= MinimumContact;
     public void WriteState(BinaryWriter writer)
     {
+        if (RequiredTerrain is byte terrain) { writer.Write(-39); writer.Write(terrain); }
         if (TrackRadar) writer.Write(-36);
         if (Interceptable is { } shot)
         {
@@ -134,6 +150,8 @@ public sealed record WeaponDefinition
         if (MinimumContact != SensorDisplay.Model) { writer.Write(-31); writer.Write((byte)MinimumContact); }
         if (HasFlightProfile || Homing != (Projectile == ProjectileKind.Missile))
         { writer.Write(-32); writer.Write((byte)Trajectory); writer.Write(TrajectoryHeight); writer.Write(Homing); }
+        if (VerticalLaunchTicks != 0) { writer.Write(-50); writer.Write(VerticalLaunchTicks); }
+        if (SeeksOnTerrain) writer.Write(-51);
         Targets.Write(writer); writer.Write(ExcludedTargets is not null); ExcludedTargets?.Write(writer); writer.Write(SpatialTrajectory);
         writer.Write(Id); writer.Write(Range); writer.Write(AcquireRange); writer.Write(Damage); writer.Write(CooldownTicks); writer.Write(WindupTicks);
         writer.Write((int)Projectile); writer.Write((int)Effect); writer.Write(ProjectileSpeed); writer.Write(TravelLimit); writer.Write(SplashRadius);
@@ -144,7 +162,7 @@ public sealed record WeaponDefinition
     }
 }
 
-public sealed record WeaponMountDefinition(string Id, WeaponDefinition Weapon, string Animation = "fire", bool FireWhileMoving = false, bool FireFromTransport = false, int TurnRate = 0);
+public sealed record WeaponMountDefinition(string Id, WeaponDefinition Weapon, string Animation = "fire", bool FireWhileMoving = false, bool FireFromTransport = false, int TurnRate = 0, bool SurfaceOnly = false);
 public readonly record struct WeaponPose(EntityId Entity, int Mount, FacingDirection PreviousFacing, FacingDirection Facing,
     AnimationPlayback Animation, long ReadyTick, int BurstRemaining, EntityId Target, bool AutoCast = false, bool Busy = false)
 {
@@ -168,6 +186,9 @@ public readonly record struct ProjectilePose(long Id, int UnitType, int Mount, W
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public ProjectileProjection Projection { get; init; }
     [JsonIgnore] public ProjectileLaunchProjection? LaunchProjection { get; init; }
+    /// <summary>Source depth at launch, in 0..255 of the visible dive range.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public byte LaunchSubmergence { get; init; }
     internal ulong LaunchObservers { get; init; }
     [JsonIgnore] public ProjectileDeparture Departure { get; init; }
 }

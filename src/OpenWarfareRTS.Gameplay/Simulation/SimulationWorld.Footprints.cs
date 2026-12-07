@@ -33,7 +33,7 @@ public sealed partial class SimulationWorld
         EntityId exclude = default, bool lower = false)
     {
         _cellOverrides.Clear();
-        StampBridgeDecks(_cellOverrides, lower ? _underpassBridge : default);
+        StampBridgeDecks(_cellOverrides, lower);
         foreach (var id in _footprints)
         {
             if (id == exclude) continue;
@@ -66,7 +66,6 @@ public sealed partial class SimulationWorld
             var entityIdentity = entity.Get<EntityIdentity>();
             ref var entityMotion = ref entity.Get<MotionState>();
             var type = _types[entityIdentity.Type]; if (entityIdentity.Id == exclude || type.Footprint is not null || !IsOnMap(entity)) continue;
-            var movementGrid = OnLowerSurface(entitySpatial.Position) ? lower ?? _underpassNavigation!.Grid : candidate;
             if (IsAircraft(entity))
             {
                 if (GroundContact(entity) && !TerrainGeometry.Clear(candidate, entitySpatial.Position, entitySpatial.Position, type.Body, type.Locomotor) &&
@@ -74,9 +73,11 @@ public sealed partial class SimulationWorld
                     (occupant.Value == 0 || entityIdentity.Id.Value < occupant.Value)) occupant = entityIdentity.Id;
                 continue;
             }
+            var current = RoutePlanner(entity);
+            var movementGrid = current == _underpassNavigation ? lower ?? current.Grid : candidate;
             bool clear = TerrainGeometry.Clear(movementGrid, entitySpatial.Position, entitySpatial.Position, type.Body, type.Locomotor);
             bool newNoStop = !TerrainGeometry.CanStop(movementGrid, entitySpatial.Position, type.Body, type.Locomotor) &&
-                TerrainGeometry.CanStop(GroundGrid(entitySpatial.Position), entitySpatial.Position, type.Body, type.Locomotor) && !entityMotion.Moving;
+                TerrainGeometry.CanStop(current.Grid, entitySpatial.Position, type.Body, type.Locomotor) && !entityMotion.Moving;
             if ((!clear || newNoStop) && (occupant.Value == 0 || entityIdentity.Id.Value < occupant.Value)) occupant = entityIdentity.Id;
         }
         return occupant.Value == 0;
@@ -109,7 +110,7 @@ public sealed partial class SimulationWorld
             GroundMovement.ClearLocalDetour(entity);
             var type = _types[entityIdentity.Type]; if (type.Footprint is not null || !IsOnMap(entity) || IsAircraft(entity)) continue;
             bool wasStranded = GroundMovement.IsStranded(entity);
-            bool stranded = !TerrainGeometry.Clear(GroundGrid(entitySpatial.Position), entitySpatial.Position, entitySpatial.Position, type.Body, type.Locomotor);
+            bool stranded = !TerrainGeometry.Clear(RoutePlanner(entity).Grid, entitySpatial.Position, entitySpatial.Position, type.Body, type.Locomotor);
             GroundMovement.SetStranded(entity, stranded);
             if (stranded)
             {

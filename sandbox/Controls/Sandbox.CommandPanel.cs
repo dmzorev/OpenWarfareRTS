@@ -347,9 +347,14 @@ public partial class Sandbox
         if (ids.Length == 0 || _session is null) return;
         _panelDirty = true;
         ResetActionTargeting();
+        if (ability.Kind is AbilityKind.Submerge or AbilityKind.ActiveSonar)
+        {
+            if (!right) _session.Submit(CommandKind.UseAbility, recipients: new(ids), action: id);
+            return;
+        }
         if (right)
         {
-            if (ability.Kind is AbilityKind.Capture or AbilityKind.Recon) return;
+            if (ability.Kind is AbilityKind.Capture or AbilityKind.Recon or AbilityKind.Deploy) return;
             bool enabled = !ids.All(entity => ability.Kind switch
             {
                 AbilityKind.Build => _selectionPoses[entity].AutoBuild,
@@ -391,7 +396,7 @@ public partial class Sandbox
         }
         if (ids.Length == 0) { _notice = "Выберите допустимую цель способности."; return true; }
         _session!.Submit(CommandKind.UseAbility, point, recipients: new(ids), targetEntity: target, action: action,
-            queued: ability.Kind is AbilityKind.Build or AbilityKind.Capture && click.ShiftPressed);
+            queued: click.ShiftPressed && ability.Kind is (AbilityKind.Build or AbilityKind.Capture or AbilityKind.Deploy));
         _armedCustom = null; return true;
     }
     private bool ContextCapture(EntityPose target, bool queued)
@@ -449,6 +454,38 @@ public partial class Sandbox
             string key = PanelHotkey(action);
             string shortcut = key.Length == 0 ? "" : $" [{key}]";
             string caption = key.Length == 0 ? action.Label : $"{key} · {action.Label}";
+            if (ability.Kind == AbilityKind.Submerge)
+            {
+                bool diving = recipients.Length > 0 && recipients.All(id => _selectionPoses[id].Submergence.Diving);
+                bool moving = recipients.Any(id => _selectionPoses[id].Submergence is { Depth: > 0 and < 1 });
+                button.Text = _terminal is null ? caption : "";
+                string depthStatus = diving ? (moving ? "Погружается" : "Под водой") :
+                    (moving ? "Всплывает" : "На поверхности");
+                button.TooltipText = $"{action.Label}{shortcut}\n{depthStatus}";
+                button.Disabled = recipients.Length == 0;
+                button.Modulate = diving ? ActiveButtonColor : Colors.White;
+                _cooldowns[action.Id].Visible = false;
+                continue;
+            }
+            if (ability.Kind is AbilityKind.ActiveSonar or AbilityKind.Deploy)
+            {
+                bool sonar = ability.Kind == AbilityKind.ActiveSonar;
+                bool active = sonar && recipients.Any(id =>
+                {
+                    var pose = _selectionPoses[id];
+                    var type = _catalog.Units[pose.UnitType];
+                    return type.States.Contains("active-sonar") &&
+                        (pose.Presentation.States & type.StateMask("active-sonar")) != 0;
+                });
+                button.Text = _terminal is null ? caption : "";
+                button.TooltipText = sonar
+                    ? $"{action.Label}{shortcut}\n{(active ? "Включён" : "Выключен")}\nАктивный сонар выдаёт подлодку."
+                    : $"{action.Label}{shortcut}\n{ability.Cost} кредитов. Укажите точку на воде.";
+                button.Disabled = recipients.Length == 0;
+                button.Modulate = active || _armedCustom == action.Id ? ActiveButtonColor : Colors.White;
+                _cooldowns[action.Id].Visible = false;
+                continue;
+            }
             if (ability.Kind == AbilityKind.Capture)
             {
                 var casts = recipients.Select(id => _selectionPoses[id].Order).Where(o => o.Kind == UnitActionKind.Capture && o.CaptureDuration > 0).ToArray();

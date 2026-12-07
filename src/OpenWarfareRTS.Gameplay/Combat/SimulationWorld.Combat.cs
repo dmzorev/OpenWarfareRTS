@@ -25,7 +25,7 @@ public sealed partial class SimulationWorld
             !InEscortRadius(_entityHandles[_indices[link.Controller]], _entityHandles[target].Get<SpatialState>().Position))
             return false;
         uint owner = _entityHandles[index].Get<OwnershipState>().Owner;
-        if (!IsVisible(owner, id) && !(allowRadar && weapon.TrackRadar && Airborne(_entityHandles[target]) &&
+        if (!weapon.SeeksOnTerrain && !IsVisible(owner, id) && !(allowRadar && weapon.TrackRadar && Airborne(_entityHandles[target]) &&
             RadarTracksAircraft(owner, id, weapon.MinimumContact))) return false;
         if (owner == 0 || !WeaponAccepts(weapon, _entityHandles[target])) return false;
         ref var other = ref _entityHandles[target];
@@ -50,7 +50,7 @@ public sealed partial class SimulationWorld
         if (UpgradeImmobilizes(actor)) return null;
         var type = TypeOf(actor);
         var mounts = type.Weapons;
-        int enabled = type.EnabledMounts(CompletedUpgrade(actor));
+        int enabled = ActiveMounts(actor);
         for (int m = 0; m < mounts.Count; m++)
         {
             if ((enabled & (1 << m)) == 0) continue;
@@ -75,7 +75,7 @@ public sealed partial class SimulationWorld
                     DesignationRangeFor(index, passenger, marker, target) > 0 &&
                     (target == default || _indices.TryGetValue(target, out int marked) && WeaponAccepts(marker, _entityHandles[marked])))
                     return marker;
-                int enabledPassengerMounts = passengerType.EnabledMounts(CompletedUpgrade(passenger));
+                int enabledPassengerMounts = ActiveMounts(passenger);
                 for (int m = 0; m < passengerType.Weapons.Count; m++)
                 {
                     var mount = passengerType.Weapons[m];
@@ -92,7 +92,8 @@ public sealed partial class SimulationWorld
             if (best is null || weapon.Range < best.Range) best = weapon;
             if (forced && target == default)
             {
-                if (!weapon.CanTarget(TargetCategories.Ground) || weapon.Damage == 0) return;
+                if (!weapon.CanTarget(TargetCategories.Ground) || weapon.Damage == 0 ||
+                    weapon.RequiredTerrain is byte terrain && !PointOnWeaponTerrain(groundPoint, terrain)) return;
                 bool inRange = ContactInRange(index, groundPoint, weapon, out bool tooClose);
                 RecordCandidate(weapon, tooClose, inRange);
                 return;
@@ -123,6 +124,13 @@ public sealed partial class SimulationWorld
             return radius > 0 && distanceSquared <= radius * radius;
         }
         long distance = WeaponDistance(index, target, weapon, out var from, out var to, out bool spatial, out distanceSquared, sourcePosition);
+        if (weapon.SeeksOnTerrain)
+            return distanceSquared <= (long)range * range &&
+                PointOnWeaponTerrain(from, weapon.RequiredTerrain!.Value) &&
+                SpatialTerrainHit(from, to, requiredTerrain: weapon.RequiredTerrain.Value) == 65537;
+        if (weapon.RequiredTerrain is byte terrain)
+            return !weapon.BelowMinimum(distance) && distance <= (long)range * range &&
+                PointOnWeaponTerrain(from, terrain) && SpatialTerrainHit(from, to, requiredTerrain: terrain) == 65537;
         return !weapon.BelowMinimum(distance) && distance <= (long)range * range &&
             (!BridgeOccludes(from, to) && (weapon.HasFlightProfile || CombatTerrain() is not { } grid || (spatial || _underpassNavigation is not null
                 ? SpatialTerrainClear(WeaponPoint(from, weapon, Airborne(_entityHandles[index])), WeaponPoint(to, weapon, Airborne(_entityHandles[target])))
@@ -137,8 +145,16 @@ public sealed partial class SimulationWorld
     {
         ref var source = ref _entityHandles[index];
         ref var other = ref _entityHandles[target];
-        horizontalSquared = WeaponContacts(TypeOf(source), sourcePosition ?? source.Get<SpatialState>().Position,
-            target, out from, out to);
+        var origin = sourcePosition ?? source.Get<SpatialState>().Position;
+        if (weapon.RequiredTerrain.HasValue && !weapon.SeeksOnTerrain)
+        {
+            from = origin;
+            to = other.Get<SpatialState>().Position;
+            spatial = true;
+            horizontalSquared = DistanceSquared(from, to);
+            return ProjectileDistanceSquared(from, to, spatial);
+        }
+        horizontalSquared = WeaponContacts(TypeOf(source), origin, target, out from, out to);
         spatial = !weapon.HasFlightProfile && (_mechanics.SpatialMovement && weapon.SpatialTrajectory ||
             TracesCliffRelief(weapon) || (IsAircraft(source) || IsAircraft(other)) &&
             !(weapon.Effect == WeaponEffect.Repair && TypeOf(source).Flight is { Mode: FlightMode.Hover }));
@@ -173,10 +189,11 @@ public sealed partial class SimulationWorld
         IsBridge(_entityHandles[target].Get<EntityIdentity>().Id) ? TargetContact(target, source) :
             _entityHandles[target].Get<SpatialState>().Position;
 
-    private bool InGuardRange(int index, int target, int range, WeaponDefinition weapon, out long distance)
+    private bool InGuardRange(int index, int target, int range, WeaponDefinition weapon, out long distance,
+        WorldPosition? sourcePosition = null)
     {
-        if (weapon.Effect == WeaponEffect.Designate) return InWeaponRange(index, target, range, weapon, out distance);
-        long squared = WeaponDistance(index, target, weapon, out _, out _, out _, out distance);
+        if (weapon.Effect == WeaponEffect.Designate) return InWeaponRange(index, target, range, weapon, out distance, sourcePosition);
+        long squared = WeaponDistance(index, target, weapon, out _, out _, out _, out distance, sourcePosition);
         return range != 0 && squared <= (long)range * range && !weapon.BelowMinimum(squared);
     }
 
@@ -278,7 +295,7 @@ public sealed partial class SimulationWorld
             bool stored = origin != i;
             var sourceType = stored ? TypeOf(carrier) : type;
             if (InTransit(carrier.Get<EntityIdentity>().Id) || UpgradeImmobilizes(carrier) || stored && !_transport!.AllowsPassengerFire(carrier)) continue;
-            int enabled = type.EnabledMounts(CompletedUpgrade(entity));
+            int enabled = ActiveMounts(entity);
             ref var entitySpatial = ref carrier.Get<SpatialState>();
             ref var entityCombat = ref entity.Get<CombatState>();
             ref var entityPresentation = ref entity.Get<PresentationState>();
@@ -297,8 +314,9 @@ public sealed partial class SimulationWorld
                 if (weapon.Effect == WeaponEffect.Designate) continue;
                 if (IsAircraft(entity) && sourceType.Flight!.Ammo > 0 && carrier.Get<FlightState>().Ammo == 0)
                 { state.Target = state.ChargingTarget = default; state.FireAtTick = 0; continue; }
-                if ((enabled & (1 << mountIndex)) == 0 ||
-                    stored && (!mount.FireFromTransport || weapon.Effect != WeaponEffect.Damage || weapon.ConsumesSource)) continue;
+                if ((enabled & (1 << mountIndex)) == 0)
+                { state.Target = state.ChargingTarget = default; state.FireAtTick = 0; continue; }
+                if (stored && (!mount.FireFromTransport || weapon.Effect != WeaponEffect.Damage || weapon.ConsumesSource)) continue;
                 if (!state.Animation.IsActive(Tick)) state.Animation = AnimationPlayback.None;
                 bool groundedTrigger = weapon.ConsumesSource && !IsAmbushDrone(type) && IsAircraft(entity) &&
                     entity.Get<FlightState>().Phase == FlightPhase.Landed;
@@ -320,7 +338,12 @@ public sealed partial class SimulationWorld
                 if (allowed && (!ordinaryMove || mount.FireWhileMoving) && (!entityMotion.Moving || mount.FireWhileMoving) &&
                     (weapon.Effect != WeaponEffect.Repair || repairOrder || manual || state.AutoCast && !ordinaryMove))
                 {
-                    if (forceFire)
+                    if (weapon.SeeksOnTerrain)
+                    {
+                        if (ValidTarget(origin, entityOrders.CombatTarget, weapon, out int tracked) &&
+                            InWeaponRange(origin, tracked, weapon.Range, weapon)) target = tracked;
+                    }
+                    else if (forceFire)
                     {
                         var order = entityOrders.ActiveOrder;
                         if (weapon.Effect == WeaponEffect.Damage && order.Target == default)
@@ -439,7 +462,7 @@ public sealed partial class SimulationWorld
                                 if (droneController != default) EscortGrenadeReleased(entityIdentity.Id, aim, entitySpatial.Position, flight.Ammo);
                                 else if (flight.Ammo == 0) RequestAirService(carrier);
                             }
-                            state.BurstRemaining--; state.ReadyTick = Tick + (state.BurstRemaining > 0 ? weapon.BurstIntervalTicks : weapon.CooldownTicks);
+                            state.BurstRemaining--; state.ReadyTick = Tick + (state.BurstRemaining > 0 ? weapon.BurstIntervalTicks : WeaponCooldown(entity, weapon));
                             state.ChargingTarget = default; state.FireAtTick = 0;
                             state.Animation = new(type.AnimationIndex(mount.Animation), Tick, weapon.AnimationTicks);
                             entityPresentation.WeaponAnimation = state.Animation;
@@ -450,8 +473,17 @@ public sealed partial class SimulationWorld
                                 muzzle = ObjectGeometry.ClosestPoint(sourceType, entitySpatial.Position, point) with { Elevation = entitySpatial.Position.Elevation };
                             }
                             else WeaponContacts(sourceType, entitySpatial.Position, target, out muzzle, out impactPoint);
-                            muzzle = WeaponPoint(muzzle, weapon, Airborne(_entityHandles[origin]));
-                            if (!ground) impactPoint = WeaponPoint(impactPoint, weapon, Airborne(_entityHandles[target]));
+                            if (weapon.RequiredTerrain.HasValue && !weapon.SeeksOnTerrain)
+                            {
+                                muzzle = _entityHandles[origin].Get<SpatialState>().Position;
+                                if (!ground) impactPoint = _entityHandles[target].Get<SpatialState>().Position;
+                            }
+                            else
+                            {
+                                if (weapon.VerticalLaunchTicks > 0) muzzle = entitySpatial.Position;
+                                muzzle = WeaponPoint(muzzle, weapon, Airborne(_entityHandles[origin]));
+                                if (!ground) impactPoint = WeaponPoint(impactPoint, weapon, Airborne(_entityHandles[target]));
+                            }
                             var hover = sourceType.Flight?.Mode == FlightMode.Hover ? HoverEndpoints.Source : HoverEndpoints.None;
                             if (!ground && TypeOf(_entityHandles[target]).Flight?.Mode == FlightMode.Hover) hover |= HoverEndpoints.Target;
                             var launchFacing = weapon.Homing && sourceType.Flight?.Mode == FlightMode.ForwardFlight
@@ -629,7 +661,7 @@ public sealed partial class SimulationWorld
             for (int mount = 0; mount < combat.Weapons.Length; mount++)
             {
                 var state = combat.Weapons[mount];
-                destination[offset++] = new(entityIdentity.Id, mount, state.PreviousFacing, state.Facing, state.Animation, state.ReadyTick, state.BurstRemaining, state.Target, state.AutoCast, state.FireAtTick > 0 || orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.Ability && AbilityMount(entityIdentity.Type, orders.ActiveOrder.Ability) == mount)
+                destination[offset++] = new(entityIdentity.Id, mount, state.PreviousFacing, state.Facing, state.Animation, state.ReadyTick, state.BurstRemaining, state.Target, state.AutoCast, state.FireAtTick > 0 || orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.Ability && MountAbility(entityIdentity.Type, mount) == orders.ActiveOrder.Ability)
                 { WindupEndTick = state.FireAtTick, Reloading = Tick < state.ReadyTick };
             }
         }

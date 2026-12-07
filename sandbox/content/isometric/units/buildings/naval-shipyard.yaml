@@ -2,20 +2,20 @@ naval-shipyard:
   Inherits: ^building
   Movement: { Enabled: false, Locomotor: naval }
   Economy: { Energy: 0 }
+  Targetable: { Categories: [ground, ship] }
   Health: { HP: 1400 }
   Buildable: { Ticks: 275, Cost: 1000 }
-  Footprint: { Rows: ["######", "##..##", "##..##", "##..##", "##..##", "##..##"] }
+  Footprint: { Rows: ["####", "#..#", "#..#", "#..#"] }
   Production@ships:
-    Queue: { Capacity: 10, Payment: Upfront, WorkingState: working, Exit: [0, 4608] }
+    Queue: { Capacity: 10, Payment: Upfront, WorkingState: working, Exit: [0, 3072] }
     Products:
-      ferry: { Unit: bow-ramp-ferry, Label: Носовой паром, Order: 0 }
-      shuttle: { Unit: stern-ramp-shuttle, Label: Кормовой транспорт, Order: 1 }
+      shuttle: { Unit: stern-ramp-shuttle, Label: Кормовой транспорт, Order: 0 }
+      drone: { Unit: naval-kamikaze, Label: Морской дрон-камикадзе, Order: 1 }
       escort: { Unit: escort-corvette, Label: Эскортный корвет, Order: 2 }
-      escort-missile: { Unit: escort-corvette-missile, Label: Эскортный корвет · ракетный, Order: 3 }
-      faceted: { Unit: faceted-corvette, Label: Низкопрофильный корвет, Order: 4 }
-      faceted-missile: { Unit: faceted-corvette-missile, Label: Низкопрофильный корвет · ракетный, Order: 5 }
+      frigate: { Unit: escort-frigate, Label: Эскортный фрегат, Order: 3 }
+      minelayer: { Unit: faceted-frigate, Label: Миноносец, Order: 4 }
+      destroyer: { Unit: bastion-destroyer, Label: Эсминец Бастион, Order: 5 }
       submarine: { Unit: low-profile-submarine, Label: Низкопрофильная ПЛ, Order: 6 }
-      destroyer: { Unit: faceted-destroyer, Label: Гранёный эсминец, Order: 7 }
   Presentation:
     Model: naval-shipyard
     Name: Морская верфь

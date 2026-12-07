@@ -15,13 +15,16 @@ public sealed class ConditionRequirement
             throw new ArgumentException("Expected a nonempty condition with no name both required and excluded.");
     }
 
-    internal bool Allows(string[] active)
+    internal bool Allows(string[] active, bool submerged = false, bool activeSonar = false)
     {
         foreach (string name in _required)
-            if (Array.BinarySearch(active, name, StringComparer.Ordinal) < 0) return false;
+            if (!Has(name)) return false;
         foreach (string name in _excluded)
-            if (Array.BinarySearch(active, name, StringComparer.Ordinal) >= 0) return false;
+            if (Has(name)) return false;
         return true;
+
+        bool Has(string name) => submerged && name == "submerged" ||
+            activeSonar && name == "active-sonar" || Array.BinarySearch(active, name, StringComparer.Ordinal) >= 0;
     }
 
     internal static string[] Names(IEnumerable<string> source)
@@ -74,7 +77,8 @@ public sealed class TerrainConditionDefinition
 public sealed partial class SimulationWorld
 {
     private bool AllowsCondition(Frent.Entity entity, ConditionRequirement? requirement) =>
-        requirement is null || requirement.Allows(ReadNamedConditions(entity));
+        requirement is null || requirement.Allows(ReadNamedConditions(entity), IsSubmerged(entity),
+            entity.Has<SubmergenceState>() && entity.Get<SubmergenceState>().ActiveSonar);
 
     private string[] ReadNamedConditions(Frent.Entity entity)
     {

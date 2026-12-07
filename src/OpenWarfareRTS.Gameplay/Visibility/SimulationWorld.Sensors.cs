@@ -15,7 +15,7 @@ public sealed partial class SimulationWorld
         var definition = TypeOf(entity).Sensors;
         if (definition is null || !_fieldDeployment.TryGetValue(id, out var state) || !IsOnMap(entity) || IsConstructing(entity)) return default;
         var spatial = entity.Get<SpatialState>();
-        return new(definition.JamRange, definition.StealthRange, state.StoppedAt, definition.DeployTicks,
+        return new(HasEquipment(entity, definition.JamEquipment) ? definition.JamRange : 0, definition.StealthRange, state.StoppedAt, definition.DeployTicks,
             spatial.Previous != spatial.Position, definition.StealthRange > 0);
     }
 
@@ -31,7 +31,9 @@ public sealed partial class SimulationWorld
             var profile = TypeOf(entity).Sensors;
             if (profile is null || profile.JamRange == 0 && profile.StealthRange == 0) continue;
             var id = entity.Get<EntityIdentity>().Id;
-            if (!IsOnMap(entity) || IsConstructing(entity)) { _fieldDeployment.Remove(id); continue; }
+            int jam = HasEquipment(entity, profile.JamEquipment) ? profile.JamRange : 0;
+            if (!IsOnMap(entity) || IsConstructing(entity) || jam == 0 && profile.StealthRange == 0)
+            { _fieldDeployment.Remove(id); continue; }
             uint owner = entity.Get<OwnershipState>().Owner;
             if (owner == 0) continue;
             var position = entity.Get<SpatialState>().Position;
@@ -39,7 +41,7 @@ public sealed partial class SimulationWorld
                 prior = (position, Tick);
             _fieldDeployment[id] = prior;
             int stealth = Tick - prior.StoppedAt >= profile.DeployTicks ? profile.StealthRange : 0;
-            _sensorFields.Add((owner, position, profile.JamRange, stealth));
+            _sensorFields.Add((owner, position, jam, stealth));
         }
     }
 
@@ -154,7 +156,7 @@ public sealed partial class SimulationWorld
             if (player < 0) return null;
             if (entity.Get<OwnershipState>().Owner == viewer || OwnsUpgradeProject(entity, viewer)) return LiveObservationFields.All;
             if (!IsOnMap(entity)) return null;
-            if (ReconDetects(viewer, entity)) return LiveObservationFields.All;
+            if (TypeOf(entity).TerrainSeeker is null && !IsSubmerged(entity) && ReconDetects(viewer, entity)) return LiveObservationFields.All;
             var ordinary = OrdinaryObservation(viewer, entity);
             if (sensors.Current.TryGetValue(new(player, id), out var observation) && observation.Display == SensorDisplay.Model)
                 return (ordinary ?? LiveObservationFields.None) | observation.Fields;
@@ -197,6 +199,7 @@ public sealed partial class SimulationWorld
             var from = source.Get<SpatialState>().Position;
             foreach (var detector in recipe.Detectors)
             {
+                if (!HasEquipment(source, detector.RequiredEquipment) || !AllowsCondition(source, detector.Condition)) continue;
                 ObserveMunitions(sensors, player, detector, from);
                 long bins = 2L * detector.Range / 1024 + 3;
                 var candidates = sensors.Targets;

@@ -48,7 +48,7 @@ public sealed partial class SimulationWorld
                     candidate.Y < body.HalfHeight || candidate.Y > Depth - body.HalfHeight || !StopAllowed(type, candidate)) continue;
                 if (avoid is { } area && BodyGeometry.SweptBox(candidate, candidate, area, body)) continue;
                 if (clearPath && _navigation is not null &&
-                    !TerrainGeometry.Clear(_navigation.Grid, exit, candidate, body, definition.Locomotor)) continue;
+                    !TerrainGeometry.Clear(GroundGrid(exit), exit, candidate, body, definition.Locomotor)) continue;
                 var center = originPosition ?? exit;
                 if (origin is not null && (origin.Footprint is { } footprint
                     ? Construction.ConstructionGeometry.Touches(footprint, center, candidate, candidate, body)

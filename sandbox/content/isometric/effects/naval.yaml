@@ -2,5 +2,50 @@ naval-heavy-gun:
   Inherits: cannon
 
 naval-submarine-strike:
+  Effect:
+    ProjectileModel: res://assets/effects/naval/torpedo.glb
+    BubbleTrail: true
+    Color: [0.52, 0.85, 0.96]
+    ImpactColor: [0.70, 0.92, 0.98]
+    Size: 0.40
+    ImpactSize: 0.8
+    DurationTicks: 8
+
+naval-asw-torpedo:
+  Inherits: naval-submarine-strike
+
+naval-medium-gun:
+  Inherits: cannon
+
+naval-point-defense:
+  Inherits: autocanon
+
+naval-drone-impact:
+  Inherits: drone-impact
+
+naval-depth-charge:
+  Inherits: bomber-bomb
+
+naval-submarine-ballistic:
+  Inherits: ballistic-missile
+  Effect:
+    -MountedRocket:
+    Size: 0.52875
+    SmokeSize: 0.375
+
+naval-mine-impact:
+  Inherits: naval-drone-impact
+
+bastion-artillery:
+  Inherits: howitzer
+
+bastion-laser:
   Inherits: rifle
-  Effect: { Color: [0.42, 0.79, 0.92], ImpactColor: [0.65, 0.85, 0.95], Size: 0.1, ImpactSize: 0.6 }
+  Effect: { Color: [0.30, 0.87, 1], ImpactColor: [0.52, 0.94, 1], BeamWidth: 0.105, DurationTicks: 7 }
+
+bastion-missile:
+  Inherits: missile
+
+bastion-railgun:
+  Inherits: rifle
+  Effect: { Color: [0.47, 0.72, 1], ImpactColor: [0.65, 0.84, 1], BeamWidth: 0.07, DurationTicks: 4 }

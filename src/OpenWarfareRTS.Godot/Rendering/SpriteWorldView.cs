@@ -9,6 +9,9 @@ namespace OpenWarfareRTS.Godot.Rendering;
 /// <summary>Semantic animation snapshots are mapped to SpriteFrames and batched layered quads.</summary>
 public sealed class SpriteWorldView
 {
+    internal const float SubmergenceTravel = 0.65f;
+    internal static float SubmergenceBlend(float depth) => Mathf.SmoothStep(0, 1, depth);
+
     private sealed record Sequence(SpriteBatch[] Frames, double[] Ends, double Speed, bool Loop)
     {
         internal SpriteBatch At(AnimationPlayback playback, double time, int tickRate)
@@ -64,7 +67,7 @@ public sealed class SpriteWorldView
     private readonly Dictionary<SpriteBatch, SpriteBatch> _translucentBatches = [];
     private readonly Dictionary<SpriteBatch, SpriteBatch> _occludedBatches = [];
     private readonly SpriteBatch? _groundShadows;
-    private readonly Dictionary<(ulong, Rect2, ulong), SpriteBatch> _textures = new();
+    private readonly Dictionary<(ulong, Rect2, ulong, float), SpriteBatch> _textures = new();
     public Node3D Node { get; } = new() { Name = "SpriteUnits" };
     public int BatchCount => _batches.Count;
     public int SpriteCount { get; private set; }
@@ -82,6 +85,7 @@ public sealed class SpriteWorldView
     private NavigationGrid? _reliefSurface;
     private NavigationGrid? _waterGrid;
     private NavigationGrid? _baseWaterGrid;
+    private NavigationGrid? _waterBridgeFloor;
     private byte? _waterTerrain;
     private AmphibiousWaterView? _amphibiousWater;
     private Vector3 _waterlineUp;
@@ -107,14 +111,15 @@ public sealed class SpriteWorldView
         if (_waterTerrain.HasValue) _waterGrid = grid;
     }
 
-    internal void UseWaterline(byte waterTerrain, NavigationGrid baseGrid, AmphibiousWaterView amphibiousWater)
+    internal void UseWaterline(byte waterTerrain, NavigationGrid baseGrid, AmphibiousWaterView amphibiousWater, NavigationGrid? waterBridgeFloor = null)
     {
         _waterTerrain = waterTerrain;
         _baseWaterGrid = baseGrid;
+        _waterBridgeFloor = waterBridgeFloor;
         _amphibiousWater = amphibiousWater;
     }
 
-    private static float WaterCoverage(NavigationGrid grid, byte water, Vector2 point)
+    private float WaterCoverage(NavigationGrid grid, byte water, Vector2 point)
     {
         float cellSize = grid.CellSize / 1024f;
         float x = Math.Clamp(point.X / cellSize - 0.5f, 0, grid.Width - 1);
@@ -124,6 +129,8 @@ public sealed class SpriteWorldView
         float Wet(int col, int row)
         {
             int cell = row * grid.Width + col;
+            if (_waterBridgeFloor is { } floor && _baseWaterGrid!.IsBlocked(cell) && !floor.IsBlocked(cell))
+                return floor.TerrainAt(cell) == water ? 1f : 0f;
             byte terrain = grid.HasSplitTerrain ? grid.TerrainAt(grid.Center(cell)) : grid.TerrainAt(cell);
             return terrain == water ? 1f : 0f;
         }
@@ -256,19 +263,19 @@ public sealed class SpriteWorldView
     private Sequence[] LoadDirections(SpriteFrames frames, string sequence, ModelPart part, Texture2D? heightAtlas)
     {
         using var name = new StringName(sequence);
-        if (part.Facings < 2 || frames.HasAnimation(name)) return [LoadSequence(frames, name, part.Resource, heightAtlas)];
+        if (part.Facings < 2 || frames.HasAnimation(name)) return [LoadSequence(frames, name, part, heightAtlas)];
         var directions = new Sequence[part.Facings];
         for (int facing = 0; facing < directions.Length; facing++)
         {
             using var variant = new StringName(sequence + "-" + facing.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            directions[facing] = LoadSequence(frames, variant, part.Resource, heightAtlas);
+            directions[facing] = LoadSequence(frames, variant, part, heightAtlas);
         }
         return directions;
     }
 
-    private Sequence LoadSequence(SpriteFrames frames, StringName name, string resource, Texture2D? heightAtlas)
+    private Sequence LoadSequence(SpriteFrames frames, StringName name, ModelPart part, Texture2D? heightAtlas)
     {
-        if (!frames.HasAnimation(name) || frames.GetFrameCount(name) == 0) throw new ArgumentException($"{resource}: missing sequence {name}.");
+        if (!frames.HasAnimation(name) || frames.GetFrameCount(name) == 0) throw new ArgumentException($"{part.Resource}: missing sequence {name}.");
         int sourceCount = frames.GetFrameCount(name); var loop = frames.GetAnimationLoopMode(name);
         int count = loop == SpriteFrames.LoopMode.Pingpong && sourceCount > 1 ? sourceCount * 2 - 2 : sourceCount;
         var textures = new SpriteBatch[count]; var ends = new double[count];
@@ -277,24 +284,24 @@ public sealed class SpriteWorldView
         {
             int sourceFrame = frame < sourceCount ? frame : sourceCount * 2 - 2 - frame;
             var texture = frames.GetFrameTexture(name, sourceFrame) ?? throw new ArgumentException("Animation frame has no texture.");
-            textures[frame] = Batch(texture, heightAtlas);
+            textures[frame] = Batch(texture, heightAtlas, (float)part.HeightRange);
             double duration = frames.GetFrameDuration(name, sourceFrame);
-            if (!double.IsFinite(duration) || duration <= 0) throw new ArgumentException("Invalid frame duration: " + resource);
+            if (!double.IsFinite(duration) || duration <= 0) throw new ArgumentException("Invalid frame duration: " + part.Resource);
             total += duration; ends[frame] = total;
         }
         double speed = frames.GetAnimationSpeed(name);
-        if (total <= 0 || speed <= 0) throw new ArgumentException("Invalid sequence timing: " + resource);
+        if (total <= 0 || speed <= 0) throw new ArgumentException("Invalid sequence timing: " + part.Resource);
         return new(textures, ends, speed, loop != SpriteFrames.LoopMode.None);
     }
 
-    private SpriteBatch Batch(Texture2D texture, Texture2D? heightAtlas = null)
+    private SpriteBatch Batch(Texture2D texture, Texture2D? heightAtlas = null, float heightRange = 2)
     {
         var resolved = SpriteBatch.Resolve(texture);
-        var key = (resolved.Texture.GetInstanceId(), resolved.Region, heightAtlas?.GetInstanceId() ?? 0);
+        var key = (resolved.Texture.GetInstanceId(), resolved.Region, heightAtlas?.GetInstanceId() ?? 0, heightRange);
         if (_textures.TryGetValue(key, out var batch)) return batch;
         if (heightAtlas is not null && heightAtlas.GetSize() != resolved.Texture.GetSize())
             throw new ArgumentException($"Height atlas {heightAtlas.ResourcePath} must match {resolved.Texture.ResourcePath} in size.");
-        batch = new(resolved.Texture, resolved.Region, true, heightAtlas: heightAtlas);
+        batch = new(resolved.Texture, resolved.Region, true, heightAtlas: heightAtlas, heightRange: heightRange);
         batch.Node.Name = "Sprite_" + resolved.Texture.ResourcePath.GetFile().GetBaseName();
         _textures.Add(key, batch); _batches.Add(batch); Node.AddChild(batch.Node); return batch;
     }
@@ -327,8 +334,8 @@ public sealed class SpriteWorldView
         _workFlights.Update(poses, tick);
         _amphibiousWater?.BeginFrame(time / tickRate);
         foreach (var batch in _batches) batch.Clear();
-        Span<Vector2> pivots = stackalloc Vector2[8];
-        Span<float> angles = stackalloc float[8];
+        Span<Vector2> pivots = stackalloc Vector2[MaximumParts];
+        Span<float> angles = stackalloc float[MaximumParts];
         int count = poses.Length + _wrecks.Count + projects.Length + (preview.HasValue ? 1 : 0);
         foreach (var contact in contacts) if (ContactDisplay.ShowsModel(contact.Knowledge, contactStyle)) count++;
         if (_ordered.Length < count) Array.Resize(ref _ordered, Math.Max(count, _ordered.Length * 2));
@@ -442,7 +449,10 @@ public sealed class SpriteWorldView
             float body = _workFlights.Heading(anchor, time, Angle(anchor.Presentation.PreviousBodyFacing, anchor.Presentation.BodyFacing, alpha));
             float immersion = 0, submersion = 0;
             float? waterline = null;
-            bool naval = model.Unit.Locomotor.Id == "naval";
+            bool naval = model.Unit.Locomotor.Id is "naval" or "naval-drone";
+            bool underwaterMine = model.Unit.TerrainSeeker is not null;
+            float dive = underwaterMine ? 1 :
+                SubmergenceBlend(Mathf.Lerp(pose.Submergence.PreviousDepth, pose.Submergence.Depth, alpha));
             bool amphibious = model.Unit.Movable && model.Unit.Locomotor.Id == "amphibious";
             if (!ghost && !pose.ExternalCargo && !pose.Flight.Airborne &&
                 (amphibious || naval && model.WaterDraft > 0) && _waterGrid is { } waterGrid && _waterTerrain is { } water)
@@ -453,7 +463,7 @@ public sealed class SpriteWorldView
                     // The interpolated waterline replaces the instant swimming tint and scale.
                     view = view with { States = view.States & ~model.Swimming };
                     // A deck over water is dry even when the bow and stern overhang its edges.
-                    bool onDeck = _baseWaterGrid?.TerrainAt(pose.Current) == water && waterGrid.TerrainAt(pose.Current) != water;
+                    bool onDeck = !pose.UnderBridge && _baseWaterGrid?.TerrainAt(pose.Current) == water && waterGrid.TerrainAt(pose.Current) != water;
                     if (!onDeck)
                     {
                         Vector2 center = new(point.X, point.Z);
@@ -462,18 +472,16 @@ public sealed class SpriteWorldView
                         float coverage = naval ? 1f : (WaterCoverage(waterGrid, water, center - along) +
                             2 * WaterCoverage(waterGrid, water, center) + WaterCoverage(waterGrid, water, center + along)) * 0.25f;
                         immersion = Mathf.SmoothStep(0.10f, 0.94f, coverage);
-                        bool submerged = naval && model.Unit.States.Contains("submerged") &&
-                            (view.States & model.Unit.StateMask("submerged")) != 0;
                         float waterSurface = naval ? surface : 0;
-                        float draft = model.WaterDraft + (submerged ? 0.65f : 0);
+                        float draft = model.WaterDraft + (underwaterMine ? 0 : SubmergenceTravel * dive);
                         elevation = Mathf.Lerp(elevation, waterSurface + wave - draft * baseScale, immersion);
-                        if (!submerged && immersion > 0) submersion = Math.Max(0, waterSurface - elevation);
-                        if (model.Unit.Movable && !submerged && _amphibiousWater is { } effects && pose.Health > 0)
+                        if (immersion > 0) submersion = Math.Max(0, waterSurface - elevation);
+                        if (model.Unit.Movable && dive < 1 && _amphibiousWater is { } effects && pose.Health > 0)
                         {
                             Vector2 delta = new((long)pose.Current.X - pose.Previous.X, (long)pose.Current.Y - pose.Previous.Y);
                             float halfWidth = Math.Max(model.Unit.Body.HalfWidth / 1024f, 0.68f * baseScale);
                             effects.Add(pose.Id, center, -along / halfLength, delta * (tickRate / 1024f),
-                                submersion > 0 ? immersion : 0, halfLength, halfWidth);
+                                submersion > 0 ? immersion * (1 - dive) : 0, halfLength, halfWidth);
                         }
                     }
                 }
@@ -523,7 +531,9 @@ public sealed class SpriteWorldView
             bool moving = model.Unit.IsMovementAnimation(view.Body.Animation) ||
                 pose.Order is { Kind: UnitActionKind.Move or UnitActionKind.AttackMove,
                     Phase: OrderPhase.Moving or OrderPhase.Approaching or OrderPhase.Waiting or OrderPhase.Withdrawing };
-            Color tint = ghost ? new(0.7f, 0.9f, 1, 0.42f) : pose.Cloaked ? new(0.62f, 0.7f, 0.76f, 0.42f) : Colors.White;
+            Color tint = ghost ? new(0.7f, 0.9f, 1, 0.42f) :
+                dive > 0 ? new(1, 1, 1, Mathf.Lerp(1, 0.80f, dive)) :
+                pose.Cloaked ? new(0.62f, 0.7f, 0.76f, 0.42f) : Colors.White;
             bool silhouette = silhouetteOwner != 0 && view.Owner == silhouetteOwner && !ghost && pose.Health > 0 &&
                 model.Unit.Movable && model.Unit.Footprint is null;
             float scale = baseScale, stateFlash = 0;
@@ -690,10 +700,10 @@ public sealed class SpriteWorldView
                 float? cut = frame.HasHeightAtlas
                     ? (submersion > 0 ? submersion / (scale * buildScale) - runtime.Height : null)
                     : waterline - _waterlineUp.Dot(position);
-                TintedBatch(frame, partTint).Add(position, drawAngle, size, partTint, team, cut);
+                TintedBatch(frame, partTint).Add(position, drawAngle, size, partTint, team, cut, dive);
                 // The inverted depth test draws the silhouette only where the normal sprite is covered.
                 if (silhouette)
-                    OccludedBatch(frame).Add(position, drawAngle, size, partTint, team, cut);
+                    OccludedBatch(frame).Add(position, drawAngle, size, partTint, team, cut, dive);
                 SpriteCount++;
             }
         }

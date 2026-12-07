@@ -337,7 +337,7 @@ public partial class Sandbox : Node3D
             if (map is not null && map.VisualIds.Contains(CoastalWaterView.Marker))
             {
                 _coastalWater = new(map);
-                _sprites.UseWaterline(map.Catalog.Locomotion!.TerrainIndex("water"), map.Grid, _coastalWater.Amphibious);
+                _sprites.UseWaterline(map.Catalog.Locomotion!.TerrainIndex("water"), map.Grid, _coastalWater.Amphibious, map.WaterBridgeFloor);
                 AddChild(_coastalWater.Node);
                 AddChild(_coastalWater.Amphibious.Node);
             }

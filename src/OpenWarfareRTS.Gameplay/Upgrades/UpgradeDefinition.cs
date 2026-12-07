@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace OpenWarfareRTS.Core;
 
 public sealed class UpgradeDefinition
@@ -9,6 +11,8 @@ public sealed class UpgradeDefinition
     public bool Default { get; }
     public bool ClaimNeutral { get; }
     public bool ReplaceWeapons { get; }
+    public string? Group { get; }
+    public int ReloadRate { get; }
     public IReadOnlyList<string> Mounts { get; }
     public IReadOnlyList<string> Products { get; }
     public int? Seats { get; }
@@ -17,11 +21,14 @@ public sealed class UpgradeDefinition
 
     public UpgradeDefinition(string id, int cost, int ticks, bool support = false, bool @default = false,
         bool claimNeutral = false, bool replaceWeapons = false, IEnumerable<string>? mounts = null,
-        IEnumerable<string>? products = null, int? seats = null, bool? passengerFire = null, DroneEscortDefinition? droneEscort = null)
+        IEnumerable<string>? products = null, int? seats = null, bool? passengerFire = null, DroneEscortDefinition? droneEscort = null,
+        string? group = null, int reloadRate = 100)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         if (id.Length > 128 || cost is < 0 or > 1000000000 || ticks is < 1 or > 1000000 ||
-            seats is < 1 or > 256 || claimNeutral && !support ||
+            reloadRate is < 100 or > 400 || group is not null && (string.IsNullOrWhiteSpace(group) ||
+                @default || support || claimNeutral || seats.HasValue || passengerFire.HasValue || droneEscort is not null) ||
+            group is null && reloadRate != 100 || seats is < 1 or > 256 || claimNeutral && !support ||
             droneEscort is not null && (cost != 0 || support || droneEscort.Role != DroneEscortRole.Combat ||
                 droneEscort.Count != 1 || droneEscort.RespawnTicks != ticks))
             throw new ArgumentException("Invalid upgrade settings.");
@@ -37,6 +44,8 @@ public sealed class UpgradeDefinition
         Seats = seats;
         PassengerFire = passengerFire;
         DroneEscort = droneEscort;
+        Group = group; ReloadRate = reloadRate;
+        if (group is not null && Products.Count != 0) throw new ArgumentException("Equipment upgrades cannot unlock products.");
     }
 
     internal void Write(BinaryWriter writer)
@@ -47,6 +56,7 @@ public sealed class UpgradeDefinition
         writer.Write(Products.Count); foreach (string product in Products) writer.Write(product);
         writer.Write(Seats ?? 0); writer.Write(PassengerFire.HasValue);
         if (PassengerFire is { } fire) writer.Write(fire);
+        if (Group is not null) { writer.Write(-47); writer.Write(Group); writer.Write(ReloadRate); }
         if (DroneEscort is { } escort)
         {
             writer.Write(-44); writer.Write(escort.Unit); writer.Write(escort.Radius); writer.Write(escort.ReloadTicks);
@@ -55,7 +65,8 @@ public sealed class UpgradeDefinition
     }
 }
 
-public readonly record struct UpgradePose(string? Completed, string? Project, uint Payer, int Work, int Required)
+public readonly record struct UpgradePose(string? Completed, string? Project, uint Payer, int Work, int Required,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Equipment = 0)
 {
     public bool Active => Work > 0 && Project is not null;
 }

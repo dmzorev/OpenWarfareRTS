@@ -37,8 +37,8 @@ public sealed partial class WeightedNavigator
         ArgumentNullException.ThrowIfNull(grid); ArgumentNullException.ThrowIfNull(profiles);
         if (workers is < 1 or > 64 || budget is < 1 or > 64 || cache is < 1 or > 64)
             throw new ArgumentOutOfRangeException(nameof(budget));
-        if (profiles.Length is < 1 or > 16 || profiles.Any(p => p is null || p.Rules.Count <= grid.MaximumTerrain))
-            throw new ArgumentException("Provide 1..16 profiles covering every terrain.", nameof(profiles));
+        if (profiles.Length is < 1 or > NavigationProfiles.MaximumCount || profiles.Any(p => p is null || p.Rules.Count <= grid.MaximumTerrain))
+            throw new ArgumentException($"Provide 1..{NavigationProfiles.MaximumCount} profiles covering every terrain.", nameof(profiles));
         // Components together are bounded to 64 MiB; fields to 128 MiB, except one maximum-size field.
         _exact = exactGeometry;
         var nodes = new RouteGeometry(grid, profiles[0], exactGeometry).Nodes; _routeCount = nodes.CellCount; _routeWidth = nodes.Width;

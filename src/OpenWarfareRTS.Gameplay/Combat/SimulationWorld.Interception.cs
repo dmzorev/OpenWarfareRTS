@@ -58,7 +58,7 @@ public sealed partial class SimulationWorld
             if (slot < 0) continue;
             var position = source.Get<SpatialState>().Position;
             foreach (var detector in sensors.Recipes[source.Get<EntityIdentity>().Type].Detectors)
-                ObserveMunitions(sensors, slot, detector, position);
+                if (HasEquipment(source, detector.RequiredEquipment) && AllowsCondition(source, detector.Condition)) ObserveMunitions(sensors, slot, detector, position);
         }
     }
 

@@ -1,36 +1,41 @@
 ^naval-vessel:
   Inherits: ^unit
-  Movement: { Locomotor: naval }
+  Movement: { Locomotor: naval, TurnRate: 12 }
   Health: { HP: 450, Armor: Mechanical }
-  Body: { Radius: 960 }
+  Body: { Radius: 480 }
   Buildable: { Ticks: 300, Cost: 850 }
   Vision: { Radius: 8192 }
+  Targetable: { Categories: [ground, ship] }
+  Sensors: { Signatures: [visual, radar.ground] }
 
 ^hovercraft:
   Inherits: ^unit
-  Movement: { Locomotor: amphibious }
+  Movement: { Locomotor: amphibious, TurnRate: 16 }
   Passenger: { Type: vehicle, Slots: 7 }
   Health: { HP: 350, Armor: Mechanical }
-  Body: { Radius: 896 }
+  Body: { Radius: 448 }
+  Targetable: { Categories: [ground, ship] }
+  Sensors: { Signatures: [visual, radar.ground] }
   Buildable: { Ticks: 270, Cost: 650 }
   Presentation: { Animations: [idle, move], States: [damaged, swimming, ramp-open] }
 
 bow-ramp-ferry:
   Inherits: ^hovercraft
+  -Buildable:
   Transport: { Accepts: [infantry, vehicle], Slots: 12, UnloadDistance: 1536 }
   Health: { HP: 410 }
   Presentation: { Model: bow-ramp-ferry, Name: Паром с носовой аппарелью }
 
 stern-ramp-shuttle:
   Inherits: ^hovercraft
-  Transport: { Accepts: [infantry], Slots: 10, UnloadDistance: 1536 }
+  Transport: { Accepts: [infantry, vehicle], Slots: 10, UnloadDistance: 1536 }
   Presentation: { Model: stern-ramp-shuttle, Name: Транспорт с кормовой аппарелью }
 
 escort-corvette:
   Inherits: ^naval-vessel
   Armaments:
     Mounts:
-      main: { Weapon: cannon, FireWhileMoving: true }
+      main: { Weapon: naval-point-defense, FireWhileMoving: true, TurnRate: 40 }
   Presentation: { Model: escort-corvette, Name: Эскортный корвет, SelectionType: escort-corvette }
 
 escort-corvette-missile:
@@ -57,21 +62,208 @@ faceted-corvette-missile:
 
 faceted-destroyer:
   Inherits: ^naval-vessel
+  Movement: { TurnRate: 8 }
   Health: { HP: 860 }
-  Body: { Radius: 1344 }
+  Body: { Radius: 672 }
   Buildable: { Ticks: 500, Cost: 1750 }
   Vision: { Radius: 10240 }
+  Sensors:
+    Detectors:
+      - { Channel: sonar, Signature: sonar.submerged, Range: 9216, Display: Model, States: true }
   Armaments:
     Mounts:
       main: { Weapon: naval-heavy-gun, FireWhileMoving: true, TurnRate: 16 }
+      anti-submarine: { Weapon: naval-asw-torpedo, FireWhileMoving: true }
   Presentation: { Model: faceted-destroyer, Name: Гранёный эсминец }
 
 low-profile-submarine:
   Inherits: ^naval-vessel
+  Movement: { TurnRate: 10 }
   Health: { HP: 300 }
-  Body: { Radius: 832 }
+  Body: { Radius: 470 }
   Buildable: { Ticks: 425, Cost: 1150 }
+  Sensors:
+    Signatures: [visual, radar.ground, sonar.submerged]
+    Detectors:
+      - { Channel: sonar, Signature: sonar.submerged, Range: 7168, Display: Model, States: true, RequiresCondition: [active-sonar] }
+    Concealments:
+      - { Channel: optical, Counter: submerged, RequiresCondition: [submerged], UnlessCondition: [active-sonar] }
+      - { Channel: radar, Counter: submerged, RequiresCondition: [submerged], UnlessCondition: [active-sonar] }
+      - { Channel: sonar, Counter: surfaced, UnlessCondition: [submerged] }
   Armaments:
     Mounts:
       main: { Weapon: naval-submarine-strike, FireWhileMoving: true }
-  Presentation: { Model: low-profile-submarine, Name: Низкопрофильная ПЛ, States: [damaged, submerged] }
+      missile: { Weapon: naval-submarine-ballistic, Animation: launch-missile, SurfaceOnly: true, FireWhileMoving: true }
+  Actions:
+    Definitions:
+      submerge: { Submerge: water, SubmergeTicks: 24 }
+      active-sonar: { ActiveSonar: true }
+  ActionPanel:
+    Buttons:
+      submerge: { Label: Погрузиться / всплыть, Hotkey: V }
+      active-sonar: { Label: Активный сонар, Hotkey: N }
+  Presentation:
+    Model: low-profile-submarine
+    Name: Низкопрофильная ПЛ
+    Animations: [idle, move, fire, launch-missile]
+    States: [damaged, submerged, active-sonar]
+    ConditionStates:
+      submerged: { RequiresCondition: [submerged] }
+      active-sonar: { RequiresCondition: [active-sonar] }
+
+
+naval-kamikaze:
+  Inherits: ^naval-vessel
+  Movement: { Locomotor: naval-drone, TurnRate: 45 }
+  Health: { HP: 65, Armor: Light }
+  Body: { Radius: 224 }
+  Buildable: { Ticks: 125, Cost: 250 }
+  Guard: { Radius: 4096 }
+  Vision: { Radius: 4096 }
+  Targetable: { Categories: [ground, ship, drone] }
+  Armaments:
+    Mounts:
+      main: { Weapon: naval-drone-impact, FireWhileMoving: true }
+  Presentation: { Model: naval-kamikaze, Name: Морской дрон-камикадзе }
+
+escort-frigate:
+  Inherits: ^naval-vessel
+  Movement: { TurnRate: 10 }
+  Body: { Radius: 570 }
+  Health: { HP: 650 }
+  Buildable: { Ticks: 400, Cost: 1450 }
+  DroneEscort: { Unit: naval-asw-tiltrotor, Radius: 12288, RespawnTicks: 230, ReloadTicks: 65 }
+  Sensors:
+    Detectors:
+      - { Channel: sonar, Signature: sonar.submerged, Range: 8192, Display: Model, States: true }
+      - { Channel: radar, Signature: radar.air, Range: 11264, Display: Classified }
+      - { Channel: radar, Signature: radar.ground, Range: 10240, Display: Classified }
+  Armaments:
+    Mounts:
+      main: { Weapon: missile, FireWhileMoving: true, TurnRate: 24 }
+  Presentation: { Model: escort-frigate, Name: Эскортный фрегат }
+
+escort-frigate-legacy:
+  Inherits: ^naval-vessel
+  -Buildable:
+  Body: { Radius: 570 }
+  Health: { HP: 650 }
+  Armaments:
+    Mounts:
+      main: { Weapon: naval-point-defense, FireWhileMoving: true, TurnRate: 24 }
+  Presentation: { Model: escort-frigate-legacy, Name: Эскортный фрегат · ранняя версия }
+
+naval-asw-tiltrotor:
+  Inherits: missile-tiltrotor
+  -Buildable:
+  Health: { HP: 160 }
+  Aircraft: { Ammo: 2 }
+  Sensors:
+    Signatures: [visual, radar.air]
+    Detectors:
+      - { Channel: sonar, Signature: sonar.submerged, Range: 6144, Display: Model, States: true }
+  Armaments:
+    Mounts:
+      main: { Weapon: naval-depth-charge, FireWhileMoving: true }
+  Presentation: { Model: naval-asw-tiltrotor, Name: Противолодочный конвертоплан }
+
+faceted-frigate:
+  Inherits: ^naval-vessel
+  Health: { HP: 640 }
+  Body: { Radius: 560 }
+  Buildable: { Ticks: 380, Cost: 1200 }
+  Sensors:
+    Detectors:
+      - { Channel: sonar, Signature: sonar.submerged, Range: 8192, Display: Model, States: true }
+  Armaments:
+    Mounts:
+      main: { Weapon: naval-medium-gun, FireWhileMoving: true, TurnRate: 24 }
+      torpedo: { Weapon: naval-submarine-strike, FireWhileMoving: true }
+  Actions:
+    Definitions:
+      deploy-mine: { Deploy: naval-mine, Cost: 50, Range: 1024 }
+      deploy-buoy: { Deploy: sensor-buoy, Cost: 50, Range: 1024 }
+  ActionPanel:
+    Buttons:
+      deploy-mine: { Label: Поставить мину, Hotkey: B, Order: 0 }
+      deploy-buoy: { Label: Поставить буй, Hotkey: N, Order: 1 }
+  Production@upgrades:
+    Upgrades:
+      torpedo-pods: { Label: Торпедные аппараты, Ticks: 125, Cost: 450, Mounts: [torpedo] }
+  Presentation:
+    Model: faceted-frigate
+    Name: Миноносец
+    States: [damaged, torpedo-pods]
+
+bastion-destroyer:
+  Inherits: ^naval-vessel
+  Movement: { TurnRate: 8 }
+  Health: { HP: 1050 }
+  Body: { Radius: 672 }
+  Buildable: { Ticks: 520, Cost: 1900 }
+  Vision: { Radius: 9216 }
+  Armaments:
+    Mounts:
+      main: { Weapon: bastion-artillery, FireWhileMoving: true, TurnRate: 16 }
+      laser: { Weapon: bastion-laser, FireWhileMoving: true, TurnRate: 28 }
+      missile: { Weapon: bastion-missile, FireWhileMoving: true, TurnRate: 20 }
+      railgun: { Weapon: bastion-railgun, FireWhileMoving: true, TurnRate: 16 }
+  Production@upgrades:
+    Upgrades:
+      bastion-laser: { Group: turret, Label: Лазер, Ticks: 140, Cost: 550, ReplaceWeapons: true, Mounts: [laser], Order: 0 }
+      bastion-missiles: { Group: turret, Label: Двухблочная ракетная установка, Ticks: 140, Cost: 550, ReplaceWeapons: true, Mounts: [missile], Order: 1 }
+      bastion-railgun: { Group: turret, Label: Рельсотрон, Ticks: 150, Cost: 600, ReplaceWeapons: true, Mounts: [railgun], Order: 2 }
+      bastion-helipad: { Group: stern, Label: Вертолётная площадка, Ticks: 115, Cost: 400, Order: 3 }
+      bastion-cic: { Group: stern, Label: CIC, Ticks: 125, Cost: 450, ReloadRate: 150, Order: 4 }
+      bastion-radar: { Group: sensor, Label: Радар, Ticks: 105, Cost: 350, Order: 5 }
+      bastion-sonar: { Group: sensor, Label: Сонар, Ticks: 105, Cost: 350, Order: 6 }
+      bastion-ecm: { Group: sensor, Label: РЭБ, Ticks: 115, Cost: 400, Order: 7 }
+  Airbase:
+    Slots: [[0, 1373, 280]]
+    Accepts: [rotorcraft]
+    ReloadTicks: 12
+    RepairPerTick: 0
+    RequiredEquipment: bastion-helipad
+  Sensors:
+    JamRange: 6144
+    JamEquipment: bastion-ecm
+    Detectors:
+      - { Channel: radar, Signature: radar.air, Range: 14336, Display: Classified, RequiredEquipment: bastion-radar }
+      - { Channel: radar, Signature: radar.ground, Range: 12288, Display: Classified, RequiredEquipment: bastion-radar }
+      - { Channel: sonar, Signature: sonar.submerged, Range: 9216, Display: Model, States: true, RequiredEquipment: bastion-sonar }
+  Presentation:
+    Model: bastion-destroyer
+    Name: Эсминец Бастион
+    States: [damaged, bastion-laser, bastion-missiles, bastion-railgun, bastion-helipad, bastion-cic, bastion-radar, bastion-sonar, bastion-ecm]
+
+naval-mine:
+  Inherits: ^unit
+  -Buildable:
+  -Vision:
+  Movement: { Locomotor: naval, TurnRate: 32 }
+  Health: { HP: 55, Armor: Mechanical }
+  Body: { Radius: 125 }
+  Targetable: { Categories: [mine] }
+  Sensors: { Signatures: [sonar.submerged] }
+  Armaments:
+    Mounts:
+      main: { Weapon: naval-mine-impact, FireWhileMoving: true }
+  Presentation:
+    Model: naval-mine
+    Name: Магнитная морская мина
+
+sensor-buoy:
+  Inherits: ^unit
+  -Buildable:
+  Movement: { Enabled: false, Locomotor: naval }
+  Health: { HP: 70, Armor: Mechanical }
+  Body: { Radius: 145 }
+  Vision: { Radius: 4096 }
+  Targetable: { Categories: [ground, ship] }
+  Sensors:
+    Detectors:
+      - { Channel: sonar, Signature: sonar.submerged, Range: 7168, Display: Model, States: true }
+  Presentation:
+    Model: sensor-buoy
+    Animations: [idle]
+    Name: Морской сенсорный буй

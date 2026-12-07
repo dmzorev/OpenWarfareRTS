@@ -271,7 +271,7 @@ public sealed partial class SimulationWorld
     private WeaponDefinition? DesignationMount(Entity controller)
     {
         var type = TypeOf(controller);
-        int enabled = type.EnabledMounts(CompletedUpgrade(controller));
+        int enabled = ActiveMounts(controller);
         bool stored = EscortOrderSource(controller) != controller;
         for (int i = 0; i < type.Weapons.Count; i++)
             if ((enabled & (1 << i)) != 0 && (!stored || type.Weapons[i].FireFromTransport) &&
@@ -285,6 +285,9 @@ public sealed partial class SimulationWorld
         if (!_droneControllers.TryGetValue(drone.Get<EntityIdentity>().Id, out var link)) return true;
         var controller = _entityHandles[_indices[link.Controller]];
         if (EscortProfile(controller)!.Role != DroneEscortRole.Combat) return false;
+        if (order.Kind == UnitActionKind.ReturnToBase)
+            return TypeOf(drone).Flight!.ServiceType == "rotorcraft" &&
+                TryGetEntity(order.Target, out var ship) && TypeOf(ship).Movable && CompatibleAirbase(drone, ship);
         if (!EscortActive(controller) || !InEscortRadius(controller, drone.Get<SpatialState>().Position)) return false;
         if (_escortSorties.TryGetValue(drone.Get<EntityIdentity>().Id, out var sortie) &&
             (drone.Get<FlightState>().Ammo == 0 || sortie.Phase is SortiePhase.Returning or SortiePhase.Reloading)) return false;

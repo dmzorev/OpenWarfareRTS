@@ -6,6 +6,7 @@ namespace OpenWarfareRTS.Core.Combat;
 public sealed class TargetCategories
 {
     public static TargetCategories Ground { get; } = new(["ground"]);
+    public static TargetCategories Submerged { get; } = new(["submerged"]);
     public ReadOnlyCollection<string> Names { get; }
     public TargetCategories(IEnumerable<string> names)
     {

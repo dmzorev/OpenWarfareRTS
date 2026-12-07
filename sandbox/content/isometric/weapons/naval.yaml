@@ -10,8 +10,119 @@ naval-submarine-strike:
   Weapon:
     Range: 6656
     AcquireRange: 7168
-    Targets: [ground]
+    Targets: [ground, submerged, mine]
+    RequiredTerrain: water
+    Projectile: Cannon
+    Trajectory: Direct
+    Speed: 640
     Damage: 90
     ReloadTicks: 70
     WindupTicks: 5
     Versus: { Living: 10, Light: 50, Mechanical: 120, Building: 70 }
+
+naval-asw-torpedo:
+  Inherits: naval-submarine-strike
+  Weapon:
+    Range: 8192
+    AcquireRange: 9216
+    Targets: [submerged, mine]
+    Damage: 72
+    ReloadTicks: 85
+
+naval-medium-gun:
+  Inherits: cannon
+  Weapon: { Range: 7168, AcquireRange: 8192, Targets: [ground, ship, mine], Damage: 66, ReloadTicks: 38 }
+
+naval-point-defense:
+  Inherits: autocanon
+  Weapon:
+    Range: 5120
+    AcquireRange: 6144
+    Targets: [ground, drone, helicopter, ship]
+    SpatialTrajectory: true
+    Damage: 11
+    Burst: 4
+    BurstIntervalTicks: 3
+    ReloadTicks: 14
+    Versus: { Living: 90, Light: 150, Mechanical: 24, Building: 10 }
+
+naval-drone-impact:
+  Inherits: drone-impact
+  Weapon:
+    Targets: [ship]
+    Range: 512
+    Damage: 150
+    SplashRadius: 704
+
+naval-depth-charge:
+  Inherits: bomber-bomb
+  Weapon:
+    Range: 4096
+    AcquireRange: 5120
+    Targets: [ground, ship, submerged, mine]
+    Damage: 70
+    Burst: 1
+    SplashRadius: 600
+    ReloadTicks: 28
+
+naval-submarine-ballistic:
+  Inherits: ballistic-missile
+  Weapon: { Damage: 175, MinRange: 2560, Range: 14336, AcquireRange: 14336, ReloadTicks: 190, VerticalLaunchTicks: 5 }
+
+naval-mine-impact:
+  Inherits: naval-drone-impact
+  Weapon:
+    Targets: [ground, ship, submerged]
+    Range: 512
+    AcquireRange: 3072
+    RequiredTerrain: water
+    SeeksOnTerrain: true
+
+bastion-artillery:
+  Inherits: howitzer
+  Weapon:
+    Targets: [ground, ship]
+    Range: 14336
+    AcquireRange: 14336
+    ScatterRadius: 280
+    Damage: 66
+    Burst: 2
+    BurstIntervalTicks: 5
+    ReloadTicks: 72
+
+bastion-laser:
+  Weapon:
+    Range: 7168
+    AcquireRange: 8192
+    Targets: [ground, air, ship, munition]
+    MinimumContact: Classified
+    SpatialTrajectory: true
+    Damage: 33
+    ReloadTicks: 22
+    WindupTicks: 2
+    Versus: { Light: 145, Mechanical: 75, Building: 58, Missile: 160 }
+
+bastion-missile:
+  Inherits: missile
+  Weapon:
+    Range: 10240
+    AcquireRange: 11264
+    Damage: 49
+    Burst: 2
+    BurstIntervalTicks: 5
+    ReloadTicks: 54
+    Targets: [ground, air, ship, munition]
+    MinimumContact: Classified
+    TrackRadar: true
+
+bastion-railgun:
+  Weapon:
+    Range: 11264
+    AcquireRange: 12288
+    Targets: [ground, ship]
+    MinRange: 1536
+    SpatialTrajectory: true
+    Damage: 155
+    ReloadTicks: 80
+    WindupTicks: 8
+    Versus: { Light: 70, Mechanical: 135, Building: 110 }

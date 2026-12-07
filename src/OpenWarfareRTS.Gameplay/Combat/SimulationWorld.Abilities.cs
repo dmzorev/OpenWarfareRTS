@@ -21,6 +21,27 @@ public sealed partial class SimulationWorld
             int ability = AbilityIndex(eIdentity.Type, command.Action);
             if (ability < 0 || eOwnership.Owner == 0 || UpgradeImmobilizes(e) || (ReadLocalConditions(e) & GameplayConditions.Constructing) != 0) continue;
             var action = _types[eIdentity.Type].Abilities[ability];
+            if (action.Kind == AbilityKind.Submerge)
+            {
+                if (!toggling && command.TargetEntity == default && TryToggleSubmergence(e, action.SubmergeTerrain!.Value))
+                    issuedOrder = true;
+                continue;
+            }
+            if (action.Kind == AbilityKind.ActiveSonar)
+            {
+                if (!toggling && command.TargetEntity == default)
+                {
+                    ref var dive = ref e.Get<SubmergenceState>();
+                    dive.ActiveSonar = !dive.ActiveSonar;
+                    issuedOrder = true;
+                }
+                continue;
+            }
+            if (action.Kind == AbilityKind.Deploy)
+            {
+                if (!toggling && command.TargetEntity == default && TryIssueDeployment(i, command, ability, action)) return;
+                continue;
+            }
             if (action.Kind == AbilityKind.Recon)
             {
                 if (!toggling && command.TargetEntity == default && TryRecon(eIdentity.Id, eOwnership.Owner, ability, action, command.Position)) return;
@@ -45,7 +66,7 @@ public sealed partial class SimulationWorld
                 continue;
             }
             int mount = AbilityMount(eIdentity.Type, ability);
-            if ((TypeOf(e).EnabledMounts(CompletedUpgrade(e)) & (1 << mount)) == 0) continue;
+            if ((ActiveMounts(e) & (1 << mount)) == 0) continue;
             ref var state = ref eCombat.Weapons[mount];
             if (toggling) { state.AutoCast = command.Enabled; continue; }
             var definition = _types[eIdentity.Type].Abilities[ability]; var weapon = _types[eIdentity.Type].Weapons[mount].Weapon;
@@ -85,7 +106,10 @@ public sealed partial class SimulationWorld
         ref var ePresentation = ref e.Get<PresentationState>();
         ref var eOrders = ref e.Get<OrderState>();
         ref var eMotion = ref e.Get<MotionState>();
-        var order = eOrders.ActiveOrder; int mount = AbilityMount(eIdentity.Type, order.Ability); var weapon = _types[eIdentity.Type].Weapons[mount].Weapon;
+        var order = eOrders.ActiveOrder;
+        var action = _types[eIdentity.Type].Abilities[order.Ability];
+        if (action.Kind == AbilityKind.Deploy) { UpdateDeployment(i, order, action); return; }
+        int mount = AbilityMount(eIdentity.Type, order.Ability); var weapon = _types[eIdentity.Type].Weapons[mount].Weapon;
         if (order.Target.Value != 0 && !ValidTarget(i, order.Target, weapon, out _)) { eOrders.HasOrder = false; Halt(i); return; }
         var aim = order.Target.Value != 0 ? DisplayAimPoint(_indices[order.Target], e.Get<SpatialState>().Position) : order.Position;
         if (weapon.Effect == WeaponEffect.Repair && !PrepareAirWork(e, aim)) { eOrders.OrderPhase = OrderPhase.Approaching; return; }

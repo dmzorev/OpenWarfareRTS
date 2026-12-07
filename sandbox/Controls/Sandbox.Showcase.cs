@@ -11,8 +11,7 @@ public partial class Sandbox
     {
         if (_networkMode != 0 || Selected() is not { } unit || !CanControlPose(unit)) return false;
         var type = _catalog!.Units[unit.UnitType];
-        string? state = type.States.Contains("ramp-open") ? "ramp-open" :
-            type.States.Contains("submerged") ? "submerged" : type.Id == "naval-shipyard" ? "working" : null;
+        string? state = type.States.Contains("ramp-open") ? "ramp-open" : type.Id == "naval-shipyard" ? "working" : null;
         if (state is null) return false;
         _session!.Submit(CommandKind.ToggleVisualState, entity: unit.Id, states: type.StateMask(state));
         return true;
@@ -102,7 +101,8 @@ public partial class Sandbox
             if (_buildings && type.Footprint is { } fp) selection += $"\nFootprint {fp.Width}×{fp.Height} · O — дверь · C/F — визуальные клипы";
             if (pose.TerrainStranded) selection += "\nНет допустимого грунта: ожидает восстановления.";
             for (int i = 0; i < type.States.Count; i++) if ((pose.Presentation.States & (1u << i)) != 0)
-                selection += type.States[i] switch { "damaged" => " · повреждён", "working" => " · работает", "destroyed" => " · уничтожен", "swimming" => " · в воде", _ => " · " + type.States[i] };
+                selection += type.States[i] switch { "damaged" => " · повреждён", "working" => " · работает", "destroyed" => " · уничтожен",
+                    "swimming" => " · в воде", "submerged" => " · под водой", _ => " · " + type.States[i] };
         }
         string title = _rampTerrain is not null ? "РЕЛЬЕФ" : _buildings ? "ПРОИЗВОДСТВО И ЗДАНИЯ" : "ПОЛИГОН";
         return $"OPENWARFARE RTS  /  {title}\n\n{selection}\n{_displayCount} объектов · тик {tick} · ×{_playbackSpeed:0.###}{(_paused ? " · ПАУЗА" : "")}" +
@@ -122,7 +122,14 @@ public partial class Sandbox
         catch (Exception error) { GD.PushError(error.ToString()); }
     }
 
-    private static string WeaponName(string id) => id switch { "rifle" => "автомат", "cannon" => "пушка", "missile" => "ракеты", "grenade" => "граната", "repair" => "ремонт", _ => id };
+    private static string WeaponName(string id) => id switch
+    {
+        "rifle" => "автомат", "cannon" or "naval-heavy-gun" => "пушка", "missile" => "ракеты",
+        "grenade" => "граната", "repair" => "ремонт", "naval-submarine-strike" => "торпеды",
+        "naval-asw-torpedo" => "противолодочные торпеды",
+        "naval-submarine-ballistic" => "баллистические ракеты", "bastion-artillery" => "сдвоенная артиллерия",
+        "naval-mine-impact" => "магнитная мина", _ => id
+    };
     private void AddShowcaseFooter()
     {
         var layer = new CanvasLayer { Layer = 2 }; AddChild(layer);

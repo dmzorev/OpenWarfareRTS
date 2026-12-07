@@ -58,7 +58,7 @@ public sealed partial class SimulationWorld
     {
         var actor = _entityHandles[index];
         var type = TypeOf(actor);
-        int enabled = type.EnabledMounts(CompletedUpgrade(actor)), range = 0;
+        int enabled = ActiveMounts(actor), range = 0;
         for (int i = 0; i < type.Weapons.Count; i++)
         {
             var weapon = type.Weapons[i].Weapon;
@@ -273,7 +273,7 @@ public sealed partial class SimulationWorld
     {
         var actor = _entityHandles[index];
         var type = TypeOf(actor);
-        int enabled = type.EnabledMounts(CompletedUpgrade(actor));
+        int enabled = ActiveMounts(actor);
         int best = Acquire(weapon);
         long distance = best < 0 ? long.MaxValue : ActorDistanceSquared(actor, _entityHandles[best]);
         var firstWeapon = weapon;
@@ -302,7 +302,7 @@ public sealed partial class SimulationWorld
     {
         var actor = _entityHandles[index];
         var type = TypeOf(actor);
-        int enabled = type.EnabledMounts(CompletedUpgrade(actor));
+        int enabled = ActiveMounts(actor);
         for (int i = 0; i < type.Weapons.Count; i++)
         {
             var weapon = type.Weapons[i].Weapon;
@@ -357,7 +357,7 @@ public sealed partial class SimulationWorld
     {
         var actor = _entityHandles[index];
         var type = TypeOf(actor);
-        int enabled = type.EnabledMounts(CompletedUpgrade(actor));
+        int enabled = ActiveMounts(actor);
         for (int i = 0; i < type.Weapons.Count; i++)
         {
             var mount = type.Weapons[i];

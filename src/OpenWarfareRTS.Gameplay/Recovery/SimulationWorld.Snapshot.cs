@@ -18,7 +18,10 @@ public sealed partial class SimulationWorld
         RequireCompletedBoundary(); CheckSnapshotMechanics();
         string hash = Report().StateHash;
         _snapshotOrigin ??= hash;
-        int extensionVersion = HasDroneHangarState ? 20 : _groundMovement.HasBridgePassages ? 19 :
+        int extensionVersion = _projectiles.Any(shot => shot.LaunchSubmergence != 0) ? 24 :
+            _types.Any(type => type.Abilities.Any(ability => ability.Kind == AbilityKind.ActiveSonar)) ? 23 :
+            _types.Any(type => type.Abilities.Any(ability => ability.Kind == AbilityKind.Submerge)) ? 22 :
+            HasDroneHangarState ? 20 : _groundMovement.HasBridgePassages ? 19 :
             _reconFields.Count != 0 || _reconCooldowns.Count != 0 ? 18 :
             _production.HasObjectRally(ExistingStorage) ? 17 :
             _projectiles.Any(shot => shot.Forced) ? 16 : OrderSnapshotVersion();
@@ -54,7 +57,7 @@ public sealed partial class SimulationWorld
         if (!reader.ReadBytes(13).AsSpan().SequenceEqual(new byte[] { 12, (byte)'O', (byte)'R', (byte)'T', (byte)'S', (byte)'-', (byte)'R', (byte)'U', (byte)'N', (byte)'T', (byte)'I', (byte)'M', (byte)'E' }))
             throw new InvalidDataException("Unknown runtime snapshot format.");
         int version = reader.ReadInt32();
-        if (version is < 1 or > 20) throw new InvalidDataException("Unknown runtime snapshot format.");
+        if (version is < 1 or > 24) throw new InvalidDataException("Unknown runtime snapshot format.");
         int length = reader.ReadInt32(); byte[] digest = reader.ReadBytes(32);
         if (length < 130 || length > MaximumSnapshotBytes || length != stream.Length - stream.Position ||
             !CryptographicOperations.FixedTimeEquals(digest, SHA256.HashData(snapshot[^length..])))
@@ -133,6 +136,21 @@ public sealed partial class SimulationWorld
             a.Component<MotionState>(entity); GroundMovement.SnapshotAgent(a, entity, version >= 8); a.Component<CombatState>(entity);
             a.Component<PresentationState>(entity); a.Component<OwnershipState>(entity); a.Component<ProducerState>(entity);
             a.Component<FlightState>(entity); a.Component<TruckState>(entity); a.Component<MineState>(entity); a.Component<UpgradeState>(entity);
+            if (orderVersion >= 21 && entity.Has<SubmergenceState>())
+            {
+                ref var submergence = ref entity.Get<SubmergenceState>();
+                submergence.Diving = a.Value(submergence.Diving);
+                if (orderVersion >= 22)
+                {
+                    submergence.StartTick = a.Value(submergence.StartTick);
+                    submergence.StartDepth = a.Value(submergence.StartDepth);
+                    if (submergence.StartTick < 0 || submergence.StartTick > Tick ||
+                        (uint)submergence.StartDepth > submergence.Duration)
+                        throw new InvalidDataException("Invalid submarine depth or transition tick.");
+                }
+                else submergence.StartDepth = submergence.Diving ? submergence.Duration : 0;
+                if (orderVersion >= 23) submergence.ActiveSonar = a.Value(submergence.ActiveSonar);
+            }
             _economy.SnapshotEntity(a, entity);
             _capture?.SnapshotEntity(a, entity);
             _transport?.SnapshotEntity(a, entity);
@@ -151,6 +169,7 @@ public sealed partial class SimulationWorld
             if (version >= 4) shot.LaunchAnchor = a.Value(shot.LaunchAnchor);
             if (version >= 11) { shot.Health = a.Value(shot.Health); shot.InterceptTarget = a.Value(shot.InterceptTarget); }
             if (orderVersion >= 16) shot.Forced = a.Value(shot.Forced);
+            if (orderVersion >= 24) shot.LaunchSubmergence = a.Value(shot.LaunchSubmergence);
             if (a.Reading)
             {
                 ValidateType(shot.UnitType);
@@ -252,7 +271,7 @@ public sealed partial class SimulationWorld
         a.Layout<UpgradeState>("Completed", "Project", "Work", "Support", "Payer");
         a.Layout<ProjectileDeparture>("Tick", "Source", "Origin", "BodyFacing", "MountFacing");
         a.Layout<ProjectileLaunch>("Origin", "Distance", "Observers");
-        a.LayoutOmitting<ProjectileState>(["Weapon", "Departure", "FanDirection", "LaunchAnchor", "Health", "InterceptTarget", "Forced"], "Id", "BornTick", "Source", "Target", "Owner", "UnitType", "Mount", "Remaining", "InitialDistance", "Previous", "Position", "Destination", "Hover", "LaunchElevation");
+        a.LayoutOmitting<ProjectileState>(["Weapon", "Departure", "FanDirection", "LaunchAnchor", "Health", "InterceptTarget", "Forced", "LaunchSubmergence"], "Id", "BornTick", "Source", "Target", "Owner", "UnitType", "Mount", "Remaining", "InitialDistance", "Previous", "Position", "Destination", "Hover", "LaunchElevation");
         a.Layout<TransformationClip>("Animation", "Ticks", "Facing"); a.Layout<TransformationRecipe>("Target", "Before", "After", "AllowRotation");
         a.Layout<PendingTransformation>("Recipe", "Position", "Turns", "MoveAfter", "Phase", "UntilTick", "LastProgress", "NextClearance", "LastPosition");
     }

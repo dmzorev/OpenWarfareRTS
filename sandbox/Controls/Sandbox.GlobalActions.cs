@@ -176,7 +176,7 @@ public partial class Sandbox
         if (ability.Kind == AbilityKind.Weapon)
         {
             if (actor.TerrainStranded || MountedAbilityPose(actor, id) is not { } mount ||
-                !type.MountEnabled(mount.Mount, actor.Upgrade.Completed)) return false;
+                !type.MountEnabled(mount.Mount, actor.Upgrade, actor.Submergence.Depth >= 0.75f)) return false;
             ready = mount.ReadyTick;
             busy = mount.Busy || actor.Order.Kind == UnitActionKind.Ability;
             duration = type.Weapons[mount.Mount].Weapon.CooldownTicks;

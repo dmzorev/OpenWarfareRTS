@@ -1,4 +1,6 @@
 using Frent;
+using OpenWarfareRTS.Core.Navigation;
+using OpenWarfareRTS.Core.Presentation;
 using OpenWarfareRTS.Core.Simulation;
 
 namespace OpenWarfareRTS.Core;
@@ -49,7 +51,8 @@ public sealed partial class SimulationWorld
                 ref var spatial = ref position.Value;
                 var type = definition.Value.Presentation!;
                 int dx = spatial.Position.X - spatial.Previous.X, dy = spatial.Position.Y - spatial.Previous.Y;
-                if (definition.Value.Flight is null && (dx != 0 || dy != 0)) entityPresentation.BodyFacing = new(dx, dy);
+                if (definition.Value.Flight is null && (dx != 0 || dy != 0))
+                    entityPresentation.BodyFacing = TurnBody(entityPresentation.BodyFacing, new(dx, dy), definition.Value.Spatial!.TurnRate);
                 if (entityPresentation.BodyAnimationOverride && !entityPresentation.BodyAnimation.IsActive(Tick)) entityPresentation.BodyAnimationOverride = false;
                 if (!entityPresentation.BodyAnimationOverride)
                 {
@@ -89,6 +92,14 @@ public sealed partial class SimulationWorld
                 }
             }
         }
+    }
+
+    private static FacingDirection TurnBody(FacingDirection current, FacingDirection course, int turnRate)
+    {
+        if (turnRate == 0) return course;
+        int heading = AirMovement.Heading(current.X, current.Y);
+        int desired = AirMovement.Heading(course.X, course.Y);
+        return AirMovement.Direction(AirMovement.Turn(heading, desired, turnRate));
     }
 
     private static void WritePresentation(BinaryWriter writer, Frent.Entity entity)

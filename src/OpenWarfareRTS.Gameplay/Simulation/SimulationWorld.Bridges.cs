@@ -126,7 +126,7 @@ public sealed partial class SimulationWorld
         ThrowIfDisposed();
         if (!TryGetEntity(actor, out var entity) || !IsOnMap(entity) || !UsesDeckSupport(entity)) return default;
         foreach (var (id, deck) in _bridgeDecks)
-            if (!_closedBridges.ContainsKey(new(id)) && (id != _underpassBridge.Value || !OnLowerSurface(entity.Get<SpatialState>().Position)) &&
+            if (!_closedBridges.ContainsKey(new(id)) && !BelowBridge(id, entity.Get<SpatialState>().Position) &&
                 DependsOnDeck(entity, deck.Cells)) return new(id);
         return default;
     }
@@ -175,14 +175,14 @@ public sealed partial class SimulationWorld
         if (_bridgeCombatTerrain is not null) return _bridgeCombatTerrain;
         // Buildings intercept projectiles as entities. Only open bridges modify terrain cover.
         var patches = new Dictionary<int, CellOverride>();
-        StampBridgeDecks(patches, _underpassBridge);
+        StampBridgeDecks(patches, lower: true);
         return _bridgeCombatTerrain = patches.Count == 0 ? grid : grid.Compose(patches, grid);
     }
 
-    private void StampBridgeDecks(Dictionary<int, CellOverride> patches, EntityId exclude = default)
+    private void StampBridgeDecks(Dictionary<int, CellOverride> patches, bool lower)
     {
         foreach (var (id, deck) in _bridgeDecks)
-            if (id != exclude.Value && !_closedBridges.ContainsKey(new(id)))
+            if ((!lower || !_underpassDecks.ContainsKey(id)) && !_closedBridges.ContainsKey(new(id)))
                 foreach (int cell in deck.Cells) patches.Add(cell, new(true, true, deck.Terrain));
     }
 
@@ -202,7 +202,7 @@ public sealed partial class SimulationWorld
         // Snapshot IDs before removals can relocate ECS rows.
         var occupants = _entityHandles.AsSpan(0, Count).ToArray()
             .Where(e => IsOnMap(e) && UsesDeckSupport(e) &&
-                (id != _underpassBridge || e.Get<SpatialState>().Position.Elevation >= _underpassDeckElevation) && DependsOnDeck(e, cells))
+                !BelowBridge(id.Value, e.Get<SpatialState>().Position) && DependsOnDeck(e, cells))
             .Select(e => e.Get<EntityIdentity>().Id).OrderBy(e => e.Value).ToArray();
         _bridgeCombatTerrain = null;
         CommitGrid(ComposeFootprints(_baseGrid!), bridgeChanged: true, collapseVictims: occupants.ToHashSet());

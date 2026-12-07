@@ -214,6 +214,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         ForgetHiddenTargets();
         phaseStart = MeasureNavigationTick ? Stopwatch.GetTimestamp() : 0;
         UpdateWeapons();
+        CompleteDeployments();
         if (phaseStart != 0) NavigationCombatTicks = Stopwatch.GetTimestamp() - phaseStart;
         if (_lostEscortControllers.Count != 0)
         {
@@ -318,6 +319,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             int health = entity.Get<HealthState>().Current;
             var type = _types[entityIdentity.Type];
             uint states = entityPresentation.VisualStates;
+            if (entity.Has<SubmergenceState>() && type.States.Contains("submerged")) states &= ~type.StateMask("submerged");
             var bodyAnimation = entityPresentation.BodyAnimation;
             foreach (var rule in type.Definition.Presentation!.ConditionalStates)
             {
@@ -372,7 +374,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 new(entityOrders.ActiveOrder.Kind, entityOrders.OrderPhase,
                     entityOrders.HasOrder && (entityOrders.ActiveOrder.GlobalRoute || entityOrders.ActiveOrder.Kind is UnitActionKind.AttackMove or UnitActionKind.Patrol or UnitActionKind.ForceFire) ? entityOrders.ActiveOrder.Position : entityMotion.Target, entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Build or UnitActionKind.UpgradeSupport or UnitActionKind.Capture or UnitActionKind.Pickup ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget, entityOrders.PendingOrders?.Count ?? 0, entityCombat.WeaponReadyTick, capture.Progress, capture.Duration), health, weaponOffset, entityCombat.Weapons.Length, GroundMovement.IsStranded(entity), rally.HasRally, rally.Rally, carrier, construction, entityOrders.AutoBuild, supply, upgrade, captureTarget)
                 { Stance = entityOrders.Stance, RallyTarget = rally.RallyTarget, Cloaked = IsOpticallyConcealed(entity), UnderBridge = underBridge, Emitter = ReadEmitterVisual(entity), QuarterTurns = type.Footprint is not null ? RotationOf(entity) : 0, Transformation = transformation,
-                    ExternalCargo = externalCargo, Transit = ReadTransitPose(entityIdentity.Id),
+                    Submergence = ProjectSubmergence(entity), ExternalCargo = externalCargo, Transit = ReadTransitPose(entityIdentity.Id),
                     TransitEndpoint = ReadTransitEndpointPose(entityIdentity.Id, type),
                     CargoDrop = drop,
                     DroneController = _droneControllers.Count == 0 ? default : _droneControllers.GetValueOrDefault(entityIdentity.Id).Controller,
@@ -434,6 +436,12 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 ref var entityMotion = ref entity.Get<MotionState>();
                 var position = entity.Get<SpatialState>().Position;
                 writer.Write(entityIdentity.Id.Value); writer.Write(entityIdentity.Type); writer.Write(entity.Get<HealthState>().Current);
+                if (entity.Has<SubmergenceState>())
+                {
+                    var dive = entity.Get<SubmergenceState>();
+                    dive.Write(writer);
+                    if (TypeOf(entity).Abilities.Any(ability => ability.Kind == AbilityKind.ActiveSonar)) writer.Write(dive.ActiveSonar);
+                }
                 writer.Write(RotationOf(entity));
                 writer.Write(position.X); writer.Write(position.Y); writer.Write(position.Elevation);
                 writer.Write(entityMotion.Target.X); writer.Write(entityMotion.Target.Y); writer.Write(entityMotion.Target.Elevation);
@@ -767,6 +775,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                     mount.Facing = mount.PreviousFacing = facing;
             }
             InitializeFlight(state, type, id);
+            if (type.Abilities.FirstOrDefault(ability => ability.Kind == AbilityKind.Submerge) is { } dive)
+                state.Add(new SubmergenceState(dive.DurationTicks));
             _transport?.Initialize(state, type);
             initialize?.Invoke(state);
             _economy.Initialize(state, type.Economy, owner, Tick);

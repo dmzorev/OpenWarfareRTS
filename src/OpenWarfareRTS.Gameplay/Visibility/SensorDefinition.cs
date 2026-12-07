@@ -36,25 +36,28 @@ public sealed class DetectorDefinition
     public string Channel { get; }
     public string Signature { get; }
     public int Range { get; }
+    public string? RequiredEquipment { get; }
+    public ConditionRequirement? Condition { get; }
     public SensorDisplay Display { get; }
     public LiveObservationFields Fields { get; }
     public IReadOnlyList<string> Counters { get; }
 
     public DetectorDefinition(string channel, string signature, int range, SensorDisplay display = SensorDisplay.Contact,
-        IEnumerable<string>? counters = null, LiveObservationFields fields = LiveObservationFields.None)
+        IEnumerable<string>? counters = null, LiveObservationFields fields = LiveObservationFields.None, string? requiredEquipment = null,
+        ConditionRequirement? condition = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(channel);
         ArgumentException.ThrowIfNullOrWhiteSpace(signature);
         if (range is <= 0 or > WorldPosition.MaximumExtent) throw new ArgumentOutOfRangeException(nameof(range));
         if (!Enum.IsDefined(display)) throw new ArgumentOutOfRangeException(nameof(display));
-        if (display == SensorDisplay.Model && channel != SensorDefinition.Optical)
-            throw new ArgumentException("Live models currently require the optical channel.", nameof(display));
+        if (display == SensorDisplay.Model && channel is not (SensorDefinition.Optical or SensorDefinition.Sonar))
+            throw new ArgumentException("Live models require the optical or sonar channel.", nameof(display));
         if ((fields & ~LiveObservationFields.All) != 0) throw new ArgumentOutOfRangeException(nameof(fields));
         Channel = channel;
         Signature = signature;
         Range = range;
         Display = display;
-        Fields = fields;
+        Fields = fields; RequiredEquipment = requiredEquipment; Condition = condition;
         Counters = SensorDefinition.Names(counters ?? []);
     }
 }
@@ -63,20 +66,23 @@ public sealed class DetectorDefinition
 public sealed class SensorDefinition
 {
     public int JamRange { get; }
+    public string? JamEquipment { get; }
     public int StealthRange { get; }
     public int DeployTicks { get; }
     public const string Visual = "visual";
     public const string Optical = "optical";
+    public const string Sonar = "sonar";
     public IReadOnlyList<string> Signatures { get; }
     public IReadOnlyList<ConcealmentDefinition> Concealments { get; }
     public IReadOnlyList<DetectorDefinition> Detectors { get; }
 
     public SensorDefinition(IEnumerable<string>? signatures = null, IEnumerable<ConcealmentDefinition>? concealments = null,
-        IEnumerable<DetectorDefinition>? detectors = null, int jamRange = 0, int stealthRange = 0, int deployTicks = 0)
+        IEnumerable<DetectorDefinition>? detectors = null, int jamRange = 0, int stealthRange = 0, int deployTicks = 0,
+        string? jamEquipment = null)
     {
         if (jamRange < 0 || jamRange > WorldPosition.MaximumExtent || stealthRange < 0 || stealthRange > WorldPosition.MaximumExtent || deployTicks < 0 || deployTicks > 1000000)
             throw new ArgumentOutOfRangeException(nameof(jamRange));
-        JamRange = jamRange; StealthRange = stealthRange; DeployTicks = deployTicks;
+        JamRange = jamRange; StealthRange = stealthRange; DeployTicks = deployTicks; JamEquipment = jamEquipment;
         Signatures = Names(signatures ?? [Visual]);
         Concealments = Array.AsReadOnly((concealments ?? []).ToArray());
         Detectors = Array.AsReadOnly((detectors ?? []).ToArray());
@@ -103,6 +109,20 @@ public sealed class SensorDefinition
                 writer.Write(concealment.Condition is not null);
                 concealment.Condition?.Write(writer);
             }
+        }
+        if (Detectors.Any(detector => detector.Condition is not null))
+        {
+            writer.Write(-52); writer.Write(Detectors.Count);
+            foreach (var detector in Detectors)
+            {
+                writer.Write(detector.Condition is not null);
+                detector.Condition?.Write(writer);
+            }
+        }
+        if (JamEquipment is not null || Detectors.Any(d => d.RequiredEquipment is not null))
+        {
+            writer.Write(-49); writer.Write(JamEquipment ?? "");
+            foreach (var detector in Detectors) writer.Write(detector.RequiredEquipment ?? "");
         }
         if (JamRange != 0 || StealthRange != 0) { writer.Write(-33); writer.Write(JamRange); writer.Write(StealthRange); writer.Write(DeployTicks); }
         writer.Write(Signatures.Count);

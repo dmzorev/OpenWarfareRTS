@@ -27,11 +27,16 @@ public sealed partial class SimulationWorld
     }
 
     private bool IsAircraft(Entity actor) => actor.Has<FlightState>();
-    private bool Airborne(Entity actor) => IsAircraft(actor) && actor.Get<SpatialState>().Position.Elevation > GroundHeight(actor.Get<SpatialState>().Position) + 256;
-    private bool GroundContact(Entity actor) => !IsAircraft(actor) ||
+    private bool Airborne(Entity actor) => IsAircraft(actor) && !OnMobileAirbase(actor) &&
+        actor.Get<SpatialState>().Position.Elevation > GroundHeight(actor.Get<SpatialState>().Position) + 256;
+    private bool GroundContact(Entity actor) => !IsAircraft(actor) || !OnMobileAirbase(actor) &&
         actor.Get<SpatialState>().Position.Elevation <= GroundHeight(actor.Get<SpatialState>().Position) + FlightGroundContactHeight;
+    private bool OnMobileAirbase(Entity actor) => actor.Get<FlightState>() is
+        { Phase: FlightPhase.Servicing or FlightPhase.Landed, Base: var id } &&
+        id != default && TryGetEntity(id, out var host) && TypeOf(host).Movable;
     private int GroundHeight(WorldPosition point) => GroundPosition(point, 0).Elevation;
-    private TargetCategories CategoriesOf(Entity actor) => Airborne(actor) ? TypeOf(actor).Flight!.Categories : TypeOf(actor).TargetCategories;
+    private TargetCategories CategoriesOf(Entity actor) => IsSubmerged(actor) ? TargetCategories.Submerged :
+        Airborne(actor) ? TypeOf(actor).Flight!.Categories : TypeOf(actor).TargetCategories;
     private bool FlightPlacementAllowed(UnitDefinition type, WorldPosition point, uint owner)
     {
         InitializeFlightTerrain();
@@ -43,7 +48,8 @@ public sealed partial class SimulationWorld
         foreach (var baseId in _airbases)
         {
             var provider = _entityHandles[_indices[baseId]]; var definition = TypeOf(provider).Airbase!;
-            if (provider.Get<OwnershipState>().Owner != owner || IsConstructing(provider) || !definition.Accepts.Contains(type.Flight!.ServiceType) || type.Flight.NeedsRunway && !definition.RunwayStart.HasValue) continue;
+            if (provider.Get<OwnershipState>().Owner != owner || IsConstructing(provider) ||
+                !HasEquipment(provider, definition.RequiredEquipment) || !definition.Accepts.Contains(type.Flight!.ServiceType) || type.Flight.NeedsRunway && !definition.RunwayStart.HasValue) continue;
             for (int slot = 0; slot < definition.Slots.Count; slot++)
                 if (BasePoint(provider, definition.Slots[slot]) == point && !_airSlots.ContainsKey((baseId, slot))) { ignored = baseId; break; }
             if (ignored.Value != 0) break;
@@ -64,7 +70,8 @@ public sealed partial class SimulationWorld
         }
         return true;
     }
-    private bool WeaponAccepts(WeaponDefinition weapon, Entity actor) => weapon.CanTarget(CategoriesOf(actor));
+    private bool WeaponAccepts(WeaponDefinition weapon, Entity actor) => weapon.CanTarget(CategoriesOf(actor)) &&
+        (weapon.RequiredTerrain is not byte terrain || OnWeaponTerrain(actor, terrain));
     private bool FlightCanFire(Entity actor)
     {
         if (!IsAircraft(actor)) return true;
@@ -217,7 +224,7 @@ public sealed partial class SimulationWorld
     {
         var flight = TypeOf(actor).Flight!; var airbase = TypeOf(provider).Airbase;
         return airbase is not null && actor.Get<OwnershipState>().Owner == provider.Get<OwnershipState>().Owner &&
-            !IsConstructing(provider) && airbase.Accepts.Contains(flight.ServiceType) &&
+            !IsConstructing(provider) && HasEquipment(provider, airbase.RequiredEquipment) && airbase.Accepts.Contains(flight.ServiceType) &&
             (!flight.NeedsRunway || airbase.RunwayStart.HasValue);
     }
 
@@ -238,13 +245,24 @@ public sealed partial class SimulationWorld
     {
         var p = provider.Get<SpatialState>().Position;
         var rotated = RotationOf(provider) switch { 1 => new WorldPosition(-offset.Y, offset.X), 2 => new(-offset.X, -offset.Y), 3 => new(offset.Y, -offset.X), _ => offset };
-        return new(p.X + rotated.X, p.Y + rotated.Y, p.Elevation);
+        if (TypeOf(provider).Movable)
+        {
+            var facing = provider.Get<PresentationState>().BodyFacing;
+            int angle = AirMovement.Heading(facing.X, facing.Y);
+            var right = AirMovement.Direction(angle + 256);
+            var forward = AirMovement.Direction(angle);
+            rotated = new((int)(((long)right.X * offset.X - (long)forward.X * offset.Y) / 65536),
+                (int)(((long)right.Y * offset.X - (long)forward.Y * offset.Y) / 65536));
+        }
+        return new(p.X + rotated.X, p.Y + rotated.Y, p.Elevation + offset.Elevation);
     }
 
     private bool PointOnAirbase(Entity provider, WorldPosition point)
     {
         var type = TypeOf(provider); var center = provider.Get<SpatialState>().Position;
-        foreach (var cell in type.Footprint!.Cells)
+        if (type.Footprint is not { } footprint)
+            return type.Airbase!.Slots.Any(slot => DistanceSquared(BasePoint(provider, slot), point) <= 512L * 512);
+        foreach (var cell in footprint.Cells)
         {
             var box = type.Footprint.Bounds(cell, center);
             if (point.X >= box.MinX && point.X <= box.MaxX && point.Y >= box.MinY && point.Y <= box.MaxY) return true;
@@ -339,7 +357,7 @@ public sealed partial class SimulationWorld
             if (InTransit(id) || IsDockedDrone(id)) continue;
             var actor = _entityHandles[_indices[id]]; var f = actor.Get<FlightState>();
             ref var motion = ref actor.Get<MotionState>(); motion.Moving = f.MovementRequested;
-            if (_droneControllers.TryGetValue(id, out var escort))
+            if (!f.ReturnRequested && _droneControllers.TryGetValue(id, out var escort))
             {
                 if (ReturnDroneToHangar(_indices[id], escort.Controller)) continue;
                 UpdateEscortOrder(_indices[id], escort.Controller, escort.Slot);
@@ -373,7 +391,17 @@ public sealed partial class SimulationWorld
                     else FlyAircraft(actor, motion.Target, false);
                     continue;
                 }
-                f.LandingPoint = BasePoint(_entityHandles[_indices[f.Base]], TypeOf(_entityHandles[_indices[f.Base]]).Airbase!.Slots[f.Slot]);
+                var provider = _entityHandles[_indices[f.Base]];
+                var oldLandingPoint = f.LandingPoint;
+                f.LandingPoint = BasePoint(provider, TypeOf(provider).Airbase!.Slots[f.Slot]);
+                if (TypeOf(provider).Movable &&
+                    f.Phase is FlightPhase.Landing or FlightPhase.Servicing or FlightPhase.Landed &&
+                    DistanceSquared(actor.Get<SpatialState>().Position, oldLandingPoint) == 0)
+                {
+                    var current = actor.Get<SpatialState>().Position;
+                    actor.Get<SpatialState>().Position = f.LandingPoint with
+                    { Elevation = current.Elevation + f.LandingPoint.Elevation - oldLandingPoint.Elevation };
+                }
             }
             if (f.Phase is FlightPhase.Landed or FlightPhase.Servicing)
             {

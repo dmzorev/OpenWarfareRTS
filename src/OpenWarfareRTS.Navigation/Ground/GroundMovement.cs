@@ -13,7 +13,6 @@ public interface IGroundMovementRules
 {
     bool HasReservations { get; }
     bool IsOnMap(Entity actor);
-    bool OnLowerSurface(WorldPosition point);
     bool UsesLowerRoute(Entity actor);
     bool CanYield(Entity requester, Entity blocker);
     bool SameOwner(Entity first, Entity second);
@@ -244,12 +243,14 @@ public sealed partial class GroundMovement(MovementProfile[] profiles, IGroundMo
             TerrainGeometry.Clear(grid, from, to, profile.Body, _navigation.UsesWeightedRoutes ? profile.Locomotor : null) &&
             _state._siteMovementClear?.Invoke(from, to, profile.Body) != false;
 
-        private bool StopAllowed(int unitType, WorldPosition point)
+        private bool StopAllowed(Entity actor, WorldPosition point) =>
+            StopAllowed(actor.Get<EntityIdentity>().Type, point, RoutePlanner(actor).Grid);
+
+        private bool StopAllowed(int unitType, WorldPosition point, NavigationGrid grid)
         {
             var profile = _state._profiles[unitType];
             return profile.Aircraft || _state._rules.SiteStopClear(point, profile.Body) &&
-                TerrainGeometry.CanStop(_lower is { } below && _state._rules.OnLowerSurface(point) ? below.Grid : _navigation.Grid,
-                    point, profile.Body, profile.Locomotor);
+                TerrainGeometry.CanStop(grid, point, profile.Body, profile.Locomotor);
         }
 
         private WorldPosition StepTowards(WorldPosition position, WorldPosition target) =>

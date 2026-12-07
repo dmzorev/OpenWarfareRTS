@@ -27,7 +27,8 @@ public static class AssetShowcaseScenario
             AddRow(-4, 4, "mine", "oil-derrick", "tunnel-entrance", "teleport-gate", "shield-generator", "stealth-generator",
                 "drone-microfactory", "bunker", "bunker-cannon", "bunker-mixed");
             AddRow(1, 4, "fighter", "interceptor", "attack-aircraft", "bomber", "awacs", "transport-aircraft");
-            AddRow(5, 3, "tiltrotor", "missile-tiltrotor", "engineering-tiltrotor", "supply-tiltrotor", "heavy-air-transport", "carryall");
+            AddRow(5, 3, "tiltrotor", "missile-tiltrotor", "engineering-tiltrotor", "supply-tiltrotor", "heavy-air-transport", "carryall",
+                "naval-asw-tiltrotor");
             AddRow(8, 3, "engineer", "construction-engineer", "supply-truck", "shield-truck", "stealth-truck", "mobile-aa",
                 "howitzer", "mlrs", "tomahawk", "scud");
             AddRow(11, 2, "rifleman", "sniper", "rocketeer", "uav-operator", "radar-buggy", "apc-mg", "apc-rocket", "tank", "tank-mixed");

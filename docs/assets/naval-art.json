@@ -172,5 +172,526 @@
     ],
     "waterDraft": 0.26,
     "turretSocket": null
+  },
+  "naval-mine": {
+    "source": "vehicles/naval-deployables/naval-mine",
+    "color_sha256": "dd52265eaaf33b9fd9a54d0edf4ce30dc333b3617b34468e52e32cb9e6dd9918",
+    "height_sha256": "738b3a2426cb175a7d07dce12b6562bd05e56db9954d807e5012be26834db6ba",
+    "size": [
+      1.0072992700729928,
+      1.0291970802919708
+    ],
+    "pivot": [
+      0.7391304347826086,
+      0.7446808510638298
+    ],
+    "waterDraft": 0.51,
+    "turretSocket": null
+  },
+  "sensor-buoy": {
+    "source": "vehicles/naval-deployables/sensor-buoy",
+    "color_sha256": "45cbfb755e62cf7eda6246b1346aed219ce6d68ed881563e902d22db46edbeb4",
+    "height_sha256": "613b658a96f04fe97ea978ed0b0ffe8d0b26dd3a9e64926ab4fe8a39a6923945",
+    "size": [
+      1.664233576642336,
+      1.664233576642336
+    ],
+    "pivot": [
+      0.631578947368421,
+      0.631578947368421
+    ],
+    "waterDraft": 0.211,
+    "turretSocket": null
+  },
+  "naval-asw-tiltrotor": {
+    "source": "vehicles/asw-tiltrotor/landed",
+    "color_sha256": "6f134dcc31f50b817c9089d377f455f3c0db0b2dcead9a50603ccdda261a98f0",
+    "height_sha256": "4c0151e167d05dd98473f3d418cdf329518ba618620c15bc3d801a5292f12d48",
+    "size": [
+      6.0,
+      6.0
+    ],
+    "pivot": [
+      0.6532846715328468,
+      0.6532846715328468
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 3,
+    "sockets": {
+      "BellyEffectSocket": [
+        0.0,
+        0.020999999716877937,
+        0.2750000059604645
+      ]
+    }
+  },
+  "naval-asw-tiltrotor-hover": {
+    "source": "vehicles/asw-tiltrotor/hover",
+    "color_sha256": "0bca5958c4567f695fb0805083c152b7baa582e8bc0adbd50e7b80d47ef9087a",
+    "height_sha256": "c4db5e763b8e8973868278cc54c3e88ea7c2fde9d54ad60ab4c23a87be7a3f55",
+    "size": [
+      6.0,
+      6.0
+    ],
+    "pivot": [
+      0.6532846715328468,
+      0.6532846715328468
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "fps": 20,
+    "framesPerFacing": 4,
+    "heightRange": 3,
+    "sockets": {
+      "BellyEffectSocket": [
+        0.0,
+        0.020999999716877937,
+        0.2750000059604645
+      ]
+    }
+  },
+  "faceted-frigate-hull-torpedo": {
+    "source": "vehicles/faceted-frigate/hull-torpedo",
+    "color_sha256": "0097e41613cbb2eb90543bcf1768022908c9392dc6bac59714824ff79cc84fa5",
+    "height_sha256": "b363e8ea77d5790085b1f324677d42e638b1263505e1ee029b10036b9259c9c6",
+    "size": [
+      8.562043795620438,
+      8.54014598540146
+    ],
+    "pivot": [
+      0.5652173913043478,
+      0.5666666666666667
+    ],
+    "waterDraft": 0.345,
+    "turretSocket": null,
+    "heightRange": 2.25
+  },
+  "escort-frigate-hull": {
+    "source": "vehicles/escort-frigate/hull",
+    "color_sha256": "d4c00031bb16b34e23330e83f8f66253c1eba94de4dfcafccfa26d1f6a0f6af5",
+    "height_sha256": "43dfdecc823836c85a719fac8eb7ec2a07d741a36eff65972353669a46859835",
+    "size": [
+      8.233576642335766,
+      8.211678832116789
+    ],
+    "pivot": [
+      0.5718085106382979,
+      0.5733333333333334
+    ],
+    "waterDraft": 0.335,
+    "turretSocket": null,
+    "sockets": {
+      "TurretSocket": [
+        0.0,
+        -2.5299999713897705,
+        0.8209999799728394
+      ],
+      "TopSocket": [
+        0.0,
+        -0.8199999928474426,
+        1.340000033378601
+      ],
+      "AftSocket": [
+        0.0,
+        1.8819999694824219,
+        0.6480000019073486
+      ]
+    }
+  },
+  "escort-frigate-t-mast": {
+    "source": "vehicles/escort-frigate/t-mast",
+    "color_sha256": "85402b9abb888e2a7a981065050c7c9bd8b494aca2531bb2083312184fb8df3e",
+    "height_sha256": "7290eedfa918df3837be6fc2145a26c4fe0d61dae8497d091a46b8fc7de4a5d3",
+    "size": [
+      1.905109489051095,
+      1.905109489051095
+    ],
+    "pivot": [
+      0.735632183908046,
+      0.735632183908046
+    ],
+    "waterDraft": 0,
+    "turretSocket": null
+  },
+  "escort-frigate-radar-base": {
+    "source": "vehicles/escort-frigate/radar-base",
+    "color_sha256": "e54873695ed1b8dce6796ea28db97847926b259f2b4fa9fc7bb1cc063dc043c1",
+    "height_sha256": "c0716163296d25b9adce1c2041dd8c2eed42e0b299f2d1e8357ad5819cb03d9d",
+    "size": [
+      1.3576642335766425,
+      1.3576642335766425
+    ],
+    "pivot": [
+      0.532258064516129,
+      0.532258064516129
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "sockets": {
+      "RadarRotorSocket": [
+        0.0,
+        0.019999999552965164,
+        0.28700000047683716
+      ]
+    }
+  },
+  "escort-frigate-radar-antenna": {
+    "source": "vehicles/escort-frigate/radar-antenna",
+    "color_sha256": "d42a025f62ee8f54a28db21f831517b998e4c83d3d559fc727ac15fdfc7c8bf6",
+    "height_sha256": "c70f584414b92eea9bbdf4b87772bafedfeb0ac2ddcd87a155b416cc3bd4c734",
+    "size": [
+      1.5547445255474452,
+      1.5547445255474452
+    ],
+    "pivot": [
+      0.6197183098591549,
+      0.6197183098591549
+    ],
+    "waterDraft": 0,
+    "turretSocket": null
+  },
+  "escort-frigate-aft-utility": {
+    "source": "vehicles/escort-frigate/aft-utility",
+    "color_sha256": "399b08559977ce112f2d260dcfe262acd9752eb0771a305494243e87075ce0f2",
+    "height_sha256": "e5f27dc02baeb680701835d6d2bded7d317fb8604580c8242bb91e28da22bb86",
+    "size": [
+      3.5693430656934306,
+      3.547445255474453
+    ],
+    "pivot": [
+      0.5153374233128835,
+      0.5185185185185185
+    ],
+    "waterDraft": 0,
+    "turretSocket": null
+  },
+  "escort-frigate-aft-flight-deck": {
+    "source": "vehicles/escort-frigate/aft-flight-deck",
+    "color_sha256": "6e2426723816b07c360528d69451585d91ef93fa78588f8b78c9cc8735754610",
+    "height_sha256": "f994b6732b968f4444a98660a32f7c3aa21a9037a6a98892cecaddf34ee030ed",
+    "size": [
+      3.5255474452554747,
+      3.5036496350364965
+    ],
+    "pivot": [
+      0.515527950310559,
+      0.5125
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "sockets": {
+      "LandingSocket": [
+        0.0,
+        0.11500000208616257,
+        0.1120000034570694
+      ]
+    }
+  },
+  "escort-frigate-aa-turret": {
+    "source": "vehicles/escort-frigate/aa-turret",
+    "color_sha256": "5801f569e2ab37bf683ede4b009cec6cbf89c52876d35d16dde6577bca2b2b26",
+    "height_sha256": "867494847ba2d25abab69fa68691f5a60e1bd75e848a05130f58518e91966c54",
+    "size": [
+      1.5985401459854016,
+      1.5985401459854016
+    ],
+    "pivot": [
+      0.6986301369863014,
+      0.6986301369863014
+    ],
+    "waterDraft": 0,
+    "turretSocket": null
+  },
+  "faceted-frigate-hull": {
+    "source": "vehicles/faceted-frigate/hull",
+    "color_sha256": "ce15ef657bfae050e24d8b0421d5beb95c0dbefe42e909391b1bf002f4f70936",
+    "height_sha256": "dbda6529ed58acd6c73d4dc713091718e241e8fe71d2df937c9414d10b92014a",
+    "size": [
+      8.562043795620438,
+      8.562043795620438
+    ],
+    "pivot": [
+      0.5652173913043478,
+      0.5652173913043478
+    ],
+    "waterDraft": 0.345,
+    "turretSocket": null,
+    "heightRange": 2.25,
+    "sockets": {
+      "TurretSocket": [
+        0.0,
+        -2.0799999237060547,
+        0.7549999952316284
+      ],
+      "PortPodSocket": [
+        -0.7519999742507935,
+        -0.6700000166893005,
+        0.6909999847412109
+      ],
+      "StarboardPodSocket": [
+        0.7519999742507935,
+        -0.6700000166893005,
+        0.6909999847412109
+      ],
+      "MineDeckSocket": [
+        0.0,
+        2.640000104904175,
+        0.7110000252723694
+      ],
+      "FloatSocket": [
+        0.0,
+        2.5899999141693115,
+        0.7110000252723694
+      ]
+    }
+  },
+  "faceted-frigate-bow-turret": {
+    "source": "vehicles/faceted-frigate/bow-turret",
+    "color_sha256": "69caec59c8ea4433c540d7dda023d0d5d2994cef1d0fc04daa0aa662a192a1bf",
+    "height_sha256": "c0e65bafd6bf7f65daf5c18acc33824cb9b52ddaae3f8370000a331d234a66cd",
+    "size": [
+      1.5766423357664234,
+      1.5766423357664234
+    ],
+    "pivot": [
+      0.625,
+      0.6111111111111112
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 2.25
+  },
+  "faceted-frigate-mine-deck": {
+    "source": "vehicles/faceted-frigate/mine-deck",
+    "color_sha256": "180650fa06c5748918ef5d27ef63263d4f86faa5463b48a96b5c76f039d3728f",
+    "height_sha256": "2346c6a0ced3df4d682340428407349ffb16a3642eacc3f1731692749293390b",
+    "size": [
+      2.1459854014598543,
+      2.167883211678832
+    ],
+    "pivot": [
+      0.5714285714285714,
+      0.5757575757575758
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 2.25
+  },
+  "faceted-frigate-torpedo-pod": {
+    "source": "vehicles/faceted-frigate/torpedo-pod",
+    "color_sha256": "a0abef323e4a70d775547b380368f2e3865603376eaa9fbae3144354edfeab6e",
+    "height_sha256": "add833257a6d6148a57028fb8eabad75bfb99127428d11305d8bce2ed46597c8",
+    "size": [
+      1.7737226277372264,
+      1.7737226277372264
+    ],
+    "pivot": [
+      0.6296296296296297,
+      0.6296296296296297
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 2.25
+  },
+  "faceted-frigate-survey-float": {
+    "source": "vehicles/faceted-frigate/survey-float",
+    "color_sha256": "63b4605c2fd5d3afd8c3b53baad9c8dee347171de49f1a2d8be8b4d629a97a41",
+    "height_sha256": "645699515676e4589eeb782e0b9a7b7fb9a0b6c560acf3fc3d3c10020a6b2515",
+    "size": [
+      1.1605839416058394,
+      1.1824817518248176
+    ],
+    "pivot": [
+      0.6226415094339622,
+      0.6296296296296297
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 2.25
+  },
+  "bastion-destroyer-hull": {
+    "source": "vehicles/bastion-destroyer/hull",
+    "color_sha256": "ce6b37ca5f69f00f2eee07554e06bb3430e0371b18aa232744115a5aa599a21c",
+    "height_sha256": "7508b1f936daaa6fb49d8d7f35a7a9b9c8ef97e59d955d522ac743dbf00ac4e0",
+    "size": [
+      9.021897810218979,
+      9.021897810218979
+    ],
+    "pivot": [
+      0.5703883495145631,
+      0.5679611650485437
+    ],
+    "waterDraft": 0.365,
+    "turretSocket": null,
+    "heightRange": 3,
+    "sockets": {
+      "TurretSocket": [
+        0.0,
+        -2.0869998931884766,
+        0.8240000009536743
+      ],
+      "RadarSocket": [
+        0.0,
+        0.2939999997615814,
+        1.7480000257492065
+      ],
+      "AftSocket": [
+        0.0,
+        2.822000026702881,
+        0.7670000195503235
+      ]
+    }
+  },
+  "bastion-destroyer-railgun": {
+    "source": "vehicles/bastion-destroyer/railgun",
+    "color_sha256": "1252ac46118d3f6d0ecf8a5e57c1c45c2552b63f3aef04c0b8115bcc5ccff6b6",
+    "height_sha256": "df63301b342b38ffc4b5554bf77eaf96f6061e137fb7c0f8c57cc1d754aa16be",
+    "size": [
+      2.54014598540146,
+      2.54014598540146
+    ],
+    "pivot": [
+      0.6724137931034483,
+      0.6724137931034483
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 3
+  },
+  "bastion-destroyer-laser": {
+    "source": "vehicles/bastion-destroyer/laser",
+    "color_sha256": "80be8a69c6bafe1ab6e48cd09c14d4af80386bef17c6a3b95c45d867858f05da",
+    "height_sha256": "89af6edd744314541fded638281080743ea34ecb01d976e5e73496a835b0643e",
+    "size": [
+      2.0802919708029197,
+      2.0802919708029197
+    ],
+    "pivot": [
+      0.6631578947368421,
+      0.6631578947368421
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 3
+  },
+  "bastion-destroyer-missile": {
+    "source": "vehicles/bastion-destroyer/missile",
+    "color_sha256": "184be14d0a2db3ae4bf02565cb21e4813215bd16bacc4627258660e7651dc81e",
+    "height_sha256": "091c25ca66b3996b14ba8505cc452d00b09629241c17b263efaff353f35171b2",
+    "size": [
+      2.4744525547445257,
+      2.4744525547445257
+    ],
+    "pivot": [
+      0.7168141592920354,
+      0.7168141592920354
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 3
+  },
+  "bastion-destroyer-artillery": {
+    "source": "vehicles/bastion-destroyer/artillery",
+    "color_sha256": "8a546bc00900797a4870f16378dfe7ebc181370f0dc69cb90e7ffe9c9b213494",
+    "height_sha256": "24c3223f4c2fa68ba9016630573ae1151d4567d8574e050505ee94acde7c50ef",
+    "size": [
+      3.240875912408759,
+      3.240875912408759
+    ],
+    "pivot": [
+      0.6486486486486487,
+      0.6486486486486487
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 3
+  },
+  "bastion-destroyer-radar-ring": {
+    "source": "vehicles/bastion-destroyer/radar-ring",
+    "color_sha256": "5bf8c44a783a63738f1c8b250fcb07a7faa05a2ba7efbfcd3d28ab7f8ed94e07",
+    "height_sha256": "0e31767b1f7c97e43dbf616b4e23828950cf4106496067fce2fbc3be0ff72eed",
+    "size": [
+      2.2335766423357666,
+      2.2335766423357666
+    ],
+    "pivot": [
+      0.6862745098039216,
+      0.6862745098039216
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 3
+  },
+  "bastion-destroyer-radar-bar": {
+    "source": "vehicles/bastion-destroyer/radar-bar",
+    "color_sha256": "017dddd0b97427ed7d863b063b7fecfbdd7d95863dc5f0b9d7d4e90a7e326620",
+    "height_sha256": "137eb6a80bac57dee37853d63f781e1ca94f663897ed4b6ce12dfbf03bd8c06a",
+    "size": [
+      2.4306569343065694,
+      2.3868613138686134
+    ],
+    "pivot": [
+      0.7657657657657657,
+      0.7706422018348624
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 3
+  },
+  "bastion-destroyer-radar-array": {
+    "source": "vehicles/bastion-destroyer/radar-array",
+    "color_sha256": "ea97e8abf955ab7e4df781a362875c164d713631d8fb065b8ee00b6429c83013",
+    "height_sha256": "5fa39a1b6e9bdeeea4451c10cdfb9e2ae4b956c6da3a1aabc90118fe12ccb176",
+    "size": [
+      1.6204379562043796,
+      1.5985401459854016
+    ],
+    "pivot": [
+      0.6486486486486487,
+      0.6438356164383562
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 3
+  },
+  "bastion-destroyer-aft-utility": {
+    "source": "vehicles/bastion-destroyer/aft-utility",
+    "color_sha256": "d3165f939e107f11b80583ceb2fba3e009b5a9bffec708a88f40cf43fdc1e4b8",
+    "height_sha256": "5e46ecda61d2ecc878c10680e35a7ae474327bf74de0e65d899a2acf1f0d0e47",
+    "size": [
+      2.6496350364963503,
+      2.6496350364963503
+    ],
+    "pivot": [
+      0.5702479338842975,
+      0.5702479338842975
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 3
+  },
+  "bastion-destroyer-aft-flight-deck": {
+    "source": "vehicles/bastion-destroyer/aft-flight-deck",
+    "color_sha256": "8c30afe8fdbfd5a95769a5bc0b9086de1fe15dfb81fbc391278896d32b44bcc0",
+    "height_sha256": "599cbf1880ab0d9c8139f9a97bbb93f02b92e65a602f905bc56f467f56807649",
+    "size": [
+      2.802919708029197,
+      2.802919708029197
+    ],
+    "pivot": [
+      0.5390625,
+      0.5390625
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 3,
+    "sockets": {
+      "LandingSocket": [
+        0.0,
+        0.0,
+        0.18700000643730164
+      ]
+    }
   }
 }

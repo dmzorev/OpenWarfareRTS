@@ -17,6 +17,40 @@ public sealed partial class SimulationWorld
     private readonly List<uint> _upgradePass = [];
 
     private static int CompletedUpgrade(Entity actor) => actor.Has<UpgradeState>() ? actor.Get<UpgradeState>().Completed : -1;
+    private bool HasEquipment(Entity actor, string? equipment)
+    {
+        if (equipment is null) return true;
+        int installed = UnitDefinition.EquipmentOf(CompletedUpgrade(actor));
+        return installed != 0 && TypeOf(actor).UpgradeIndex(equipment) is >= 0 and var index &&
+            (installed & (1 << index)) != 0;
+    }
+
+    private int ActiveMounts(Entity actor)
+    {
+        var type = TypeOf(actor);
+        int enabled = type.EnabledMounts(CompletedUpgrade(actor));
+        if (IsSubmerged(actor))
+            for (int i = 0; i < type.Weapons.Count; i++)
+                if (type.Weapons[i].SurfaceOnly) enabled &= ~(1 << i);
+        return enabled;
+    }
+
+    private int WeaponCooldown(Entity actor, Combat.WeaponDefinition weapon)
+    {
+        int equipment = UnitDefinition.EquipmentOf(CompletedUpgrade(actor));
+        if (equipment == 0) return weapon.CooldownTicks;
+        var upgrades = TypeOf(actor).Upgrades;
+        int rate = 100;
+        for (int i = 0; i < upgrades.Count; i++)
+            if ((equipment & (1 << i)) != 0) rate = Math.Max(rate, upgrades[i].ReloadRate);
+        if (rate == 100) return weapon.CooldownTicks;
+        // Preserve the firing animation and burst spacing, shortening the idle
+        // reload by enough to achieve the configured rate for the full cycle.
+        long firing = weapon.WindupTicks + (long)(weapon.Burst - 1) * weapon.BurstIntervalTicks;
+        long cycle = ((weapon.CooldownTicks + firing) * 100 + rate - 1) / rate;
+        return (int)Math.Max(1L, cycle - firing);
+    }
+
     private static bool IsUpgrading(Entity actor) => actor.Has<UpgradeState>() && actor.Get<UpgradeState>().Work > 0;
     private static bool OwnsUpgradeProject(Entity actor, uint owner) => actor.Has<UpgradeState>() &&
         actor.Get<UpgradeState>() is { Project: >= 0 } project && project.Payer == owner;
@@ -48,11 +82,14 @@ public sealed partial class SimulationWorld
         uint owner = selectedTarget && command.Owner != 0 ? command.Owner : actor.Get<OwnershipState>().Owner;
         uint previousOwner = target.Get<OwnershipState>().Owner;
         if (variant < 0 || owner == 0 || !IsOnMap(actor) || !IsOnMap(target) || IsConstructing(actor) ||
-            IsConstructing(target) || target.Get<UpgradeState>().Completed is >= 0 and var completed &&
-                (!type.CanSwitchDrones || completed == variant))
+            IsConstructing(target))
         { RejectAction(command.TargetEntity); return; }
 
         var upgrade = type.Upgrades[variant];
+        var progress = target.Get<UpgradeState>();
+        if (!type.CanInstall(upgrade, new(progress.Completed < 0 ? null : type.Upgrades[progress.Completed].Id,
+            null, 0, 0, 0, UnitDefinition.EquipmentOf(progress.Completed))))
+        { RejectAction(command.TargetEntity); return; }
         if (target.Get<UpgradeState>() is { Project: >= 0 } existing)
         {
             if (existing.Payer != owner || existing.Project != variant || !upgrade.Support ||
@@ -220,7 +257,8 @@ public sealed partial class SimulationWorld
         }
         if (state.Work < upgrade.Ticks) return;
         uint payer = state.Payer;
-        state.Completed = state.Project;
+        state.Completed = upgrade.Group is null ? state.Project :
+            UnitDefinition.EncodeEquipment(UnitDefinition.EquipmentOf(state.Completed) | (1 << state.Project));
         ClearUpgradeProject(identity.Id, ref state);
         if (upgrade.DroneEscort is not null)
         {
@@ -271,7 +309,10 @@ public sealed partial class SimulationWorld
         var project = state.Project < 0 ? null : type.Upgrades[state.Project];
         var visual = completed;
         if (visual is not null && (visual.DroneEscort is null || type.States.Contains(visual.Id))) visualStates |= type.StateMask(visual.Id);
-        return new(completed?.Id, project?.Id, state.Payer, state.Work, project?.Ticks ?? 0);
+        int equipment = UnitDefinition.EquipmentOf(state.Completed);
+        for (int i = 0; i < type.Upgrades.Count; i++)
+            if ((equipment & (1 << i)) != 0) visualStates |= type.StateMask(type.Upgrades[i].Id);
+        return new(completed?.Id, project?.Id, state.Payer, state.Work, project?.Ticks ?? 0, equipment);
     }
 
     private static void WriteUpgrade(BinaryWriter writer, Entity actor)

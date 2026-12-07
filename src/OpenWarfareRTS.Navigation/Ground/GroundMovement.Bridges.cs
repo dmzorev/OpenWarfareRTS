@@ -122,7 +122,7 @@ public sealed partial class GroundMovement
             var target = actor.Get<MotionState>().Target;
             var exit = gate.Orient(next);
             int currentDepth = direction * gate.Orient(target).X;
-            if (currentDepth <= direction * exit.X || !StopAllowed(identity.Type, target)) return;
+            if (currentDepth <= direction * exit.X || !StopAllowed(actor, target)) return;
 
             // Fill the deepest available row first so parked members leave the remaining rows accessible.
             int bestIndex = -1, bestDepth = currentDepth, bestLateral = int.MaxValue;
@@ -148,7 +148,7 @@ public sealed partial class GroundMovement
                 int depth = direction * slot.X, lateral = Math.Abs(slot.Y - exit.Y);
                 if (depth <= currentDepth || depth < bestDepth ||
                     depth == bestDepth && (lateral > bestLateral || lateral == bestLateral && id.Value >= bestId)) continue;
-                if (!StopAllowed(identity.Type, motion.Target) || !ClearTerrain(index, next, motion.Target) ||
+                if (!StopAllowed(actor, motion.Target) || !ClearTerrain(index, next, motion.Target) ||
                     !ClearTerrain(index, target, motion.Target)) continue;
                 bestIndex = candidate;
                 bestDepth = depth;

@@ -198,9 +198,9 @@ try
         var armor = File.Exists(armorPath) ? ArmorCatalog.Load([new(armorPath, File.ReadAllText(armorPath))]) : null;
         var sources = new List<ContentSource> { new(path, fog ? FogScenario.AddVision(File.ReadAllText(path)) : File.ReadAllText(path)) };
         if (buildings || mapRequested) { var buildingPath = Path.Combine(Path.GetDirectoryName(path)!, "buildings.yaml"); sources.Add(new(buildingPath, File.ReadAllText(buildingPath))); }
-        catalog = UnitCatalog.Load(sources,
-            File.Exists(terrainPath) ? LocomotionCatalog.Load([new(terrainPath, File.ReadAllText(terrainPath))]) : null,
-            File.Exists(weaponPath) ? WeaponCatalog.Load([new(weaponPath, File.ReadAllText(weaponPath))], armor) : null, armor);
+        var locomotion = File.Exists(terrainPath) ? LocomotionCatalog.Load([new(terrainPath, File.ReadAllText(terrainPath))]) : null;
+        catalog = UnitCatalog.Load(sources, locomotion,
+            File.Exists(weaponPath) ? WeaponCatalog.Load([new(weaponPath, File.ReadAllText(weaponPath))], armor, locomotion) : null, armor);
     }
     Console.WriteLine("OPENRTS_CONTENT:" + JsonSerializer.Serialize(catalog.Summary));
     ContentSource ReadMapSource(string file)

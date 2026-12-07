@@ -1,0 +1,12 @@
+{
+  "tool": "ImageGen (built-in)",
+  "styleReference": {
+    "file": "sources/frigate/twin-fin-frigate.png",
+    "sha256": "8c1c4c991c610acf5a8bce9a0564e5bbc431d5a9d7ad4a0df97765393a2680ff"
+  },
+  "file": "sources/frigate/twin-fin-frigate-torpedo.png",
+  "width": 1536,
+  "height": 1024,
+  "sha256": "7640be858515402da919a6bee9e543758458e4975d3550b05290c9b495e0977b",
+  "prompt": "Create a companion production concept-art sheet for the exact fictional faceted frigate from the input image, for the OpenWarfare isometric RTS. Preserve its identity, proportions, sharp inverted bow, thin blue bridge visor, low sloped superstructure, the distinctive pair of aft-swept thick canted sensor fins abreast, short clear aft deck, existing stylized bow turret shell, charcoal blue-grey palette, magenta team-color inserts, amber lamps and clean beveled game geometry. Add two mirrored decorative deck pods aft of the fins, one near each outer shoulder, leaving a clear central strip and the aft edge visible. Each reads as an abstract fictional torpedo pod for a strategy game by having exactly two round closed dark end caps on its outboard face, a chunky chamfered armor shell, a thin magenta cap marking and a small recessed amber indicator. The pods are sealed visual props and rendered purely from the outside, with no mechanical or functional detail, no internals, no visible ammunition, no open caps, no firing, no diagram of operation, no specs or measurements, no resemblance to any existing real launcher. The pods should be low enough that the sensor fins remain the strongest silhouette.\nMatch the input landscape 2x2 format and dark slate backdrop, use generous gutters. Show the SAME redesigned vessel in four consistent views: upper left bow three-quarter orthographic afloat, upper right stern three-quarter orthographic afloat with deck and both mirrored pods readable, lower left exact overhead with bow left, lower right strict side elevation bow left including the keel with a thin muted teal waterline. Make pods clearly visible in overhead and stern-quarter while preserving the original vessel. Restrained calm teal swaths of water only in top row. No labels, lettering, ranks, flags, symbols, people or other ships. This should be a clean style-matched visual reference for an original game model."
+}

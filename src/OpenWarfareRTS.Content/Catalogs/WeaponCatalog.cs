@@ -10,7 +10,7 @@ public sealed class WeaponCatalog
 {
     public ReadOnlyDictionary<string, WeaponDefinition> Weapons { get; }
     private WeaponCatalog(Dictionary<string, WeaponDefinition> weapons) => Weapons = new(weapons);
-    public static WeaponCatalog Load(IEnumerable<ContentSource> sources, ArmorCatalog? armor = null)
+    public static WeaponCatalog Load(IEnumerable<ContentSource> sources, ArmorCatalog? armor = null, LocomotionCatalog? locomotion = null)
     {
         armor ??= ArmorCatalog.Empty;
         var definitions = DefinitionSet.Load(sources);
@@ -35,7 +35,9 @@ public sealed class WeaponCatalog
                 o.FriendlyFire, o.PassengerDamage, o.PassengerDamageSpill, new TargetCategories(o.Targets), o.SpatialTrajectory ?? false,
                 o.ExcludedTargets.Length == 0 ? null : new TargetCategories(o.ExcludedTargets), o.MinimumContact, o.Trajectory,
                 o.TrajectoryHeight, o.Homing, o.ScatterRadius, o.LaunchFan, o.MinRange, o.ConsumesSource, o.Versus,
-                o.Interceptable?.Compile(armor, node, id), o.TrackRadar)); }
+                o.Interceptable?.Compile(armor, node, id), o.TrackRadar,
+                o.RequiredTerrain is { } terrain ? (locomotion ?? throw new ArgumentException("RequiredTerrain needs a terrain catalog.")).TerrainIndex(terrain) : null,
+                o.VerticalLaunchTicks, o.SeeksOnTerrain)); }
             catch (ArgumentException error) { throw node.Error(id + ".Weapon", error.Message); }
         }
         return new(weapons);
@@ -47,11 +49,14 @@ public sealed class WeaponCatalog
         public bool? SpatialTrajectory { get; set; }
         public ProjectileTrajectory? Trajectory { get; set; }
         public int? TrajectoryHeight { get; set; }
+        public int VerticalLaunchTicks { get; set; }
+        public bool SeeksOnTerrain { get; set; }
         public bool? Homing { get; set; }
         public int ScatterRadius { get; set; }
         public int LaunchFan { get; set; }
         public SensorDisplay MinimumContact { get; set; } = SensorDisplay.Model;
         public bool TrackRadar { get; set; }
+        public string? RequiredTerrain { get; set; }
         public InterceptableOptions? Interceptable { get; set; }
         public int Range { get; set; } = 4096;
         public int MinRange { get; set; }

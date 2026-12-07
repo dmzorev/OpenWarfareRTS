@@ -37,7 +37,7 @@ public partial class Sandbox
 
     private bool UpgradeAvailable(EntityPose target, UpgradeDefinition upgrade, uint owner) =>
         owner != 0 && !target.Construction.Active && target.Upgrade.Project is null &&
-        (target.Upgrade.Completed is null || upgrade.DroneEscort is not null && target.Upgrade.Completed != upgrade.Id) &&
+        _catalog!.Units[target.UnitType].CanInstall(upgrade, target.Upgrade) &&
         (upgrade.ClaimNeutral ? target.Presentation.Owner == 0 &&
             (_catalog!.Units[target.UnitType].Supply?.Role != SupplyRole.Mine || target.Supply.Amount > 0) : target.Presentation.Owner == owner);
 
@@ -154,8 +154,9 @@ public partial class Sandbox
             button.Text = _terminal is not null
                 ? $"{label}\n{(building.Id == default ? upgrade.Cost.ToString("N0") : $"{100 * building.Upgrade.Work / building.Upgrade.Required}%")}"
                 : building.Id == default ? label : $"{label} {100 * building.Upgrade.Work / building.Upgrade.Required}%";
-            if (upgrade.DroneEscort is not null)
-                button.Modulate = poses.Any(p => p.Upgrade.Completed == upgrade.Id || p.Upgrade.Project == upgrade.Id)
+            if (upgrade.DroneEscort is not null || upgrade.Group is not null)
+                button.Modulate = poses.Any(p => p.Upgrade.Completed == upgrade.Id || p.Upgrade.Project == upgrade.Id ||
+                    _catalog!.Units[p.UnitType].HasEquipment(upgrade.Id, p.Upgrade))
                     ? ActiveButtonColor : Colors.White;
         }
         if (_upgradeButtons.TryGetValue("", out var cancel))

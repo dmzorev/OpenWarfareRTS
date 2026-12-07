@@ -16,11 +16,13 @@ public sealed class GameMap
     private readonly Source _source;
     private readonly TerrainLayout _layout;
     private readonly IReadOnlyList<MapSurfaceCell>? _surface;
+    private readonly HashSet<MapBridgeDeck> _waterUnderpasses = [];
     public UnitCatalog Catalog => _catalog;
     public string Id { get; }
     public string GameplayFingerprint { get; }
     public bool IsSkirmish { get; }
     public NavigationGrid Grid { get; }
+    public NavigationGrid? WaterBridgeFloor { get; }
     public IReadOnlyList<string> Slots { get; }
     public IReadOnlyList<string> TerrainIds { get; }
     public IReadOnlyList<string> VisualIds { get; }
@@ -36,8 +38,22 @@ public sealed class GameMap
         var terrainIds = data.Terrain.Palette.Select(id => (byte)catalog.Locomotion!.Terrains.IndexOf(id)).ToArray();
         _layout = new(data.Width, data.Height, data.Terrain.Cells.Select(i => terrainIds[i]), data.Visual.Cells.Select(i => data.Visual.Palette[i]));
         _surface = data.Surface;
-        Grid = _layout.CreateGrid(_surface, catalog.Locomotion,
-            data.Objects.Where(obj => obj.Bridge.HasValue).SelectMany(obj => obj.Bridge!.Value.Cells()));
+        var bridges = data.Objects.Where(obj => obj.Bridge.HasValue).Select(obj => obj.Bridge!.Value).ToArray();
+        Grid = _layout.CreateGrid(_surface, catalog.Locomotion, bridges.SelectMany(deck => deck.Cells()));
+        if (_surface is not null && catalog.Locomotion is { } locomotion && locomotion.Terrains.IndexOf("water") is >= 0 and var water)
+        {
+            foreach (var deck in bridges)
+                if (deck.Cells().All(cell => Grid.TerrainAt(Grid.Index(cell)) == water && _surface[Grid.Index(cell)].Elevation >= 1024))
+                    _waterUnderpasses.Add(deck);
+            if (_waterUnderpasses.Count > 0)
+            {
+                var floor = _surface.ToArray();
+                foreach (var deck in _waterUnderpasses)
+                    foreach (var cell in deck.Cells()) floor[Grid.Index(cell)] = default;
+                WaterBridgeFloor = _layout.CreateGrid(floor, locomotion,
+                    bridges.Where(deck => !_waterUnderpasses.Contains(deck)).SelectMany(deck => deck.Cells()));
+            }
+        }
         _slots = data.Slots.ToDictionary(s => s.Id, s => new Slot(s.Position is { } point ? OnGround(point) : default, s.Reverse), StringComparer.Ordinal);
         Slots = Array.AsReadOnly(_slots.Keys.Order(StringComparer.Ordinal).ToArray());
         _objects = data.Objects.Select(o => new Placed(o.Id, _types[UnitCatalog.MapTypeId(data.Id, o)], OnGround(o.Position),
@@ -51,6 +67,7 @@ public sealed class GameMap
     }
 
     public string VisualAt(int x, int y) => _layout.VisualAt(x, y);
+    public bool HasWaterUnderpass(MapBridgeDeck deck) => _waterUnderpasses.Contains(deck);
     public string? UpperVisualAt(int x, int y) => _surface?[Grid.Index(new(x, y))].UpperVisualId;
 
     private WorldPosition OnGround(WorldPosition point) => Grid.HasSurface ? point with { Elevation = Grid.SurfaceElevationAt(point) } : point;

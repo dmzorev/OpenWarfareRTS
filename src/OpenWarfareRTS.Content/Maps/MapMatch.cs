@@ -63,6 +63,9 @@ public sealed class MapMatch
                         $"Unit '{_catalog.Units[placement.Type].Id}' at ({placement.Position.X}, {placement.Position.Y}): {error.Message}");
                 }
             }
+            if (Map.WaterBridgeFloor is { } floor)
+                world.SetInitialBridgeUnderpasses(floor,
+                    Bridges.Where(bridge => Map.HasWaterUnderpass(bridge.Deck)).Select(bridge => bridge.Actor), workers);
             return world;
         }
         catch

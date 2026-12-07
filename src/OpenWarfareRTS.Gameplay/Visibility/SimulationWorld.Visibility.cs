@@ -148,7 +148,7 @@ public sealed partial class SimulationWorld
                 orders.ActiveOrder.Kind is not (UnitActionKind.Defend or UnitActionKind.Follow or UnitActionKind.ForceFire) &&
                 !IsVisible(owner, orders.ActiveOrder.Target))
             { orders.HasOrder = false; orders.CombatTarget = default; orders.OrderPhase = OrderPhase.Idle; Halt(i); CancelWindups(i); }
-            if (orders.CombatTarget.Value != 0 && !IsVisible(owner, orders.CombatTarget))
+            if (orders.CombatTarget.Value != 0 && TypeOf(e).TerrainSeeker is null && !IsVisible(owner, orders.CombatTarget))
             {
                 // The attack-move order consumes the lost target when it restores its route.
                 // The order update releases lost targets and resumes movement or returns to the defensive anchor.

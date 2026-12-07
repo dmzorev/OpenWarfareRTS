@@ -172,7 +172,7 @@ public sealed partial class GroundMovement
                     var identity = guard.Get<EntityIdentity>();
                     var body = _state._profiles[identity.Type].Body;
                     var point = exit with { Y = exit.Y + side * (2 * alley.CellSize + (blockers.Count - j) * spacing) };
-                    if (!StopAllowed(identity.Type, point) || !ClearTerrain(index, guard.Get<SpatialState>().Position, exit) ||
+                    if (!StopAllowed(guard, point) || !ClearTerrain(index, guard.Get<SpatialState>().Position, exit) ||
                         !ClearTerrain(index, exit, point) || !_motion.ClearPlacement(point, out _, body, identity.Id))
                     { clear = false; break; }
                     parking[j] = point;

@@ -61,9 +61,9 @@ public sealed partial class SimulationWorld
 
     private bool SpatialTerrainClear(WorldPosition from, WorldPosition to) => SpatialTerrainHit(from, to) == 65537;
 
-    private int SpatialTerrainHit(WorldPosition from, WorldPosition to, bool profile = false)
+    private int SpatialTerrainHit(WorldPosition from, WorldPosition to, bool profile = false, byte? requiredTerrain = null)
     {
-        if (CombatTerrain() is not { } grid) return 65537;
+        if (CombatTerrain() is not { } grid) return requiredTerrain.HasValue ? 0 : 65537;
         int size = grid.CellSize;
         if (Math.Min(from.X, to.X) < 0 || Math.Min(from.Y, to.Y) < 0 || Math.Max(from.X, to.X) >= Width || Math.Max(from.Y, to.Y) >= Depth) return 0;
         int x = from.X / size, y = from.Y / size, ex = to.X / size, ey = to.Y / size;
@@ -72,7 +72,7 @@ public sealed partial class SimulationWorld
         long ax = Math.Abs(dx), ay = Math.Abs(dy);
         long tx = sx > 0 ? (long)(x + 1) * size - from.X : from.X - (long)x * size;
         long ty = sy > 0 ? (long)(y + 1) * size - from.Y : from.Y - (long)y * size;
-        bool relief = grid.HasCliffs || profile || _underpassNavigation is not null;
+        bool relief = grid.HasCliffs || profile || _underpassNavigation is not null || requiredTerrain.HasValue;
         int first = BridgeSlabHit(from, to);
         while (true)
         {
@@ -90,6 +90,23 @@ public sealed partial class SimulationWorld
         {
             int cell = cy * grid.Width + cx;
             var bounds = new WorldBox(cx * size, cy * size, (cx + 1) * size, (cy + 1) * size);
+            if (requiredTerrain is byte terrain)
+            {
+                bool lowerBlocked = grid.TerrainAt(cell) != terrain, upperBlocked = grid.TerrainAt(cell, upper: true) != terrain;
+                int low = 0, high = Math.Min(first, 65536);
+                if ((lowerBlocked || upperBlocked) &&
+                    ClipAxis(from.X, dx, bounds.MinX, bounds.MaxX, ref low, ref high) &&
+                    ClipAxis(from.Y, dy, bounds.MinY, bounds.MaxY, ref low, ref high))
+                {
+                    var cut = grid.SurfaceCutAt(cell);
+                    long start = cut.SignedDistance(from.X - bounds.MinX, from.Y - bounds.MinY, size);
+                    long end = cut.SignedDistance(to.X - bounds.MinX, to.Y - bounds.MinY, size);
+                    if (lowerBlocked && upperBlocked ||
+                        (lowerBlocked ? AtMost(start, end - start, -1, ref low, ref high) :
+                            AtMost(-start, start - end, 0, ref low, ref high)))
+                        first = low;
+                }
+            }
             int surface = grid.SurfaceAt(cell).Elevation;
             if (grid.IsCliff(cell))
             {
@@ -155,7 +172,11 @@ public sealed partial class SimulationWorld
     {
         var weapon = shot.Weapon;
         int duration = Math.Max(4, (shot.InitialDistance + weapon.ProjectileSpeed - 1) / weapon.ProjectileSpeed);
-        int age = (int)Math.Min(Tick - shot.BornTick, duration);
+        long elapsed = Tick - shot.BornTick;
+        int rise = Math.Min(weapon.TrajectoryHeight / 3, weapon.VerticalLaunchTicks * weapon.ProjectileSpeed);
+        if (elapsed <= weapon.VerticalLaunchTicks && weapon.VerticalLaunchTicks > 0)
+            return shot.Position with { Elevation = shot.LaunchElevation + (int)(rise * elapsed / weapon.VerticalLaunchTicks) };
+        int age = (int)Math.Min(elapsed - weapon.VerticalLaunchTicks, duration);
         int remainingTicks = duration - age + 1;
         ulong squared = (ulong)DistanceSquared(shot.Position, shot.Destination);
         int distance = (int)SquareRoot(squared);
@@ -175,8 +196,9 @@ public sealed partial class SimulationWorld
         }
         const long one = 65536;
         long t = age * one / duration;
-        long height = weapon.TrajectoryHeight;
-        long baseline = shot.LaunchElevation + (shot.Destination.Elevation - (long)shot.LaunchElevation) * t / one;
+        long height = weapon.TrajectoryHeight - rise;
+        long from = shot.LaunchElevation + rise;
+        long baseline = from + (shot.Destination.Elevation - from) * t / one;
         long elevation = weapon.Trajectory switch
         {
             ProjectileTrajectory.Arc => baseline + 4 * height * t * (one - t) / (one * one),

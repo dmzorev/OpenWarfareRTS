@@ -8,7 +8,7 @@
 ^hovercraft-model:
   Inherits: ^naval-model
   Model:
-    Scale: 0.82
+    Scale: 0.41
     WaterDraft: 0.095
     States:
       ramp-open: {}
@@ -71,7 +71,7 @@ stern-ramp-shuttle:
 ^corvette-model:
   Inherits: ^armed-naval-model
   Model:
-    Scale: 0.9
+    Scale: 0.45
     WaterDraft: 0.32
     Parts:
       turret:
@@ -99,7 +99,7 @@ escort-corvette:
         HeightAtlas: res://assets/units/isometric/naval/escort-corvette-height.png
         Size: [6.218978, 6.218978]
         Pivot: [0.577465, 0.577465]
-      turret: { Offset: [0, -1.669] }
+      turret: {"Resource": "res://resources/units/isometric/naval/escort-frigate-aa-turret.tres", "HeightAtlas": "res://assets/units/isometric/naval/escort-frigate-aa-turret-height.png", "Size": [1.5985401459854016, 1.5985401459854016], "Pivot": [0.6986301369863014, 0.6986301369863014], "Facings": 32, "Offset": [0, -1.669]}
 
 escort-corvette-missile:
   Inherits: escort-corvette
@@ -123,7 +123,7 @@ faceted-corvette-missile:
 faceted-destroyer:
   Inherits: ^armed-naval-model
   Model:
-    Scale: 0.95
+    Scale: 0.475
     WaterDraft: 0.365
     Parts:
       body:
@@ -142,10 +142,11 @@ faceted-destroyer:
 low-profile-submarine:
   Inherits: ^naval-model
   Model:
-    Scale: 0.80
+    Scale: 0.46
     WaterDraft: 0.825
     States:
-      submerged: { Tint: [0.42, 0.69, 0.80], Opacity: 0.76 }
+      submerged: {}
+      active-sonar: {}
     Parts:
       body:
         Resource: res://resources/units/isometric/naval/low-profile-submarine.tres
@@ -153,22 +154,14 @@ low-profile-submarine:
         Size: [6.810219, 6.788321]
         Pivot: [0.578778, 0.580645]
         Facings: 32
-        HiddenWhen: [submerged]
-      submerged:
-        Resource: res://resources/units/isometric/naval/low-profile-submarine-submerged.tres
-        HeightAtlas: res://assets/units/isometric/naval/low-profile-submarine-height.png
-        Size: [6.810219, 6.788321]
-        Pivot: [0.578778, 0.580645]
-        Facings: 32
-        VisibleWhen: [submerged]
     Animations:
-      idle: { Parts: [body, submerged] }
-      fire: { Sequence: stand, Parts: [body, submerged], Flash: 0.12 }
+      fire: { Sequence: stand, Parts: [body], Flash: 0.12 }
+      launch-missile: { Sequence: stand, Parts: [body], Facing: Body, LaunchLocal: [0, 0.53, 0] }
 
 naval-shipyard:
   Inherits: ^naval-model
   Model:
-    Scale: 0.95
+    Scale: 0.665
     WaterDraft: 0.26
     States:
       working: {}
@@ -186,3 +179,31 @@ naval-shipyard:
     Animations:
       construct: { Sequence: stand, Parts: [body], OpacityFrom: 0.25 }
       produce: { Sequence: working, Parts: [body] }
+
+naval-mine:
+  Inherits: ^naval-model
+  Model:
+    Scale: 0.9
+    WaterDraft: 0.51
+    Animations:
+      fire: { Sequence: stand, Parts: [body] }
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/naval/naval-mine.tres
+        HeightAtlas: res://assets/units/isometric/naval/naval-mine-height.png
+        Size: [1.0072992700729928, 1.0291970802919708]
+        Pivot: [0.7391304347826086, 0.7446808510638298]
+        Facings: 32
+
+sensor-buoy:
+  Inherits: ^naval-model
+  Model:
+    Scale: 0.75
+    WaterDraft: 0.211
+    Parts:
+      body:
+        Resource: res://resources/units/isometric/naval/sensor-buoy.tres
+        HeightAtlas: res://assets/units/isometric/naval/sensor-buoy-height.png
+        Size: [1.664233576642336, 1.664233576642336]
+        Pivot: [0.631578947368421, 0.631578947368421]
+        Facings: 32

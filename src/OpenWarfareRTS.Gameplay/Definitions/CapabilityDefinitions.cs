@@ -23,9 +23,13 @@ public sealed record SpatialDefinition
     public bool Movable { get; }
     public BodyShape Body => Locomotor.Body;
     public FootprintDefinition? Footprint { get; }
-    public SpatialDefinition(Locomotor? locomotor = null, bool movable = true, BodyShape? body = null, FootprintDefinition? footprint = null)
+    public int TurnRate { get; }
+    public SpatialDefinition(Locomotor? locomotor = null, bool movable = true, BodyShape? body = null, FootprintDefinition? footprint = null,
+        int turnRate = 0)
     {
         if (footprint is not null && movable) throw new ArgumentException("Footprints belong to immobile objects.", nameof(footprint));
+        if (turnRate is < 0 or > 512 || turnRate != 0 && !movable) throw new ArgumentOutOfRangeException(nameof(turnRate));
+        TurnRate = turnRate;
         Locomotor = (locomotor ?? Locomotor.Default).WithBody(footprint is not null ? BodyShape.None : body ?? locomotor?.Body ?? BodyShape.Default);
         Movable = movable; Footprint = footprint;
     }
@@ -84,6 +88,8 @@ public sealed record ArmamentDefinition
         var mounts = (weapons ?? []).ToArray();
         if (mounts.Length > 8 || mounts.Any(m => m is null || m.Weapon is null || string.IsNullOrWhiteSpace(m.Id) || m.TurnRate is < 0 or > 512) || mounts.Select(m => m.Id).Distinct(StringComparer.Ordinal).Count() != mounts.Length)
             throw new ArgumentException("Entities allow up to eight uniquely named weapon mounts.");
+        if (mounts.Any(m => m.Weapon.SeeksOnTerrain) && mounts.Length != 1)
+            throw new ArgumentException("A terrain seeker must be the sole weapon on its actor.");
         var skills = (abilities ?? []).ToArray();
         if (skills.Any(a => a is null)) throw new ArgumentException("Abilities cannot be null.");
         Array.Sort(skills, (a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));
@@ -92,6 +98,26 @@ public sealed record ArmamentDefinition
             throw new ArgumentException("Abilities require unique IDs, known distinct mounts and bounded counts.");
         foreach (var a in skills)
         {
+            if (a.Kind == AbilityKind.Submerge)
+            {
+                if (a.GroundTarget || a.AutoCast || a.Mount != "" || !a.SubmergeTerrain.HasValue || a.DurationTicks is < 1 or > 1000)
+                    throw new ArgumentException("Submerge requires a terrain and a duration of 1..1000 ticks.");
+                continue;
+            }
+            if (a.SubmergeTerrain.HasValue) throw new ArgumentException("SubmergeTerrain requires a submerge ability.");
+            if (a.Kind == AbilityKind.ActiveSonar)
+            {
+                if (a.GroundTarget || a.AutoCast || a.Mount != "" || !skills.Any(s => s.Kind == AbilityKind.Submerge))
+                    throw new ArgumentException("Active sonar requires a submarine and takes no targets.");
+                continue;
+            }
+            if (a.Kind == AbilityKind.Deploy)
+            {
+                if (!a.GroundTarget || a.AutoCast || a.Mount != "" || string.IsNullOrWhiteSpace(a.DeployUnit) ||
+                    a.Range is < 256 or > 8192 || a.Cost is < 0 or > 1000000000)
+                    throw new ArgumentException("Deployment requires a unit and a bounded range and cost.");
+                continue;
+            }
             if (a.Kind == AbilityKind.Recon)
             {
                 if (!a.GroundTarget || a.AutoCast || a.Mount != "" ||
@@ -112,8 +138,8 @@ public sealed record ArmamentDefinition
             if (a.GroundTarget && (w.Effect == WeaponEffect.Repair || w.Projectile == ProjectileKind.Missile || w.SplashRadius == 0))
                 throw new ArgumentException("Ground abilities require splash and cannot repair or home.");
         }
-        if (skills.Where(a => a.Kind is AbilityKind.Build or AbilityKind.Harvest).GroupBy(a => a.Kind).Any(group => group.Count() > 1))
-            throw new ArgumentException("Only one ability of each construction or supply kind is supported.");
+        if (skills.Where(a => a.Kind is AbilityKind.Build or AbilityKind.Harvest or AbilityKind.Submerge or AbilityKind.ActiveSonar).GroupBy(a => a.Kind).Any(group => group.Count() > 1))
+            throw new ArgumentException("Only one ability of each construction, supply or submerge kind is supported.");
         Weapons = Array.AsReadOnly(mounts); Abilities = Array.AsReadOnly(skills);
     }
 }

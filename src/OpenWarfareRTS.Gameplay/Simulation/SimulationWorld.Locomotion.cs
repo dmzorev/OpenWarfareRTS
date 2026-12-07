@@ -26,8 +26,12 @@ public sealed partial class SimulationWorld
 
     private bool StopAllowed(int unitType, WorldPosition position) =>
         _types[unitType].Flight is not null || _construction?.SiteStopClear(position, _types[unitType].Body) != false &&
-        (_navigation is null ? _types[unitType].Locomotor.Rules[0].CanStop :
-            TerrainGeometry.CanStop(GroundGrid(position), position, _types[unitType].Body, _types[unitType].Locomotor));
+        (_navigation is null ? _types[unitType].Locomotor.Rules[0].CanStop : CanStopOnSurface(_types[unitType], position));
+
+    private bool CanStopOnSurface(UnitDefinition type, WorldPosition position) =>
+        TerrainGeometry.CanStop(GroundGrid(position), position, type.Body, type.Locomotor) ||
+        _underpassNavigation is { } lower && !IsUnderpassCell(position) &&
+        TerrainGeometry.CanStop(lower.Grid, position, type.Body, type.Locomotor);
 
     private WorldPosition GroundPosition(WorldPosition point, int fallback, NavigationGrid? grid = null) =>
         GroundMovement.GroundPosition(point, fallback, grid ?? (_navigation is null ? null : GroundGrid(point)));

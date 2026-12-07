@@ -11,18 +11,19 @@ internal sealed class SpriteBatch
     internal int Capacity => _buffer.Length / 20;
     private readonly Texture2D _texture;
     private readonly Texture2D? _heightAtlas;
+    private readonly float _heightRange;
     private readonly Rect2 _region;
     private readonly bool _teamPaint;
     private const string AlphaCutout = "ALPHA_SCISSOR_THRESHOLD = 0.08;";
     private static Shader? _translucentShader, _occludedShader, _visibleSpriteShader;
     internal bool HasHeightAtlas => _heightAtlas is not null;
-    internal SpriteBatch Translucent() => new(_texture, _region, _teamPaint, translucent: true, heightAtlas: _heightAtlas);
-    internal SpriteBatch Occluded() => new(_texture, _region, _teamPaint, translucent: true, occluded: true, heightAtlas: _heightAtlas);
+    internal SpriteBatch Translucent() => new(_texture, _region, _teamPaint, translucent: true, heightAtlas: _heightAtlas, heightRange: _heightRange);
+    internal SpriteBatch Occluded() => new(_texture, _region, _teamPaint, translucent: true, occluded: true, heightAtlas: _heightAtlas, heightRange: _heightRange);
     internal SpriteBatch(Texture2D texture, Rect2 region, bool teamPaint, bool translucent = false, bool occluded = false, int priority = 0,
-        Texture2D? heightAtlas = null)
+        Texture2D? heightAtlas = null, float heightRange = 2)
     {
         _texture = texture; _region = region; _teamPaint = teamPaint;
-        _heightAtlas = heightAtlas;
+        _heightAtlas = heightAtlas; _heightRange = heightRange;
         var opaque = GD.Load<Shader>("res://shaders/team_sprite.gdshader");
         var shader = opaque;
         // Cutout sprites stay in the opaque pass; fading sprites need alpha blending.
@@ -32,7 +33,7 @@ internal sealed class SpriteBatch
         {
             Code = shader.Code.Replace("cull_disabled;", "cull_disabled, depth_test_inverted, depth_draw_never;")
                 .Replace("* COLOR.rgb;", "* COLOR.rgb * vec3(0.57, 0.62, 0.69);")
-                .Replace("sample_color.a * COLOR.a;", "sample_color.a * COLOR.a * 0.58;")
+                .Replace("sample_color.a * COLOR.a * visibility;", "sample_color.a * COLOR.a * visibility * 0.58;")
         };
         var material = MakeMaterial(shader, priority);
         if (occluded)
@@ -58,13 +59,14 @@ internal sealed class SpriteBatch
             if (_heightAtlas is not null)
             {
                 result.SetShaderParameter("height_atlas", _heightAtlas);
+                result.SetShaderParameter("height_range", _heightRange);
                 result.SetShaderParameter("geometric_waterline", true);
             }
             return result;
         }
     }
     internal void Clear() => Count = 0;
-    internal void Add(Vector3 position, float angle, Vector2 size, Color tint, Color team, float? waterline = null)
+    internal void Add(Vector3 position, float angle, Vector2 size, Color tint, Color team, float? waterline = null, float dive = 0)
     {
         if (Count >= Capacity)
         {
@@ -73,8 +75,8 @@ internal sealed class SpriteBatch
         }
         int i = Count++ * 20; float c = MathF.Cos(angle), s = MathF.Sin(angle);
         // Godot's MultiMesh buffer stores three row-major transform rows, then color and custom data.
-        _buffer[i] = c * size.X; _buffer[i + 1] = 0; _buffer[i + 2] = -s * size.Y; _buffer[i + 3] = position.X;
-        // The quad has no local Y extent, so that scale component carries the per-instance waterline.
+        // The quad has no local Y extent, so that basis column carries the dive blend and waterline.
+        _buffer[i] = c * size.X; _buffer[i + 1] = dive; _buffer[i + 2] = -s * size.Y; _buffer[i + 3] = position.X;
         _buffer[i + 4] = 0; _buffer[i + 5] = waterline is { } cut ? 5 + Math.Clamp(cut, -3f, 3f) : 1;
         _buffer[i + 6] = 0; _buffer[i + 7] = position.Y;
         _buffer[i + 8] = s * size.X; _buffer[i + 9] = 0; _buffer[i + 10] = c * size.Y; _buffer[i + 11] = position.Z;

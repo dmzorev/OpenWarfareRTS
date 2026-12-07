@@ -12,7 +12,7 @@ public partial class Sandbox
     private UnitCatalog LoadRampCatalog()
     {
         var locomotion = LocomotionCatalog.Load(_manifest.Terrain.Append(_manifest.Files.Read("labs/ramp-locomotors.yaml")));
-        var weapons = WeaponCatalog.Load(_manifest.Weapons, _manifest.Armor);
+        var weapons = WeaponCatalog.Load(_manifest.Weapons, _manifest.Armor, locomotion);
         return UnitCatalog.Load(_manifest.Rules.Append(_manifest.Files.Read("labs/ramp-units.yaml")), locomotion, weapons, _manifest.Armor);
     }
 

@@ -20,6 +20,7 @@ public sealed partial class SimulationWorld
         public WeaponDefinition Weapon;
         public HoverEndpoints Hover;
         public int LaunchElevation;
+        public byte LaunchSubmergence;
         public ProjectileDeparture Departure;
         public ProjectileLaunch? LaunchAnchor;
         public FacingDirection FanDirection;
@@ -34,7 +35,9 @@ public sealed partial class SimulationWorld
         var spatial = actor.Get<SpatialState>();
         var origin = spatial.Position;
         var motion = new FacingDirection(origin.X - spatial.Previous.X, origin.Y - spatial.Previous.Y);
-        var body = TypeOf(actor).Flight is null && motion != default ? motion : actor.Get<PresentationState>().BodyFacing;
+        var type = TypeOf(actor).Definition;
+        var body = actor.Get<PresentationState>().BodyFacing;
+        if (type.Flight is null && motion != default) body = TurnBody(body, motion, type.Spatial!.TurnRate);
         return new(Tick, actor.Get<EntityIdentity>().Id, origin, body, facing);
     }
 
@@ -71,12 +74,18 @@ public sealed partial class SimulationWorld
         long interceptTarget = 0, bool forced = false)
     {
         var actor = _entityHandles[source];
+        byte launchSubmergence = 0;
+        if (actor.Has<SubmergenceState>())
+        {
+            ref var dive = ref actor.Get<SubmergenceState>();
+            launchSubmergence = (byte)(dive.DepthAt(Tick) * byte.MaxValue / dive.Duration);
+        }
         _projectiles.Add(new() { Id = checked(_nextProjectileId++), BornTick = Tick, Source = actor.Get<EntityIdentity>().Id,
             InterceptTarget = interceptTarget, Health = weapon.Interceptable?.Health ?? 0, Forced = forced,
             Target = target < 0 ? default : _entityHandles[target].Get<EntityIdentity>().Id,
             Owner = actor.Get<OwnershipState>().Owner, UnitType = weaponUnitType, Mount = mount, Previous = muzzle, Position = muzzle,
             Destination = destination, Weapon = weapon, Remaining = weapon.TravelLimit, Hover = hover, LaunchElevation = muzzle.Elevation,
-            Departure = departure, FanDirection = fan,
+            Departure = departure, FanDirection = fan, LaunchSubmergence = launchSubmergence,
             LaunchAnchor = departure == default ? null :
                 new(muzzle, Math.Max(1, ProjectileTravel(muzzle, destination, weapon.SpatialTrajectory)), observers),
             InitialDistance = Math.Max(1, (int)SquareRoot((ulong)DistanceSquared(muzzle, destination))) });
@@ -117,7 +126,7 @@ public sealed partial class SimulationWorld
             // Round distance upwards so rounding cannot extend a missile's fuel budget.
             shot.Remaining -= Math.Max(1, ProjectileTravel(shot.Position, next, spatial));
             // shortcut: wall effects use the segment start; calculate exact entry when impact placement matters.
-            bool traceTerrain = weapon.HasFlightProfile || TracesCliffRelief(weapon) || _underpassNavigation is not null;
+            bool traceTerrain = weapon.HasFlightProfile || TracesCliffRelief(weapon) || _underpassNavigation is not null || weapon.RequiredTerrain.HasValue;
             if (!traceTerrain && CombatTerrain() is { } grid &&
                 !(spatial ? SpatialTerrainClear(shot.Position, next) : TerrainGeometry.Clear(grid, shot.Position, next, 0)))
             { Hit(shot, default, shot.Position); continue; }
@@ -125,7 +134,8 @@ public sealed partial class SimulationWorld
             var hit = weapon.Projectile == ProjectileKind.Grenade ? default :
                 TraceProjectileHit(weapon, shot.Source, shot.Owner, shot.Position, next, swept: true, out fraction,
                     forcedTarget: shot.Forced ? shot.Target : default);
-            int wall = traceTerrain ? SpatialTerrainHit(shot.Position, next, profile: weapon.HasFlightProfile) : 65537;
+            int wall = traceTerrain ? SpatialTerrainHit(shot.Position, next, profile: weapon.HasFlightProfile,
+                requiredTerrain: weapon.RequiredTerrain) : 65537;
             if (wall <= 65536 && wall <= fraction)
             { Hit(shot, default, SpatialInterpolate(shot.Position, next, wall)); continue; }
             if (hit.Value != 0 && fraction <= 65536)
@@ -287,6 +297,7 @@ public sealed partial class SimulationWorld
                 Projection = shot.Hover == HoverEndpoints.None ? default :
                     new(shot.Hover, shot.LaunchElevation, shot.Destination, shot.Weapon.TravelLimit - shot.Remaining),
                 Departure = shot.Departure,
+                LaunchSubmergence = shot.LaunchSubmergence,
                 LaunchProjection = launchProjection,
                 LaunchObservers = shot.LaunchAnchor?.Observers ?? 0
             };

@@ -7,7 +7,7 @@ namespace OpenWarfareRTS.Content;
 public sealed record MountedRocketStyle(double ChassisOffset, double TailOffset, double Height, double LaunchPitch, bool FollowsBody);
 public sealed record EffectStyle(double[] Color, double Size, double[] ImpactColor, double ImpactSize, int DurationTicks,
     double BeamWidth, string? ProjectileTexture = null, double SmokeSize = 0.12, int SmokeTicks = 15,
-    MountedRocketStyle? MountedRocket = null, string? ProjectileModel = null);
+    MountedRocketStyle? MountedRocket = null, string? ProjectileModel = null, bool BubbleTrail = false);
 
 /// <summary>Adapter-only presentation keyed by semantic weapon ID; excluded from gameplay hashes.</summary>
 public sealed class EffectCatalog
@@ -34,7 +34,7 @@ public sealed class EffectCatalog
                 throw node.Error(id + ".Effect.MountedRocket", "A mounted rocket requires a projectile texture or model.");
             result.Add(id, new(o.Color, o.Size, o.ImpactColor, o.ImpactSize, o.DurationTicks, o.BeamWidth, o.ProjectileTexture,
                 o.SmokeSize, o.SmokeTicks, rocket is null ? null :
-                new(rocket.ChassisOffset, rocket.TailOffset, rocket.Height, rocket.LaunchPitch, rocket.FollowsBody), o.ProjectileModel));
+                new(rocket.ChassisOffset, rocket.TailOffset, rocket.Height, rocket.LaunchPitch, rocket.FollowsBody), o.ProjectileModel, o.BubbleTrail));
         }
         return new(result);
     }
@@ -48,6 +48,7 @@ public sealed class EffectCatalog
         [Range(0.01, 1)] public double BeamWidth { get; set; } = 0.04;
         public string? ProjectileTexture { get; set; }
         public string? ProjectileModel { get; set; }
+        public bool BubbleTrail { get; set; }
         [Range(0.01, 4)] public double SmokeSize { get; set; } = 0.12;
         [Range(1, 120)] public int SmokeTicks { get; set; } = 15;
         public RocketOptions? MountedRocket { get; set; }

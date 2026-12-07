@@ -11,6 +11,7 @@ public sealed partial class CombatEffectsView
     private readonly EffectCatalog _effects;
     private readonly ModelDefinition?[] _models;
     private readonly List<WorldEvent> _events = [];
+    private readonly ColoredMeshBatch? _bubbles;
     private readonly Dictionary<EntityId, EntityPose> _workSources = [];
     private readonly Dictionary<string, (ColoredMeshBatch Batch, float Aspect)> _projectileSprites = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (ColoredMeshBatch Batch, float HalfLength)> _projectileModels = new(StringComparer.Ordinal);
@@ -55,6 +56,11 @@ public sealed partial class CombatEffectsView
             AddProjectileLight(new Vector3(-29, 136, 0), 0.45f);
         }
         _hasMountedRockets = effects.Weapons.Values.Any(style => style.MountedRocket is not null);
+        if (effects.Weapons.Values.Any(style => style.BubbleTrail))
+        {
+            _bubbles = CreateBubbles();
+            Node.AddChild(_bubbles.Node);
+        }
         Node.AddChild(_rounds.Node); Node.AddChild(_beams.Node); Node.AddChild(_impacts.Node); Node.AddChild(_smoke.Node);
     }
     public void Accept(WorldEvent value)
@@ -63,6 +69,7 @@ public sealed partial class CombatEffectsView
     {
         _events.Clear();
         _puffs.Clear();
+        _bubbleTrail.Clear();
         _lastSmokeTick = -1;
     }
     public void Apply(ReadOnlySpan<ProjectilePose> shots, float alpha, long tick, float flightSurface = 0,
@@ -73,8 +80,8 @@ public sealed partial class CombatEffectsView
         _rounds.Clear(); _beams.Clear(); _impacts.Clear(); ProjectileCount = shots.Length;
         foreach (var sprite in _projectileSprites.Values) sprite.Batch.Clear();
         foreach (var model in _projectileModels.Values) model.Batch.Clear();
-        if (tick < _lastSmokeTick) _puffs.Clear();
-        bool emitSmoke = tick != _lastSmokeTick;
+        if (tick < _lastSmokeTick) { _puffs.Clear(); _bubbleTrail.Clear(); }
+        bool emitTrail = tick != _lastSmokeTick;
         _lastSmokeTick = tick;
         double time = tick + alpha;
         var eye = cameraBack ?? Vector3.Up;
@@ -103,7 +110,9 @@ public sealed partial class CombatEffectsView
                     distance > 0 ? distance / (distance + point.DistanceTo(destination)) : 0);
             }
             var forward = previous.DirectionTo(current);
-            if (forward == Vector3.Zero) forward = new(MathF.Sin(heading), 0, MathF.Cos(heading));
+            if (forward == Vector3.Zero)
+                forward = weapon.VerticalLaunchTicks > 0 && tick <= shot.Departure.Tick + weapon.VerticalLaunchTicks
+                    ? Vector3.Up : new(MathF.Sin(heading), 0, MathF.Cos(heading));
             bool handThrown = weapon.Projectile == ProjectileKind.Grenade && LaunchAnimation(shot.UnitType, shot.Mount)?.LaunchLocal is not null;
             if (shot.LaunchProjection is { PreviousWeight: > 0 } anchor &&
                 LaunchVisual(shot.UnitType, shot.Mount, shot.Departure, style, forward) is { } launch)
@@ -119,17 +128,30 @@ public sealed partial class CombatEffectsView
                         ? launch.Direction.Slerp(tangent, alpha) : tangent;
                 else if (anchor.Origin.HasValue) forward = launch.Direction;
             }
+            if (style.BubbleTrail)
+            {
+                float dive = SpriteWorldView.SubmergenceBlend(shot.LaunchSubmergence / (float)byte.MaxValue);
+                var offset = _overlayOffset * BubbleDepthOffset + Vector3.Up *
+                    (dive * SpriteWorldView.SubmergenceTravel * ModelScale(shot.UnitType, shot.Departure.Source));
+                previous -= offset;
+                current -= offset;
+            }
             var point = previous.Lerp(current, alpha);
             float size = (float)style.Size;
             if (style.ProjectileModel is not null || style.ProjectileTexture is not null) ProjectileVisual(style, point, forward, eye);
             else _rounds.Add(point, new(size, size, handThrown ? size : size * 1.7f), PitchBasis(forward, eye), Color(style.Color));
-            if (weapon.Projectile == ProjectileKind.Missile)
+            if (style.BubbleTrail)
             {
-                if (emitSmoke) EmitSmoke(point - forward * size, style, time);
+                if (emitTrail) EmitBubbles(previous, current, forward, size, shot.Id, tick);
+            }
+            else if (weapon.Projectile == ProjectileKind.Missile)
+            {
+                if (emitTrail) EmitSmoke(point - forward * size, style, time);
             }
             else if (!handThrown) Beam(previous, point, (float)style.BeamWidth, Color(style.Color, 0.5f));
         }
         PublishSmoke(time);
+        PublishBubbles(time, observation);
         _workSources.Clear();
         bool sourcesLoaded = false;
         int write = 0;
@@ -148,7 +170,7 @@ public sealed partial class CombatEffectsView
             float phase = (float)(age / style.DurationTicks); var weapon = _units.Units[value.UnitType].Weapons[value.Mount].Weapon;
             if (value.Kind == WorldEventKind.WeaponFired)
             {
-                if (weapon.ConsumesSource) continue;
+                if (weapon.ConsumesSource || style.BubbleTrail) continue;
                 if (weapon.Projectile == ProjectileKind.Grenade &&
                     LaunchAnimation(value.UnitType, value.Mount)?.LaunchLocal is not null)
                     continue;

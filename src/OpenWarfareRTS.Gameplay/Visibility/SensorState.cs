@@ -7,7 +7,7 @@ internal sealed partial class SensorState
     internal readonly record struct Concealment(int Channel, int Counter, byte? Terrain);
     internal readonly record struct ConcealmentRule(Concealment Gate, ConditionRequirement? Condition);
     internal sealed record Detector(int Channel, int Signature, int Range, SensorDisplay Display,
-        LiveObservationFields Fields, int[] Counters);
+        LiveObservationFields Fields, int[] Counters, string? RequiredEquipment, ConditionRequirement? Condition);
     internal sealed record Recipe(int[] Signatures, ConcealmentRule[] Concealments, Detector[] Detectors);
     internal readonly record struct Grant(long Token, long ExpiresAt, int Signature, bool Suppress, Concealment? Concealment);
     internal readonly record struct Observation(SensorDisplay Display, LiveObservationFields Fields);
@@ -56,7 +56,7 @@ internal sealed partial class SensorState
             ? new Recipe([Visual], [], [])
             : new Recipe(s.Signatures.Select(NameId).ToArray(), s.Concealments.Select(c => new ConcealmentRule(Compile(c), c.Condition)).ToArray(),
                 s.Detectors.Select(d => new Detector(NameId(d.Channel), NameId(d.Signature), d.Range, d.Display,
-                    d.Fields, d.Counters.Select(NameId).ToArray())).ToArray())).ToArray();
+                    d.Fields, d.Counters.Select(NameId).ToArray(), d.RequiredEquipment, d.Condition)).ToArray())).ToArray();
     }
 
     internal int PlayerSlot(uint player)

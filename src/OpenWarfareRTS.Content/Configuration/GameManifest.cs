@@ -80,9 +80,12 @@ public sealed class GameManifest
 
     public ContentSource? ReadTerrainArtwork() => TerrainArtworkPath is { } path ? Files.Read(path) : null;
 
-    public UnitCatalog LoadUnits(IEnumerable<ContentSource>? rules = null, IEnumerable<ContentSource>? weapons = null) =>
-        UnitCatalog.Load(rules ?? Rules, Terrain.Count == 0 ? null : LocomotionCatalog.Load(Terrain),
-            Weapons.Count == 0 && weapons is null ? null : WeaponCatalog.Load(weapons ?? Weapons, Armor), Armor);
+    public UnitCatalog LoadUnits(IEnumerable<ContentSource>? rules = null, IEnumerable<ContentSource>? weapons = null)
+    {
+        var locomotion = Terrain.Count == 0 ? null : LocomotionCatalog.Load(Terrain);
+        return UnitCatalog.Load(rules ?? Rules, locomotion,
+            Weapons.Count == 0 && weapons is null ? null : WeaponCatalog.Load(weapons ?? Weapons, Armor, locomotion), Armor);
+    }
 
     public ModelCatalog LoadModels() => ModelCatalog.Load(Models, Icons, Settings.Presentation.ModelOverrides);
 }

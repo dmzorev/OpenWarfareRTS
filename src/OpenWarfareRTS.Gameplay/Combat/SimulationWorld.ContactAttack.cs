@@ -31,7 +31,7 @@ public sealed partial class SimulationWorld
     {
         var actor = _entityHandles[index];
         var type = TypeOf(actor);
-        int enabled = type.EnabledMounts(CompletedUpgrade(actor));
+        int enabled = ActiveMounts(actor);
         var mounts = actor.Get<CombatState>().Weapons;
         for (int m = 0; m < type.Weapons.Count; m++)
         {
@@ -78,6 +78,14 @@ public sealed partial class SimulationWorld
             long radius = OrderDesignationRange(index, weapon);
             return radius > 0 && DistanceSquared(from, point) <= radius * radius;
         }
+        if (weapon.RequiredTerrain is byte terrain)
+        {
+            long distanceSquared = ProjectileDistanceSquared(from, point, spatial: true);
+            tooClose = weapon.BelowMinimum(distanceSquared);
+            return !tooClose && distanceSquared <= (long)weapon.Range * weapon.Range &&
+                PointOnWeaponTerrain(from, terrain) && PointOnWeaponTerrain(point, terrain) &&
+                SpatialTerrainHit(from, point, requiredTerrain: terrain) == 65537;
+        }
         var muzzle = WeaponPoint(ObjectGeometry.ClosestPoint(TypeOf(actor), from, point) with { Elevation = from.Elevation },
             weapon, Airborne(actor));
         if (BridgeOccludes(from, point)) { tooClose = false; return false; }
@@ -90,7 +98,8 @@ public sealed partial class SimulationWorld
     }
 
     private WorldPosition ContactWeaponPoint(WorldPosition point, WeaponDefinition weapon) =>
-        (weapon.HasFlightProfile || TracesCliffRelief(weapon) || _underpassNavigation is not null) && (uint)point.X <= Width && (uint)point.Y <= Depth
+        !weapon.RequiredTerrain.HasValue && (weapon.HasFlightProfile || TracesCliffRelief(weapon) || _underpassNavigation is not null) &&
+            (uint)point.X <= Width && (uint)point.Y <= Depth
             ? WeaponPoint(point, weapon, point.Elevation > GroundHeight(point) + 256) : point;
 
     private void UpdateContactOrder(int index)

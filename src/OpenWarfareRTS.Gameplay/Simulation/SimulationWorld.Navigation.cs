@@ -26,7 +26,6 @@ public sealed partial class SimulationWorld
 
     bool IGroundMovementRules.HasReservations => _construction?.HasReservations == true;
     bool IGroundMovementRules.IsOnMap(Entity actor) => IsOnMap(actor);
-    bool IGroundMovementRules.OnLowerSurface(WorldPosition point) => OnLowerSurface(point);
     bool IGroundMovementRules.UsesLowerRoute(Entity actor) => RoutePlanner(actor) == _underpassNavigation;
     bool IGroundMovementRules.CanYield(Entity requester, Entity blocker) =>
         _types[blocker.Get<EntityIdentity>().Type].Movable && !UpgradeImmobilizes(blocker) && !IsTransformationLocked(blocker) &&

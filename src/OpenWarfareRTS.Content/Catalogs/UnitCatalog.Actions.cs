@@ -53,6 +53,10 @@ public sealed partial class UnitCatalog
         public bool GroundTarget { get; set; }
         public bool AutoCast { get; set; }
         public ReconOptions? Recon { get; set; }
+        public string? Submerge { get; set; }
+        public int? SubmergeTicks { get; set; }
+        public bool ActiveSonar { get; set; }
+        public string? Deploy { get; set; }
         public string? Unit { get; set; }
         public string? Queue { get; set; }
         [Range(1, 1000000)] public int? Ticks { get; set; }
@@ -100,7 +104,7 @@ public sealed partial class UnitCatalog
         ActionButtonBinding[] Production, ActionButtonBinding[] Global) CompileActions(
         ActionsOptions? actions, ActionPanelOptions? panel, GlobalActionPanelOptions? globalPanel,
         (string Id, ProductionOptions Options)[] production, TaskQueueDefinition[] queues,
-        IReadOnlyDictionary<string, BuildDefinition?> buildDefaults)
+        IReadOnlyDictionary<string, BuildDefinition?> buildDefaults, LocomotionCatalog? locomotion)
     {
         var declarations = new Dictionary<string, GameplayActionOptions>(StringComparer.Ordinal);
         foreach (var (name, action) in actions?.Definitions ?? new()) declarations.Add(name, action);
@@ -124,8 +128,11 @@ public sealed partial class UnitCatalog
         foreach (var (name, action) in declarations.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
             int kinds = (action.Mount is not null ? 1 : 0) + (action.Unit is not null ? 1 : 0) +
-                (action.Capture ? 1 : 0) + (action.Build ? 1 : 0) + (action.Harvest ? 1 : 0) + (action.Recon is not null ? 1 : 0);
+                (action.Capture ? 1 : 0) + (action.Build ? 1 : 0) + (action.Harvest ? 1 : 0) +
+                (action.Recon is not null ? 1 : 0) + (action.Submerge is not null ? 1 : 0) +
+                (action.ActiveSonar ? 1 : 0) + (action.Deploy is not null ? 1 : 0);
             if (string.IsNullOrWhiteSpace(name) || kinds != 1) throw new ArgumentException("An action requires exactly one kind.");
+            if (action.SubmergeTicks.HasValue && action.Submerge is null) throw new ArgumentException("SubmergeTicks requires Submerge.");
             if (action.Unit is null && (action.OnSite || action.InitialHealthPercent is not null)) throw new ArgumentException("OnSite and InitialHealthPercent require a construction product.");
             if (action.Capture || action.Build || action.Harvest)
             {
@@ -146,6 +153,29 @@ public sealed partial class UnitCatalog
                     throw new ArgumentException("Recon requires explicit activation and cannot specify production settings.");
                 abilities.Add(new(name, "", GroundTarget: true, Kind: AbilityKind.Recon, Range: recon.Radius,
                     DurationTicks: recon.DurationTicks, CooldownTicks: recon.CooldownTicks));
+            }
+            if (action.Submerge is { } terrain)
+            {
+                if (locomotion is null || action.GroundTarget || action.AutoCast || action.Queue is not null ||
+                    action.Ticks is not null || action.Cost is not null || action.PlacementRadius is not null)
+                    throw new ArgumentException("Submerge requires a terrain catalog and takes no targets.");
+                abilities.Add(new(name, "", Kind: AbilityKind.Submerge, DurationTicks: action.SubmergeTicks ?? 24,
+                    SubmergeTerrain: locomotion.TerrainIndex(terrain)));
+            }
+            if (action.ActiveSonar)
+            {
+                if (action.GroundTarget || action.AutoCast || action.Queue is not null || action.Ticks is not null ||
+                    action.Cost is not null || action.PlacementRadius is not null)
+                    throw new ArgumentException("Active sonar takes no targets or production settings.");
+                abilities.Add(new(name, "", Kind: AbilityKind.ActiveSonar));
+            }
+            if (action.Deploy is { } deploy)
+            {
+                if (action.AutoCast || action.Queue is not null || action.Ticks is not null ||
+                    action.PlacementRadius is not null || !buildDefaults.ContainsKey(deploy))
+                    throw new ArgumentException("Deployment requires a known unit and uses no production queue.");
+                abilities.Add(new(name, "", GroundTarget: true, Kind: AbilityKind.Deploy, Range: action.Range,
+                    DeployUnit: deploy, Cost: action.Cost ?? 0));
             }
             if (action.Unit is { } target)
             {

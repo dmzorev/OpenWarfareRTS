@@ -96,7 +96,7 @@ public sealed partial class GroundMovement
                 if (entityNavigation.Route is { } old && old.Revision == grid.Revision) continue;
                 int profile = navigation.Profile(entityIdentity.Type);
                 var resolver = navigation.Resolver(entityIdentity.Type, _state._profiles[entityIdentity.Type].Locomotor);
-                if (!StopAllowed(entityIdentity.Type, entityMotion.Target) &&
+                if (!StopAllowed(entityIdentity.Type, entityMotion.Target, grid) &&
                     !(_state._rules.AllowsPassThroughGoal(entity) && ClearTerrain(i, entityMotion.Target, entityMotion.Target)))
                 { RejectRoute(entity); continue; }
                 var locomotor = _state._profiles[entityIdentity.Type].Locomotor;

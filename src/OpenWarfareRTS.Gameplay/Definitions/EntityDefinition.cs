@@ -60,11 +60,13 @@ public sealed record EntityDefinition
             supply is not null && supply.Role != SupplyRole.Truck || flight.Mode != FlightMode.Hover &&
             (supply is not null || constructionRange != 0 || armament?.Abilities.Any(a => a.Kind == AbilityKind.Capture) == true)))
             throw new ArgumentException("Aircraft require a mobile body; only hover aircraft can build, capture or haul supply.");
-        if (airbase is not null && (spatial?.Movable != false || spatial.Footprint is null || health is null))
-            throw new ArgumentException("Airbases require an immobile footprint and health.");
-        if (airbase is not null)
+        if (airbase is not null && (spatial is null || health is null ||
+            (spatial.Movable ? spatial.Footprint is not null || airbase.RunwayStart is not null :
+                spatial.Footprint is null)))
+            throw new ArgumentException("Airbases require a structure footprint or a mobile platform without a runway.");
+        if (airbase is not null && spatial!.Footprint is { } airbaseFootprint)
         {
-            bool Inside(WorldPosition p) => Math.Abs((long)p.X) < spatial!.Footprint!.HalfWidth && Math.Abs((long)p.Y) < spatial.Footprint.HalfHeight;
+            bool Inside(WorldPosition p) => Math.Abs((long)p.X) < airbaseFootprint.HalfWidth && Math.Abs((long)p.Y) < airbaseFootprint.HalfHeight;
             if (airbase.Slots.Any(p => !Inside(p)) || airbase.RunwayStart is { } start && !Inside(start) || airbase.RunwayEnd is { } end && !Inside(end))
                 throw new ArgumentException("Airbase slots and runway endpoints must lie inside its footprint.");
         }
@@ -90,7 +92,9 @@ public sealed record EntityDefinition
             throw new ArgumentException("Utility escorts require a mobile ground builder or supply truck matching their role.");
         var variants = (upgrades ?? []).OrderBy(u => u.Id, StringComparer.Ordinal).ToArray();
         if (variants.Length > 8 || variants.Select(u => u.Id).Distinct(StringComparer.Ordinal).Count() != variants.Length ||
-            variants.Count(u => u.Default) > 1)
+            variants.Count(u => u.Default) > 1 ||
+            variants.Any(u => u.Group is not null) && (variants.Any(u => u.Group is null) ||
+                variants.Where(u => u.ReplaceWeapons).Select(u => u.Group).Distinct().Count() > 1))
             throw new ArgumentException("Up to eight unique upgrades and one default are allowed.");
         foreach (var variant in variants)
         {
@@ -102,6 +106,10 @@ public sealed record EntityDefinition
                 variant.ClaimNeutral && (spatial?.Movable != false || health?.Destruction != DestructionPolicy.Neutralize))
                 throw new ArgumentException("Upgrade requires a declared visual state and compatible capability references.");
         }
+        bool IsEquipment(string? name) => name is null || variants.Any(v => v.Id == name && v.Group is not null);
+        if (!IsEquipment(airbase?.RequiredEquipment) || !IsEquipment(sensors?.JamEquipment) ||
+            sensors?.Detectors.Any(detector => !IsEquipment(detector.RequiredEquipment)) == true)
+            throw new ArgumentException("Airbase and sensor equipment references must name an equipment upgrade.");
         Upgrades = Array.AsReadOnly(variants);
         Economy = economy; Capturable = capturable; Passenger = passenger; Transport = transport;
         if (passenger is not null && (spatial is null || !spatial.Movable || spatial.Footprint is not null || health is null || health.Destruction != DestructionPolicy.Destroy || production?.Queues.Count > 0))

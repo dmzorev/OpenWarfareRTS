@@ -9,7 +9,7 @@ public sealed partial class SimulationWorld
     {
         bool escortCommand = command.Kind is CommandKind.Move or CommandKind.MoveGroup or CommandKind.MoveSelected or
             CommandKind.AttackTarget or CommandKind.AttackMove or CommandKind.Defend or CommandKind.Follow or CommandKind.Patrol or
-            CommandKind.SetStance or CommandKind.Stop or CommandKind.HoldPosition or CommandKind.Land;
+            CommandKind.SetStance or CommandKind.Stop or CommandKind.HoldPosition or CommandKind.Land or CommandKind.ReturnToBase;
         if (command.Recipients is null)
         {
             if (command.Entity.Value == 0 && command.Kind == CommandKind.MoveGroup)
@@ -27,13 +27,13 @@ public sealed partial class SimulationWorld
     private bool CanReceiveOrders(Frent.Entity actor, bool escortCommand)
     {
         var id = actor.Get<EntityIdentity>().Id;
-        return IsOnMap(actor) && (!_droneControllers.ContainsKey(id) || escortCommand);
+        return IsOnMap(actor) && TypeOf(actor).TerrainSeeker is null && (!_droneControllers.ContainsKey(id) || escortCommand);
     }
 
     private void IssueOrder(int index, UnitOrder order, bool queued)
     {
         if (!CanReceiveOrders(_entityHandles[index], order.Kind is UnitActionKind.Move or UnitActionKind.Attack or
-            UnitActionKind.Stop or UnitActionKind.HoldPosition or UnitActionKind.Land || IsEscortRoute(order.Kind))) return;
+            UnitActionKind.Stop or UnitActionKind.HoldPosition or UnitActionKind.Land or UnitActionKind.ReturnToBase || IsEscortRoute(order.Kind))) return;
         if (!EscortOrderAllowed(index, order)) { RejectAction(_entityHandles[index].Get<EntityIdentity>().Id); return; }
         if (_fog is not null && order.Target.Value != 0 && !IsVisible(_entityHandles[index].Get<OwnershipState>().Owner, order.Target)) return;
         if (IsTransformationLocked(_entityHandles[index])) { RejectAction(_entityHandles[index].Get<EntityIdentity>().Id); return; }
@@ -247,6 +247,11 @@ public sealed partial class SimulationWorld
                 entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is (UnitActionKind.Land or UnitActionKind.ReturnToBase)))
             { entityOrders.OrderPhase = OrderPhase.Waiting; continue; }
             if (GroundMovement.IsStranded(entity)) { entityOrders.OrderPhase = OrderPhase.Waiting; continue; }
+            if (TypeOf(entity).TerrainSeeker is { } seeker)
+            {
+                UpdateTerrainSeeker(i, seeker);
+                continue;
+            }
             bool global = entityOrders.HasOrder && entityOrders.ActiveOrder.GlobalRoute;
             bool interruptedAttackMove = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.AttackMove &&
                 entityOrders.OrderPhase is OrderPhase.Approaching or OrderPhase.Engaging or OrderPhase.Withdrawing;
@@ -335,8 +340,8 @@ public sealed partial class SimulationWorld
             bool anchored = !attack && guard && entityOrders.Stance == UnitStance.Defensive;
             if (!ValidTarget(i, entityOrders.CombatTarget, weapon, out int target, explicitOrder: attack) || !attack &&
                 (!AllowsAutomaticTarget(i, target, weapon) || !(guard
-                    ? anchored && origin.HasValue ? WithinAnchor(target, origin.Value, range) :
-                        InGuardRange(i, target, range, weapon, out _) || entityOrders.Stance == UnitStance.Aggressive
+                    ? InGuardRange(i, target, range, weapon, out _, anchored ? origin : null) ||
+                        entityOrders.Stance == UnitStance.Aggressive
                     : InWeaponRange(i, target, range, weapon))))
             {
                 if (entityOrders.CombatTarget.Value != 0 || interruptedAttackMove)

@@ -121,7 +121,7 @@ public sealed partial class UnitCatalog
             if (armaments is not null) foreach (var (name, mount) in armaments.Mounts.OrderBy(p => p.Key, StringComparer.Ordinal))
             {
                 if (weapons is null || !weapons.Weapons.TryGetValue(mount.Weapon, out var weapon)) throw definition.Error(id + ".Armaments." + name, "Unknown weapon: " + mount.Weapon);
-                mounts.Add(new(name, weapon, mount.Animation, mount.FireWhileMoving, mount.FireFromTransport, mount.TurnRate));
+                mounts.Add(new(name, weapon, mount.Animation, mount.FireWhileMoving, mount.FireFromTransport, mount.TurnRate, mount.SurfaceOnly));
             }
             var body = traits.All<BodyOptions>().SingleOrDefault(); var footprint = traits.All<FootprintOptions>().SingleOrDefault();
             try
@@ -155,7 +155,7 @@ public sealed partial class UnitCatalog
                     .OrderBy(q => q.Key, StringComparer.Ordinal).Select(q => q.Value.Compile(q.Key)).ToArray();
                 var (abilities, products, buttons, productButtons, globalButtons) = CompileActions(traits.All<ActionsOptions>().SingleOrDefault(),
                     traits.All<ActionPanelOptions>().SingleOrDefault(), traits.All<GlobalActionPanelOptions>().SingleOrDefault(),
-                    production, queues, buildDefaults);
+                    production, queues, buildDefaults, locomotion);
                 var newUpgrades = production.SelectMany(p => p.Options.Upgrades).ToArray();
                 var upgradeButtons = newUpgrades.Select(p => new ActionButtonBinding(p.Key, p.Value.Label ?? "",
                         p.Value.Icon, p.Value.Hotkey ?? "", p.Value.Cursor, p.Value.Hidden, p.Value.Order))
@@ -167,7 +167,7 @@ public sealed partial class UnitCatalog
                 var upgrades = (traits.All<UpgradesOptions>().SingleOrDefault()?.Variants ?? new()).Concat(newUpgrades)
                     .Select(p => p.Value.Compile(p.Key));
                 units[i] = new(id, health.HP, visual?.Animations, visual?.States, profile, weapons: mounts, armor: health.Armor ?? armor.Default, movable: movement?.Enabled ?? stamp is null, body: shape, footprint: stamp, abilities: abilities, taskQueues: queues, products: products, build: build, economy: traits.All<EconomyOptions>().SingleOrDefault()?.Compile(), capturable: traits.All<CapturableOptions>().SingleOrDefault()?.Compile(), destruction: health.Destruction, passenger: traits.All<PassengerOptions>().SingleOrDefault()?.Compile(), transport: traits.All<TransportOptions>().SingleOrDefault()?.Compile(), constructionRange: traits.All<BuilderOptions>().SingleOrDefault()?.Range ?? 0, supply: traits.All<SupplyOptions>().SingleOrDefault()?.Compile(), upgrades: upgrades, targetCategories: new TargetCategories(traits.All<TargetOptions>().SingleOrDefault()?.Categories ?? ["ground"]), flight: traits.All<FlightOptions>().SingleOrDefault()?.Compile(), airbase: traits.All<AirbaseOptions>().SingleOrDefault()?.Compile(), visionRadius: traits.All<VisionOptions>().SingleOrDefault()?.Radius ?? 0, sensors: traits.All<SensorOptions>().SingleOrDefault()?.Compile(locomotion), workInterval: traits.All<BuilderOptions>().SingleOrDefault()?.WorkInterval ?? 1, transit: traits.All<TransitOptions>().SingleOrDefault()?.Compile(),
-                    terrainConditions: traits.All<TerrainConditionOptions>().SingleOrDefault()?.Compile(locomotion), conditionalStates: visual?.CompileStates(), droneEscort: traits.All<DroneEscortOptions>().SingleOrDefault()?.Compile(), guardRadius: traits.All<GuardOptions>().SingleOrDefault()?.Radius);
+                    terrainConditions: traits.All<TerrainConditionOptions>().SingleOrDefault()?.Compile(locomotion), conditionalStates: visual?.CompileStates(), droneEscort: traits.All<DroneEscortOptions>().SingleOrDefault()?.Compile(), guardRadius: traits.All<GuardOptions>().SingleOrDefault()?.Radius, turnRate: movement?.TurnRate ?? 0);
                 var ranges = visual?.Ranges ?? [];
                 foreach (var range in ranges) range.Validate();
                 bindings[i] = new(id, visual?.Model, visual?.Name ?? id, Array.AsReadOnly(buttons), visual?.Selectable ?? true,
@@ -283,13 +283,15 @@ public sealed partial class UnitCatalog
         public bool Default { get; set; }
         public bool ClaimNeutral { get; set; }
         public bool ReplaceWeapons { get; set; }
+        public string? Group { get; set; }
+        public int ReloadRate { get; set; } = 100;
         public string[] Mounts { get; set; } = [];
         public string[] Products { get; set; } = [];
         public int? Seats { get; set; }
         public bool? PassengerFire { get; set; }
         public DroneEscortOptions? DroneEscort { get; set; }
         public UpgradeDefinition Compile(string id) => new(id, Cost, Ticks, Support, Default, ClaimNeutral,
-            ReplaceWeapons, Mounts, Products, Seats, PassengerFire, DroneEscort?.Compile(Ticks));
+            ReplaceWeapons, Mounts, Products, Seats, PassengerFire, DroneEscort?.Compile(Ticks), Group, ReloadRate);
     }
     private sealed class SupplyOptions
     {
@@ -345,6 +347,7 @@ public sealed partial class UnitCatalog
         public string Animation { get; set; } = "fire";
         public bool FireWhileMoving { get; set; }
         public bool FireFromTransport { get; set; }
+        public bool SurfaceOnly { get; set; }
         [Range(0, 512)] public int TurnRate { get; set; }
     }
     private sealed class TargetOptions { public string[] Categories { get; set; } = ["ground"]; }
@@ -365,6 +368,7 @@ public sealed partial class UnitCatalog
     private sealed class SensorOptions
     {
         public int JamRange { get; set; }
+        public string? JamEquipment { get; set; }
         public int StealthRange { get; set; }
         public int DeployTicks { get; set; }
         public string[]? Signatures { get; set; }
@@ -376,7 +380,7 @@ public sealed partial class UnitCatalog
                 (locomotion ?? throw new ArgumentException("Terrain concealment requires a terrain catalog.")).TerrainIndex(c.Terrain), c.Compile())),
             Detectors.Select(d => new DetectorDefinition(d.Channel, d.Signature, d.Range, d.Display, d.Counters,
                 (d.Health ? LiveObservationFields.Health : LiveObservationFields.None) |
-                (d.States ? LiveObservationFields.States : LiveObservationFields.None))), JamRange, StealthRange, DeployTicks);
+                (d.States ? LiveObservationFields.States : LiveObservationFields.None), d.RequiredEquipment, d.Compile())), JamRange, StealthRange, DeployTicks, JamEquipment);
     }
 
     private sealed class ConcealmentOptions : ConditionOptions
@@ -386,7 +390,7 @@ public sealed partial class UnitCatalog
         public string? Terrain { get; set; }
     }
 
-    private sealed class DetectorOptions
+    private sealed class DetectorOptions : ConditionOptions
     {
         public string Channel { get; set; } = "";
         public string Signature { get; set; } = "";
@@ -395,6 +399,7 @@ public sealed partial class UnitCatalog
         public string[] Counters { get; set; } = [];
         public bool Health { get; set; }
         public bool States { get; set; }
+        public string? RequiredEquipment { get; set; }
     }
 
     private sealed class FlightOptions
@@ -426,14 +431,20 @@ public sealed partial class UnitCatalog
         public int[]? RunwayStart { get; set; }
         public int[]? RunwayEnd { get; set; }
         public bool ReverseLanding { get; set; }
+        public string? RequiredEquipment { get; set; }
         public AirbaseDefinition Compile()
         {
-            if (Slots.Any(p => p.Length != 2) || RunwayStart is { Length: not 2 } || RunwayEnd is { Length: not 2 })
-                throw new ArgumentException("Airbase positions require [X, Y].");
-            return new(Slots.Select(p => new WorldPosition(p[0], p[1])), Accepts, ReloadTicks, RepairPerTick,
+            if (Slots.Any(p => p.Length is not (2 or 3)) || RunwayStart is { Length: not 2 } || RunwayEnd is { Length: not 2 })
+                throw new ArgumentException("Airbase slots require [X, Y] or [X, Y, Z]; runways require [X, Y].");
+            return new(Slots.Select(p => new WorldPosition(p[0], p[1], p.Length == 3 ? p[2] : 0)), Accepts, ReloadTicks, RepairPerTick,
                 RunwayStart is null ? null : new(RunwayStart[0], RunwayStart[1]),
-                RunwayEnd is null ? null : new(RunwayEnd[0], RunwayEnd[1]), KeepsParking, ReverseLanding);
+                RunwayEnd is null ? null : new(RunwayEnd[0], RunwayEnd[1]), KeepsParking, ReverseLanding, RequiredEquipment);
         }
     }
-    private sealed class MovementOptions { public string Locomotor { get; set; } = ""; public bool Enabled { get; set; } = true; }
+    private sealed class MovementOptions
+    {
+        public string Locomotor { get; set; } = "";
+        public bool Enabled { get; set; } = true;
+        public int TurnRate { get; set; }
+    }
 }
