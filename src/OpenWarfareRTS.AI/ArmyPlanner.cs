@@ -4,7 +4,8 @@ using OpenWarfareRTS.Core.Presentation;
 
 namespace OpenWarfareRTS.AI;
 
-internal sealed class ArmyPlanner(SkirmishAiProfile profile, WorldPosition rally, WorldPosition objective)
+internal sealed class ArmyPlanner(SkirmishAiProfile profile, WorldPosition rally, WorldPosition objective,
+    (WorldPosition Rally, WorldPosition Objective)? navalRoute)
 {
     private sealed class Slot(AiSergeantRule rule, int number)
     {
@@ -78,6 +79,12 @@ internal sealed class ArmyPlanner(SkirmishAiProfile profile, WorldPosition rally
 
             if (tactics)
             {
+                if (roster.Naval && navalRoute is { } route)
+                {
+                    slot.Sergeant.Plan(new(tick, route.Rally, route.Objective, enemies, profile.BlockedGoalTicks,
+                        Naval: true), commands);
+                    continue;
+                }
                 var point = RallyPoint(i, width, depth);
                 slot.Sergeant.Plan(new(tick, point, objective, enemies, profile.BlockedGoalTicks), commands);
             }

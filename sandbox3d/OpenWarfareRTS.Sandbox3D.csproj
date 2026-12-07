@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../src/OpenWarfareRTS.Content/OpenWarfareRTS.Content.csproj" />
+    <Compile Include="../sandbox/Scenarios/DriveScenario.cs" Link="Scenarios/DriveScenario.cs" />
     <Compile Include="../src/OpenWarfareRTS.Godot/Controls/PlanarCamera.cs;../src/OpenWarfareRTS.Godot/Controls/SelectionState.cs;../src/OpenWarfareRTS.Godot/Controls/TerminalStyle.cs" Link="Controls/%(Filename)%(Extension)" />
     <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/ContactDisplayStyle.cs;../src/OpenWarfareRTS.Godot/Rendering/TerrainSurface.cs" Link="Rendering/ContactDisplayStyle.cs;../src/OpenWarfareRTS.Godot/Rendering/TerrainSurface.cs" />
     <SharedControl Include="../src/OpenWarfareRTS.Godot/Controls/RtsOverlay.cs;../src/OpenWarfareRTS.Godot/Controls/TerminalMinimap.cs" />

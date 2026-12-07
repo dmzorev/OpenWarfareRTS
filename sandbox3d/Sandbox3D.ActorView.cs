@@ -8,7 +8,7 @@ using OpenWarfareRTS.Godot.Rendering;
 public partial class Sandbox3D
 {
     private sealed record ActorModel(PackedScene Scene, bool Infantry, bool ModularVehicle, bool Crane, float Radius,
-        WeaponDefinition? Launcher, string? Building)
+        WeaponDefinition? Launcher, string? Building, float? WaterDraft)
     {
         public string Idle => Launcher is null ? "MixIdle" : "RpgIdle";
         public string Run => Launcher is null ? "MixRunLowReady" : "RpgRun";
@@ -34,15 +34,16 @@ public partial class Sandbox3D
             "match-barracks" => "production-buildings/barracks",
             _ => null
         };
+        float? waterDraft = type.Id switch { "escort-corvette" => 0.32f, "faceted-destroyer" => 0.365f, _ => null };
         string file = infantryScene ?? type.Id + ".glb";
-        string path = building is not null ? $"res://assets/{building}.glb" : modularScene is null
+        string path = waterDraft.HasValue ? "res://assets/naval/" + file : building is not null ? $"res://assets/{building}.glb" : modularScene is null
             ? "res://assets/quaternius/" + file : $"res://assets/vehicles/{modularScene}.tscn";
         var scene = GD.Load<PackedScene>(path)
             ?? throw new InvalidOperationException($"Cannot load model {path}.");
         return new ActorModel(scene, infantryScene is not null, modularScene is not null, type.Id == "engineer",
             Math.Max(type.Body.HalfWidth, type.Body.HalfHeight) / (float)CellSize,
             type.Id is "rocketeer" or "match-infantry" ? type.Weapons[0].Weapon : null,
-            building is null ? null : name);
+            building is null ? null : name, waterDraft);
     }
 
     private static TorusMesh RingMesh(Color color) => new()
@@ -95,6 +96,12 @@ public partial class Sandbox3D
                 _labelHalfWidth = (ThemeDB.FallbackFont.GetStringSize(building, fontSize: _buildingLabel.FontSize).X / 2 +
                     _buildingLabel.OutlineSize) * _buildingLabel.PixelSize;
             }
+            else if (model.WaterDraft is { } draft)
+            {
+                const float scale = 0.42f;
+                _visual.Scale = Vector3.One * scale;
+                _visual.Position = Vector3.Down * draft * scale;
+            }
             else if (model.ModularVehicle)
             {
                 _visual.Rotation = new(0, Mathf.Pi, 0);
@@ -106,7 +113,7 @@ public partial class Sandbox3D
                 _visual.Scale = Vector3.One * (model.Infantry ? 0.72f : 0.12f);
                 if (!model.Infantry) _visual.RotationDegrees = new(0, 90, 0);
             }
-            if (model.Building is null)
+            if (model.Building is null && !model.WaterDraft.HasValue)
                 _animation = _visual.FindChild("AnimationPlayer", recursive: true, owned: false) as AnimationPlayer
                     ?? throw new InvalidOperationException("The unit model is missing its animation player.");
             if (model.ModularVehicle)
@@ -248,6 +255,11 @@ public partial class Sandbox3D
                     _animation.Seek(poseTime, update: true);
                 }
                 return;
+            }
+            if (_model.ModularVehicle && moving)
+            {
+                long alongBody = (long)(pose.Current.X - pose.Previous.X) * after.X + (long)(pose.Current.Y - pose.Previous.Y) * after.Y;
+                _animation.SpeedScale = alongBody < 0 ? -1 : 1;
             }
             if (_moving == moving) return;
             _moving = moving;

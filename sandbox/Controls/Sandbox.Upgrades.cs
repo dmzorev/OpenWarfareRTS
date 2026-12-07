@@ -52,7 +52,10 @@ public partial class Sandbox
 
     private (EntityId Actor, UpgradeDefinition Upgrade)? ContextUpgrade(EntityPose target)
     {
-        var upgrade = _catalog!.Units[target.UnitType].DefaultUpgrade;
+        var type = _catalog!.Units[target.UnitType];
+        var upgrade = target.Upgrade.Project is { } project
+            ? type.Upgrades.FirstOrDefault(u => u.Id == project)
+            : type.DefaultUpgrade;
         if (upgrade is not { Support: true } || !(UpgradeAvailable(target, upgrade, CommandOwner) ||
             target.Upgrade.Project == upgrade.Id && target.Upgrade.Payer == CommandOwner)) return null;
         foreach (var id in ActiveRecipients())

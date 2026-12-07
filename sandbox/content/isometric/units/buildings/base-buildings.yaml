@@ -10,8 +10,8 @@ crane:
       repair: { Mount: repair, AutoCast: true }
   ActionPanel:
     Buttons:
-      build: { Label: Помочь строить, Cursor: build, Order: 15 }
-      repair: { Label: Ремонт, Cursor: repair, Order: 16 }
+      build: { Label: Помочь строить, Cursor: build, Order: 15, Icon: res://resources/ui/hud/ability-build.svg }
+      repair: { Label: Ремонт, Cursor: repair, Order: 16, Icon: res://resources/ui/hud/action-repair.svg }
   Armaments:
     Mounts:
       repair: { Weapon: crane-repair, Animation: produce }
@@ -68,6 +68,7 @@ factory:
   Production@upgrades:
     Upgrades:
       heavy:
+        Icon: res://assets/icons/upgrades/factory-heavy.png
         Cost: 600
         Ticks: 175
         Products:
@@ -84,7 +85,7 @@ headquarters:
       satellite-recon: { Recon: { Radius: 6144, DurationTicks: 150, CooldownTicks: 500 } }
   GlobalActionPanel:
     Buttons:
-      satellite-recon: { Label: Спутниковая разведка }
+      satellite-recon: { Label: Спутниковая разведка, Icon: res://resources/ui/hud/ability-satellite-recon.svg }
   Sensors:
     Signatures: [visual, radar.ground]
     Detectors:

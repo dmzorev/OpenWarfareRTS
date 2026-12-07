@@ -6,11 +6,12 @@ public sealed record AiMember(AiRecipe Recipe, int Minimum, int Target);
 public sealed record AiSupply(AiRecipe Truck, int Target, bool ImproveMines);
 public enum SergeantStrategy { Assault, Guard, Patrol }
 
-public sealed class AiSergeant(string id, SergeantStrategy strategy, IEnumerable<AiMember> members)
+public sealed class AiSergeant(string id, SergeantStrategy strategy, IEnumerable<AiMember> members, bool naval = false)
 {
     public string Id { get; } = id;
     public SergeantStrategy Strategy { get; } = strategy;
     public IReadOnlyList<AiMember> Members { get; } = Array.AsReadOnly(members.ToArray());
+    public bool Naval { get; } = naval;
 }
 
 public sealed record AiSergeantRule(AiSergeant Definition, int Min, int Max, int Priority, int EarliestTick,

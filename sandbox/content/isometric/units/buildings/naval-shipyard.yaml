@@ -16,6 +16,7 @@ naval-shipyard:
       minelayer: { Unit: faceted-frigate, Label: Миноносец, Order: 4 }
       destroyer: { Unit: bastion-destroyer, Label: Эсминец Бастион, Order: 5 }
       submarine: { Unit: low-profile-submarine, Label: Низкопрофильная ПЛ, Order: 6 }
+      engineer: { Unit: naval-engineering-catamaran, Label: Инженерный катамаран, Order: 7 }
   Presentation:
     Model: naval-shipyard
     Name: Морская верфь

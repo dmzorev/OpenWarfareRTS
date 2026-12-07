@@ -56,7 +56,7 @@ public sealed record EntityDefinition
         if (guardRadius is < 0 or > WorldPosition.MaximumExtent) throw new ArgumentOutOfRangeException(nameof(guardRadius));
         GuardRadius = guardRadius;
         TargetCategories = targetCategories ?? TargetCategories.Ground; Flight = flight; Airbase = airbase;
-        if (flight is not null && (spatial?.Movable != true || spatial.Footprint is not null || health is null || passenger is not null || airbase is not null ||
+        if (flight is not null && (spatial?.Movable != true || spatial.Footprint is not null || spatial.Locomotor.Drive.HasValue || health is null || passenger is not null || airbase is not null ||
             supply is not null && supply.Role != SupplyRole.Truck || flight.Mode != FlightMode.Hover &&
             (supply is not null || constructionRange != 0 || armament?.Abilities.Any(a => a.Kind == AbilityKind.Capture) == true)))
             throw new ArgumentException("Aircraft require a mobile body; only hover aircraft can build, capture or haul supply.");

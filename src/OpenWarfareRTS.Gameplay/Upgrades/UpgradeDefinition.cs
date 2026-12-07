@@ -27,7 +27,7 @@ public sealed class UpgradeDefinition
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         if (id.Length > 128 || cost is < 0 or > 1000000000 || ticks is < 1 or > 1000000 ||
             reloadRate is < 100 or > 400 || group is not null && (string.IsNullOrWhiteSpace(group) ||
-                @default || support || claimNeutral || seats.HasValue || passengerFire.HasValue || droneEscort is not null) ||
+                @default || claimNeutral || seats.HasValue || passengerFire.HasValue || droneEscort is not null) ||
             group is null && reloadRate != 100 || seats is < 1 or > 256 || claimNeutral && !support ||
             droneEscort is not null && (cost != 0 || support || droneEscort.Role != DroneEscortRole.Combat ||
                 droneEscort.Count != 1 || droneEscort.RespawnTicks != ticks))

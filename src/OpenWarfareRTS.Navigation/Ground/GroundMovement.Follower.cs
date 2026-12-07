@@ -39,6 +39,7 @@ public sealed partial class GroundMovement
             if (useBridges) PrepareBridgePassages(token);
             if (!_state.GroupTranslating && _state.ObserveNavigationForecast is not null) CaptureNavigationForecast(bulk: false);
             long movementStarted = _navigation.ObserveWeightedRoute is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
+            int driveSearches = 0;
             for (int order = 0; order < Count; order++)
             {
                 token.ThrowIfCancellationRequested();
@@ -47,15 +48,27 @@ public sealed partial class GroundMovement
                 ref var entitySpatial = ref entity.Get<SpatialState>();
                 ref var entityMotion = ref entity.Get<MotionState>();
                 ref var entityNavigation = ref entity.Get<NavigationAgentState>();
-                if (!entityMotion.Moving || _state._handled[index]) continue;
+                int previousDriveSpeed = entityMotion.DriveSpeed;
+                if (previousDriveSpeed != 0) entityMotion.DriveSpeed = 0;
+                int backoff = entityMotion.DriveBackoff;
+                if (backoff != 0) entityMotion.DriveBackoff = 0;
+                var maneuver = entityMotion.Maneuver;
+                if (!entityMotion.Moving || _state._handled[index])
+                {
+                    if (maneuver.Active) entityMotion.Maneuver = default;
+                    continue;
+                }
                 var grid = RoutePlanner(entity).Grid;
                 var entityIdentity = entity.Get<EntityIdentity>();
                 var type = _state._profiles[entityIdentity.Type];
                 var bridgeIntent = useBridges ? _state._bridgeIntent[index] : default;
                 var passageGate = markedPassage ?? bridgeIntent.Gate;
                 bool bridgeStep = useBridges && !type.Aircraft && type.Body.Kind != BodyKind.None && RoutePlanner(entity) != _lower;
+                if (maneuver.Active && (passageGate is not null || entityNavigation.YieldFor != default))
+                    maneuver = entityMotion.Maneuver = default;
                 WorldPosition waypoint;
-                if (entityNavigation.YieldFor.Value != 0)
+                if (maneuver.Active) waypoint = entityMotion.Target;
+                else if (entityNavigation.YieldFor.Value != 0)
                 {
                     if (Tick >= entityNavigation.YieldDeadline)
                     {
@@ -125,7 +138,65 @@ public sealed partial class GroundMovement
                 }
                 waypoint = GroundPosition(waypoint, entitySpatial.Position.Elevation, grid);
                 int remainder = entityMotion.MovementRemainder;
-                var next = TerrainStep(entitySpatial.Position, ref entityMotion, type.Locomotor, waypoint, grid);
+                var drive = type.Locomotor.Drive;
+                DriveStep driveStep = default;
+                bool? driveTerrain = null;
+                WorldPosition next;
+                if (drive is { } settings)
+                {
+                    var facing = _state._rules.DriveFacing(entity);
+                    int terrainSpeed = type.Locomotor.At(grid, entitySpatial.Position).Speed;
+                    driveStep = maneuver.Active
+                        ? AdvanceDriveLeg(settings, entitySpatial.Position, facing, previousDriveSpeed, terrainSpeed, maneuver.Current)
+                        : AdvanceDrive(settings, entitySpatial.Position, waypoint, facing, previousDriveSpeed, terrainSpeed,
+                            entityNavigation.YieldFor == default && waypoint == entityMotion.Target, backoff);
+                    if (driveStep.Position == entitySpatial.Position)
+                    {
+                        if (maneuver.Active) entityMotion.Maneuver = default;
+                        if (driveStep.Facing != facing)
+                        {
+                            // The fixed circle or box occupies the same space throughout a pivot.
+                            _state._rules.DriveFacing(entity, driveStep.Facing);
+                            entityNavigation.LastProgressTick = Tick;
+                            entityNavigation.WaitTicks = 0;
+                        }
+                        continue;
+                    }
+                    driveTerrain = TryDriveTerrain(type, entitySpatial.Position, driveStep, grid, out next) &&
+                        (!maneuver.Active || maneuver.Current.Distance != driveStep.Speed || TerrainGeometry.CanStop(grid, next, type.Body, type.Locomotor));
+                    // shortcut: a small slip along a free waypoint tangent avoids stalling against a wall before curvature-aware routing.
+                    if (!maneuver.Active && driveTerrain == false && FollowDriveTangent(settings, entitySpatial.Position, waypoint, facing, driveStep.Speed) is { } tangent &&
+                        TryDriveTerrain(type, entitySpatial.Position, tangent, grid, out var tangentEnd))
+                    {
+                        next = tangentEnd; driveStep = tangent; driveTerrain = true;
+                    }
+                    if (!maneuver.Active && driveTerrain == false && backoff == 0 && previousDriveSpeed == 0 && passageGate is null &&
+                        entityNavigation.YieldFor == default && entityNavigation.WaitTicks >= 4 && settings.ReverseSpeed > 0)
+                    {
+                        var exit = ClearTerrain(type, entitySpatial.Position, entityMotion.Target, grid) ? entityMotion.Target : waypoint;
+                        bool turnAround = settings.PivotTurnRate == 0 && DriveExitBehind(entitySpatial.Position, exit, facing);
+                        bool searched = turnAround && driveSearches < DriveManeuverSearchesPerTick && (Tick + entityIdentity.Id.Value) % 4 == 0;
+                        if (searched)
+                        {
+                            driveSearches++;
+                            maneuver = FindDriveManeuver(type, settings, grid, _motion.Resolve(entityIdentity.Id),
+                                entitySpatial.Position, exit, facing, token);
+                            if (maneuver.Active)
+                            {
+                                driveStep = AdvanceDriveLeg(settings, entitySpatial.Position, facing, 0, terrainSpeed, maneuver.Current);
+                                driveTerrain = TryDriveTerrain(type, entitySpatial.Position, driveStep, grid, out next);
+                            }
+                        }
+                        if (!maneuver.Active && (!turnAround || searched) && CanBackOut(settings, entitySpatial.Position, waypoint, facing))
+                        {
+                            int room = settings.ReverseApproachDistance;
+                            var retreat = AdvanceDrive(settings, entitySpatial.Position, waypoint, facing, 0, terrainSpeed, false, room);
+                            if (retreat.Position != entitySpatial.Position && TryDriveTerrain(type, entitySpatial.Position, retreat, grid, out var retreatEnd))
+                            { next = retreatEnd; driveStep = retreat; driveTerrain = true; backoff = room; }
+                        }
+                    }
+                }
+                else next = TerrainStep(entitySpatial.Position, ref entityMotion, type.Locomotor, waypoint, grid);
                 if (next == entitySpatial.Position) continue;
                 if (alley is not null && InAlleyCohort(entity, alley) && alley.HoldsEntry(entitySpatial.Position, next, type.Body))
                 {
@@ -153,7 +224,8 @@ public sealed partial class GroundMovement
                 }
                 if (bridgeStep && !held) held = !CheckBridgeMouth(entitySpatial.Position, next, type.Body);
                 // A denied forward step can still reveal a vehicle that needs the bank cleared.
-                bool terrain = (!held || passageGate is { ClearsApproaches: true }) && ClearTerrain(type, entitySpatial.Position, next, grid);
+                bool terrain = (!held || passageGate is { ClearsApproaches: true }) &&
+                    (driveTerrain ?? ClearTerrain(type, entitySpatial.Position, next, grid));
                 EntityId blockedBy = default;
                 var body = terrain ? _motion.Resolve(entityIdentity.Id) : default;
                 bool clear = terrain && _motion.ClearMove(body, next, out blockedBy);
@@ -168,12 +240,13 @@ public sealed partial class GroundMovement
                 }
                 if (held)
                 {
+                    if (maneuver.Active) entityMotion.Maneuver = default;
                     entityMotion.MovementRemainder = remainder;
                     entityNavigation.WaitTicks = 0;
                     _state.NavigationWaitingCount++;
                     continue;
                 }
-                if (!clear && passageGate is not null && blockedBy.Value != 0 &&
+                if (!clear && !drive.HasValue && passageGate is not null && blockedBy.Value != 0 &&
                     Tick - entityNavigation.LastProgressTick > ProgressWindowTicks && _indices.TryGetValue(blockedBy, out int obstacle) &&
                     TrySidestepAtExit(passageGate, index, obstacle, body, grid, next, out var lateral))
                 {
@@ -191,6 +264,24 @@ public sealed partial class GroundMovement
                         ExchangeSlotsOnDeparture(passageGate, index, entitySpatial.Position, next, type.Body);
                     entitySpatial.Position = next; entityNavigation.LastProgressTick = Tick;
                     _motion.SetEnd(body, next); entityNavigation.WaitTicks = 0;
+                    if (drive.HasValue)
+                    {
+                        entityMotion.DriveSpeed = driveStep.Speed;
+                        if (maneuver.Active)
+                        {
+                            var remaining = next == entityMotion.Target ? default : maneuver.Advance(driveStep.Speed);
+                            entityMotion.Maneuver = remaining;
+                            if (!remaining.Active || maneuver.Current.Distance == driveStep.Speed) entityMotion.DriveSpeed = 0;
+                            if (!remaining.Active)
+                            {
+                                ClearLocalDetour(ref entityNavigation);
+                                if (entityNavigation.Route is { } resumed) resumed.HasWaypoint = false;
+                            }
+                        }
+                        if (driveStep.Speed < 0 && backoff > 0)
+                            entityMotion.DriveBackoff = Math.Max(0, backoff + driveStep.Speed);
+                        _state._rules.DriveFacing(entity, driveStep.Facing);
+                    }
                     if (entityNavigation.YieldFor.Value == 0 && next == entityMotion.Target) entityMotion.Moving = false;
                     if (bridgeStep && !entityMotion.Moving)
                         foreach (var gate in _state._bridgePassages.Values)
@@ -204,6 +295,13 @@ public sealed partial class GroundMovement
                 int blocker = blockedBy.Value != 0 && _indices.TryGetValue(blockedBy, out int blockedIndex) ? blockedIndex : -1;
                 _state.ObserveLocalNavigation?.Invoke(new(terrain ? LocalNavigationEventKind.BodyBlocked : LocalNavigationEventKind.TerrainBlocked,
                     entityIdentity.Id, blockedBy, blocker >= 0 && _entityHandles[blocker].Get<MotionState>().Moving));
+                if (maneuver.Active)
+                {
+                    int blockedTicks = maneuver.BlockedTicks + 1;
+                    entityMotion.Maneuver = terrain && blockedTicks < DriveManeuver.MaximumBlockedTicks
+                        ? maneuver with { BlockedTicks = blockedTicks } : default;
+                    if (entityMotion.Maneuver.Active) { _state.NavigationWaitingCount++; continue; }
+                }
                 entityNavigation.WaitTicks = Math.Min(1024, entityNavigation.WaitTicks + 1);
                 if (entityNavigation.YieldFor.Value == 0 && entityNavigation.WaitTicks >= 4 && entityNavigation.PathCursor == entityNavigation.PathLength &&
                     entityNavigation.Route is { } blockedRoute)

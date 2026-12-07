@@ -60,6 +60,7 @@ public partial class Sandbox : Node3D
     public override void _Ready()
     {
         bool verify = Array.Exists(OS.GetCmdlineUserArgs(), a => a == "--verify");
+        bool verifyDrive = OS.GetCmdlineUserArgs().Contains("--verify-drive");
         _managedPlaytest = OS.GetCmdlineUserArgs().Contains("--managed-playtest");
         bool checkBundles = false;
         try
@@ -70,7 +71,7 @@ public partial class Sandbox : Node3D
             foreach (string arg in OS.GetCmdlineUserArgs())
             {
                 if (arg == "--jamming") { _jammingScenario = _fogScenario = _buildings = _showcase = true; continue; }
-                if (arg == "--verify") continue;
+                if (arg is "--verify" or "--verify-drive") continue;
                 if (arg == "--ramps") { _ramps = _showcase = true; continue; }
                 if (arg == "--verify-ramps") { _verifyRamps = _paused = true; continue; }
                 if (arg is "--bridge-underpass" or "--verify-bridge-underpass")
@@ -196,7 +197,7 @@ public partial class Sandbox : Node3D
                 throw new ArgumentException("--bridge-sections используется с --bridges или --verify-bridges.");
             if (_underpassScenario && _verifyBridges) throw new ArgumentException("Выберите одну проверку мостов.");
             if (mapPath is not null) _buildings = _showcase = true;
-            bool defaultSkirmish = !_navigation && !_verifySimulation && !_verifyControls && !verify && !_showcase &&
+            bool defaultSkirmish = !_navigation && !_verifySimulation && !_verifyControls && !verify && !verifyDrive && !_showcase &&
                 !Array.Exists(OS.GetCmdlineUserArgs(), a => a.StartsWith("--count=", StringComparison.Ordinal));
             bool showSetup = defaultSkirmish && startSetPath is null;
             if (_aiProfileId is not null && !showSetup)
@@ -221,7 +222,7 @@ public partial class Sandbox : Node3D
                 manifestPath ??= SceneMapBundle.Read(ReadFile(bundlePath)).Mod;
             }
             bool topdownVerification = checkBundles || _verifySceneMapMenu || _verifyInitialProperties;
-            manifestPath ??= topdownVerification ? ContentRoot + "topdown/game.yaml" : ContentRoot + GameContent.ResolveManifest(contentFiles, null);
+            manifestPath ??= topdownVerification ? ContentRoot + "topdown/game.yaml" : verifyDrive ? ContentRoot + "isometric/game.yaml" : ContentRoot + GameContent.ResolveManifest(contentFiles, null);
             _activeManifestPath = manifestPath;
             _manifest = LoadManifest(_activeManifestPath);
             _assetShowcase = _showcase && !_naval && !_buildings && !_fogScenario && !_bridges && !_ramps &&
@@ -238,6 +239,12 @@ public partial class Sandbox : Node3D
             _catalog = _ramps ? LoadRampCatalog() : _manifest.LoadUnits(unitSources, _sensorScenario ?
                 _manifest.Weapons.Select(source => source with { Text = FogScenario.AddRadarWeapons(source.Text) }) : null);
             _installedCatalog = _catalog;
+            if (verifyDrive)
+            {
+                VerifyDrive(_catalog);
+                GetTree().Quit();
+                return;
+            }
             if (_ramps) _rampScenario = new(_catalog);
             if (_bridges) _bridgeGrid = BuildBridgeGrid(_catalog.Locomotion!);
             _sensorVisibility = _catalog.Units.Any(unit => unit.Sensors is not null);
@@ -300,7 +307,7 @@ public partial class Sandbox : Node3D
         catch (Exception error)
         {
             GD.PushError(error.ToString());
-            if (_managedPlaytest || checkBundles || _verifyMenu || _verifyNetwork || _verifyReplayPath is not null || verify || _verifySimulation || _verifyControls || _verifySkirmish || _verifyActions || _verifyMatchSetup || _verifyRamps || _verifyBridges || _verifyUnderpass) GetTree().Quit(1);
+            if (_managedPlaytest || checkBundles || _verifyMenu || _verifyNetwork || _verifyReplayPath is not null || verify || verifyDrive || _verifySimulation || _verifyControls || _verifySkirmish || _verifyActions || _verifyMatchSetup || _verifyRamps || _verifyBridges || _verifyUnderpass) GetTree().Quit(1);
             else AddOverlay("Ошибка загрузки контента\n" + error.Message);
         }
     }
@@ -334,7 +341,7 @@ public partial class Sandbox : Node3D
             Texture2D TextureFor(string id) => entry is not null && entry.VisualTextures.TryGetValue(id, out var texture) && texture is not null
                 ? texture : GD.Load<Texture2D>("res://resources/terrain/" + id + ".tres");
             var map = _mapMatch?.Map;
-            if (map is not null && map.VisualIds.Contains(CoastalWaterView.Marker))
+            if (map is not null && map.VisualIds.Any(CoastalWaterView.IsWater))
             {
                 _coastalWater = new(map);
                 _sprites.UseWaterline(map.Catalog.Locomotion!.TerrainIndex("water"), map.Grid, _coastalWater.Amphibious, map.WaterBridgeFloor);

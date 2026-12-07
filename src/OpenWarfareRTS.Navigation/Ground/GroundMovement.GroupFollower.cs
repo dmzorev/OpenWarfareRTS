@@ -20,7 +20,8 @@ public sealed partial class GroundMovement
                 ref var entityNavigation = ref entity.Get<NavigationAgentState>();
                 ref var entityMotion = ref entity.Get<MotionState>();
                 if (!entityNavigation.GroupMember) continue;
-                if (entityNavigation.YieldFor.Value != 0) { _state._bulkAllowed = false; return; }
+                if (entityNavigation.YieldFor.Value != 0 || _state._profiles[entity.Get<EntityIdentity>().Type].Locomotor.Drive.HasValue)
+                { _state._bulkAllowed = false; return; }
                 int x = entityMotion.Target.X - entitySpatial.Position.X, y = entityMotion.Target.Y - entitySpatial.Position.Y;
                 if (members++ == 0) { dx = x; dy = y; }
                 else if (x != dx || y != dy) { _state._bulkAllowed = false; return; }

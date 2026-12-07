@@ -75,7 +75,8 @@ public partial class SandboxIconBuilder : Node
                 if (completed.ContainsKey(modelId)) continue;
                 var facing = FacingDirectionFor(width);
                 var pose = new EntityPose(new(1), i, default, default,
-                    new(1, facing, facing, facing, facing, new(unit.IdleAnimation, 0, 0), AnimationPlayback.None, 0));
+                    new(1, facing, facing, facing, facing, new(unit.IdleAnimation, 0, 0), AnimationPlayback.None,
+                        unit.States.Contains("drone-docked") ? unit.StateMask("drone-docked") : 0));
                 camera.Size = 64;
                 camera.Position = camera.Basis.Z * 50;
                 sprites.Apply([pose], 1, 0, 30);

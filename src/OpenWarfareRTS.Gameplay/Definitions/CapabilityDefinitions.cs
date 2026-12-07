@@ -29,6 +29,8 @@ public sealed record SpatialDefinition
     {
         if (footprint is not null && movable) throw new ArgumentException("Footprints belong to immobile objects.", nameof(footprint));
         if (turnRate is < 0 or > 512 || turnRate != 0 && !movable) throw new ArgumentOutOfRangeException(nameof(turnRate));
+        if (locomotor?.Drive is not null && turnRate != 0)
+            throw new ArgumentException("Use the locomotor's Drive.TurnRate for a unit with Drive.", nameof(turnRate));
         TurnRate = turnRate;
         Locomotor = (locomotor ?? Locomotor.Default).WithBody(footprint is not null ? BodyShape.None : body ?? locomotor?.Body ?? BodyShape.Default);
         Movable = movable; Footprint = footprint;

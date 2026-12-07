@@ -109,6 +109,13 @@ public sealed partial class SimulationWorld
         var enemy = _entityHandles[candidate];
         var id = enemy.Get<EntityIdentity>().Id;
         if (orders.Stance == UnitStance.HoldFire) return false;
+        if (weapon.BowLaunch)
+        {
+            var departure = CaptureDeparture(index, default);
+            var aim = AimPoint(index, candidate);
+            if (!WithinBowArc(departure.BodyFacing, new(aim.X - departure.Origin.X, aim.Y - departure.Origin.Y)))
+                return false;
+        }
         if (orders.Stance == UnitStance.ReturnFire)
             return orders.Attackers?.ContainsKey(id) == true || orders.ProtectedAttackers?.ContainsKey(id) == true;
         if (orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.AttackMove &&

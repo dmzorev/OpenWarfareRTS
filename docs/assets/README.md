@@ -37,6 +37,7 @@
 | Туннели | `infrastructure/tunnel-{cliff,shallow,flat}[-destroyed].glb` | Модуль с бетонной рамой, заведённой в отвесную стену, низкий портал со скошенной задней стенкой для ровного грунта и утопленный въезд. Оба состояния каждого входа показаны на [полигоне туннелей](../../sandbox3d/TunnelShowcase.tscn). Исходники Blender в `GameAssets/buildings/infrastructure/tunnels`. |
 | Нефтепереработка | `kenney/refinery.glb` | `building-c` из [Kenney City Kit (Industrial) 2.0](https://kenney.nl/assets/city-kit-industrial). GLB использует общий `Textures/colormap.png`. |
 | Средний танк | `vehicles/MediumTank.tscn` | Корпус и башня OpenWarfare RTS в отдельных GLB. Исходник Blender и рецепт в соседнем репозитории `Assets/vehicles/medium-tank`. |
+| Эскортный корвет и гранёный эсминец | `naval/escort-corvette.glb`, `naval/faceted-destroyer.glb` | Неизменённые корпуса из `GameAssets/general-models/vehicles/corvettes/escort-monohull` и `GameAssets/general-models/vehicles/faceted-destroyer/faceted-flush-deck-destroyer`. Те же исходники использованы для изометрических ракурсов. [Происхождение](naval-art.json) |
 | Зенитно-противопехотный танк | `vehicles/MixedTank.tscn` | Шасси среднего танка и новая башня с четырьмя стволами, отдельным ракетным блоком и радаром. Исходник Blender, рецепт и предпросмотр в `GameAssets/vehicles/mixed-tank`. |
 | Гусеничный БТР | `vehicles/TrackedAPC.tscn` | Корпус и башня OpenWarfare RTS в отдельных GLB. Исходник Blender и рецепт в соседнем репозитории `Assets/vehicles/tracked-apc`. |
 | Багги-разведчик MRAP | `vehicles/RadarBuggy.tscn` | Шасси 4×4 с кормовым радаром и отдельный пулемётный модуль. Исходник Blender и рецепт в `GameAssets/vehicles/radar-buggy`. |
@@ -175,6 +176,8 @@ python3 tools/pack_swat_art.py "$work" --rocketeer
 
 Двухпоплавковый буй собран по выбранному концепту с укороченными поплавками. У двухбалочного противолодочного конвертоплана отдельные мотогондолы, винты и стойки шасси. В игре используются атласы посадки и висения. Исходник в `GameAssets/general-models/vehicles/asw-tiltrotor` также содержит позу горизонтального полёта с цветовым атласом и картой высот. [Листы и промпты ImageGen](naval-specialist-concepts.json)
 
+Инженерный катамаран использует совмещённую модель с припаркованным дроном и отдельные слои корпуса и крана в рабочих состояниях. Изометрический атлас летающего дрона содержит четыре фазы вращения винтов на направление. Иконки флота и верфи собраны из тех же изометрических моделей штатным генератором `tools/build_unit_icons.py`. [Каталог иконок](../../sandbox/content/isometric/icons/naval.yaml)
+
 `python3 tools/prepare_naval_art.py ../GameAssets/general-models` копирует атласы и пересобирает SpriteFrames. Для проверки на воде запустите `./tools/dev.sh run --naval`.
 
 ### Деревья для изометрической карты
@@ -211,3 +214,12 @@ N2 добавляет `assets/buildings`: семь зданий, отдельн�
 [Игровой PNG](../../sandbox/assets/effects/transport-aircraft-parachute.png) получен встроенным ImageGen. PNG уменьшен до ширины 512 пикселей с сохранением пропорций и прозрачности.
 
 > Single clean game sprite, isolated open cargo parachute, orthographic isometric three-quarter view from above, expected look of a small RTS sprite. Centered broad khaki/olive canopy with 6 geometric fabric panels, dark crisp silhouette, six thin taut ropes gathering at one bottom center olive harness. Clean flat-shaded vector-like computer illustration with hard-edged silhouette; no texture grain, no vignette, no ambient shading outside the silhouette, no shadows, no matte, no outlines around empty space, no checkerboard, no transparent glow, no objects other than the parachute. Entire image outside the canopy and ropes must be fully transparent alpha 0, including clear negative spaces between the lines. No person, box or words. Sprite reads at 64px.
+
+
+## Иконки способностей и апгрейдов
+
+Способности классической изометрии используют белые SVG 24×24 из `sandbox/resources/ui/hud`. Иконки ремонта и захвата общие с панелью команд. Иконки апгрейдов запечены в прозрачные PNG 192×192, с отдельными модулями для башен и сенсоров и полными моделями для кормовых изменений, торпедных аппаратов и части наземных апгрейдов. Источники и привязки перечислены в `tools/render_upgrade_icons.py`.
+
+```sh
+../GameAssets/general-models/tools/blender.sh -P "$PWD/tools/render_upgrade_icons.py" -- ../GameAssets/general-models
+```

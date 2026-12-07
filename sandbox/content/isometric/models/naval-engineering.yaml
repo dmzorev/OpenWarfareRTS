@@ -1,0 +1,26 @@
+naval-engineering-catamaran:
+  Inherits: ^naval-model
+  Model:
+    Scale: 0.475
+    WaterDraft: 0.37
+    States:
+      drone-docked: {}
+    Parts:
+      body: {"Resource": "res://resources/units/isometric/naval/naval-engineering-catamaran-hull.tres", "HeightAtlas": "res://assets/units/isometric/naval/naval-engineering-catamaran-hull-height.png", "Size": [9.043795620437956, 9.065693430656935], "Pivot": [0.5714285714285714, 0.572463768115942], "Facings": 32, "HeightRange": 3.2, "HiddenWhen": ["drone-docked"]}
+      crane: {"Resource": "res://resources/units/isometric/naval/naval-engineering-catamaran-crane.tres", "HeightAtlas": "res://assets/units/isometric/naval/naval-engineering-catamaran-crane-height.png", "Size": [3.6569343065693434, 3.6569343065693434], "Pivot": [0.8383233532934131, 0.8383233532934131], "Facings": 32, "HeightRange": 3.2, "Parent": "body", "HeightOffset": 1.457, "Layer": 3, "HiddenWhen": ["drone-docked"]}
+      docked: {"Resource": "res://resources/units/isometric/naval/naval-engineering-catamaran.tres", "HeightAtlas": "res://assets/units/isometric/naval/naval-engineering-catamaran-height.png", "Size": [9.043795620437956, 9.065693430656935], "Pivot": [0.5714285714285714, 0.572463768115942], "Facings": 32, "HeightRange": 3.2, "VisibleWhen": ["drone-docked"]}
+    Animations:
+      idle: { Sequence: stand, Parts: [body, crane, docked] }
+      move: { Sequence: stand, Parts: [body, crane, docked] }
+      repair: { Sequence: stand, Parts: [body, crane, docked] }
+
+naval-engineering-drone:
+  Inherits: ^naval-model
+  Model:
+    Scale: 0.475
+    States:
+      airborne: {}
+    Parts:
+      body: {"Resource": "res://resources/units/isometric/naval/naval-engineering-drone.tres", "HeightAtlas": "res://assets/units/isometric/naval/naval-engineering-drone-height.png", "Size": [1.8394160583941608, 1.8613138686131387], "Pivot": [0.6428571428571429, 0.6470588235294118], "Facings": 32, "HeightRange": 3.2}
+    Animations:
+      repair: { Sequence: stand, Parts: [body] }

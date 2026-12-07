@@ -53,5 +53,5 @@ public sealed partial class SimulationWorld
         return count;
     }
 
-    private void UpdateDirectMovement() => _groundMovement.StepDirect(ExistingStorage, SpeedPerTick, _mechanics.SpatialMovement);
+    private void UpdateDirectMovement() => _groundMovement.StepDirect(ExistingStorage, SpeedPerTick, _mechanics.SpatialMovement, Width, Depth);
 }

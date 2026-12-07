@@ -1,0 +1,50 @@
+using Godot;
+using OpenWarfareRTS.Samples;
+
+public partial class Sandbox3D
+{
+    private void AddDriveWater()
+    {
+        AddChild(new MeshInstance3D
+        {
+            Mesh = new PlaneMesh
+            {
+                Size = new(DriveScenario.Width, DriveScenario.Depth - DriveScenario.Shore),
+                Material = new StandardMaterial3D
+                {
+                    AlbedoColor = new("#315c75"), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+                }
+            },
+            Position = new(DriveScenario.Width / 2f, 0.01f, (DriveScenario.Depth + DriveScenario.Shore) / 2f)
+        });
+    }
+
+    private void VerifyDrive(DriveScenario scenario)
+    {
+        using var world = scenario.CreateWorld();
+        string result = scenario.Verify(world, (poses, tick) =>
+        {
+            UpdateActors(poses, [], 1, tick);
+            foreach (var pose in poses)
+            {
+                var node = _actors[pose.Id].Node;
+                var facing = pose.Presentation.BodyFacing;
+                var expected = new Vector3(facing.X, 0, facing.Y).Normalized();
+                Check(node.Position.IsEqualApprox(Display(pose.Current)) && node.Basis.Z.Dot(expected) > 0.999f,
+                    $"3D actor {pose.Id} lost its accepted position or heading at tick {tick}.");
+                if (pose.Id.Value != 1)
+                {
+                    var bow = (Node3D)node.FindChild("TurretSocket", recursive: true, owned: false);
+                    Check((bow.GlobalPosition - node.GlobalPosition).Dot(expected) > 0, "The ship model faces astern.");
+                }
+                else if (pose.Current != pose.Previous)
+                {
+                    var animation = (AnimationPlayer)node.FindChild("AnimationPlayer", recursive: true, owned: false);
+                    float travel = (Display(pose.Current) - Display(pose.Previous)).Dot(expected);
+                    Check(animation.SpeedScale * travel > 0, "Tank tracks animate against the direction of travel.");
+                }
+            }
+        });
+        GD.Print("Sandbox3D drive verified: " + result);
+    }
+}

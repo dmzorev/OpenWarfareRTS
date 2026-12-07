@@ -19,6 +19,8 @@ public sealed class MatchSettings
     [MinLength(1)] public string AiProfile { get; init; } = "infantry-skirmish";
     public MatchChoice[] Maps { get; init; } = [];
     public MatchChoice[] StartingSets { get; init; } = [];
+
+    public string AiProfileFor(string path) => Maps.FirstOrDefault(choice => choice.Path == path)?.AiProfile ?? AiProfile;
 }
 
 public sealed class MatchChoice
@@ -26,6 +28,7 @@ public sealed class MatchChoice
     [Required, MinLength(1)] public string Path { get; init; } = "";
     [Required, MinLength(1)] public string Title { get; init; } = "";
     public string Description { get; init; } = "";
+    [MinLength(1)] public string? AiProfile { get; init; }
 }
 
 /// <summary>Prepared settings. Runtime worlds receive typed values and never read YAML.</summary>

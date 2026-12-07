@@ -4,12 +4,35 @@ steep-slope:
   Terrain: {}
 very-steep-slope:
   Terrain: {}
+water:
+  Terrain: {}
 infantry:
   Locomotor:
     Terrain:
       very-steep-slope: { Traverse: false }
+      water: { Traverse: false }
 vehicle:
   Locomotor:
     Terrain:
       steep-slope: { Traverse: false }
       very-steep-slope: { Traverse: false }
+      water: { Traverse: false }
+tracked-tank:
+  Inherits: vehicle
+  Locomotor:
+    Drive: { ForwardSpeed: 128, ReverseSpeed: 64, Acceleration: 24, Braking: 24, TurnRate: 48, MinTurnRadius: 384, ReverseApproachDistance: 3072, PivotTurnRate: 48 }
+naval:
+  Locomotor:
+    Terrain:
+      ground: { Traverse: false }
+      steep-slope: { Traverse: false }
+      very-steep-slope: { Traverse: false }
+      water: { Speed: 880 }
+naval-corvette:
+  Inherits: naval
+  Locomotor:
+    Drive: { ForwardSpeed: 144, ReverseSpeed: 48, Acceleration: 16, Braking: 14, TurnRate: 24, MinTurnRadius: 1024, ReverseApproachDistance: 3072 }
+naval-destroyer:
+  Inherits: naval
+  Locomotor:
+    Drive: { ForwardSpeed: 128, ReverseSpeed: 40, Acceleration: 10, Braking: 10, TurnRate: 16, MinTurnRadius: 2048, ReverseApproachDistance: 2048 }

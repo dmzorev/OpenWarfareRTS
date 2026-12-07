@@ -31,8 +31,41 @@ stern-ramp-shuttle:
   Transport: { Accepts: [infantry, vehicle], Slots: 10, UnloadDistance: 1536 }
   Presentation: { Model: stern-ramp-shuttle, Name: Транспорт с кормовой аппарелью }
 
+naval-engineering-catamaran:
+  Inherits: construction-engineer
+  -Passenger:
+  Movement: { Locomotor: naval, TurnRate: 12 }
+  Health: { HP: 430, Armor: Mechanical }
+  Body: { Radius: 480 }
+  Vision: { Radius: 8192 }
+  Targetable: { Categories: [ground, ship] }
+  Sensors: { Signatures: [visual, radar.ground] }
+  Buildable: { Ticks: 345, Cost: 950 }
+  Builder: { Range: 6144 }
+  DroneEscort: { Role: Engineering, Deployment: OnDemand, Unit: naval-engineering-drone, Count: 1, Radius: 6144, RespawnTicks: 150 }
+  Actions:
+    Definitions:
+      repair: { AutoCast: false }
+  Presentation:
+    Model: naval-engineering-catamaran
+    Name: Инженерный катамаран
+    States: [damaged, drone-docked]
+
+naval-engineering-drone:
+  Inherits: construction-drone
+  -Buildable:
+  -Production@sites:
+  -QuickSelector:
+  Body: { Radius: 180 }
+  Aircraft: { WorkRoaming: true, Speed: 260 }
+  Actions:
+    Definitions:
+      build: { AutoCast: false }
+  Presentation: { Model: naval-engineering-drone, Name: Инженерный дрон, Selectable: false }
+
 escort-corvette:
   Inherits: ^naval-vessel
+  Movement: { Locomotor: naval-corvette, -TurnRate: }
   Armaments:
     Mounts:
       main: { Weapon: naval-point-defense, FireWhileMoving: true, TurnRate: 40 }
@@ -62,7 +95,7 @@ faceted-corvette-missile:
 
 faceted-destroyer:
   Inherits: ^naval-vessel
-  Movement: { TurnRate: 8 }
+  Movement: { Locomotor: naval-destroyer, -TurnRate: }
   Health: { HP: 860 }
   Body: { Radius: 672 }
   Buildable: { Ticks: 500, Cost: 1750 }
@@ -100,8 +133,8 @@ low-profile-submarine:
       active-sonar: { ActiveSonar: true }
   ActionPanel:
     Buttons:
-      submerge: { Label: Погрузиться / всплыть, Hotkey: V }
-      active-sonar: { Label: Активный сонар, Hotkey: N }
+      submerge: { Label: Погрузиться / всплыть, Hotkey: V, Icon: res://resources/ui/hud/ability-submerge.svg }
+      active-sonar: { Label: Активный сонар, Hotkey: N, Icon: res://resources/ui/hud/ability-sonar.svg }
   Presentation:
     Model: low-profile-submarine
     Name: Низкопрофильная ПЛ
@@ -178,21 +211,22 @@ faceted-frigate:
   Armaments:
     Mounts:
       main: { Weapon: naval-medium-gun, FireWhileMoving: true, TurnRate: 24 }
-      torpedo: { Weapon: naval-submarine-strike, FireWhileMoving: true }
+      torpedo: { Weapon: naval-submarine-strike, Animation: torpedo-fire, FireWhileMoving: true }
   Actions:
     Definitions:
       deploy-mine: { Deploy: naval-mine, Cost: 50, Range: 1024 }
       deploy-buoy: { Deploy: sensor-buoy, Cost: 50, Range: 1024 }
   ActionPanel:
     Buttons:
-      deploy-mine: { Label: Поставить мину, Hotkey: B, Order: 0 }
-      deploy-buoy: { Label: Поставить буй, Hotkey: N, Order: 1 }
+      deploy-mine: { Label: Поставить мину, Hotkey: B, Order: 0, Icon: res://resources/ui/hud/ability-deploy-mine.svg }
+      deploy-buoy: { Label: Поставить буй, Hotkey: N, Order: 1, Icon: res://resources/ui/hud/ability-deploy-buoy.svg }
   Production@upgrades:
     Upgrades:
-      torpedo-pods: { Label: Торпедные аппараты, Ticks: 125, Cost: 450, Mounts: [torpedo] }
+      torpedo-pods: { Label: Торпедные аппараты, Ticks: 125, Cost: 450, Mounts: [torpedo], Support: true, Icon: res://assets/icons/upgrades/torpedo-pods.png }
   Presentation:
     Model: faceted-frigate
     Name: Миноносец
+    Animations: [idle, move, fire, torpedo-fire]
     States: [damaged, torpedo-pods]
 
 bastion-destroyer:
@@ -210,14 +244,14 @@ bastion-destroyer:
       railgun: { Weapon: bastion-railgun, FireWhileMoving: true, TurnRate: 16 }
   Production@upgrades:
     Upgrades:
-      bastion-laser: { Group: turret, Label: Лазер, Ticks: 140, Cost: 550, ReplaceWeapons: true, Mounts: [laser], Order: 0 }
-      bastion-missiles: { Group: turret, Label: Двухблочная ракетная установка, Ticks: 140, Cost: 550, ReplaceWeapons: true, Mounts: [missile], Order: 1 }
-      bastion-railgun: { Group: turret, Label: Рельсотрон, Ticks: 150, Cost: 600, ReplaceWeapons: true, Mounts: [railgun], Order: 2 }
-      bastion-helipad: { Group: stern, Label: Вертолётная площадка, Ticks: 115, Cost: 400, Order: 3 }
-      bastion-cic: { Group: stern, Label: CIC, Ticks: 125, Cost: 450, ReloadRate: 150, Order: 4 }
-      bastion-radar: { Group: sensor, Label: Радар, Ticks: 105, Cost: 350, Order: 5 }
-      bastion-sonar: { Group: sensor, Label: Сонар, Ticks: 105, Cost: 350, Order: 6 }
-      bastion-ecm: { Group: sensor, Label: РЭБ, Ticks: 115, Cost: 400, Order: 7 }
+      bastion-laser: { Group: turret, Label: Лазер, Ticks: 140, Cost: 550, ReplaceWeapons: true, Mounts: [laser], Order: 0, Support: true, Icon: res://assets/icons/upgrades/bastion-laser.png }
+      bastion-missiles: { Group: turret, Label: Двухблочная ракетная установка, Ticks: 140, Cost: 550, ReplaceWeapons: true, Mounts: [missile], Order: 1, Support: true, Icon: res://assets/icons/upgrades/bastion-missiles.png }
+      bastion-railgun: { Group: turret, Label: Рельсотрон, Ticks: 150, Cost: 600, ReplaceWeapons: true, Mounts: [railgun], Order: 2, Support: true, Icon: res://assets/icons/upgrades/bastion-railgun.png }
+      bastion-helipad: { Group: stern, Label: Вертолётная площадка, Ticks: 115, Cost: 400, Order: 3, Support: true, Icon: res://assets/icons/upgrades/bastion-helipad.png }
+      bastion-cic: { Group: stern, Label: CIC, Ticks: 125, Cost: 450, ReloadRate: 150, Order: 4, Support: true, Icon: res://assets/icons/upgrades/bastion-cic.png }
+      bastion-radar: { Group: sensor, Label: Радар, Ticks: 105, Cost: 350, Order: 5, Support: true, Icon: res://assets/icons/upgrades/bastion-radar.png }
+      bastion-sonar: { Group: sensor, Label: Сонар, Ticks: 105, Cost: 350, Order: 6, Support: true, Icon: res://assets/icons/upgrades/bastion-sonar.png }
+      bastion-ecm: { Group: sensor, Label: РЭБ, Ticks: 115, Cost: 400, Order: 7, Support: true, Icon: res://assets/icons/upgrades/bastion-ecm.png }
   Airbase:
     Slots: [[0, 1373, 280]]
     Accepts: [rotorcraft]

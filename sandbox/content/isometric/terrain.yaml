@@ -38,6 +38,23 @@ tracked:
       swamp: {Traverse: false}
       mountains: {Traverse: false}
 
+tracked-tank:
+  Inherits: tracked
+  Locomotor:
+    Drive: { ForwardSpeed: 128, ReverseSpeed: 64, Acceleration: 24, Braking: 24, TurnRate: 48, MinTurnRadius: 384, ReverseApproachDistance: 3072, PivotTurnRate: 48 }
+
+wheeled:
+  Inherits: tracked
+  Locomotor:
+    Drive:
+      ForwardSpeed: 128
+      ReverseSpeed: 48
+      Acceleration: 16
+      Braking: 20
+      TurnRate: 32
+      MinTurnRadius: 768
+      ReverseApproachDistance: 1536
+
 air:
   Locomotor:
     Pathfinding: AirDirect
@@ -61,6 +78,16 @@ naval:
       swamp: {Traverse: false}
       mountains: {Traverse: false}
 
+
+naval-corvette:
+  Inherits: naval
+  Locomotor:
+    Drive: { ForwardSpeed: 144, ReverseSpeed: 48, Acceleration: 16, Braking: 14, TurnRate: 24, MinTurnRadius: 1024, ReverseApproachDistance: 3072 }
+
+naval-destroyer:
+  Inherits: naval
+  Locomotor:
+    Drive: { ForwardSpeed: 128, ReverseSpeed: 40, Acceleration: 10, Braking: 10, TurnRate: 16, MinTurnRadius: 2048, ReverseApproachDistance: 2048 }
 
 naval-drone:
   Locomotor:

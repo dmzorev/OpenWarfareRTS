@@ -32,12 +32,14 @@ public static class NavalScenario
             Ship("faceted-destroyer", 61, 29),
             Ship("low-profile-submarine", 39, 37),
             Ship("naval-kamikaze", 47, 29),
+            Ship("naval-engineering-catamaran", 49, 35),
             Ship("escort-frigate", 57, 34),
             Ship("escort-frigate-legacy", 59, 27),
             Ship("faceted-frigate", 46, 37),
             Ship("bastion-destroyer", 55, 35),
             Ship("naval-mine", 48, 41),
             Ship("sensor-buoy", 51, 36),
+            Ship("offshore-oil-platform", 64, 31),
         ];
         MapObjectSource[] opposition = withOpposition ?
         [

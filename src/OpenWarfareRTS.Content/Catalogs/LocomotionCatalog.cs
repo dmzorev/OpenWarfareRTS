@@ -59,7 +59,7 @@ public sealed class LocomotionCatalog
                     if (rule.Speed == 0) return TerrainRule.Blocked;
                     return new TerrainRule(rule.Traverse, rule.CanStop ?? rule.Traverse,
                         rule.Speed ?? (rule.Traverse ? 1024 : 0), rule.Cost ?? (rule.Traverse ? 1024 : 0));
-                }), maximumDepth: profile.MaximumDepth, pathfinding: profile.Pathfinding));
+                }), maximumDepth: profile.MaximumDepth, pathfinding: profile.Pathfinding, drive: profile.Drive?.Compile()));
             }
             catch (ArgumentException error) { throw node.Error(id + ".Locomotor", error.Message); }
         }
@@ -76,6 +76,7 @@ public sealed class LocomotionCatalog
         public Dictionary<string, RuleOptions> Terrain { get; set; } = new();
         public int MaximumDepth { get; set; } = int.MaxValue;
         public PathfindingStrategy Pathfinding { get; set; } = PathfindingStrategy.Default;
+        public DriveOptions? Drive { get; set; }
     }
     private sealed class RuleOptions
     {
@@ -84,4 +85,26 @@ public sealed class LocomotionCatalog
         public int? Speed { get; set; }
         public int? Cost { get; set; }
     }
+}
+
+internal sealed class DriveOptions
+{
+    public int? ForwardSpeed { get; set; }
+    public int? ReverseSpeed { get; set; }
+    public int? Acceleration { get; set; }
+    public int? Braking { get; set; }
+    public int? TurnRate { get; set; }
+    public int? MinTurnRadius { get; set; }
+    public int? ReverseApproachDistance { get; set; }
+    public int? PivotTurnRate { get; set; }
+
+    public DriveSettings Compile(DriveSettings defaults = default) => new(
+        ForwardSpeed ?? defaults.ForwardSpeed,
+        ReverseSpeed ?? defaults.ReverseSpeed,
+        Acceleration ?? defaults.Acceleration,
+        Braking ?? defaults.Braking,
+        TurnRate ?? defaults.TurnRate,
+        MinTurnRadius ?? defaults.MinTurnRadius,
+        ReverseApproachDistance ?? defaults.ReverseApproachDistance,
+        PivotTurnRate ?? defaults.PivotTurnRate);
 }

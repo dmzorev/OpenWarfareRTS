@@ -26,7 +26,7 @@ rifleman:
         {
           Label: Граната,
           Cursor: grenade,
-          Icon: res://assets/units/rifleman.png,
+          Icon: res://resources/ui/hud/ability-grenade.svg,
         }
   Presentation:
     Model: infantry-rifleman
@@ -79,15 +79,15 @@ uav-operator:
   Production@upgrades:
     Upgrades:
       drone-grenade:
-        {
+        { Icon: res://assets/icons/upgrades/drone-grenade.png,
           Ticks: 125,
           Default: true,
           DroneEscort: { Unit: grenade-drone, Radius: 18192, ReloadTicks: 45 },
         }
       drone-machinegun:
-        { Ticks: 125, DroneEscort: { Unit: ring-drone, Radius: 18192 } }
+        { Icon: res://assets/icons/upgrades/drone-machinegun.png, Ticks: 125, DroneEscort: { Unit: ring-drone, Radius: 18192 } }
       drone-kamikaze:
-        { Ticks: 85, DroneEscort: { Unit: kamikaze-drone, Radius: 18192 } }
+        { Icon: res://assets/icons/upgrades/drone-kamikaze.png, Ticks: 85, DroneEscort: { Unit: kamikaze-drone, Radius: 18192 } }
   Guard: { Radius: 14336 }
   Armaments:
     Mounts:

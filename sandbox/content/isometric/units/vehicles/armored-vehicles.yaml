@@ -23,6 +23,7 @@ apc-mg:
       #   ReplaceWeapons: true
       #   Mounts: [option-rocket
       firing-ports:
+        Icon: res://assets/icons/upgrades/firing-ports.png
         Cost: 125
         Ticks: 75
         Support: true
@@ -30,6 +31,7 @@ apc-mg:
         ReplaceWeapons: true
         Mounts: [option-mg]
       cannon:
+        Icon: res://assets/icons/upgrades/apc-cannon.png
         Cost: 250
         Ticks: 110
         Support: true
@@ -56,7 +58,7 @@ tank:
   Armaments:
     Mounts:
       main: { Weapon: cannon }
-  Movement: { Locomotor: tracked }
+  # Movement: { Locomotor: tracked-tank }
   Health: { HP: 400 }
   Presentation: { Model: tank, Name: Танк }
 
@@ -64,7 +66,12 @@ tank-mixed:
   Sensors:
     Detectors:
       [
-        { Channel: radar, Signature: radar.air, Range: 16384, Display: Classified },
+        {
+          Channel: radar,
+          Signature: radar.air,
+          Range: 16384,
+          Display: Classified,
+        },
         {
           Channel: radar,
           Signature: radar.ground,

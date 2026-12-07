@@ -51,7 +51,7 @@ public sealed partial class SimulationWorld
                 ref var spatial = ref position.Value;
                 var type = definition.Value.Presentation!;
                 int dx = spatial.Position.X - spatial.Previous.X, dy = spatial.Position.Y - spatial.Previous.Y;
-                if (definition.Value.Flight is null && (dx != 0 || dy != 0))
+                if (definition.Value.Flight is null && definition.Value.Spatial!.Locomotor.Drive is null && (dx != 0 || dy != 0))
                     entityPresentation.BodyFacing = TurnBody(entityPresentation.BodyFacing, new(dx, dy), definition.Value.Spatial!.TurnRate);
                 if (entityPresentation.BodyAnimationOverride && !entityPresentation.BodyAnimation.IsActive(Tick)) entityPresentation.BodyAnimationOverride = false;
                 if (!entityPresentation.BodyAnimationOverride)

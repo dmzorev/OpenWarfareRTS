@@ -116,6 +116,14 @@ public sealed partial class UnitCatalog
             var movement = traits.All<MovementOptions>().SingleOrDefault(); Locomotor? profile = null;
             if (movement is not null && (movement.Enabled || movement.Locomotor.Length > 0) && (locomotion is null || !locomotion.Profiles.TryGetValue(movement.Locomotor, out profile)))
                 throw definition.Error(id + ".Movement.Locomotor", "Unknown locomotor: " + movement.Locomotor);
+            if (movement?.Drive is { } drive)
+            {
+                string path = id + ".Movement.Drive";
+                if (profile is not { Drive: { } defaults })
+                    throw definition.Error(path, "Drive overrides require a locomotor with Drive settings.");
+                try { profile = profile.WithDrive(drive.Compile(defaults)); }
+                catch (ArgumentException error) { throw definition.Error(path, error.Message); }
+            }
             var armaments = traits.All<ArmamentOptions>().SingleOrDefault();
             var mounts = new List<WeaponMountDefinition>();
             if (armaments is not null) foreach (var (name, mount) in armaments.Mounts.OrderBy(p => p.Key, StringComparer.Ordinal))
@@ -446,5 +454,6 @@ public sealed partial class UnitCatalog
         public string Locomotor { get; set; } = "";
         public bool Enabled { get; set; } = true;
         public int TurnRate { get; set; }
+        public DriveOptions? Drive { get; set; }
     }
 }

@@ -126,6 +126,10 @@ def main():
     if "ERROR:" in controls.stderr or "OPENRTS_CONTROLS:PASS" not in controls.stdout:
         raise RuntimeError("Showcase controls failed:\n" + controls.stdout + controls.stderr)
     print("PASS SpriteFrames, layered presentation, combat effects, repair cursor, alpha, states and showcase input", flush=True)
+    drive = run([godot, "--headless", "--path", str(ROOT / "sandbox"), "--", "--verify-drive"])
+    if "OPENRTS_DRIVE_ISOMETRIC:PASS" not in drive.stdout:
+        raise RuntimeError("Isometric tank and ship movement failed:\n" + drive.stdout + drive.stderr)
+    print("PASS isometric tank reverse and pivot, corvette and destroyer turn arcs", flush=True)
     rts = run([godot, "--headless", "--path", str(ROOT / "sandbox"), "--", "--verify-rts-controls"])
     if "ERROR:" in rts.stderr or "OPENRTS_RTS_CONTROLS:PASS" not in rts.stdout:
         raise AssertionError("RTS selection/action/cursor verification failed: " + rts.stdout + rts.stderr)

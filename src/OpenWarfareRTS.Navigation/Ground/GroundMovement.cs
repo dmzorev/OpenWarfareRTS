@@ -1,4 +1,5 @@
 using Frent;
+using OpenWarfareRTS.Core.Presentation;
 using OpenWarfareRTS.Core.Simulation;
 
 namespace OpenWarfareRTS.Core.Navigation;
@@ -17,6 +18,8 @@ public interface IGroundMovementRules
     bool CanYield(Entity requester, Entity blocker);
     bool SameOwner(Entity first, Entity second);
     bool SiteStopClear(WorldPosition point, BodyShape body);
+    FacingDirection DriveFacing(Entity actor, FacingDirection? next = null) =>
+        throw new NotSupportedException("The host must provide a body facing for Drive.");
     bool AllowsPassThroughGoal(Entity actor) => false;
     void RouteRejected(Entity actor, WorldPosition target);
     void GroupGoalChanged(Entity actor, WorldPosition goal);
@@ -143,9 +146,11 @@ public sealed partial class GroundMovement(MovementProfile[] profiles, IGroundMo
         ref var agent = ref entity.Get<NavigationAgentState>();
         ResetPath(ref agent);
         agent.OrderGroup = 0; motion.MovementRemainder = 0; agent.LocalTarget = default;
+        if (motion.Target != target) { motion.DriveBackoff = 0; motion.Maneuver = default; }
         motion.Target = target;
         if (map is not null) agent.GoalCell = map.Grid.CellAt(target);
         motion.Moving = entity.Get<SpatialState>().Position != target;
+        if (!motion.Moving) motion.DriveSpeed = 0;
     }
 
     /// <summary>Attaches navigation state to a newly placed actor during a structural ECS phase.</summary>
@@ -189,6 +194,9 @@ public sealed partial class GroundMovement(MovementProfile[] profiles, IGroundMo
     {
         ref var motion = ref entity.Get<MotionState>();
         motion.Moving = false;
+        motion.DriveSpeed = 0;
+        motion.DriveBackoff = 0;
+        motion.Maneuver = default;
         motion.Target = entity.Get<SpatialState>().Position;
         ResetPath(ref entity.Get<NavigationAgentState>());
     }
@@ -240,7 +248,8 @@ public sealed partial class GroundMovement(MovementProfile[] profiles, IGroundMo
         }
 
         private bool ClearTerrain(MovementProfile profile, WorldPosition from, WorldPosition to, NavigationGrid grid) =>
-            TerrainGeometry.Clear(grid, from, to, profile.Body, _navigation.UsesWeightedRoutes ? profile.Locomotor : null) &&
+            TerrainGeometry.Clear(grid, from, to, profile.Body,
+                _navigation.UsesWeightedRoutes || profile.Locomotor.Drive.HasValue ? profile.Locomotor : null) &&
             _state._siteMovementClear?.Invoke(from, to, profile.Body) != false;
 
         private bool StopAllowed(Entity actor, WorldPosition point) =>
@@ -274,19 +283,34 @@ public sealed partial class GroundMovement(MovementProfile[] profiles, IGroundMo
     }
 
     /// <summary>Advances direct movement in a world that does not use a navigation map.</summary>
-    public void StepDirect(World? storage, int speed, bool spatialMovement)
+    public void StepDirect(World? storage, int speed, bool spatialMovement,
+        int width = WorldPosition.MaximumExtent, int depth = WorldPosition.MaximumExtent)
     {
         if (storage is null) return;
         lock (FrentStorageAccess.Gate)
-            foreach (var (spatial, motion, identity) in storage.Query<SpatialState, MotionState, EntityIdentity>())
-                StepDirect(ref spatial.Value, ref motion.Value, identity.Value.Type, speed, spatialMovement);
+            foreach (var (entity, spatial, motion, identity) in storage.Query<SpatialState, MotionState, EntityIdentity>().WithEntities())
+                StepDirect(entity, ref spatial.Value, ref motion.Value, identity.Value.Type, speed, spatialMovement, width, depth);
     }
 
-    private void StepDirect(ref SpatialState spatial, ref MotionState motion, int unitType, int speed, bool spatialMovement)
+    private void StepDirect(Entity entity, ref SpatialState spatial, ref MotionState motion, int unitType,
+        int speed, bool spatialMovement, int width, int depth)
     {
-        if (!motion.Moving) return;
+        if (!motion.Moving) { motion.DriveSpeed = 0; return; }
         var profile = _profiles[unitType];
         int factor = profile.Locomotor.Rules[0].Speed;
+        if (profile.Locomotor.Drive is { } drive)
+        {
+            var facing = _rules.DriveFacing(entity);
+            var step = AdvanceDrive(drive, spatial.Position, motion.Target, facing, motion.DriveSpeed, factor, true);
+            if ((uint)step.Position.X > (uint)width || (uint)step.Position.Y > (uint)depth ||
+                _siteMovementClear?.Invoke(spatial.Position, step.Position, profile.Body) == false)
+            { motion.DriveSpeed = 0; return; }
+            if (step.Facing != facing) _rules.DriveFacing(entity, step.Facing);
+            spatial.Position = step.Position;
+            motion.DriveSpeed = step.Speed;
+            motion.Moving = spatial.Position != motion.Target;
+            return;
+        }
         if (factor != 1024) speed = SpeedBudget(speed, factor, ref motion.MovementRemainder);
         var from = spatial.Position;
         var next = speed <= 0 ? from : spatialMovement ? SpatialStep(from, motion.Target, speed) : StepTowards(from, motion.Target, speed);

@@ -448,6 +448,23 @@ public sealed partial class SimulationWorld
                             linedUp = heading == turned;
                         }
                     }
+                    FacingDirection bow = default;
+                    if (weapon.BowLaunch)
+                    {
+                        bow = CaptureDeparture(origin, default).BodyFacing;
+                        if (!WithinBowArc(bow, desired) && (explicitAttack || forceFire) && !entityMotion.Moving &&
+                            entitySpatial.Position == entitySpatial.Previous && Tick >= state.ReadyTick)
+                        {
+                            bow = TurnBody(bow, desired, sourceType.Definition.Spatial!.TurnRate);
+                            entityPresentation.BodyFacing = bow;
+                        }
+                        if (!WithinBowArc(bow, desired))
+                        {
+                            linedUp = false;
+                            state.FireAtTick = 0;
+                            state.ChargingTarget = default;
+                        }
+                    }
                     if (Tick >= state.ReadyTick && (linedUp || weapon.Homing) &&
                         (weapon.ConsumesSource || droneController != default && !_escortSorties.ContainsKey(entityIdentity.Id) || FlightFiringArc(entity, aim)))
                     {
@@ -486,22 +503,22 @@ public sealed partial class SimulationWorld
                             }
                             var hover = sourceType.Flight?.Mode == FlightMode.Hover ? HoverEndpoints.Source : HoverEndpoints.None;
                             if (!ground && TypeOf(_entityHandles[target]).Flight?.Mode == FlightMode.Hover) hover |= HoverEndpoints.Target;
-                            var launchFacing = weapon.Homing && sourceType.Flight?.Mode == FlightMode.ForwardFlight
+                            var launchFacing = weapon.BowLaunch ? bow : weapon.Homing && sourceType.Flight?.Mode == FlightMode.ForwardFlight
                                 ? entityPresentation.BodyFacing : state.Facing;
-                            if (weapon.Homing && launchFacing != default)
+                            if ((weapon.Homing || weapon.BowLaunch) && launchFacing != default)
                             {
                                 var originPoint = entitySpatial.Position;
                                 var forward = AirMovement.Direction(AirMovement.Heading(launchFacing.X, launchFacing.Y));
                                 muzzle = ObjectGeometry.ClosestPoint(sourceType, originPoint,
                                     originPoint with { X = originPoint.X + forward.X, Y = originPoint.Y + forward.Y }) with { Elevation = muzzle.Elevation };
-                                if (!ground)
+                                if (!ground && weapon.Homing)
                                 {
                                     var victim = _entityHandles[target];
                                     impactPoint = WeaponPoint(TargetContact(target, muzzle), weapon, Airborne(victim));
                                 }
                             }
                             var departure = stored ? default : CaptureDeparture(origin, launchFacing);
-                            var fan = weapon.Homing ? launchFacing : FanDirection(weapon, state.BurstRemaining, state.Facing);
+                            var fan = weapon.Homing || weapon.BowLaunch ? launchFacing : FanDirection(weapon, state.BurstRemaining, state.Facing);
                             if (weapon.ScatterRadius > 0)
                                 impactPoint = ScatterImpact(ground || IsBridge(state.Target) ? impactPoint : WeaponPoint(
                                     _entityHandles[target].Get<SpatialState>().Position, weapon, Airborne(_entityHandles[target])),

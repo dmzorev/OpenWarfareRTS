@@ -25,6 +25,19 @@ SOURCES = {
     "naval-asw-tiltrotor": "vehicles/asw-tiltrotor/landed",
     "naval-asw-tiltrotor-hover": "vehicles/asw-tiltrotor/hover",
     "faceted-frigate-hull-torpedo": "vehicles/faceted-frigate/hull-torpedo",
+    "naval-engineering-catamaran": "vehicles/engineering-catamaran/assembled",
+    "naval-engineering-catamaran-hull": "vehicles/engineering-catamaran/hull",
+    "naval-engineering-catamaran-crane": "vehicles/engineering-catamaran/crane",
+    "naval-engineering-drone": "vehicles/engineering-catamaran/drone-flight",
+}
+
+# These atlases already start with the game's north-facing frame.
+NORTH_FIRST = {
+    "naval-shipyard",
+    "naval-engineering-catamaran",
+    "naval-engineering-catamaran-hull",
+    "naval-engineering-catamaran-crane",
+    "naval-engineering-drone",
 }
 
 MODULES = {
@@ -49,8 +62,8 @@ def sprite_frames(name, color_path, poses, width, height, fps=10.0):
     frames, animations = [], []
     for pose, rectangles in poses.items():
         count = len(rectangles)
-        # Vehicle source files face +Z at index zero. Game direction zero faces -Z.
-        directions = rectangles if name == "naval-shipyard" else rectangles[count // 2:] + rectangles[:count // 2]
+        # Older vehicle source files face +Z at index zero. Game direction zero faces -Z.
+        directions = rectangles if name in NORTH_FIRST else rectangles[count // 2:] + rectangles[:count // 2]
         for direction, facing in enumerate(directions):
             sequence = facing if isinstance(facing[0], list) else [facing]
             textures = []
@@ -68,13 +81,16 @@ def sprite_frames(name, color_path, poses, width, height, fps=10.0):
             + '\n'.join(frames) + '\n[resource]\nanimations = [' + ',\n'.join(animations) + ']\n')
 
 
-def install(library):
+def install(library, selected=()):
     assets = ROOT / "sandbox" / ASSETS
     resources = ROOT / "sandbox" / RESOURCES
     assets.mkdir(parents=True, exist_ok=True)
     resources.mkdir(parents=True, exist_ok=True)
-    manifest = {}
+    manifest_path = ROOT / "docs/assets/naval-art.json"
+    manifest = json.loads(manifest_path.read_text()) if selected else {}
     for name, folder in SOURCES.items():
+        if selected and name not in selected:
+            continue
         source = library / folder
         layout = json.loads((source / "isometric.json").read_text())
         color, height = (source / layout[key] for key in ("color", "height"))
@@ -125,10 +141,13 @@ def install(library):
             manifest[name]["heightRange"] = layout["height_range"]
         if sockets := model.get("sockets_blender"):
             manifest[name]["sockets"] = sockets
-    (ROOT / "docs/assets/naval-art.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game_assets_models", type=Path, help="GameAssets/general-models")
-    install(parser.parse_args().game_assets_models)
+    parser.add_argument("--asset", action="append", choices=SOURCES, default=[],
+                        help="Install only these atlases and preserve the other manifest entries.")
+    options = parser.parse_args()
+    install(options.game_assets_models, options.asset)

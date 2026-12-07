@@ -55,7 +55,7 @@ run_tests() {
 action="${1:-build}"
 if [[ $# -gt 0 ]]; then shift; fi
 case "$action" in
-  run|editor|run3d|editor3d|verify3d|map-build|scene-map|scene-map-pack|verify-map-export|verify-authoring|verify-directory|verify-replay|verify-menu|verify-network|verify)
+  run|editor|run3d|editor3d|verify3d|map-build|map-images|scene-map|scene-map-pack|verify-map-export|verify-authoring|verify-directory|verify-replay|verify-menu|verify-network|verify)
     resolve_godot ;;
 esac
 
@@ -90,11 +90,17 @@ case "$action" in
         echo 'Sandbox3D did not report a completed local base match.' >&2
         exit 1
       fi
+      verification_output="$("$godot_bin" --headless --quit-after 600 --path "$PWD/sandbox3d" -- --verify-drive)"
+      printf '%s\n' "$verification_output"
+      if ! grep -q '^Sandbox3D drive verified:' <<< "$verification_output"; then
+        echo 'Sandbox3D did not verify tank and ship movement.' >&2
+        exit 1
+      fi
       exit 0
     fi
     exec "$godot_bin" --path "$PWD/sandbox3d" -- "$@"
     ;;
-  map-build|scene-map|scene-map-pack|verify-map-export|verify-authoring)
+  map-build|map-images|scene-map|scene-map-pack|verify-map-export|verify-authoring)
     exec python3 tools/dev_maps.py "$godot_bin" "$action" "$@"
     ;;
   verify-wan)
@@ -119,5 +125,5 @@ case "$action" in
     ;;
   verify-network) build; import_assets; python3 tools/verify_network.py "$godot_bin" "$@" ;;
   verify) run_tests --all; import_assets; python3 tools/verify.py "$godot_bin" ;;
-  *) echo 'Usage: tools/dev.sh [build|test|headless|replay|benchmark|run|editor|run3d|editor3d|verify3d|map-build|scene-map|scene-map-pack|verify|verify-authoring|verify-map-export|verify-network|verify-menu|verify-replay|verify-wan|match-directory|verify-directory]' >&2; exit 2 ;;
+  *) echo 'Usage: tools/dev.sh [build|test|headless|replay|benchmark|run|editor|run3d|editor3d|verify3d|map-build|map-images|scene-map|scene-map-pack|verify|verify-authoring|verify-map-export|verify-network|verify-menu|verify-replay|verify-wan|match-directory|verify-directory]' >&2; exit 2 ;;
 esac

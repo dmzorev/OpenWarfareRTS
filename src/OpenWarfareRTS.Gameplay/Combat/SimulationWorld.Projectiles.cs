@@ -184,11 +184,31 @@ public sealed partial class SimulationWorld
         return true;
     }
 
+    private static bool WithinBowArc(FacingDirection bow, FacingDirection target) =>
+        target != default && Math.Abs(HeadingDifference(AirMovement.Heading(bow.X, bow.Y),
+            AirMovement.Heading(target.X, target.Y))) <= 128;
+
+    private static int HeadingDifference(int from, int to) => ((to - from + 512) & 1023) - 512;
+
     private WorldPosition ProjectileStep(ProjectileState shot)
     {
         var weapon = shot.Weapon;
         int budget = Math.Min(shot.Remaining, weapon.ProjectileSpeed);
         var facing = shot.FanDirection != default ? shot.FanDirection : shot.Departure.MountFacing;
+        if (weapon.BowLaunch && Tick - shot.BornTick <= 2 && facing != default)
+        {
+            int heading = AirMovement.Heading(facing.X, facing.Y);
+            if (Tick - shot.BornTick == 2)
+            {
+                int targetHeading = AirMovement.Heading(shot.Destination.X - shot.Position.X, shot.Destination.Y - shot.Position.Y);
+                heading += HeadingDifference(heading, targetHeading) / 2;
+            }
+            var direction = AirMovement.Direction(heading);
+            int distance = (int)SquareRoot((ulong)DistanceSquared(shot.Position, shot.Destination));
+            int step = Math.Min(budget, Math.Max(1, distance / 3));
+            return new(Math.Clamp(shot.Position.X + direction.X * step / 65536, 0, Width - 1),
+                Math.Clamp(shot.Position.Y + direction.Y * step / 65536, 0, Depth - 1), shot.Position.Elevation);
+        }
         if (weapon.Homing && Tick - shot.BornTick <= HomingLaunchTicks && facing != default)
         {
             var heading = AirMovement.Direction(AirMovement.Heading(facing.X, facing.Y));
@@ -313,7 +333,7 @@ public sealed partial class SimulationWorld
             writer.Write(shot.Position.X); writer.Write(shot.Position.Y); writer.Write(shot.Position.Elevation);
             writer.Write(shot.Destination.X); writer.Write(shot.Destination.Y); writer.Write(shot.Destination.Elevation);
             if (shot.Weapon.HasFlightProfile) writer.Write(shot.LaunchElevation);
-            if (shot.Weapon.LaunchFan > 0) { writer.Write(shot.FanDirection.X); writer.Write(shot.FanDirection.Y); }
+            if (shot.Weapon.LaunchFan > 0 || shot.Weapon.BowLaunch) { writer.Write(shot.FanDirection.X); writer.Write(shot.FanDirection.Y); }
             if (shot.Weapon.Interceptable is not null) writer.Write(shot.Health);
             if (shot.Weapon.TrackRadar) writer.Write(shot.InterceptTarget);
             if (shot.Forced) writer.Write(-44);

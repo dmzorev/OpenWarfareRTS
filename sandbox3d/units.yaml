@@ -17,7 +17,7 @@ rocketeer:
   Presentation: { Model: rocketeer, Animations: [idle, move, fire] }
 tank:
   Health: { HP: 200 }
-  Movement: { Locomotor: vehicle }
+  Movement: { Locomotor: tracked-tank }
   Body: { Radius: 850 }
 apc:
   Health: { HP: 150 }
@@ -29,7 +29,7 @@ engineer:
   Body: { Radius: 850 }
 ridge-cannon:
   Inherits: tank
-  Movement: { Enabled: false }
+  Movement: { Enabled: false, Locomotor: vehicle }
   Guard: { Radius: 0 }
   Vision: { Radius: 18432 }
   Presentation: { Model: ridge-cannon, Animations: [idle, move, fire] }

@@ -8,6 +8,7 @@ using OpenWarfareRTS.Core.Combat;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Presentation;
 using OpenWarfareRTS.Godot.Controls;
+using OpenWarfareRTS.Samples;
 
 public partial class Sandbox3D : Node3D
 {
@@ -40,23 +41,28 @@ public partial class Sandbox3D : Node3D
         try
         {
             var args = OS.GetCmdlineUserArgs();
-            _verify = args.Contains("--verify");
-            _verifyBase = !_verify && args.Contains("--verify-base");
-            _ridgeCombat = !_verify && !_verifyBase && args.Contains("--ridge-combat");
+            bool verifyDrive = args.Contains("--verify-drive");
+            bool driveLab = verifyDrive || args.Contains("--drive-lab");
+            _verify = !driveLab && args.Contains("--verify");
+            _verifyBase = !driveLab && !_verify && args.Contains("--verify-base");
+            _ridgeCombat = !driveLab && !_verify && !_verifyBase && args.Contains("--ridge-combat");
             var terrain = LocomotionCatalog.Load([ReadContent("res://terrain.yaml")]);
             const string armorPath = "res://armor.yaml";
             var armor = Godot.FileAccess.FileExists(armorPath) ? ArmorCatalog.Load([ReadContent(armorPath)]) : null;
             var weapons = WeaponCatalog.Load([ReadContent("res://weapons.yaml")], armor);
-            bool baseMatch = _verifyBase || !_verify && !_ridgeCombat && !args.Contains("--terrain-lab");
+            bool baseMatch = !driveLab && (_verifyBase || !_verify && !_ridgeCombat && !args.Contains("--terrain-lab"));
             var unitSources = new List<ContentSource> { ReadContent("res://units.yaml") };
             if (baseMatch) unitSources.Add(ReadContent("res://base-match-units.yaml"));
+            if (driveLab) unitSources.Add(ReadContent("res://drive-ships.yaml"));
             var catalog = UnitCatalog.Load(unitSources, terrain, weapons, armor);
+            var drive = driveLab ? new DriveScenario(catalog) : null;
             if (baseMatch) _baseMatch = new(catalog);
-            else _scenario = new(catalog);
-            var grid = _baseMatch?.Grid ?? _scenario.Grid;
+            else if (drive is null) _scenario = new(catalog);
+            var grid = drive?.Grid ?? _baseMatch?.Grid ?? _scenario.Grid;
             _mapSize = new(grid.Width, grid.Height);
             _terrain = new(grid);
             GetNode<MeshInstance3D>("Ground").Mesh = _terrain.Mesh;
+            if (driveLab) AddDriveWater();
             _models = catalog.Units.Select((type, index) => LoadModel(type, catalog.Presentations[index].Name)).ToArray();
 
             _camera = GetNode<Camera3D>("Camera");
@@ -65,6 +71,11 @@ public partial class Sandbox3D : Node3D
                     ProjectSettings.GetSetting("display/window/size/viewport_height").AsInt32());
             _cameraFocus = PlanarCamera.GroundPoint(_camera, ViewRect.GetCenter())!.Value;
             _cameraDistance = _baseCameraDistance = _camera.Position.DistanceTo(_cameraFocus);
+            if (driveLab)
+            {
+                _cameraFocus = new(DriveScenario.Width / 2f, 0, DriveScenario.Depth / 2f);
+                PositionCamera();
+            }
             if (_ridgeCombat)
             {
                 _cameraFocus = new(34.5f, 2.25f, 10.5f);
@@ -121,7 +132,13 @@ public partial class Sandbox3D : Node3D
                 VerifyMixedRelief(catalog);
                 VerifyRidgeCombat();
             }
-            Func<SimulationWorld> createWorld = _baseMatch is not null ? _baseMatch.CreateWorld :
+            if (verifyDrive)
+            {
+                VerifyDrive(drive!);
+                GetTree().Quit();
+                return;
+            }
+            Func<SimulationWorld> createWorld = drive is not null ? () => drive.CreateWorld() : _baseMatch is not null ? _baseMatch.CreateWorld :
                 _ridgeCombat ? _scenario.CreateRidgeWorld : _scenario.CreateWorld;
             _session = new SimulationSession(createWorld, startPaused: _verify || _verifyBase);
             UpdateStatus();

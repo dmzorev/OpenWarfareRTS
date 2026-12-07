@@ -7,7 +7,7 @@ namespace OpenWarfareRTS.AI;
 /// <summary>Skirmish policy for an exclusively controlled player. Call once per completed world tick.</summary>
 public sealed class SkirmishAi
 {
-    public const int PolicyVersion = 6;
+    public const int PolicyVersion = 7;
 
     private readonly SkirmishAiProfile _profile;
     private readonly IReadOnlyList<UnitDefinition> _types;
@@ -38,7 +38,8 @@ public sealed class SkirmishAi
     public long BuildingCandidatesChecked => _baseConstruction.CandidatesChecked;
 
     public SkirmishAi(uint player, SkirmishAiProfile profile, IReadOnlyList<UnitDefinition> types,
-        WorldPosition baseCenter, WorldPosition rally, WorldPosition attack, IBuildingSiteSearch? siteSearch = null, long initialTick = 0)
+        WorldPosition baseCenter, WorldPosition rally, WorldPosition attack, IBuildingSiteSearch? siteSearch = null, long initialTick = 0,
+        (WorldPosition Rally, WorldPosition Objective)? navalRoute = null)
     {
         ArgumentOutOfRangeException.ThrowIfZero(player);
         ArgumentOutOfRangeException.ThrowIfNegative(initialTick);
@@ -48,7 +49,7 @@ public sealed class SkirmishAi
         _types = types;
         _baseCenter = baseCenter;
         _baseConstruction = new(player, baseCenter, types, profile.Buildings, profile.Opening, profile.BlockedGoalTicks, siteSearch);
-        _army = new(profile, rally, attack);
+        _army = new(profile, rally, attack, navalRoute);
         _rally = rally;
         _attack = attack;
     }

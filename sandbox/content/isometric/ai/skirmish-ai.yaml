@@ -68,6 +68,14 @@ fighter-section:
     fighter:
       { Min: 1, Target: 2, Recipe: { Producer: airfield, Action: fighter } }
 
+flotilla:
+  Strategy: Assault
+  Naval: true
+  Members:
+    escort-frigate: { Min: 1, Target: 2, Recipe: { Producer: naval-shipyard, Action: frigate } }
+    low-profile-submarine: { Min: 0, Target: 1, Recipe: { Producer: naval-shipyard, Action: submarine } }
+    bastion-destroyer: { Min: 0, Target: 1, Recipe: { Producer: naval-shipyard, Action: destroyer } }
+
 infantry-skirmish:
   Version: 2
   Opening: [power-plant, barracks]
@@ -147,3 +155,33 @@ combined-arms-skirmish:
   Recipes:
     helipad: { Producer: construction-engineer, Action: site-helipad }
     airfield: { Producer: construction-engineer, Action: site-airfield }
+
+naval-skirmish:
+  Inherits: infantry-skirmish
+  Opening: [power-plant, naval-shipyard]
+  Buildings:
+    -barracks:
+    naval-shipyard: 1
+  BuildingPriorities:
+    -barracks:
+    naval-shipyard: 90
+  Sergeants:
+    -rifle-section:
+    -rifle-guard:
+    flotilla: { Min: 1, Max: 1, Priority: 150 }
+  Recipes:
+    -barracks:
+    naval-shipyard: { Producer: construction-engineer, Action: site-naval-shipyard }
+  BlockedGoalTicks: 1750
+
+coastal-skirmish:
+  Inherits: mechanized-skirmish
+  Opening: [power-plant, naval-shipyard, barracks, factory]
+  Buildings:
+    naval-shipyard: 1
+  BuildingPriorities: { naval-shipyard: 90 }
+  Sergeants:
+    flotilla: { Min: 1, Max: 1, Priority: 150 }
+  Recipes:
+    naval-shipyard: { Producer: construction-engineer, Action: site-naval-shipyard }
+  BlockedGoalTicks: 1750

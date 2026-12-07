@@ -20,7 +20,7 @@ mine:
   Production@upgrades:
     Upgrades:
       owned:
-        {
+        { Icon: res://assets/icons/upgrades/mine-owned.png,
           Cost: 1200,
           Ticks: 350,
           Support: true,
@@ -42,3 +42,11 @@ oil-derrick:
   Economy: { Energy: 0, Income: 50, Interval: 100 }
   Footprint: { Rows: ["###", "###", "###"] }
   Presentation: { Model: oil-derrick, Name: Нефтяная вышка }
+
+offshore-oil-platform:
+  Inherits: oil-derrick
+  Movement: { Enabled: false, Locomotor: naval }
+  Buildable: { Kind: PlaceBuilding, Ticks: 425, Cost: 2200 }
+  Capturable: { Ticks: 175 }
+  Targetable: { Categories: [ground, ship] }
+  Presentation: { Name: Морская нефтяная платформа }

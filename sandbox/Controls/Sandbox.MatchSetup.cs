@@ -8,6 +8,7 @@ using OpenWarfareRTS.Core;
 public partial class Sandbox
 {
     private System.Collections.Generic.Dictionary<string, GameMap> _setupMaps = new();
+    private Dictionary<string, string> _setupAiProfiles = new();
     private System.Collections.Generic.Dictionary<string, StartingSet> _setupSets = new();
     private MatchSetupOptions? _configuredOptions;
     private string? _pendingLobbySettings;
@@ -63,6 +64,7 @@ public partial class Sandbox
         if (maps.Any(choice => !choice.Item3.IsSkirmish)) throw new ArgumentException("Экран настройки принимает только skirmish-карты.");
         var modes = setChoices.Select(choice => (choice.Title, Set(choice.Path))).ToArray();
         _setupMaps = maps.ToDictionary(m => m.Item3.Id, m => m.Item3);
+        _setupAiProfiles = availableMaps.ToDictionary(item => item.Map.Id, item => item.Choice.AiProfile ?? settings.AiProfile);
         _setupSets = modes.ToDictionary(m => m.Item2.Id, m => m.Item2);
         try { _networkAdvertiser ??= new OpenWarfareRTS.Network.LanGames(() => System.Threading.Volatile.Read(ref _advertisement)?.Invoke()); }
         catch (System.Net.Sockets.SocketException error) { GD.PushWarning("LAN discovery: " + error.Message); }
@@ -110,7 +112,8 @@ public partial class Sandbox
             _configuredOptions = _matchSetup.Options;
             _mapMatch = PrepareMap(_configuredOptions);
             bool canPlanAi = aiOpponent || _networkMode != 0;
-            _opponentProfile = canPlanAi ? SkirmishAiCatalog.Load(ReadMapSource(_manifest.Settings.Match.AiConfig), _mapMatch.Map.Catalog, _aiProfileId ?? _manifest.Settings.Match.AiProfile) : null;
+            _opponentProfile = canPlanAi ? SkirmishAiCatalog.Load(ReadMapSource(_manifest.Settings.Match.AiConfig),
+                _mapMatch.Map.Catalog, _aiProfileId ?? _setupAiProfiles[_mapMatch.Map.Id]) : null;
             _opponentStarts = canPlanAi ? slots : null;
             _count = _mapMatch.UnitCount;
             _matchSetup!.SetLaunching(true, "Подготовка поля боя…");

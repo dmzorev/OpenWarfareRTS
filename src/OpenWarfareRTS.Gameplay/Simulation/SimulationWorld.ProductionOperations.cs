@@ -50,7 +50,13 @@ public sealed partial class SimulationWorld
         return true;
     }
 
-    EntityId IProductionWorld.SpawnUnit(int type, WorldPosition position, uint owner) => Spawn(type, position, owner);
+    EntityId IProductionWorld.SpawnUnit(Entity producer, int type, WorldPosition position)
+    {
+        var id = Spawn(type, position, producer.Get<OwnershipState>().Owner);
+        if (_types[type].Locomotor.Drive.HasValue)
+            FaceDriveExit(_entityHandles[_indices[id]], producer.Get<SpatialState>().Position, position);
+        return id;
+    }
 
     bool IProductionWorld.TryProduceAircraft(Entity producer, int type, out EntityId created) => TryProduceAircraft(producer, type, out created);
 

@@ -155,7 +155,7 @@ low-profile-submarine:
         Pivot: [0.578778, 0.580645]
         Facings: 32
     Animations:
-      fire: { Sequence: stand, Parts: [body], Flash: 0.12 }
+      fire: { Sequence: stand, Parts: [body], Facing: Body, LaunchLocal: [0, -0.07, -2.78] }
       launch-missile: { Sequence: stand, Parts: [body], Facing: Body, LaunchLocal: [0, 0.53, 0] }
 
 naval-shipyard:

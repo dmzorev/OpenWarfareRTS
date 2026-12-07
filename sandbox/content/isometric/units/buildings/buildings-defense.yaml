@@ -25,12 +25,12 @@ bunker:
   Production@upgrades:
     Upgrades:
       expanded:
-        { Cost: 250, Ticks: 100, Support: true, Default: true, Seats: 8 }
-      cannon: { Cost: 350, Ticks: 125, Support: true, Mounts: [cannon] }
+        { Icon: res://assets/icons/upgrades/bunker-expanded.png, Cost: 250, Ticks: 100, Support: true, Default: true, Seats: 8 }
+      cannon: { Cost: 350, Ticks: 125, Support: true, Mounts: [cannon], Icon: res://assets/icons/upgrades/bunker-cannon.png }
       mixed:
-        { Cost: 400, Ticks: 140, Support: true, Mounts: [machinegun, missiles] }
+        { Icon: res://assets/icons/upgrades/bunker-mixed.png, Cost: 400, Ticks: 140, Support: true, Mounts: [machinegun, missiles] }
       air-defense:
-        { Cost: 450, Ticks: 140, Support: true, Mounts: [air-defense] }
+        { Icon: res://assets/icons/upgrades/bunker-air-defense.png, Cost: 450, Ticks: 140, Support: true, Mounts: [air-defense] }
   Footprint: { Rows: ["##", "##"] }
   Presentation:
     Model: bunker-upgradable

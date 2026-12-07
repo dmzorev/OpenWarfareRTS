@@ -32,7 +32,7 @@ public static class AssetShowcaseScenario
             AddRow(8, 3, "engineer", "construction-engineer", "supply-truck", "shield-truck", "stealth-truck", "mobile-aa",
                 "howitzer", "mlrs", "tomahawk", "scud");
             AddRow(11, 2, "rifleman", "sniper", "rocketeer", "uav-operator", "radar-buggy", "apc-mg", "apc-rocket", "tank", "tank-mixed");
-            AddRow(14, 2, "scout-drone", "ring-drone", "grenade-drone", "construction-drone", "kamikaze-drone");
+            AddRow(14, 2, "scout-drone", "ring-drone", "grenade-drone", "construction-drone", "naval-engineering-drone", "kamikaze-drone");
             AddRow(17, 3, "light-infantry", "medium-apc", "large-tank", "box-vehicle", "range-target",
                 "nature-trees", "nature-rocks", "nature-cliff", "nature-debris");
             return world;

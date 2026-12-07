@@ -1,4 +1,4 @@
-"""Map authoring and pack checks shared by the Bash and PowerShell entry points."""
+"""Map authoring, image capture and pack checks for Bash and PowerShell."""
 
 import argparse
 import os
@@ -30,6 +30,57 @@ def build(target, root=ROOT):
 
 def import_assets(godot, project):
     subprocess.run([godot, '--headless', '--editor', '--path', project, '--import'], cwd=project.parent, check=True)
+
+
+def render_map_images(godot, options):
+    parser = argparse.ArgumentParser(prog='map-images', description='Render whole maps to PNG using Godot.')
+    parser.add_argument('maps', nargs='+', help='Map paths accepted by the sandbox')
+    parser.add_argument('--output', type=Path, default=ROOT / 'artifacts/map-images', help='Directory for the PNG files')
+    parser.add_argument('--size', default='3200x2240', help='Image width and height in pixels (default: %(default)s)')
+    parser.add_argument('--mod', default='isometric', help='Content manifest or mod ID (default: %(default)s)')
+    parser.add_argument('--prepare', action='store_true', help='Rebuild the sandbox and import assets before rendering')
+    args = parser.parse_intermixed_args(options)
+    size = re.fullmatch(r'([0-9]{3,4})x([0-9]{3,4})', args.size)
+    if not size or any(not 256 <= int(value) <= 8192 for value in size.groups()):
+        parser.error('--size must be WIDTHxHEIGHT with each dimension between 256 and 8192')
+
+    jobs = {}
+    for source in args.maps:
+        source = source.replace('\\', '/')
+        leaf = source.rsplit('/', 1)[-1]
+        name = re.sub(r'(?:\.(?:mapsource|ortmap|scenemap)\.json|\.ya?ml)$', '', leaf)
+        if not name or name == leaf:
+            parser.error(f'Expected a map source or compiled map: {source}')
+        if name.casefold() in jobs:
+            parser.error(f'More than one input would write {name}.png')
+        if source.startswith('sandbox/'):
+            source = 'res://' + source[len('sandbox/'):]
+        elif source.startswith('content/'):
+            source = 'res://' + source
+        jobs[name.casefold()] = (source, name + '.png')
+
+    assembly = SANDBOX / '.godot/mono/temp/bin/Debug/OpenWarfareRTS.Sandbox.dll'
+    if args.prepare or not assembly.is_file():
+        build(PROJECT)
+        import_assets(godot, SANDBOX)
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.map-images.', dir=output) as temp:
+        for source, filename in jobs.values():
+            staged = Path(temp) / filename
+            env = dict(os.environ, OPENRTS_MAP_IMAGE_PATH=str(staged), OPENRTS_MAP_IMAGE_SIZE=args.size)
+            command = [godot, '--path', SANDBOX, '--script', ROOT / 'tools/capture_map.gd', '--resolution', '960x640',
+                       '--', f'--mod={args.mod}', f'--map={source}']
+            try:
+                result = subprocess.run(command, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                        encoding='utf-8', errors='replace', timeout=90)
+            except subprocess.TimeoutExpired as error:
+                raise RuntimeError(f'{source}: Godot did not finish rendering within 90 seconds.') from error
+            if result.returncode or not staged.is_file() or not staged.stat().st_size:
+                print(result.stdout, file=sys.stderr, end='')
+                raise RuntimeError(f'{source}: Godot did not produce the image. Use --prepare if the sandbox or imports are stale.')
+            staged.replace(output / filename)
+            print(output / filename, flush=True)
 
 
 def authoring_enabled(project):
@@ -151,11 +202,13 @@ def verify_map_export(godot):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('godot', type=Path)
-    parser.add_argument('action', choices=('map-build', 'scene-map', 'scene-map-pack', 'verify-map-export', 'verify-authoring'))
+    parser.add_argument('action', choices=('map-build', 'map-images', 'scene-map', 'scene-map-pack', 'verify-map-export', 'verify-authoring'))
     parser.add_argument('options', nargs=argparse.REMAINDER)
     args = parser.parse_args()
     godot, action, options = args.godot, args.action, args.options
-    if action == 'verify-map-export':
+    if action == 'map-images':
+        render_map_images(godot, options)
+    elif action == 'verify-map-export':
         verify_map_export(godot)
     elif action == 'scene-map-pack':
         output = Path(options[0]) if len(options) == 1 else Path()

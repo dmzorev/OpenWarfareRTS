@@ -64,7 +64,7 @@ internal sealed class Sergeant(AiSergeant definition, IEnumerable<EntityPose> me
 internal readonly record struct SergeantOrder(CommandKind Kind, WorldPosition Position);
 
 internal readonly record struct SergeantSituation(long Tick, WorldPosition Rally, WorldPosition Objective,
-    IReadOnlyList<EntityPose> Enemies, int BlockedTicks)
+    IReadOnlyList<EntityPose> Enemies, int BlockedTicks, bool Naval = false)
 {
     private const long AssemblyRadius = 4096;
     private const long DefenseRadius = 12288;
@@ -106,7 +106,7 @@ internal sealed class AssaultStrategy : ISergeantStrategy
         bool Enough(Func<EntityPose, bool> ready) => roster.All(member =>
             members.Count(p => p.UnitType == member.Recipe.ProductType && ready(p)) >= member.Minimum);
 
-        if (situation.Enemies.Count == 0 || !Enough(_ => true) ||
+        if ((!situation.Naval && situation.Enemies.Count == 0) || !Enough(_ => true) ||
             situation.Enemies.Any(p => p.WeaponCount > 0 && SergeantSituation.Nearby(situation.Rally, p)))
             _attacking = false;
         else if (_attacking)
@@ -125,7 +125,7 @@ internal sealed class AssaultStrategy : ISergeantStrategy
                 _attacking = false;
             }
         }
-        else if (situation.Tick >= _retryAt && Enough(situation.AtRally))
+        else if (situation.Tick >= _retryAt && (situation.Naval || Enough(situation.AtRally)))
         {
             _attacking = true;
             _lastProgress = situation.Tick;

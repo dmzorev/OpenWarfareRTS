@@ -26,6 +26,7 @@ public sealed record WeaponDefinition
     public int TrajectoryHeight { get; }
     public int VerticalLaunchTicks { get; }
     public bool SeeksOnTerrain { get; }
+    public bool BowLaunch { get; }
     public bool Homing { get; }
     public int ScatterRadius { get; }
     public int LaunchFan { get; }
@@ -58,7 +59,7 @@ public sealed record WeaponDefinition
         int? trajectoryHeight = null, bool? homing = null, int scatterRadius = 0, int launchFan = 0,
         int minRange = 0, bool consumesSource = false, IReadOnlyDictionary<string, int>? modifiers = null,
         InterceptableProjectile? interceptable = null, bool trackRadar = false, byte? requiredTerrain = null,
-        int verticalLaunchTicks = 0, bool seeksOnTerrain = false)
+        int verticalLaunchTicks = 0, bool seeksOnTerrain = false, bool bowLaunch = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         Targets = targets ?? TargetCategories.Ground; ExcludedTargets = excludedTargets;
@@ -122,6 +123,9 @@ public sealed record WeaponDefinition
             (Projectile != ProjectileKind.Cannon || Trajectory != ProjectileTrajectory.Direct || Effect != WeaponEffect.Damage))
             throw new ArgumentException("Terrain-bound weapons require a direct cannon projectile.", nameof(requiredTerrain));
         SeeksOnTerrain = seeksOnTerrain;
+        if (bowLaunch && (!requiredTerrain.HasValue || Projectile != ProjectileKind.Cannon || Trajectory != ProjectileTrajectory.Direct))
+            throw new ArgumentException("BowLaunch requires a terrain-bound direct projectile.", nameof(bowLaunch));
+        BowLaunch = bowLaunch;
         RequiredTerrain = requiredTerrain;
         if (modifiers is not null)
             foreach (var (armor, percent) in modifiers)
@@ -152,6 +156,7 @@ public sealed record WeaponDefinition
         { writer.Write(-32); writer.Write((byte)Trajectory); writer.Write(TrajectoryHeight); writer.Write(Homing); }
         if (VerticalLaunchTicks != 0) { writer.Write(-50); writer.Write(VerticalLaunchTicks); }
         if (SeeksOnTerrain) writer.Write(-51);
+        if (BowLaunch) writer.Write(-53);
         Targets.Write(writer); writer.Write(ExcludedTargets is not null); ExcludedTargets?.Write(writer); writer.Write(SpatialTrajectory);
         writer.Write(Id); writer.Write(Range); writer.Write(AcquireRange); writer.Write(Damage); writer.Write(CooldownTicks); writer.Write(WindupTicks);
         writer.Write((int)Projectile); writer.Write((int)Effect); writer.Write(ProjectileSpeed); writer.Write(TravelLimit); writer.Write(SplashRadius);

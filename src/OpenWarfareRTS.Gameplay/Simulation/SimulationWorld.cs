@@ -107,6 +107,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         _buildRecipes = new(_types);
         _production = new(this, _types, _buildRecipes, _economy, mechanics.ProductionRate, StorageGate);
         SpeedPerTick = speedPerTick;
+        int maximumGroundStep = Math.Max(speedPerTick, _types.Max(type => type.Locomotor.Drive?.ForwardSpeed ?? 0));
         _idOrder = Comparer<int>.Create((a, b) => _entityHandles[a].Get<EntityIdentity>().Id.Value.CompareTo(_entityHandles[b].Get<EntityIdentity>().Id.Value));
         if (navigationGrid is not null)
         {
@@ -116,10 +117,10 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             _baseGrid = navigationGrid;
             _navigation = new(navigationGrid, GameplayNavigation.Build(navigationGrid, _types), navigationWorkers, fieldsPerTick,
                 cachedFields, reverseNavigationJobs, GameplayNavigation.CreatePathfinder(mechanics.GridPathfinder), mechanics.UseCoarseCorridors);
-            _motion = new(speedPerTick);
+            _motion = new(maximumGroundStep);
             _motion.Clear(initialCapacity);
         }
-        if (_combatIndex is null && _motion is null && (_transformationRecipes.Count != 0 || _types.Any(t => t.Weapon is not null || t.Footprint is not null || t.TaskQueues.Count > 0 || t.Transport is not null))) _combatIndex = new(_types.Any(t => t.Flight is not null) ? Math.Max(1024, speedPerTick) : speedPerTick);
+        if (_combatIndex is null && _motion is null && (_transformationRecipes.Count != 0 || _types.Any(t => t.Weapon is not null || t.Footprint is not null || t.TaskQueues.Count > 0 || t.Transport is not null))) _combatIndex = new(_types.Any(t => t.Flight is not null) ? Math.Max(1024, maximumGroundStep) : maximumGroundStep);
         if (mechanics.Capture is { } capture && (usesCapture || !ReferenceEquals(capture, GameplayMechanics.BuiltInCapture)))
             _capture = new(this, capture.Create());
         if (mechanics.Transport is { } transport && (usesTransport || !ReferenceEquals(transport, GameplayMechanics.BuiltInTransport)))
@@ -341,6 +342,16 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 carrier = _droneControllers[entityIdentity.Id].Controller;
                 spatial = EscortOrderSource(_entityHandles[_indices[carrier]]).Get<SpatialState>();
             }
+            if (type.DroneEscort is { Deployment: not DroneDeployment.Airborne } &&
+                type.States.Contains("drone-docked") && _escorts.TryGetValue(entityIdentity.Id.Value, out var escorts))
+            {
+                foreach (var drone in escorts.Drones)
+                    if (IsDockedDrone(drone))
+                    {
+                        states |= type.StateMask("drone-docked");
+                        break;
+                    }
+            }
             var facing = entityPresentation;
             CargoDescent drop = default;
             bool externalCargo = false;
@@ -447,6 +458,12 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 writer.Write(entityMotion.Target.X); writer.Write(entityMotion.Target.Y); writer.Write(entityMotion.Target.Elevation);
                 writer.Write(entityMotion.Moving); writer.Write(GroundMovement.IsStranded(entity));
                 writer.Write(entityMotion.MovementRemainder);
+                if (_types[entityIdentity.Type].Locomotor.Drive.HasValue)
+                {
+                    writer.Write(entityMotion.DriveSpeed); writer.Write(entityMotion.DriveBackoff);
+                    if (entityMotion.Maneuver.Active)
+                    { writer.Write("DriveManeuver"); entityMotion.Maneuver.Write(writer); }
+                }
                 WritePresentation(writer, entity); WriteOrders(writer, entity); WriteWeapons(writer, entity);
                 TransportSystem.WriteEntityState(_transport, writer, entity);
                 ConstructionSystem.WriteFoundation(_construction, writer, entity);
@@ -724,7 +741,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         }
         else if (!StopAllowed(entityIdentity.Type, position))
         { EmitEvent(new(Tick, WorldEventKind.NoRoute, entityIdentity.Id, position, entityIdentity.Type)); return false; }
-        var target = _mechanics.SpatialMovement || _underpassNavigation is not null
+        var target = (_mechanics.SpatialMovement && _types[entityIdentity.Type].Locomotor.Drive is null) || _underpassNavigation is not null
             ? position : GroundPosition(position, entitySpatial.Position.Elevation);
         if (requireMove && target == entitySpatial.Position) return false;
         if (pursuitMap is not null && _groundMovement.TryRetargetPursuit(entity, target, pursuitMap, projectedFrom, StepCancellation)) return true;

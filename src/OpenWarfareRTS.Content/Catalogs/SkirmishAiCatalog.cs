@@ -62,7 +62,7 @@ public static class SkirmishAiCatalog
         if (opening.Length != opening.Distinct().Count() || opening.Any(type => buildings.All(b => b.Recipe.ProductType != type)))
             throw Error("Opening", "Each opening step must name a distinct building from Buildings.");
         AiSergeant CompileSergeant(string name, string field, SergeantStrategy strategy, SergeantStrategy? underThreat,
-            Dictionary<string, MemberOptions> roster, Func<string, MemberOptions, AiRecipe> compile)
+            Dictionary<string, MemberOptions> roster, Func<string, MemberOptions, AiRecipe> compile, bool naval = false)
         {
             if (roster.Count is < 1 or > 16) throw Error(field, "Declare 1..16 member types.");
             var members = roster.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p =>
@@ -81,7 +81,7 @@ public static class SkirmishAiCatalog
             if ((strategy != SergeantStrategy.Patrol || underThreat is SergeantStrategy.Assault or SergeantStrategy.Guard) &&
                 !members.Any(m => m.Minimum > 0 && catalog.Units[m.Recipe.ProductType].Weapons.Count > 0))
                 throw Error(field, "Assault and Guard require an armed member with a positive minimum.");
-            return new(name, strategy, members);
+            return new(name, strategy, members, naval);
         }
 
         AiSergeantRule[] sergeants;
@@ -108,7 +108,7 @@ public static class SkirmishAiCatalog
                 var strategy = definition.Strategy ?? throw definitionNode.Error(p.Key + ".Strategy", "A named strategy is required.");
                 var sergeant = CompileSergeant(p.Key, field + ".Members", strategy, rule.UnderThreatStrategy, definition.Members,
                     (name, member) => Recipe(name, ProductionKind.Unit, field + ".Members." + name,
-                        member.Recipe ?? throw Error(field + ".Members." + name, "A recipe is required.")));
+                        member.Recipe ?? throw Error(field + ".Members." + name, "A recipe is required.")), definition.Naval);
                 return new AiSergeantRule(sergeant, rule.Min, rule.Max, rule.Priority, rule.EarliestTick,
                     rule.StartCredits, rule.RetainCredits, rule.UnderThreatStrategy);
             }).ToArray();
@@ -155,6 +155,7 @@ public static class SkirmishAiCatalog
     private sealed class SergeantOptions
     {
         public SergeantStrategy? Strategy { get; set; }
+        public bool Naval { get; set; }
         public Dictionary<string, MemberOptions> Members { get; set; } = [];
     }
 

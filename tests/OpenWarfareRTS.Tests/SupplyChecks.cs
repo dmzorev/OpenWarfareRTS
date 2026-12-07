@@ -124,16 +124,21 @@ internal static class SupplyChecks
                 "A lethal hit must restore the neutral mine with the same stock");
         });
 
-        test("Supply: a produced truck travels and pays into its own account on the Valley", () =>
+        test("Supply: a produced truck travels and pays into its own account on the Valley", () => VerifyValley(live: false));
+        test("Drive: a produced wheeled truck delivers supply on the isometric Valley", () => VerifyValley(live: true));
+
+        static void VerifyValley(bool live)
         {
-            static ContentSource Read(string path) => TestContent.Read(path);
-            var catalog = TestContent.Manifest("topdown/game.yaml").LoadUnits();
+            ContentSource Read(string path) => live ? LiveContent.Read(path) : TestContent.Read(path);
+            var manifest = live ? LiveContent.Manifest("isometric/game.yaml") : TestContent.Manifest("topdown/game.yaml");
+            var catalog = manifest.LoadUnits();
             var oil = catalog.Units.Single(u => u.Id == "oil-derrick");
             var depot = catalog.Units.Single(u => u.Supply?.Role == SupplyRole.Depot);
             NavigationChecks.Check(oil.Build is null && oil.Capturable is not null && oil.Economy?.Income > 0 &&
                 depot.ConstructionRange == 0 && depot.Products.Any(p => p.Unit == "supply-truck"),
                 "Oil or depot content no longer meets the supply contract");
-            var map = MapScenario.Load(catalog, Read, TestContent.DefaultMap, defaultStartSetPath: TestContent.DefaultStartSet);
+            var map = MapScenario.Load(catalog, Read, live ? manifest.Settings.Match.DefaultMap : TestContent.DefaultMap,
+                defaultStartSetPath: live ? manifest.Settings.Match.DefaultStartSet : TestContent.DefaultStartSet);
             using var a = map.CreateWorld(1);
             using var b = map.CreateWorld(4);
             var initial = Poses(a);
@@ -171,6 +176,6 @@ internal static class SupplyChecks
                 Poses(a).Any(p => p.Id == mineId && p.Supply.Amount < p.Supply.Capacity),
                 $"No delivery reached the correct account: {truck.Current}, {truck.Supply}, credits {Credits(a, 1)}");
             NavigationChecks.Check(a.Report() == b.Report(), "Supply differs across navigation workers");
-        });
+        }
     }
 }

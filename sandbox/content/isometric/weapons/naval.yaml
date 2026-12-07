@@ -12,6 +12,7 @@ naval-submarine-strike:
     AcquireRange: 7168
     Targets: [ground, submerged, mine]
     RequiredTerrain: water
+    BowLaunch: true
     Projectile: Cannon
     Trajectory: Direct
     Speed: 640
@@ -26,6 +27,7 @@ naval-asw-torpedo:
     Range: 8192
     AcquireRange: 9216
     Targets: [submerged, mine]
+    BowLaunch: false
     Damage: 72
     ReloadTicks: 85
 

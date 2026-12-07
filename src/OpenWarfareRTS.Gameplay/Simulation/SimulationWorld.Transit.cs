@@ -285,6 +285,7 @@ public sealed partial class SimulationWorld
             if (!TryFindExitPlacement(type, approach, 768, out var point, clearPath: true)) continue;
             _journeys.Remove(id);
             actor.Get<SpatialState>() = new(point);
+            if (_types[type].Locomotor.Drive.HasValue) FaceDriveExit(actor, endpoint.Center, point);
             GroundMovement.SetStranded(actor, false);
             Halt(_indices[identity]);
             _motion!.Add(identity, point, _types[type].Body);

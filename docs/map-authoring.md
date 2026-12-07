@@ -25,6 +25,18 @@ YAML позволяет задать карту непосредственно �
 
 Карты `.mapsource.json` можно открыть через `--map`, добавить в `Match.Maps` или предварительно скомпилировать. При прямой загрузке оба хоста компилируют их под активный манифест. [Пример MapSource](../sandbox/content/test/maps/compilation-fixture.mapsource.json) · [Контракт компиляции](decisions/047-map-compilation.md).
 
+## Снимки карт целиком
+
+`map-images` запускает оконный Godot и сохраняет PNG без игрового интерфейса. Камера кадрирует всю карту в проекции выбранного мода. По умолчанию используется изометрия и размер 3200 × 2240. Можно передать несколько карт за один вызов.
+
+```sh
+./tools/dev.sh map-images --output artifacts/map-images \
+  sandbox/content/isometric/maps/{open-sea,iron-archipelago,broken-atoll,twin-straits,storm-bay}.mapsource.json
+./tools/dev.sh map-images --size 1600x1120 isometric/maps/lake-escarpment.mapsource.json
+```
+
+На Windows используйте `pwsh -File .\tools\dev.ps1 map-images` с теми же параметрами и перечислите файлы явно. Команда берёт готовую сборку sandbox. После изменений C# или импорта новых ассетов добавьте `--prepare`. Повторный запуск заменяет одноимённые PNG в каталоге вывода.
+
 ## Редактор Godot
 
 Запустите `./tools/dev.sh editor`. В sandbox опциональный addon OpenWarfare RTS Map Authoring включён по умолчанию. Для обзора возможностей откройте [AuthoringMap](../sandbox/content/labs/maps/AuthoringMap.tscn) или [TerrainAuthoringMap](../sandbox/content/labs/maps/TerrainAuthoringMap.tscn). В редакторе доступны повторно используемые группы, предпросмотр Models, тел и footprint. [Узлы и Inspector](decisions/048-godot-map-authoring.md) · [Кисти и предпросмотр](decisions/049-godot-terrain-models-preview.md) · [Стартовые свойства](decisions/051-map-initial-properties.md).

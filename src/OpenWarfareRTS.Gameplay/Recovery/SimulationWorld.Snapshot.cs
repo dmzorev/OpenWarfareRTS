@@ -18,7 +18,8 @@ public sealed partial class SimulationWorld
         RequireCompletedBoundary(); CheckSnapshotMechanics();
         string hash = Report().StateHash;
         _snapshotOrigin ??= hash;
-        int extensionVersion = _projectiles.Any(shot => shot.LaunchSubmergence != 0) ? 24 :
+        int extensionVersion = _types.Any(type => type.Locomotor.Drive.HasValue) ? DriveSnapshotVersion() :
+            _projectiles.Any(shot => shot.LaunchSubmergence != 0) ? 24 :
             _types.Any(type => type.Abilities.Any(ability => ability.Kind == AbilityKind.ActiveSonar)) ? 23 :
             _types.Any(type => type.Abilities.Any(ability => ability.Kind == AbilityKind.Submerge)) ? 22 :
             HasDroneHangarState ? 20 : _groundMovement.HasBridgePassages ? 19 :
@@ -57,7 +58,7 @@ public sealed partial class SimulationWorld
         if (!reader.ReadBytes(13).AsSpan().SequenceEqual(new byte[] { 12, (byte)'O', (byte)'R', (byte)'T', (byte)'S', (byte)'-', (byte)'R', (byte)'U', (byte)'N', (byte)'T', (byte)'I', (byte)'M', (byte)'E' }))
             throw new InvalidDataException("Unknown runtime snapshot format.");
         int version = reader.ReadInt32();
-        if (version is < 1 or > 24) throw new InvalidDataException("Unknown runtime snapshot format.");
+        if (version is < 1 or > 26) throw new InvalidDataException("Unknown runtime snapshot format.");
         int length = reader.ReadInt32(); byte[] digest = reader.ReadBytes(32);
         if (length < 130 || length > MaximumSnapshotBytes || length != stream.Length - stream.Position ||
             !CryptographicOperations.FixedTimeEquals(digest, SHA256.HashData(snapshot[^length..])))
@@ -88,6 +89,13 @@ public sealed partial class SimulationWorld
             _construction is { SupportsSnapshot: false } || _navigation is { SupportsSnapshot: false } ||
             _endOfTick is not null and not IRuntimeSnapshotMechanic)
             throw new NotSupportedException("Custom stateful mechanics need their own runtime snapshot schema; replay recovery remains available.");
+    }
+
+    private int DriveSnapshotVersion()
+    {
+        for (int i = 0; i < Count; i++)
+            if (_entityHandles[i].Get<MotionState>().Maneuver.Active) return 26;
+        return 25;
     }
 
     private void SnapshotState(RuntimeArchive a, int version, int orderVersion)
@@ -134,6 +142,15 @@ public sealed partial class SimulationWorld
             }
             a.Component<SpatialState>(entity); a.Component<HealthState>(entity); a.Component<OrderState>(entity);
             a.Component<MotionState>(entity); GroundMovement.SnapshotAgent(a, entity, version >= 8); a.Component<CombatState>(entity);
+            if (a.Reading && orderVersion >= 25)
+            {
+                var drive = _types[identity.Type].Locomotor.Drive;
+                var motion = entity.Get<MotionState>();
+                if (motion.DriveSpeed < -(drive?.ReverseSpeed ?? 0) || motion.DriveSpeed > (drive?.ForwardSpeed ?? 0) ||
+                    motion.DriveBackoff < 0 || motion.DriveBackoff > (drive?.ReverseApproachDistance ?? 0) ||
+                    !motion.Maneuver.IsValid || motion.Maneuver.Active && !(drive?.ReverseSpeed > 0))
+                    throw new InvalidDataException("Invalid drive state.");
+            }
             a.Component<PresentationState>(entity); a.Component<OwnershipState>(entity); a.Component<ProducerState>(entity);
             a.Component<FlightState>(entity); a.Component<TruckState>(entity); a.Component<MineState>(entity); a.Component<UpgradeState>(entity);
             if (orderVersion >= 21 && entity.Has<SubmergenceState>())
@@ -242,7 +259,14 @@ public sealed partial class SimulationWorld
         a.Layout<WorldPosition>("X", "Y", "Elevation"); a.Layout<FacingDirection>("X", "Y");
         a.Layout<AnimationPlayback>("Animation", "StartTick", "DurationTicks");
         a.Layout<SpatialState>("Position", "Previous"); a.Layout<HealthState>("Current"); a.Layout<OwnershipState>("Owner");
-        a.Layout<MotionState>("Target", "Moving", "MovementRemainder");
+        if (orderVersion >= 26)
+        {
+            a.Layout<DriveLeg>("Distance", "Turn");
+            a.Layout<DriveManeuver>("Current", "Next", "Last", "BlockedTicks");
+            a.Layout<MotionState>("Target", "Moving", "MovementRemainder", "DriveSpeed", "DriveBackoff", "Maneuver");
+        }
+        else if (orderVersion == 25) a.LayoutOmitting<MotionState>(["Maneuver"], "Target", "Moving", "MovementRemainder", "DriveSpeed", "DriveBackoff");
+        else a.LayoutOmitting<MotionState>(["DriveSpeed", "DriveBackoff", "Maneuver"], "Target", "Moving", "MovementRemainder");
         string[] order = ["Kind", "Position", "Target", "Group", "Cohort", "Ability", "ContactId", "BoardingRevision"];
         if (globalRoutes) order = [.. order, "GlobalRoute"];
         string[] patrol = ["PatrolRoute", "PatrolPoint"];

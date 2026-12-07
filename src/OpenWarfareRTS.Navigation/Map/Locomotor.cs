@@ -9,6 +9,10 @@ public readonly record struct TerrainRule(bool Traverse, bool CanStop, int Speed
     public static TerrainRule Blocked => new(false, false, 0, 0);
 }
 
+/// <summary>Planar drive in world units per tick and 1024 heading units per revolution.</summary>
+public readonly record struct DriveSettings(int ForwardSpeed, int ReverseSpeed, int Acceleration, int Braking,
+    int TurnRate, int MinTurnRadius, int ReverseApproachDistance, int PivotTurnRate = 0);
+
 public sealed class Locomotor
 {
     public static Locomotor Default { get; } = new("default", [TerrainRule.Ground]);
@@ -18,8 +22,10 @@ public sealed class Locomotor
     public BodyShape Body { get; }
     public int MaximumDepth { get; }
     public PathfindingStrategy Pathfinding { get; }
+    public DriveSettings? Drive { get; }
     internal string NavigationKey => $"{Id}:{(int)Body.Kind}:{Body.HalfWidth}:{Body.HalfHeight}:{Pathfinding}";
-    public Locomotor(string id, IEnumerable<TerrainRule> rules, BodyShape? body = null, int maximumDepth = int.MaxValue, PathfindingStrategy pathfinding = PathfindingStrategy.Default)
+    public Locomotor(string id, IEnumerable<TerrainRule> rules, BodyShape? body = null, int maximumDepth = int.MaxValue,
+        PathfindingStrategy pathfinding = PathfindingStrategy.Default, DriveSettings? drive = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         var values = rules.ToArray();
@@ -31,10 +37,17 @@ public sealed class Locomotor
         if (!values.Any(r => r.Traverse)) throw new ArgumentException("A locomotor needs traversable ground.", nameof(rules));
         MinimumCost = values.Where(r => r.Traverse).Min(r => r.Cost);
         if (maximumDepth < 0) throw new ArgumentOutOfRangeException(nameof(maximumDepth));
+        if (drive is { } d && (pathfinding == PathfindingStrategy.AirDirect || d.ForwardSpeed is < 1 or > 1024 ||
+            d.ReverseSpeed < 0 || d.ReverseSpeed > d.ForwardSpeed || d.Acceleration is < 1 or > 1024 || d.Braking is < 1 or > 1024 ||
+            d.TurnRate is < 1 or > 256 || d.PivotTurnRate is < 0 or > 256 || d.MinTurnRadius < 1 || d.ReverseApproachDistance < 0 ||
+            (d.ReverseSpeed == 0) != (d.ReverseApproachDistance == 0)))
+            throw new ArgumentException("Drive needs a ground pathfinder, forward speed, acceleration and braking in 1..1024, " +
+                "turn rate in 1..256, pivot turn rate in 0..256, a positive turn radius, and a reverse speed and approach distance that are both positive or both zero.", nameof(drive));
         Body = body ?? BodyShape.Default; MaximumDepth = maximumDepth; Pathfinding = pathfinding;
-        Id = id; Rules = Array.AsReadOnly(values);
+        Id = id; Rules = Array.AsReadOnly(values); Drive = drive;
     }
-    public Locomotor WithBody(BodyShape body) => body == Body ? this : new(Id, Rules, body, MaximumDepth, Pathfinding);
+    public Locomotor WithBody(BodyShape body) => body == Body ? this : new(Id, Rules, body, MaximumDepth, Pathfinding, Drive);
+    public Locomotor WithDrive(DriveSettings drive) => drive == Drive ? this : new(Id, Rules, Body, MaximumDepth, Pathfinding, drive);
     internal TerrainRule At(NavigationGrid grid, int cell, bool upper = false) =>
         At(grid, cell, grid.TerrainAt(cell, upper));
 
@@ -60,5 +73,12 @@ public sealed class Locomotor
         writer.Write(Id); Body.WriteState(writer); writer.Write(int.MaxValue); writer.Write(int.MaxValue); writer.Write(MaximumDepth); writer.Write(Rules.Count);
         foreach (var rule in Rules)
         { writer.Write(rule.Traverse); writer.Write(rule.CanStop); writer.Write(rule.Speed); writer.Write(rule.Cost); }
+        if (Drive is { } drive)
+        {
+            writer.Write("Drive"); writer.Write(drive.ForwardSpeed); writer.Write(drive.ReverseSpeed);
+            writer.Write(drive.Acceleration); writer.Write(drive.Braking); writer.Write(drive.TurnRate);
+            writer.Write(drive.MinTurnRadius); writer.Write(drive.ReverseApproachDistance);
+            if (drive.PivotTurnRate != 0) { writer.Write("PivotTurnRate"); writer.Write(drive.PivotTurnRate); }
+        }
     }
 }

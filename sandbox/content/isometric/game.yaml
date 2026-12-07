@@ -12,3 +12,4 @@ Settings:
   - isometric/settings
 Icons:
   - isometric/icons/icons.yaml
+  - isometric/icons/naval.yaml

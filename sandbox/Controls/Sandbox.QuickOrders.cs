@@ -31,9 +31,9 @@ public partial class Sandbox
         Add(UnitActionKind.UnloadAt, "action-unload");
         Add(UnitActionKind.ReturnToBase, "action-rally");
         Add(UnitActionKind.Land, "action-deploy");
-        Add(UnitActionKind.ReloadDrone, "action-upgrade");
-        Add(UnitActionKind.LaunchDrones, "action-deploy");
-        Add(UnitActionKind.RecallDrones, "action-rally");
+        Add(UnitActionKind.ReloadDrone, "ability-drone-reload");
+        Add(UnitActionKind.LaunchDrones, "ability-drone-launch");
+        Add(UnitActionKind.RecallDrones, "ability-drone-recall");
 
         void Add(UnitActionKind kind, string icon)
         {

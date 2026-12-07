@@ -54,6 +54,7 @@ faceted-frigate:
     Animations:
       idle: { Parts: ["body", "body-torpedo", "turret", "mine-deck", "buoy"] }
       fire: { Sequence: stand, Flash: 0.22, Parts: ["turret"] }
+      torpedo-fire: { Sequence: stand, Parts: ["body", "body-torpedo"], Facing: Body, LaunchLocal: [0, -0.06, -3.12] }
 
 bastion-destroyer:
   Inherits: ^naval-model

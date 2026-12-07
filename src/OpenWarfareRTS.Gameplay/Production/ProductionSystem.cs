@@ -288,7 +288,7 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
                         task.Blocked = true;
                         continue;
                     }
-                    spawned = world.SpawnUnit(recipe.UnitType, position, actor.Get<OwnershipState>().Owner);
+                    spawned = world.SpawnUnit(actor, recipe.UnitType, position);
                 }
                 completed++;
                 if (settings.ExitAnimation is { } animation)

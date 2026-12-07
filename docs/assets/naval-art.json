@@ -693,5 +693,119 @@
         0.18700000643730164
       ]
     }
+  },
+  "naval-engineering-catamaran": {
+    "source": "vehicles/engineering-catamaran/assembled",
+    "color_sha256": "9fd9a0018db84d0cbb13327b2b0a40c13555b3b86441289fec788c94e04f8045",
+    "height_sha256": "db224388cebcdf9747fe0af2a9042e5bb4783e26c1e315df75ab4d6eb165abd0",
+    "size": [
+      9.043795620437956,
+      9.065693430656935
+    ],
+    "pivot": [
+      0.5714285714285714,
+      0.572463768115942
+    ],
+    "waterDraft": 0.37,
+    "turretSocket": null,
+    "heightRange": 3.2,
+    "sockets": {
+      "CraneMount": [
+        0.0,
+        0.0,
+        1.457
+      ],
+      "DroneDockSocket": [
+        0.0,
+        -2.4,
+        0.955
+      ]
+    }
+  },
+  "naval-engineering-catamaran-hull": {
+    "source": "vehicles/engineering-catamaran/hull",
+    "color_sha256": "0003a29dd63140f1bf6a94914d861bfdfab1be81cbf108b64637dfde22c72f38",
+    "height_sha256": "ff765717d446d48fbaa724117311f0efa1d14efc55cf6517c70b8b9ab8a5e7d8",
+    "size": [
+      9.043795620437956,
+      9.065693430656935
+    ],
+    "pivot": [
+      0.5714285714285714,
+      0.572463768115942
+    ],
+    "waterDraft": 0.37,
+    "turretSocket": null,
+    "heightRange": 3.2,
+    "sockets": {
+      "CraneMount": [
+        0.0,
+        0.0,
+        1.457
+      ],
+      "DroneDockSocket": [
+        0.0,
+        -2.4,
+        0.955
+      ]
+    }
+  },
+  "naval-engineering-catamaran-crane": {
+    "source": "vehicles/engineering-catamaran/crane",
+    "color_sha256": "87648cdf07ccdda3bb47f498116a3aa8da8c7081037e585bef5c6d77ea128040",
+    "height_sha256": "000b1ca8456cbcaf6164621093d360db8a51fdea412686fb911d6424dc6f74a3",
+    "size": [
+      3.6569343065693434,
+      3.6569343065693434
+    ],
+    "pivot": [
+      0.8383233532934131,
+      0.8383233532934131
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 3.2,
+    "sockets": {
+      "CraneMount": [
+        0.0,
+        0.0,
+        1.457
+      ],
+      "DroneDockSocket": [
+        0.0,
+        -2.4,
+        0.955
+      ]
+    }
+  },
+  "naval-engineering-drone": {
+    "source": "vehicles/engineering-catamaran/drone-flight",
+    "color_sha256": "0e84dc1bfc5f121b037209c2f8e8b8f12f78a5ca8d9425627842b0a8faeb3020",
+    "height_sha256": "f01852c546f4fb7188ef3f6a7f246cb1f92b6c93b784181e8abc7d4371b91790",
+    "size": [
+      1.8394160583941608,
+      1.8613138686131387
+    ],
+    "pivot": [
+      0.6428571428571429,
+      0.6470588235294118
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "fps": 20,
+    "framesPerFacing": 4,
+    "heightRange": 3.2,
+    "sockets": {
+      "CraneMount": [
+        0.0,
+        0.0,
+        1.457
+      ],
+      "DroneDockSocket": [
+        0.0,
+        -2.4,
+        0.955
+      ]
+    }
   }
 }

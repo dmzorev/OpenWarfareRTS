@@ -187,12 +187,19 @@ internal static class ConfigurationChecks
                     $"The fixed {variant} bunker must display its isometric hull and rotating turret immediately.");
             }
             const string tankIcon = "res://assets/icons/isometric-game/iso-tank.png";
-            Check(isometric.Icons.Count == 1 && models.Models["tank"].Icon == tankIcon,
+            Check(models.Models["tank"].Icon == tankIcon,
                 "The generated isometric tank icon was not attached to its model ID.");
             Check(models.Models["headquarters"].Icon == "res://assets/icons/isometric-game/iso-radar.png" &&
                 models.Models["crane"].Icon == "res://assets/icons/isometric-game/iso-crane.png" &&
                 !models.Models.ContainsKey("iso-radar") && !models.Models.ContainsKey("iso-crane"),
                 "The generated building icons were not attached");
+            var yard = units.Units.Single(unit => unit.Id == "naval-shipyard");
+            foreach (var id in yard.Products.Select(product => product.Unit).Append(yard.Id))
+            {
+                var model = units.Presentations.Single(binding => binding.UnitId == id).Model!;
+                Check(models.Models[model].Icon == $"res://assets/icons/naval/{model}.png",
+                    $"The naval construction menu must use the composed isometric icon for '{id}'.");
+            }
             var standardModels = standard.LoadModels().Models;
             Check(standardModels["tank"].Icon is null, "Composed icons leaked into the standard profile");
             Check(ReferenceEquals(standardModels["supply-tiltrotor"].Parts, standardModels["supply-carryall"].Parts),

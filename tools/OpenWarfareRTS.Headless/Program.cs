@@ -264,7 +264,9 @@ try
             uint player = aiPlayer ?? 2;
             string config = aiConfig ?? (manifest is null ? Path.Combine(Path.GetDirectoryName(path)!, "skirmish-ai.yaml") : settings.Match.AiConfig);
             var aiSource = aiConfig is null && manifest is not null ? manifest.Files.Read(config) : new(config, File.ReadAllText(config));
-            var profile = SkirmishAiCatalog.Load(aiSource, catalog, aiProfile ?? settings.Match.AiProfile);
+            string matchPath = mapPath ?? settings.Match.DefaultMap;
+            if (matchPath.StartsWith("content/", StringComparison.Ordinal)) matchPath = matchPath["content/".Length..];
+            var profile = SkirmishAiCatalog.Load(aiSource, catalog, aiProfile ?? settings.Match.AiProfileFor(matchPath));
             var ai = SkirmishAiScenario.Create(catalog, profile, map!.Map, player);
             int issued = 0, attacks = 0, completedBuildings = 0, trained = 0, captured = 0, trucks = 0, upgradedMines = 0;
             EntityPose[] poses = [];

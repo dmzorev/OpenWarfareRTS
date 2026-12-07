@@ -16,7 +16,7 @@
 | --- | --- |
 | Симуляция | [Тик и команды](decisions/002-simulation.md) · [Core и Gameplay](decisions/023-core-and-gameplay.md) · [ECS](decisions/019-ecs-integration.md) |
 | Правила игры | [Приказы](decisions/010-orders-and-controls.md) · [Бой](decisions/011-weapons-and-projectiles.md) · [Способности и производство](decisions/013-actions-and-production.md) · [Экономика](decisions/020-players-economy-capture.md) |
-| Навигация | [Граница модуля](decisions/057-navigation-module.md) · [Состояние и план](research/navigation-layers/roadmap.md) · [Геометрия](decisions/012-buildings-and-geometry.md) · [Мосты и транзит](decisions/056-tunnels-and-portals.md) |
+| Навигация | [Граница модуля](decisions/057-navigation-module.md) · [Состояние и план](research/navigation-layers/roadmap.md) · [Геометрия](decisions/012-buildings-and-geometry.md) · [Мосты и транзит](decisions/056-tunnels-and-portals.md) · [Исследование и проект локомоторов](research/locomotors/README.md) |
 | Карты и данные | [Компиляция карты](decisions/047-map-compilation.md) · [Режимы контента](decisions/054-content-modes.md) · [Тестовый снимок контента](decisions/055-test-content-snapshot.md) |
 | Godot | [Bundle сцены](decisions/050-godot-scene-map-bundle.md) · [Canvas-пилот](research/godot-integration/stage-c-plan.md) |
 

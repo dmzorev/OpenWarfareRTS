@@ -34,6 +34,26 @@ Match:
     - Path: isometric/maps/lake-escarpment.mapsource.json
       Title: Озёрный уступ
       Description: Четыре висячих моста сходятся крестом на острове. К каждому уступу с вышкой ведут две рампы. Входы в общую сеть туннелей стоят посередине внешних проходов.
+    - Path: isometric/maps/open-sea.mapsource.json
+      Title: Открытое море
+      Description: Два скалистых мыса разделяет широкое море. На больших низких островах стоят шахты, по сторонам глубокого фарватера лежат нефтяные платформы.
+      AiProfile: naval-skirmish
+    - Path: isometric/maps/iron-archipelago.mapsource.json
+      Title: Железный архипелаг
+      Description: Четыре островных плато выходят к нефтяному полю. К каждой базе можно подняться с общего фигурного спуска и с тыла. На внешних отмелях стоят шахты.
+      AiProfile: naval-skirmish
+    - Path: isometric/maps/broken-atoll.mapsource.json
+      Title: Разомкнутый атолл
+      Description: Платформы стоят в мелкой лагуне и за кольцом рифов. Новые проливы ведут через кольцо, к шахтам на островах и к высоким рудникам у баз ведут рампы.
+      AiProfile: naval-skirmish
+    - Path: isometric/maps/twin-straits.mapsource.json
+      Title: Два пролива
+      Description: Два висячих моста ведут к центральному острову с шахтой. Флот проходит под настилами, а к острову можно подняться по береговым рампам.
+      AiProfile: coastal-skirmish
+    - Path: isometric/maps/storm-bay.mapsource.json
+      Title: Штормовая бухта
+      Description: Береговые дороги спускаются к шахтам у воды, тоннель связывает противоположные берега. Платформы стоят в бухте и снаружи.
+      AiProfile: coastal-skirmish
     - Path: isometric/maps/three-passes.mapsource.json
       Title: Три перевала
       Description: Три пары стартов выходят к отдельным горным переходам. Дороги в двух ущельях связывают фронты.

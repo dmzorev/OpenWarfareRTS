@@ -34,6 +34,22 @@ public sealed partial class SimulationWorld
         first.Get<OwnershipState>().Owner == second.Get<OwnershipState>().Owner;
     bool IGroundMovementRules.SiteStopClear(WorldPosition point, BodyShape body) =>
         _construction?.SiteStopClear(point, body) != false;
+    FacingDirection IGroundMovementRules.DriveFacing(Entity actor, FacingDirection? next)
+    {
+        ref var facing = ref actor.Get<PresentationState>().BodyFacing;
+        if (next.HasValue) facing = next.Value;
+        return facing;
+    }
+
+    private static void FaceDriveExit(Entity actor, WorldPosition entrance, WorldPosition exit)
+    {
+        int x = exit.X - entrance.X, y = exit.Y - entrance.Y;
+        if (x != 0 || y != 0)
+        {
+            ref var presentation = ref actor.Get<PresentationState>();
+            presentation.BodyFacing = presentation.PreviousBodyFacing = new(x, y);
+        }
+    }
     bool IGroundMovementRules.AllowsPassThroughGoal(Entity actor) =>
         actor.Get<OrderState>() is { HasOrder: true, ActiveOrder: { Kind: UnitActionKind.Enter } order } &&
         TryGetEntity(order.Target, out var carrier) && IsAircraft(carrier) && carrier.Get<FlightState>().Base != default;
