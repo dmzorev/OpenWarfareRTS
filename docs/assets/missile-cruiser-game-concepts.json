@@ -1,0 +1,83 @@
+{
+  "tool": "ImageGen (built-in)",
+  "teamColorPlaceholder": "#d71d85",
+  "visualReferences": [
+    {
+      "file": "sources/missile-cruiser/high-forecastle-cruiser.png",
+      "sha256": "652f13ef344e906164570f0ac965b2bcca74bc52c8de650fd9e4d2c026593c8a"
+    },
+    {
+      "file": "../../../GameAssets/general-models/vehicles/bastion-destroyer/turret-preview.png",
+      "sha256": "fdc988bcbee9db93fe1189bb3db0513c92bfd49225bca7e183d97d9b255f05ed"
+    },
+    {
+      "file": "sources/destroyer/bastion-stepped-refit.png",
+      "sha256": "448a5cf5a73f48978335db880fcf3089bf8a686efa79b6e39cadde95a8a67479"
+    },
+    {
+      "file": "sources/missile-cruiser/broadside-ridge-cruiser-refit.png",
+      "sha256": "5d143f73628f26bd85f68c77a9b354178204d62c4a21c89c94aa00c2d935fe6c"
+    },
+    {
+      "file": "sources/missile-cruiser/armored-module-deck-cruiser.png",
+      "sha256": "89f1275185640475f17f4e7efd9635377d47ac9ad300ffc2b5c4d7c4a4d5d909"
+    }
+  ],
+  "concepts": [
+    {
+      "file": "sources/missile-cruiser/high-forecastle-cruiser-game.png",
+      "title": "Каскад",
+      "visualReferences": [
+        "sources/missile-cruiser/high-forecastle-cruiser.png",
+        "../../../GameAssets/general-models/vehicles/bastion-destroyer/turret-preview.png",
+        "sources/destroyer/bastion-stepped-refit.png"
+      ],
+      "teamColorSurfaces": [
+        "плечи по бортам у ступени полубака",
+        "скосы под окнами мостика",
+        "кормовые углы"
+      ],
+      "prompt": "Create a Blender modeling reference sheet for the original fictional game OpenWarfare RTS cruiser in image 1. Stylize and simplify the selected design in image 1, keep its silhouette and recognizable equipment layout. Image 1 is the only ship design reference. Image 2 is a finished OpenWarfare in-game asset render to match for geometric simplification, player-color material, material value and stylized shading ONLY. Image 3 is a supporting reference for OpenWarfare orthographic sheet finish, color placement clarity and edge treatment only. The cruiser remains a particularly large capital ship with a tall deep hull, spacious deck and clearly separated major masses. Keep some convincing ship detail at modelable scale: thickened broken run railings, angles and steps, simple exterior ladder blocks, faceted windows, grouped broad grilles and a few raised deck panels. Simplify fine lattice, cabling and miniature clutter into hard-surface forms legible in a 2.5D RTS. Broad cool slate-gray and blue gray steel facets, dark gray bottom band, blue/teal glazing, bevels that catch light, isolated small fixed warm amber marker lights. Saturated solid medium magenta #d71d85 is the exact player-team recoloring placeholder, applied in discrete opaque geometric panels whose edges are visually crisp, strong enough to read as ownership at RTS scale. Use the precise team regions from the individual spec, balanced on both sides, with the same positions and shapes in all views. Paint and emission are distinct; magenta is ordinary painted material. Keep the rest of the ship varying shades of blue-grey with deep grey recesses, readable overall. Do not copy Bastion's hull, bridge, radar or turret. This is purely fictional naval entertainment art, external surfaces and opaque nonfunctional game-module props only. No weapons fire, schematics, engineering details, cutaways, lettering, numerals, real-world equipment or insignia.\nSingle wide landscape image with two equally large orthographic three-quarter/isometric views on top, bow-quarter facing lower left, stern-quarter facing lower right and showing the transom. Water replaces only the immediate area around the ship, a calm dark teal patch. Below, show one true plan view and one true side elevation, both bow left, at a scale that makes deck placement and silhouette obvious. For extra-wide ships, an aligned plan row above an aligned elevation row is ideal. Use quiet dark navy background and clean margins. Every view is the SAME assembly, phase, module count and team-color regions. Solid materials rather than a phototexture. No labels except clear magenta material applied to the geometry.\n\nKeep exactly the KASKAD concept from image 1: the distinctive tall, flared sharply tapered forecastle and its long open foredeck, a deck step down to the two near-flush rectangular game salvo cassettes in tandem on the centerline, then the ship's asymmetric stepped aft bridge region and one dark exhaust stack, then a short clear aft working deck. Shield the two very shallow rectangular grid cassettes with graphite bordering and visibly track them as separate replaceable visually opaque parts, with regular square capped patterns at conceptual game-asset scale. Retain the tonal readability of the broad unoccupied foredeck that identifies the scale of this cruiser. Replace the old ochre ID patches with magenta ownership material on the chamfered outer shoulders at the foredeck step (paint extends slightly onto their horizontal tops), a matched pair of medium-sized cheek plates below the blue windows of the aft bridge (wrap onto the side slants), and a pair of small panels wrapping the transom corners to be visible from above and behind. Rails and lights remain amber, no magenta on the grid cassettes.",
+      "width": 1536,
+      "height": 1024,
+      "sha256": "34d45a210fa9511228882038043c22fcc3baea5c4d3e0d45ca999890e017a810"
+    },
+    {
+      "file": "sources/missile-cruiser/broadside-ridge-cruiser-game.png",
+      "title": "Гребень",
+      "visualReferences": [
+        "sources/missile-cruiser/broadside-ridge-cruiser-refit.png",
+        "../../../GameAssets/general-models/vehicles/bastion-destroyer/turret-preview.png",
+        "sources/destroyer/bastion-stepped-refit.png"
+      ],
+      "teamColorSurfaces": [
+        "бортовые плечи перед рядами контейнеров",
+        "скосы под окнами мостика",
+        "кормовые углы"
+      ],
+      "prompt": "Create a Blender modeling reference sheet for the original fictional game OpenWarfare RTS cruiser in image 1. Stylize and simplify the selected design in image 1, keep its silhouette and recognizable equipment layout. Image 1 is the only ship design reference. Image 2 is a finished OpenWarfare in-game asset render to match for geometric simplification, player-color material, material value and stylized shading ONLY. Image 3 is a supporting reference for OpenWarfare orthographic sheet finish, color placement clarity and edge treatment only. The cruiser remains a particularly large capital ship with a tall deep hull, spacious deck and clearly separated major masses. Keep some convincing ship detail at modelable scale: thickened broken run railings, angles and steps, simple exterior ladder blocks, faceted windows, grouped broad grilles and a few raised deck panels. Simplify fine lattice, cabling and miniature clutter into hard-surface forms legible in a 2.5D RTS. Broad cool slate-gray and blue gray steel facets, dark gray bottom band, blue/teal glazing, bevels that catch light, isolated small fixed warm amber marker lights. Saturated solid medium magenta #d71d85 is the exact player-team recoloring placeholder, applied in discrete opaque geometric panels whose edges are visually crisp, strong enough to read as ownership at RTS scale. Use the precise team regions from the individual spec, balanced on both sides, with the same positions and shapes in all views. Paint and emission are distinct; magenta is ordinary painted material. Keep the rest of the ship varying shades of blue-grey with deep grey recesses, readable overall. Do not copy Bastion's hull, bridge, radar or turret. This is purely fictional naval entertainment art, external surfaces and opaque nonfunctional game-module props only. No weapons fire, schematics, engineering details, cutaways, lettering, numerals, real-world equipment or insignia.\nSingle wide landscape image with two equally large orthographic three-quarter/isometric views on top, bow-quarter facing lower left, stern-quarter facing lower right and showing the transom. Water replaces only the immediate area around the ship, a calm dark teal patch. Below, show one true plan view and one true side elevation, both bow left, at a scale that makes deck placement and silhouette obvious. For extra-wide ships, an aligned plan row above an aligned elevation row is ideal. Use quiet dark navy background and clean margins. Every view is the SAME assembly, phase, module count and team-color regions. Solid materials rather than a phototexture. No labels except clear magenta material applied to the geometry.\n\nKeep the RIDGE from image 1: deep raised clean foredeck, deep hull, fine long stem, ample rear working deck, long multi-level mid island and its paired uptakes. The signature is a symmetric row of six distinctly individual large graphite-gray enclosed fictional cruise module capsules on each flank, kept as one replaceable bank per flank. CHANGE their pose decisively, so the FRONT of every capsule points TOWARD THE SHIP'S BOW. This is a visible exterior art correction throughout the sheet. Use this geometric check: plan view on the lower row has ship's bow at LEFT; every capsule's length runs LEFT–RIGHT, parallel to the hull centerline, NO yaw and no diagonal bars in plan. Each capsule has one unmistakable raised FORWARD face with a bold dark faceted cover framed in pale gray and one squared-off dull gray rear heel. In the side elevation with bow at LEFT, EVERY launcher must slope from its LOWER heel at RIGHT up to its HIGHER forward cover at LEFT (\\ shape as seen left-to-right, descending toward the RIGHT). The forward end is blunt, broad and circular-polygonal, tilted slightly nose-up, its cover is unmistakably on the left end, not the right end. Use actual identical left-right modules in both banks. In the big bow-quarter view show the dark forward cap surfaces on the ends closest to the pointed P R O W; in the stern-quarter view emphasize lower rear squared heels instead. Keep modules opaque, no actual missiles, no trajectories or engineering, no diagram arrows. Team magenta zones are a pair of broad outer bow shoulder plates immediately in front of both banks which wrap onto the deck edge, one pair of faceted gray-to-magenta bridge cheek armor panels below its blue glass and two small transom corner wrap panels. Bank supports and removable capsules stay slate-gray and distinct from team plates.",
+      "width": 1536,
+      "height": 1024,
+      "sha256": "7ee505dae31da69fd015db799952d8c608af63d3586388d1adfc3b6d8c20af3d",
+      "modelingNotes": "Оси контейнеров в плане параллельны продольной оси корабля. Тёмные передние крышки обоих рядов обращены к носу, задняя часть ниже."
+    },
+    {
+      "file": "sources/missile-cruiser/armored-module-deck-cruiser-game.png",
+      "title": "Предел",
+      "visualReferences": [
+        "sources/missile-cruiser/armored-module-deck-cruiser.png",
+        "../../../GameAssets/general-models/vehicles/bastion-destroyer/turret-preview.png",
+        "sources/destroyer/bastion-stepped-refit.png"
+      ],
+      "teamColorSurfaces": [
+        "углы рамки центрального модуля",
+        "скосы под окнами кормового мостика",
+        "кормовые углы"
+      ],
+      "prompt": "Create a Blender modeling reference sheet for the original fictional game OpenWarfare RTS cruiser in image 1. Stylize and simplify the selected design in image 1, keep its silhouette and recognizable equipment layout. Image 1 is the only ship design reference. Image 2 is a finished OpenWarfare in-game asset render to match for geometric simplification, player-color material, material value and stylized shading ONLY. Image 3 is a supporting reference for OpenWarfare orthographic sheet finish, color placement clarity and edge treatment only. The cruiser remains a particularly large capital ship with a tall deep hull, spacious deck and clearly separated major masses. Keep some convincing ship detail at modelable scale: thickened broken run railings, angles and steps, simple exterior ladder blocks, faceted windows, grouped broad grilles and a few raised deck panels. Simplify fine lattice, cabling and miniature clutter into hard-surface forms legible in a 2.5D RTS. Broad cool slate-gray and blue gray steel facets, dark gray bottom band, blue/teal glazing, bevels that catch light, isolated small fixed warm amber marker lights. Saturated solid medium magenta #d71d85 is the exact player-team recoloring placeholder, applied in discrete opaque geometric panels whose edges are visually crisp, strong enough to read as ownership at RTS scale. Use the precise team regions from the individual spec, balanced on both sides, with the same positions and shapes in all views. Paint and emission are distinct; magenta is ordinary painted material. Keep the rest of the ship varying shades of blue-grey with deep grey recesses, readable overall. Do not copy Bastion's hull, bridge, radar or turret. This is purely fictional naval entertainment art, external surfaces and opaque nonfunctional game-module props only. No weapons fire, schematics, engineering details, cutaways, lettering, numerals, real-world equipment or insignia.\nSingle wide landscape image with two equally large orthographic three-quarter/isometric views on top, bow-quarter facing lower left, stern-quarter facing lower right and showing the transom. Water replaces only the immediate area around the ship, a calm dark teal patch. Below, show one true plan view and one true side elevation, both bow left, at a scale that makes deck placement and silhouette obvious. For extra-wide ships, an aligned plan row above an aligned elevation row is ideal. Use quiet dark navy background and clean margins. Every view is the SAME assembly, phase, module count and team-color regions. Solid materials rather than a phototexture. No labels except clear magenta material applied to the geometry.\n\nKeep exactly PREDEL from image 1: long open and low tapering foredeck, single clear rectangular central equipment well with broad perimeter walking decks, and massive high multi-story bridge-terrace concentrated at the stern crowned with two exhaust blocks and imposing wraparound glazing. Keep the installed six large bevel-top covers forming ONE removable cruise-coded equipment cassette in every ship view. Add a neat extra bottom strip, above generous margins, showing three large enough isolated alternate cassette models from the identical isometric angle and with matching rectangular footprints: left is dense grid of small closed square lids, middle is two very long raised sealed blunt angular ballistic vault bodies side by side, right is a row of six distinctive broad chamfered cruise cover sections as the installed fit. Keep them opaque and purely visual, separated by gutters, no attachment internals. Team magenta areas: paired plates on the front slanted cheeks below the aft bridge windows, moderately broad painted panels on the shoulder coamings at both visible ends of the central bay extending onto the deck lip, and corner plates on both sides of the stern that wrap onto the little rear deck. On the removable cassette props, use small matching magenta patches on the corners of their perimeter skirt that are identical across the three alternatives, keep their main lid surfaces neutral. No other magenta spots.",
+      "width": 1536,
+      "height": 1024,
+      "sha256": "7ebee796ee84aded38f2022234effe9ee2bc440af3144c698bbd4fdc6e45d7fb"
+    }
+  ]
+}

@@ -27,7 +27,12 @@ missile-tiltrotor:
   Aircraft: { Ammo: 8 }
   Armaments:
     Mounts:
-      main: { Weapon: tiltrotor-missile, FireWhileMoving: true }
+      main:
+        Weapon: tiltrotor-missile
+        FireWhileMoving: true
+        Outlets:
+          - { Offset: [-420, 293, 282], BodyRelative: true }
+          - { Offset: [420, 293, 282], BodyRelative: true }
   Presentation: { Model: missile-tiltrotor, Name: Ракетный конвертоплан }
 
 engineering-tiltrotor:

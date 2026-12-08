@@ -43,6 +43,8 @@ public sealed partial class SimulationWorld
         return StopAllowed(type, position) && (_motion ?? _combatIndex)?.ClearPlacement(position, out _, TypeOf(actor).Body) != false && (_navigation is null ||
             CanReach(type, actor.Get<SpatialState>().Position, position, StepCancellation));
     }
+    bool IConstructionWorld.CanDelegateBuild(Entity actor, WorldPosition site, int radius) =>
+        TryDroneWorkPosition(actor, site, radius, out _);
     bool IConstructionWorld.PrepareWork(Entity actor, WorldPosition position) => PrepareAirWork(actor, position);
     bool IConstructionWorld.TrySetTarget(EntityId actor, WorldPosition position) => SetTarget(_indices[actor], position);
 

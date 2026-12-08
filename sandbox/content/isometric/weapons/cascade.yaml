@@ -1,0 +1,45 @@
+cascade-ballistic:
+  Inherits: ballistic-missile
+  Weapon:
+    Targets: [ground, ship]
+    MinRange: 4096
+    Range: 22528
+    AcquireRange: 22528
+    VerticalLaunchTicks: 5
+    WindupTicks: 12
+    ReloadTicks: 170
+    AnimationTicks: 11
+
+cascade-salvo:
+  Inherits: missile
+  Weapon:
+    -SpatialTrajectory:
+    Targets: [ground, ship]
+    MinRange: 2560
+    Range: 15360
+    AcquireRange: 15360
+    TravelLimit: 18432
+    Trajectory: Arc
+    TrajectoryHeight: 1792
+    Homing: false
+    Speed: 340
+    Damage: 65
+    SplashRadius: 480
+    Burst: 4
+    BurstIntervalTicks: 9
+    ReloadTicks: 94
+    AnimationTicks: 9
+
+cascade-cruise:
+  Inherits: cruise-missile
+  Weapon:
+    Targets: [ground, ship]
+    MinRange: 3584
+    Range: 19456
+    AcquireRange: 19456
+    Damage: 120
+    Burst: 2
+    BurstIntervalTicks: 12
+    ReloadTicks: 135
+    VerticalLaunchTicks: 5
+    AnimationTicks: 11

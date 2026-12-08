@@ -18,7 +18,8 @@ public sealed partial class SimulationWorld
         RequireCompletedBoundary(); CheckSnapshotMechanics();
         string hash = Report().StateHash;
         _snapshotOrigin ??= hash;
-        int extensionVersion = _types.Any(type => type.Locomotor.Drive.HasValue) ? DriveSnapshotVersion() :
+        int extensionVersion = _types.Any(type => type.Weapons.Any(mount => mount.Outlets is { Count: > 0 })) ? 27 :
+            _types.Any(type => type.Locomotor.Drive.HasValue) ? DriveSnapshotVersion() :
             _projectiles.Any(shot => shot.LaunchSubmergence != 0) ? 24 :
             _types.Any(type => type.Abilities.Any(ability => ability.Kind == AbilityKind.ActiveSonar)) ? 23 :
             _types.Any(type => type.Abilities.Any(ability => ability.Kind == AbilityKind.Submerge)) ? 22 :
@@ -58,7 +59,7 @@ public sealed partial class SimulationWorld
         if (!reader.ReadBytes(13).AsSpan().SequenceEqual(new byte[] { 12, (byte)'O', (byte)'R', (byte)'T', (byte)'S', (byte)'-', (byte)'R', (byte)'U', (byte)'N', (byte)'T', (byte)'I', (byte)'M', (byte)'E' }))
             throw new InvalidDataException("Unknown runtime snapshot format.");
         int version = reader.ReadInt32();
-        if (version is < 1 or > 26) throw new InvalidDataException("Unknown runtime snapshot format.");
+        if (version is < 1 or > 27) throw new InvalidDataException("Unknown runtime snapshot format.");
         int length = reader.ReadInt32(); byte[] digest = reader.ReadBytes(32);
         if (length < 130 || length > MaximumSnapshotBytes || length != stream.Length - stream.Position ||
             !CryptographicOperations.FixedTimeEquals(digest, SHA256.HashData(snapshot[^length..])))
@@ -142,6 +143,15 @@ public sealed partial class SimulationWorld
             }
             a.Component<SpatialState>(entity); a.Component<HealthState>(entity); a.Component<OrderState>(entity);
             a.Component<MotionState>(entity); GroundMovement.SnapshotAgent(a, entity, version >= 8); a.Component<CombatState>(entity);
+            if (a.Reading && orderVersion >= 27)
+            {
+                var mounts = _types[identity.Type].Weapons;
+                var channels = entity.Get<CombatState>().Weapons;
+                if (channels.Length != mounts.Count) throw new InvalidDataException("Invalid weapon state count.");
+                for (int mount = 0; mount < channels.Length; mount++)
+                    if ((uint)channels[mount].NextOutlet >= Math.Max(1, mounts[mount].Outlets?.Count ?? 0))
+                        throw new InvalidDataException("Invalid next weapon outlet.");
+            }
             if (a.Reading && orderVersion >= 25)
             {
                 var drive = _types[identity.Type].Locomotor.Drive;
@@ -279,7 +289,9 @@ public sealed partial class SimulationWorld
         if (orderVersion >= 14) a.Layout<OrderState>([.. orders, .. stanceFields]);
         else a.LayoutOmitting<OrderState>(stanceFields, orders);
         a.Layout<AttackerMemory>("LastHit", "LastContact");
-        a.LayoutOmitting<WeaponState>(["Aiming"], "Target", "ChargingTarget", "ReadyTick", "FireAtTick", "BurstRemaining", "AutoCast", "PreviousFacing", "Facing", "Animation");
+        string[] weapons = ["Target", "ChargingTarget", "ReadyTick", "FireAtTick", "BurstRemaining", "AutoCast", "PreviousFacing", "Facing", "Animation"];
+        if (orderVersion >= 27) a.LayoutOmitting<WeaponState>(["Aiming"], [.. weapons, "NextOutlet"]);
+        else a.LayoutOmitting<WeaponState>(["Aiming", "NextOutlet"], weapons);
         a.Layout<CombatState>("Weapons", "WeaponReadyTick");
         a.Layout<PresentationState>("VisualStates", "BodyFacing", "PreviousBodyFacing", "WeaponFacing", "PreviousWeaponFacing", "BodyAnimation", "WeaponAnimation", "BodyAnimationOverride", "HasAim", "AimPoint", "AimEntity");
         if (orderVersion >= 18) a.Layout<ReconField>("Id", "Owner", "Position", "Radius", "Expires");

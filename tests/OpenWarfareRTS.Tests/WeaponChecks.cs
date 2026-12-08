@@ -12,6 +12,36 @@ internal static class WeaponChecks
     private static WeaponPose[] Mounts(SimulationWorld world) { var poses = new WeaponPose[world.WeaponCount]; world.CopyWeaponPoses(poses); return poses; }
     public static void Run(Action<string, Action> test)
     {
+        test("Weapons: per-shot outlets rotate within a burst and across reloads", () =>
+        {
+            var weapon = new WeaponDefinition(8192, 8192, 1, 8, 0, burst: 3, burstIntervalTicks: 2);
+            WeaponOutlet[] outlets = [new(-128, 384, 96, "left"), new(128, 384, 96, "right")];
+            var shooter = new UnitDefinition("shooter", 100, ["idle", "move", "left", "right"],
+                weapons: [new("main", weapon, "left", Outlets: outlets, OutletPivot: new(64, 512, 256))], movable: false);
+            using var world = new SimulationWorld([shooter, new("target", 100)], 16384, 8192);
+            var origin = new WorldPosition(2048, 4096);
+            world.AddInitialUnit(0, origin, 1);
+            world.AddInitialUnit(1, new(6144, 4096), 2);
+            var shots = new List<WorldEvent>();
+            world.Step([Attack(world)]);
+            while (shots.Count < 6 && world.Tick < 50)
+            {
+                foreach (var shot in world.Events)
+                    if (shot.Kind == WorldEventKind.WeaponFired) shots.Add(shot);
+                world.Step();
+            }
+            NavigationChecks.Check(shots.Count == 6 && shots[3].Tick - shots[2].Tick == weapon.CooldownTicks,
+                "The shooter did not complete two bursts.");
+            for (int i = 0; i < shots.Count; i++)
+            {
+                var outlet = outlets[i % outlets.Length];
+                // The hull stays north. The barrels turn east around the fixed bow pivot.
+                var expected = new WorldPosition(origin.X + 64 + outlet.Forward, origin.Y - 512 + outlet.Right, 256 + outlet.Height);
+                NavigationChecks.Check(shots[i].SourcePosition == expected &&
+                    shots[i].Animation == shooter.AnimationIndex(outlet.Animation!), "Per-shot outlet order or rotation changed.");
+            }
+        });
+
         test("Weapons: MinRange blocks targets inside the minimum and allows the exact boundary", () =>
         {
             const int origin = 2048, minimum = 2048;

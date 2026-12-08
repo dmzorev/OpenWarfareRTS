@@ -37,6 +37,7 @@ public static class NavalScenario
             Ship("escort-frigate-legacy", 59, 27),
             Ship("faceted-frigate", 46, 37),
             Ship("bastion-destroyer", 55, 35),
+            Ship("cascade-cruiser", 53, 29),
             Ship("naval-mine", 48, 41),
             Ship("sensor-buoy", 51, 36),
             Ship("offshore-oil-platform", 64, 31),

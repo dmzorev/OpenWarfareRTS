@@ -43,9 +43,6 @@ naval-engineering-catamaran:
   Buildable: { Ticks: 345, Cost: 950 }
   Builder: { Range: 6144 }
   DroneEscort: { Role: Engineering, Deployment: OnDemand, Unit: naval-engineering-drone, Count: 1, Radius: 6144, RespawnTicks: 150 }
-  Actions:
-    Definitions:
-      repair: { AutoCast: false }
   Presentation:
     Model: naval-engineering-catamaran
     Name: Инженерный катамаран
@@ -68,7 +65,14 @@ escort-corvette:
   Movement: { Locomotor: naval-corvette, -TurnRate: }
   Armaments:
     Mounts:
-      main: { Weapon: naval-point-defense, FireWhileMoving: true, TurnRate: 40 }
+      main:
+        Weapon: naval-point-defense
+        FireWhileMoving: true
+        TurnRate: 40
+        OutletPivot: [0, 769, 207]
+        Outlets:
+          - { Offset: [-34, 256, 168] }
+          - { Offset: [34, 256, 168] }
   Presentation: { Model: escort-corvette, Name: Эскортный корвет, SelectionType: escort-corvette }
 
 escort-corvette-missile:
@@ -76,13 +80,23 @@ escort-corvette-missile:
   Buildable: { Ticks: 350, Cost: 1050 }
   Armaments:
     Mounts:
-      main: { Weapon: missile, FireWhileMoving: true }
+      main:
+        Weapon: missile
+        FireWhileMoving: true
+        Outlets:
+          - { Offset: [-77, 153, 219] }
+          - { Offset: [77, 153, 219] }
   Presentation: { Model: escort-corvette-missile, Name: Эскортный корвет · ракетный }
 
 faceted-corvette:
   Inherits: escort-corvette
   Health: { HP: 390 }
   Buildable: { Ticks: 290, Cost: 800 }
+  Armaments:
+    Mounts:
+      main:
+        -OutletPivot:
+        -Outlets:
   Presentation: { Model: faceted-corvette, Name: Низкопрофильный корвет, SelectionType: faceted-corvette }
 
 faceted-corvette-missile:
@@ -90,7 +104,13 @@ faceted-corvette-missile:
   Buildable: { Ticks: 335, Cost: 1000 }
   Armaments:
     Mounts:
-      main: { Weapon: missile, FireWhileMoving: true }
+      main:
+        Weapon: missile
+        FireWhileMoving: true
+        OutletPivot: [0, 844, 207]
+        Outlets:
+          - { Offset: [-77, 153, 219] }
+          - { Offset: [77, 153, 219] }
   Presentation: { Model: faceted-corvette-missile, Name: Низкопрофильный корвет · ракетный }
 
 faceted-destroyer:
@@ -173,7 +193,14 @@ escort-frigate:
       - { Channel: radar, Signature: radar.ground, Range: 10240, Display: Classified }
   Armaments:
     Mounts:
-      main: { Weapon: missile, FireWhileMoving: true, TurnRate: 24 }
+      main:
+        Weapon: missile
+        FireWhileMoving: true
+        TurnRate: 24
+        OutletPivot: [0, 1231, 236]
+        Outlets:
+          - { Offset: [-81, 161, 232] }
+          - { Offset: [81, 161, 232] }
   Presentation: { Model: escort-frigate, Name: Эскортный фрегат }
 
 escort-frigate-legacy:
@@ -183,7 +210,14 @@ escort-frigate-legacy:
   Health: { HP: 650 }
   Armaments:
     Mounts:
-      main: { Weapon: naval-point-defense, FireWhileMoving: true, TurnRate: 24 }
+      main:
+        Weapon: naval-point-defense
+        FireWhileMoving: true
+        TurnRate: 24
+        OutletPivot: [0, 1231, 236]
+        Outlets:
+          - { Offset: [-36, 271, 178] }
+          - { Offset: [36, 271, 178] }
   Presentation: { Model: escort-frigate-legacy, Name: Эскортный фрегат · ранняя версия }
 
 naval-asw-tiltrotor:
@@ -197,7 +231,7 @@ naval-asw-tiltrotor:
       - { Channel: sonar, Signature: sonar.submerged, Range: 6144, Display: Model, States: true }
   Armaments:
     Mounts:
-      main: { Weapon: naval-depth-charge, FireWhileMoving: true }
+      main: { Weapon: naval-depth-charge, FireWhileMoving: true, -Outlets: }
   Presentation: { Model: naval-asw-tiltrotor, Name: Противолодочный конвертоплан }
 
 faceted-frigate:
@@ -211,7 +245,13 @@ faceted-frigate:
   Armaments:
     Mounts:
       main: { Weapon: naval-medium-gun, FireWhileMoving: true, TurnRate: 24 }
-      torpedo: { Weapon: naval-submarine-strike, Animation: torpedo-fire, FireWhileMoving: true }
+      torpedo:
+        Weapon: naval-submarine-strike
+        Animation: torpedo-fire
+        FireWhileMoving: true
+        Outlets:
+          - { Offset: [-366, 619, 0], BodyRelative: true }
+          - { Offset: [366, 619, 0], BodyRelative: true }
   Actions:
     Definitions:
       deploy-mine: { Deploy: naval-mine, Cost: 50, Range: 1024 }
@@ -238,9 +278,23 @@ bastion-destroyer:
   Vision: { Radius: 9216 }
   Armaments:
     Mounts:
-      main: { Weapon: bastion-artillery, FireWhileMoving: true, TurnRate: 16 }
+      main:
+        Weapon: bastion-artillery
+        FireWhileMoving: true
+        TurnRate: 16
+        OutletPivot: [0, 1015, 223]
+        Outlets:
+          - { Offset: [-100, 658, 236], Animation: artillery-left }
+          - { Offset: [100, 658, 236], Animation: artillery-right }
       laser: { Weapon: bastion-laser, FireWhileMoving: true, TurnRate: 28 }
-      missile: { Weapon: bastion-missile, FireWhileMoving: true, TurnRate: 20 }
+      missile:
+        Weapon: bastion-missile
+        FireWhileMoving: true
+        TurnRate: 20
+        OutletPivot: [0, 1015, 223]
+        Outlets:
+          - { Offset: [-162, 131, 375] }
+          - { Offset: [162, 131, 375] }
       railgun: { Weapon: bastion-railgun, FireWhileMoving: true, TurnRate: 16 }
   Production@upgrades:
     Upgrades:
@@ -268,6 +322,7 @@ bastion-destroyer:
   Presentation:
     Model: bastion-destroyer
     Name: Эсминец Бастион
+    Animations: [idle, move, fire, artillery-left, artillery-right]
     States: [damaged, bastion-laser, bastion-missiles, bastion-railgun, bastion-helipad, bastion-cic, bastion-radar, bastion-sonar, bastion-ecm]
 
 naval-mine:

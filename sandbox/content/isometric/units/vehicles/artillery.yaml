@@ -11,7 +11,12 @@ mlrs:
   Health: { HP: 240, Armor: Light }
   Armaments:
     Mounts:
-      main: { Weapon: salvo-rocket }
+      main:
+        Weapon: salvo-rocket
+        OutletPivot: [0, -315, 0]
+        Outlets:
+          - { Offset: [-167, 327, 574] }
+          - { Offset: [167, 327, 574] }
   Presentation:
     { Model: salvo-carrier, Name: Реактивная система залпового огня }
 

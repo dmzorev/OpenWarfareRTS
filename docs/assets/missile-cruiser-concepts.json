@@ -1,0 +1,121 @@
+{
+  "tool": "ImageGen (built-in)",
+  "styleReferences": [
+    {
+      "file": "sources/destroyer/bastion-stepped-refit.png",
+      "sha256": "448a5cf5a73f48978335db880fcf3089bf8a686efa79b6e39cadde95a8a67479"
+    },
+    {
+      "file": "sources/destroyer/bastion-crown-destroyer.png",
+      "sha256": "7b7cb89a2e8dea09c7575e6f9bfdec2b57c91df18851f86afb83fda90e8cc94a"
+    }
+  ],
+  "visualReferences": [
+    {
+      "file": "Varyag.jpg",
+      "origin": "user attachment",
+      "sha256": "21c72cdccb2471ddf677dd3ddfff1fbedfadcf32d6ec870ce5b5d287c80f6fa0"
+    },
+    {
+      "file": "Grozny.jpg",
+      "origin": "user attachment",
+      "sha256": "d139d647e86ac863f2436a04ec898fbb787d66ee690b62017b943070d1973765"
+    },
+    {
+      "file": "DreadnoughtRA3.webp",
+      "origin": "user attachment",
+      "sha256": "e6ee6392afdf97d1d551acc6a7df0595edce261c4dd0a15b1b82362309a2ecdb"
+    },
+    {
+      "file": "RA2Dreadnought.jpg",
+      "origin": "user attachment",
+      "sha256": "ab1a6f4f1a60429154da2cd30281925538f21b150058923400869f53c691a0df"
+    },
+    {
+      "file": "PeterTheGreat.jpg",
+      "origin": "user attachment",
+      "sha256": "1b1953898ba55d00896705f7deb2a9cecbac6b92b2cb8a91d36fc82cacc304ac"
+    },
+    {
+      "file": "Ticonderoga.png",
+      "origin": "user attachment",
+      "sha256": "bf549611c2b4230fca8c762a1fadd29f5c0d2aa155b78199138f0c0229308e58"
+    },
+    {
+      "file": "USS_Vicksburg_CG-69.jpg",
+      "origin": "user attachment",
+      "sha256": "221b605a8a566e9900169339ef2e9313aef11717e35782e08f7b6901a5794f10"
+    },
+    {
+      "file": "USS_Dale_CG-19.jpg",
+      "origin": "user attachment",
+      "sha256": "e0e6c086b1a67fa724161400a2e3aea85deabe8703ff20fad2b212a0b3f52201"
+    }
+  ],
+  "concepts": [
+    {
+      "file": "sources/missile-cruiser/broadside-ridge-cruiser.png",
+      "title": "Гребень",
+      "styleReference": "sources/destroyer/bastion-stepped-refit.png",
+      "visualReferences": [
+        "Varyag.jpg",
+        "Grozny.jpg"
+      ],
+      "prompt": "Create an original stylized naval missile cruiser for OpenWarfare, a fictional isometric PC RTS. Production concept art for the next pass of game modeling. The first provided reference is OpenWarfare's own baseline destroyer, use solely as a GUIDE for rendering style, recognizable slate/magenta fleet palette, small blue windows, weathered chamfered hard surfaces, restrained little amber markers and the layout of an orthographic sheet. Invent a clearly different silhouette for the larger strike cruiser. Other provided references are inspiration only as described: abstract visual motifs, never copy an existing vessel or game asset. The missile-themed elements are stylized fictional game meshes, with sealed, opaque exteriors, no authentic hardware, no internals, no schematics, no dimensions, no labels, and no functional or firing depiction. At icon scale the ship must read as a long-range strike carrier by its distinctive main hull and prominent cargo-like missile modules. Omit naval cannons, forward gun turret and circular radar crown.\nMake a polished wide landscape 3:2 multi-view sheet. Four clear panels with large dark navy gutters: upper left large bow-quarter orthographic isometric, bow points to lower left; upper right large stern-quarter orthographic isometric on the other side, stern nearest camera; lower left strict top plan, bow left; lower right strict side elevation, bow left and a fine aqua waterline only. Both upper views are afloat on small calm midnight-teal patches of water, lower views on solid midnight graphite. Show the SAME unique design, same module positions and major masses across the four views and leave breathing room around every figure. Crisp tactile bevel highlights, strong overall forms, concentrated contrast where major volumes meet, project-standard magenta faction plates, small blue-grey glazing; keep the art bright enough to read as reduced tabletop sprites. No typography, captions, logos, numerals, markings derived from real nations or factions, people, enemies, weapons fire, wakes or smoke.\n\nVisual inspiration from attachments 2 and 3: the rhythm of exterior blocks on both flanks and the long prow only. The original hero silhouette is a long deep central monohull with broad deck shoulders around a low swept central spine, a narrow angular prow, and a clipped flat stern. Each shoulder carries an unmistakable single long exposed row of four big cylindrical sci-fi cruise-missile-themed sealed capsules in squared-off individual fairing collars, stagger-free and visibly forward-inclined as a repeated visual design. Neither row hides the other entirely in the bow view. The muted pale-grey capsule ends contrast with the predominantly graphite side armor; each row is visually fused into ONE removable cassette with a continuous panel-colored plinth. The vessel has a compact oblong wheelhouse above a long central trough, a slim leaning rectangular sensor fin and a clean aft utility deck. Read as unmistakable symmetrical broadside rows around the central spine, with a much longer fine stem than the destroyer. No exposed missiles, no real counter-part or further flank batteries.",
+      "width": 1536,
+      "height": 1024,
+      "sha256": "12ad861f47335f52aa8fccd1b53d479ed6aecbc243ae1f82162b0f5c02297830"
+    },
+    {
+      "file": "sources/missile-cruiser/twin-vault-cruiser.png",
+      "title": "Молот",
+      "styleReference": "sources/destroyer/bastion-crown-destroyer.png",
+      "visualReferences": [
+        "DreadnoughtRA3.webp",
+        "RA2Dreadnought.jpg",
+        "PeterTheGreat.jpg"
+      ],
+      "prompt": "Create an original stylized naval missile cruiser for OpenWarfare, a fictional isometric PC RTS. Production concept art for the next pass of game modeling. The first provided reference is OpenWarfare's own baseline destroyer, use solely as a GUIDE for rendering style, recognizable slate/magenta fleet palette, small blue windows, weathered chamfered hard surfaces, restrained little amber markers and the layout of an orthographic sheet. Invent a clearly different silhouette for the larger strike cruiser. Other provided references are inspiration only as described: abstract visual motifs, never copy an existing vessel or game asset. The missile-themed elements are stylized fictional game meshes, with sealed, opaque exteriors, no authentic hardware, no internals, no schematics, no dimensions, no labels, and no functional or firing depiction. At icon scale the ship must read as a long-range strike carrier by its distinctive main hull and prominent cargo-like missile modules. Omit naval cannons, forward gun turret and circular radar crown.\nMake a polished wide landscape 3:2 multi-view sheet. Four clear panels with large dark navy gutters: upper left large bow-quarter orthographic isometric, bow points to lower left; upper right large stern-quarter orthographic isometric on the other side, stern nearest camera; lower left strict top plan, bow left; lower right strict side elevation, bow left and a fine aqua waterline only. Both upper views are afloat on small calm midnight-teal patches of water, lower views on solid midnight graphite. Show the SAME unique design, same module positions and major masses across the four views and leave breathing room around every figure. Crisp tactile bevel highlights, strong overall forms, concentrated contrast where major volumes meet, project-standard magenta faction plates, small blue-grey glazing; keep the art bright enough to read as reduced tabletop sprites. No typography, captions, logos, numerals, markings derived from real nations or factions, people, enemies, weapons fire, wakes or smoke.\n\nTake only the visual impression of oversized payload from attachments 2 and 3, and the length and high forecastle from attachment 4. Invent a very long, deep, industrial high-sided single hull with a slightly flared tall bow and a narrow, cut-off stern. Its silhouette is dominated by EXACTLY TWO enormous pale gunmetal ballistic-coded sealed ballistic-payload vaults, with tall blunt forward wedges and broad faceted rectangular backs, mounted abreast to each other on a wide, raised central foredeck. These original closed hull-like module shells are the size of small deckhouses, their two long upward slanted shoulders clearly separated by a narrow longitudinal strip of dark deck; one broad magenta band wraps each shell. Roofs form a pair of tall chamfered lozenges. A small rectangular bridge with a slender vertical slab mast sits distinctly BEHIND the pair, close to the aft third; the bridge is secondary to the modules. Bow is clean with long uninterrupted armor panels. No loose missiles, no colored missile noses, no copied hull, towers, logos or layouts from the game references. The angular twin vaults should read from across the map.",
+      "width": 1536,
+      "height": 1024,
+      "sha256": "c30e16166a6834c8ac1857b9bca1b338c67a599b27f8c0539167721ed528aa2f"
+    },
+    {
+      "file": "sources/missile-cruiser/salvo-barge-cruiser.png",
+      "title": "Шквал",
+      "styleReference": "sources/destroyer/bastion-stepped-refit.png",
+      "visualReferences": [],
+      "prompt": "Create an original stylized naval missile cruiser for OpenWarfare, a fictional isometric PC RTS. Production concept art for the next pass of game modeling. The first provided reference is OpenWarfare's own baseline destroyer, use solely as a GUIDE for rendering style, recognizable slate/magenta fleet palette, small blue windows, weathered chamfered hard surfaces, restrained little amber markers and the layout of an orthographic sheet. Invent a clearly different silhouette for the larger strike cruiser. Other provided references are inspiration only as described: abstract visual motifs, never copy an existing vessel or game asset. The missile-themed elements are stylized fictional game meshes, with sealed, opaque exteriors, no authentic hardware, no internals, no schematics, no dimensions, no labels, and no functional or firing depiction. At icon scale the ship must read as a long-range strike carrier by its distinctive main hull and prominent cargo-like missile modules. Omit naval cannons, forward gun turret and circular radar crown.\nMake a polished wide landscape 3:2 multi-view sheet. Four clear panels with large dark navy gutters: upper left large bow-quarter orthographic isometric, bow points to lower left; upper right large stern-quarter orthographic isometric on the other side, stern nearest camera; lower left strict top plan, bow left; lower right strict side elevation, bow left and a fine aqua waterline only. Both upper views are afloat on small calm midnight-teal patches of water, lower views on solid midnight graphite. Show the SAME unique design, same module positions and major masses across the four views and leave breathing room around every figure. Crisp tactile bevel highlights, strong overall forms, concentrated contrast where major volumes meet, project-standard magenta faction plates, small blue-grey glazing; keep the art bright enough to read as reduced tabletop sprites. No typography, captions, logos, numerals, markings derived from real nations or factions, people, enemies, weapons fire, wakes or smoke.\n\nSalvo or swarm loadout, legible at thumbnail size from a bold pattern of many SMALL square dark recesses grouped in two visually chunky cartridge blocks. Invent a short-for-its-class wide, straight-edged, single hull, with a squarish armored prow, flared forward side sponsons integral to the single hull and a stern that tucks rapidly inward. The single low armored navigation cab is placed far FORWARD at the tip, with a wide horizontal blue glass ribbon. Behind it stretches a long sunken midships deck carrying a train of two replaceable pale grey angular salvo cassette blocks arranged in tandem along the centerline, separated by one obvious transverse structural break. Each bank consists of a large rectangular grid motif of many small capped squares, like a much larger science-fiction game MLRS pack, fully sealed at rest. The two squat blocks have subtly raked angular front faces and long amber boundary strips, not rows of round side tubes. Keep the wide deck coamings with bold magenta corner armor and a low rear utility cap, no mast taller than the forward bridge. A heavy wide battery barge silhouette, distinct from a two-hull catamaran, with no traditional gun turret.",
+      "width": 1536,
+      "height": 1024,
+      "sha256": "ea60f3966c45af0c700c02db1b20a99a56bef6e67e5a7183580fab3d2ec300a1"
+    },
+    {
+      "file": "sources/missile-cruiser/split-bow-cruise-cruiser.png",
+      "title": "Разлом",
+      "styleReference": "sources/destroyer/bastion-crown-destroyer.png",
+      "visualReferences": [
+        "Ticonderoga.png",
+        "USS_Vicksburg_CG-69.jpg"
+      ],
+      "prompt": "Create an original stylized naval missile cruiser for OpenWarfare, a fictional isometric PC RTS. Production concept art for the next pass of game modeling. The first provided reference is OpenWarfare's own baseline destroyer, use solely as a GUIDE for rendering style, recognizable slate/magenta fleet palette, small blue windows, weathered chamfered hard surfaces, restrained little amber markers and the layout of an orthographic sheet. Invent a clearly different silhouette for the larger strike cruiser. Other provided references are inspiration only as described: abstract visual motifs, never copy an existing vessel or game asset. The missile-themed elements are stylized fictional game meshes, with sealed, opaque exteriors, no authentic hardware, no internals, no schematics, no dimensions, no labels, and no functional or firing depiction. At icon scale the ship must read as a long-range strike carrier by its distinctive main hull and prominent cargo-like missile modules. Omit naval cannons, forward gun turret and circular radar crown.\nMake a polished wide landscape 3:2 multi-view sheet. Four clear panels with large dark navy gutters: upper left large bow-quarter orthographic isometric, bow points to lower left; upper right large stern-quarter orthographic isometric on the other side, stern nearest camera; lower left strict top plan, bow left; lower right strict side elevation, bow left and a fine aqua waterline only. Both upper views are afloat on small calm midnight-teal patches of water, lower views on solid midnight graphite. Show the SAME unique design, same module positions and major masses across the four views and leave breathing room around every figure. Crisp tactile bevel highlights, strong overall forms, concentrated contrast where major volumes meet, project-standard magenta faction plates, small blue-grey glazing; keep the art bright enough to read as reduced tabletop sprites. No typography, captions, logos, numerals, markings derived from real nations or factions, people, enemies, weapons fire, wakes or smoke.\n\nUse from attachments 2 and 3 ONLY the abstract idea of deck-flush arrays of sealed rectangular panels and two separated structural masses. No launches or effects from the references. Invent a futuristic low catamaran cruiser for fictional cruise missiles: two long angular wedge-shaped pontoons with a deep dark water gap visible between the two tall needle bows; a broad connecting deck sits further back. Over the rear of the gap is a flat, very wide and low, striking single crossbar-shaped bridge with three narrow blue glass sections; no tall mast. The primary contrasting design cue is a long flat missile-module cassette down the TOP of EACH pontoon, ahead of the bridge: two visibly long parallel tiled strips of large sealed beveled hatch slabs aligned along the ship, each strip clearly bounded by one pale frame and each hatch twice as long as wide, one small warm marker per strip. The sharp twin stems, low crossbar and twin straight decks should give a visually clean outline, reminiscent of a tuning fork in plan, with two distinct stepped sterns. Deep grey graphite, icy grey upper planes, sparse magenta at the bow shoulders and outer stern corners. No visible exterior pods or cylinders; keep the silhouette very low and horizontal.",
+      "width": 1536,
+      "height": 1024,
+      "sha256": "7e92a53ef541773efa6ae12f1f66759301090502e1dd4205d07dd6aaf776aa62"
+    },
+    {
+      "file": "sources/missile-cruiser/modular-keel-cruiser.png",
+      "title": "Эшелон",
+      "styleReference": "sources/destroyer/bastion-stepped-refit.png",
+      "visualReferences": [
+        "USS_Dale_CG-19.jpg",
+        "USS_Vicksburg_CG-69.jpg",
+        "PeterTheGreat.jpg"
+      ],
+      "prompt": "Create an original stylized naval missile cruiser for OpenWarfare, a fictional isometric PC RTS. Production concept art for the next pass of game modeling. The first provided reference is OpenWarfare's own baseline destroyer, use solely as a GUIDE for rendering style, recognizable slate/magenta fleet palette, small blue windows, weathered chamfered hard surfaces, restrained little amber markers and the layout of an orthographic sheet. Invent a clearly different silhouette for the larger strike cruiser. Other provided references are inspiration only as described: abstract visual motifs, never copy an existing vessel or game asset. The missile-themed elements are stylized fictional game meshes, with sealed, opaque exteriors, no authentic hardware, no internals, no schematics, no dimensions, no labels, and no functional or firing depiction. At icon scale the ship must read as a long-range strike carrier by its distinctive main hull and prominent cargo-like missile modules. Omit naval cannons, forward gun turret and circular radar crown.\nMake a polished wide landscape 3:2 multi-view sheet. Four clear panels with large dark navy gutters: upper left large bow-quarter orthographic isometric, bow points to lower left; upper right large stern-quarter orthographic isometric on the other side, stern nearest camera; lower left strict top plan, bow left; lower right strict side elevation, bow left and a fine aqua waterline only. Both upper views are afloat on small calm midnight-teal patches of water, lower views on solid midnight graphite. Show the SAME unique design, same module positions and major masses across the four views and leave breathing room around every figure. Crisp tactile bevel highlights, strong overall forms, concentrated contrast where major volumes meet, project-standard magenta faction plates, small blue-grey glazing; keep the art bright enough to read as reduced tabletop sprites. No typography, captions, logos, numerals, markings derived from real nations or factions, people, enemies, weapons fire, wakes or smoke.\n\nUse attachments 2 through 4 only for the abstract rhythm of multiple spaced deckhouse masses along a long cruising hull. Invent a high, thin, single hull with a tall, sharply raked split-level stem deck and a tapered raised aft quarterdeck. Two blocky stepped islands stand far apart, one on the forward quarter and one at the stern third, linked visually by a long straight open central modular bay with raised magenta coamings. Bridge has a narrow high vertical squared profile, while the aft tower is a broad horizontal rectangle with two short flanking fins. The cruiser shown installed in all four views carries a visually original central interchangeable rectangular ballistic-themed single enclosed prism housing, distinguished by two large sculpted chamfered top covers, with obvious gaps separating it from both towers. On THIS variation only add a neat supplemental third row of three *detached* small cosmetic equipment thumbnails on a fully dark background with plenty of space between them, all the same wide rectangular footprint: a low grid-textured swarm cassette, the installed tall double-cover ballast-vault shape, and a cruise cassette like three long slim bevel-topped slabs side by side. These are isolated opaque game props, exterior-only silhouettes with no labels or connection details. Keep main four ship views large, avoid crowded layout, and render all the tower-and-bay geometry consistent across views.",
+      "width": 1536,
+      "height": 1024,
+      "sha256": "4fe6848e9a204738c0ffbe6de668a54bc73831415ffed8247c3436dc38da7f2b"
+    }
+  ]
+}

@@ -472,7 +472,8 @@ public sealed partial class SimulationWorld
                         { state.ChargingTarget = state.Target; state.FireAtTick = Tick + (state.BurstRemaining == 0 ? weapon.WindupTicks : 0); }
                         if (Tick >= state.FireAtTick)
                         {
-                            if (state.BurstRemaining == 0) state.BurstRemaining = weapon.Burst;
+                            bool startsBurst = state.BurstRemaining == 0;
+                            if (startsBurst) state.BurstRemaining = weapon.Burst;
                             if (IsAircraft(entity) && sourceType.Flight!.Ammo > 0)
                             {
                                 var flight = carrier.Get<FlightState>(); flight.Ammo--;
@@ -481,7 +482,14 @@ public sealed partial class SimulationWorld
                             }
                             state.BurstRemaining--; state.ReadyTick = Tick + (state.BurstRemaining > 0 ? weapon.BurstIntervalTicks : WeaponCooldown(entity, weapon));
                             state.ChargingTarget = default; state.FireAtTick = 0;
-                            state.Animation = new(type.AnimationIndex(mount.Animation), Tick, weapon.AnimationTicks);
+                            bool sharedOutlet = mount.OutletCycle == OutletCycle.PerBurst && mount.Outlets is { Count: > 0 };
+                            int animation = type.AnimationIndex(mount.OutletAnimation(state.NextOutlet));
+                            if (!sharedOutlet || startsBurst || state.Animation.Animation != animation || !state.Animation.IsActive(Tick))
+                            {
+                                int duration = weapon.AnimationTicks;
+                                if (sharedOutlet) duration += state.BurstRemaining * weapon.BurstIntervalTicks;
+                                state.Animation = new(animation, Tick, duration);
+                            }
                             entityPresentation.WeaponAnimation = state.Animation;
                             WorldPosition muzzle, impactPoint;
                             if (ground)
@@ -505,19 +513,33 @@ public sealed partial class SimulationWorld
                             if (!ground && TypeOf(_entityHandles[target]).Flight?.Mode == FlightMode.Hover) hover |= HoverEndpoints.Target;
                             var launchFacing = weapon.BowLaunch ? bow : weapon.Homing && sourceType.Flight?.Mode == FlightMode.ForwardFlight
                                 ? entityPresentation.BodyFacing : state.Facing;
-                            if ((weapon.Homing || weapon.BowLaunch) && launchFacing != default)
+                            if (weapon.VerticalLaunchTicks == 0 && (weapon.Homing || weapon.BowLaunch) && launchFacing != default)
                             {
                                 var originPoint = entitySpatial.Position;
                                 var forward = AirMovement.Direction(AirMovement.Heading(launchFacing.X, launchFacing.Y));
                                 muzzle = ObjectGeometry.ClosestPoint(sourceType, originPoint,
                                     originPoint with { X = originPoint.X + forward.X, Y = originPoint.Y + forward.Y }) with { Elevation = muzzle.Elevation };
-                                if (!ground && weapon.Homing)
-                                {
-                                    var victim = _entityHandles[target];
-                                    impactPoint = WeaponPoint(TargetContact(target, muzzle), weapon, Airborne(victim));
-                                }
                             }
                             var departure = stored ? default : CaptureDeparture(origin, launchFacing);
+                            if (mount.Outlets is { Count: > 0 } outlets)
+                            {
+                                var outlet = outlets[state.NextOutlet];
+                                var body = departure.BodyFacing;
+                                if (stored && (outlet.BodyRelative || mount.OutletPivot != default))
+                                    body = CaptureDeparture(origin, launchFacing).BodyFacing;
+                                var position = entitySpatial.Position;
+                                if (mount.OutletPivot != default)
+                                    position = OffsetAtHeading(position, body, mount.OutletPivot.X, mount.OutletPivot.Y, mount.OutletPivot.Elevation);
+                                muzzle = OffsetAtHeading(position, outlet.BodyRelative ? body : launchFacing,
+                                    outlet.Right, outlet.Forward, outlet.Height);
+                                if (!sharedOutlet || state.BurstRemaining == 0)
+                                    state.NextOutlet = (state.NextOutlet + 1) % outlets.Count;
+                            }
+                            if (!ground && weapon.Homing && launchFacing != default)
+                            {
+                                var victim = _entityHandles[target];
+                                impactPoint = WeaponPoint(TargetContact(target, muzzle), weapon, Airborne(victim));
+                            }
                             var fan = weapon.Homing || weapon.BowLaunch ? launchFacing : FanDirection(weapon, state.BurstRemaining, state.Facing);
                             if (weapon.ScatterRadius > 0)
                                 impactPoint = ScatterImpact(ground || IsBridge(state.Target) ? impactPoint : WeaponPoint(
@@ -679,18 +701,30 @@ public sealed partial class SimulationWorld
             {
                 var state = combat.Weapons[mount];
                 destination[offset++] = new(entityIdentity.Id, mount, state.PreviousFacing, state.Facing, state.Animation, state.ReadyTick, state.BurstRemaining, state.Target, state.AutoCast, state.FireAtTick > 0 || orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.Ability && MountAbility(entityIdentity.Type, mount) == orders.ActiveOrder.Ability)
-                { WindupEndTick = state.FireAtTick, Reloading = Tick < state.ReadyTick };
+                { WindupEndTick = state.FireAtTick, Reloading = Tick < state.ReadyTick, NextOutlet = state.NextOutlet };
             }
         }
     }
-    private static void WriteWeapons(BinaryWriter writer, Frent.Entity entity)
+    private static WorldPosition OffsetAtHeading(WorldPosition position, FacingDirection facing, int right, int forward, int height)
+    {
+        var direction = AirMovement.Direction(AirMovement.Heading(facing.X, facing.Y));
+        return new(
+            position.X + (int)(((long)direction.X * forward - (long)direction.Y * right) / 65536),
+            position.Y + (int)(((long)direction.Y * forward + (long)direction.X * right) / 65536),
+            position.Elevation + height);
+    }
+
+    private void WriteWeapons(BinaryWriter writer, Frent.Entity entity)
     {
         ref var entityCombat = ref entity.Get<CombatState>();
         writer.Write(entityCombat.Weapons.Length);
-        foreach (var state in entityCombat.Weapons)
+        var mounts = TypeOf(entity).Weapons;
+        for (int i = 0; i < entityCombat.Weapons.Length; i++)
         {
+            var state = entityCombat.Weapons[i];
             writer.Write(state.Target.Value); writer.Write(state.ChargingTarget.Value); writer.Write(state.ReadyTick); writer.Write(state.FireAtTick); writer.Write(state.BurstRemaining); writer.Write(state.AutoCast);
             writer.Write(state.Facing.X); writer.Write(state.Facing.Y); writer.Write(state.Animation.Animation); writer.Write(state.Animation.StartTick); writer.Write(state.Animation.DurationTicks);
+            if (mounts[i].Outlets is { Count: > 0 }) writer.Write(state.NextOutlet);
         }
     }
 }

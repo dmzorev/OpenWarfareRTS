@@ -6,6 +6,7 @@ namespace OpenWarfareRTS.Core.Combat;
 public enum ProjectileKind { Hitscan, Cannon, Missile, Grenade }
 public enum ProjectileTrajectory { Planar, Direct, Arc, Ballistic, Cruise }
 public enum WeaponEffect { Damage, Repair, Designate }
+public enum OutletCycle { PerShot, PerBurst }
 
 public sealed record InterceptableProjectile(int Health, string Armor, TargetCategories Categories, int Radius, string RadarSignature);
 
@@ -76,9 +77,10 @@ public sealed record WeaponDefinition
             throw new ArgumentOutOfRangeException(nameof(scatterRadius), "ScatterRadius requires an unguided flight profile and a radius in 0..8192.");
         if (launchFan is < 0 or > 1000 || launchFan > 0 && (Trajectory != ProjectileTrajectory.Ballistic || projectile != ProjectileKind.Missile || Homing || burst < 2))
             throw new ArgumentOutOfRangeException(nameof(launchFan), "LaunchFan requires a ballistic missile burst without homing and a spread in 0..1000.");
-        if (verticalLaunchTicks is < 0 or > 16 || verticalLaunchTicks > 0 &&
-            (Trajectory != ProjectileTrajectory.Ballistic || Homing || launchFan != 0))
-            throw new ArgumentException("VerticalLaunchTicks requires an unguided ballistic projectile without LaunchFan.");
+        bool supportsVerticalLaunch = Trajectory == ProjectileTrajectory.Cruise ||
+            Trajectory == ProjectileTrajectory.Ballistic && !Homing;
+        if (verticalLaunchTicks is < 0 or > 16 || verticalLaunchTicks > 0 && (!supportsVerticalLaunch || launchFan != 0))
+            throw new ArgumentException("VerticalLaunchTicks requires a cruise or unguided ballistic profile without LaunchFan.");
         VerticalLaunchTicks = verticalLaunchTicks;
         ScatterRadius = scatterRadius; LaunchFan = launchFan;
         MinimumContact = minimumContact;
@@ -167,12 +169,20 @@ public sealed record WeaponDefinition
     }
 }
 
-public sealed record WeaponMountDefinition(string Id, WeaponDefinition Weapon, string Animation = "fire", bool FireWhileMoving = false, bool FireFromTransport = false, int TurnRate = 0, bool SurfaceOnly = false);
+/// <summary>One shot origin in mount-local world units, optionally fixed to the actor's body.</summary>
+public readonly record struct WeaponOutlet(int Right, int Forward, int Height, string? Animation = null, bool BodyRelative = false);
+
+public sealed record WeaponMountDefinition(string Id, WeaponDefinition Weapon, string Animation = "fire", bool FireWhileMoving = false, bool FireFromTransport = false, int TurnRate = 0, bool SurfaceOnly = false,
+    IReadOnlyList<WeaponOutlet>? Outlets = null, OutletCycle OutletCycle = OutletCycle.PerShot, WorldPosition OutletPivot = default)
+{
+    public string OutletAnimation(int index) => Outlets is { Count: > 0 } ? Outlets[index].Animation ?? Animation : Animation;
+}
 public readonly record struct WeaponPose(EntityId Entity, int Mount, FacingDirection PreviousFacing, FacingDirection Facing,
     AnimationPlayback Animation, long ReadyTick, int BurstRemaining, EntityId Target, bool AutoCast = false, bool Busy = false)
 {
     [JsonIgnore] public long WindupEndTick { get; init; }
     [JsonIgnore] public bool Reloading { get; init; }
+    [JsonIgnore] public int NextOutlet { get; init; }
 }
 [Flags]
 public enum HoverEndpoints { None = 0, Source = 1, Target = 2 }

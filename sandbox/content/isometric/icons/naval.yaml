@@ -1,5 +1,6 @@
 # Иконки флота и верфи, собранные tools/build_unit_icons.py с --facing 180.
 "bastion-destroyer": "res://assets/icons/naval/bastion-destroyer.png"
+"cascade-cruiser": "res://assets/icons/naval/cascade-cruiser.png"
 "bow-ramp-ferry": "res://assets/icons/naval/bow-ramp-ferry.png"
 "escort-corvette": "res://assets/icons/naval/escort-corvette.png"
 "escort-corvette-missile": "res://assets/icons/naval/escort-corvette-missile.png"

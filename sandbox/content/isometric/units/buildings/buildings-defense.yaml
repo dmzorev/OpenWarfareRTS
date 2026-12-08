@@ -20,8 +20,18 @@ bunker:
     Mounts:
       cannon: { Weapon: cannon }
       machinegun: { Weapon: autocanon }
-      missiles: { Weapon: missile }
-      air-defense: { Weapon: anti-air-missile, Animation: fire-aa, TurnRate: 32 }
+      missiles:
+        Weapon: missile
+        Outlets:
+          - { Offset: [-241, 294, 1334] }
+          - { Offset: [241, 294, 1334] }
+      air-defense:
+        Weapon: anti-air-missile
+        Animation: fire-aa
+        TurnRate: 32
+        Outlets:
+          - { Offset: [-277, 501, 1167] }
+          - { Offset: [277, 501, 1167] }
   Production@upgrades:
     Upgrades:
       expanded:
@@ -91,6 +101,13 @@ bunker-mixed:
         },
       ]
   Inherits: tank-mixed
+  Armaments:
+    Mounts:
+      main: { -Outlets: }
+      missiles:
+        Outlets:
+          - { Offset: [-241, 294, 1334] }
+          - { Offset: [241, 294, 1334] }
   Buildable: { Ticks: 100, Cost: 750, Kind: PlaceBuilding }
   -Passenger:
   Capturable: {}

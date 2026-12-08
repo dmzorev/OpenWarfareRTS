@@ -128,6 +128,9 @@ public sealed partial class CombatEffectsView
                         ? launch.Direction.Slerp(tangent, alpha) : tangent;
                 else if (anchor.Origin.HasValue) forward = launch.Direction;
             }
+            if (weapon.Trajectory == ProjectileTrajectory.Cruise && weapon.VerticalLaunchTicks > 0 &&
+                shot.Departure.Tick > 0 && tick == shot.Departure.Tick + weapon.VerticalLaunchTicks + 1)
+                forward = Vector3.Up.Slerp(forward, alpha);
             if (style.BubbleTrail)
             {
                 float dive = SpriteWorldView.SubmergenceBlend(shot.LaunchSubmergence / (float)byte.MaxValue);

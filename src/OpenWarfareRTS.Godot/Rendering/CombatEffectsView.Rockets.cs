@@ -57,6 +57,7 @@ public sealed partial class CombatEffectsView
 
     internal (Vector3 Direction, Vector3 Center)? LaunchVisual(int unit, int mount, ProjectileDeparture launch, EffectStyle style, Vector3 direction)
     {
+        if (_units.Units[unit].Weapons[mount].Outlets is { Count: > 0 }) return null;
         float body = SpriteWorldView.Angle(launch.BodyFacing, launch.BodyFacing, 1);
         float weapon = SpriteWorldView.Angle(launch.MountFacing, launch.MountFacing, 1);
         var origin = Position(launch.Origin);

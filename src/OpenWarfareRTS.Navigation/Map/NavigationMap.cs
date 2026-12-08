@@ -34,6 +34,11 @@ public sealed class NavigationMap(NavigationGrid grid, NavigationProfiles profil
         out WorldPosition destination, CancellationToken token = default) =>
         Planner.Resolver(unitType, locomotor).Resolve(from, requested, out destination, token);
 
+    /// <summary>Finds the nearest reachable stop within the given world-space radius of the requested point.</summary>
+    public bool ResolveDestinationWithin(int unitType, Locomotor locomotor, WorldPosition from, WorldPosition requested,
+        int radius, Func<WorldPosition, bool> accept, out WorldPosition destination, CancellationToken token = default) =>
+        Planner.Resolver(unitType, locomotor).ResolveWithin(from, requested, radius, accept, out destination, token);
+
     public bool SupportsSnapshot => Planner.SupportsSnapshot;
     /// <summary>Transfers routing state for the current grid. Restore the effective grid before reading this section.</summary>
     public void Snapshot(RuntimeArchive archive) => Planner.Snapshot(archive);

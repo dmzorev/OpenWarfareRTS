@@ -172,16 +172,36 @@ public sealed class DestinationResolver
         if (cached is not { } point) return false;
         result = point with { Elevation = requested.Elevation }; return true;
     }
-    internal static WorldPosition? Nearest(NavigationGrid grid, WorldPosition requested, Func<WorldPosition, bool> valid, CancellationToken token, BodyShape? body = null)
+    internal bool ResolveWithin(WorldPosition source, WorldPosition requested, int radius,
+        Func<WorldPosition, bool> accept, out WorldPosition result, CancellationToken token)
     {
-        WorldPosition? best = null; long distance = long.MaxValue;
+        ArgumentOutOfRangeException.ThrowIfNegative(radius);
+        var nearest = Nearest(Grid, requested, point => CanStop(point) && accept(point) &&
+            CanReach(source, point, token), token, Profile.Body, radius);
+        result = nearest.GetValueOrDefault();
+        return nearest.HasValue;
+    }
+
+    internal static WorldPosition? Nearest(NavigationGrid grid, WorldPosition requested, Func<WorldPosition, bool> valid,
+        CancellationToken token, BodyShape? body = null, int? radius = null)
+    {
+        WorldPosition? best = null;
+        long distance = radius is { } limit ? (long)limit * limit : long.MaxValue;
         int size = grid.CellSize, inset = Math.Min(size / 2, Math.Max((body ?? BodyShape.Default).HalfWidth, (body ?? BodyShape.Default).HalfHeight) + 1);
         int visited = 0;
         if (inset == 0)
         {
             // On a one-unit grid the inset samples can extend across a cell edge. Keep their original scan order.
-            for (int y = 0; y < grid.Height; y++)
-                for (int x = 0; x < grid.Width; x++)
+            int minX = 0, minY = 0, maxX = grid.Width - 1, maxY = grid.Height - 1;
+            if (radius is { } reach)
+            {
+                minX = (int)Math.Max(0, (long)requested.X - reach - 1);
+                minY = (int)Math.Max(0, (long)requested.Y - reach - 1);
+                maxX = (int)Math.Min(maxX, (long)requested.X + reach);
+                maxY = (int)Math.Min(maxY, (long)requested.Y + reach);
+            }
+            for (int y = minY; y <= maxY; y++)
+                for (int x = minX; x <= maxX; x++)
                     Visit(x, y);
             return best;
         }

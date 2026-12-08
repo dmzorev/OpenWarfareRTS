@@ -17,5 +17,6 @@
   "naval-mine": "res://assets/icons/naval/naval-mine.png",
   "naval-shipyard": "res://assets/icons/naval/naval-shipyard.png",
   "sensor-buoy": "res://assets/icons/naval/sensor-buoy.png",
-  "stern-ramp-shuttle": "res://assets/icons/naval/stern-ramp-shuttle.png"
+  "stern-ramp-shuttle": "res://assets/icons/naval/stern-ramp-shuttle.png",
+  "cascade-cruiser": "res://assets/icons/naval/cascade-cruiser.png"
 }

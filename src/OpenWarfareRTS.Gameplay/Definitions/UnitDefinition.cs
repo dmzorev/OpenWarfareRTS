@@ -197,6 +197,21 @@ public sealed record UnitDefinition
         {
             writer.Write(mount.Id); writer.Write(mount.Animation); writer.Write(mount.FireWhileMoving); writer.Write(mount.FireFromTransport);
             if (mount.TurnRate != 0) { writer.Write(-38); writer.Write(mount.TurnRate); }
+            if (mount.Outlets is { Count: > 0 } outlets)
+            {
+                writer.Write(-54); writer.Write(outlets.Count);
+                foreach (var outlet in outlets)
+                {
+                    writer.Write(outlet.Right); writer.Write(outlet.Forward); writer.Write(outlet.Height);
+                    writer.Write(outlet.Animation ?? ""); writer.Write(outlet.BodyRelative);
+                }
+                if (mount.OutletCycle != OutletCycle.PerShot) { writer.Write(-55); writer.Write((int)mount.OutletCycle); }
+                if (mount.OutletPivot != default)
+                {
+                    writer.Write(-56); writer.Write(mount.OutletPivot.X);
+                    writer.Write(mount.OutletPivot.Y); writer.Write(mount.OutletPivot.Elevation);
+                }
+            }
             mount.Weapon.WriteState(writer);
         }
         writer.Write(Build is not null); Build?.Write(writer);

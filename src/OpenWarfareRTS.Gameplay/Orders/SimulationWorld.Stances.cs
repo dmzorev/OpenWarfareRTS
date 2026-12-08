@@ -239,9 +239,14 @@ public sealed partial class SimulationWorld
                 orders.SuspendedOrder = order;
                 return;
             }
-            if (TryGuardRepair(index, order.Target, out var repair))
+            if (AutomaticRepairWeapon(index, order.Target) is { } repair)
             {
-                if (InWeaponRange(index, anchor, repair.Range, repair))
+                if (TypeOf(actor).DroneEscort is { Role: DroneEscortRole.Engineering } engineer)
+                {
+                    if (TryDroneWorkPosition(actor, center, engineer.Radius, out _) &&
+                        SuspendForDroneRepair(index, order.Target, order)) return;
+                }
+                else if (InWeaponRange(index, anchor, repair.Range, repair))
                 {
                     if (StopAllowed(actor.Get<EntityIdentity>().Type, position)) Halt(index);
                     orders.OrderPhase = OrderPhase.Engaging;
@@ -305,7 +310,7 @@ public sealed partial class SimulationWorld
             !pursue && !center.HasValue ? Math.Min(range, mount.Range) : range, guard: pursue, guardCenter: center, automatic: true);
     }
 
-    private bool TryGuardRepair(int index, EntityId ward, out WeaponDefinition repair)
+    private WeaponDefinition? AutomaticRepairWeapon(int index, EntityId target = default)
     {
         var actor = _entityHandles[index];
         var type = TypeOf(actor);
@@ -314,11 +319,10 @@ public sealed partial class SimulationWorld
         {
             var weapon = type.Weapons[i].Weapon;
             if (weapon.Effect == WeaponEffect.Repair && (enabled & (1 << i)) != 0 &&
-                actor.Get<CombatState>().Weapons[i].AutoCast && ValidTarget(index, ward, weapon, out _))
-            { repair = weapon; return true; }
+                actor.Get<CombatState>().Weapons[i].AutoCast &&
+                (target == default || ValidTarget(index, target, weapon, out _))) return weapon;
         }
-        repair = null!;
-        return false;
+        return null;
     }
 
     private bool WithinAnchor(int target, WorldPosition anchor, long radius)

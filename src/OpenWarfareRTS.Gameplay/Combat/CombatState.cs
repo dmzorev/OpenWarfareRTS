@@ -4,7 +4,7 @@ internal struct WeaponState
 {
     public EntityId Target, ChargingTarget;
     public long ReadyTick, FireAtTick;
-    public int BurstRemaining;
+    public int BurstRemaining, NextOutlet;
     public bool AutoCast;
     public bool Aiming; // Derived during the combat phase for the published pose.
     public FacingDirection PreviousFacing, Facing;

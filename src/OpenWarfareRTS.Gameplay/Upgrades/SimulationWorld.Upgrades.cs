@@ -178,12 +178,16 @@ public sealed partial class SimulationWorld
             {
                 var candidate = _entityHandles[index];
                 var orders = candidate.Get<OrderState>();
-                if (!orders.AutoBuild || orders.HasOrder || orders.PendingOrders is { Count: > 0 } ||
+                if (!orders.AutoBuild || orders.Stance == UnitStance.HoldFire || orders.HasOrder || orders.PendingOrders is { Count: > 0 } ||
                     orders.SuspendedOrder.HasValue || orders.CombatTarget != default || candidate.Get<MotionState>().Moving ||
                     candidate.Get<OwnershipState>().Owner != state.Payer || !IsOnMap(candidate) || !CanSupportUpgrade(candidate, target)) continue;
                 long d = ActorDistanceSquared(candidate, target);
                 if (d > distance || d == distance && best != default && candidate.Get<EntityIdentity>().Id.Value > best.Get<EntityIdentity>().Id.Value) continue;
-                if (!InUpgradeRange(candidate, target) && TypeOf(target).Footprint is not null && !UpgradeApproaches(candidate, target).Any()) continue;
+                if (TypeOf(candidate).DroneEscort is { Role: DroneEscortRole.Engineering } escort)
+                {
+                    if (!TryDroneWorkPosition(candidate, target.Get<SpatialState>().Position, escort.Radius, out _)) continue;
+                }
+                else if (!InUpgradeRange(candidate, target) && TypeOf(target).Footprint is not null && !UpgradeApproaches(candidate, target).Any()) continue;
                 best = candidate; distance = d;
             }
             if (best != default)

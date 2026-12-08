@@ -33,7 +33,7 @@ public sealed record ModelDefinition(string Id, ReadOnlyCollection<ModelPart> Pa
 /// <summary>Adapter declarations, loaded separately from UnitCatalog; never used by World.Step.</summary>
 public sealed class ModelCatalog
 {
-    public const int MaximumParts = 12;
+    public const int MaximumParts = 16;
     public ReadOnlyDictionary<string, ModelDefinition> Models { get; }
     private ModelCatalog(Dictionary<string, ModelDefinition> models) => Models = new(models);
     public static ModelCatalog Load(IEnumerable<ContentSource> sources) => Load(sources, null, null);

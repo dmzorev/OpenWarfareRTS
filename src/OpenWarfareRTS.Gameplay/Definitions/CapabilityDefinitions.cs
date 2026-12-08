@@ -92,6 +92,21 @@ public sealed record ArmamentDefinition
             throw new ArgumentException("Entities allow up to eight uniquely named weapon mounts.");
         if (mounts.Any(m => m.Weapon.SeeksOnTerrain) && mounts.Length != 1)
             throw new ArgumentException("A terrain seeker must be the sole weapon on its actor.");
+        for (int i = 0; i < mounts.Length; i++)
+        {
+            if (!Enum.IsDefined(mounts[i].OutletCycle))
+                throw new ArgumentException("Unknown weapon outlet cycle.");
+            var pivot = mounts[i].OutletPivot;
+            if (pivot.X is < -32768 or > 32768 || pivot.Y is < -32768 or > 32768 || pivot.Elevation is < -32768 or > 32768 ||
+                pivot != default && mounts[i].Outlets is not { Count: > 0 })
+                throw new ArgumentException("A weapon outlet pivot requires outlets and bounded offsets.");
+            if (mounts[i].Outlets is not { } outlets) continue;
+            if (outlets.Count > 32 || outlets.Any(o => o.Right is < -32768 or > 32768 ||
+                o.Forward is < -32768 or > 32768 || o.Height is < -32768 or > 32768 ||
+                o.Animation is { } animation && string.IsNullOrWhiteSpace(animation)))
+                throw new ArgumentException("Weapon outlets require up to 32 bounded offsets and valid animation names.");
+            mounts[i] = mounts[i] with { Outlets = Array.AsReadOnly(outlets.ToArray()) };
+        }
         var skills = (abilities ?? []).ToArray();
         if (skills.Any(a => a is null)) throw new ArgumentException("Abilities cannot be null.");
         Array.Sort(skills, (a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));

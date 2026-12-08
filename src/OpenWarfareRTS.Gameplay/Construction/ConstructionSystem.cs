@@ -254,7 +254,9 @@ internal sealed partial class ConstructionSystem
             {
                 if (candidate.Value > bestId || !_world.TryGetEntity(candidate, out var site) || !IsFoundation(site) ||
                     site.Get<OwnershipState>().Owner != owner ||
-                    !BuildInRange(actor, TypeOf(site), site.Get<SpatialState>().Position)) continue;
+                    !BuildInRange(actor, TypeOf(site), site.Get<SpatialState>().Position) ||
+                    type.DroneEscort is { Role: DroneEscortRole.Engineering } escort &&
+                    !_world.CanDelegateBuild(actor, site.Get<SpatialState>().Position, escort.Radius)) continue;
                 foundation = site;
                 bestId = candidate.Value;
             }
@@ -277,7 +279,11 @@ internal sealed partial class ConstructionSystem
                 foreach (var project in projects.Values) AddSite(project.Id, ProjectType(project), project.Position);
             foreach (var site in _nearbySites.OrderBy(s => s.Distance).ThenBy(s => s.Id.Value))
             {
-                if (type.Flight is null && !BuildInRange(actor, site.Type, site.Position) && !ConstructionGeometry.Approaches(site.Type.Footprint!, site.Position,
+                if (type.DroneEscort is { Role: DroneEscortRole.Engineering } escort)
+                {
+                    if (!_world.CanDelegateBuild(actor, site.Position, escort.Radius)) continue;
+                }
+                else if (type.Flight is null && !BuildInRange(actor, site.Type, site.Position) && !ConstructionGeometry.Approaches(site.Type.Footprint!, site.Position,
                     position, type.Body, type.ConstructionRange, _world.Width, _world.Depth)
                     .Any(p => BuildInRange(actor, site.Type, site.Position, p) && _world.CanApproach(actor, p))) continue;
                 _world.IssueOrder(id, new(UnitActionKind.Build, default, site.Id), queued: false);

@@ -29,7 +29,12 @@ interceptor:
   Aircraft: { Speed: 320, MinimumSpeed: 176, TurnRate: 16 }
   Armaments:
     Mounts:
-      main: { Weapon: interceptor-missile, FireWhileMoving: true }
+      main:
+        Weapon: interceptor-missile
+        FireWhileMoving: true
+        Outlets:
+          - { Offset: [-312, 15, 108], BodyRelative: true }
+          - { Offset: [312, 15, 108], BodyRelative: true }
   Presentation: { Model: interceptor, Name: Перехватчик }
 
 attack-aircraft:

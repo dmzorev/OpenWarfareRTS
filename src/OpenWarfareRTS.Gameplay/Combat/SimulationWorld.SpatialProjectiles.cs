@@ -203,7 +203,8 @@ public sealed partial class SimulationWorld
         {
             ProjectileTrajectory.Arc => baseline + 4 * height * t * (one - t) / (one * one),
             ProjectileTrajectory.Ballistic => baseline + BallisticLift(t, height),
-            ProjectileTrajectory.Cruise => CruiseHeight(t, shot.LaunchElevation, shot.Destination.Elevation, height),
+            ProjectileTrajectory.Cruise => CruiseHeight(t, from, shot.Destination.Elevation,
+                Math.Max(shot.LaunchElevation, shot.Destination.Elevation) + weapon.TrajectoryHeight),
             _ => throw new InvalidOperationException("Expected a flight profile.")
         };
         return SpatialStep(shot.Position, next with { Elevation = (int)elevation }, budget);
@@ -215,9 +216,8 @@ public sealed partial class SimulationWorld
             return height - height * toApex * toApex / (side * side);
         }
 
-        static long CruiseHeight(long t, int from, int to, long height)
+        static long CruiseHeight(long t, long from, int to, long shelf)
         {
-            long shelf = Math.Max(from, to) + height;
             long leg = one / 5;
             if (t < leg) return from + (shelf - from) * t / leg;
             if (t > one - leg) return to + (shelf - to) * (one - t) / leg;

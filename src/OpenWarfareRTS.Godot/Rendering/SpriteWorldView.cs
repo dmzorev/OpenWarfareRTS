@@ -566,7 +566,7 @@ public sealed class SpriteWorldView
                         if (runtime.Windups is { } windups)
                         {
                             var weaponMount = model.Unit.Weapons[channel.Mount];
-                            int staged = model.Unit.AnimationIndex(weaponMount.Animation);
+                            int staged = model.Unit.AnimationIndex(weaponMount.OutletAnimation(channel.NextOutlet));
                             if (staged >= 0 && windups[staged] is { } windup)
                             {
                                 int duration = weaponMount.Weapon.WindupTicks;
@@ -578,14 +578,14 @@ public sealed class SpriteWorldView
                                     stagedChannel = channel;
                                     break;
                                 }
-                                if (clip.Animation == staged && clip.IsActive(tick))
-                                {
-                                    if (moving || view.Body.StartTick > clip.StartTick) continue;
-                                    animation = staged;
-                                    playback = clip;
-                                    stagedChannel = channel;
-                                    break;
-                                }
+                            }
+                            if (clip.Animation >= 0 && clip.IsActive(tick) && windups[clip.Animation] is not null)
+                            {
+                                if (moving || view.Body.StartTick > clip.StartTick) continue;
+                                animation = clip.Animation;
+                                playback = clip;
+                                stagedChannel = channel;
+                                break;
                             }
                         }
                         if (!clip.IsActive(tick) || clip.Animation < 0 || clip.Animation >= runtime.Sequences.Length || runtime.Sequences[clip.Animation] is null) continue;
@@ -610,8 +610,9 @@ public sealed class SpriteWorldView
                 else if (!pose.ExternalCargo && !ghost && facing == ModelFacing.Weapon && runtime.Mount >= 0 && pose.WeaponOffset + runtime.Mount < weapons.Length)
                 {
                     var aim = weapons[pose.WeaponOffset + runtime.Mount];
-                    bool firing = effect.Facing == ModelFacing.Weapon && part.MuzzleLocal.HasValue &&
-                        aim.Animation.Animation == animation && aim.Animation.IsActive(tick);
+                    bool firing = aim.Animation.Animation == animation && aim.Animation.IsActive(tick) &&
+                        (effect.Facing == ModelFacing.Weapon && part.MuzzleLocal.HasValue ||
+                         model.Unit.Weapons[runtime.Mount].Outlets is { Count: > 0 });
                     angle = part.AimAtConstruction && aim.Target == default && !aim.Animation.IsActive(tick)
                         ? body + MathF.PI : Angle(aim.PreviousFacing, aim.Facing, firing ? 1 : alpha);
                 }

@@ -278,7 +278,8 @@ internal static class NavalChecks
             using var world = fleet.CreateWorld();
             var initial = Poses(world).Where(p => p.Presentation.Owner == 1)
                 .ToDictionary(p => catalog.Units[p.UnitType].Id, StringComparer.Ordinal);
-            NavigationChecks.Check(initial.Count == 18 && initial.ContainsKey("naval-engineering-catamaran") && initial.ContainsKey("offshore-oil-platform"),
+            NavigationChecks.Check(initial.Count == 19 && initial.ContainsKey("cascade-cruiser") &&
+                initial.ContainsKey("naval-engineering-catamaran") && initial.ContainsKey("offshore-oil-platform"),
                 "The lake fixture is missing a fleet actor or the offshore platform.");
             NavigationChecks.Check(Poses(world).Count(p => p.Presentation.Owner == 2) == 6, "The lake fixture is missing hostile patrols.");
             var ship = initial["escort-corvette"];
@@ -290,7 +291,7 @@ internal static class NavalChecks
             NavigationChecks.Check(yardType.Footprint is { Width: 4, Height: 4 } &&
                 yardType.Products.Select(p => p.Unit).ToHashSet().SetEquals([
                     "stern-ramp-shuttle", "naval-kamikaze", "escort-corvette", "escort-frigate",
-                    "faceted-frigate", "bastion-destroyer", "low-profile-submarine", "naval-engineering-catamaran"
+                    "faceted-frigate", "bastion-destroyer", "low-profile-submarine", "naval-engineering-catamaran", "cascade-cruiser"
                 ]), "The scaled yard has the wrong footprint or build list.");
             var grid = fleet.Map.Grid;
             byte water = catalog.Locomotion!.TerrainIndex("water");
@@ -331,6 +332,18 @@ internal static class NavalChecks
                 "The stern-ramp shuttle did not move from the lake onto the bank.");
             NavigationChecks.Check(launched.Length == 1 && grid.TerrainAt(launched[0].Current) == water,
                 "The shipyard did not launch its queued engineering catamaran onto water.");
+
+            var cruiser = initial["cascade-cruiser"];
+            world.Step([new(world.Tick + 1, 1, 6, CommandKind.EnqueueTask, yard.Id, Action: "cruiser")]);
+            EntityPose? newCruiser = null;
+            for (int i = 0; i < 800 && newCruiser is null; i++)
+            {
+                world.Step();
+                newCruiser = Poses(world).Where(p => p.UnitType == cruiser.UnitType && p.Id != cruiser.Id)
+                    .Select(p => (EntityPose?)p).FirstOrDefault();
+            }
+            NavigationChecks.Check(newCruiser is { } built && grid.TerrainAt(built.Current) == water,
+                "The shipyard did not launch a newly built Cascade onto water.");
         });
 
         test("Naval: engineering catamaran builds, repairs, captures and installs equipment with its drone", () =>
@@ -396,6 +409,153 @@ internal static class NavalChecks
                 for (int i = 0; i < 1450 && !done(); i++) world.Step();
                 NavigationChecks.Check(done(), $"The catamaran did not reach {description}: {At(world, host).Order} / {At(world, drone).Order}");
             }
+        });
+
+        test("Naval: a catamaran reaches remote drone jobs through a narrow channel", () =>
+        {
+            var catalog = LiveContent.Manifest("isometric/game.yaml").LoadUnits();
+            int hull = Type("naval-engineering-catamaran"), ship = Type("bastion-destroyer"), plant = Type("power-plant");
+            int engineer = Type("construction-engineer");
+            byte water = catalog.Locomotion!.TerrainIndex("water"), grass = catalog.Locomotion.TerrainIndex("grass");
+            var site = new WorldPosition(8192, 8192);
+            foreach (var (kind, auto) in new[]
+            {
+                (CommandKind.StartUpgrade, false), (CommandKind.StartUpgrade, true),
+                (CommandKind.RepairTarget, false), (CommandKind.CaptureTarget, false),
+                (CommandKind.PlanConstruction, false), (CommandKind.PlanConstruction, true)
+            })
+            {
+                bool onWater = kind is CommandKind.StartUpgrade or CommandKind.RepairTarget;
+                var start = Cell(auto ? 15 : 22, 10);
+                SimulationWorld Create()
+                {
+                    var terrain = Enumerable.Range(0, 32 * 24).Select(cell =>
+                        cell / 32 == 10 || onWater && cell % 32 is 7 or 8 && cell / 32 is 7 or 8 ? water : grass);
+                    var world = new SimulationWorld(catalog.Units, 32768, 24576,
+                        navigationGrid: new(32, 24, terrain: terrain), players: [new(1, "Blue", 10000)]);
+                    world.AddInitialUnit(hull, start, 1);
+                    if (kind == CommandKind.PlanConstruction && auto)
+                        world.AddInitialUnit(engineer, Cell(7, 4), 1);
+                    else if (kind != CommandKind.PlanConstruction)
+                        world.AddInitialMapUnit(onWater ? ship : plant, site,
+                            kind == CommandKind.CaptureTarget ? 0u : 1u, false,
+                            initialHealth: kind == CommandKind.RepairTarget ? 580 : null);
+                    return world;
+                }
+
+                using var world = Create();
+                EntityId host = new(1), target = new(2);
+                var commandTarget = kind == CommandKind.PlanConstruction ? default : target;
+                string? action = kind == CommandKind.StartUpgrade ? "bastion-sonar" :
+                    kind == CommandKind.PlanConstruction ? "site-power" : null;
+                var order = new WorldCommand(1, 1, 1, kind, auto ? target : host, site,
+                    TargetEntity: commandTarget, Action: action);
+                if (auto && kind == CommandKind.PlanConstruction)
+                    world.Step([order, new(1, 1, 2, CommandKind.SetAutoCast, target, Action: "build", Enabled: false),
+                        new(1, 1, 3, CommandKind.Stop, target)]);
+                else world.Step([order]);
+                for (int tick = 0; tick < 100 && At(world, host).Current == start; tick++) world.Step();
+                NavigationChecks.Check(At(world, host).Current != start, $"{kind} (auto={auto}) did not move toward the work area.");
+                using var recovered = kind == CommandKind.StartUpgrade && !auto
+                    ? SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create) : null;
+
+                bool progressed = false;
+                for (int tick = 0; tick < 800 && !progressed; tick++)
+                {
+                    world.Step();
+                    recovered?.Step();
+                    var worker = At(world, host);
+                    NavigationChecks.Check(world.NavigationGrid!.TerrainAt(worker.Current) == water, "The catamaran left the channel.");
+                    progressed = kind switch
+                    {
+                        CommandKind.StartUpgrade => At(world, target).Upgrade.Work > 0,
+                        CommandKind.RepairTarget => At(world, target).Health > 580,
+                        CommandKind.CaptureTarget => At(world, target).Capture.Progress > 0,
+                        _ => Poses(world).Any(p => p.UnitType == plant && p.Current == site && p.Construction.Work > 0)
+                    };
+                }
+                NavigationChecks.Check(progressed && Poses(world).Any(p => p.DroneController == host && p.Flight.Airborne),
+                    $"{kind} (auto={auto}) did not make progress with a launched drone.");
+                if (recovered is not null) NavigationChecks.Check(world.Report() == recovered.Report(), "Drone approach changed after restore.");
+            }
+            int Type(string id) => catalog.Units.ToList().FindIndex(unit => unit.Id == id);
+        });
+
+        test("Naval: catamaran AttackMove and Defend delegate repairs and honor stances and cancellation", () =>
+        {
+            var catalog = LiveContent.Manifest("isometric/game.yaml").LoadUnits();
+            int hull = catalog.Units.ToList().FindIndex(unit => unit.Id == "naval-engineering-catamaran");
+            int ship = catalog.Units.ToList().FindIndex(unit => unit.Id == "stern-ramp-shuttle");
+            byte water = catalog.Locomotion!.TerrainIndex("water");
+            EntityId host = new(1), ward = new(2);
+            var start = Cell(5, 10);
+            var destination = Cell(22, 10);
+            const int damaged = 310;
+            SimulationWorld Create()
+            {
+                var world = new SimulationWorld(catalog.Units, 28672, 20480,
+                    navigationGrid: new(28, 20, terrain: Enumerable.Repeat(water, 560)), players: [new(1, "Blue")]);
+                world.AddInitialUnit(hull, start, 1);
+                world.AddInitialMapUnit(ship, Cell(13, 9), 1, false, initialHealth: damaged);
+                return world;
+            }
+
+            foreach (var stance in Enum.GetValues<UnitStance>())
+            {
+                using var world = Create();
+                world.Step([new(1, 1, 1, CommandKind.SetStance, host, Amount: (int)stance),
+                    new(1, 1, 2, CommandKind.AttackMove, host, destination)]);
+                bool droneRepaired = false;
+                for (int i = 0; i < 470 && At(world, host).Current != destination; i++)
+                {
+                    world.Step();
+                    foreach (var e in world.Events)
+                        if (e.Kind == WorldEventKind.WeaponFired && e.TargetEntity == ward)
+                        {
+                            NavigationChecks.Check(At(world, e.Entity).DroneController == host, "The carrier performed a repair itself.");
+                            droneRepaired = true;
+                        }
+                }
+                NavigationChecks.Check(At(world, host).Current == destination && At(world, host).Stance == stance &&
+                    droneRepaired == (stance != UnitStance.HoldFire),
+                    $"AttackMove did not reach its destination or respect {stance}.");
+            }
+
+            foreach (var command in new[] { CommandKind.Defend, CommandKind.Follow })
+            {
+                using var world = Create();
+                world.Step([new(1, 1, 1, CommandKind.SetStance, host, Amount: (int)UnitStance.HoldFire),
+                    new(1, 1, 2, command, host, TargetEntity: ward)]);
+                for (int i = 0; i < 290; i++) world.Step();
+                var guard = At(world, host);
+                NavigationChecks.Check(guard.Order.Kind == (command == CommandKind.Defend ? UnitActionKind.Defend : UnitActionKind.Follow) &&
+                    guard.Current != start && (At(world, ward).Health > damaged) == (command == CommandKind.Defend),
+                    $"{command} did not preserve the expected ward repair behavior in Hold Fire.");
+            }
+
+            using var patrol = Create();
+            patrol.Step([new(1, 1, 1, CommandKind.Patrol, host, Cell(9, 10))]);
+            bool turnedBack = false;
+            for (int i = 0; i < 250; i++)
+            {
+                patrol.Step();
+                turnedBack |= At(patrol, host).Order.Destination == start && At(patrol, host).Current.X > start.X;
+            }
+            NavigationChecks.Check(turnedBack && At(patrol, ward).Health == damaged, "Patrol did not repeat its route.");
+
+            using var stopped = Create();
+            stopped.Step([new(1, 1, 1, CommandKind.SetAutoCast, host, Action: "repair", Enabled: false),
+                new(1, 1, 2, CommandKind.RepairTarget, host, TargetEntity: ward)]);
+            for (int i = 0; i < 160 && At(stopped, ward).Health == damaged; i++) stopped.Step();
+            NavigationChecks.Check(At(stopped, ward).Health > damaged, "A direct repair was blocked with autocast disabled.");
+            stopped.Step([new(stopped.Tick + 1, 1, 3, CommandKind.Stop, host)]);
+            int health = At(stopped, ward).Health;
+            var position = At(stopped, host).Current;
+            stopped.Step([new(stopped.Tick + 1, 1, 4, CommandKind.HoldPosition, host)]);
+            for (int i = 0; i < 125; i++) stopped.Step();
+            NavigationChecks.Check(At(stopped, ward).Health == health && At(stopped, host).Current == position &&
+                Poses(stopped).Single(p => p.DroneController == host).Carrier == host,
+                "Stop/Hold Position left a drone working or moved its carrier.");
         });
 
         test("Naval: Bastion equipment groups persist and can coexist", () =>
@@ -492,6 +652,186 @@ internal static class NavalChecks
             long stock = ShotInterval(false), upgraded = ShotInterval(true);
             NavigationChecks.Check(stock == 24 && upgraded == 16,
                 $"Expected 24/16 ticks between shots with and without CIC, got {stock}/{upgraded}.");
+        });
+
+        test("Naval: Bastion alternates both artillery barrels and fitted missile blocks", () =>
+        {
+            var catalog = LiveContent.Manifest("isometric/game.yaml").LoadUnits();
+            var bastion = catalog.Units.Single(unit => unit.Id == "bastion-destroyer");
+            var engineer = catalog.Units.Single(unit => unit.Id == "engineer");
+            byte water = catalog.Locomotion!.TerrainIndex("water");
+            var origin = Cell(10, 12);
+            foreach (string mountId in new[] { "main", "missile" })
+            {
+                using var world = new SimulationWorld([bastion, engineer], 24576, 24576,
+                    navigationGrid: new(24, 24, terrain: Enumerable.Repeat(water, 576)),
+                    players: [new(1, "Blue", 10000)]);
+                var ship = world.AddInitialUnit(0, origin, 1);
+                var builder = world.AddInitialUnit(1, Cell(8, 12), 1);
+                if (mountId == "missile")
+                {
+                    world.Step([new(1, 1, 1, CommandKind.StartUpgrade, builder, TargetEntity: ship, Action: "bastion-missiles")]);
+                    for (int i = 0; i < 145; i++) world.Step();
+                }
+                world.Step([new(world.Tick + 1, 1, 2, CommandKind.ForceFire, ship, Position: Cell(10, 5))]);
+                var shots = new List<WorldEvent>();
+                for (int i = 0; i < 170 && shots.Count < 4; i++)
+                {
+                    foreach (var shot in world.Events)
+                        if (shot.Kind == WorldEventKind.WeaponFired && shot.Entity == ship) shots.Add(shot);
+                    world.Step();
+                }
+                NavigationChecks.Check(shots.Count == 4, "Bastion did not fire twice with each outlet.");
+                var mount = bastion.Weapons[shots[0].Mount];
+                NavigationChecks.Check(mount.Id == mountId && mount.OutletCycle == OutletCycle.PerShot &&
+                    shots.Select((shot, i) => shot.Mount == shots[0].Mount &&
+                        shot.Animation == bastion.AnimationIndex(mount.OutletAnimation(i % 2))).All(valid => valid),
+                    "Bastion selected a wrong weapon or firing clip.");
+                if (mountId == "main")
+                    NavigationChecks.Check(shots[0].Animation != shots[1].Animation, "Artillery must alternate its barrel recoil clips.");
+                var positions = shots.Select(shot => shot.SourcePosition).ToArray();
+                NavigationChecks.Check(positions[0].X < origin.X && positions[1].X > origin.X &&
+                    positions[0] == positions[2] && positions[1] == positions[3] && positions[0].Y == positions[1].Y &&
+                    positions.All(point => point.Y < origin.Y && point.Elevation > origin.Elevation),
+                    $"Bastion did not alternate the sides of its bow mount: {string.Join(", ", positions)}");
+            }
+        });
+
+        test("Naval: Cascade cycles four launch outlets, animations and upgrade variants after restore", () =>
+        {
+            var manifest = LiveContent.Manifest("isometric/game.yaml");
+            var catalog = manifest.LoadUnits();
+            var cruiser = catalog.Units.Single(unit => unit.Id == "cascade-cruiser");
+            var engineer = catalog.Units.Single(unit => unit.Id == "engineer");
+            var model = manifest.LoadModels().Models["cascade-cruiser"];
+            byte water = catalog.Locomotion!.TerrainIndex("water");
+            var center = Cell(9, 9);
+            var aim = Cell(19, 9);
+            EntityId ship = new(1), builder = new(2);
+            string[] slots = ["forward-port", "forward-starboard", "aft-port", "aft-starboard"];
+
+            SimulationWorld Create()
+            {
+                var world = new SimulationWorld([cruiser, engineer], 32768, 24576,
+                    navigationGrid: new(32, 24, terrain: Enumerable.Repeat(water, 768)),
+                    players: [new(1, "Blue", 10000)]);
+                world.AddInitialUnit(0, center, 1);
+                world.AddInitialUnit(1, Cell(7, 9), 1);
+                return world;
+            }
+
+            foreach (string fit in new[] { "ballistic", "salvo", "cruise" })
+            {
+                using var world = Create();
+                int shotsPerOutlet = fit switch { "salvo" => 4, "cruise" => 2, _ => 1 };
+                long clipStart = 0;
+                if (fit != "ballistic") Upgrade("cascade-" + fit);
+                Upgrade("cascade-radar");
+                NavigationChecks.Check(model.Parts.Single(part => part.Id == "radar-head").Spin != 0 &&
+                      model.Parts.Single(part => part.Id == "mast").HiddenWhen!.Contains("cascade-radar"),
+                      "The radar should replace the mast and rotate.");
+                Fire(world);
+                CheckShot(NextShot(world), 0);
+                using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
+                for (int i = 1; i <= shotsPerOutlet * slots.Length; i++)
+                {
+                    var shot = NextShot(world);
+                    CheckShot(shot, i);
+                    NavigationChecks.Check(shot == NextShot(restored) && world.Report() == restored.Report(),
+                        "A restored cruiser changed its next outlet or its shot.");
+                }
+
+                void Upgrade(string action)
+                {
+                    world.Step([new(world.Tick + 1, 1, world.Tick + 1, CommandKind.StartUpgrade, builder, TargetEntity: ship, Action: action)]);
+                    uint state = cruiser.StateMask(action);
+                    for (int i = 0; i < 250 && (At(world, ship).Presentation.States & state) == 0; i++) world.Step();
+                    NavigationChecks.Check((At(world, ship).Presentation.States & state) != 0, $"The engineer did not install {action}.");
+                }
+
+                void CheckShot(WorldEvent shot, int shotIndex)
+                {
+                    int index = (shotIndex / shotsPerOutlet) % slots.Length;
+                    var mount = cruiser.Weapons[shot.Mount];
+                    var selection = mount.Outlets![index];
+                    // The hull stays north while the weapon aims east.
+                    NavigationChecks.Check(mount.Id == fit && shot.Animation == cruiser.AnimationIndex("fire-" + slots[index]) &&
+                          shot.SourcePosition == new WorldPosition(center.X + selection.Right, center.Y - selection.Forward, selection.Height),
+                          $"Unexpected outlet for {fit} at index {index}: {shot}");
+                    NavigationChecks.Check(model.Animations["fire-" + slots[index]].Parts.Contains(fit + "-" + slots[index]),
+                          "The shot clip does not select the matching physical section.");
+                    if (shotIndex % shotsPerOutlet == 0) clipStart = shot.Tick;
+                    var channels = new WeaponPose[world.WeaponCount];
+                    world.CopyWeaponPoses(channels);
+                    var channel = channels.Single(p => p.Entity == ship && p.Mount == shot.Mount);
+                    NavigationChecks.Check(channel.Animation.StartTick == clipStart && channel.Animation.IsActive(shot.Tick),
+                        "A section restarted or closed its animation between shots of the same burst.");
+                    var projectiles = new ProjectilePose[world.ProjectileCount];
+                    world.CopyProjectilePoses(projectiles);
+                    NavigationChecks.Check(projectiles.Any(p => p.Mount == shot.Mount && p.Previous == shot.SourcePosition),
+                          "The projectile did not originate at the selected outlet.");
+                }
+            }
+
+            void Fire(SimulationWorld world) =>
+                world.Step([new(world.Tick + 1, 1, world.Tick + 1, CommandKind.ForceFire, ship, Position: aim)]);
+            WorldEvent NextShot(SimulationWorld world)
+            {
+                for (int i = 0; i < 250; i++)
+                {
+                    world.Step();
+                    foreach (var value in world.Events)
+                        if (value.Kind == WorldEventKind.WeaponFired && value.Entity == ship) return value;
+                }
+                throw new InvalidOperationException("The cruiser did not fire.");
+            }
+        });
+
+        test("Naval: Cascade cruise rockets climb vertically, level off without dipping and hit the target", () =>
+        {
+            var catalog = LiveContent.Manifest("isometric/game.yaml").LoadUnits();
+            var cruiser = catalog.Units.Single(unit => unit.Id == "cascade-cruiser");
+            var mount = cruiser.Weapons.Single(weapon => weapon.Id == "cruise");
+            var weapon = mount.Weapon;
+            NavigationChecks.Check(weapon.Homing && weapon.Trajectory == ProjectileTrajectory.Cruise && weapon.VerticalLaunchTicks > 0,
+                "The live cruise loadout must home after a vertical launch.");
+            var launcher = new UnitDefinition("launch-fixture", 1000, cruiser.Animations, weapons: [mount], movable: false);
+            using var world = new SimulationWorld([launcher, new("target", 1000, movable: false)], 32768, 24576);
+            var ship = world.AddInitialUnit(0, Cell(6, 9), 1);
+            var target = world.AddInitialUnit(1, Cell(20, 9), 2);
+            world.Step([new(1, 1, 1, CommandKind.AttackTarget, ship, TargetEntity: target)]);
+            for (int tick = 0; tick < weapon.WindupTicks + 5 && world.ProjectileCount == 0; tick++) world.Step();
+            NavigationChecks.Check(world.ProjectileCount == 1, "The first cruise rocket was not launched.");
+            var shot = new ProjectilePose[1];
+            world.CopyProjectilePoses(shot);
+            var first = shot[0];
+            var last = first.Current;
+            int shelf = last.Elevation + weapon.TrajectoryHeight;
+            bool level = false;
+            WorldEvent impact = default;
+            for (int age = 1; age <= 100 && impact.ProjectileId == 0; age++)
+            {
+                world.Step();
+                impact = world.Events.ToArray().FirstOrDefault(e => e.Kind == WorldEventKind.ProjectileImpact &&
+                    e.ProjectileId == first.Id);
+                var projectiles = new ProjectilePose[world.ProjectileCount];
+                world.CopyProjectilePoses(projectiles);
+                var flight = projectiles.FirstOrDefault(p => p.Id == first.Id);
+                if (flight.Id == 0) break;
+                var current = flight.Current;
+                if (age <= weapon.VerticalLaunchTicks)
+                    NavigationChecks.Check(current.X == first.Current.X && current.Y == first.Current.Y &&
+                        current.Elevation > last.Elevation, "A cruise rocket moved horizontally during its vertical launch.");
+                else if (!level)
+                {
+                    NavigationChecks.Check(current.X > last.X && current.Elevation >= last.Elevation,
+                        "A cruise rocket turned away from the target or dipped before levelling off.");
+                    level = last.Elevation == shelf && current.Elevation == shelf;
+                }
+                last = current;
+            }
+            NavigationChecks.Check(level && impact.ProjectileId == first.Id && At(world, target).Health < 1000,
+                $"Cruise rocket did not level off and damage the target. Leveled: {level}, last: {last}, impact: {impact}.");
         });
 
         test("Naval: a moving Bastion flight deck services tiltrotors after fitting", () =>
@@ -929,8 +1269,9 @@ internal static class NavalChecks
                 int HeadingError(int heading, int goal) => Math.Abs(((goal - heading + 512) & 1023) - 512);
                 int bowHeading = Heading(bow.X, bow.Y);
                 int aimHeading = Heading(aim.X - launch.X, aim.Y - launch.Y);
+                int muzzleArc = ship.Weapons[mountIndex].Outlets is { Count: > 0 } ? 128 : 2;
                 NavigationChecks.Check(HeadingError(bowHeading, aimHeading) <= 128 &&
-                    HeadingError(Heading(born.Current.X - launch.X, born.Current.Y - launch.Y), bowHeading) <= 2,
+                    HeadingError(Heading(born.Current.X - launch.X, born.Current.Y - launch.Y), bowHeading) <= muzzleArc,
                     $"{shipType} launched from outside its forward arc instead of aligning its hull.");
                 world.Step();
                 var straight = Torpedo(world);

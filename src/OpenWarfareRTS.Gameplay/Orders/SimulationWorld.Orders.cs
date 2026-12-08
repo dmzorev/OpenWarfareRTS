@@ -115,7 +115,8 @@ public sealed partial class SimulationWorld
             (!TypeOf(entity).Movable || !CanTrackAnchor(index, order.Target, out int anchor) || StartsAnchorCycle(index, anchor)))
         { EmitEvent(new(Tick, WorldEventKind.InvalidOrder, entityIdentity.Id)); return false; }
         if (order.Kind is UnitActionKind.Move or UnitActionKind.AttackMove && !_types[entityIdentity.Type].Movable ||
-            order.Kind == UnitActionKind.AttackMove && weapon is null ||
+            order.Kind == UnitActionKind.AttackMove && weapon is null &&
+                TypeOf(entity).DroneEscort is not { Role: DroneEscortRole.Engineering } ||
             order.Kind == UnitActionKind.Repair && (weapon is null || !ValidTarget(index, order.Target, weapon, out _, explicitOrder: true)) ||
             order.Kind == UnitActionKind.Attack && (weapon is null || !ValidTarget(index, order.Target, weapon, out _, explicitOrder: true)) &&
                 !CanEscortAttack(entity, order.Target))

@@ -394,6 +394,10 @@ public partial class Sandbox
         _storedPoses.Any(cargo => cargo.Carrier == pose.Id && _catalog!.Units[cargo.UnitType].Weapons.Any(m =>
             m.FireFromTransport && (m.Weapon.Effect == WeaponEffect.Damage || cargo.EscortArmed && m.Weapon.Effect == WeaponEffect.Designate))));
 
+    private bool CanAttackMove(EntityPose pose, UnitDefinition type) =>
+        type.Movable && !pose.Upgrade.Active &&
+        (HasAttackMount(pose, type) || type.DroneEscort is { Role: DroneEscortRole.Engineering });
+
     private bool CanIssue(UnitActionKind kind)
     {
         if (_catalog is null) return false;
@@ -413,7 +417,7 @@ public partial class Sandbox
                 _canMove |= type.Movable && !pose.Upgrade.Active || type.TaskQueues.Count > 0;
                 bool damage = HasAttackMount(pose, type);
                 _canAttack |= damage || pose.EscortArmed && !(type.Movable && pose.Upgrade.Active);
-                _canAttackMove |= damage && type.Movable;
+                _canAttackMove |= CanAttackMove(pose, type);
                 _canRepair |= type.Weapons.Any(m => m.Weapon.Effect == WeaponEffect.Repair);
             }
             _availabilityRevision = _selection.Revision;
@@ -485,7 +489,7 @@ public partial class Sandbox
                 UnitActionKind.Follow => CanFollow(id, target),
                 UnitActionKind.Patrol => CanFollow(id, default) && InEscortCommandRange(_selectionPoses[id], point),
                 UnitActionKind.Defend => CanDefend(id, target, point),
-                UnitActionKind.AttackMove => type.Movable && InEscortCommandRange(_selectionPoses[id], point) && HasAttackMount(_selectionPoses[id], type),
+                UnitActionKind.AttackMove => CanAttackMove(_selectionPoses[id], type) && InEscortCommandRange(_selectionPoses[id], point),
                 UnitActionKind.Attack => HasAttackMount(_selectionPoses[id], type) || _selectionPoses[id].EscortArmed && !(type.Movable && _selectionPoses[id].Upgrade.Active),
                 UnitActionKind.ForceFire => CanForceFire(id, target, target == default ? point : null),
                 UnitActionKind.Land => SupportsAirOrder(_selectionPoses[id], kind) && InEscortCommandRange(_selectionPoses[id], point),
@@ -672,7 +676,7 @@ public partial class Sandbox
         if (HandleCustomTarget(click, point, picked)) return true;
         if (click.ButtonIndex == MouseButton.Left && _armedAction is { } armed)
         {
-            if (armed is UnitActionKind.Attack or UnitActionKind.AttackMove &&
+            if (armed is UnitActionKind.Attack or UnitActionKind.AttackMove && CanIssue(UnitActionKind.Attack) &&
                 radar is { } contact && TakesRadarClick(contact, picked))
             {
                 if (IssueRadarAttack(contact, click.ShiftPressed || _queueArmed) && !click.ShiftPressed) _armedAction = null;
@@ -680,7 +684,7 @@ public partial class Sandbox
                 return true;
             }
             bool actorAnchor = picked is { Presentation.Owner: > 0 };
-            var kind = armed == UnitActionKind.AttackMove && picked is { } armedTarget && ExplicitAttackTarget(armedTarget) ? UnitActionKind.Attack :
+            var kind = armed == UnitActionKind.AttackMove && CanIssue(UnitActionKind.Attack) && picked is { } armedTarget && ExplicitAttackTarget(armedTarget) ? UnitActionKind.Attack :
                 armed == UnitActionKind.Move && actorAnchor ? UnitActionKind.Follow : armed;
             bool actorTarget = kind is UnitActionKind.Attack or UnitActionKind.ForceFire or UnitActionKind.Repair or UnitActionKind.Enter or UnitActionKind.Pickup ||
                 kind is UnitActionKind.Defend or UnitActionKind.Follow && actorAnchor;
@@ -900,11 +904,11 @@ public partial class Sandbox
             else if (CanIssue(UnitActionKind.Stop))
             {
                 bool attack = _armedAction is UnitActionKind.AttackMove or UnitActionKind.Attack || _armedAction is null && hovered is { } enemyHover && Enemy(enemyHover) && !Input.IsPhysicalKeyPressed(Key.Ctrl);
-                if (attack) cursor = CanIssue(UnitActionKind.Attack) && (_armedAction != UnitActionKind.Attack || hovered is { } attackHover && ExplicitAttackTarget(attackHover)) &&
-                    (_armedAction == UnitActionKind.AttackMove
-                        ? Controlled().Any(id => InEscortCommandRange(_selectionPoses[id], point) &&
-                            _catalog!.Units[_selectionPoses[id].UnitType] is { Movable: true } unit && HasAttackMount(_selectionPoses[id], unit))
-                        : hovered is { } victim && CanDamageSelected(victim)) ? RtsCursor.Attack : RtsCursor.Unavailable;
+                if (attack) cursor = (_armedAction == UnitActionKind.AttackMove
+                    ? Controlled().Any(id => InEscortCommandRange(_selectionPoses[id], point) &&
+                        CanAttackMove(_selectionPoses[id], _catalog!.Units[_selectionPoses[id].UnitType]))
+                    : CanIssue(UnitActionKind.Attack) && hovered is { } victim && CanDamageSelected(victim))
+                    ? RtsCursor.Attack : RtsCursor.Unavailable;
                 else if (_armedAction is null && hovered is { } allyHover && Ally(allyHover)) cursor = RtsCursor.Select;
                 else cursor = CanMoveSelectionTo(point) ? RtsCursor.Move : RtsCursor.Unavailable;
                 if (cursor is RtsCursor.Move or RtsCursor.Attack &&

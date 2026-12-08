@@ -1,0 +1,14 @@
+cascade-ballistic:
+  Inherits: ballistic-missile
+  Effect:
+    -MountedRocket:
+    Size: 0.55
+
+cascade-salvo:
+  Inherits: missile
+
+cascade-cruise:
+  Inherits: cruise-missile
+  Effect:
+    -MountedRocket:
+    Size: 0.48

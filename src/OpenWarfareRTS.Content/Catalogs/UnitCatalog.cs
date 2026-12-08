@@ -129,7 +129,19 @@ public sealed partial class UnitCatalog
             if (armaments is not null) foreach (var (name, mount) in armaments.Mounts.OrderBy(p => p.Key, StringComparer.Ordinal))
             {
                 if (weapons is null || !weapons.Weapons.TryGetValue(mount.Weapon, out var weapon)) throw definition.Error(id + ".Armaments." + name, "Unknown weapon: " + mount.Weapon);
-                mounts.Add(new(name, weapon, mount.Animation, mount.FireWhileMoving, mount.FireFromTransport, mount.TurnRate, mount.SurfaceOnly));
+                var outlets = new List<WeaponOutlet>(mount.Outlets.Length);
+                foreach (var outlet in mount.Outlets)
+                {
+                    if (outlet.Offset.Length != 3)
+                        throw definition.Error(id + ".Armaments." + name + ".Outlets",
+                            "An outlet offset requires [right, forward, height].");
+                    outlets.Add(new(outlet.Offset[0], outlet.Offset[1], outlet.Offset[2], outlet.Animation, outlet.BodyRelative));
+                }
+                if (mount.OutletPivot.Length is not (0 or 3))
+                    throw definition.Error(id + ".Armaments." + name + ".OutletPivot", "An outlet pivot requires [right, forward, height].");
+                var pivot = mount.OutletPivot.Length == 0 ? default : new WorldPosition(mount.OutletPivot[0], mount.OutletPivot[1], mount.OutletPivot[2]);
+                mounts.Add(new(name, weapon, mount.Animation, mount.FireWhileMoving, mount.FireFromTransport, mount.TurnRate, mount.SurfaceOnly,
+                    outlets.Count == 0 ? null : outlets, mount.OutletCycle, pivot));
             }
             var body = traits.All<BodyOptions>().SingleOrDefault(); var footprint = traits.All<FootprintOptions>().SingleOrDefault();
             try
@@ -357,6 +369,15 @@ public sealed partial class UnitCatalog
         public bool FireFromTransport { get; set; }
         public bool SurfaceOnly { get; set; }
         [Range(0, 512)] public int TurnRate { get; set; }
+        public OutletOptions[] Outlets { get; set; } = [];
+        public OutletCycle OutletCycle { get; set; }
+        public int[] OutletPivot { get; set; } = [];
+    }
+    private sealed class OutletOptions
+    {
+        public int[] Offset { get; set; } = [];
+        public string? Animation { get; set; }
+        public bool BodyRelative { get; set; }
     }
     private sealed class TargetOptions { public string[] Categories { get; set; } = ["ground"]; }
     private sealed class TransitOptions

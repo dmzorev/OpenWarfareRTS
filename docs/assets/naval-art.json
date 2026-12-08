@@ -593,14 +593,14 @@
   },
   "bastion-destroyer-artillery": {
     "source": "vehicles/bastion-destroyer/artillery",
-    "color_sha256": "8a546bc00900797a4870f16378dfe7ebc181370f0dc69cb90e7ffe9c9b213494",
-    "height_sha256": "24c3223f4c2fa68ba9016630573ae1151d4567d8574e050505ee94acde7c50ef",
+    "color_sha256": "3d082fdee82906b49fc8cfeda8b3b2a356434c33b268dc0e6ccbaa11be7b51d4",
+    "height_sha256": "555a0801cc023763349cb82b5619fd242071c87c13e1f9795f32ccbea0b764e3",
     "size": [
-      3.240875912408759,
+      3.218978102189781,
       3.240875912408759
     ],
     "pivot": [
-      0.6486486486486487,
+      0.6462585034013606,
       0.6486486486486487
     ],
     "waterDraft": 0,
@@ -807,5 +807,117 @@
         0.955
       ]
     }
+  },
+  "cascade-hull": {
+    "source": "vehicles/cascade-cruiser/game-hull",
+    "color_sha256": "8edb2e74b7985ebaf8f850f5099cfc742c69754fce8d3b74ecf6fcc3d52799e1",
+    "height_sha256": "4ffd6a722f5f68b454ac7471021322746c77ddc43257119cdecc916bfd5a9eb5",
+    "size": [
+      12.13138686131387,
+      12.13138686131387
+    ],
+    "pivot": [
+      0.5830324909747292,
+      0.5830324909747292
+    ],
+    "waterDraft": 0.39,
+    "turretSocket": null,
+    "heightRange": 4.1
+  },
+  "cascade-salvo": {
+    "source": "vehicles/cascade-cruiser/game-salvo",
+    "color_sha256": "49ddebc8d09c2a38c119880f272c79e8c1cb4000b7b16b2fd22041d25b99b1f3",
+    "height_sha256": "13b23c165096a325367f4eec7d4589afb7780872dc5e7e1adb0d98aa94492544",
+    "size": [
+      2.124087591240876,
+      2.124087591240876
+    ],
+    "pivot": [
+      0.5670103092783505,
+      0.5670103092783505
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 4.1
+  },
+  "cascade-ballistic": {
+    "source": "vehicles/cascade-cruiser/game-ballistic",
+    "color_sha256": "dadd57b32917ce810ce6702f3d2516e1782cc05d729e4ab2682077908ae9b0c1",
+    "height_sha256": "97f3dc3a8b88584ad4ea935df7a36daf060b40028b5a5305e9f0869f6c63aca5",
+    "size": [
+      2.0802919708029197,
+      2.0802919708029197
+    ],
+    "pivot": [
+      0.5578947368421052,
+      0.5578947368421052
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 4.1
+  },
+  "cascade-cruise": {
+    "source": "vehicles/cascade-cruiser/game-cruise",
+    "color_sha256": "85b1e4f44d8fb6a07305f881d047748e676a3bf488632f462a330fb4cc9ccc50",
+    "height_sha256": "ecf8bd3a4f479de246468eadfc79f855bfb3ff7f37a1db5ed7892c0904f16b72",
+    "size": [
+      2.3868613138686134,
+      2.408759124087591
+    ],
+    "pivot": [
+      0.6146788990825688,
+      0.6181818181818182
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 4.1
+  },
+  "cascade-mast": {
+    "source": "vehicles/cascade-cruiser/game-mast",
+    "color_sha256": "cf2dd8f5310e3584f347b0eaa6a3f6fa2b7388e8f87af556953a1ff948c0f784",
+    "height_sha256": "b30d951f39c6d459334d24a5030cf9fdbad563c3690578605ee2e48f457047a6",
+    "size": [
+      1.686131386861314,
+      1.708029197080292
+    ],
+    "pivot": [
+      0.7922077922077922,
+      0.7948717948717948
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 4.1
+  },
+  "cascade-radar-base": {
+    "source": "vehicles/cascade-cruiser/game-radar-base",
+    "color_sha256": "8519d796b120ff4a98f7583dfed647ef3fe3a9ea7ce5a36f2ee8cae4da742d1f",
+    "height_sha256": "7c4f253686181feb7799bb148dd8d491dae19fcdd58d794fb1f14666adb7f6ea",
+    "size": [
+      0.9635036496350365,
+      0.9416058394160585
+    ],
+    "pivot": [
+      0.5909090909090909,
+      0.6046511627906976
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 4.1
+  },
+  "cascade-radar-head": {
+    "source": "vehicles/cascade-cruiser/game-radar-head",
+    "color_sha256": "c34406395f8e9a931055c781b9e67430b5524dff0c457410797358c68259418c",
+    "height_sha256": "553b86799c5607db87f488f7942e5eb95629a4b37a88f4b5d771caaeec938c2f",
+    "size": [
+      1.5985401459854016,
+      1.0729927007299271
+    ],
+    "pivot": [
+      0.7397260273972602,
+      0.7551020408163265
+    ],
+    "waterDraft": 0,
+    "turretSocket": null,
+    "heightRange": 4.1
   }
 }

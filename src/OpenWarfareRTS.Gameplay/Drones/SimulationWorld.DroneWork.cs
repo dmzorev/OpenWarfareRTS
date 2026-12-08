@@ -18,7 +18,7 @@ public sealed partial class SimulationWorld
     {
         var host = _entityHandles[index];
         ref var orders = ref host.Get<OrderState>();
-        if (!orders.HasOrder) return false;
+        if (!orders.HasOrder) return TryStartDroneAutoRepair(index, escort);
         var order = orders.ActiveOrder;
         WorldPosition position;
         if (order.Kind == UnitActionKind.Build)
@@ -32,7 +32,8 @@ public sealed partial class SimulationWorld
         else
         {
             bool repair = IsDroneRepairOrder(host, order);
-            if (!repair && order.Kind is not (UnitActionKind.UpgradeSupport or UnitActionKind.Capture)) return false;
+            if (!repair && order.Kind is not (UnitActionKind.UpgradeSupport or UnitActionKind.Capture))
+                return TryStartDroneAutoRepair(index, escort);
             if (!TryGetEntity(order.Target, out var target) || !IsOnMap(target) ||
                 (repair ? OrderWeapon(index, repair: true, target: order.Target) is not { } weapon ||
                     !ValidTarget(index, order.Target, weapon, out _) : order.Kind == UnitActionKind.Capture
@@ -42,8 +43,40 @@ public sealed partial class SimulationWorld
                 return true;
             }
             position = target.Get<SpatialState>().Position;
+            if (repair && orders.SuspendedOrder is { } route &&
+                (AutomaticRepairWeapon(index, order.Target) is null || route.Kind != UnitActionKind.Defend &&
+                    (orders.Stance == UnitStance.HoldFire ||
+                     !WithinDroneWorkRange(host.Get<SpatialState>().Position, position, escort.Radius))))
+            {
+                FinishDroneWork(index, ref orders);
+                return true;
+            }
         }
         orders.OrderPhase = ReachDroneWork(index, position, escort.Radius);
+        return true;
+    }
+
+    private bool TryStartDroneAutoRepair(int index, DroneEscortDefinition escort)
+    {
+        var host = _entityHandles[index];
+        ref var orders = ref host.Get<OrderState>();
+        if (orders.Stance == UnitStance.HoldFire ||
+            orders.HasOrder && orders.ActiveOrder.Kind is not (UnitActionKind.AttackMove or UnitActionKind.HoldPosition) ||
+            (Tick + host.Get<EntityIdentity>().Id.Value) % 4 != 0 ||
+            AutomaticRepairWeapon(index) is not { } weapon) return false;
+
+        var position = host.Get<SpatialState>().Position;
+        if (!StopAllowed(host.Get<EntityIdentity>().Type, position)) return false;
+        int target = AcquireWeaponTarget(index, weapon, escort.Radius - DroneWorkMargin, guard: true, guardCenter: position);
+        if (target < 0) return false;
+        var resume = orders.HasOrder ? orders.ActiveOrder : new UnitOrder(UnitActionKind.Stop, default);
+        return SuspendForDroneRepair(index, _entityHandles[target].Get<EntityIdentity>().Id, resume);
+    }
+
+    private bool SuspendForDroneRepair(int index, EntityId target, UnitOrder resume)
+    {
+        if (!StartOrder(index, new(UnitActionKind.Repair, default, target))) return false;
+        _entityHandles[index].Get<OrderState>().SuspendedOrder = resume;
         return true;
     }
 
@@ -67,32 +100,70 @@ public sealed partial class SimulationWorld
         if (orders.OrderPhase == OrderPhase.Engaging) truck.Station = truck.Mine;
     }
 
+    private const int DroneWorkMargin = 768;
+
+    private static bool WithinDroneWorkRange(WorldPosition position, WorldPosition site, int radius)
+    {
+        long reach = radius - DroneWorkMargin;
+        return DistanceSquared(position, site) <= reach * reach;
+    }
+
     private OrderPhase ReachDroneWork(int index, WorldPosition site, int radius)
     {
         var host = _entityHandles[index];
         var identity = host.Get<EntityIdentity>();
         var position = host.Get<SpatialState>().Position;
-        int reach = radius - 768;
-        if (DistanceSquared(position, site) <= (long)reach * reach && StopAllowed(identity.Type, position))
+        if (WithinDroneWorkRange(position, site, radius) && StopAllowed(identity.Type, position))
         {
             Halt(index);
             return OrderPhase.Engaging;
         }
-        if (!host.Get<MotionState>().Moving && (Tick + identity.Id.Value) % 4 == 0)
+        ref var motion = ref host.Get<MotionState>();
+        if (motion.Moving && WithinDroneWorkRange(motion.Target, site, radius)) return OrderPhase.Approaching;
+        if ((Tick + identity.Id.Value) % 4 == 0)
         {
-            int bearing = AirMovement.Heading((long)position.X - site.X, (long)position.Y - site.Y);
-            var type = TypeOf(host);
-            for (int step = 0; step < 8; step++)
-            {
-                int offset = (step + 1) / 2 * 128 * (step % 2 == 0 ? 1 : -1);
-                var heading = AirMovement.Direction(bearing + offset);
-                var point = ClampEscortPoint(new(site.X + (int)((long)heading.X * (reach - 128) / 65536),
-                    site.Y + (int)((long)heading.Y * (reach - 128) / 65536), site.Elevation), type);
-                if (!CanApproachSupply(identity.Type, position, point) || !SetTarget(index, point, requireMove: true)) continue;
-                break;
-            }
+            if (TryDroneWorkPosition(host, site, radius, out var point) && SetTarget(index, point, requireMove: true))
+                return OrderPhase.Approaching;
+            Halt(index);
         }
-        return host.Get<MotionState>().Moving ? OrderPhase.Approaching : OrderPhase.Waiting;
+        return motion.Moving ? OrderPhase.Approaching : OrderPhase.Waiting;
+    }
+
+    private bool TryDroneWorkPosition(Entity host, WorldPosition site, int radius, out WorldPosition point)
+    {
+        var identity = host.Get<EntityIdentity>();
+        var position = host.Get<SpatialState>().Position;
+        if (WithinDroneWorkRange(position, site, radius) && StopAllowed(identity.Type, position))
+        {
+            point = position;
+            return true;
+        }
+
+        var type = TypeOf(host);
+        int approach = radius - DroneWorkMargin - 128;
+        int bearing = AirMovement.Heading((long)position.X - site.X, (long)position.Y - site.Y);
+        for (int step = 0; step < 8; step++)
+        {
+            int offset = (step + 1) / 2 * 128 * (step % 2 == 0 ? 1 : -1);
+            var heading = AirMovement.Direction(bearing + offset);
+            point = ClampEscortPoint(new(site.X + (int)((long)heading.X * approach / 65536),
+                site.Y + (int)((long)heading.Y * approach / 65536), site.Elevation), type);
+            if (CanStage(point) && (_navigation is null ||
+                SelectRoutePlanner(identity.Type, position, point).CanReach(identity.Type, type.Locomotor, position, point, StepCancellation)))
+                return true;
+        }
+
+        // A narrow channel or shoreline can intersect the work area between all eight samples.
+        if (_navigation is not null &&
+            SelectRoutePlanner(identity.Type, position, site).ResolveDestinationWithin(
+                identity.Type, type.Locomotor, position, site, radius - DroneWorkMargin, CanStage, out point, StepCancellation))
+            return true;
+
+        point = default;
+        return false;
+
+        bool CanStage(WorldPosition candidate) => StopAllowed(identity.Type, candidate) &&
+            (_motion ?? _combatIndex)?.ClearPlacement(candidate, out _, type.Body, ignore: identity.Id) != false;
     }
 
     private void UpdateUtilityDrone(int index, Entity host)
@@ -150,6 +221,7 @@ public sealed partial class SimulationWorld
 
     private bool IsDroneRepairOrder(Entity actor, UnitOrder order) =>
         order.Kind == UnitActionKind.Repair || order.Kind == UnitActionKind.Ability &&
+        TypeOf(actor).Abilities[order.Ability].Kind == AbilityKind.Weapon &&
         TypeOf(actor).Weapons[AbilityMount(actor.Get<EntityIdentity>().Type, order.Ability)].Weapon.Effect == WeaponEffect.Repair;
 
     private void FinishDroneWork(int index, ref OrderState orders)

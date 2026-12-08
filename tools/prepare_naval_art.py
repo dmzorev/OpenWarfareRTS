@@ -30,14 +30,19 @@ SOURCES = {
     "naval-engineering-catamaran-crane": "vehicles/engineering-catamaran/crane",
     "naval-engineering-drone": "vehicles/engineering-catamaran/drone-flight",
 }
+CASCADE_PARTS = ("hull", "salvo", "ballistic", "cruise", "mast", "radar-base", "radar-head")
+SOURCES.update({f"cascade-{part}": f"vehicles/cascade-cruiser/game-{part}" for part in CASCADE_PARTS})
 
 # These atlases already start with the game's north-facing frame.
 NORTH_FIRST = {
     "naval-shipyard",
+    "naval-asw-tiltrotor",
+    "naval-asw-tiltrotor-hover",
     "naval-engineering-catamaran",
     "naval-engineering-catamaran-hull",
     "naval-engineering-catamaran-crane",
     "naval-engineering-drone",
+    *(f"cascade-{part}" for part in CASCADE_PARTS),
 }
 
 MODULES = {
@@ -62,6 +67,7 @@ def sprite_frames(name, color_path, poses, width, height, fps=10.0):
     frames, animations = [], []
     for pose, rectangles in poses.items():
         count = len(rectangles)
+        resource_prefix = pose.replace("-", "_")
         # Older vehicle source files face +Z at index zero. Game direction zero faces -Z.
         directions = rectangles if name in NORTH_FIRST else rectangles[count // 2:] + rectangles[:count // 2]
         for direction, facing in enumerate(directions):
@@ -70,7 +76,9 @@ def sprite_frames(name, color_path, poses, width, height, fps=10.0):
             for phase, (x, y, w, h) in enumerate(sequence):
                 if not (0 <= x < x+w <= width and 0 <= y < y+h <= height):
                     raise ValueError(f"{name}/{pose}-{direction} is outside the atlas")
-                ident = f"{pose}_{direction}" if len(sequence) == 1 else f"{pose}_{direction}_{phase}"
+                ident = f"{resource_prefix}_{direction}"
+                if len(sequence) > 1:
+                    ident = f"{ident}_{phase}"
                 frames.append(f'[sub_resource type="AtlasTexture" id="{ident}"]\n'
                               f'atlas = ExtResource("1")\nregion = Rect2({x}, {y}, {w}, {h})\nfilter_clip = true\n')
                 textures.append(f'{{"duration": 1.0, "texture": SubResource("{ident}")}}')
@@ -112,7 +120,10 @@ def install(library, selected=()):
         if name == "naval-shipyard":
             color_path = "assets/buildings/isometric/naval-shipyard-isometric.png"
             height_path = "assets/buildings/isometric/naval-shipyard-height.png"
-        primary = {pose: frames for pose, frames in poses.items() if pose in ("stand", "working")}
+        primary = {pose: frames for pose, frames in poses.items() if pose in ("stand", "working", "open")}
+        for pose in ("recoil-left", "recoil-right"):
+            if pose in poses:
+                primary[pose] = [[stand, recoil, stand] for stand, recoil in zip(poses["stand"], poses[pose])]
         resource = sprite_frames(name, color_path, primary, *size, fps=layout.get("fps", 10.0))
         shutil.copyfile(color, ROOT / "sandbox" / color_path)
         shutil.copyfile(height, ROOT / "sandbox" / height_path)

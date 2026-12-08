@@ -4,162 +4,1122 @@
 
 [sub_resource type="AtlasTexture" id="stand_0"]
 atlas = ExtResource("1")
-region = Rect2(0, 296, 148, 148)
+region = Rect2(0, 296, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_1"]
 atlas = ExtResource("1")
-region = Rect2(148, 296, 148, 148)
+region = Rect2(147, 296, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_2"]
 atlas = ExtResource("1")
-region = Rect2(296, 296, 148, 148)
+region = Rect2(294, 296, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_3"]
 atlas = ExtResource("1")
-region = Rect2(444, 296, 148, 148)
+region = Rect2(441, 296, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_4"]
 atlas = ExtResource("1")
-region = Rect2(592, 296, 148, 148)
+region = Rect2(588, 296, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_5"]
 atlas = ExtResource("1")
-region = Rect2(740, 296, 148, 148)
+region = Rect2(735, 296, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_6"]
 atlas = ExtResource("1")
-region = Rect2(888, 296, 148, 148)
+region = Rect2(882, 296, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_7"]
 atlas = ExtResource("1")
-region = Rect2(1036, 296, 148, 148)
+region = Rect2(1029, 296, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_8"]
 atlas = ExtResource("1")
-region = Rect2(0, 444, 148, 148)
+region = Rect2(0, 444, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_9"]
 atlas = ExtResource("1")
-region = Rect2(148, 444, 148, 148)
+region = Rect2(147, 444, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_10"]
 atlas = ExtResource("1")
-region = Rect2(296, 444, 148, 148)
+region = Rect2(294, 444, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_11"]
 atlas = ExtResource("1")
-region = Rect2(444, 444, 148, 148)
+region = Rect2(441, 444, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_12"]
 atlas = ExtResource("1")
-region = Rect2(592, 444, 148, 148)
+region = Rect2(588, 444, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_13"]
 atlas = ExtResource("1")
-region = Rect2(740, 444, 148, 148)
+region = Rect2(735, 444, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_14"]
 atlas = ExtResource("1")
-region = Rect2(888, 444, 148, 148)
+region = Rect2(882, 444, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_15"]
 atlas = ExtResource("1")
-region = Rect2(1036, 444, 148, 148)
+region = Rect2(1029, 444, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_16"]
 atlas = ExtResource("1")
-region = Rect2(0, 0, 148, 148)
+region = Rect2(0, 0, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_17"]
 atlas = ExtResource("1")
-region = Rect2(148, 0, 148, 148)
+region = Rect2(147, 0, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_18"]
 atlas = ExtResource("1")
-region = Rect2(296, 0, 148, 148)
+region = Rect2(294, 0, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_19"]
 atlas = ExtResource("1")
-region = Rect2(444, 0, 148, 148)
+region = Rect2(441, 0, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_20"]
 atlas = ExtResource("1")
-region = Rect2(592, 0, 148, 148)
+region = Rect2(588, 0, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_21"]
 atlas = ExtResource("1")
-region = Rect2(740, 0, 148, 148)
+region = Rect2(735, 0, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_22"]
 atlas = ExtResource("1")
-region = Rect2(888, 0, 148, 148)
+region = Rect2(882, 0, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_23"]
 atlas = ExtResource("1")
-region = Rect2(1036, 0, 148, 148)
+region = Rect2(1029, 0, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_24"]
 atlas = ExtResource("1")
-region = Rect2(0, 148, 148, 148)
+region = Rect2(0, 148, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_25"]
 atlas = ExtResource("1")
-region = Rect2(148, 148, 148, 148)
+region = Rect2(147, 148, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_26"]
 atlas = ExtResource("1")
-region = Rect2(296, 148, 148, 148)
+region = Rect2(294, 148, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_27"]
 atlas = ExtResource("1")
-region = Rect2(444, 148, 148, 148)
+region = Rect2(441, 148, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_28"]
 atlas = ExtResource("1")
-region = Rect2(592, 148, 148, 148)
+region = Rect2(588, 148, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_29"]
 atlas = ExtResource("1")
-region = Rect2(740, 148, 148, 148)
+region = Rect2(735, 148, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_30"]
 atlas = ExtResource("1")
-region = Rect2(888, 148, 148, 148)
+region = Rect2(882, 148, 147, 148)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="stand_31"]
 atlas = ExtResource("1")
-region = Rect2(1036, 148, 148, 148)
+region = Rect2(1029, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_0_0"]
+atlas = ExtResource("1")
+region = Rect2(0, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_0_1"]
+atlas = ExtResource("1")
+region = Rect2(0, 888, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_0_2"]
+atlas = ExtResource("1")
+region = Rect2(0, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_1_0"]
+atlas = ExtResource("1")
+region = Rect2(147, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_1_1"]
+atlas = ExtResource("1")
+region = Rect2(147, 888, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_1_2"]
+atlas = ExtResource("1")
+region = Rect2(147, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_2_0"]
+atlas = ExtResource("1")
+region = Rect2(294, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_2_1"]
+atlas = ExtResource("1")
+region = Rect2(294, 888, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_2_2"]
+atlas = ExtResource("1")
+region = Rect2(294, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_3_0"]
+atlas = ExtResource("1")
+region = Rect2(441, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_3_1"]
+atlas = ExtResource("1")
+region = Rect2(441, 888, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_3_2"]
+atlas = ExtResource("1")
+region = Rect2(441, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_4_0"]
+atlas = ExtResource("1")
+region = Rect2(588, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_4_1"]
+atlas = ExtResource("1")
+region = Rect2(588, 888, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_4_2"]
+atlas = ExtResource("1")
+region = Rect2(588, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_5_0"]
+atlas = ExtResource("1")
+region = Rect2(735, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_5_1"]
+atlas = ExtResource("1")
+region = Rect2(735, 888, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_5_2"]
+atlas = ExtResource("1")
+region = Rect2(735, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_6_0"]
+atlas = ExtResource("1")
+region = Rect2(882, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_6_1"]
+atlas = ExtResource("1")
+region = Rect2(882, 888, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_6_2"]
+atlas = ExtResource("1")
+region = Rect2(882, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_7_0"]
+atlas = ExtResource("1")
+region = Rect2(1029, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_7_1"]
+atlas = ExtResource("1")
+region = Rect2(1029, 888, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_7_2"]
+atlas = ExtResource("1")
+region = Rect2(1029, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_8_0"]
+atlas = ExtResource("1")
+region = Rect2(0, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_8_1"]
+atlas = ExtResource("1")
+region = Rect2(0, 1036, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_8_2"]
+atlas = ExtResource("1")
+region = Rect2(0, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_9_0"]
+atlas = ExtResource("1")
+region = Rect2(147, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_9_1"]
+atlas = ExtResource("1")
+region = Rect2(147, 1036, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_9_2"]
+atlas = ExtResource("1")
+region = Rect2(147, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_10_0"]
+atlas = ExtResource("1")
+region = Rect2(294, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_10_1"]
+atlas = ExtResource("1")
+region = Rect2(294, 1036, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_10_2"]
+atlas = ExtResource("1")
+region = Rect2(294, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_11_0"]
+atlas = ExtResource("1")
+region = Rect2(441, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_11_1"]
+atlas = ExtResource("1")
+region = Rect2(441, 1036, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_11_2"]
+atlas = ExtResource("1")
+region = Rect2(441, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_12_0"]
+atlas = ExtResource("1")
+region = Rect2(588, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_12_1"]
+atlas = ExtResource("1")
+region = Rect2(588, 1036, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_12_2"]
+atlas = ExtResource("1")
+region = Rect2(588, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_13_0"]
+atlas = ExtResource("1")
+region = Rect2(735, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_13_1"]
+atlas = ExtResource("1")
+region = Rect2(735, 1036, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_13_2"]
+atlas = ExtResource("1")
+region = Rect2(735, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_14_0"]
+atlas = ExtResource("1")
+region = Rect2(882, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_14_1"]
+atlas = ExtResource("1")
+region = Rect2(882, 1036, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_14_2"]
+atlas = ExtResource("1")
+region = Rect2(882, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_15_0"]
+atlas = ExtResource("1")
+region = Rect2(1029, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_15_1"]
+atlas = ExtResource("1")
+region = Rect2(1029, 1036, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_15_2"]
+atlas = ExtResource("1")
+region = Rect2(1029, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_16_0"]
+atlas = ExtResource("1")
+region = Rect2(0, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_16_1"]
+atlas = ExtResource("1")
+region = Rect2(0, 592, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_16_2"]
+atlas = ExtResource("1")
+region = Rect2(0, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_17_0"]
+atlas = ExtResource("1")
+region = Rect2(147, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_17_1"]
+atlas = ExtResource("1")
+region = Rect2(147, 592, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_17_2"]
+atlas = ExtResource("1")
+region = Rect2(147, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_18_0"]
+atlas = ExtResource("1")
+region = Rect2(294, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_18_1"]
+atlas = ExtResource("1")
+region = Rect2(294, 592, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_18_2"]
+atlas = ExtResource("1")
+region = Rect2(294, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_19_0"]
+atlas = ExtResource("1")
+region = Rect2(441, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_19_1"]
+atlas = ExtResource("1")
+region = Rect2(441, 592, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_19_2"]
+atlas = ExtResource("1")
+region = Rect2(441, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_20_0"]
+atlas = ExtResource("1")
+region = Rect2(588, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_20_1"]
+atlas = ExtResource("1")
+region = Rect2(588, 592, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_20_2"]
+atlas = ExtResource("1")
+region = Rect2(588, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_21_0"]
+atlas = ExtResource("1")
+region = Rect2(735, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_21_1"]
+atlas = ExtResource("1")
+region = Rect2(735, 592, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_21_2"]
+atlas = ExtResource("1")
+region = Rect2(735, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_22_0"]
+atlas = ExtResource("1")
+region = Rect2(882, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_22_1"]
+atlas = ExtResource("1")
+region = Rect2(882, 592, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_22_2"]
+atlas = ExtResource("1")
+region = Rect2(882, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_23_0"]
+atlas = ExtResource("1")
+region = Rect2(1029, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_23_1"]
+atlas = ExtResource("1")
+region = Rect2(1029, 592, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_23_2"]
+atlas = ExtResource("1")
+region = Rect2(1029, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_24_0"]
+atlas = ExtResource("1")
+region = Rect2(0, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_24_1"]
+atlas = ExtResource("1")
+region = Rect2(0, 740, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_24_2"]
+atlas = ExtResource("1")
+region = Rect2(0, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_25_0"]
+atlas = ExtResource("1")
+region = Rect2(147, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_25_1"]
+atlas = ExtResource("1")
+region = Rect2(147, 740, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_25_2"]
+atlas = ExtResource("1")
+region = Rect2(147, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_26_0"]
+atlas = ExtResource("1")
+region = Rect2(294, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_26_1"]
+atlas = ExtResource("1")
+region = Rect2(294, 740, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_26_2"]
+atlas = ExtResource("1")
+region = Rect2(294, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_27_0"]
+atlas = ExtResource("1")
+region = Rect2(441, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_27_1"]
+atlas = ExtResource("1")
+region = Rect2(441, 740, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_27_2"]
+atlas = ExtResource("1")
+region = Rect2(441, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_28_0"]
+atlas = ExtResource("1")
+region = Rect2(588, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_28_1"]
+atlas = ExtResource("1")
+region = Rect2(588, 740, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_28_2"]
+atlas = ExtResource("1")
+region = Rect2(588, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_29_0"]
+atlas = ExtResource("1")
+region = Rect2(735, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_29_1"]
+atlas = ExtResource("1")
+region = Rect2(735, 740, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_29_2"]
+atlas = ExtResource("1")
+region = Rect2(735, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_30_0"]
+atlas = ExtResource("1")
+region = Rect2(882, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_30_1"]
+atlas = ExtResource("1")
+region = Rect2(882, 740, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_30_2"]
+atlas = ExtResource("1")
+region = Rect2(882, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_31_0"]
+atlas = ExtResource("1")
+region = Rect2(1029, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_31_1"]
+atlas = ExtResource("1")
+region = Rect2(1029, 740, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_left_31_2"]
+atlas = ExtResource("1")
+region = Rect2(1029, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_0_0"]
+atlas = ExtResource("1")
+region = Rect2(0, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_0_1"]
+atlas = ExtResource("1")
+region = Rect2(0, 1480, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_0_2"]
+atlas = ExtResource("1")
+region = Rect2(0, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_1_0"]
+atlas = ExtResource("1")
+region = Rect2(147, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_1_1"]
+atlas = ExtResource("1")
+region = Rect2(147, 1480, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_1_2"]
+atlas = ExtResource("1")
+region = Rect2(147, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_2_0"]
+atlas = ExtResource("1")
+region = Rect2(294, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_2_1"]
+atlas = ExtResource("1")
+region = Rect2(294, 1480, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_2_2"]
+atlas = ExtResource("1")
+region = Rect2(294, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_3_0"]
+atlas = ExtResource("1")
+region = Rect2(441, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_3_1"]
+atlas = ExtResource("1")
+region = Rect2(441, 1480, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_3_2"]
+atlas = ExtResource("1")
+region = Rect2(441, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_4_0"]
+atlas = ExtResource("1")
+region = Rect2(588, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_4_1"]
+atlas = ExtResource("1")
+region = Rect2(588, 1480, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_4_2"]
+atlas = ExtResource("1")
+region = Rect2(588, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_5_0"]
+atlas = ExtResource("1")
+region = Rect2(735, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_5_1"]
+atlas = ExtResource("1")
+region = Rect2(735, 1480, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_5_2"]
+atlas = ExtResource("1")
+region = Rect2(735, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_6_0"]
+atlas = ExtResource("1")
+region = Rect2(882, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_6_1"]
+atlas = ExtResource("1")
+region = Rect2(882, 1480, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_6_2"]
+atlas = ExtResource("1")
+region = Rect2(882, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_7_0"]
+atlas = ExtResource("1")
+region = Rect2(1029, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_7_1"]
+atlas = ExtResource("1")
+region = Rect2(1029, 1480, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_7_2"]
+atlas = ExtResource("1")
+region = Rect2(1029, 296, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_8_0"]
+atlas = ExtResource("1")
+region = Rect2(0, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_8_1"]
+atlas = ExtResource("1")
+region = Rect2(0, 1628, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_8_2"]
+atlas = ExtResource("1")
+region = Rect2(0, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_9_0"]
+atlas = ExtResource("1")
+region = Rect2(147, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_9_1"]
+atlas = ExtResource("1")
+region = Rect2(147, 1628, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_9_2"]
+atlas = ExtResource("1")
+region = Rect2(147, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_10_0"]
+atlas = ExtResource("1")
+region = Rect2(294, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_10_1"]
+atlas = ExtResource("1")
+region = Rect2(294, 1628, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_10_2"]
+atlas = ExtResource("1")
+region = Rect2(294, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_11_0"]
+atlas = ExtResource("1")
+region = Rect2(441, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_11_1"]
+atlas = ExtResource("1")
+region = Rect2(441, 1628, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_11_2"]
+atlas = ExtResource("1")
+region = Rect2(441, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_12_0"]
+atlas = ExtResource("1")
+region = Rect2(588, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_12_1"]
+atlas = ExtResource("1")
+region = Rect2(588, 1628, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_12_2"]
+atlas = ExtResource("1")
+region = Rect2(588, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_13_0"]
+atlas = ExtResource("1")
+region = Rect2(735, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_13_1"]
+atlas = ExtResource("1")
+region = Rect2(735, 1628, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_13_2"]
+atlas = ExtResource("1")
+region = Rect2(735, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_14_0"]
+atlas = ExtResource("1")
+region = Rect2(882, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_14_1"]
+atlas = ExtResource("1")
+region = Rect2(882, 1628, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_14_2"]
+atlas = ExtResource("1")
+region = Rect2(882, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_15_0"]
+atlas = ExtResource("1")
+region = Rect2(1029, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_15_1"]
+atlas = ExtResource("1")
+region = Rect2(1029, 1628, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_15_2"]
+atlas = ExtResource("1")
+region = Rect2(1029, 444, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_16_0"]
+atlas = ExtResource("1")
+region = Rect2(0, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_16_1"]
+atlas = ExtResource("1")
+region = Rect2(0, 1184, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_16_2"]
+atlas = ExtResource("1")
+region = Rect2(0, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_17_0"]
+atlas = ExtResource("1")
+region = Rect2(147, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_17_1"]
+atlas = ExtResource("1")
+region = Rect2(147, 1184, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_17_2"]
+atlas = ExtResource("1")
+region = Rect2(147, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_18_0"]
+atlas = ExtResource("1")
+region = Rect2(294, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_18_1"]
+atlas = ExtResource("1")
+region = Rect2(294, 1184, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_18_2"]
+atlas = ExtResource("1")
+region = Rect2(294, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_19_0"]
+atlas = ExtResource("1")
+region = Rect2(441, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_19_1"]
+atlas = ExtResource("1")
+region = Rect2(441, 1184, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_19_2"]
+atlas = ExtResource("1")
+region = Rect2(441, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_20_0"]
+atlas = ExtResource("1")
+region = Rect2(588, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_20_1"]
+atlas = ExtResource("1")
+region = Rect2(588, 1184, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_20_2"]
+atlas = ExtResource("1")
+region = Rect2(588, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_21_0"]
+atlas = ExtResource("1")
+region = Rect2(735, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_21_1"]
+atlas = ExtResource("1")
+region = Rect2(735, 1184, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_21_2"]
+atlas = ExtResource("1")
+region = Rect2(735, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_22_0"]
+atlas = ExtResource("1")
+region = Rect2(882, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_22_1"]
+atlas = ExtResource("1")
+region = Rect2(882, 1184, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_22_2"]
+atlas = ExtResource("1")
+region = Rect2(882, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_23_0"]
+atlas = ExtResource("1")
+region = Rect2(1029, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_23_1"]
+atlas = ExtResource("1")
+region = Rect2(1029, 1184, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_23_2"]
+atlas = ExtResource("1")
+region = Rect2(1029, 0, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_24_0"]
+atlas = ExtResource("1")
+region = Rect2(0, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_24_1"]
+atlas = ExtResource("1")
+region = Rect2(0, 1332, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_24_2"]
+atlas = ExtResource("1")
+region = Rect2(0, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_25_0"]
+atlas = ExtResource("1")
+region = Rect2(147, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_25_1"]
+atlas = ExtResource("1")
+region = Rect2(147, 1332, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_25_2"]
+atlas = ExtResource("1")
+region = Rect2(147, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_26_0"]
+atlas = ExtResource("1")
+region = Rect2(294, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_26_1"]
+atlas = ExtResource("1")
+region = Rect2(294, 1332, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_26_2"]
+atlas = ExtResource("1")
+region = Rect2(294, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_27_0"]
+atlas = ExtResource("1")
+region = Rect2(441, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_27_1"]
+atlas = ExtResource("1")
+region = Rect2(441, 1332, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_27_2"]
+atlas = ExtResource("1")
+region = Rect2(441, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_28_0"]
+atlas = ExtResource("1")
+region = Rect2(588, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_28_1"]
+atlas = ExtResource("1")
+region = Rect2(588, 1332, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_28_2"]
+atlas = ExtResource("1")
+region = Rect2(588, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_29_0"]
+atlas = ExtResource("1")
+region = Rect2(735, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_29_1"]
+atlas = ExtResource("1")
+region = Rect2(735, 1332, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_29_2"]
+atlas = ExtResource("1")
+region = Rect2(735, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_30_0"]
+atlas = ExtResource("1")
+region = Rect2(882, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_30_1"]
+atlas = ExtResource("1")
+region = Rect2(882, 1332, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_30_2"]
+atlas = ExtResource("1")
+region = Rect2(882, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_31_0"]
+atlas = ExtResource("1")
+region = Rect2(1029, 148, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_31_1"]
+atlas = ExtResource("1")
+region = Rect2(1029, 1332, 147, 148)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="recoil_right_31_2"]
+atlas = ExtResource("1")
+region = Rect2(1029, 148, 147, 148)
 filter_clip = true
 
 [resource]
@@ -194,4 +1154,68 @@ animations = [{"frames": [{"duration": 1.0, "texture": SubResource("stand_0")}],
 {"frames": [{"duration": 1.0, "texture": SubResource("stand_28")}], "loop": true, "name": &"stand-28", "speed": 10.0},
 {"frames": [{"duration": 1.0, "texture": SubResource("stand_29")}], "loop": true, "name": &"stand-29", "speed": 10.0},
 {"frames": [{"duration": 1.0, "texture": SubResource("stand_30")}], "loop": true, "name": &"stand-30", "speed": 10.0},
-{"frames": [{"duration": 1.0, "texture": SubResource("stand_31")}], "loop": true, "name": &"stand-31", "speed": 10.0}]
+{"frames": [{"duration": 1.0, "texture": SubResource("stand_31")}], "loop": true, "name": &"stand-31", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_0_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_0_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_0_2")}], "loop": true, "name": &"recoil-left-0", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_1_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_1_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_1_2")}], "loop": true, "name": &"recoil-left-1", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_2_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_2_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_2_2")}], "loop": true, "name": &"recoil-left-2", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_3_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_3_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_3_2")}], "loop": true, "name": &"recoil-left-3", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_4_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_4_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_4_2")}], "loop": true, "name": &"recoil-left-4", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_5_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_5_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_5_2")}], "loop": true, "name": &"recoil-left-5", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_6_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_6_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_6_2")}], "loop": true, "name": &"recoil-left-6", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_7_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_7_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_7_2")}], "loop": true, "name": &"recoil-left-7", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_8_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_8_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_8_2")}], "loop": true, "name": &"recoil-left-8", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_9_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_9_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_9_2")}], "loop": true, "name": &"recoil-left-9", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_10_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_10_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_10_2")}], "loop": true, "name": &"recoil-left-10", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_11_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_11_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_11_2")}], "loop": true, "name": &"recoil-left-11", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_12_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_12_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_12_2")}], "loop": true, "name": &"recoil-left-12", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_13_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_13_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_13_2")}], "loop": true, "name": &"recoil-left-13", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_14_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_14_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_14_2")}], "loop": true, "name": &"recoil-left-14", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_15_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_15_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_15_2")}], "loop": true, "name": &"recoil-left-15", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_16_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_16_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_16_2")}], "loop": true, "name": &"recoil-left-16", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_17_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_17_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_17_2")}], "loop": true, "name": &"recoil-left-17", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_18_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_18_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_18_2")}], "loop": true, "name": &"recoil-left-18", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_19_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_19_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_19_2")}], "loop": true, "name": &"recoil-left-19", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_20_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_20_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_20_2")}], "loop": true, "name": &"recoil-left-20", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_21_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_21_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_21_2")}], "loop": true, "name": &"recoil-left-21", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_22_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_22_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_22_2")}], "loop": true, "name": &"recoil-left-22", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_23_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_23_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_23_2")}], "loop": true, "name": &"recoil-left-23", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_24_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_24_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_24_2")}], "loop": true, "name": &"recoil-left-24", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_25_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_25_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_25_2")}], "loop": true, "name": &"recoil-left-25", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_26_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_26_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_26_2")}], "loop": true, "name": &"recoil-left-26", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_27_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_27_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_27_2")}], "loop": true, "name": &"recoil-left-27", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_28_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_28_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_28_2")}], "loop": true, "name": &"recoil-left-28", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_29_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_29_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_29_2")}], "loop": true, "name": &"recoil-left-29", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_30_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_30_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_30_2")}], "loop": true, "name": &"recoil-left-30", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_left_31_0")}, {"duration": 1.0, "texture": SubResource("recoil_left_31_1")}, {"duration": 1.0, "texture": SubResource("recoil_left_31_2")}], "loop": true, "name": &"recoil-left-31", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_0_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_0_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_0_2")}], "loop": true, "name": &"recoil-right-0", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_1_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_1_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_1_2")}], "loop": true, "name": &"recoil-right-1", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_2_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_2_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_2_2")}], "loop": true, "name": &"recoil-right-2", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_3_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_3_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_3_2")}], "loop": true, "name": &"recoil-right-3", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_4_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_4_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_4_2")}], "loop": true, "name": &"recoil-right-4", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_5_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_5_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_5_2")}], "loop": true, "name": &"recoil-right-5", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_6_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_6_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_6_2")}], "loop": true, "name": &"recoil-right-6", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_7_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_7_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_7_2")}], "loop": true, "name": &"recoil-right-7", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_8_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_8_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_8_2")}], "loop": true, "name": &"recoil-right-8", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_9_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_9_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_9_2")}], "loop": true, "name": &"recoil-right-9", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_10_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_10_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_10_2")}], "loop": true, "name": &"recoil-right-10", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_11_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_11_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_11_2")}], "loop": true, "name": &"recoil-right-11", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_12_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_12_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_12_2")}], "loop": true, "name": &"recoil-right-12", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_13_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_13_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_13_2")}], "loop": true, "name": &"recoil-right-13", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_14_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_14_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_14_2")}], "loop": true, "name": &"recoil-right-14", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_15_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_15_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_15_2")}], "loop": true, "name": &"recoil-right-15", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_16_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_16_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_16_2")}], "loop": true, "name": &"recoil-right-16", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_17_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_17_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_17_2")}], "loop": true, "name": &"recoil-right-17", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_18_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_18_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_18_2")}], "loop": true, "name": &"recoil-right-18", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_19_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_19_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_19_2")}], "loop": true, "name": &"recoil-right-19", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_20_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_20_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_20_2")}], "loop": true, "name": &"recoil-right-20", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_21_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_21_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_21_2")}], "loop": true, "name": &"recoil-right-21", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_22_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_22_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_22_2")}], "loop": true, "name": &"recoil-right-22", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_23_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_23_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_23_2")}], "loop": true, "name": &"recoil-right-23", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_24_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_24_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_24_2")}], "loop": true, "name": &"recoil-right-24", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_25_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_25_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_25_2")}], "loop": true, "name": &"recoil-right-25", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_26_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_26_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_26_2")}], "loop": true, "name": &"recoil-right-26", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_27_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_27_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_27_2")}], "loop": true, "name": &"recoil-right-27", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_28_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_28_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_28_2")}], "loop": true, "name": &"recoil-right-28", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_29_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_29_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_29_2")}], "loop": true, "name": &"recoil-right-29", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_30_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_30_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_30_2")}], "loop": true, "name": &"recoil-right-30", "speed": 10.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("recoil_right_31_0")}, {"duration": 1.0, "texture": SubResource("recoil_right_31_1")}, {"duration": 1.0, "texture": SubResource("recoil_right_31_2")}], "loop": true, "name": &"recoil-right-31", "speed": 10.0}]

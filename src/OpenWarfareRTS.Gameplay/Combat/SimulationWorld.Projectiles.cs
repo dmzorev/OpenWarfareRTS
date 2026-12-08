@@ -176,7 +176,7 @@ public sealed partial class SimulationWorld
         if (shot.Forced && !IsVisible(shot.Owner, shot.Target)) return true;
         if (shot.Weapon.TrackRadar && !IsVisible(shot.Owner, shot.Target) &&
             !RadarTracksAircraft(shot.Owner, shot.Target, shot.Weapon.MinimumContact)) return false;
-        if (Tick - shot.BornTick <= HomingLaunchTicks) return true;
+        if (Tick - shot.BornTick <= Math.Max(HomingLaunchTicks, shot.Weapon.VerticalLaunchTicks)) return true;
         var entity = _entityHandles[target];
         var aim = TargetContact(target, shot.Position);
         if (!IsBridge(shot.Target)) aim = aim with { Elevation = entity.Get<SpatialState>().Position.Elevation };
@@ -193,6 +193,7 @@ public sealed partial class SimulationWorld
     private WorldPosition ProjectileStep(ProjectileState shot)
     {
         var weapon = shot.Weapon;
+        if (weapon.VerticalLaunchTicks > 0) return ProfileStep(shot, shot.Remaining);
         int budget = Math.Min(shot.Remaining, weapon.ProjectileSpeed);
         var facing = shot.FanDirection != default ? shot.FanDirection : shot.Departure.MountFacing;
         if (weapon.BowLaunch && Tick - shot.BornTick <= 2 && facing != default)

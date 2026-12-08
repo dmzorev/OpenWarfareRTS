@@ -11,7 +11,13 @@ apc-mg:
   Armaments:
     Mounts:
       # main: { Weapon: rifle, FireWhileMoving: true }
-      main: { Weapon: missile, FireWhileMoving: true }
+      main:
+        Weapon: missile
+        FireWhileMoving: true
+        OutletPivot: [0, 139, 0]
+        Outlets:
+          - { Offset: [-77, 118, 648] }
+          - { Offset: [77, 118, 648] }
       option-mg: { Weapon: rifle, FireWhileMoving: true }
       option-cannon: { Weapon: cannon }
   Production@upgrades:
@@ -49,7 +55,12 @@ apc-rocket:
   Transport: { FireFromInside: false }
   Armaments:
     Mounts:
-      main: { Weapon: missile }
+      main:
+        Weapon: missile
+        OutletPivot: [0, 139, 0]
+        Outlets:
+          - { Offset: [-77, 118, 648] }
+          - { Offset: [77, 118, 648] }
   Presentation: { Model: apc-missiles, Name: БТР · ракеты, SelectionType: apc }
 
 tank:
@@ -89,8 +100,20 @@ tank-mixed:
   Inherits: tank
   Armaments:
     Mounts:
-      main: { Weapon: autocanon, Animation: fire }
-      missiles: { Weapon: missile, Animation: missiles, FireWhileMoving: true }
+      main:
+        Weapon: autocanon
+        Outlets:
+          - { Offset: [-87, 590, 583] }
+          - { Offset: [87, 590, 583] }
+          - { Offset: [-87, 564, 502] }
+          - { Offset: [87, 564, 502] }
+      missiles:
+        Weapon: missile
+        Animation: missiles
+        FireWhileMoving: true
+        Outlets:
+          - { Offset: [-299, 244, 780] }
+          - { Offset: [299, 244, 780] }
   Presentation:
     Model: tank-mixed
     Animations: [idle, move, fire, missiles]
@@ -104,5 +127,12 @@ mobile-aa:
   Buildable: { Ticks: 325, Cost: 950 }
   Armaments:
     Mounts:
-      main: { Weapon: anti-air-missile, FireWhileMoving: true, TurnRate: 32 }
+      main:
+        Weapon: anti-air-missile
+        FireWhileMoving: true
+        TurnRate: 32
+        OutletPivot: [0, -266, 0]
+        Outlets:
+          - { Offset: [-188, 340, 793] }
+          - { Offset: [188, 340, 793] }
   Presentation: { Model: mobile-aa, Name: Мобильное ПВО }

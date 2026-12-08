@@ -1,0 +1,53 @@
+cascade-cruiser:
+  Inherits: ^naval-vessel
+  Movement: { TurnRate: 6 }
+  Health: { HP: 1450 }
+  Body: { Radius: 784 }
+  Buildable: { Ticks: 680, Cost: 2850 }
+  Vision: { Radius: 9216 }
+  Armaments:
+    Mounts:
+      ballistic:
+        Weapon: cascade-ballistic
+        Animation: fire-forward-port
+        FireWhileMoving: true
+        OutletCycle: PerBurst
+        Outlets:
+          - { Offset: [-225, 666, 466], BodyRelative: true, Animation: fire-forward-port }
+          - { Offset: [225, 666, 466], BodyRelative: true, Animation: fire-forward-starboard }
+          - { Offset: [-225, -162, 466], BodyRelative: true, Animation: fire-aft-port }
+          - { Offset: [225, -162, 466], BodyRelative: true, Animation: fire-aft-starboard }
+      salvo:
+        Weapon: cascade-salvo
+        Animation: fire-forward-port
+        FireWhileMoving: true
+        OutletCycle: PerBurst
+        Outlets:
+          - { Offset: [-225, 502, 414], BodyRelative: true, Animation: fire-forward-port }
+          - { Offset: [225, 502, 414], BodyRelative: true, Animation: fire-forward-starboard }
+          - { Offset: [-225, -326, 414], BodyRelative: true, Animation: fire-aft-port }
+          - { Offset: [225, -326, 414], BodyRelative: true, Animation: fire-aft-starboard }
+      cruise:
+        Weapon: cascade-cruise
+        Animation: fire-forward-port
+        FireWhileMoving: true
+        OutletCycle: PerBurst
+        Outlets:
+          - { Offset: [-225, 502, 430], BodyRelative: true, Animation: fire-forward-port }
+          - { Offset: [225, 502, 430], BodyRelative: true, Animation: fire-forward-starboard }
+          - { Offset: [-225, -326, 430], BodyRelative: true, Animation: fire-aft-port }
+          - { Offset: [225, -326, 430], BodyRelative: true, Animation: fire-aft-starboard }
+  Production@upgrades:
+    Upgrades:
+      cascade-salvo: { Group: payload, Label: Залповые секции, Ticks: 125, Cost: 475, ReplaceWeapons: true, Mounts: [salvo], Order: 0, Support: true }
+      cascade-cruise: { Group: payload, Label: Секции крылатых ракет, Ticks: 145, Cost: 575, ReplaceWeapons: true, Mounts: [cruise], Order: 1, Support: true }
+      cascade-radar: { Group: roof, Label: Вращающийся радар, Ticks: 115, Cost: 400, Order: 2, Support: true }
+  Sensors:
+    Detectors:
+      - { Channel: radar, Signature: radar.air, Range: 15360, Display: Classified, RequiredEquipment: cascade-radar }
+      - { Channel: radar, Signature: radar.ground, Range: 17408, Display: Classified, RequiredEquipment: cascade-radar }
+  Presentation:
+    Model: cascade-cruiser
+    Name: Ракетный крейсер Каскад
+    States: [damaged, cascade-salvo, cascade-cruise, cascade-radar]
+    Animations: [idle, move, fire-forward-port, fire-forward-starboard, fire-aft-port, fire-aft-starboard]

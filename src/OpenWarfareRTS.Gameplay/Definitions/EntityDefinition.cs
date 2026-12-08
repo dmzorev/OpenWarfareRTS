@@ -129,7 +129,8 @@ public sealed record EntityDefinition
         if (Armament is not null)
         {
             if (spatial is null) throw new ArgumentException("Armaments require spatial capability.");
-            if (presentation is null || Armament.Weapons.Any(m => presentation.AnimationIndex(m.Animation) < 0))
+            if (presentation is null || Armament.Weapons.Any(m => presentation.AnimationIndex(m.Animation) < 0 ||
+                m.Outlets?.Any(outlet => outlet.Animation is { } clip && presentation.AnimationIndex(clip) < 0) == true))
                 throw new ArgumentException("Weapon mounts must reference declared semantic animations.");
         }
         if (Production is not null)
