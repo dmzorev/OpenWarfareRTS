@@ -571,7 +571,8 @@ public partial class Sandbox : Node3D
             _sprites?.Apply(frame.Poses, alpha, frame.Tick, frame.TickRate, frame.Weapons, _visibleProjects,
                 BuildingPreview() ?? UpgradePreview(), frame.Contacts, _radarStyle, silhouetteOwner);
             _combatEffects?.Apply(frame.Projectiles, alpha, frame.Tick, _sprites?.FlightSurface ?? 0, PlayerFog ? frame : null,
-                reliefProjection: _rampTerrain is not null, actors: frame.Poses, weapons: frame.Weapons, cameraBack: _camera?.Basis.Z);
+                reliefProjection: _rampTerrain is not null, actors: frame.Poses, weapons: frame.Weapons, cameraBack: _camera?.Basis.Z,
+                tickRate: frame.TickRate);
             UpdateTerminal(frame, alpha);
             if (_jammingScenario && _verifySimulation && completed)
             {

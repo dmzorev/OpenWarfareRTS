@@ -32,7 +32,7 @@ infantry-rifleman:
         MuzzleLocal: [0.04719, 1.06304, -0.46010]
         -Muzzle:
     Animations:
-      fire: { Recoil: 0, Flash: 0.06, Facing: Weapon }
+      fire: { Recoil: 0, Flash: 0, Facing: Weapon }
       throw:
         Sequence: throw-release
         WindupSequence: throw-windup

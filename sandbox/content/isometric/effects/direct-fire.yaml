@@ -7,13 +7,20 @@ rifle:
       ImpactSize: 0.2,
       DurationTicks: 3,
       BeamWidth: 0.025,
+      SmallArms: { FlashSize: 0.44, TracerLength: 0.92, TracerSpeed: 43 },
     }
 
 rifleman:
   Inherits: rifle
+  Effect:
+    SmallArms: { FlashSize: 0.42, TracerLength: 0.85 }
 
 autocanon:
   Inherits: rifle
+  Effect:
+    BeamWidth: 0.039
+    ImpactSize: 0.37
+    SmallArms: { FlashSize: 0.74, TracerLength: 1.65, TracerSpeed: 58 }
 
 cannon:
   Effect:
@@ -24,6 +31,7 @@ cannon:
       Size: 0.16,
       ImpactSize: 0.75,
       DurationTicks: 8,
+      ProjectileEffects: { FlashSize: 1.1, FlashSeconds: 0.10, MuzzleSmokeSize: 0.66, ImpactSmokeSize: 1.0 },
     }
 
 missile:
@@ -36,10 +44,15 @@ missile:
       ImpactSize: 0.85,
       DurationTicks: 10,
       BeamWidth: 0.07,
+      ProjectileEffects: { FlashSize: 0.56, MuzzleSmokeSize: 0.35, ImpactSmokeSize: 1.1, ExhaustLength: 0.45 },
     }
 
 anti-air-missile:
   Inherits: missile
+  Effect:
+    SmokeSize: 0.09
+    SmokeTicks: 10
+    ProjectileEffects: { FlashSize: 0.48, ExhaustLength: 0.31 }
 
 grenade:
   Effect:
@@ -49,14 +62,17 @@ grenade:
       Size: 0.19,
       ImpactSize: 1.8,
       DurationTicks: 12,
+      ProjectileEffects: { ImpactSmokeSize: 1.15 },
     }
 
 sniper-rifle:
   Inherits: rifle
-  Effect: { BeamWidth: 0.045 }
+  Effect: { BeamWidth: 0.030, SmallArms: { FlashSize: 0.32, TracerLength: 1.42, TracerSpeed: 69 } }
 
 rocketeer-missile:
   Inherits: missile
+  Effect:
+    ProjectileEffects: { FlashSize: 0.43, MuzzleSmokeSize: 0.48, ExhaustLength: 0.35 }
 
 rifleman-grenade:
   Inherits: grenade
@@ -64,3 +80,7 @@ rifleman-grenade:
 
 operator-pistol:
   Inherits: rifle
+  Effect:
+    BeamWidth: 0.019
+    ImpactSize: 0.15
+    SmallArms: { FlashSize: 0.24, TracerLength: 0.43, TracerSpeed: 26, FallbackMuzzleHeight: 0.42 }

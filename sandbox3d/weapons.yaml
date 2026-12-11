@@ -1,3 +1,21 @@
+rifleman:
+  Weapon:
+    Range: 4096
+    AcquireRange: 8192
+    Damage: 12
+    Burst: 3
+    BurstIntervalTicks: 3
+    ReloadTicks: 24
+    WindupTicks: 1
+    AnimationTicks: 7
+sniper-rifle:
+  Weapon:
+    Range: 10192
+    AcquireRange: 10192
+    Damage: 80
+    ReloadTicks: 65
+    WindupTicks: 6
+    AnimationTicks: 7
 rocketeer-missile:
   Weapon:
     Projectile: Missile

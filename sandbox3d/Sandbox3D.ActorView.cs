@@ -8,7 +8,8 @@ using OpenWarfareRTS.Godot.Rendering;
 public partial class Sandbox3D
 {
     private sealed record ActorModel(PackedScene Scene, bool Infantry, bool ModularVehicle, bool Crane, float Radius,
-        WeaponDefinition? Launcher, string? Building, float? WaterDraft)
+        WeaponDefinition? Launcher, bool Rifle, Vector3? ShoulderMuzzle, (Vector3 Pivot, Vector3 Tip)? TurretMuzzle,
+        string? Building, float? WaterDraft)
     {
         public string Idle => Launcher is null ? "MixIdle" : "RpgIdle";
         public string Run => Launcher is null ? "MixRunLowReady" : "RpgRun";
@@ -18,7 +19,7 @@ public partial class Sandbox3D
     {
         string? infantryScene = type.Id switch
         {
-            "scout" => "Infantry.tscn", "sniper" => "Sniper.tscn", "rocketeer" or "match-infantry" => "Rocketeer.tscn",
+            "scout" or "rifleman" => "Infantry.tscn", "sniper" => "Sniper.tscn", "rocketeer" or "match-infantry" => "Rocketeer.tscn",
             "uav-operator" => "uav-operator.glb", _ => null
         };
         string? modularScene = type.Id switch
@@ -40,10 +41,25 @@ public partial class Sandbox3D
             ? "res://assets/quaternius/" + file : $"res://assets/vehicles/{modularScene}.tscn";
         var scene = GD.Load<PackedScene>(path)
             ?? throw new InvalidOperationException($"Cannot load model {path}.");
+        // Infantry anchors are sampled from the first shot pose at display scale.
+        Vector3? shoulder = type.Id switch
+        {
+            "rifleman" => new(-0.04719f, 1.06304f, 0.46010f),
+            "sniper" => new(-0.01858f, 1.10146f, 0.70348f),
+            "rocketeer" or "match-infantry" => new(-0.20615f, 1.00997f, 0.22648f),
+            _ => null
+        };
+        // TurretSocket and ProjectileOrigin from the modular scenes, with the hull facing +Z.
+        (Vector3 Pivot, Vector3 Tip)? cannon = type.Id switch
+        {
+            "ridge-cannon" => (new(0, 0.576f, 0), new(0, 0.341f, 1.474f)),
+            "ridge-howitzer" => (new(0, 0.758f, -0.52f), new(0, 0.643f, 2.313f)),
+            _ => null
+        };
         return new ActorModel(scene, infantryScene is not null, modularScene is not null, type.Id == "engineer",
             Math.Max(type.Body.HalfWidth, type.Body.HalfHeight) / (float)CellSize,
             type.Id is "rocketeer" or "match-infantry" ? type.Weapons[0].Weapon : null,
-            building is null ? null : name, waterDraft);
+            type.Id is "rifleman" or "sniper", shoulder, cannon, building is null ? null : name, waterDraft);
     }
 
     private static TorusMesh RingMesh(Color color) => new()
@@ -62,6 +78,8 @@ public partial class Sandbox3D
         private readonly MeshInstance3D _ring;
         private readonly AnimationPlayer? _animation;
         private readonly Node3D? _turret;
+        private readonly Node3D? _gun;
+        private readonly Vector3 _gunMount;
         private readonly Node3D _visual;
         private readonly List<(MeshInstance3D Node, TriangleMesh Mesh)> _buildingMeshes = [];
         private readonly Label3D? _buildingLabel;
@@ -107,6 +125,11 @@ public partial class Sandbox3D
                 _visual.Rotation = new(0, Mathf.Pi, 0);
                 _turret = _visual.FindChild("TurretSocket", recursive: true, owned: false) as Node3D
                     ?? throw new InvalidOperationException("The modular vehicle is missing its turret socket.");
+                if (model.TurretMuzzle.HasValue)
+                {
+                    _gun = _turret.GetNode<Node3D>("Turret");
+                    _gunMount = _gun.Position;
+                }
             }
             else
             {
@@ -122,6 +145,7 @@ public partial class Sandbox3D
             {
                 _animation!.GetAnimation(model.Idle).LoopMode = Animation.LoopModeEnum.Linear;
                 _animation.GetAnimation(model.Run).LoopMode = Animation.LoopModeEnum.Linear;
+                if (model.Rifle) _animation.GetAnimation("MixAim").LoopMode = Animation.LoopModeEnum.Linear;
             }
 
             _ring = new MeshInstance3D
@@ -191,7 +215,7 @@ public partial class Sandbox3D
             return Math.Max(12, Math.Max(width, halfHeight));
         }
 
-        public void Apply(EntityPose pose, float alpha, TerrainSurface terrain, long tick = 0, WeaponPose weapon = default)
+        public void Apply(EntityPose pose, float alpha, TerrainSurface terrain, long tick = 0, WeaponPose weapon = default, int tickRate = 25)
         {
             var oldConstruction = Pose.Construction;
             Pose = pose;
@@ -215,8 +239,16 @@ public partial class Sandbox3D
                 pose.Order is not { Kind: UnitActionKind.Move or UnitActionKind.AttackMove,
                     Phase: OrderPhase.Moving or OrderPhase.Approaching or OrderPhase.Waiting or OrderPhase.Withdrawing } &&
                 (weapon.WindupEndTick > tick || weapon.Animation is { DurationTicks: > 0 } && weapon.Animation.IsActive(tick));
-            if (rocketShot && weapon.Facing != default)
+            bool firing = weapon.Animation.DurationTicks > 0 && weapon.Animation.IsActive(tick);
+            bool rifleShot = _model.Rifle && !moving && firing;
+            bool rifleAim = _model.Rifle && !moving && (weapon.WindupEndTick > tick || weapon.Target != default);
+            if ((rocketShot || rifleShot) && weapon.Facing != default)
                 before = after = weapon.Facing;
+            else if (rifleAim && weapon.Facing != default)
+            {
+                before = weapon.PreviousFacing == default ? weapon.Facing : weapon.PreviousFacing;
+                after = weapon.Facing;
+            }
             float bodyHeading = Mathf.LerpAngle(Mathf.Atan2(before.X, before.Y), Mathf.Atan2(after.X, after.Y), alpha);
             if (_model.Infantry)
                 Node.Basis = new Basis(Vector3.Up, bodyHeading);
@@ -236,9 +268,29 @@ public partial class Sandbox3D
                 var localAim = Node.Basis.Inverse() * AlongSlope(heading, normal);
                 float localHeading = _model.Crane && pose.WeaponCount == 0 ? Mathf.Pi : Mathf.Atan2(localAim.X, localAim.Z);
                 _turret.Rotation = new(0, localHeading, 0);
+                if (_gun is not null)
+                {
+                    float age = (tick - weapon.Animation.StartTick + alpha) / tickRate;
+                    float kick = firing
+                        ? Math.Clamp(age / 0.025f, 0, 1) * Math.Clamp((0.16f - age) / 0.135f, 0, 1) : 0;
+                    _gun.Position = _gunMount + Vector3.Back * (kick * 0.12f);
+                }
             }
 
             if (_animation is null) return;
+            if (_model.Rifle)
+            {
+                string clip = rifleShot ? "MixFire" : moving ? _model.Run : rifleAim ? "MixAim" : _model.Idle;
+                if (_animation.AssignedAnimation != clip || !_animation.IsPlaying())
+                    _animation.Play(clip, rifleShot ? 0 : 0.1, rifleShot ? 0 : 1);
+                if (rifleShot)
+                {
+                    // A frame can skip a whole shot. Sampling the published start tick avoids replaying its recoil late.
+                    double age = (tick - weapon.Animation.StartTick + alpha) / tickRate;
+                    _animation.Seek(Math.Min(age, _animation.CurrentAnimationLength), update: true);
+                }
+                return;
+            }
             if (_model.Launcher is { } launcher)
             {
                 string clip = rocketShot ? "RpgFire" : moving ? _model.Run : _model.Idle;
@@ -269,10 +321,11 @@ public partial class Sandbox3D
             else _animation.Stop(keepState: true);
         }
 
-        private static Vector3 AlongSlope(float heading, Vector3 normal)
-        {
-            float x = Mathf.Sin(heading), z = Mathf.Cos(heading);
-            return new Vector3(x, -(normal.X * x + normal.Z * z) / normal.Y, z).Normalized();
-        }
+    }
+
+    private static Vector3 AlongSlope(float heading, Vector3 normal)
+    {
+        float x = Mathf.Sin(heading), z = Mathf.Cos(heading);
+        return new Vector3(x, -(normal.X * x + normal.Z * z) / normal.Y, z).Normalized();
     }
 }

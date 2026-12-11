@@ -1,5 +1,6 @@
 naval-heavy-gun:
   Inherits: cannon
+  Effect: { ProjectileEffects: { FlashSize: 1.5, MuzzleSmokeSize: 0.98, ImpactSmokeSize: 1.5 } }
 
 naval-submarine-strike:
   Effect:
@@ -16,9 +17,11 @@ naval-asw-torpedo:
 
 naval-medium-gun:
   Inherits: cannon
+  Effect: { ProjectileEffects: { FlashSize: 1.22, MuzzleSmokeSize: 0.76 } }
 
 naval-point-defense:
   Inherits: autocanon
+  Effect: { SmallArms: { FlashSize: 0.6, TracerLength: 1.35, TracerSpeed: 61 } }
 
 naval-drone-impact:
   Inherits: drone-impact
@@ -41,11 +44,21 @@ bastion-artillery:
 
 bastion-laser:
   Inherits: rifle
-  Effect: { Color: [0.30, 0.87, 1], ImpactColor: [0.52, 0.94, 1], BeamWidth: 0.105, DurationTicks: 7 }
+  Effect:
+    -SmallArms:
+    Color: [0.30, 0.87, 1]
+    ImpactColor: [0.52, 0.94, 1]
+    BeamWidth: 0.105
+    DurationTicks: 7
 
 bastion-missile:
   Inherits: missile
 
 bastion-railgun:
   Inherits: rifle
-  Effect: { Color: [0.47, 0.72, 1], ImpactColor: [0.65, 0.84, 1], BeamWidth: 0.07, DurationTicks: 4 }
+  Effect:
+    -SmallArms:
+    Color: [0.47, 0.72, 1]
+    ImpactColor: [0.65, 0.84, 1]
+    BeamWidth: 0.07
+    DurationTicks: 4

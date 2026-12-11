@@ -79,7 +79,7 @@ internal sealed class MenuBattle : IDisposable
         _sprites.SetFlightSurface(frame.Grid);
         _sprites.Apply(frame.Poses, alpha, frame.Tick, frame.TickRate, frame.Weapons);
         _effects.Apply(frame.Projectiles, alpha, frame.Tick, _sprites.FlightSurface,
-            actors: frame.Poses, weapons: frame.Weapons, cameraBack: _camera.Basis.Z);
+            actors: frame.Poses, weapons: frame.Weapons, cameraBack: _camera.Basis.Z, tickRate: frame.TickRate);
         UpdateCamera(frame.Tick, frame.TickRate, alpha);
         DisplayTick = frame.Tick;
     }

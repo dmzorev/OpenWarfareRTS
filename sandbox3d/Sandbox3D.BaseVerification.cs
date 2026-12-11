@@ -196,7 +196,7 @@ public partial class Sandbox3D
         void VerifyMatchOrders()
         {
             Press(Key.A, control: true);
-            Check(!_selection.Contains(barracks.Id) && _selection.Count == 5, "Select all should group only mobile actors.");
+            Check(!_selection.Contains(barracks.Id) && _selection.Count == 6, "Select all should group only mobile actors.");
             Press(Key.A);
             Check(_groundAction == UnitActionKind.AttackMove, "A did not arm attack move for the produced troops.");
             Press(Key.Escape);

@@ -29,7 +29,12 @@ internal sealed class ColoredMeshBatch
     }
     internal void Publish()
     {
-        var multi = Node.Multimesh; if (multi.InstanceCount != _buffer.Length / 16) multi.InstanceCount = _buffer.Length / 16;
-        multi.Buffer = _buffer; multi.VisibleInstanceCount = _count;
+        var multi = Node.Multimesh;
+        if (_count != 0)
+        {
+            if (multi.InstanceCount != _buffer.Length / 16) multi.InstanceCount = _buffer.Length / 16;
+            multi.Buffer = _buffer;
+        }
+        multi.VisibleInstanceCount = _count;
     }
 }

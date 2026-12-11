@@ -303,14 +303,16 @@ public partial class Sandbox3D
         return true;
     }
 
-    private void UpdateSitePreview(Vector2 pixel)
+    private bool UpdateSitePreview(Vector2 pixel)
     {
         var point = SiteAt(pixel);
         _sitePreview.Visible = point.HasValue;
-        if (point is not { } site) return;
+        if (point is not { } site) return false;
         _sitePreview.Position = Display(site) + Vector3.Up * 0.045f;
         _sitePreview.Quaternion = new Quaternion(Vector3.Up, _terrain.NormalAt(site));
-        _siteMaterial.AlbedoColor = SiteClear(site) ? new("#80efb970") : new("#ff8c7770");
+        bool valid = SelectedActor is not null && SiteClear(site);
+        _siteMaterial.AlbedoColor = valid ? new("#80efb970") : new("#ff8c7770");
+        return valid;
     }
 
     private void PlaceBarracks(Vector2 pixel)

@@ -12,7 +12,7 @@ internal sealed class BaseMatchScenario(UnitCatalog catalog)
     private static readonly (string Type, float X, float Y)[] Start =
     [
         ("match-depot", 10.5f, 13), ("match-mine", 6.5f, 8.5f),
-        ("match-truck", 10, 8.5f), ("match-engineer", 13, 11)
+        ("match-truck", 10, 8.5f), ("match-engineer", 13, 11), ("rifleman", 14.5f, 9.5f)
     ];
 
     public NavigationGrid Grid { get; } = MakeGrid();

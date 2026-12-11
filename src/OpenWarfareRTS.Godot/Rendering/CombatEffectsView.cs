@@ -11,6 +11,7 @@ public sealed partial class CombatEffectsView
     private readonly EffectCatalog _effects;
     private readonly ModelDefinition?[] _models;
     private readonly List<WorldEvent> _events = [];
+    private readonly FiringEffectsView? _firingEffects;
     private readonly ColoredMeshBatch? _bubbles;
     private readonly Dictionary<EntityId, EntityPose> _workSources = [];
     private readonly Dictionary<string, (ColoredMeshBatch Batch, float Aspect)> _projectileSprites = new(StringComparer.Ordinal);
@@ -56,6 +57,11 @@ public sealed partial class CombatEffectsView
             AddProjectileLight(new Vector3(-29, 136, 0), 0.45f);
         }
         _hasMountedRockets = effects.Weapons.Values.Any(style => style.MountedRocket is not null);
+        if (effects.Weapons.Values.Any(style => style.SmallArms is not null || style.ProjectileEffects is not null))
+        {
+            _firingEffects = new(dynamicLights: false);
+            Node.AddChild(_firingEffects.Node);
+        }
         if (effects.Weapons.Values.Any(style => style.BubbleTrail))
         {
             _bubbles = CreateBubbles();
@@ -68,22 +74,23 @@ public sealed partial class CombatEffectsView
     public void Clear()
     {
         _events.Clear();
-        _puffs.Clear();
+        _smoke.Clear();
         _bubbleTrail.Clear();
         _lastSmokeTick = -1;
     }
     public void Apply(ReadOnlySpan<ProjectilePose> shots, float alpha, long tick, float flightSurface = 0,
         FrameExchange.FrameLease? observation = null, bool reliefProjection = false,
-        ReadOnlySpan<EntityPose> actors = default, ReadOnlySpan<WeaponPose> weapons = default, Vector3? cameraBack = null)
+        ReadOnlySpan<EntityPose> actors = default, ReadOnlySpan<WeaponPose> weapons = default, Vector3? cameraBack = null, int tickRate = 25)
     {
         alpha = Math.Clamp(alpha, 0, 1);
         _rounds.Clear(); _beams.Clear(); _impacts.Clear(); ProjectileCount = shots.Length;
+        _firingEffects?.BeginFrame();
         foreach (var sprite in _projectileSprites.Values) sprite.Batch.Clear();
         foreach (var model in _projectileModels.Values) model.Batch.Clear();
-        if (tick < _lastSmokeTick) { _puffs.Clear(); _bubbleTrail.Clear(); }
+        if (tick < _lastSmokeTick) { _smoke.Clear(); _bubbleTrail.Clear(); }
         bool emitTrail = tick != _lastSmokeTick;
         _lastSmokeTick = tick;
-        double time = tick + alpha;
+        double time = (double)tick + alpha;
         var eye = cameraBack ?? Vector3.Up;
         if (_hasMountedRockets) ApplyMountedRockets(actors, weapons, tick, alpha, eye);
         foreach (var shot in shots)
@@ -149,11 +156,20 @@ public sealed partial class CombatEffectsView
             }
             else if (weapon.Projectile == ProjectileKind.Missile)
             {
-                if (emitTrail) EmitSmoke(point - forward * size, style, time);
+                var tail = point - forward * size;
+                _firingEffects?.DrawExhaust(tail, forward, style, time, shot.Id, eye);
+                if (emitTrail) _smoke.Emit(tail, shot.Current, style, time);
             }
-            else if (!handThrown) Beam(previous, point, (float)style.BeamWidth, Color(style.Color, 0.5f));
+            else if (style.ProjectileEffects is null && !handThrown)
+                Beam(previous, point, (float)style.BeamWidth, Color(style.Color, 0.5f));
+            else if (weapon.Projectile == ProjectileKind.Cannon && weapon.Trajectory is (ProjectileTrajectory.Direct or ProjectileTrajectory.Planar) &&
+                style.ProjectileEffects is { FlashSize: > 0 })
+            {
+                float streak = Math.Min(previous.DistanceTo(point), size * 2.7f);
+                Beam(point - forward * streak, point, (float)style.BeamWidth * 0.55f, Color(style.Color, 0.56f));
+            }
         }
-        PublishSmoke(time);
+        _smoke.Publish(time, observation);
         PublishBubbles(time, observation);
         _workSources.Clear();
         bool sourcesLoaded = false;
@@ -161,16 +177,19 @@ public sealed partial class CombatEffectsView
         for (int read = 0; read < _events.Count; read++)
         {
             var value = _events[read];
-            if (observation is { FogCellSize: > 0 } fog)
-            {
-                var point = value.Kind == WorldEventKind.WeaponFired ? value.SourcePosition : value.Position;
-                if (point.X < 0 || point.X >= fog.FogWidth || point.Y < 0 || point.Y >= fog.FogDepth ||
-                    fog.FogStates[point.Y / fog.FogCellSize * fog.FogColumns + point.X / fog.FogCellSize] != OpenWarfareRTS.Core.Visibility.CellVisibility.Visible) continue;
-            }
+            if (!FiringEffectsView.Visible(observation, value.Kind == WorldEventKind.WeaponFired ? value.SourcePosition : value.Position))
+                continue;
             var style = Style(value.UnitType, value.Mount);
-            double age = time - value.Tick; if (age >= style.DurationTicks) continue;
+            var weapon = _units.Units[value.UnitType].Weapons[value.Mount].Weapon;
+            bool smallArms = style.SmallArms is not null && value.Kind == WorldEventKind.WeaponFired &&
+                weapon is { Projectile: ProjectileKind.Hitscan, Effect: WeaponEffect.Damage };
+            bool projectileLaunch = style.ProjectileEffects is not null && value.Kind == WorldEventKind.WeaponFired &&
+                weapon.Projectile != ProjectileKind.Hitscan;
+            double age = time - value.Tick;
+            double duration = smallArms || projectileLaunch ? FiringEffectsView.LaunchLifetime(style) * tickRate : style.DurationTicks;
+            if (age >= duration) continue;
             _events[write++] = value; if (age < 0) continue;
-            float phase = (float)(age / style.DurationTicks); var weapon = _units.Units[value.UnitType].Weapons[value.Mount].Weapon;
+            float phase = (float)(age / style.DurationTicks);
             if (value.Kind == WorldEventKind.WeaponFired)
             {
                 if (weapon.ConsumesSource || style.BubbleTrail) continue;
@@ -189,13 +208,33 @@ public sealed partial class CombatEffectsView
                         sourcePoint = WorkSource(actor, value.Position, alpha);
                 }
                 var source = Position(sourcePoint);
-                if (value.Departure.Tick > 0 && LaunchVisual(value.UnitType, value.Mount, value.Departure, style, Vector3.Forward) is { } launch)
+                var direction = source.DirectionTo(Position(value.Position));
+                if (weapon.VerticalLaunchTicks > 0) direction = Vector3.Up;
+                if (direction == Vector3.Zero) direction = Vector3.Forward;
+                if (value.Departure.Tick > 0 && LaunchVisual(value.UnitType, value.Mount, value.Departure, style, direction) is { } launch)
+                {
                     source = style.MountedRocket is null ? launch.Center : launch.Center - launch.Direction * (float)style.Size;
+                    direction = launch.Direction;
+                }
+                else if (smallArms) source.Y += (float)style.SmallArms!.FallbackMuzzleHeight;
                 if (!reliefProjection) source.Z -= Lift(sourcePoint.Elevation, HoverEndpoints.Source, value.Hover, flightSurface);
+                if (projectileLaunch)
+                {
+                    _firingEffects!.DrawProjectileLaunch(source, direction, style, (float)(age / tickRate), eye);
+                    continue;
+                }
                 if (weapon.Projectile == ProjectileKind.Hitscan)
                 {
                     var target = Position(value.Position);
                     if (!reliefProjection) target.Z -= Lift(value.Position.Elevation, HoverEndpoints.Target, value.Hover, flightSurface);
+                    if (smallArms)
+                    {
+                        if (value.TargetEntity != default && (value.Hover & HoverEndpoints.Target) == 0)
+                            target += Vector3.Up * 0.32f;
+                        _firingEffects!.DrawShot(source, target, style, (float)(age / tickRate), eye,
+                            FiringEffectsView.VisibleFraction(observation, sourcePoint, value.Position));
+                        continue;
+                    }
                     Beam(source, target, (float)style.BeamWidth, Color(style.Color, 1 - phase));
                 }
                 _impacts.Add(source, new(0.25f * (1 - phase), 0.05f, 0.25f * (1 - phase)), 0, Color(style.Color, 1 - phase));
@@ -205,10 +244,13 @@ public sealed partial class CombatEffectsView
                 float size = (float)style.ImpactSize * (0.3f + phase);
                 var target = Position(value.Position);
                 if (!reliefProjection) target.Z -= Lift(value.Position.Elevation, HoverEndpoints.Target, value.Hover, flightSurface);
-                _impacts.Add(target, new(size * 2, 0.08f, size * 2), 0, Color(style.ImpactColor, 1 - phase));
+                if (style.ProjectileEffects is not null && !style.BubbleTrail)
+                    _firingEffects!.DrawProjectileImpact(target, style, phase, eye);
+                else _impacts.Add(target, new(size * 2, 0.08f, size * 2), 0, Color(style.ImpactColor, 1 - phase));
             }
         }
         if (write < _events.Count) _events.RemoveRange(write, _events.Count - write);
+        _firingEffects?.Publish();
         _rounds.Publish(); _beams.Publish(); _impacts.Publish();
         foreach (var sprite in _projectileSprites.Values) sprite.Batch.Publish();
         foreach (var model in _projectileModels.Values) model.Batch.Publish();

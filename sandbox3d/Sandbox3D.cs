@@ -87,7 +87,7 @@ public partial class Sandbox3D : Node3D
             _blueMesh = RingMesh(new Color("#80bbff"));
             _goal = new MeshInstance3D { Mesh = RingMesh(new Color("#ffe184")), Visible = false };
             AddChild(_goal);
-            CreateProjectileBatch();
+            CreateCombatEffects(catalog, EffectCatalog.Load([ReadContent("res://effects.yaml")]));
             if (_ridgeCombat)
                 AddChild(new MeshInstance3D
                 {
@@ -102,7 +102,10 @@ public partial class Sandbox3D : Node3D
             _overlay = new RtsOverlay { ShowCursor = false };
             layer.AddChild(_overlay.WorldAnnotations);
             _overlay.WorldAnnotations.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-            layer.AddChild(_overlay);
+            var cursorLayer = new CanvasLayer { Layer = 20 };
+            AddChild(cursorLayer);
+            cursorLayer.AddChild(_overlay);
+            CreateGroundCursor();
             var hints = new Label
             {
                 Position = new Vector2(16, 12),
@@ -131,6 +134,8 @@ public partial class Sandbox3D : Node3D
             {
                 VerifyMixedRelief(catalog);
                 VerifyRidgeCombat();
+                VerifySmallArms(catalog, "rifleman", 3);
+                VerifySmallArms(catalog, "sniper", 1);
             }
             if (verifyDrive)
             {
@@ -165,11 +170,20 @@ public partial class Sandbox3D : Node3D
             if (frame is null) return;
 
             float alpha = _verify || _verifyBase ? 1 : RenderAlpha(frame, Stopwatch.GetTimestamp());
-            UpdateActors(frame.Poses, frame.Weapons, alpha, frame.Tick);
-            UpdateProjectiles(frame.Projectiles, alpha);
+            UpdateActors(frame.Poses, frame.Weapons, alpha, frame.Tick, frame.TickRate);
             while (_session.TryReadEvent(out var e))
+            {
+                if (frame.Viewer != 0)
+                {
+                    if (e.ForViewer(frame.Viewer) is not { } filtered) continue;
+                    e = filtered;
+                }
+                AcceptFiringEvent(e);
                 if (_baseMatch is not null) UpdateBaseNotice(e);
+            }
+            UpdateFiringEffects(frame, alpha);
             if (_baseMatch is not null) UpdateBaseHud(frame);
+            if (!_verify && !_verifyBase) UpdateCommandCursor(delta);
             if (_verify) VerifyControls(frame);
             if (_verifyBase) VerifyBaseMatch(frame);
         }
@@ -179,7 +193,7 @@ public partial class Sandbox3D : Node3D
     private static float RenderAlpha(FrameExchange.FrameLease frame, long now) =>
         (float)Math.Clamp(Stopwatch.GetElapsedTime(frame.Timestamp, now).TotalSeconds * frame.TickRate, 0, 1);
 
-    private void UpdateActors(ReadOnlySpan<EntityPose> poses, ReadOnlySpan<WeaponPose> weapons, float alpha, long tick)
+    private void UpdateActors(ReadOnlySpan<EntityPose> poses, ReadOnlySpan<WeaponPose> weapons, float alpha, long tick, int tickRate)
     {
         _displayed.Clear();
         foreach (var pose in poses)
@@ -195,7 +209,7 @@ public partial class Sandbox3D : Node3D
                 _actors.Add(pose.Id, actor);
             }
             var weapon = pose.WeaponCount == 0 ? default : weapons[pose.WeaponOffset];
-            actor.Apply(pose, alpha, _terrain, tick, weapon);
+            actor.Apply(pose, alpha, _terrain, tick, weapon, tickRate);
             if (previousOwner != actor.Owner) UpdateMarker(pose.Id, actor);
         }
         _removed.Clear();
@@ -213,6 +227,7 @@ public partial class Sandbox3D : Node3D
 
     private void UpdateStatus()
     {
+        _cursorRefresh = 0;
         foreach (var (id, view) in _actors) UpdateMarker(id, view);
         _status.Text = _groundAction switch
         {
@@ -237,6 +252,7 @@ public partial class Sandbox3D : Node3D
     public override void _ExitTree()
     {
         GetWindow().FocusExited -= CancelDrag;
+        if (_overlay is { ShowCursor: true }) Input.MouseMode = Input.MouseModeEnum.Visible;
         _session?.Dispose();
         _session = null;
     }

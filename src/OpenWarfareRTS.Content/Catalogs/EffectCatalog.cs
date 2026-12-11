@@ -5,9 +5,14 @@ using DeclarativeContent;
 namespace OpenWarfareRTS.Content;
 
 public sealed record MountedRocketStyle(double ChassisOffset, double TailOffset, double Height, double LaunchPitch, bool FollowsBody);
+public sealed record SmallArmsStyle(double FlashSize, double TracerLength, double TracerSpeed, double LightEnergy,
+    double FallbackMuzzleHeight);
+public sealed record ProjectileEffectStyle(double FlashSize, double FlashSeconds, double MuzzleSmokeSize,
+    double ImpactSmokeSize, double ExhaustLength, double LightEnergy);
 public sealed record EffectStyle(double[] Color, double Size, double[] ImpactColor, double ImpactSize, int DurationTicks,
     double BeamWidth, string? ProjectileTexture = null, double SmokeSize = 0.12, int SmokeTicks = 15,
-    MountedRocketStyle? MountedRocket = null, string? ProjectileModel = null, bool BubbleTrail = false);
+    MountedRocketStyle? MountedRocket = null, string? ProjectileModel = null, bool BubbleTrail = false,
+    SmallArmsStyle? SmallArms = null, ProjectileEffectStyle? ProjectileEffects = null);
 
 /// <summary>Adapter-only presentation keyed by semantic weapon ID; excluded from gameplay hashes.</summary>
 public sealed class EffectCatalog
@@ -32,9 +37,15 @@ public sealed class EffectCatalog
             var rocket = o.MountedRocket;
             if (rocket is not null && o.ProjectileTexture is null && o.ProjectileModel is null)
                 throw node.Error(id + ".Effect.MountedRocket", "A mounted rocket requires a projectile texture or model.");
+            var smallArms = o.SmallArms;
+            var projectile = o.ProjectileEffects;
             result.Add(id, new(o.Color, o.Size, o.ImpactColor, o.ImpactSize, o.DurationTicks, o.BeamWidth, o.ProjectileTexture,
                 o.SmokeSize, o.SmokeTicks, rocket is null ? null :
-                new(rocket.ChassisOffset, rocket.TailOffset, rocket.Height, rocket.LaunchPitch, rocket.FollowsBody), o.ProjectileModel, o.BubbleTrail));
+                new(rocket.ChassisOffset, rocket.TailOffset, rocket.Height, rocket.LaunchPitch, rocket.FollowsBody), o.ProjectileModel, o.BubbleTrail,
+                smallArms is null ? null : new(smallArms.FlashSize, smallArms.TracerLength, smallArms.TracerSpeed,
+                    smallArms.LightEnergy, smallArms.FallbackMuzzleHeight),
+                projectile is null ? null : new(projectile.FlashSize, projectile.FlashSeconds, projectile.MuzzleSmokeSize,
+                    projectile.ImpactSmokeSize, projectile.ExhaustLength, projectile.LightEnergy)));
         }
         return new(result);
     }
@@ -49,9 +60,28 @@ public sealed class EffectCatalog
         public string? ProjectileTexture { get; set; }
         public string? ProjectileModel { get; set; }
         public bool BubbleTrail { get; set; }
+        public SmallArmsOptions? SmallArms { get; set; }
+        public ProjectileEffectOptions? ProjectileEffects { get; set; }
         [Range(0.01, 4)] public double SmokeSize { get; set; } = 0.12;
         [Range(1, 120)] public int SmokeTicks { get; set; } = 15;
         public RocketOptions? MountedRocket { get; set; }
+    }
+    private sealed class SmallArmsOptions
+    {
+        [Range(0.01, 2)] public double FlashSize { get; set; } = 0.3;
+        [Range(0.01, 4)] public double TracerLength { get; set; } = 0.8;
+        [Range(1.0, 256.0)] public double TracerSpeed { get; set; } = 38;
+        [Range(0.0, 4.0)] public double LightEnergy { get; set; }
+        [Range(0.0, 8.0)] public double FallbackMuzzleHeight { get; set; }
+    }
+    private sealed class ProjectileEffectOptions
+    {
+        [Range(0.0, 8.0)] public double FlashSize { get; set; }
+        [Range(0.02, 0.5)] public double FlashSeconds { get; set; } = 0.1;
+        [Range(0.0, 8.0)] public double MuzzleSmokeSize { get; set; }
+        [Range(0.0, 16.0)] public double ImpactSmokeSize { get; set; }
+        [Range(0.0, 8.0)] public double ExhaustLength { get; set; }
+        [Range(0.0, 4.0)] public double LightEnergy { get; set; }
     }
     private sealed class RocketOptions
     {

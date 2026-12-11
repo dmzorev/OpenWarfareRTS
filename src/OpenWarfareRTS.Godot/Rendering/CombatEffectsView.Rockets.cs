@@ -6,13 +6,10 @@ namespace OpenWarfareRTS.Godot.Rendering;
 
 public sealed partial class CombatEffectsView
 {
-    private const int MaxSmokePuffs = 4096;
     private const uint ProjectileLightingLayer = 1u << 19;
-    private readonly record struct SmokePuff(Vector3 Position, float Size, double Start, int Duration);
 
     private readonly bool _hasMountedRockets;
-    private readonly List<SmokePuff> _puffs = [];
-    private readonly ColoredMeshBatch _smoke = SmokeBatch();
+    private readonly RocketSmokeView _smoke = new();
     private long _lastSmokeTick = -1;
 
     private void ApplyMountedRockets(ReadOnlySpan<EntityPose> actors, ReadOnlySpan<WeaponPose> weapons, long tick, float alpha, Vector3 eye)
@@ -174,50 +171,5 @@ public sealed partial class CombatEffectsView
         }
         right = right.LengthSquared() > 0.0001f ? right.Normalized() : Vector3.Right;
         return new(right, right.Cross(flight), -flight);
-    }
-
-    private static ColoredMeshBatch SmokeBatch()
-    {
-        var texture = new GradientTexture2D
-        {
-            Width = 32, Height = 32, Fill = GradientTexture2D.FillEnum.Radial,
-            FillFrom = new(0.5f, 0.5f), FillTo = new(1, 0.5f),
-            Gradient = new Gradient
-            {
-                Offsets = [0, 0.45f, 1],
-                Colors = [Colors.White, new(1, 1, 1, 0.6f), new(1, 1, 1, 0)]
-            }
-        };
-        var material = new StandardMaterial3D
-        {
-            AlbedoTexture = texture, BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled, BillboardKeepScale = true,
-            VertexColorUseAsAlbedo = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha
-        };
-        return new(new QuadMesh { Size = Vector2.One }, "RocketSmoke", material);
-    }
-
-    private void EmitSmoke(Vector3 tail, EffectStyle style, double time)
-    {
-        if (_puffs.Count < MaxSmokePuffs) _puffs.Add(new(tail, (float)style.SmokeSize, time, style.SmokeTicks));
-    }
-
-    private void PublishSmoke(double time)
-    {
-        _smoke.Clear();
-        int write = 0;
-        for (int read = 0; read < _puffs.Count; read++)
-        {
-            var puff = _puffs[read];
-            float age = (float)((time - puff.Start) / puff.Duration);
-            if (age >= 1) continue;
-            _puffs[write++] = puff;
-            age = Math.Max(0, age);
-            float size = puff.Size * (1 + age * 1.9f);
-            var color = new Color(0.66f + 0.16f * (1 - age), 0.64f + 0.11f * (1 - age), 0.61f, 0.78f * (1 - age) * (1 - age));
-            _smoke.Add(puff.Position + Vector3.Up * (age * puff.Size), Vector3.One * size, 0, color);
-        }
-        if (write < _puffs.Count) _puffs.RemoveRange(write, _puffs.Count - write);
-        _smoke.Publish();
     }
 }

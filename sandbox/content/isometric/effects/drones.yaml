@@ -1,5 +1,6 @@
 ring-drone-gun:
   Inherits: tiltrotor-autogun
+  Effect: { SmallArms: { FlashSize: 0.34, TracerLength: 0.72, TracerSpeed: 39 } }
 
 drone-dropped-grenade:
   Inherits: rifleman-grenade

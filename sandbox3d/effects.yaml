@@ -1,0 +1,42 @@
+rifleman:
+  Effect:
+    Color: [1, 0.78, 0.47]
+    ImpactColor: [0.62, 0.51, 0.36]
+    ImpactSize: 0.16
+    BeamWidth: 0.018
+    SmallArms: { FlashSize: 0.32, TracerLength: 0.62, LightEnergy: 0.65 }
+
+sniper-rifle:
+  Inherits: rifleman
+  Effect:
+    ImpactSize: 0.21
+    BeamWidth: 0.020
+    SmallArms: { FlashSize: 0.29, TracerLength: 1.15, TracerSpeed: 69, LightEnergy: 0.55 }
+
+ridge-direct:
+  Effect:
+    Color: [1, 0.73, 0.41]
+    ImpactColor: [0.98, 0.50, 0.20]
+    Size: 0.095
+    ImpactSize: 0.56
+    DurationTicks: 9
+    ProjectileEffects: { FlashSize: 0.63, MuzzleSmokeSize: 0.46, ImpactSmokeSize: 0.76, LightEnergy: 1.25 }
+
+ridge-arc:
+  Inherits: ridge-direct
+  Effect:
+    Size: 0.13
+    ImpactSize: 0.94
+    DurationTicks: 14
+    ProjectileEffects: { FlashSize: 0.88, FlashSeconds: 0.13, MuzzleSmokeSize: 0.72, ImpactSmokeSize: 1.28, LightEnergy: 1.8 }
+
+rocketeer-missile:
+  Effect:
+    Color: [1, 0.60, 0.25]
+    ImpactColor: [1, 0.46, 0.18]
+    Size: 0.16
+    ImpactSize: 0.74
+    DurationTicks: 11
+    SmokeSize: 0.14
+    SmokeTicks: 16
+    ProjectileEffects: { FlashSize: 0.36, MuzzleSmokeSize: 0.41, ImpactSmokeSize: 1, ExhaustLength: 0.44, LightEnergy: 1 }

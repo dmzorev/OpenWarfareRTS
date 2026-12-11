@@ -33,7 +33,7 @@ public partial class Sandbox3D
                     }
                     else
                         UpdateDrag(motion.Position);
-                    if (_placingBarracks) UpdateSitePreview(motion.Position);
+                    if ((_verify || _verifyBase) && _placingBarracks) UpdateCursorAt(motion.Position);
                     break;
                 case InputEventMouseButton button when HandleMouse(button):
                 case InputEventKey { Pressed: true, Echo: false } key when HandleKey(key):
@@ -291,28 +291,46 @@ public partial class Sandbox3D
 
     private bool TryContextOrder(Vector2 pixel, bool queued)
     {
-        if (SelectedActor is not { } selected || _baseMatch is null) return false;
+        if (SelectedActor is not { } selected) return false;
         var friendly = Pick(pixel);
-        if (!_actors.TryGetValue(friendly, out var target)) return false;
+        switch (WorkCursor(friendly))
+        {
+            case RtsCursor.Harvest:
+                StartHarvest(selected.Pose.Id, friendly);
+                return true;
+            case RtsCursor.Build:
+                _session!.Submit(CommandKind.BuildSite, entity: selected.Pose.Id, targetEntity: friendly, queued: queued);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private RtsCursor? WorkCursor(EntityId friendly)
+    {
+        if (_baseMatch is null || SelectedActor is not { } selected || !_actors.TryGetValue(friendly, out var target))
+            return null;
         var type = _baseCatalog.Units[selected.Type];
         if (type.Supply?.Role == SupplyRole.Truck && _baseCatalog.Units[target.Type].Supply?.Role == SupplyRole.Mine &&
             target.Pose.Supply.Amount > 0)
-        {
-            StartHarvest(selected.Pose.Id, friendly);
-            return true;
-        }
-        if (type.ConstructionRange <= 0 || !target.Pose.Construction.Active) return false;
-        _session!.Submit(CommandKind.BuildSite, entity: selected.Pose.Id, targetEntity: friendly, queued: queued);
-        return true;
+            return RtsCursor.Harvest;
+        return type.ConstructionRange > 0 && target.Pose.Construction.Active ? RtsCursor.Build : null;
     }
 
     private bool IssueGroundOrder(UnitActionKind action, Vector2 pixel, bool queued, bool contextual = false)
     {
-        if (_selection.Count == 0 || !ViewRect.HasPoint(pixel)) return false;
-        var target = contextual || action == UnitActionKind.AttackMove ? Pick(pixel, hostile: true) : default;
-        if (target != default && RallyProducer is null && CanIssueOrder(UnitActionKind.Attack))
-            return SubmitOrder(UnitActionKind.Attack, default, target, queued);
-        return _terrain.Pick(_camera, pixel) is { } destination && SubmitOrder(action, destination, default, queued);
+        var (target, point) = ResolveGroundOrder(action, pixel, contextual);
+        return target != default ? SubmitOrder(UnitActionKind.Attack, default, target, queued) :
+            point is { } destination && SubmitOrder(action, destination, default, queued);
+    }
+
+    private (EntityId Target, WorldPosition? Point) ResolveGroundOrder(UnitActionKind action, Vector2 pixel, bool contextual)
+    {
+        if (_selection.Count == 0 || !ViewRect.HasPoint(pixel)) return default;
+        if ((contextual || action == UnitActionKind.AttackMove) && RallyProducer is null &&
+            CanIssueOrder(UnitActionKind.Attack) && Pick(pixel, hostile: true) is { Value: > 0 } target)
+            return (target, null);
+        return (default, CanIssueOrder(action) ? _terrain.Pick(_camera, pixel) : null);
     }
 
     private bool SubmitOrder(UnitActionKind action, WorldPosition destination, EntityId target, bool queued)

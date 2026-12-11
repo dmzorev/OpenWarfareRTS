@@ -1,21 +1,26 @@
 fighter-missile:
-  Inherits: missile
+  Inherits: anti-air-missile
 
 attack-aircraft-autocannon:
   Inherits: autocanon
 
 tiltrotor-autogun:
   Inherits: rifle
+  Effect: { SmallArms: { FlashSize: 0.53, TracerLength: 1.12, TracerSpeed: 49 } }
 
 tiltrotor-missile:
   Inherits: missile
 
 bomber-bomb:
   Inherits: cannon
-  Effect: { Size: 0.30, ImpactSize: 1.15 }
+  Effect:
+    Size: 0.30
+    ImpactSize: 1.15
+    ProjectileEffects: { FlashSize: 0, MuzzleSmokeSize: 0, ImpactSmokeSize: 1.45 }
 
 interceptor-missile:
   Inherits: fighter-missile
 
 attack-aircraft-rockets:
   Inherits: missile
+  Effect: { ProjectileEffects: { FlashSize: 0.39, MuzzleSmokeSize: 0.14, ExhaustLength: 0.34 } }

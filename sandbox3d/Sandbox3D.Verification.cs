@@ -23,6 +23,63 @@ public partial class Sandbox3D
     private bool _climbed, _descended, _reachedFirstGoal;
     private bool _rocketRan, _rocketAimed;
 
+    private void VerifySmallArms(UnitCatalog catalog, string unitId, int burst)
+    {
+        int shooter = Array.FindIndex(catalog.Units.ToArray(), unit => unit.Id == unitId);
+        int scout = Array.FindIndex(catalog.Units.ToArray(), unit => unit.Id == "scout");
+        using var world = new SimulationWorld(catalog.Units, 12 * CellSize, 12 * CellSize);
+        var source = world.AddInitialUnit(shooter, new(3 * CellSize, 5 * CellSize), 1);
+        var target = world.AddInitialUnit(scout, new(6 * CellSize, 5 * CellSize), 2);
+        var view = new ActorView(_models[shooter], shooter);
+        AddChild(view.Node);
+        try
+        {
+            var frames = new FrameExchange();
+            var player = (AnimationPlayer)view.Node.FindChild("AnimationPlayer", recursive: true, owned: false);
+            var flashes = _firingEffects.Node.GetNode<MultiMeshInstance3D>("MuzzleFlashes").Multimesh;
+            var tracers = _firingEffects.Node.GetNode<MultiMeshInstance3D>("BulletTracers").Multimesh;
+            var impacts = _firingEffects.Node.GetNode<MultiMeshInstance3D>("BulletImpacts").Multimesh;
+            var shots = new List<long>();
+            world.Step([new(1, 0, 1, CommandKind.AttackTarget, source, TargetEntity: target)]);
+            while (world.Tick < 24)
+            {
+                bool fired = false;
+                foreach (var e in world.Events)
+                {
+                    if (e.Kind != WorldEventKind.WeaponFired || e.Entity != source) continue;
+                    shots.Add(e.Tick);
+                    AcceptFiringEvent(e);
+                    fired = true;
+                }
+                Check(frames.TryPublish(world), "Could not publish the rifle scenario.");
+                using var frame = frames.AcquireLatest()!;
+                var pose = ActorPose(frame.Poses, source);
+                var mount = frame.Weapons[pose.WeaponOffset];
+                view.Apply(pose, 0, _terrain, frame.Tick, mount, frame.TickRate);
+                UpdateFiringEffects(frame, 0);
+                if (fired)
+                {
+                    Check(player.AssignedAnimation == "MixFire" && player.CurrentAnimationPosition == 0 &&
+                        flashes.VisibleInstanceCount == 1 && tracers.VisibleInstanceCount == 1,
+                        "A bullet in the burst did not restart recoil and emit its own flash and tracer.");
+                    Check(Vector3.Right.Dot(view.Node.Basis.Z) > 0.99f, "The muzzle did not face the target.");
+                }
+                world.Step();
+            }
+            Check(shots.Count == burst && shots.Zip(shots.Skip(1)).All(pair => pair.Second - pair.First == 3) &&
+                flashes.VisibleInstanceCount == 0 && tracers.VisibleInstanceCount == 0 && impacts.VisibleInstanceCount == 0,
+                $"{unitId} did not play {burst} shot effects with a finite lifetime.");
+            GD.Print($"Sandbox3D {unitId}: {burst} shot events, aligned aim, recoil and finite effect lifetime.");
+        }
+        finally
+        {
+            view.Node.Free();
+            _firingEvents.Clear();
+            _firingEffects.BeginFrame();
+            _firingEffects.Publish();
+        }
+    }
+
     private void VerifyRidgeCombat()
     {
         using var world = _scenario.CreateRidgeWorld();
@@ -282,10 +339,11 @@ public partial class Sandbox3D
                     break;
                 }
                 Check(_rocketRan && _rocketAimed && weapon.Animation.IsActive(frame.Tick) &&
-                    animation.CurrentAnimation == "RpgFire" && _projectiles.VisibleInstanceCount == 1,
+                    animation.CurrentAnimation == "RpgFire" && _projectiles.Node.Multimesh.VisibleInstanceCount == 1,
                     $"Rocketeer at tick {frame.Tick}: run={_rocketRan}, windup={_rocketAimed}, " +
                     $"firing={weapon.Animation.IsActive(frame.Tick)}, animation={animation.CurrentAnimation}, " +
-                    $"visible rockets={_projectiles.VisibleInstanceCount}.");
+                    $"visible rockets={_projectiles.Node.Multimesh.VisibleInstanceCount}.");
+                Check(_rocketSmoke.Node.Multimesh.VisibleInstanceCount > 0, "The flying shoulder rocket is missing its smoke trail.");
                 VerifyReplay(frame);
                 GD.Print($"Sandbox3D verified: camera orbit and exact group arrival on the valley slope, RTS controls, ramp detour, rocketeer attack, and replay parity at tick {frame.Tick}.");
                 SetProcess(false);

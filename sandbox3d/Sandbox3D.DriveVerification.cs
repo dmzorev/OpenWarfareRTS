@@ -24,7 +24,7 @@ public partial class Sandbox3D
         using var world = scenario.CreateWorld();
         string result = scenario.Verify(world, (poses, tick) =>
         {
-            UpdateActors(poses, [], 1, tick);
+            UpdateActors(poses, [], 1, tick, world.TickRate);
             foreach (var pose in poses)
             {
                 var node = _actors[pose.Id].Node;

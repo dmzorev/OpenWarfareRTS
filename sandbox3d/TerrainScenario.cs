@@ -21,8 +21,8 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 	private static readonly (string Type, float X, float Y)[] Starts =
 	[
 		("scout", 5, 7.5f), ("scout", 5, 10), ("scout", 3, 8.5f),
-		("tank", 7.5f, 6), ("apc", 8.5f, 8.0f), ("engineer", 6, 12), ("uav-operator", 4, 5), ("sniper", 3.5f, 11.5f),
-		("rocketeer", 2.75f, 5.25f)
+		("tank", 7.5f, 6), ("apc", 8.5f, 8.0f), ("engineer", 6, 12), ("rifleman", 7.5f, 2.75f),
+		("uav-operator", 4, 5), ("sniper", 3.5f, 11.5f), ("rocketeer", 2.75f, 5.25f)
 	];
 
 	public static int UnitCount => Starts.Length + 1;

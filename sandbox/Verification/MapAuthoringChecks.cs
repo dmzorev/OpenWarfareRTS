@@ -161,14 +161,42 @@ public partial class MapAuthoringChecks : Node
         var rifleLaunch = effects.LaunchVisual(unit, fired.Mount, fired.Departure, effectCatalog.Weapons["rifleman"], Vector3.Right);
         Check(rifleLaunch is { } barrel && barrel.Center.IsEqualApprox(muzzleEast),
             "The rifle launch point did not follow the firing direction independently of the body.");
+        effects.Accept(fired); effects.Apply([], 0, shooting.Tick);
+        var tracers = effects.Node.GetNode<MultiMeshInstance3D>("FiringEffects/BulletTracers").Multimesh;
+        var flashes = effects.Node.GetNode<MultiMeshInstance3D>("FiringEffects/MuzzleFlashes").Multimesh;
+        var impacts = effects.Node.GetNode<MultiMeshInstance3D>("FiringEffects/BulletImpacts").Multimesh;
+        Check(tracers.VisibleInstanceCount == 1 && flashes.VisibleInstanceCount == 1 && impacts.VisibleInstanceCount == 0 &&
+            effects.Node.GetNode<MultiMeshInstance3D>("Tracers").Multimesh.VisibleInstanceCount == 0,
+            "A rifle shot should start with the dedicated flash and tracer.");
         if (graphics)
         {
-            effects.Accept(fired); effects.Apply([], 0, shooting.Tick);
-            var tracers = effects.Node.GetNode<MultiMeshInstance3D>("Tracers").Multimesh;
             var trace = tracers.GetInstanceTransform(0);
-            Check(tracers.VisibleInstanceCount == 1 && (trace.Origin + trace.Basis.Z / 2).IsEqualApprox(muzzleEast),
-                "The rendered tracer did not start at the muzzle.");
+            Check((trace.Origin - trace.Basis.X / 2).IsEqualApprox(muzzleEast) && trace.Basis.X.Length() < 1,
+                "The short rendered tracer did not start at the muzzle.");
         }
+        effects.Apply([], 0, shooting.Tick + 3);
+        Check(tracers.VisibleInstanceCount == 0 && flashes.VisibleInstanceCount == 0 && impacts.VisibleInstanceCount == 1,
+            "The impact should follow the flash and tracer.");
+        effects.Apply([], 0, shooting.Tick + 8);
+        Check(impacts.VisibleInstanceCount == 0 && effects.ActiveEffects == 0, "Expired shots should leave no effect.");
+        var profiles = new FiringEffectsView(dynamicLights: false);
+        AddChild(profiles.Node);
+        var shortTracer = profiles.Node.GetNode<MultiMeshInstance3D>("BulletTracers").Multimesh;
+        var bulletImpact = profiles.Node.GetNode<MultiMeshInstance3D>("BulletImpacts").Multimesh;
+        var pistol = effectCatalog.Weapons["operator-pistol"];
+        var sniper = effectCatalog.Weapons["sniper-rifle"];
+        var autocannon = effectCatalog.Weapons["autocanon"];
+        profiles.BeginFrame();
+        profiles.DrawShot(Vector3.Zero, Vector3.Right * 5, pistol, 0.09f, Vector3.Up);
+        profiles.DrawShot(Vector3.Zero, Vector3.Right * 5, sniper, 0.09f, Vector3.Up);
+        profiles.Publish();
+        Check(shortTracer.VisibleInstanceCount == 1 && bulletImpact.VisibleInstanceCount == 1 &&
+            Mathf.IsEqualApprox(shortTracer.Buffer[0], (float)pistol.SmallArms!.TracerLength),
+            "The pistol should still show its short tracer when the faster rifle shot reaches the target.");
+        Check(autocannon.SmallArms!.TracerLength > sniper.SmallArms!.TracerLength &&
+            effectCatalog.Weapons["bastion-laser"].SmallArms is null && effectCatalog.Weapons["bastion-railgun"].SmallArms is null,
+            "Autocannon and energy weapon effects must retain their separate profiles.");
+        profiles.Node.Free();
         GD.Print("OPENRTS_GRENADE_RELEASE:PASS windup, release, arc, cancellation, movement and rifle muzzle");
     }
 
@@ -337,7 +365,7 @@ public partial class MapAuthoringChecks : Node
                 ? view.Node.GetNode<MultiMeshInstance3D>(model.GetFile().GetBaseName()).Multimesh
                 : textures[effects.Weapons[id].ProjectileTexture!]);
         var smoke = view.Node.GetNode<MultiMeshInstance3D>("RocketSmoke").Multimesh;
-        var flashes = view.Node.GetNode<MultiMeshInstance3D>("Impacts").Multimesh;
+        var flashes = view.Node.GetNode<MultiMeshInstance3D>("FiringEffects/MuzzleFlashes").Multimesh;
         var kinds = new HashSet<ProjectileTrajectory>();
         var hits = new HashSet<string>();
         var loaded = new HashSet<string>();
@@ -410,8 +438,14 @@ public partial class MapAuthoringChecks : Node
                     var expected = new Vector3(launch.Origin.X / 1024f,
                         launch.Origin.Elevation / 1024f + SpriteWorldView.OverlayHeight, launch.Origin.Y / 1024f) +
                         new Vector3(offset.X, isometric ? 1.401f : 0, offset.Y) * (float)models.Models[catalog.Presentations[shot.UnitType].Model!].Scale;
-                    bool flashAtMuzzle = Enumerable.Range(0, flashes.VisibleInstanceCount)
-                        .Any(i => Instance(flashes, i).Position.DistanceTo(expected) < 0.001f);
+                    var flashBuffer = flashes.Buffer;
+                    bool flashAtMuzzle = false;
+                    for (int i = 0; i < flashes.VisibleInstanceCount; i++)
+                    {
+                        int n = i * 16;
+                        var right = new Vector3(flashBuffer[n], flashBuffer[n + 4], flashBuffer[n + 8]);
+                        flashAtMuzzle |= (Instance(flashes, i).Position - right * 0.13f).DistanceTo(expected) < 0.001f;
+                    }
                     Check(shotPosition.DistanceTo(expected) < 0.001f && flashAtMuzzle,
                         "The first projectile sprite and the flash must share the rotated muzzle position.");
                     checkedMuzzle = true;

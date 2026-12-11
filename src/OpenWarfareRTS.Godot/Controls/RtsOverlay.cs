@@ -4,7 +4,12 @@ using OpenWarfareRTS.Godot.Rendering;
 
 namespace OpenWarfareRTS.Godot.Controls;
 
-public enum RtsCursor { Default, Select, Inspect, Move, AdjustedMove, Attack, Unavailable, Repair, Enter, Unload, Defend, ForceFire, Rally }
+public enum RtsCursor
+{
+    Default, Select, Inspect, Move, AdjustedMove, Attack, AttackMove, Unavailable,
+    Repair, Enter, Unload, Defend, ForceFire, Rally, Patrol, Follow, Build, Harvest,
+    Upgrade, Capture, Grenade, Ability
+}
 
 /// <summary>Animated vector cursors and marquee; UI time intentionally continues while the match is paused.</summary>
 public partial class RtsOverlay : Control
@@ -23,13 +28,14 @@ public partial class RtsOverlay : Control
     public Texture2D? RadarAtlas { get; set; }
     public ContactDisplayStyle RadarStyle { get; set; } = ContactDisplayStyle.BuildingModels;
     public List<(ContactKnowledge Contact, Vector2 Position)> RadarContacts { get; } = [];
-    private sealed record CursorStyle(Color Color, float Radius, SpriteFrames? Frames, string Sequence, Vector2 Hotspot);
+    private sealed record CursorStyle(Color Color, float Radius, SpriteFrames? Frames, string Sequence, Vector2 Hotspot, RtsCursor Symbol);
     private readonly System.Collections.Generic.Dictionary<string, CursorStyle> _custom = new(StringComparer.Ordinal);
-    public void RegisterCursor(string id, Color color, float radius = 12, SpriteFrames? frames = null, string sequence = "stand", Vector2 hotspot = default)
+    public void RegisterCursor(string id, Color color, float radius = 12, SpriteFrames? frames = null, string sequence = "stand",
+        Vector2 hotspot = default, RtsCursor symbol = RtsCursor.Ability)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         if (radius < 1 || radius > 128 || frames is not null && (!frames.HasAnimation(sequence) || frames.GetFrameCount(sequence) == 0)) throw new ArgumentException("Invalid custom cursor.");
-        _custom[id] = new(color, radius, frames, sequence, hotspot);
+        _custom[id] = new(color, radius, frames, sequence, hotspot, symbol);
     }
     public List<(Vector2[] Points, Color Color)> FieldRings { get; } = [];
     public int FieldRingCount { get; set; }
@@ -109,69 +115,174 @@ public partial class RtsOverlay : Control
         }
     }
 
+    private static readonly Color CursorOutline = new("#111a1e");
+    private static readonly Vector2[] PointerArrow = [new(0, 0), new(1, 21), new(7, 15), new(12, 23), new(16, 21), new(11, 13), new(19, 12)];
+
+    public static Color CursorColor(RtsCursor cursor) => cursor switch
+    {
+        RtsCursor.Move => new("#aaf489"),
+        RtsCursor.AdjustedMove or RtsCursor.AttackMove or RtsCursor.ForceFire or RtsCursor.Unload or RtsCursor.Grenade => new("#ffd483"),
+        RtsCursor.Attack or RtsCursor.Unavailable => new("#ff8b79"),
+        RtsCursor.Select or RtsCursor.Build or RtsCursor.Defend or RtsCursor.Follow or RtsCursor.Patrol => new("#99ecff"),
+        RtsCursor.Repair or RtsCursor.Enter or RtsCursor.Rally => new("#87f2cf"),
+        RtsCursor.Harvest or RtsCursor.Capture => new("#f9e58b"),
+        RtsCursor.Upgrade => new("#d6beff"),
+        _ => new("#f3f5ef")
+    };
+
     public override void _Draw()
     {
         if (!ShowCursor) return;
+        var symbol = Cursor;
+        var color = CursorColor(symbol);
+        float scale = 1;
         if (CustomCursor is { } id && _custom.TryGetValue(id, out var custom))
         {
             if (custom.Frames is { } frames)
             {
-                float total = 0; for (int f = 0; f < frames.GetFrameCount(custom.Sequence); f++) total += frames.GetFrameDuration(custom.Sequence, f);
-                float phase = (_time * (float)frames.GetAnimationSpeed(custom.Sequence)) % total; int frame = 0;
-                while (frame < frames.GetFrameCount(custom.Sequence) - 1 && phase >= frames.GetFrameDuration(custom.Sequence, frame)) { phase -= frames.GetFrameDuration(custom.Sequence, frame); frame++; }
+                int count = frames.GetFrameCount(custom.Sequence);
+                float total = 0;
+                for (int f = 0; f < count; f++) total += frames.GetFrameDuration(custom.Sequence, f);
+                float phase = (_time * (float)frames.GetAnimationSpeed(custom.Sequence)) % total;
+                int frame = 0;
+                while (frame < count - 1 && phase >= frames.GetFrameDuration(custom.Sequence, frame))
+                {
+                    phase -= frames.GetFrameDuration(custom.Sequence, frame);
+                    frame++;
+                }
                 DrawTexture(frames.GetFrameTexture(custom.Sequence, frame), Pointer - custom.Hotspot);
+                return;
             }
-            else
-            { DrawArc(Pointer, custom.Radius + MathF.Sin(_time * 6), _time, _time + MathF.Tau * 0.85f, 40, custom.Color, 2, true);
-                DrawLine(Pointer - new Vector2(5, 0), Pointer + new Vector2(5, 0), custom.Color, 2); DrawLine(Pointer - new Vector2(0, 5), Pointer + new Vector2(0, 5), custom.Color, 2); }
-            return;
+            symbol = custom.Symbol;
+            color = custom.Color;
+            scale = custom.Radius / 12;
         }
-        Vector2 p = Pointer; float pulse = 0.5f + MathF.Sin(_time * 6) * 0.5f;
-        var color = Cursor switch
-        { RtsCursor.Repair => new Color(0.2f, 1, 0.6f), RtsCursor.Attack => new Color(1, 0.25f, 0.18f), RtsCursor.Unavailable => new Color(1, 0.35f, 0.3f),
-            RtsCursor.AdjustedMove or RtsCursor.ForceFire => new Color(1, 0.77f, 0.25f), RtsCursor.Move => new Color(0.35f, 1, 0.55f),
-            RtsCursor.Select => new Color(0.3f, 0.85f, 1), _ => Colors.White };
-        if (Cursor == RtsCursor.Rally)
+
+        DrawSetTransform(Pointer, 0, Vector2.One * scale);
+        var pulse = (MathF.Sin(_time * 6) + 1) * 0.5f;
+        DrawCursorGlyph(symbol, color, pulse);
+        DrawSetTransform(Vector2.Zero);
+    }
+
+    private void DrawCursorGlyph(RtsCursor symbol, Color color, float pulse)
+    {
+        switch (symbol)
         {
-            DrawLine(p + new Vector2(0, 10), p + new Vector2(0, -10), Colors.LimeGreen, 2, true);
-            DrawColoredPolygon([p + new Vector2(0, -10), p + new Vector2(12, -6), p + new Vector2(0, -2)], Colors.LimeGreen);
+            case RtsCursor.Default:
+            case RtsCursor.Select:
+            case RtsCursor.Inspect:
+                DrawColoredPolygon(PointerArrow, color);
+                DrawPolyline([.. PointerArrow, PointerArrow[0]], CursorOutline, 2, true);
+                if (symbol == RtsCursor.Select)
+                    Stroke(color, new(13, 1), new(13, -3), new(17, -3), new(17, 1));
+                else if (symbol == RtsCursor.Inspect)
+                {
+                    Arc(new(18, 1), 4, Mathf.Pi, Mathf.Tau, color);
+                    Arc(new(18, 1), 4, 0, Mathf.Pi, color);
+                    Stroke(color, new(21, 4), new(24, 7));
+                }
+                break;
+            case RtsCursor.Move:
+                Stroke(color, new(-7, -4 - pulse * 2), new(0, 1 - pulse * 2), new(7, -4 - pulse * 2));
+                Stroke(color, new(-7, 3), new(0, 8), new(7, 3));
+                break;
+            case RtsCursor.AdjustedMove:
+                Stroke(color, new(-9, 6), new(-4, 1), new(8, 1));
+                Stroke(color, new(3, -4), new(8, 1), new(3, 6));
+                break;
+            case RtsCursor.Attack:
+                Arc(Vector2.Zero, 7, 0, Mathf.Tau, color);
+                for (int i = 0; i < 4; i++)
+                {
+                    var axis = Vector2.FromAngle(i * Mathf.Pi / 2);
+                    Stroke(color, axis * 5, axis * (12 - pulse * 2));
+                }
+                break;
+            case RtsCursor.AttackMove:
+                Stroke(color, new(-10, -5 - pulse), new(0, 4 - pulse), new(10, -5 - pulse));
+                Stroke(color, new(-5, 6), new(0, 10), new(5, 6));
+                Stroke(color, new(-3, -5), new(3, -5));
+                Stroke(color, new(0, -8), new(0, -2));
+                break;
+            case RtsCursor.ForceFire:
+                Stroke(color, new(-9, 0), new(0, -9), new(9, 0), new(0, 9), new(-9, 0));
+                Stroke(color, new(0, -13 + pulse * 2), new(0, -8));
+                Stroke(color, new(-4, 0), new(4, 0));
+                Stroke(color, new(0, -4), new(0, 4));
+                break;
+            case RtsCursor.Unavailable:
+                Arc(Vector2.Zero, 9, 0, Mathf.Tau, color);
+                Stroke(color, new(-6, 6), new(6, -6));
+                break;
+            case RtsCursor.Repair:
+                Stroke(color, new(-8, -5), new(-8, -1), new(-4, 3), new(-1, 3), new(5, 9), new(9, 5),
+                    new(3, -1), new(3, -4), new(-1, -8), new(-5, -8), new(-2, -4), new(-4, -2), new(-8, -5));
+                break;
+            case RtsCursor.Enter:
+            case RtsCursor.Unload:
+                Stroke(color, new(-2, -8), new(7, -8), new(7, 8), new(-2, 8));
+                float direction = symbol == RtsCursor.Enter ? 1 : -1;
+                float tip = direction * (4 + pulse * 2) - 2;
+                Stroke(color, new(tip - direction * 11, 0), new(tip, 0));
+                Stroke(color, new(tip - direction * 4, -4), new(tip, 0), new(tip - direction * 4, 4));
+                break;
+            case RtsCursor.Defend:
+                Stroke(color, new(0, -9), new(8, -6), new(7, 3), new(0, 10), new(-7, 3), new(-8, -6), new(0, -9));
+                Stroke(color, new(0, -4), new(0, 4));
+                break;
+            case RtsCursor.Rally:
+                Stroke(color, Vector2.Zero, new(0, -14), new(10, -10 - pulse * 2), new(0, -7));
+                Stroke(color, new(-4, 0), new(4, 0));
+                break;
+            case RtsCursor.Patrol:
+                Stroke(color, new(-8, -1), new(-8, -5), new(7, -5), new(3, -9));
+                Stroke(color, new(7, -5), new(3, -1));
+                Stroke(color, new(8, 1), new(8, 5), new(-7, 5), new(-3, 9));
+                Stroke(color, new(-7, 5), new(-3, 1));
+                break;
+            case RtsCursor.Follow:
+                Stroke(color, new(-2, -8), new(6, 0), new(-2, 8));
+                Stroke(color, new(-9, -5), new(-4, 0), new(-9, 5));
+                break;
+            case RtsCursor.Build:
+                Stroke(color, new(-9, 8), new(-9, -1), new(0, -8), new(9, -1), new(9, 8), new(-9, 8));
+                Stroke(color, new(-4, 8), new(-4, 2), new(4, 2), new(4, 8));
+                break;
+            case RtsCursor.Harvest:
+                Stroke(color, new(-9, 0), new(-6, 8), new(6, 8), new(9, 0));
+                Stroke(color, new(-4, -2), new(0, 2), new(4, -2));
+                Stroke(color, new(0, -8 + pulse * 2), new(0, 2));
+                break;
+            case RtsCursor.Upgrade:
+                Stroke(color, new(-8, 4), new(0, -5), new(8, 4));
+                Stroke(color, new(-5, 8), new(0, 2), new(5, 8));
+                break;
+            case RtsCursor.Capture:
+                Stroke(color, new(-9, -4), new(-9, -8), new(-5, -8));
+                Stroke(color, new(5, -8), new(9, -8), new(9, -4));
+                Stroke(color, new(9, 4), new(9, 8), new(5, 8));
+                Stroke(color, new(-5, 8), new(-9, 8), new(-9, 4));
+                Stroke(color, new(-3, 4), new(-3, -5), new(4, -3), new(-3, -1));
+                break;
+            case RtsCursor.Grenade:
+                Arc(new(-1, 2), 6, 0, Mathf.Tau, color);
+                Stroke(color, new(1, -4), new(2, -8), new(6, -8), new(8, -4));
+                break;
+            case RtsCursor.Ability:
+                Stroke(color, new(2, -10), new(-5, 1), new(0, 1), new(-2, 10), new(6, -2), new(1, -2), new(2, -10));
+                break;
         }
-        else if (Cursor == RtsCursor.Defend)
-        {
-            DrawPolyline([p + new Vector2(0, -10), p + new Vector2(8, -7), p + new Vector2(8, 1),
-                p + new Vector2(5, 6), p + new Vector2(0, 10), p + new Vector2(-5, 6),
-                p + new Vector2(-8, 1), p + new Vector2(-8, -7), p + new Vector2(0, -10)],
-                new Color(0.35f, 0.9f, 1), 2, true);
-        }
-        else if (Cursor is RtsCursor.Enter or RtsCursor.Unload)
-        {
-            color = Cursor == RtsCursor.Enter ? new(0.3f, 0.95f, 0.75f) : new(1, 0.78f, 0.28f);
-            DrawRect(new Rect2(p - new Vector2(8, 9), new Vector2(16, 18)), color, false, 2);
-            float direction = Cursor == RtsCursor.Enter ? 1 : -1;
-            Vector2 tip = p + new Vector2(direction * (5 + pulse * 7) - 7, 0);
-            DrawPolyline([tip + new Vector2(-direction * 5, -4), tip, tip + new Vector2(-direction * 5, 4)], color, 2, true);
-            DrawLine(tip, tip - new Vector2(direction * 10, 0), color, 2, true);
-        }
-        else if (Cursor is RtsCursor.Default or RtsCursor.Select or RtsCursor.Inspect)
-        {
-            Vector2[] arrow = [p, p + new Vector2(0, 23), p + new Vector2(6, 17), p + new Vector2(11, 28), p + new Vector2(15, 26), p + new Vector2(10, 15), p + new Vector2(20, 15)];
-            DrawColoredPolygon(arrow, new Color(0.02f, 0.04f, 0.06f, 0.95f)); DrawPolyline([.. arrow, arrow[0]], color, 1.5f, true);
-            if (Cursor != RtsCursor.Default) DrawArc(p + new Vector2(21, 6), 5 + pulse, _time, _time + MathF.PI * 1.5f, 16, color, 1.5f, true);
-        }
-        else if (Cursor == RtsCursor.Unavailable)
-        { DrawArc(p, 10 + pulse, 0, MathF.Tau, 32, color, 2, true); DrawLine(p + new Vector2(-7, 7), p + new Vector2(7, -7), color, 2, true); }
-        else
-        {
-            DrawArc(p, 8 + pulse * 2, _time, _time + MathF.PI * 1.5f, 24, color, 1.5f, true);
-            for (int d = 0; d < 4; d++)
-            {
-                var direction = Vector2.FromAngle(d * MathF.PI / 2);
-                DrawLine(p + direction * 12, p + direction * (18 + pulse * 2), color, 2, true);
-            }
-            if (Cursor == RtsCursor.Repair) { DrawLine(p + new Vector2(-5, 0), p + new Vector2(5, 0), color, 3); DrawLine(p + new Vector2(0, -5), p + new Vector2(0, 5), color, 3); }
-            else if (Cursor is RtsCursor.Attack or RtsCursor.ForceFire) { DrawLine(p - Vector2.One * 4, p + Vector2.One * 4, color, 1.5f); DrawLine(p + new Vector2(-4, 4), p + new Vector2(4, -4), color, 1.5f); }
-            else { DrawLine(p + new Vector2(-4, -2), p + new Vector2(0, 3), color, 2); DrawLine(p + new Vector2(0, 3), p + new Vector2(6, -6), color, 2); }
-            if (Cursor == RtsCursor.AdjustedMove) DrawString(ThemeDB.FallbackFont, p + new Vector2(15, 28), "↪", HorizontalAlignment.Left, -1, 20, color);
-        }
+    }
+
+    private void Stroke(Color color, params Vector2[] points)
+    {
+        DrawPolyline(points, CursorOutline, 5, true);
+        DrawPolyline(points, color, 2.2f, true);
+    }
+
+    private void Arc(Vector2 center, float radius, float start, float end, Color color)
+    {
+        DrawArc(center, radius, start, end, 24, CursorOutline, 5, true);
+        DrawArc(center, radius, start, end, 24, color, 2.2f, true);
     }
 }

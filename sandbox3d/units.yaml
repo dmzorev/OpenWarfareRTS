@@ -3,8 +3,20 @@ scout:
   Movement: { Locomotor: infantry }
   Body: { Radius: 300 }
   Vision: { Radius: 18432 }
+rifleman:
+  Inherits: scout
+  Guard: { Radius: 0 }
+  Armaments:
+    Mounts:
+      main: { Weapon: rifleman }
+  Presentation: { Model: rifleman, Animations: [idle, move, fire], Name: Автоматчик }
 sniper:
   Inherits: scout
+  Guard: { Radius: 0 }
+  Armaments:
+    Mounts:
+      main: { Weapon: sniper-rifle }
+  Presentation: { Model: sniper, Animations: [idle, move, fire], Name: Снайпер }
 uav-operator:
   Inherits: scout
   Presentation: { Model: uav-operator, Animations: [idle, move] }
