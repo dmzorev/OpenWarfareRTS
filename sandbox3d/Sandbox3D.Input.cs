@@ -291,7 +291,7 @@ public partial class Sandbox3D
 
     private bool TryContextOrder(Vector2 pixel, bool queued)
     {
-        if (SelectedActor is not { } selected) return false;
+        if (_baseMatch is null || SelectedActor is not { } selected) return false;
         var friendly = Pick(pixel);
         switch (WorkCursor(friendly))
         {

@@ -10,12 +10,14 @@ public partial class Sandbox3D
     private FiringEffectsView _firingEffects = null!;
     private RocketSmokeView _rocketSmoke = null!;
     private ColoredMeshBatch _projectiles = null!;
+    private UnitCatalog _combatCatalog = null!;
     private (WeaponDefinition Weapon, EffectStyle Style)[][] _weaponEffects = [];
     private readonly List<WorldEvent> _firingEvents = [];
     private long _lastExhaustTick = -1;
 
     private void CreateCombatEffects(UnitCatalog catalog, EffectCatalog effects)
     {
+        _combatCatalog = catalog;
         _weaponEffects = catalog.Units.Select(unit => unit.Weapons.Select(mount =>
             (mount.Weapon, effects.Weapons[mount.Weapon.Id])).ToArray()).ToArray();
         _projectiles = new(new SphereMesh { Radius = 0.5f, Height = 1, RadialSegments = 8, Rings = 4 }, "Projectiles");
@@ -51,18 +53,24 @@ public partial class Sandbox3D
             if (age >= duration) continue;
             _firingEvents[write++] = value;
             if (age < 0) continue;
-            var target = Display(value.Position);
+            var contact = value.Impact is { } hit && FiringEffectsView.Visible(frame, hit.Position) ? value.Impact : null;
+            var endpoint = contact?.Position ?? value.Position;
+            var target = Display(endpoint);
             if (!fired)
             {
-                _firingEffects.DrawProjectileImpact(target, style, (float)(age / duration), _camera.Basis.Z);
+                var incoming = value.ProjectileId > 0 && value.SourcePosition != default
+                    ? Display(value.SourcePosition).DirectionTo(target) : Vector3.Zero;
+                _firingEffects.DrawProjectileImpact(target, style, (float)(age / duration), _camera.Basis.Z,
+                    FiringEffectsView.SurfaceOf(_combatCatalog, contact), incoming);
                 continue;
             }
             var source = VisualMuzzle(value.UnitType, value.SourcePosition, value.Departure);
             if (smallArms)
             {
-                if (value.TargetEntity != default) target.Y += 0.65f;
+                if (contact is { UnitType: not null, Airborne: false }) target.Y += 0.65f;
                 _firingEffects.DrawShot(source, target, style, (float)(age / frame.TickRate), _camera.Basis.Z,
-                    FiringEffectsView.VisibleFraction(frame, value.SourcePosition, value.Position));
+                    FiringEffectsView.VisibleFraction(frame, value.SourcePosition, endpoint),
+                    contact is null ? ImpactSurface.Suppressed : FiringEffectsView.SurfaceOf(_combatCatalog, contact));
             }
             else
             {

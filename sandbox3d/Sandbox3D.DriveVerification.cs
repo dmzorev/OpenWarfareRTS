@@ -3,19 +3,22 @@ using OpenWarfareRTS.Samples;
 
 public partial class Sandbox3D
 {
-    private void AddDriveWater()
+    private void AddDriveWater() => AddWaterPlane(new(DriveScenario.Width, DriveScenario.Depth - DriveScenario.Shore),
+        new(DriveScenario.Width / 2f, 0, (DriveScenario.Depth + DriveScenario.Shore) / 2f));
+
+    private void AddWaterPlane(Vector2 size, Vector3 surface)
     {
         AddChild(new MeshInstance3D
         {
             Mesh = new PlaneMesh
             {
-                Size = new(DriveScenario.Width, DriveScenario.Depth - DriveScenario.Shore),
+                Size = size,
                 Material = new StandardMaterial3D
                 {
                     AlbedoColor = new("#315c75"), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
                 }
             },
-            Position = new(DriveScenario.Width / 2f, 0.01f, (DriveScenario.Depth + DriveScenario.Shore) / 2f)
+            Position = surface + Vector3.Up * 0.01f
         });
     }
 

@@ -12,6 +12,54 @@ internal static class WeaponChecks
     private static WeaponPose[] Mounts(SimulationWorld world) { var poses = new WeaponPose[world.WeaponCount]; world.CopyWeaponPoses(poses); return poses; }
     public static void Run(Action<string, Action> test)
     {
+        test("Weapons: impact contact survives a lethal shot and follows viewer visibility", () =>
+        {
+            var rifle = new WeaponDefinition(8192, 8192, 20, 100, windupTicks: 0);
+            using var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024 },
+                [
+                    new("gun", 100, ["idle", "move", "fire"], weapon: rifle, visionRadius: 8192, guardRadius: 0),
+                    new("armor", 5, armor: "Mechanical"),
+                    new("observer", 100, visionRadius: 1440)
+                ], 8192, 8192, players: [new(1, "Gun"), new(2, "Armor"), new(3, "Observer")]);
+            var gun = world.AddInitialUnit(0, new(1536, 2560), 1);
+            var armor = world.AddInitialUnit(1, new(4096, 2560), 2);
+            world.AddInitialUnit(2, new(1536, 1536), 3);
+            var aim = new WorldPosition(6656, 2560);
+            world.Step([new(1, 1, 1, CommandKind.ForceFire, gun, Position: aim)]);
+            var fired = world.Events.ToArray().Single(e => e.Kind == WorldEventKind.WeaponFired && e.Entity == gun);
+            NavigationChecks.Check(world.Events.ToArray().Any(e => e.Kind == WorldEventKind.Destroyed && e.Entity == armor) &&
+                fired.Position == aim && fired.TargetEntity == default &&
+                fired.Impact is { Entity: var hit, UnitType: 1, Airborne: false } contact &&
+                hit == armor && contact.Position.X < aim.X, "The shot lost its actual contact or overwrote the aim point.");
+            NavigationChecks.Check(fired.ForViewer(1)?.Impact == fired.Impact && fired.ForViewer(3) is { Impact: null },
+                "A viewer seeing only the shooter received the hidden contact, or the attacker lost the lethal hit.");
+        });
+
+        test("Weapons: projectile impact captures the terrain at its actual contact", () =>
+        {
+            var terrain = new byte[64];
+            var aim = new WorldPosition(5632, 2560);
+            terrain[2 * 8 + 5] = 1;
+            var grid = new NavigationGrid(8, 8, terrain: terrain);
+            var cannon = new WeaponDefinition(8192, 8192, 20, 100, windupTicks: 0, projectile: ProjectileKind.Cannon,
+                projectileSpeed: 512, trajectory: ProjectileTrajectory.Arc, trajectoryHeight: 1024);
+            var unit = new UnitDefinition("gun", 100, ["idle", "move", "fire"],
+                locomotor: new("test", [TerrainRule.Ground, TerrainRule.Blocked]), weapon: cannon, movable: false);
+            using var world = new SimulationWorld([unit], 8192, 8192, navigationGrid: grid);
+            var gun = world.AddInitialUnit(0, new(1536, 2560), 1);
+            world.Step([new(1, 0, 1, CommandKind.ForceFire, gun, Position: aim)]);
+            WorldEvent? impact = null;
+            while (impact is null && world.Tick < 60)
+            {
+                world.Step();
+                foreach (var e in world.Events)
+                    if (e.Kind == WorldEventKind.ProjectileImpact) impact = e;
+            }
+            NavigationChecks.Check(impact is { Impact: { Terrain: 1, UnitType: null, Airborne: false } contact } &&
+                contact.Position.X == aim.X && contact.Position.Y == aim.Y && contact.Position == impact.Value.Position,
+                $"The projectile did not publish the ground type at its contact: {impact}.");
+        });
+
         test("Weapons: per-shot outlets rotate within a burst and across reloads", () =>
         {
             var weapon = new WeaponDefinition(8192, 8192, 1, 8, 0, burst: 3, burstIntervalTicks: 2);

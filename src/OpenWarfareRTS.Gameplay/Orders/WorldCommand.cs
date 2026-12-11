@@ -41,6 +41,7 @@ public readonly record struct WorldEvent(long Tick, WorldEventKind Kind, EntityI
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public HoverEndpoints Hover { get; init; }
     [JsonIgnore] public ProjectileDeparture Departure { get; init; }
+    [JsonIgnore] public ImpactContact? Impact { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public GameplayConditions Condition { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

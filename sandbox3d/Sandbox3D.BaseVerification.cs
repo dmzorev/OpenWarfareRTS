@@ -3,6 +3,7 @@ using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Geometry;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Presentation;
+using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox3D
 {
@@ -45,8 +46,11 @@ public partial class Sandbox3D
                 break;
             case BaseStage.StartHaul:
                 Check(!_harvest.Disabled && _build.Disabled && _train.Disabled, "The truck HUD did not offer harvest.");
+                var mineLabel = _camera.UnprojectPosition(_actors[mine.Id].LabelCenter);
+                UpdateCursorAt(mineLabel);
+                Check(_overlay.Cursor == RtsCursor.Harvest && !_groundCursor.Visible, "The mine did not offer a harvest cursor.");
                 if (_player == 1) ClickButton(_harvest);
-                else Click(MouseButton.Right, _camera.UnprojectPosition(_actors[mine.Id].LabelCenter));
+                else Click(MouseButton.Right, mineLabel);
                 Check(_baseNotice == "Грузовик возит ресурс с шахты в центр снабжения", "The harvest interaction did not submit the order.");
                 Advance(BaseStage.Deliver);
                 break;
@@ -63,12 +67,16 @@ public partial class Sandbox3D
                 Check(!_build.Disabled, "The funded engineer HUD did not offer construction.");
                 ClickButton(_build);
                 Check(_placingBarracks, "The build button did not arm placement.");
-                Click(MouseButton.Left, Pixel(Find("match-depot", _player).Current));
+                var depot = Pixel(Find("match-depot", _player).Current);
+                UpdateCursorAt(depot);
+                Check(_overlay.Cursor == RtsCursor.Unavailable, "The occupied footprint did not show a blocked cursor.");
+                Click(MouseButton.Left, depot);
                 Check(_placingBarracks && _baseNotice == "Выберите свободную площадку", "An occupied footprint was accepted.");
                 Motion(ViewRect.GetCenter(), new Vector2(54, 15), MouseButtonMask.Middle, shift: true);
                 var cursor = Pixel(site);
                 Motion(cursor, Vector2.Zero, 0);
-                Check(_sitePreview.Visible && SiteAt(cursor) == site, "The rotated camera missed the building site.");
+                Check(_sitePreview.Visible && SiteAt(cursor) == site && _overlay.Cursor == RtsCursor.Build,
+                    "The rotated camera missed the valid building site cursor.");
                 Click(MouseButton.Left, cursor);
                 Check(!_placingBarracks, "The free site did not submit the construction order.");
                 Advance(BaseStage.Construct);
@@ -84,6 +92,8 @@ public partial class Sandbox3D
             case BaseStage.Train:
                 if (credits < _squadCost) break;
                 Check(!_train.Disabled, "Completed barracks did not offer the squad.");
+                UpdateCursorAt(Pixel(rally));
+                Check(_overlay.Cursor == RtsCursor.Rally && _groundCursor.Visible, "The barracks did not offer a rally cursor.");
                 if (_player == 1) Click(MouseButton.Right, Pixel(rally));
                 else
                 {
@@ -199,12 +209,25 @@ public partial class Sandbox3D
             Check(!_selection.Contains(barracks.Id) && _selection.Count == 6, "Select all should group only mobile actors.");
             Press(Key.A);
             Check(_groundAction == UnitActionKind.AttackMove, "A did not arm attack move for the produced troops.");
+            var field = _baseMatch.Point(_player, 21, 12);
+            var previousFocus = _cameraFocus;
+            CenterBaseCamera(new Vector2(field.X, field.Y) / CellSize);
+            var destination = Pixel(field);
+            UpdateCursorAt(destination);
+            Check(_overlay.Cursor == RtsCursor.AttackMove && _groundCursor.Visible,
+                $"Attack move on terrain showed {_overlay.Cursor} at {destination}.");
             Press(Key.Escape);
             Press(Key.G);
             Check(_groundAction == UnitActionKind.Patrol, "G did not arm patrol.");
+            UpdateCursorAt(destination);
+            Check(_overlay.Cursor == RtsCursor.Patrol && _groundCursor.Visible, "Patrol did not show its ground cursor.");
+            _cameraFocus = previousFocus;
+            PositionCamera();
             var (map, _) = _minimap.Layout();
             var miniGoal = _baseMatch.Point(_player, 21, 12);
             var screen = _minimap.GetGlobalRect().Position + map * (new Vector2(miniGoal.X, miniGoal.Y) / CellSize);
+            UpdateCursorAt(screen);
+            Check(_overlay.Cursor == RtsCursor.Default && !_groundCursor.Visible, "A ground cursor leaked over the minimap.");
             Click(MouseButton.Left, screen);
             Check(_cameraFocus.DistanceTo(Display(miniGoal)) < 0.01f, "The minimap did not center the orbit camera.");
             Click(MouseButton.Right, screen);

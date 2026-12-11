@@ -8,6 +8,7 @@ using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Presentation;
 using OpenWarfareRTS.Core.Visibility;
 using OpenWarfareRTS.Godot.Controls;
+using OpenWarfareRTS.Godot.Rendering;
 
 public partial class Sandbox3D
 {
@@ -131,15 +132,24 @@ public partial class Sandbox3D
             $"Expected a shell over the crest and damage to the hidden target. " +
             $"Cleared crest: {clearedCrest}, impact: {impact}, health: {targetHealth}, visible: {world.IsVisible(1, target.Id)}.");
 
-        var clearPoint = cannon.Current with { Y = cannon.Current.Y - 3 * CellSize };
+        var clearPoint = _scenario.RidgePondCenter;
         world.Step([Command(CommandKind.Stop, howitzer, default, 3), Command(CommandKind.ForceFire, cannon.Id, clearPoint, 4),
             Command(CommandKind.Move, scout, _scenario.RidgeOverlook, 5)]);
         long windupDeadline = world.Tick + 10;
         while (!Fired(cannon.Id) && world.Tick < windupDeadline) world.Step();
         Check(Fired(cannon.Id), "The direct weapon failed to fire on its own side of the ridge.");
         long deadline = world.Tick + 110;
-        while (!world.IsVisible(1, target.Id) && world.Tick < deadline) world.Step();
+        bool waterImpact = false;
+        while ((!world.IsVisible(1, target.Id) || !waterImpact) && world.Tick < deadline)
+        {
+            world.Step();
+            foreach (var e in world.Events)
+                if (e.Kind == WorldEventKind.ProjectileImpact && e.Entity == cannon.Id &&
+                    e.ForViewer(1)?.Impact is { } contact)
+                    waterImpact |= FiringEffectsView.SurfaceOf(_combatCatalog, contact) == ImpactSurface.Water;
+        }
         Check(world.IsVisible(1, target.Id), "The scout did not reveal the target from the other side of the crest.");
+        Check(waterImpact, "The cannon round did not publish an observable water impact.");
         CheckViewerFrame(visible: true);
         GD.Print("Sandbox3D ridge combat: hidden target, blocked direct fire, shell over crest and damage, scout reveals target.");
 
@@ -244,7 +254,12 @@ public partial class Sandbox3D
             VerifySelectionAndCamera();
             VerifyReliefPicking();
             Press(Key.M);
-            Click(MouseButton.Left, Pixel(FirstGoal));
+            var firstPixel = Pixel(FirstGoal);
+            UpdateCursorAt(firstPixel);
+            Check(_overlay.Cursor == RtsCursor.Move && _groundCursor.Visible &&
+                _groundCursor.Position.DistanceTo(Display(FirstGoal) + _terrain.NormalAt(FirstGoal) * 0.045f) < 0.004f,
+                "The move cursor did not follow the exact raised point.");
+            Click(MouseButton.Left, firstPixel);
             Click(MouseButton.Right, Pixel(FinalGoal), shift: true);
             Advance(frame.Tick, CheckStage.Queue);
             return;
@@ -321,7 +336,11 @@ public partial class Sandbox3D
                 _cameraDistance = _baseCameraDistance;
                 ChangeSelection([_rocketeer], SelectionChange.Replace);
                 CenterOnSelection();
-                Click(MouseButton.Right, _camera.UnprojectPosition(_actors[_target].PickCenter));
+                var targetPixel = _camera.UnprojectPosition(_actors[_target].PickCenter);
+                UpdateCursorAt(targetPixel);
+                Check(_overlay.Cursor == RtsCursor.Attack && !_groundCursor.Visible,
+                    "The visible combat target did not show the direct attack cursor.");
+                Click(MouseButton.Right, targetPixel);
                 Advance(frame.Tick, CheckStage.Rocket);
                 break;
             case CheckStage.Rocket:

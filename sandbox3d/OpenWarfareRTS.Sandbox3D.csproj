@@ -8,7 +8,7 @@
     <ProjectReference Include="../src/OpenWarfareRTS.Content/OpenWarfareRTS.Content.csproj" />
     <Compile Include="../sandbox/Scenarios/DriveScenario.cs" Link="Scenarios/DriveScenario.cs" />
     <Compile Include="../src/OpenWarfareRTS.Godot/Controls/PlanarCamera.cs;../src/OpenWarfareRTS.Godot/Controls/SelectionState.cs;../src/OpenWarfareRTS.Godot/Controls/TerminalStyle.cs" Link="Controls/%(Filename)%(Extension)" />
-    <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/ContactDisplayStyle.cs;../src/OpenWarfareRTS.Godot/Rendering/TerrainSurface.cs;../src/OpenWarfareRTS.Godot/Rendering/ColoredMeshBatch.cs;../src/OpenWarfareRTS.Godot/Rendering/FiringEffectsView.cs;../src/OpenWarfareRTS.Godot/Rendering/RocketSmokeView.cs" Link="Rendering/%(Filename)%(Extension)" />
+    <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/ContactDisplayStyle.cs;../src/OpenWarfareRTS.Godot/Rendering/TerrainSurface.cs;../src/OpenWarfareRTS.Godot/Rendering/ColoredMeshBatch.cs;../src/OpenWarfareRTS.Godot/Rendering/FiringEffectsView*.cs;../src/OpenWarfareRTS.Godot/Rendering/RocketSmokeView.cs" Link="Rendering/%(Filename)%(Extension)" />
     <SharedControl Include="../src/OpenWarfareRTS.Godot/Controls/RtsOverlay.cs;../src/OpenWarfareRTS.Godot/Controls/TerminalMinimap.cs" />
     <Compile Remove="Controls/Shared/*.cs" />
     <Compile Include="@(SharedControl->'Controls/Shared/%(Filename)%(Extension)')" />

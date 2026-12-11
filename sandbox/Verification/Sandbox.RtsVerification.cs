@@ -148,6 +148,8 @@ public partial class Sandbox
                 KeyInput(Key.A); Check(_armedAction == UnitActionKind.AttackMove, "A arms attack-move"); KeyInput(Key.Escape);
                 Check(_armedAction is null && _selection.Count == 2, "Escape cancels mode without deselecting");
                 KeyInput(Key.A);
+                _pointer = Pixel(new(26 * 1024, 18 * 1024)); UpdateRtsCursor();
+                Check(_rtsOverlay!.Cursor == RtsCursor.AttackMove, "Attack move on open ground must have its own cursor");
                 _UnhandledInput(new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Left, Position = Pixel(new(26 * 1024, 18 * 1024)) });
                 _UnhandledInput(new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Right, ShiftPressed = true, Position = Pixel(new(30 * 1024, 18 * 1024)) });
                 _rtsCheck = 1; KeyInput(Key.N); return;
@@ -172,6 +174,8 @@ public partial class Sandbox
                 Check(_selectionRing!.Multimesh.VisibleInstanceCount == 2, "Multi-selection rings are not batched");
                 KeyInput(Key.G);
                 Check(_armedAction == UnitActionKind.Patrol, "G did not arm Patrol");
+                _pointer = Pixel(new(26 * 1024, 18 * 1024)); UpdateRtsCursor();
+                Check(_rtsOverlay!.Cursor == RtsCursor.Patrol, "Patrol must have its own cursor");
                 _UnhandledInput(new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Left, Position = Pixel(new(26 * 1024, 18 * 1024)) });
                 _UnhandledInput(new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Left, ShiftPressed = true,
                     Position = Pixel(new(30 * 1024, 18 * 1024)) });
@@ -239,7 +243,8 @@ public partial class Sandbox
                 using var image = GetViewport().GetTexture().GetImage();
                 if (image.SavePng(path) != Error.Ok) throw new IOException("Could not capture RTS controls");
                 _rtsOverlay.Marquee = null; _rtsOverlay.Pointer = GetViewport().GetVisibleRect().Size / 2;
-                foreach (var cursor in new[] { RtsCursor.Select, RtsCursor.Move, RtsCursor.AdjustedMove, RtsCursor.Attack, RtsCursor.Unavailable })
+                foreach (var cursor in new[] { RtsCursor.Select, RtsCursor.Move, RtsCursor.AdjustedMove, RtsCursor.Attack,
+                    RtsCursor.AttackMove, RtsCursor.Patrol, RtsCursor.ForceFire, RtsCursor.Unavailable })
                     for (int frame = 0; frame < 4; frame++)
                     {
                         _rtsOverlay.Cursor = cursor;

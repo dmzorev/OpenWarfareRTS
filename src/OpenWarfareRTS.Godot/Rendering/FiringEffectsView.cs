@@ -6,7 +6,7 @@ using OpenWarfareRTS.Core.Visibility;
 namespace OpenWarfareRTS.Godot.Rendering;
 
 /// <summary>Firing, exhaust and impact cues evaluated from the shot clock in shared render batches.</summary>
-internal sealed class FiringEffectsView
+internal sealed partial class FiringEffectsView
 {
     private const float FlashSeconds = 0.075f, ImpactSeconds = 0.12f;
     internal const float LifetimeSeconds = 0.28f;
@@ -66,7 +66,7 @@ internal sealed class FiringEffectsView
 
     internal FiringEffectsView(bool dynamicLights)
     {
-        foreach (var batch in new[] { _flashes, _tracers, _impacts })
+        foreach (var batch in new[] { _flashes, _tracers, _impacts, _impactFragments, _waterRings })
         {
             batch.Node.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             Node.AddChild(batch.Node);
@@ -85,10 +85,14 @@ internal sealed class FiringEffectsView
         _flashes.Clear();
         _tracers.Clear();
         _impacts.Clear();
+        _impactFragments.Clear();
+        _waterRings.Clear();
+        _fragmentCount = 0;
         _lightCount = 0;
     }
 
-    internal void DrawShot(Vector3 source, Vector3 target, EffectStyle style, float age, Vector3 cameraBack, float visibleFraction = 1)
+    internal void DrawShot(Vector3 source, Vector3 target, EffectStyle style, float age, Vector3 cameraBack,
+        float visibleFraction = 1, ImpactSurface surface = ImpactSurface.Dust)
     {
         if (style.SmallArms is not { } look || age < 0 || age >= LifetimeSeconds) return;
         var delta = target - source;
@@ -123,13 +127,16 @@ internal sealed class FiringEffectsView
                 _tracers.Add(center, new(head - tail, width, 1), orientation, flashColor with { A = 0.9f });
             }
         }
-        else if (visibleFraction == 1 && age < travel + ImpactSeconds)
+        else if (visibleFraction == 1 && surface != ImpactSurface.Suppressed && age < travel + ImpactSeconds)
         {
             float phase = (age - travel) / ImpactSeconds;
-            float size = (float)style.ImpactSize * (0.65f + phase);
-            var color = new Color((float)style.ImpactColor[0], (float)style.ImpactColor[1], (float)style.ImpactColor[2],
-                0.78f * (1 - phase));
-            _impacts.Add(target + Vector3.Up * (phase * size * 0.45f), new(size, size, 1), screen, color);
+            float size = (float)style.ImpactSize;
+            if (surface is ImpactSurface.Metal or ImpactSurface.Air or ImpactSurface.SoftTarget or ImpactSurface.Neutral)
+            {
+                var color = surface == ImpactSurface.SoftTarget ? new Color(0.65f, 0.61f, 0.52f) : ColorOf(style.ImpactColor);
+                Cloud(target, screen, size * (0.65f + phase), color with { A = 0.66f * (1 - phase) });
+            }
+            SurfaceResponse(target, direction, screen, surface, size, phase);
         }
     }
 
@@ -153,21 +160,21 @@ internal sealed class FiringEffectsView
         }
     }
 
-    internal void DrawProjectileImpact(Vector3 target, EffectStyle style, float phase, Vector3 cameraBack)
+    internal void DrawProjectileImpact(Vector3 target, EffectStyle style, float phase, Vector3 cameraBack,
+        ImpactSurface surface = ImpactSurface.Neutral, Vector3 incoming = default)
     {
         if (style.ProjectileEffects is not { } look) return;
         var screen = Billboard(cameraBack, Vector3.Right);
         float size = (float)style.ImpactSize;
-        if (phase < 0.42f)
+        if (phase < 0.42f && surface != ImpactSurface.Water)
         {
             float hot = 1 - phase / 0.42f;
             var color = ColorOf(style.ImpactColor).Lerp(new Color(1, 0.95f, 0.72f), hot);
             Cloud(target + Vector3.Up * (size * 0.12f), screen, size * (0.75f + phase * 1.8f), color with { A = hot });
         }
-        float smoke = (float)look.ImpactSmokeSize;
-        if (smoke > 0)
-            Cloud(target + Vector3.Up * (smoke * (0.15f + phase * 0.62f)), screen,
-                smoke * (0.7f + phase * 1.4f), new(0.49f, 0.44f, 0.38f, 0.68f * (1 - phase)));
+        float secondary = surface is ImpactSurface.Water or ImpactSurface.Metal
+            ? size : (float)look.ImpactSmokeSize;
+        if (secondary > 0) SurfaceResponse(target, incoming, screen, surface, secondary, phase);
     }
 
     internal void DrawExhaust(Vector3 tail, Vector3 forward, EffectStyle style, double time, long id, Vector3 cameraBack)
@@ -202,6 +209,8 @@ internal sealed class FiringEffectsView
         _flashes.Publish();
         _tracers.Publish();
         _impacts.Publish();
+        _impactFragments.Publish();
+        _waterRings.Publish();
         for (int i = _lightCount; i < _lights.Length; i++) _lights[i].Visible = false;
     }
 

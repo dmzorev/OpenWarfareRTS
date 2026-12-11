@@ -545,9 +545,9 @@ public sealed partial class SimulationWorld
                                 impactPoint = ScatterImpact(ground || IsBridge(state.Target) ? impactPoint : WeaponPoint(
                                     _entityHandles[target].Get<SpatialState>().Position, weapon, Airborne(_entityHandles[target])),
                                     weapon.ScatterRadius, _nextProjectileId, entityIdentity.Id);
-                            EmitEvent(new(Tick, WorldEventKind.WeaponFired, entityIdentity.Id, impactPoint, entityIdentity.Type,
+                            var fired = new WorldEvent(Tick, WorldEventKind.WeaponFired, entityIdentity.Id, impactPoint, entityIdentity.Type,
                                 state.Animation.Animation, state.Animation.DurationTicks, TargetEntity: state.Target, Mount: mountIndex, SourcePosition: muzzle)
-                            { Hover = hover, Departure = departure });
+                                { Hover = hover, Departure = departure };
                             if (weapon.Projectile == ProjectileKind.Hitscan)
                             {
                                 var hit = state.Target;
@@ -559,15 +559,24 @@ public sealed partial class SimulationWorld
                                         ? SpatialInterpolate(muzzle, impactPoint, fraction)
                                         : Interpolate(muzzle, impactPoint, fraction);
                                 }
+                                if (weapon.Effect == WeaponEffect.Damage && !weapon.ConsumesSource)
+                                    fired = fired with { Impact = CaptureImpact(impactPoint, hit) };
+                                EmitEvent(fired);
                                 Impact(weapon, entityOwnership.Owner, hit, impactPoint, entityIdentity.Id,
                                     forcedTarget: forceFire ? state.Target : default);
                             }
-                            else Launch(origin, radarAircraft >= 0 ? radarAircraft : target, mountIndex, weapon, muzzle, impactPoint, entityIdentity.Type, hover, departure, fan,
-                                _events[^1].Visibility?.Entities ?? 0, intercept, forced: forceFire && !ground);
+                            else
+                            {
+                                EmitEvent(fired);
+                                Launch(origin, radarAircraft >= 0 ? radarAircraft : target, mountIndex, weapon, muzzle, impactPoint,
+                                    entityIdentity.Type, hover, departure, fan, _events[^1].Visibility?.Entities ?? 0, intercept,
+                                    forced: forceFire && !ground);
+                            }
                             if (weapon.ConsumesSource)
                             {
                                 EmitEvent(new(Tick, WorldEventKind.ProjectileImpact, entityIdentity.Id, impactPoint,
-                                    entityIdentity.Type, TargetEntity: state.Target, Mount: mountIndex) { Hover = hover });
+                                    entityIdentity.Type, TargetEntity: state.Target, Mount: mountIndex)
+                                    { Hover = hover, Impact = CaptureImpact(impactPoint, state.Target) });
                                 _damage[entityIdentity.Id] = Math.Max(type.MaxHealth, _damage.GetValueOrDefault(entityIdentity.Id));
                                 break;
                             }

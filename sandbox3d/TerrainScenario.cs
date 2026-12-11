@@ -16,6 +16,7 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 	public const int ReliefEndY = 14;
 	public const int RampRise = CellSize / 4;
 	public const int PlateauElevation = (PlateauStartX - RampStartX) * RampRise;
+	public const int PondX = 44, PondY = 4, PondWidth = 4, PondDepth = 3;
 	private const int VehicleSlopeLimit = 5 * CellSize / 16;
 	private const int InfantrySlopeLimit = CellSize / 2;
 	private static readonly (string Type, float X, float Y)[] Starts =
@@ -27,8 +28,11 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 
 	public static int UnitCount => Starts.Length + 1;
 	public NavigationGrid Grid { get; } = CreateGrid(catalog.Locomotion!);
+	private NavigationGrid? _ridgeGrid;
+	public NavigationGrid RidgeGrid => _ridgeGrid ??= CreateGrid(catalog.Locomotion!, ridgePond: true);
 	public WorldPosition RidgeTarget => Point(29.5f, 9.5f);
 	public WorldPosition RidgeOverlook => Point(32.5f, 13.25f);
+	public WorldPosition RidgePondCenter => Point(PondX + PondWidth / 2f, PondY + PondDepth / 2f);
 
 	private WorldPosition Point(float x, float y)
 	{
@@ -41,7 +45,7 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 		var world = SimulationWorld.CreateWithMechanics(new GameplayMechanics
 		{
 			FogMode = FogMode.Explored, FogCellSize = CellSize, TerrainOccludesVision = true
-		}, catalog.Units, Width * CellSize, Depth * CellSize, initialCapacity: 4, navigationGrid: Grid,
+		}, catalog.Units, Width * CellSize, Depth * CellSize, initialCapacity: 4, navigationGrid: RidgeGrid,
 			players: [new PlayerDefinition(1, "Sandbox"), new PlayerDefinition(2, "Target")]);
 		try
 		{
@@ -58,7 +62,7 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 			world.AddInitialUnit(Enumerable.Range(0, catalog.Units.Count).First(index => catalog.Units[index].Id == id), point, owner);
 	}
 
-	private static NavigationGrid CreateGrid(LocomotionCatalog locomotion)
+	private static NavigationGrid CreateGrid(LocomotionCatalog locomotion, bool ridgePond = false)
 	{
 		var samples = new SurfaceSample[Width * Depth];
 		var rises = new SurfaceRise[samples.Length];
@@ -108,6 +112,12 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 			long gradientSquared = (long)rise.X * rise.X + (long)rise.Y * rise.Y;
 			if (gradientSquared > InfantrySlopeLimit * InfantrySlopeLimit) terrain[cell] = verySteep;
 			else if (gradientSquared > VehicleSlopeLimit * VehicleSlopeLimit) terrain[cell] = steep;
+		}
+		if (ridgePond)
+		{
+			byte water = locomotion.TerrainIndex("water");
+			for (int y = PondY; y < PondY + PondDepth; y++)
+				terrain.AsSpan(y * Width + PondX, PondWidth).Fill(water);
 		}
 		return new NavigationGrid(Width, Depth, terrain: terrain, surface: samples, rises: rises, cliffs: cliffs);
 

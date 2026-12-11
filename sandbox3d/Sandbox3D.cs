@@ -58,11 +58,12 @@ public partial class Sandbox3D : Node3D
             var drive = driveLab ? new DriveScenario(catalog) : null;
             if (baseMatch) _baseMatch = new(catalog);
             else if (drive is null) _scenario = new(catalog);
-            var grid = drive?.Grid ?? _baseMatch?.Grid ?? _scenario.Grid;
+            var grid = drive?.Grid ?? _baseMatch?.Grid ?? (_ridgeCombat ? _scenario.RidgeGrid : _scenario.Grid);
             _mapSize = new(grid.Width, grid.Height);
             _terrain = new(grid);
             GetNode<MeshInstance3D>("Ground").Mesh = _terrain.Mesh;
             if (driveLab) AddDriveWater();
+            if (_ridgeCombat) AddWaterPlane(new(TerrainScenario.PondWidth, TerrainScenario.PondDepth), Display(_scenario.RidgePondCenter));
             _models = catalog.Units.Select((type, index) => LoadModel(type, catalog.Presentations[index].Name)).ToArray();
 
             _camera = GetNode<Camera3D>("Camera");
@@ -99,7 +100,7 @@ public partial class Sandbox3D : Node3D
 
             var layer = new CanvasLayer();
             AddChild(layer);
-            _overlay = new RtsOverlay { ShowCursor = false };
+            _overlay = new RtsOverlay { Name = "CommandCursor", ShowCursor = false };
             layer.AddChild(_overlay.WorldAnnotations);
             _overlay.WorldAnnotations.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
             var cursorLayer = new CanvasLayer { Layer = 20 };

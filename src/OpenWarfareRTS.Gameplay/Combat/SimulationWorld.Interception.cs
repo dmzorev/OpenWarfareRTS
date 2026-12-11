@@ -140,7 +140,8 @@ public sealed partial class SimulationWorld
             if (hit <= 65536 && hit < terrain)
             {
                 var impact = SpatialInterpolate(shot.Position, next, hit);
-                EmitEvent(new(Tick, WorldEventKind.ProjectileImpact, shot.Source, impact, shot.UnitType, Mount: shot.Mount, ProjectileId: shot.Id));
+                EmitEvent(new(Tick, WorldEventKind.ProjectileImpact, shot.Source, impact, shot.UnitType, Mount: shot.Mount,
+                    SourcePosition: shot.Previous, ProjectileId: shot.Id) { Impact = new(impact, Airborne: true) });
                 int damage = (int)Math.Min(int.MaxValue, (long)shot.Weapon.Damage * shot.Weapon.Modifier(victim.Weapon.Interceptable.Armor) / 100);
                 victim.Health = Math.Max(0, victim.Health - damage);
                 _projectiles[target] = victim;

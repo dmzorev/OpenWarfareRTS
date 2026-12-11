@@ -129,7 +129,7 @@ public sealed partial class SimulationWorld
             bool traceTerrain = weapon.HasFlightProfile || TracesCliffRelief(weapon) || _underpassNavigation is not null || weapon.RequiredTerrain.HasValue;
             if (!traceTerrain && CombatTerrain() is { } grid &&
                 !(spatial ? SpatialTerrainClear(shot.Position, next) : TerrainGeometry.Clear(grid, shot.Position, next, 0)))
-            { Hit(shot, default, shot.Position); continue; }
+            { Hit(shot, default, shot.Position, terrainHit: true); continue; }
             int fraction = 65537;
             var hit = weapon.Projectile == ProjectileKind.Grenade ? default :
                 TraceProjectileHit(weapon, shot.Source, shot.Owner, shot.Position, next, swept: true, out fraction,
@@ -137,7 +137,7 @@ public sealed partial class SimulationWorld
             int wall = traceTerrain ? SpatialTerrainHit(shot.Position, next, profile: weapon.HasFlightProfile,
                 requiredTerrain: weapon.RequiredTerrain) : 65537;
             if (wall <= 65536 && wall <= fraction)
-            { Hit(shot, default, SpatialInterpolate(shot.Position, next, wall)); continue; }
+            { Hit(shot, default, SpatialInterpolate(shot.Position, next, wall), terrainHit: true); continue; }
             if (hit.Value != 0 && fraction <= 65536)
             { Hit(shot, hit, spatial ? SpatialInterpolate(shot.Position, next, fraction) : Interpolate(shot.Position, next, fraction)); continue; }
             shot.Position = next;
@@ -158,15 +158,29 @@ public sealed partial class SimulationWorld
         }
         if (write < _projectiles.Count) _projectiles.RemoveRange(write, _projectiles.Count - write);
         _refreshInterceptableShots |= reindex;
-        void Hit(ProjectileState shot, EntityId target, WorldPosition point)
+        void Hit(ProjectileState shot, EntityId target, WorldPosition point, bool terrainHit = false)
         {
             var hover = target != default && _indices.TryGetValue(target, out int index) && TypeOf(_entityHandles[index]).Flight?.Mode == FlightMode.Hover
                 ? HoverEndpoints.Target : HoverEndpoints.None;
             EmitEvent(new(Tick, WorldEventKind.ProjectileImpact, shot.Source, point, shot.UnitType, TargetEntity: target,
-                Mount: shot.Mount, SourcePosition: shot.Previous, ProjectileId: shot.Id) { Hover = hover });
+                Mount: shot.Mount, SourcePosition: shot.Previous, ProjectileId: shot.Id)
+                { Hover = hover, Impact = CaptureImpact(point, target, terrainHit) });
             Impact(shot.Weapon, shot.Owner, target, point, shot.Source, forcedTarget: shot.Forced ? shot.Target : default);
         }
         void Expire(ProjectileState shot) => EmitEvent(new(Tick, WorldEventKind.ProjectileExpired, shot.Source, shot.Position, shot.UnitType, Mount: shot.Mount, ProjectileId: shot.Id));
+    }
+
+    private ImpactContact CaptureImpact(WorldPosition point, EntityId target, bool terrainHit = false)
+    {
+        if (TryGetEntity(target, out var entity))
+            return new(point, target, entity.Get<EntityIdentity>().Type, Airborne: Airborne(entity));
+        if (_navigation is null || (uint)point.X >= (uint)Width || (uint)point.Y >= (uint)Depth)
+            return new(point);
+        var grid = GroundGrid(point);
+        // Ground-target and scatter points can be raised slightly above the playable surface.
+        if (!terrainHit && point.Elevation - (long)grid.SurfaceElevationAt(point) > WorldPosition.UnitsPerCell / 4)
+            return new(point, Airborne: true);
+        return new(point, Terrain: grid.TerrainAt(point));
     }
 
     private bool UpdateProjectileAim(ref ProjectileState shot)

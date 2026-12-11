@@ -190,6 +190,8 @@ public sealed partial class CombatEffectsView
             if (age >= duration) continue;
             _events[write++] = value; if (age < 0) continue;
             float phase = (float)(age / style.DurationTicks);
+            var contact = value.Impact is { } hit && FiringEffectsView.Visible(observation, hit.Position) ? value.Impact : null;
+            var endpoint = contact?.Position ?? value.Position;
             if (value.Kind == WorldEventKind.WeaponFired)
             {
                 if (weapon.ConsumesSource || style.BubbleTrail) continue;
@@ -208,7 +210,7 @@ public sealed partial class CombatEffectsView
                         sourcePoint = WorkSource(actor, value.Position, alpha);
                 }
                 var source = Position(sourcePoint);
-                var direction = source.DirectionTo(Position(value.Position));
+                var direction = source.DirectionTo(Position(endpoint));
                 if (weapon.VerticalLaunchTicks > 0) direction = Vector3.Up;
                 if (direction == Vector3.Zero) direction = Vector3.Forward;
                 if (value.Departure.Tick > 0 && LaunchVisual(value.UnitType, value.Mount, value.Departure, style, direction) is { } launch)
@@ -225,14 +227,15 @@ public sealed partial class CombatEffectsView
                 }
                 if (weapon.Projectile == ProjectileKind.Hitscan)
                 {
-                    var target = Position(value.Position);
-                    if (!reliefProjection) target.Z -= Lift(value.Position.Elevation, HoverEndpoints.Target, value.Hover, flightSurface);
+                    var target = Position(endpoint);
+                    if (!reliefProjection) target.Z -= Lift(endpoint.Elevation, HoverEndpoints.Target, value.Hover, flightSurface);
                     if (smallArms)
                     {
-                        if (value.TargetEntity != default && (value.Hover & HoverEndpoints.Target) == 0)
+                        if (contact is { UnitType: not null, Airborne: false })
                             target += Vector3.Up * 0.32f;
                         _firingEffects!.DrawShot(source, target, style, (float)(age / tickRate), eye,
-                            FiringEffectsView.VisibleFraction(observation, sourcePoint, value.Position));
+                            FiringEffectsView.VisibleFraction(observation, sourcePoint, endpoint),
+                            contact is null ? ImpactSurface.Suppressed : FiringEffectsView.SurfaceOf(_units, contact));
                         continue;
                     }
                     Beam(source, target, (float)style.BeamWidth, Color(style.Color, 1 - phase));
@@ -242,10 +245,14 @@ public sealed partial class CombatEffectsView
             else
             {
                 float size = (float)style.ImpactSize * (0.3f + phase);
-                var target = Position(value.Position);
-                if (!reliefProjection) target.Z -= Lift(value.Position.Elevation, HoverEndpoints.Target, value.Hover, flightSurface);
+                var target = Position(endpoint);
+                if (!reliefProjection) target.Z -= Lift(endpoint.Elevation, HoverEndpoints.Target, value.Hover, flightSurface);
                 if (style.ProjectileEffects is not null && !style.BubbleTrail)
-                    _firingEffects!.DrawProjectileImpact(target, style, phase, eye);
+                {
+                    var incoming = value.ProjectileId > 0 && value.SourcePosition != default
+                        ? Position(value.SourcePosition).DirectionTo(target) : Vector3.Zero;
+                    _firingEffects!.DrawProjectileImpact(target, style, phase, eye, FiringEffectsView.SurfaceOf(_units, contact), incoming);
+                }
                 else _impacts.Add(target, new(size * 2, 0.08f, size * 2), 0, Color(style.ImpactColor, 1 - phase));
             }
         }

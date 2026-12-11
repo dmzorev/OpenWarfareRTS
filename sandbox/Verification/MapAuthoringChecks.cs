@@ -196,6 +196,28 @@ public partial class MapAuthoringChecks : Node
         Check(autocannon.SmallArms!.TracerLength > sniper.SmallArms!.TracerLength &&
             effectCatalog.Weapons["bastion-laser"].SmallArms is null && effectCatalog.Weapons["bastion-railgun"].SmallArms is null,
             "Autocannon and energy weapon effects must retain their separate profiles.");
+        var fragments = profiles.Node.GetNode<MultiMeshInstance3D>("ImpactFragments").Multimesh;
+        var rings = profiles.Node.GetNode<MultiMeshInstance3D>("WaterRings").Multimesh;
+        var cannon = effectCatalog.Weapons["cannon"];
+        var terrain = catalog.Locomotion!;
+        int tank = catalog.Units.ToList().FindIndex(actor => actor.Id == "tank");
+        (ImpactContact Contact, ImpactSurface Surface, int Clouds, int Fragments, int Rings)[] cases =
+        [
+            (new(default, Terrain: terrain.TerrainIndex("grass")), ImpactSurface.Dust, 2, 0, 0),
+            (new(default, Terrain: terrain.TerrainIndex("water")), ImpactSurface.Water, 1, 5, 1),
+            (new(default, UnitType: tank, Terrain: terrain.TerrainIndex("water")), ImpactSurface.Metal, 1, 5, 0),
+            (new(default, Airborne: true), ImpactSurface.Air, 1, 0, 0)
+        ];
+        foreach (var sample in cases)
+        {
+            var surface = FiringEffectsView.SurfaceOf(catalog, sample.Contact);
+            profiles.BeginFrame();
+            profiles.DrawProjectileImpact(Vector3.Zero, cannon, 0.25f, Vector3.Up, surface, Vector3.Right);
+            profiles.Publish();
+            Check(surface == sample.Surface && bulletImpact.VisibleInstanceCount == sample.Clouds &&
+                fragments.VisibleInstanceCount == sample.Fragments && rings.VisibleInstanceCount == sample.Rings,
+                $"Wrong impact response for {sample.Surface}.");
+        }
         profiles.Node.Free();
         GD.Print("OPENRTS_GRENADE_RELEASE:PASS windup, release, arc, cancellation, movement and rifle muzzle");
     }
