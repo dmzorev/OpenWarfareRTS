@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Frent;
+using OpenWarfareRTS.Core.Navigation;
 using OpenWarfareRTS.Core.Simulation;
 using OpenWarfareRTS.Core.Visibility;
 
@@ -7,6 +8,7 @@ namespace OpenWarfareRTS.Core;
 
 public sealed partial class SimulationWorld
 {
+    private const int GroundSightHeight = 128;
     private readonly FogOfWar? _fog;
     private List<VisionSource> _visionSources = [], _nextVisionSources = [];
     private readonly Dictionary<uint, HashSet<EntityId>> _commandVision = [];
@@ -33,7 +35,10 @@ public sealed partial class SimulationWorld
             if (type.VisionRadius == 0 || !IsOnMap(e) || IsConstructing(e)) continue;
             if (type.Transport is not null && !type.Movable && type.Weapons.Count == 0 && _transport?.HasPassengers(e) != true) continue;
             var p = e.Get<SpatialState>().Position;
-            _nextVisionSources.Add(new(e.Get<EntityIdentity>().Id, e.Get<OwnershipState>().Owner, p.X, p.Y, type.VisionRadius));
+            _nextVisionSources.Add(new(e.Get<EntityIdentity>().Id, e.Get<OwnershipState>().Owner, p.X, p.Y, type.VisionRadius)
+            {
+                SightElevation = _mechanics.TerrainOccludesFog ? SightPoint(e, p).Elevation : null
+            });
         }
         foreach (var field in _reconFields)
             _nextVisionSources.Add(new(field.Id, field.Owner, field.Position.X, field.Position.Y, field.Radius));
@@ -41,6 +46,19 @@ public sealed partial class SimulationWorld
         (_visionSources, _nextVisionSources) = (_nextVisionSources, _visionSources);
         _fog.Update(CollectionsMarshal.AsSpan(_visionSources), cancellationToken);
     }
+
+    private static Func<VisionSource, int, int, bool> TerrainSight(NavigationGrid grid) => (source, x, y) =>
+    {
+        if (source.SightElevation is not { } elevation) return true;
+        var target = new WorldPosition(x, y);
+        target = target with { Elevation = grid.SurfaceElevationAt(target) + GroundSightHeight };
+        var from = new WorldPosition(Math.Min(source.X, grid.Width * grid.CellSize - 1),
+            Math.Min(source.Y, grid.Height * grid.CellSize - 1), elevation);
+        return TraceTerrain(grid, from, target, relief: true, anyHit: true) == 65537;
+    };
+
+    private WorldPosition SightPoint(Entity actor, WorldPosition point) =>
+        Airborne(actor) ? point : point with { Elevation = point.Elevation + GroundSightHeight };
 
     /// <summary>Whether the player can observe the live entity or owns the reserved construction project.</summary>
     public bool IsVisible(uint viewer, EntityId id)
@@ -94,9 +112,6 @@ public sealed partial class SimulationWorld
                     return true;
             }
         return false;
-
-        WorldPosition SightPoint(Entity actor, WorldPosition point) =>
-            Airborne(actor) ? point : point with { Elevation = point.Elevation + 128 };
     }
     internal bool WasVisible(uint viewer, EntityId id) => _commandVision.TryGetValue(viewer, out var ids) && ids.Contains(id);
 

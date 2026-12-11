@@ -139,9 +139,14 @@ public class SimulationSession<TWorld, TCommand, TEvent> : IDisposable
     }
 
     /// <summary>Enqueues live input. The session assigns issuer, sequence and authoritative tick.</summary>
-    public long Submit(TCommand command)
+    public long Submit(TCommand command) => SubmitForPlayer(1, command);
+
+    /// <summary>Enqueues live input for the player chosen by the trusted local host.</summary>
+    /// <remarks>Reserve separate issuers for generated commands when providing a command collector.</remarks>
+    public long SubmitForPlayer(uint player, TCommand command)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentOutOfRangeException.ThrowIfZero(player);
         if (_endTick.HasValue || Completion.IsCompleted) throw new InvalidOperationException("This session no longer accepts live input.");
         ValidateInput(command);
         if (Interlocked.Increment(ref _pendingInput) > 1024)
@@ -150,7 +155,7 @@ public class SimulationSession<TWorld, TCommand, TEvent> : IDisposable
             throw new InvalidOperationException("Input backlog exceeded.");
         }
         long sequence = Interlocked.Increment(ref _inputSequence);
-        try { _input.Enqueue(command.WithStamp(0, 1, sequence)); }
+        try { _input.Enqueue(command.WithStamp(0, player, sequence)); }
         catch { Interlocked.Decrement(ref _pendingInput); throw; }
         return sequence;
     }

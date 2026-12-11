@@ -13,16 +13,27 @@ sniper-rifle:
     BeamWidth: 0.020
     SmallArms: { FlashSize: 0.29, TracerLength: 1.15, TracerSpeed: 69, LightEnergy: 0.55 }
 
+field-repair:
+  Effect:
+    Color: [0.52, 0.91, 0.68]
+    ImpactColor: [0.52, 0.91, 0.68]
+    ImpactSize: 0.16
+    DurationTicks: 5
+
 light-turret:
   Inherits: rifleman
   Effect:
+    ShotSound: MachineGun
     ImpactSize: 0.21
-    SmallArms: { FlashSize: 0.36, TracerLength: 0.86 }
+    SmallArms: { FlashSize: 0.40, FlashSeconds: 0.052, TracerLength: 0.89, TracerSpeed: 48, TracerEvery: 2 }
+    Recoil: { Travel: 0.050, KickSeconds: 0.017, ReturnSeconds: 0.078 }
+    ProjectileEffects: { MuzzleSmokeSize: 0.14, MuzzleSmokeSeconds: 0.19, MuzzleSmokeTravel: 0.18 }
 quad-turret:
   Inherits: light-turret
   Effect:
     ImpactSize: 0.27
     SmallArms: { FlashSize: 0.43, TracerLength: 1.12 }
+    Recoil: { Travel: 0.064, KickSeconds: 0.018, ReturnSeconds: 0.084 }
 
 ridge-direct:
   Effect:
@@ -30,19 +41,30 @@ ridge-direct:
     ImpactColor: [0.98, 0.50, 0.20]
     Size: 0.095
     ImpactSize: 0.56
+    ImpactAftermath: { Size: 1.15, ScorchSeconds: 8, DustSeconds: 1.45 }
     DurationTicks: 9
-    ProjectileEffects: { FlashSize: 0.63, MuzzleSmokeSize: 0.46, ImpactSmokeSize: 0.76, LightEnergy: 1.25 }
+    Recoil: { Travel: 0.16, KickSeconds: 0.028, ReturnSeconds: 0.20 }
+    ProjectileEffects: { FlashSize: 0.63, MuzzleSmokeSize: 0.46, MuzzleSmokeSeconds: 0.40, MuzzleSmokeTravel: 0.58, ImpactSmokeSize: 0.76, LightEnergy: 1.25 }
 
 tank-cannon:
   Inherits: ridge-direct
+  Effect:
+    Recoil: { Travel: 0.22, KickSeconds: 0.025, ReturnSeconds: 0.25 }
+    ProjectileEffects: { FlashSize: 0.73, FlashSeconds: 0.083, MuzzleSmokeSize: 0.53, MuzzleSmokeSeconds: 0.43, MuzzleSmokeTravel: 0.82 }
 
 ridge-arc:
   Inherits: ridge-direct
   Effect:
+    ShotSound: Artillery
     Size: 0.13
     ImpactSize: 0.94
+    ImpactAftermath: { Size: 2.2, ScorchSeconds: 13, DustSeconds: 3.2 }
     DurationTicks: 14
-    ProjectileEffects: { FlashSize: 0.88, FlashSeconds: 0.13, MuzzleSmokeSize: 0.72, ImpactSmokeSize: 1.28, LightEnergy: 1.8 }
+    Recoil: { Travel: 0.36, KickSeconds: 0.034, ReturnSeconds: 0.50 }
+    ProjectileEffects: { FlashSize: 0.98, FlashSeconds: 0.13, MuzzleSmokeSize: 0.83, MuzzleSmokeSeconds: 0.86, MuzzleSmokeTravel: 0.48, GroundDustSize: 0.85, GroundDustSeconds: 0.95, ImpactSmokeSize: 1.28, LightEnergy: 1.8 }
+
+headquarters-barrage:
+  Inherits: ridge-arc
 
 rocketeer-missile:
   Effect:
@@ -53,7 +75,54 @@ rocketeer-missile:
     DurationTicks: 11
     SmokeSize: 0.14
     SmokeTicks: 16
-    ProjectileEffects: { FlashSize: 0.36, MuzzleSmokeSize: 0.41, ImpactSmokeSize: 1, ExhaustLength: 0.44, LightEnergy: 1 }
+    ProjectileEffects: { FlashSize: 0.36, FlashSeconds: 0.084, MuzzleSmokeSize: 0.41, MuzzleSmokeSeconds: 0.32, MuzzleSmokeTravel: -0.65, GroundDustSize: 0.42, GroundDustSeconds: 0.43, GroundDustBias: -0.93, ImpactSmokeSize: 1, ExhaustLength: 0.44, LightEnergy: 1 }
+    RocketMotor:
+      BoostSeconds: 0.23
+      Boost: { ExhaustLength: 0.62, SmokeSize: 0.19, SmokeTicks: 18, SmokeOpacity: 0.76 }
+      Sustain: { ExhaustLength: 0.31, SmokeSize: 0.10, SmokeTicks: 12, SmokeOpacity: 0.52 }
+
+salvo-rocket:
+  Inherits: rocketeer-missile
+  Effect:
+    Size: 0.23
+    ImpactSize: 0.80
+    ImpactAftermath: { Size: 1.05, ScorchSeconds: 8, DustSeconds: 1.75 }
+    ProjectileEffects: { FlashSize: 0.59, FlashSeconds: 0.072, MuzzleSmokeSize: 0.57, MuzzleSmokeSeconds: 0.38, MuzzleSmokeTravel: -0.54, GroundDustSize: 0, LightEnergy: 0.90 }
+    RocketMotor:
+      BoostSeconds: 0.34
+      Boost: { ExhaustLength: 0.86, SmokeSize: 0.27, SmokeTicks: 26, SmokeOpacity: 0.83 }
+      Sustain: { ExhaustLength: 0.44, SmokeSize: 0.18, SmokeTicks: 20, SmokeOpacity: 0.67 }
+
+cruise-missile:
+  Inherits: rocketeer-missile
+  Effect:
+    ProjectileModel: res://assets/vehicles/military-truck-missile.glb
+    Size: 0.76
+    ImpactSize: 1.3
+    ImpactAftermath: { Size: 2.35, ScorchSeconds: 14, DustSeconds: 3.5 }
+    MountedRocket: { LaunchPitch: 18 }
+    ProjectileEffects: { FlashSize: 0.96, FlashSeconds: 0.14, MuzzleSmokeSize: 0.75, MuzzleSmokeSeconds: 0.62, MuzzleSmokeTravel: -0.83, GroundDustSize: 0.58, GroundDustSeconds: 0.68, GroundDustBias: -0.62, ImpactSmokeSize: 1.7, LightEnergy: 1.6 }
+    RocketMotor:
+      BoostSeconds: 0.45
+      BlendSeconds: 0.18
+      Boost: { ExhaustLength: 1.16, SmokeSize: 0.39, SmokeTicks: 35, SmokeOpacity: 0.86 }
+      Sustain: { ExhaustLength: 0.29, SmokeSize: 0.11, SmokeTicks: 14, SmokeOpacity: 0.44 }
+
+ballistic-missile:
+  Inherits: cruise-missile
+  Effect:
+    ProjectileModel: res://assets/vehicles/military-truck-ballistic-missile.glb
+    Size: 0.94
+    ImpactSize: 1.6
+    ImpactAftermath: { Size: 2.8, ScorchSeconds: 15, DustSeconds: 4.0 }
+    MountedRocket: { LaunchPitch: 82, FollowsBody: true }
+    ProjectileEffects: { FlashSize: 1.37, FlashSeconds: 0.19, MuzzleSmokeSize: 1.1, MuzzleSmokeSeconds: 0.68, MuzzleSmokeTravel: -0.44, GroundDustSize: 0.86, GroundDustSeconds: 0.82, GroundDustBias: -0.25, ImpactSmokeSize: 2.2, LightEnergy: 2.1 }
+    RocketMotor:
+      BoostSeconds: 0.72
+      BlendSeconds: 0.23
+      Boost: { ExhaustLength: 1.49, SmokeSize: 0.49, SmokeTicks: 42, SmokeOpacity: 0.84 }
+      Sustain: { ExhaustLength: 0.18, SmokeSize: 0.13, SmokeTicks: 9, SmokeOpacity: 0.36 }
+      CoastAt: 0.72
 
 destruction-lab-cannon:
   Inherits: tank-cannon

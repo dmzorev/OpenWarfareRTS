@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="OpenRtsTerrainBrush" format=3]
+
+[ext_resource type="Script" path="res://addons/map_authoring/Shared/OpenRtsTerrainBrush.cs" id="brush"]
+
+[resource]
+resource_name = "Scree"
+script = ExtResource("brush")
+Size = Vector2i(1, 1)
+Terrain = PackedStringArray("")
+Visual = PackedStringArray("scree")

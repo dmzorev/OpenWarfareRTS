@@ -14,7 +14,10 @@ import tempfile
 ROOT = Path(__file__).resolve().parent.parent
 SANDBOX = ROOT / 'sandbox'
 PROJECT = 'sandbox/OpenWarfareRTS.Sandbox.csproj'
+SANDBOX3D = ROOT / 'sandbox3d'
+PROJECT3D = 'sandbox3d/OpenWarfareRTS.Sandbox3D.csproj'
 AUTHORING_PLUGIN = '"res://addons/openrts_editor/plugin.cfg"'
+RIDGE_PASS_3D = 'res://content/maps/ridge-pass/RidgePass.tscn'
 ROCKY_PASS = 'res://content/labs/maps/RockyPass.tscn'
 AUTHORING_MAP = 'res://content/labs/maps/AuthoringMap.tscn'
 
@@ -124,6 +127,24 @@ def check_map_run(godot, cwd, marker, *args):
     return report
 
 
+def verify_map3d(godot):
+    bundle = 'artifacts/maps/ridge-pass.scenemap.json'
+    require_map_build(godot, SANDBOX3D, RIDGE_PASS_3D, '--verify-authoring')
+    prefix = 'OPENRTS_SIMULATION:'
+    actual = check_map_run(godot, ROOT, prefix, '--path', SANDBOX3D, '--', '--map=res://' + bundle, '--verify-map')
+    headless = 'tools/OpenWarfareRTS.Headless/OpenWarfareRTS.Headless.csproj'
+    build(headless)
+    result = subprocess.run(['dotnet', 'run', '--project', headless, '--no-build', '--no-launch-profile', '--',
+                             f'--mod={SANDBOX3D / "game.yaml"}', f'--map={SANDBOX3D / bundle}', '--ticks=8'],
+                            cwd=ROOT, capture_output=True, text=True)
+    if result.returncode:
+        raise RuntimeError(f'Headless verification failed.\n{result.stdout}{result.stderr}')
+    expected = '\n'.join(line for line in result.stdout.splitlines() if line.startswith(prefix))
+    if expected != actual:
+        raise RuntimeError(f'Sandbox3D and headless differ.\nSandbox3D {actual}\nHeadless {expected}')
+    print('OPENRTS_MAP3D_VERIFY:PASS', flush=True)
+
+
 def set_native_pack_preset(project):
     host = platform.system()
     target, rid_os = {'Darwin': ('macOS', 'osx'), 'Linux': ('Linux', 'linux'),
@@ -202,12 +223,24 @@ def verify_map_export(godot):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('godot', type=Path)
-    parser.add_argument('action', choices=('map-build', 'map-images', 'scene-map', 'scene-map-pack', 'verify-map-export', 'verify-authoring'))
+    parser.add_argument('action', choices=('map-build', 'map-build3d', 'verify-map3d', 'map-images', 'scene-map',
+                                           'scene-map-pack', 'verify-map-export', 'verify-authoring'))
     parser.add_argument('options', nargs=argparse.REMAINDER)
     args = parser.parse_args()
     godot, action, options = args.godot, args.action, args.options
     if action == 'map-images':
         render_map_images(godot, options)
+    elif action in ('map-build3d', 'verify-map3d'):
+        if action == 'map-build3d' and (len(options) != 1 or not re.fullmatch(r'res://.*\.tscn', options[0])):
+            parser.error('Usage: map-build3d res://path/to/map.tscn')
+        if action == 'verify-map3d' and options:
+            parser.error('Usage: verify-map3d')
+        build(PROJECT3D)
+        import_assets(godot, SANDBOX3D)
+        if action == 'map-build3d':
+            require_map_build(godot, SANDBOX3D, options[0])
+        else:
+            verify_map3d(godot)
     elif action == 'verify-map-export':
         verify_map_export(godot)
     elif action == 'scene-map-pack':

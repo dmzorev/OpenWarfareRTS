@@ -145,7 +145,7 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
             }
             if (producer is null)
             {
-                RejectAction();
+                RejectAction(issuer: command.Issuer);
                 break;
             }
             var identity = chosen.Get<EntityIdentity>();
@@ -218,10 +218,10 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
                 return;
             }
         }
-        RejectAction();
+        RejectAction(issuer: command.Issuer);
     }
 
-    private void RejectAction(EntityId id = default) => world.Emit(new(world.Tick, WorldEventKind.ActionUnavailable, id));
+    private void RejectAction(EntityId id = default, uint issuer = 0) => world.Emit(new(world.Tick, WorldEventKind.ActionUnavailable, id, Owner: issuer));
 
     private void FinishTask(Entity actor, List<ProductionTask> tasks, ProductionTask task, EntityId created)
     {

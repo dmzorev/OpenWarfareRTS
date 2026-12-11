@@ -54,6 +54,7 @@ public sealed class SpriteWorldView
     private readonly Dictionary<EntityId, int> _cargoCarriers = [];
     public int WreckCount => _wrecks.Count + (Damage?.Wrecks.Count ?? 0);
     internal BattleDamageView? Damage { get; set; }
+    internal CombatEffectsView? Firing { get; set; }
     public void ClearWrecks()
     {
         _wrecks.Clear();
@@ -696,8 +697,12 @@ public sealed class SpriteWorldView
                 float progress = playback.DurationTicks > 0 ? (float)Math.Clamp((time - playback.StartTick) / playback.DurationTicks, 0, 1) : 0;
                 float pulse = playback.DurationTicks > 0 ? MathF.Sin(MathF.PI * Math.Clamp(progress * 3, 0, 1)) : 0;
                 float bob = (float)effect.Bob * MathF.Sin((float)(time - playback.StartTick) * MathF.Tau * 3 / tickRate);
-                mount += Rotate(new(bob + (float)effect.SlideX * MathF.Sin((float)(time - playback.StartTick) / tickRate * MathF.Tau),
-                    Math.Max((float)effect.Recoil * pulse, extraRecoil) + (float)effect.SlideY * MathF.Sin((float)(time - playback.StartTick) / tickRate * MathF.Tau)), angle) * baseScale;
+                float recoil = Math.Max((float)effect.Recoil * pulse, extraRecoil) * baseScale;
+                if (!combatWreck && !ghost && part.Parent >= 0 && !pose.ExternalCargo && runtime.Mount >= 0 &&
+                    Firing?.Recoil(pose.Id, pose.UnitType, runtime.Mount, time, tickRate) is float displacement)
+                    recoil = displacement * (baseScale / model.Scale);
+                mount += Rotate(new((bob + (float)effect.SlideX * MathF.Sin((float)(time - playback.StartTick) / tickRate * MathF.Tau)) * baseScale,
+                    recoil + (float)effect.SlideY * MathF.Sin((float)(time - playback.StartTick) / tickRate * MathF.Tau) * baseScale), angle);
                 pivots[p] = mount;
                 float buildScale = playback.DurationTicks > 0 ? Mathf.Lerp((float)effect.ScaleFrom, 1, progress) : 1;
                 Vector2 size = new((float)part.Width * scale * buildScale, (float)part.Height * scale * buildScale);

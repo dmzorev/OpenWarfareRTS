@@ -169,14 +169,7 @@ public partial class OpenRtsEditorPlugin
     {
         var stroke = _stroke; _stroke = null; _strokeCells.Clear(); _lastCell = null; _refresh = true;
         if (stroke is null || stroke.Cells.Count == 0) return;
-        var root = Root();
-        // Validate before touching scene data; a malformed preset cannot create a partial undo action.
-        MapTerrain.Compose(root, stroke);
-        var after = new global::Godot.Collections.Array<OpenRtsTerrainStroke>(root.TerrainStrokes) { stroke };
-        var undo = GetUndoRedo(); undo.CreateAction("Paint OpenWarfare RTS terrain", customContext: root);
-        undo.AddDoProperty(root, nameof(OpenRtsMap.TerrainStrokes), after);
-        undo.AddUndoProperty(root, nameof(OpenRtsMap.TerrainStrokes), root.TerrainStrokes);
-        undo.CommitAction();
+        MapTerrain.CommitStroke(Root(), stroke, GetUndoRedo());
     }
     internal void CancelStroke() { _stroke = null; _strokeCells.Clear(); _lastCell = null; _refresh = true; if (GodotObject.IsInstanceValid(_brushCursor)) _brushCursor!.Visible = false; }
 

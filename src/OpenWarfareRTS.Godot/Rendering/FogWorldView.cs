@@ -38,7 +38,9 @@ public sealed class FogWorldView
     private FogDisplayStyle _style;
     private int _width, _depth;
 
-    public FogWorldView()
+    public FogWorldView() : this(drawPlane: true) { }
+
+    internal FogWorldView(bool drawPlane)
     {
         _shader = new() { Shader = new Shader { Code = """
             shader_type canvas_item;
@@ -66,6 +68,7 @@ public sealed class FogWorldView
         _rect.Material = _shader;
         _circles.AddChild(_canvas); _composite.AddChild(_rect);
         Node.AddChild(_circles); Node.AddChild(_composite); Node.AddChild(_plane);
+        _plane.Visible = drawPlane;
         _shader.SetShaderParameter("sight", _circles.GetTexture());
         _plane.MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoTexture = Texture, CullMode = BaseMaterial3D.CullModeEnum.Disabled };

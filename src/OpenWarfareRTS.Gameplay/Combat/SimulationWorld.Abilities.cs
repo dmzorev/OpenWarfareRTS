@@ -78,7 +78,7 @@ public sealed partial class SimulationWorld
             IssueOrder(i, new(UnitActionKind.Ability, command.Position, command.TargetEntity, Ability: ability), command.Queued);
             return;
         }
-        if (!toggling && !issuedOrder) RejectAction();
+        if (!toggling && !issuedOrder) RejectAction(issuer: command.Issuer);
     }
     private bool AbilityInRange(int index, UnitOrder order, WeaponDefinition weapon, out bool tooClose)
     {

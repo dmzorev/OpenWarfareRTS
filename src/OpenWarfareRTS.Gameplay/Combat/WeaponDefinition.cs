@@ -197,6 +197,8 @@ public readonly record struct ProjectileProjection(HoverEndpoints Hover, int Lau
 /// <summary>Visual launch projection. Origin is available to observers who saw the shot fired.</summary>
 public readonly record struct ProjectileLaunchProjection(WorldPosition? Origin, int HeightAboveActor, float PreviousWeight, float CurrentWeight)
 {
+    /// <summary>Elapsed fraction of a profiled flight, starting after the vertical launch.</summary>
+    public float ProfileProgress { get; init; }
     public WorldPosition? LaunchTangent { get; init; }
 }
 

@@ -57,11 +57,7 @@ public partial class Sandbox
                 if (ObjectGeometry.WithinRadius(type, project.Position, point, 600)) return project;
                 continue;
             }
-            foreach (var cell in footprint.Cells)
-            {
-                var box = footprint.Bounds(cell, project.Position);
-                if (point.X >= box.MinX && point.X < box.MaxX && point.Y >= box.MinY && point.Y < box.MaxY) return project;
-            }
+            if (BuildingPlacement.Contains(footprint, project.Position, point)) return project;
         }
         return null;
     }
@@ -93,8 +89,7 @@ public partial class Sandbox
         for (int i = 0; i < _displayCount; i++)
         {
             var pose = _displayPoses[i];
-            var existing = _catalog.Units[pose.UnitType].WithRotation(pose.QuarterTurns);
-            if (!existing.Movable && existing.Footprint is { } footprint && target.Footprint!.Overlaps(point, footprint, pose.Current)) return false;
+            if (BuildingPlacement.OverlapsStationary(target.Footprint!, point, _catalog.Units[pose.UnitType], pose)) return false;
         }
         return _sitePlacement is { } placement && SiteRecipients(placement.Action, type, point).Any();
     }

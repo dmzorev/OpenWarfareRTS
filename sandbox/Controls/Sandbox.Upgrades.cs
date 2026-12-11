@@ -4,6 +4,7 @@ using System.Linq;
 using Godot;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox
 {
@@ -36,10 +37,7 @@ public partial class Sandbox
     };
 
     private bool UpgradeAvailable(EntityPose target, UpgradeDefinition upgrade, uint owner) =>
-        owner != 0 && !target.Construction.Active && target.Upgrade.Project is null &&
-        _catalog!.Units[target.UnitType].CanInstall(upgrade, target.Upgrade) &&
-        (upgrade.ClaimNeutral ? target.Presentation.Owner == 0 &&
-            (_catalog!.Units[target.UnitType].Supply?.Role != SupplyRole.Mine || target.Supply.Amount > 0) : target.Presentation.Owner == owner);
+        UpgradeCard.CanStart(_catalog!.Units[target.UnitType], target, upgrade, owner);
 
     private bool CanSupportUpgrade(EntityPose actor, EntityPose target)
     {
@@ -71,7 +69,7 @@ public partial class Sandbox
     }
 
     private void SubmitUpgrade(EntityId actor, EntityId target, string variant, bool queued = false, uint owner = 0) =>
-        _session!.Submit(CommandKind.StartUpgrade, entity: actor, targetEntity: target, action: variant, queued: queued, owner: owner);
+        _session!.Submit(UpgradeCard.StartCommand(actor, target, variant, owner, queued));
 
     private void ActivateUpgrade(UpgradeDefinition variant)
     {
@@ -89,8 +87,7 @@ public partial class Sandbox
     private ActionButtonBinding? UpgradeBinding(string id) =>
         ProductionTypes().SelectMany(type => _catalog!.Presentations[type].UpgradeButtons).FirstOrDefault(b => b.Id == id);
 
-    private IEnumerable<UpgradeDefinition> PanelUpgrades() =>
-        ProductionTypes().SelectMany(type => _catalog!.Units[type].Upgrades).DistinctBy(upgrade => upgrade.Id);
+    private IEnumerable<UpgradeCard> PanelUpgrades() => UpgradeCard.ForTypes(_catalog!, ProductionTypes());
 
     private EntityPose? PendingPanelUpgrade()
     {
@@ -106,9 +103,8 @@ public partial class Sandbox
     private void AddUpgradeButtons()
     {
         var row = (Container?)_terminalBuildCards ?? _customRow!;
-        foreach (var upgrade in PanelUpgrades().OrderBy(u => UpgradeBinding(u.Id)?.Order ?? 0))
+        foreach (var (upgrade, binding) in PanelUpgrades().OrderBy(card => card.Binding?.Order ?? 0))
         {
-            var binding = UpgradeBinding(upgrade.Id);
             if (binding?.Hidden == true) continue;
             string label = UpgradeButtonLabel(upgrade.Id);
             var icon = binding?.Icon is { } path ? GD.Load<Texture2D>(path) : HudGlyph("action-upgrade");
@@ -142,24 +138,25 @@ public partial class Sandbox
     {
         if (_upgradeButtons.Count == 0) return;
         var targets = UpgradeTargets().ToArray();
-        foreach (var upgrade in PanelUpgrades())
+        foreach (var (upgrade, binding) in PanelUpgrades())
         {
             if (!_upgradeButtons.TryGetValue(upgrade.Id, out var button)) continue;
             var poses = targets.Where(p => _catalog!.Units[p.UnitType].Upgrades.Any(u => u.Id == upgrade.Id));
             button.Disabled = !poses.Any(p => UpgradeAvailable(p, _catalog!.Units[p.UnitType].Upgrades.First(u => u.Id == upgrade.Id), UpgradeOwner));
             var building = poses.FirstOrDefault(p => p.Upgrade.Project == upgrade.Id);
             string label = UpgradeButtonLabel(upgrade.Id);
-            string hotkey = UpgradeBinding(upgrade.Id) is { } binding ? PanelHotkey(binding) : "";
+            string hotkey = binding is null ? "" : PanelHotkey(binding);
             string shortcut = hotkey.Length == 0 ? "" : $" [{hotkey}]";
             button.TooltipText = $"{label}{shortcut} · {upgrade.Cost:N0} кр.\n" +
                 (upgrade.DroneEscort is not null ? "Оператор заменяет дрон. Время подготовки равно времени производства дрона." :
                     upgrade.Support ? "Разместить оплаченный проект. Свободный инженер подъедет автоматически; другого можно назначить по проекту." : "Выполняется самостоятельно.");
+            int progress = (int)UpgradeCard.Progress(building.Upgrade);
             button.Text = _terminal is not null
-                ? $"{label}\n{(building.Id == default ? upgrade.Cost.ToString("N0") : $"{100 * building.Upgrade.Work / building.Upgrade.Required}%")}"
-                : building.Id == default ? label : $"{label} {100 * building.Upgrade.Work / building.Upgrade.Required}%";
+                ? $"{label}\n{(building.Id == default ? upgrade.Cost.ToString("N0") : $"{progress}%")}"
+                : building.Id == default ? label : $"{label} {progress}%";
             if (upgrade.DroneEscort is not null || upgrade.Group is not null)
-                button.Modulate = poses.Any(p => p.Upgrade.Completed == upgrade.Id || p.Upgrade.Project == upgrade.Id ||
-                    _catalog!.Units[p.UnitType].HasEquipment(upgrade.Id, p.Upgrade))
+                button.Modulate = poses.Any(p => p.Upgrade.Project == upgrade.Id ||
+                    UpgradeCard.Installed(_catalog!.Units[p.UnitType], p.Upgrade, upgrade.Id))
                     ? ActiveButtonColor : Colors.White;
         }
         if (_upgradeButtons.TryGetValue("", out var cancel))
@@ -167,7 +164,7 @@ public partial class Sandbox
     }
 
     private void CancelUpgrade(EntityId target, uint owner) =>
-        _session!.Submit(CommandKind.CancelUpgrade, owner: owner, targetEntity: target);
+        _session!.Submit(UpgradeCard.CancelCommand(target, owner));
 
     private ConstructionProjectPose? UpgradePreview()
     {

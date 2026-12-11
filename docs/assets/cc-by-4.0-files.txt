@@ -613,4 +613,8 @@ sandbox3d/assets/vehicles/wheeled-artillery-air-defense.glb
 sandbox3d/assets/vehicles/wheeled-artillery-hull.glb
 sandbox3d/assets/vehicles/wheeled-artillery-radar.glb
 sandbox3d/assets/vehicles/wheeled-artillery-turret.glb
+sandbox3d/content/terrain/materials/dry-ground.png
+sandbox3d/content/terrain/materials/layered-rock.png
+sandbox3d/content/terrain/materials/rock-cap.png
+sandbox3d/content/terrain/materials/scree.png
 sandbox3d/resources/ui/cursors/lockframe.png

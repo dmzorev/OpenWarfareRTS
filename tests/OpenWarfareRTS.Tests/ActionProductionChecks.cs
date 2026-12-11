@@ -119,11 +119,16 @@ internal static class ActionProductionChecks
         });
         test("Production: independent queues progress together and buildings wait for explicit placement", () =>
         {
-            using var w = Factory(); w.Step([Enqueue(w), new(1, 0, 2, CommandKind.EnqueueTask, new(1), Action: "b")]); w.Step(); w.Step();
+            using var w = Factory(grid: new(20, 16, blocked: [new(7, 7)]));
+            w.Step([Enqueue(w), new(1, 0, 2, CommandKind.EnqueueTask, new(1), Action: "b")]); w.Step(); w.Step();
             NavigationChecks.Check(w.Count == 2 && Tasks(w) is [{ Ready: true, UnitType: 2 }], "Queues did not work in parallel or building spawned before placement");
-            var task = Tasks(w)[0]; w.Step([new(4, 0, 1, CommandKind.PlaceProduced, new(1), new(1, 1), Action: "b", TaskId: task.Id)]);
-            NavigationChecks.Check(w.TaskCount == 1 && w.Count == 2, "Invalid placement consumed the ready task");
-            w.Step([new WorldCommand(5, 0, 1, CommandKind.PlaceProduced, new(1), new(12288, 12288), Action: "b", TaskId: task.Id)
+            var task = Tasks(w)[0];
+            foreach (var invalid in new WorldPosition[] { new(1, 1), new(4096, 4096), new(8192, 8192) })
+            {
+                w.Step([new(w.Tick + 1, 0, 1, CommandKind.PlaceProduced, new(1), invalid, Action: "b", TaskId: task.Id)]);
+                NavigationChecks.Check(w.TaskCount == 1 && w.Count == 2, $"Invalid placement at {invalid} consumed the ready task");
+            }
+            w.Step([new WorldCommand(w.Tick + 1, 0, 1, CommandKind.PlaceProduced, new(1), new(12288, 12288), Action: "b", TaskId: task.Id)
                 { QuarterTurns = 2 }]);
             NavigationChecks.Check(w.Count == 3 && w.TaskCount == 0 &&
                 w.NavigationGrid!.IsBlocked(w.NavigationGrid.CellAt(new(12288, 12288))) &&

@@ -95,7 +95,7 @@ internal static class MapEditorChecks
             Check(plugin.Status.StartsWith("Compiled ", StringComparison.Ordinal) && File.Exists(bundlePath), "Bundle build failed: " + plugin.Status);
             string published = File.ReadAllText(bundlePath);
             var bundle = SceneMapBundle.Read(new(bundlePath, published));
-            Sandbox.CheckSceneMapDependencies(bundle);
+            SceneMapFiles.CheckSceneMapDependencies(bundle);
             Check(bundle.Scene == saved && bundle.LoadMap(bundlePath, file => new(file, File.ReadAllText(file)), OpenRtsEditorPlugin.LoadCatalog(root)).Map.Id == root.MapId,
                 "Bundle does not pair the saved scene and its map.");
             var staleBuild = plugin.BuildAsync(bundle: true, saveScene: false);

@@ -1,19 +1,27 @@
 howitzer:
   Inherits: cannon
   Effect:
+    ShotSound: Artillery
     ProjectileTexture: res://assets/effects/indirect-fire/howitzer-shell.png
     Size: 0.22
     ImpactSize: 1.05
-    ProjectileEffects: { FlashSize: 1.44, FlashSeconds: 0.13, MuzzleSmokeSize: 0.94, ImpactSmokeSize: 1.65 }
+    ImpactAftermath: { Size: 1.85, ScorchSeconds: 9, DustSeconds: 2.2 }
+    Recoil: { Travel: 0.18, KickSeconds: 0.034, ReturnSeconds: 0.50 }
+    ProjectileEffects: { FlashSize: 1.44, FlashSeconds: 0.13, MuzzleSmokeSize: 0.94, MuzzleSmokeSeconds: 0.76, MuzzleSmokeTravel: 0.42, GroundDustSize: 0.71, GroundDustSeconds: 0.86, ImpactSmokeSize: 1.65 }
 
 salvo-rocket:
   Inherits: missile
   Effect:
+    ImpactAftermath: { Size: 0.9, ScorchSeconds: 6, DustSeconds: 1.25 }
     ProjectileTexture: res://assets/effects/indirect-fire/salvo-rocket.png
     Size: 0.30
     SmokeSize: 0.21
     SmokeTicks: 18
-    ProjectileEffects: { FlashSize: 0.72, MuzzleSmokeSize: 0.52, ExhaustLength: 0.58 }
+    ProjectileEffects: { FlashSize: 0.72, FlashSeconds: 0.073, MuzzleSmokeSize: 0.52, MuzzleSmokeSeconds: 0.36, MuzzleSmokeTravel: -0.49, ExhaustLength: 0.58 }
+    RocketMotor:
+      BoostSeconds: 0.34
+      Boost: { ExhaustLength: 0.82, SmokeSize: 0.27, SmokeTicks: 25, SmokeOpacity: 0.82 }
+      Sustain: { ExhaustLength: 0.42, SmokeSize: 0.18, SmokeTicks: 20, SmokeOpacity: 0.66 }
 
 cruise-missile:
   Inherits: missile
@@ -22,9 +30,15 @@ cruise-missile:
     ProjectileModel: res://assets/effects/indirect-fire/military-truck-missile.glb
     Size: 0.57
     ImpactSize: 1.3
+    ImpactAftermath: { Size: 2.0, ScorchSeconds: 9, DustSeconds: 2.35 }
     SmokeSize: 0.34
     SmokeTicks: 26
-    ProjectileEffects: { FlashSize: 0.90, FlashSeconds: 0.14, MuzzleSmokeSize: 0.72, ImpactSmokeSize: 1.7, ExhaustLength: 0.68 }
+    ProjectileEffects: { FlashSize: 0.90, FlashSeconds: 0.14, MuzzleSmokeSize: 0.72, MuzzleSmokeSeconds: 0.60, MuzzleSmokeTravel: -0.80, GroundDustSize: 0.48, GroundDustSeconds: 0.64, GroundDustBias: -0.50, ImpactSmokeSize: 1.7, ExhaustLength: 0.68 }
+    RocketMotor:
+      BoostSeconds: 0.45
+      BlendSeconds: 0.18
+      Boost: { ExhaustLength: 1.03, SmokeSize: 0.36, SmokeTicks: 34, SmokeOpacity: 0.83 }
+      Sustain: { ExhaustLength: 0.26, SmokeSize: 0.095, SmokeTicks: 13, SmokeOpacity: 0.40 }
     MountedRocket: { ChassisOffset: -0.30, TailOffset: -0.54, Height: 0.24, LaunchPitch: 18 }
 
 ballistic-missile:
@@ -34,7 +48,14 @@ ballistic-missile:
     ProjectileModel: res://assets/effects/indirect-fire/military-truck-ballistic-missile.glb
     Size: 0.705
     ImpactSize: 1.6
+    ImpactAftermath: { Size: 2.3, ScorchSeconds: 10, DustSeconds: 2.7 }
     SmokeSize: 0.50
     SmokeTicks: 31
-    ProjectileEffects: { FlashSize: 1.35, FlashSeconds: 0.18, MuzzleSmokeSize: 1.1, ImpactSmokeSize: 2.2, ExhaustLength: 1.08 }
+    ProjectileEffects: { FlashSize: 1.35, FlashSeconds: 0.18, MuzzleSmokeSize: 1.1, MuzzleSmokeSeconds: 0.72, MuzzleSmokeTravel: -0.42, GroundDustSize: 0.68, GroundDustSeconds: 0.75, GroundDustBias: -0.32, ImpactSmokeSize: 2.2, ExhaustLength: 1.08 }
+    RocketMotor:
+      BoostSeconds: 0.72
+      BlendSeconds: 0.22
+      Boost: { ExhaustLength: 1.41, SmokeSize: 0.48, SmokeTicks: 42, SmokeOpacity: 0.82 }
+      Sustain: { ExhaustLength: 0.16, SmokeSize: 0.12, SmokeTicks: 9, SmokeOpacity: 0.36 }
+      CoastAt: 0.72
     MountedRocket: { TailOffset: -0.96, Height: 0.20, LaunchPitch: 82, FollowsBody: true }

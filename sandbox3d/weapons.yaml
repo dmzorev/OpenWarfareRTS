@@ -30,6 +30,15 @@ sniper-rifle:
     ReloadTicks: 65
     WindupTicks: 6
     AnimationTicks: 7
+field-repair:
+  Weapon:
+    Effect: Repair
+    Targets: [mechanical]
+    Range: 2048
+    AcquireRange: 2048
+    Damage: 12
+    ReloadTicks: 20
+    WindupTicks: 1
 rocketeer-missile:
   Weapon:
     Projectile: Missile
@@ -69,3 +78,11 @@ ridge-arc:
     Damage: 60
     ReloadTicks: 100
     WindupTicks: 24
+headquarters-barrage:
+  Inherits: ridge-arc
+  Weapon:
+    Range: 49152
+    TrajectoryHeight: 8192
+    ReloadTicks: 560
+    SplashRadius: 2304
+    Damage: 72

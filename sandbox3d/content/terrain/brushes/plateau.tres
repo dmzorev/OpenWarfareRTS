@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="OpenRtsTerrainBrush" format=3]
+
+[ext_resource type="Script" path="res://addons/map_authoring/Shared/OpenRtsTerrainBrush.cs" id="1"]
+
+[resource]
+resource_name = "Plateau"
+script = ExtResource("1")
+Size = Vector2i(1, 1)
+Terrain = PackedStringArray("ground")
+Visual = PackedStringArray("plateau")
+Surface = Array[Vector3i]([Vector3i(1024, 0, 0)])

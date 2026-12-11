@@ -4,6 +4,7 @@ using System.Linq;
 using Godot;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox
 {
@@ -186,9 +187,9 @@ public partial class Sandbox
         if (_activeType >= 0)
         {
             AddQuickOrders();
-            foreach (var action in _catalog!.Presentations[_activeType].Actions ?? [])
+            foreach (var card in ActionCard.ForType(_catalog!, _activeType))
             {
-                if (action.Hidden) continue;
+                var action = card.Binding;
                 var icon = action.Icon is not null ? GD.Load<Texture2D>(action.Icon) : HudGlyph(action.Id switch
                 {
                     "repair" => "action-repair",
@@ -233,14 +234,7 @@ public partial class Sandbox
             .Concat(presentation.Production.Select(binding => (binding, true)));
     }
 
-    private static bool MatchesHotkey(string hotkey, Key code)
-    {
-        if (hotkey.Length == 0) return false;
-        string name = hotkey.Length == 1 && char.IsDigit(hotkey[0]) ? "Key" + hotkey : hotkey;
-        if (!Enum.TryParse<Key>(name, true, out var key))
-            throw new InvalidOperationException("Unknown custom hotkey: " + hotkey);
-        return key == code;
-    }
+    private static bool MatchesHotkey(string hotkey, Key code) => hotkey.Length != 0 && ActionCard.Hotkey(hotkey) == code;
 
     private bool HandleCustomKey(InputEventKey input, Key code)
     {
@@ -292,28 +286,12 @@ public partial class Sandbox
     private WeaponPose? AbilityPose(EntityId id, string action) => MountedAbilityPose(_selectionPoses[id], action);
     private WeaponPose? MountedAbilityPose(EntityPose pose, string action)
     {
-        var type = _catalog!.Units[pose.UnitType]; var skill = type.Abilities.First(a => a.Id == action);
-        if (skill.Kind != AbilityKind.Weapon) return null;
-        int mount = 0; while (mount < type.Weapons.Count && type.Weapons[mount].Id != skill.Mount) mount++;
-        int offset = pose.WeaponOffset + mount;
-        return offset >= 0 && offset < _displayWeaponCount && _displayWeapons[offset].Entity == pose.Id ? _displayWeapons[offset] : null;
+        var type = _catalog!.Units[pose.UnitType];
+        var skill = type.Abilities.First(a => a.Id == action);
+        return ActionCard.MountedPose(type, pose, skill, _displayWeapons.AsSpan(0, _displayWeaponCount));
     }
-    private IEnumerable<EntityId> ActionRecipients(AbilityDefinition action)
-    {
-        var active = _catalog!.Units[_activeType];
-        WeaponEffect? effect = action.Kind == AbilityKind.Weapon
-            ? active.Weapons.First(mount => mount.Id == action.Mount).Weapon.Effect : null;
-        foreach (var id in Controlled())
-        {
-            var actor = _selectionPoses[id];
-            if (actor.Construction.Active) continue;
-            if (actor.UnitType == _activeType) { yield return id; continue; }
-            if (_catalog.Presentations[actor.UnitType].Actions?.Any(binding => binding.Id == action.Id && !binding.Hidden) != true) continue;
-            var type = _catalog.Units[actor.UnitType];
-            if (type.Abilities.FirstOrDefault(candidate => candidate.Id == action.Id && candidate.Kind == action.Kind) is not { } ability) continue;
-            if (effect is null || type.Weapons.First(mount => mount.Id == ability.Mount).Weapon.Effect == effect) yield return id;
-        }
-    }
+    private IEnumerable<EntityId> ActionRecipients(AbilityDefinition action) =>
+        Controlled().Where(id => ActionCard.Supports(_catalog!, _activeType, action, _selectionPoses[id]));
 
     private EntityId CustomTarget(AbilityDefinition action, EntityId id, EntityPose? picked)
     {
@@ -446,12 +424,12 @@ public partial class Sandbox
         var ids = ProductionRecipients();
         UpdateProductCards(ids, frame.TickRate);
         UpdateUpgradeButtons();
-        var actions = _activeType < 0 ? null : _catalog.Presentations[_activeType].Actions;
-        foreach (var action in actions ?? [])
+        foreach (var card in _activeType < 0 ? [] : ActionCard.ForType(_catalog, _activeType))
         {
+            var action = card.Binding;
             if (!_customButtons.TryGetValue(action.Id, out var button)) continue;
             string status = ""; bool auto = false; double progress = 0;
-            var ability = _catalog.Units[_activeType].Abilities.First(a => a.Id == action.Id);
+            var ability = card.Ability;
             var recipients = ActionRecipients(ability).ToArray();
             string key = PanelHotkey(action);
             string shortcut = key.Length == 0 ? "" : $" [{key}]";
@@ -606,7 +584,6 @@ public partial class Sandbox
     {
         var task = orders[0];
         var type = _catalog!.Units[_selectionPoses[task.Producer].UnitType];
-        string action = type.Products[task.Product].Id, queue = type.TaskQueues[task.Queue].Id;
         string name = _catalog.Presentations[task.UnitType].Name;
         var button = HudTile(UnitIcon(task.UnitType), $"Отменить заказ «{name}»", size: QueueTileSize, iconWidth: 36);
         button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
@@ -632,8 +609,7 @@ public partial class Sandbox
             {
                 var recipient = new EntitySet([task.Producer]);
                 foreach (var order in orders.Reverse().Take(amount))
-                    _session!.Submit(CommandKind.CancelTasks, recipients: recipient, action: action, queue: queue,
-                        repeat: task.Repeat, taskId: order.Id);
+                    _session!.Submit(ProductionCard.CancelTask(type, order, recipient));
             }
             catch (InvalidOperationException) when (_session?.Network is not null)
             {

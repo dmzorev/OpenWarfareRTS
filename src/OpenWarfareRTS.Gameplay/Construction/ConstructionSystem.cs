@@ -54,7 +54,7 @@ internal sealed partial class ConstructionSystem
         if (command.Kind == CommandKind.CancelConstruction)
         {
             if (system?.Cancel(command.Owner, command.TargetEntity) != true)
-                world.Emit(new(world.Tick, WorldEventKind.ActionUnavailable, default));
+                world.Emit(new(world.Tick, WorldEventKind.ActionUnavailable, default, Owner: command.Issuer));
             return;
         }
 
@@ -67,7 +67,7 @@ internal sealed partial class ConstructionSystem
         }
 
         if (system?.Plan(command, recipients) != true)
-            world.Emit(new(world.Tick, WorldEventKind.ActionUnavailable, default));
+            world.Emit(new(world.Tick, WorldEventKind.ActionUnavailable, default, Owner: command.Issuer));
     }
 
     private bool Cancel(uint owner, EntityId target)

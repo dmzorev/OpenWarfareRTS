@@ -4,7 +4,9 @@ using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Combat;
 using OpenWarfareRTS.Core.Navigation;
+using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Godot.Authoring;
+using OpenWarfareRTS.Godot.Audio;
 using OpenWarfareRTS.Godot.Rendering;
 
 /// <summary>Executed by Godot itself: tests scene serialization, transforms and headless independent output.</summary>
@@ -32,6 +34,10 @@ public partial class MapAuthoringChecks : Node
             CheckAircraftOnReliefMaps();
             CheckAircraftOverMountainDecorations();
             CheckDirectFire();
+            CheckShotProfiles("isometric");
+            CheckShotProfiles("topdown");
+            CheckCombatAudio();
+            CheckBattleTraces();
             CheckBattleDamage("isometric");
             CheckBattleDamage("topdown");
             CheckBreakawaySprites("isometric");
@@ -573,6 +579,226 @@ public partial class MapAuthoringChecks : Node
         }
     }
 
+    private void CheckCombatAudio()
+    {
+        var manifest = GameManifest.Load(ProjectSettings.GlobalizePath("res://content/topdown/game.yaml"));
+        var catalog = manifest.LoadUnits();
+        int apc = catalog.Units.ToList().FindIndex(unit => unit.Id == "apc-mg");
+        int tank = catalog.Units.ToList().FindIndex(unit => unit.Id == "tank");
+        int howitzer = catalog.Units.ToList().FindIndex(unit => unit.Id == "howitzer");
+        int machineGun = catalog.Units[apc].Weapons.ToList().FindIndex(mount => mount.Id == "option-mg");
+        var effects = new CombatEffectsView(catalog, EffectCatalog.Load(manifest.Effects), manifest.LoadModels());
+        var audio = new CombatAudio(catalog, effects.Style);
+        var camera = new Camera3D
+        {
+            Position = new(16, 20, 16), RotationDegrees = new(-90, 0, 0),
+            Projection = Camera3D.ProjectionType.Orthogonal, Size = 12
+        };
+        AddChild(camera);
+        AddChild(audio.Node);
+        var area = camera.GetViewport().GetVisibleRect();
+        var center = Point(16, 16);
+        var offscreen = Point(33, 16);
+        var voices = audio.Node.GetChildren().OfType<AudioStreamPlayer2D>().ToArray();
+        try
+        {
+            audio.BeginFrame(camera, area, 100, 25);
+            for (int i = 0; i < 80; i++)
+                audio.Accept(new(100, WorldEventKind.WeaponFired, new((uint)i + 1), UnitType: apc, Mount: machineGun, SourcePosition: center));
+            audio.Accept(new(100, WorldEventKind.WeaponFired, new(101), UnitType: tank, SourcePosition: offscreen));
+            audio.FinishFrame([]);
+            var cannon = voices.SingleOrDefault(voice => voice.Playing && voice.Stream.ResourceName == "Cannon");
+            Check(voices.Count(voice => voice.Playing) == 2 && voices.Count(voice =>
+                voice.Playing && voice.Stream.ResourceName == "MachineGun") == 1,
+                "Simultaneous machine guns in one location should share one voice.");
+            Check(!camera.IsPositionInFrustum(new Vector3(33, 0, 16)) && cannon is not null &&
+                cannon.Position.X > area.GetCenter().X && cannon.VolumeLinear < 0.2f,
+                "An off-screen cannon should be quieter and audible on the correct side.");
+
+            audio.Clear();
+            audio.BeginFrame(camera, area, 101, 25);
+            for (int y = 10; y <= 22; y += 4)
+                for (int x = 10; x <= 22; x += 4)
+                    audio.Accept(new(101, WorldEventKind.WeaponFired, new((uint)(x + 32 * y)), UnitType: apc,
+                        Mount: machineGun, SourcePosition: Point(x, y)));
+            audio.FinishFrame([]);
+            Check(voices.All(voice => voice.Playing), "The test should fill the combat voice pool with automatic fire.");
+
+            audio.BeginFrame(camera, area, 102, 25);
+            audio.Accept(new(102, WorldEventKind.ProjectileImpact, new(2), center, howitzer, ProjectileId: 12));
+            audio.FinishFrame([]);
+            Check(voices.All(voice => voice.Playing) && voices.Count(voice => voice.Stream.ResourceName == "Blast") == 1,
+                "A heavy impact should take a voice from automatic fire when the pool is full.");
+
+            audio.Clear();
+            var shell = new ProjectilePose(14, howitzer, 0, Point(15, 16) with { Elevation = 4096 },
+                center with { Elevation = 3872 }, new(1, 0)) { LaunchProjection = new(null, 0, 0.4f, 0.3f) };
+            audio.BeginFrame(camera, area, 104, 25);
+            audio.FinishFrame([shell]);
+            var pass = voices.SingleOrDefault(voice => voice.Playing);
+            Check(pass?.Stream.ResourceName == "ShellPass", "A visible descending shell should make an audible pass near the camera.");
+            pass!.Stop();
+            audio.BeginFrame(camera, area, 105, 25);
+            audio.FinishFrame([shell]);
+            Check(voices.All(voice => !voice.Playing), "A projectile should play its pass once.");
+        }
+        finally { camera.Free(); audio.Node.Free(); effects.Node.Free(); }
+
+        static WorldPosition Point(int x, int y) => new(x * WorldPosition.UnitsPerCell, y * WorldPosition.UnitsPerCell);
+    }
+
+    private void CheckBattleTraces()
+    {
+        var manifest = GameManifest.Load(ProjectSettings.GlobalizePath("res://content/isometric/game.yaml"));
+        var catalog = manifest.LoadUnits();
+        int howitzer = catalog.Units.ToList().FindIndex(unit => unit.Id == "howitzer");
+        int rifleman = catalog.Units.ToList().FindIndex(unit => unit.Id == "rifleman");
+        byte grass = catalog.Locomotion!.TerrainIndex("grass");
+        byte water = catalog.Locomotion.TerrainIndex("water");
+        const int side = 12;
+        var cells = Enumerable.Range(0, side * side).ToArray();
+        var grid = new NavigationGrid(side, side,
+            terrain: cells.Select(i => i % side >= 9 ? water : grass),
+            surface: cells.Select(i => new SurfaceSample(256 * (i % side))),
+            rises: cells.Select(_ => new SurfaceRise(256, 0)));
+        var view = new CombatEffectsView(catalog, EffectCatalog.Load(manifest.Effects));
+        AddChild(view.Node);
+        var marks = view.Node.GetNode<MultiMeshInstance3D>("BattleTraces/ScorchMarks").Multimesh;
+        var dust = view.Node.GetNode<MultiMeshInstance3D>("BattleTraces/SettlingDust").Multimesh;
+        try
+        {
+            long impact = 20;
+            var dry = Point(4);
+            view.Accept(Hit(howitzer, impact, dry));
+            view.Accept(Hit(howitzer, impact + 1, dry with { X = dry.X + 32 }));
+            view.Accept(Hit(howitzer, impact, Point(10)));
+            view.Accept(Hit(howitzer, impact, Point(6) with { Elevation = 4096 }, airborne: true));
+            view.Accept(Hit(rifleman, impact, Point(7)));
+            view.Apply([], 0, impact + 19, ground: grid);
+            Check(marks.VisibleInstanceCount == 1 && dust.VisibleInstanceCount > 0 && view.ActiveEffects == 0,
+                "Only one ground trace should remain after the flash. Nearby hits merge, while water, airborne and rifle hits leave no trace.");
+            var mark = marks.Buffer;
+            Check(mark[2] < -0.2f && mark[6] > 0.9f && Math.Abs(mark[3] - (dry.X + 32) / 1024f) < 0.015f,
+                "The scorch should follow the slope at the latest hit.");
+
+            view.Apply([], 0, impact + 75, ground: grid);
+            Check(marks.VisibleInstanceCount == 1 && dust.VisibleInstanceCount == 0, "Dust should settle before the scorch fades.");
+            view.Apply([], 0, impact + 193, ground: grid);
+            Check(marks.VisibleInstanceCount == 1 && marks.Buffer[15] < mark[15] * 0.5f, "The scorch should fade toward the end of its lifetime.");
+            view.Apply([], 0, impact + 230, ground: grid);
+            Check(marks.VisibleInstanceCount == 0, "Scorches should expire without leaving permanent map state.");
+        }
+        finally { view.Node.Free(); }
+
+        WorldPosition Point(int x)
+        {
+            var ground = new WorldPosition(1024 * x + 512, 4608);
+            return ground with { Elevation = grid.SurfaceElevationAt(ground) };
+        }
+
+        static WorldEvent Hit(int type, long tick, WorldPosition point, bool airborne = false) =>
+            new WorldEvent(tick, WorldEventKind.ProjectileImpact, new(1), point, type) { Impact = new(point, Airborne: airborne) };
+    }
+
+    private void CheckShotProfiles(string mod)
+    {
+        var manifest = GameManifest.Load(ProjectSettings.GlobalizePath($"res://content/{mod}/game.yaml"));
+        var catalog = manifest.LoadUnits();
+        var models = manifest.LoadModels();
+        var effects = new CombatEffectsView(catalog, EffectCatalog.Load(manifest.Effects), models);
+        var sprites = new SpriteWorldView(catalog, models) { Firing = effects };
+        var camera = new Camera3D { RotationDegrees = new(mod == "isometric" ? -45 : -90, 0, 0) };
+        AddChild(camera);
+        AddChild(effects.Node);
+        AddChild(sprites.Node);
+        sprites.AlignDepthWithCamera(camera);
+        effects.AlignDepthWithCamera(camera);
+        var dry = new NavigationGrid(16, 16);
+        var ground = new WorldPosition(5120, 6144);
+        using var world = new SimulationWorld(catalog.Units, 16384, 16384, navigationGrid: dry);
+        var types = catalog.Units.ToList();
+        int tank = types.FindIndex(type => type.Id == "tank");
+        int howitzer = types.FindIndex(type => type.Id == "howitzer");
+        int carrier = types.FindIndex(type => type.Id == "apc-mg");
+        var tankId = world.AddInitialUnit(tank, ground, 1);
+        var frames = new FrameExchange();
+        Check(frames.TryPublish(world), "Could not publish the shot-profile sprite fixture.");
+        using var frame = frames.AcquireLatest()!;
+        int mg = Enumerable.Range(0, types[carrier].Weapons.Count).Single(index => types[carrier].Weapons[index].Id == "option-mg");
+        var flash = Batch("MuzzleFlashes");
+        var tracer = Batch("BulletTracers");
+        var smoke = Batch("BulletImpacts");
+        var present = new List<bool>();
+        int interval = types[carrier].Weapons[mg].Weapon.BurstIntervalTicks;
+        for (int i = 0; i < 3; i++)
+        {
+            long tick = 10 + i * interval;
+            effects.Clear();
+            effects.Accept(Shot(carrier, mg, new EntityId(2), tick));
+            Apply(tick, 0, dry);
+            Check(flash.VisibleInstanceCount == 1, $"{mod}: the APC must flash on every shot.");
+            present.Add(tracer.VisibleInstanceCount == 1);
+        }
+        Check(present[0] != present[1] && present[1] != present[2], $"{mod}: the APC mount did not use sparse tracers.");
+
+        effects.Clear();
+        effects.Accept(Shot(tank, 0, tankId, 20));
+        var resting = SpritePositions(20, 0);
+        var recoiling = SpritePositions(20, 0.63f);
+        var returned = SpritePositions(32, 0);
+        Check(resting.Length == 2 && recoiling.Zip(resting).Count(pair =>
+                pair.First.DistanceTo(pair.Second) > 0.07f) == 1 &&
+            returned.Zip(resting).All(pair => pair.First.IsEqualApprox(pair.Second)),
+            $"{mod}: only the tank turret sprite should recoil and return. Rest={string.Join(", ", resting)}, " +
+            $"peak={string.Join(", ", recoiling)}, returned={string.Join(", ", returned)}.");
+
+        effects.Clear();
+        effects.Accept(Shot(howitzer, 0, new EntityId(3), 40));
+        Apply(52, 0, dry);
+        int dustAndSmoke = smoke.VisibleInstanceCount;
+        if (catalog.Locomotion!.Terrains.Contains("water"))
+        {
+            byte water = catalog.Locomotion.TerrainIndex("water");
+            var wet = new NavigationGrid(16, 16, terrain: Enumerable.Repeat(water, 256));
+            Apply(52, 0, wet);
+            Check(smoke.VisibleInstanceCount == 2, $"{mod}: ground dust should give way to the two muzzle clouds over water.");
+        }
+        Check(dustAndSmoke == 5 && flash.VisibleInstanceCount == 0,
+            $"{mod}: the howitzer smoke and ground dust must outlast the flash.");
+        Apply(70, 0, dry);
+        Check(smoke.VisibleInstanceCount == 0, $"{mod}: the howitzer clouds did not expire.");
+
+        WorldEvent Shot(int type, int mount, EntityId entity, long tick)
+        {
+            var east = new FacingDirection(1, 0);
+            return new(tick, WorldEventKind.WeaponFired, entity, ground with { X = 9216 }, type, Mount: mount,
+                SourcePosition: ground with { X = 5520, Elevation = 600 })
+            { Departure = new(tick, entity, ground, east, east) };
+        }
+
+        void Apply(long tick, float alpha, NavigationGrid surface) =>
+            effects.Apply([], alpha, tick, cameraBack: camera.Basis.Z, ground: surface);
+
+        MultiMesh Batch(string name) => effects.Node.GetNode<MultiMeshInstance3D>($"FiringEffects/{name}").Multimesh;
+
+        Vector3[] SpritePositions(long tick, float alpha)
+        {
+            sprites.Apply(frame.Poses, alpha, tick, frame.TickRate, frame.Weapons);
+            return sprites.Node.GetChildren().OfType<MultiMeshInstance3D>()
+                .SelectMany(node => ReadPositions(node.Multimesh)).ToArray();
+
+            static IEnumerable<Vector3> ReadPositions(MultiMesh mesh)
+            {
+                var data = mesh.Buffer;
+                for (int i = 0; i < mesh.VisibleInstanceCount; i++)
+                {
+                    int offset = i * 20;
+                    yield return new(data[offset + 3], data[offset + 7], data[offset + 11]);
+                }
+            }
+        }
+    }
+
     private void CheckIndirectFireMap(bool isometric = false)
     {
         var root = GD.Load<PackedScene>("res://content/labs/maps/IndirectFire.tscn").Instantiate<OpenRtsMap2D>();
@@ -601,6 +827,8 @@ public partial class MapAuthoringChecks : Node
         var smoke = view.Node.GetNode<MultiMeshInstance3D>("RocketSmoke").Multimesh;
         var flashes = view.Node.GetNode<MultiMeshInstance3D>("FiringEffects/MuzzleFlashes").Multimesh;
         var kinds = new HashSet<ProjectileTrajectory>();
+        var boosted = new HashSet<string>();
+        var sustained = new HashSet<string>();
         var hits = new HashSet<string>();
         var loaded = new HashSet<string>();
         var emptied = new HashSet<string>();
@@ -611,6 +839,8 @@ public partial class MapAuthoringChecks : Node
         var earlyScudSteps = new HashSet<long>();
         int texturedBatches = 0;
         bool descending = false;
+        bool residualTrail = false;
+        bool coasted = false;
         bool checkedMuzzle = false;
         for (int tick = 0; tick < 300; tick++)
         {
@@ -618,7 +848,7 @@ public partial class MapAuthoringChecks : Node
             foreach (var e in world.Events) view.Accept(e);
             var active = rounds.AsSpan(0, world.ProjectileCount);
             world.CopyPoses(actors); world.CopyWeaponPoses(mounts); world.CopyProjectilePoses(active);
-            view.Apply(active, 1, world.Tick, reliefProjection: true, actors: actors, weapons: mounts);
+            view.Apply(active, 1, world.Tick, reliefProjection: true, actors: actors, weapons: mounts, ground: world.NavigationGrid);
             foreach (var actor in actors)
             {
                 if (actor.WeaponCount == 0) continue;
@@ -647,6 +877,29 @@ public partial class MapAuthoringChecks : Node
                 if (shot.Current.Elevation > 1536) kinds.Add(weapon.Trajectory);
                 long age = world.Tick - shot.Departure.Tick;
                 var anchor = shot.LaunchProjection!.Value;
+                if (weapon.Projectile == ProjectileKind.Missile)
+                {
+                    var motor = RocketSmokeView.Motor.At(effect, weapon, shot, world.Tick + 1, world.TickRate);
+                    if (age == 0 && motor.SmokeSize > 0) boosted.Add(weapon.Id);
+                    if (age > 0 && Mathf.IsEqualApprox(motor.Exhaust, (float)effect.RocketMotor!.Sustain.ExhaustLength))
+                        sustained.Add(weapon.Id);
+                    if (weapon.Id == "ballistic-missile" && Mathf.IsEqualApprox(motor.Exhaust, (float)effect.RocketMotor!.Sustain.ExhaustLength) &&
+                        motor.SmokeOpacity > 0.1f && batch.VisibleInstanceCount == 1)
+                    {
+                        var rocket = Instance(batch);
+                        var tail = rocket.Position - rocket.Direction * (float)effect.Size;
+                        var buffer = smoke.Buffer;
+                        for (int i = 0; i < smoke.VisibleInstanceCount; i++)
+                        {
+                            int n = i * 16;
+                            var puff = new Vector3(buffer[n + 3], buffer[n + 7], buffer[n + 11]);
+                            residualTrail |= puff.DistanceTo(tail) < 0.5f && buffer[n] < effect.RocketMotor!.Boost.SmokeSize;
+                        }
+                    }
+                    if (weapon.Id == "ballistic-missile" && anchor.ProfileProgress >= effect.RocketMotor!.CoastAt &&
+                        shot.Current.Elevation < shot.Previous.Elevation)
+                        coasted = residualTrail && motor == default;
+                }
                 if (age == 0)
                 {
                     var fired = world.Events.ToArray().Single(e => e.Kind == WorldEventKind.WeaponFired &&
@@ -698,13 +951,16 @@ public partial class MapAuthoringChecks : Node
                             weapon.Id + ": the rocket mesh did not match the scaled launcher.");
                     }
                     var tail = after.Position - after.Direction * (float)effect.Size;
+                    var motor = RocketSmokeView.Motor.At(effect, weapon, shot, world.Tick + 1, world.TickRate);
+                    float smokeAge = 1 / motor.SmokeTicks;
+                    var firstPuff = tail + Vector3.Up * (smokeAge * motor.SmokeSize);
                     var smokeBuffer = smoke.Buffer;
                     bool exhaust = false;
                     for (int i = 0; i < smoke.VisibleInstanceCount; i++)
                     {
                         int n = 16 * i;
-                        exhaust |= new Vector3(smokeBuffer[n + 3], smokeBuffer[n + 7], smokeBuffer[n + 11]).DistanceTo(tail) < 0.001f &&
-                            Mathf.IsEqualApprox(smokeBuffer[n], (float)effect.SmokeSize);
+                        exhaust |= new Vector3(smokeBuffer[n + 3], smokeBuffer[n + 7], smokeBuffer[n + 11]).DistanceTo(firstPuff) < 0.001f &&
+                            Mathf.IsEqualApprox(smokeBuffer[n], motor.SmokeSize * (1 + smokeAge * 1.9f));
                     }
                     Check(exhaust, weapon.Id + ": smoke should originate at the rocket tail, with its own scale.");
                     departures.Add(weapon.Id);
@@ -729,7 +985,7 @@ public partial class MapAuthoringChecks : Node
                                 view.Apply([shot with { Departure = default, LaunchProjection = anchor with { Origin = null } }], 1, world.Tick);
                                 Check(Mathf.IsEqualApprox(Instance(batch).Position.Y, actual.Position.Y),
                                     "A SCUD revealed from fog must keep the same altitude as a visible launch.");
-                                view.Apply(active, 1, world.Tick, reliefProjection: true, actors: actors, weapons: mounts);
+                                view.Apply(active, 1, world.Tick, reliefProjection: true, actors: actors, weapons: mounts, ground: world.NavigationGrid);
                             }
                         }
                         if (actual.Direction.Y > 0.1f) pitched.Add(weapon.Id);
@@ -751,6 +1007,10 @@ public partial class MapAuthoringChecks : Node
             texturedBatches = Math.Max(texturedBatches, batches.Values.Count(batch => batch.VisibleInstanceCount > 0));
         }
         string[] launchers = ["ballistic-missile", "cruise-missile"];
+        Check(boosted.SetEquals(["salvo-rocket", .. launchers]) && sustained.IsSupersetOf(launchers),
+            $"Expected boost smoke followed by weaker exhaust. Boosted: {string.Join(", ", boosted)}. " +
+            $"Sustained: {string.Join(", ", sustained)}.");
+        Check(residualTrail && coasted, "The ballistic missile should show a thin mid-flight trail and finish without exhaust.");
         Check(checkedMuzzle, "The indirect-fire fixture never exercised a muzzle anchor.");
         Check(loaded.SetEquals(launchers) && departures.SetEquals(launchers) && emptied.SetEquals(launchers),
             "Both launchers must render the loaded, launch and empty states.");

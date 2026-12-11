@@ -1,0 +1,8 @@
+version: 1
+id: ridge-patrol
+credits: 5000
+units:
+  - { type: match-depot, offset: [0, 0] }
+  - { type: match-truck, offset: [0, 3072] }
+  - { type: match-engineer, offset: [2048, 3072] }
+  - { type: rifleman, offset: [4096, 5120] }

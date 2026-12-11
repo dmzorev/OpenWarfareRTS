@@ -4,6 +4,7 @@ using System.Linq;
 using Godot;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox
 {
@@ -47,13 +48,9 @@ public partial class Sandbox
 
     private bool OffersProduct(EntityId id, ProductionDefinition recipe)
     {
-        if (!_selectionPoses.TryGetValue(id, out var actor) || actor.Construction.Active) return false;
-        var type = _catalog!.Units[actor.UnitType];
-        return type.Products.Any(p => ProductKey(p) == ProductKey(recipe)) && type.ProductEnabled(recipe.Id, actor.Upgrade.Completed);
+        return _selectionPoses.TryGetValue(id, out var actor) &&
+            ProductionCard.Offers(_catalog!.Units[actor.UnitType], actor, recipe);
     }
-
-    private static (string Id, string Unit, bool OnSite) ProductKey(ProductionDefinition recipe) =>
-        (recipe.Id, recipe.Unit, recipe.OnSite);
 
     private void RebuildProductionPanel()
     {
@@ -74,12 +71,7 @@ public partial class Sandbox
         _terminalQueueButtons.Clear();
         _taskSignature = "";
 
-        var recipes = ProductionTypes().SelectMany(type => _catalog.Presentations[type].Production
-            .Where(binding => !binding.Hidden)
-            .Select(binding => (Binding: binding, Recipe: _catalog.Units[type].Products.First(p => p.Id == binding.Id))))
-            .OrderBy(item => item.Binding.Order).ThenBy(item => item.Binding.Id, StringComparer.Ordinal)
-            .DistinctBy(item => ProductKey(item.Recipe));
-        foreach (var (binding, recipe) in recipes)
+        foreach (var (binding, recipe) in ProductionCard.ForTypes(_catalog, ProductionTypes()))
         {
             int target = _catalog.Units.ToList().FindIndex(type => type.Id == recipe.Unit);
             var icon = binding.Icon is null ? UnitIcon(target) : GD.Load<Texture2D>(binding.Icon);
@@ -145,7 +137,7 @@ public partial class Sandbox
             var task = _displayTasks[i];
             if (!task.Ready || !ids.Contains(task.Producer) || _catalog!.Units[task.UnitType].Footprint is null) continue;
             var type = _catalog.Units[_selectionPoses[task.Producer].UnitType];
-            if (ProductKey(type.Products[task.Product]) == ProductKey(recipe)) return task;
+            if (ProductionCard.Key(type.Products[task.Product]) == ProductionCard.Key(recipe)) return task;
         }
         return null;
     }
@@ -169,7 +161,7 @@ public partial class Sandbox
             button.Disabled = !ids.Any(id => OffersProduct(id, recipe));
             bool armed = _sitePlacement?.Action == recipe.Id ||
                 _productionPlacement is { } task && ids.Contains(task.Producer) &&
-                ProductKey(_catalog.Units[_selectionPoses[task.Producer].UnitType].Products[task.Product]) == ProductKey(recipe);
+                ProductionCard.Key(_catalog.Units[_selectionPoses[task.Producer].UnitType].Products[task.Product]) == ProductionCard.Key(recipe);
             button.Modulate = armed ? ActiveButtonColor : Colors.White;
         }
     }

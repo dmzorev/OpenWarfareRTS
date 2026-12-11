@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="OpenRtsTerrainBrush" format=3]
+
+[ext_resource type="Script" path="res://addons/map_authoring/Shared/OpenRtsTerrainBrush.cs" id="1"]
+
+[resource]
+resource_name = "Ramp"
+script = ExtResource("1")
+Size = Vector2i(4, 1)
+Terrain = PackedStringArray("ground", "ground", "ground", "ground")
+Visual = PackedStringArray("path", "path", "path", "path")
+Surface = Array[Vector3i]([Vector3i(128, 256, 0), Vector3i(384, 256, 0), Vector3i(640, 256, 0), Vector3i(896, 256, 0)])

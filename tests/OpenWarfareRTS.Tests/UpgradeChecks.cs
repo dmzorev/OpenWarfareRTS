@@ -97,25 +97,60 @@ internal static class UpgradeChecks
             [
                 new("factory", 100, states: ["heavy"], movable: false, taskQueues: [new("vehicles")],
                     products: [new("light", "light", "vehicles"), new("tank", "tank", "vehicles")],
-                    upgrades: [new("heavy", 100, 3, products: ["tank"])]),
-                new("light", 100, build: new(20)),
+                    upgrades: [new("heavy", 100, 4, products: ["tank"])]),
+                new("light", 100, build: new(20, 20)),
                 new("tank", 100, build: new(20))
             ];
-            using var world = new SimulationWorld(types, 20000, 18000, players: [new(1, "Test", 500)]);
-            var factory = world.AddInitialUnit(0, new(8192, 8192), 1);
-            world.Step([
+            using var world = Create();
+            var factory = Poses(world).Single().Id;
+            WorldCommand[] initial =
+            [
                 new(1, 0, 1, CommandKind.EnqueueTask, factory, Action: "light"),
-                new(1, 0, 2, CommandKind.EnqueueTask, factory, Action: "tank")]);
+                new(1, 0, 2, CommandKind.EnqueueTask, factory, Action: "tank")
+            ];
+            world.Step(initial);
             int work = Task(world).Progress;
-            world.Step([new(2, 0, 1, CommandKind.StartUpgrade, factory, TargetEntity: factory)]);
-            world.Step();
+            var start = new WorldCommand(2, 0, 1, CommandKind.StartUpgrade, factory, TargetEntity: factory);
+            world.Step([start]);
+            using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
+            var commands = new List<WorldCommand>(initial) { start };
+
+            Step(new WorldCommand(3, 0, 1, CommandKind.CancelUpgrade, Owner: 2, TargetEntity: factory));
             NavigationChecks.Check(Task(world).Progress == work && Pose(world, factory).Upgrade.Work == 2,
-                "The queue advanced while the factory was upgrading");
-            world.Step();
+                "The queue advanced during the upgrade or a different player cancelled it");
+            Step(new WorldCommand(4, 0, 1, CommandKind.CancelUpgrade, Owner: 1, TargetEntity: factory));
+            var players = new PlayerPose[world.PlayerCount];
+            world.CopyPlayers(players);
+            NavigationChecks.Check(Pose(world, factory).Upgrade == default && Task(world).Progress == work + 1 &&
+                players.Single(p => p.Id == 1).Credits == 480, "Cancellation did not refund the upgrade and resume the existing queue");
+
+            Step(start with { Tick = 5 });
+            Step();
+            Step();
+            Step();
             NavigationChecks.Check(Task(world).Progress > work && Pose(world, factory).Upgrade.Completed == "heavy",
                 "Production did not resume after the upgrade");
-            world.Step([new(5, 0, 1, CommandKind.EnqueueTask, factory, Action: "tank")]);
+            Step(new WorldCommand(9, 0, 1, CommandKind.EnqueueTask, factory, Action: "tank"));
             NavigationChecks.Check(world.TaskCount == 2, "The new recipe stayed locked");
+            using var replayed = Create();
+            while (replayed.Tick < world.Tick)
+                replayed.Step(commands.Where(command => command.Tick == replayed.Tick + 1).ToArray());
+            NavigationChecks.Check(replayed.Report().StateHash == world.Report().StateHash, "Upgrade replay diverged from the live world");
+
+            SimulationWorld Create()
+            {
+                var match = new SimulationWorld(types, 20000, 18000, players: [new(1, "Test", 500), new(2, "Rival", 0)]);
+                match.AddInitialUnit(0, new(8192, 8192), 1);
+                return match;
+            }
+
+            void Step(params WorldCommand[] batch)
+            {
+                commands.AddRange(batch);
+                world.Step(batch);
+                restored.Step(batch);
+                NavigationChecks.Check(restored.Report().StateHash == world.Report().StateHash, "Restored upgrade and queue diverged");
+            }
         });
     }
 

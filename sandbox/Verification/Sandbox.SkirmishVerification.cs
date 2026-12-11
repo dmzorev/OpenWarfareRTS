@@ -121,7 +121,7 @@ public partial class Sandbox
             _selection.Change([new(1)], SelectionChange.Replace);
             RefreshSelection();
             CheckSkirmish(ProductionButton("truck").GetParent() == _terminalBuildCards && _actionButtons[UnitActionKind.Defend] is { Text: "", Icon: not null } &&
-                _stanceButtons.Count == 5 && _stanceButtons.Values.All(button => button is { Text: "", Icon: not null }),
+                _stancePanel!.Buttons.Count == 5 && _stancePanel.Buttons.Values.All(button => button is { Text: "", Icon: not null }),
                 "Production and icon-only orders are missing from their own HUD blocks");
             for (int i = 0; i < 3; i++) ActivateCustom("truck", false, false);
             _selection.Change([new(5)], SelectionChange.Replace); RefreshSelection();
@@ -129,7 +129,7 @@ public partial class Sandbox
             CheckSkirmish(HandleRtsKey(new InputEventKey(), Key.M) && _armedAction == UnitActionKind.Move &&
                 !_actionButtons.ContainsKey(UnitActionKind.Move), "The M shortcut did not arm hidden movement");
             _actionButtons[UnitActionKind.Defend].EmitSignal(BaseButton.SignalName.Pressed);
-            _stanceButtons[UnitStance.HoldFire].EmitSignal(BaseButton.SignalName.Pressed);
+            _stancePanel!.Buttons[UnitStance.HoldFire].EmitSignal(BaseButton.SignalName.Pressed);
             CheckSkirmish(HandleRtsKey(new InputEventKey { AltPressed = true }, Key.F), "Alt+F did not request Return Fire");
             CheckSkirmish(_armedAction == UnitActionKind.Defend && _customButtons["capture"].GetParent() == _terminalActions,
                 "The unit HUD did not arm Defend or separate abilities from production");

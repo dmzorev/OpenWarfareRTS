@@ -22,7 +22,7 @@ public sealed partial class CombatEffectsView
                 if (channel.Reloading) continue;
                 var weapon = mounts[channel.Mount].Weapon;
                 if (weapon.Effect == WeaponEffect.Designate) continue;
-                var style = _effects.Weapons[weapon.Id];
+                var style = Style(actor.UnitType, channel.Mount);
                 if (style.MountedRocket is not { } mount) continue;
                 float phase = channel.WindupEndTick > 0 && weapon.WindupTicks > 0
                     ? Mathf.SmoothStep(0, 1, 1 - (channel.WindupEndTick - tick - alpha) / weapon.WindupTicks) : 0;
@@ -121,25 +121,10 @@ public sealed partial class CombatEffectsView
 
     private void AddProjectileModel(string path)
     {
-        var asset = GD.Load<PackedScene>(path) ?? throw new ArgumentException("Missing projectile model: " + path);
-        var root = asset.Instantiate<Node3D>();
-        try
-        {
-            var instances = root.FindChildren("*", "MeshInstance3D", recursive: true, owned: false);
-            var instance = root as MeshInstance3D ?? (instances.Count == 1 ? (MeshInstance3D)instances[0] : null);
-            if (instance?.Mesh is not { } mesh || instances.Count > 1 ||
-                !instance.Transform.IsEqualApprox(Transform3D.Identity) || !root.Transform.IsEqualApprox(Transform3D.Identity))
-                throw new ArgumentException("Projectile model requires one identity-transformed mesh: " + path);
-            var bounds = mesh.GetAabb();
-            float halfLength = -bounds.Position.Z;
-            if (halfLength <= 0 || MathF.Abs(bounds.End.Z - halfLength) > 0.025f)
-                throw new ArgumentException("Projectile model must be centered along its length: " + path);
-            var batch = new ColoredMeshBatch(mesh, path.GetFile().GetBaseName(), preserveMaterials: true);
-            batch.Node.Layers = ProjectileLightingLayer;
-            _projectileModels.Add(path, (batch, halfLength));
-            Node.AddChild(batch.Node);
-        }
-        finally { root.Free(); }
+        var model = ProjectileMesh.Load(path);
+        model.Batch.Node.Layers = ProjectileLightingLayer;
+        _projectileModels.Add(path, model);
+        Node.AddChild(model.Batch.Node);
     }
 
     private void AddProjectileLight(Vector3 rotation, float energy) => Node.AddChild(new DirectionalLight3D

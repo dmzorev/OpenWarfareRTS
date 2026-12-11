@@ -41,13 +41,15 @@ public sealed class GameplayMechanics
     /// <summary>Use the two-level follower for player ground Move and MoveGroup commands.</summary>
     public bool UseGlobalRoutes { get; init; }
     public ConstructionPaymentPolicy ConstructionPayment { get; init; } = ConstructionPaymentPolicy.Blueprint;
-    /// <summary>Null disables fog; positive size enables circular vision on an independent grid.</summary>
+    /// <summary>Null disables fog; positive size defines the independent vision grid.</summary>
     public int? FogCellSize { get; init; }
     /// <summary>Experimental gameplay visibility retention; zero keeps instantaneous visibility.</summary>
     public int FogVisibilityHoldTicks { get; init; }
     public OpenWarfareRTS.Core.Visibility.FogMode FogMode { get; init; }
     /// <summary>Check terrain occlusion for live models inside the fog coverage.</summary>
     public bool TerrainOccludesVision { get; init; }
+    /// <summary>Clip unit vision to the static map terrain when revealing fog cells.</summary>
+    public bool TerrainOccludesFog { get; init; }
     /// <summary>Derived coverage implementation; does not change gameplay or fingerprints.</summary>
     public bool OptimizeFogGroups { get; init; } = true;
     public static GameplayRegistration<ICaptureMechanic> BuiltInCapture { get; } = new("openrts.capture", 2, static () => new TimedCapture());
@@ -98,6 +100,7 @@ public sealed partial class SimulationWorld
 {
     private void WriteMechanics(BinaryWriter writer)
     {
+        if (_mechanics.TerrainOccludesFog && _fog is not null) writer.Write(43);
         if (_mechanics.TerrainOccludesVision && _fog is not null) writer.Write(42);
         if (UsesGlobalMoveRoutes) writer.Write(41);
         if (_mechanics.UseCoarseCorridors && _navigation is not null)

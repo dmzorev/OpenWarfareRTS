@@ -81,6 +81,167 @@ public partial class Sandbox3D
         }
     }
 
+    private void VerifyFiringCharacters()
+    {
+        using var world = _scenario.CreateFiringWorld();
+        var frames = new FrameExchange(projectLaunchAim: true);
+        var commands = TerrainScenario.FiringCommands.ToLookup(command => command.Tick);
+        var measured = new Dictionary<EntityId, (float Peak, float Tail)>();
+        var burst = new List<(long Tick, bool Tracer)>();
+        var flashes = _firingEffects.Node.GetNode<MultiMeshInstance3D>("MuzzleFlashes").Multimesh;
+        var tracers = _firingEffects.Node.GetNode<MultiMeshInstance3D>("BulletTracers").Multimesh;
+        WorldEvent? artilleryImpact = null;
+        for (int tick = 1; tick <= 175; tick++)
+        {
+            world.Step(commands[tick].ToArray());
+            foreach (var shot in world.Events)
+            {
+                if (shot.Kind == WorldEventKind.ProjectileImpact && shot.Entity.Value == 3)
+                    artilleryImpact = shot;
+                if (shot.Kind != WorldEventKind.WeaponFired || shot.Entity.Value > 3) continue;
+                Check(frames.TryPublish(world), "Could not publish the firing lab.");
+                using var frame = frames.AcquireLatest()!;
+                _firingEvents.Clear();
+                AcceptFiringEvent(shot);
+                UpdateFiringEffects(frame, 0);
+                Check(flashes.VisibleInstanceCount == 1, "Every configured gunshot must flash at release.");
+                if (shot.Entity.Value == 1)
+                    burst.Add((shot.Tick, tracers.VisibleInstanceCount == 1));
+                if (measured.ContainsKey(shot.Entity)) continue;
+                var model = _models[shot.UnitType];
+                var recoil = model.Recoil ?? throw new InvalidOperationException("The firing lab gun requires an authored profile.");
+                var view = new ActorView(model, shot.UnitType);
+                AddChild(view.Node);
+                try
+                {
+                    var pose = ActorPose(frame.Poses, shot.Entity);
+                    var mount = frame.Weapons[pose.WeaponOffset];
+                    var barrel = (Node3D)view.Node.FindChild("Barrel", recursive: true, owned: false);
+                    view.Apply(pose, 0, _terrain, shot.Tick, mount, frame.TickRate, shot);
+                    var rest = barrel.Position;
+                    view.Apply(pose, (float)(recoil.KickSeconds * frame.TickRate), _terrain, shot.Tick, mount, frame.TickRate);
+                    float peak = barrel.Position.DistanceTo(rest);
+                    long sampleTick = (long)(0.32 * frame.TickRate);
+                    view.Apply(pose, 0, _terrain, shot.Tick + sampleTick, mount with { Animation = AnimationPlayback.None }, frame.TickRate);
+                    float tail = barrel.Position.DistanceTo(rest);
+                    Check(Mathf.IsEqualApprox(peak, (float)recoil.Travel), "The recoil profile did not reach its authored travel.");
+                    measured.Add(shot.Entity, (peak, tail));
+                }
+                finally { view.Node.Free(); }
+            }
+        }
+        var light = measured.GetValueOrDefault(new(1));
+        var tank = measured.GetValueOrDefault(new(2));
+        var howitzer = measured.GetValueOrDefault(new(3));
+        Check(burst.Count == 3 && burst.Zip(burst.Skip(1)).All(pair => pair.Second.Tick - pair.First.Tick == 3 &&
+            pair.First.Tracer != pair.Second.Tracer),
+            $"Expected three light-gun flashes and alternating tracers. Read {string.Join(", ", burst)}.");
+        Check(light.Peak > 0 && light.Peak < tank.Peak && tank.Peak < howitzer.Peak &&
+            light.Tail < 0.001f && tank.Tail < 0.001f && howitzer.Tail > 0.08f,
+            "The light turret, tank and howitzer must have distinct recoil and the howitzer must continue recoiling after its clip.");
+        _barrelShots.Clear();
+        _firingEvents.Clear();
+        _battleTraces.Clear();
+        AcceptFiringEvent(artilleryImpact ?? throw new InvalidOperationException("The artillery shell did not land on the firing range."));
+        for (int i = 0; i < world.TickRate; i++) world.Step();
+        Check(frames.TryPublish(world), "Could not publish the blast aftermath.");
+        using (var frame = frames.AcquireLatest()!) UpdateFiringEffects(frame, 0);
+        var marks = _battleTraces.Node.GetNode<MultiMeshInstance3D>("ScorchMarks").Multimesh;
+        var dust = _battleTraces.Node.GetNode<MultiMeshInstance3D>("SettlingDust").Multimesh;
+        Check(_firingEvents.Count == 0 && marks.VisibleInstanceCount == 1 && dust.VisibleInstanceCount > 0,
+            "A heavy shell should leave scorch and dust after the impact flash expires.");
+        _battleTraces.Clear();
+        _firingEffects.BeginFrame();
+        _firingEffects.Publish();
+        GD.Print("Sandbox3D firing profiles: light turret cadence, tank recoil, long howitzer return.");
+    }
+
+    private void VerifyRocketCharacters()
+    {
+        using var world = _scenario.CreateRocketWorld();
+        var frames = new FrameExchange(projectLaunchAim: true);
+        var commands = TerrainScenario.RocketCommands.ToLookup(command => command.Tick);
+        var salvo = new List<WorldEvent>();
+        var started = new HashSet<string>();
+        var transitioned = new HashSet<string>();
+        var racks = new HashSet<string>();
+        bool fanned = false;
+        bool coasted = false;
+        var ready = new Dictionary<EntityId, Node3D>();
+        var views = new Dictionary<EntityId, ActorView>();
+        try
+        {
+            for (int tick = 1; tick <= 300; tick++)
+            {
+                world.Step(commands[tick].ToArray());
+                var shots = world.Events.ToArray();
+                foreach (var e in shots)
+                {
+                    AcceptFiringEvent(e);
+                    if (e.Kind == WorldEventKind.WeaponFired && e.Entity.Value == 2) salvo.Add(e);
+                }
+                Check(frames.TryPublish(world), "Could not publish rocket lab frames.");
+                using var frame = frames.AcquireLatest()!;
+                foreach (var pose in frame.Poses)
+                {
+                    if (_models[pose.UnitType].Rack is not { } rack) continue;
+                    if (!views.TryGetValue(pose.Id, out var view))
+                    {
+                        view = new ActorView(_models[pose.UnitType], pose.UnitType);
+                        views.Add(pose.Id, view);
+                        AddChild(view.Node);
+                        ready.Add(pose.Id, view.Node.GetChild<Node3D>(0).GetNode<Node3D>(rack.ReadyPath));
+                    }
+                    var mount = frame.Weapons[pose.WeaponOffset];
+                    var rocket = ready[pose.Id];
+                    var fired = _barrelShots.TryGetValue(pose.Id, out var e) && e.Tick == frame.Tick ? e : (WorldEvent?)null;
+                    if (fired is { } departure)
+                    {
+                        var launch = RackLaunch(pose.UnitType, departure.Departure)!.Value;
+                        var before = rocket.GlobalPosition;
+                        view.Apply(pose, 0, _terrain, frame.Tick, mount, frame.TickRate, departure);
+                        Check(!rocket.Visible && before.DistanceTo(launch.Center) < 0.12f,
+                            $"Mounted rocket should hand off to flight at the raised rack. Ready={before}, launch={launch.Center}.");
+                        racks.Add(_weaponEffects[pose.UnitType][0].Weapon.Id);
+                    }
+                    else view.Apply(pose, 1, _terrain, frame.Tick, mount, frame.TickRate);
+                }
+                _barrelShots.Clear();
+                UpdateFiringEffects(frame, 1);
+                foreach (var shot in frame.Projectiles)
+                {
+                    var (weapon, style) = _weaponEffects[shot.UnitType][shot.Mount];
+                    long age = frame.Tick - shot.Departure.Tick;
+                    var motor = RocketSmokeView.Motor.At(style, weapon, shot, frame.Tick + 1, frame.TickRate);
+                    if (age == 0 && motor.SmokeSize > 0 && motor.Exhaust > 0) started.Add(weapon.Id);
+                    if (age >= frame.TickRate && (weapon.Id == "ballistic-missile"
+                        ? Mathf.IsEqualApprox(motor.Exhaust, (float)style.RocketMotor!.Sustain.ExhaustLength) && motor.SmokeOpacity > 0.1f
+                        : motor.Exhaust > 0 && motor.Exhaust < style.RocketMotor!.Boost.ExhaustLength))
+                        transitioned.Add(weapon.Id);
+                    if (weapon.Id == "ballistic-missile" && shot.LaunchProjection is { } flight &&
+                        flight.ProfileProgress >= style.RocketMotor!.CoastAt && shot.Current.Elevation < shot.Previous.Elevation)
+                        coasted = transitioned.Contains(weapon.Id) && motor == default;
+                    if (shot.Departure.Source.Value == 2 && age is >= 2 and <= 10)
+                        fanned |= Math.Abs(shot.Current.Y - shot.Departure.Origin.Y) > 400;
+                }
+            }
+            Check(salvo.Count == 6 && salvo.Zip(salvo.Skip(1)).All(pair => pair.Second.Tick - pair.First.Tick == 2 &&
+                pair.First.Outlet != pair.Second.Outlet) && fanned, "The MLRS must show six separate releases and fan out.");
+            Check(started.SetEquals(["rocketeer-missile", "salvo-rocket", "cruise-missile", "ballistic-missile"]) &&
+                transitioned.IsSupersetOf(["cruise-missile", "ballistic-missile"]) &&
+                racks.SetEquals(["cruise-missile", "ballistic-missile"]) && coasted,
+                "The rocket lab must show ignition, cruise exhaust, ballistic residual exhaust and a clean coast.");
+            GD.Print("Sandbox3D rocket profiles: local backblast, six fanned releases, cruise sustain, ballistic residual exhaust and coast.");
+        }
+        finally
+        {
+            foreach (var view in views.Values) view.Node.Free();
+            _barrelShots.Clear();
+            _firingEvents.Clear();
+            _rocketSmoke.Clear();
+        }
+    }
+
     private void VerifyRidgeCombat()
     {
         using var world = _scenario.CreateRidgeWorld();
@@ -631,10 +792,10 @@ public partial class Sandbox3D
                     break;
                 }
                 Check(_rocketRan && _rocketAimed && weapon.Animation.IsActive(frame.Tick) &&
-                    animation.CurrentAnimation == "RpgFire" && _projectiles.Node.Multimesh.VisibleInstanceCount == 1,
+                    animation.CurrentAnimation == "RpgFire" && _lightRockets.Node.Multimesh.VisibleInstanceCount == 1,
                     $"Rocketeer at tick {frame.Tick}: run={_rocketRan}, windup={_rocketAimed}, " +
                     $"firing={weapon.Animation.IsActive(frame.Tick)}, animation={animation.CurrentAnimation}, " +
-                    $"visible rockets={_projectiles.Node.Multimesh.VisibleInstanceCount}.");
+                    $"visible rockets={_lightRockets.Node.Multimesh.VisibleInstanceCount}.");
                 Check(_rocketSmoke.Node.Multimesh.VisibleInstanceCount > 0, "The flying shoulder rocket is missing its smoke trail.");
                 VerifyReplay(frame);
                 GD.Print($"Sandbox3D verified: camera orbit and exact group arrival on the valley slope, RTS controls, ramp detour, rocketeer attack, and replay parity at tick {frame.Tick}.");
@@ -799,8 +960,23 @@ public partial class Sandbox3D
     private void VerifyReliefPicking()
     {
         var cliff = new WorldPosition(19 * CellSize + 384, TerrainScenario.ReliefEndY * CellSize + CellSize / 2, TerrainScenario.PlateauElevation);
-        Check(_terrain.Pick(_camera, Pixel(cliff)) is null, "The ray picked terrain behind a visible cliff face.");
-        Click(MouseButton.Right, Pixel(cliff));
+        var facePixel = Pixel(cliff);
+        Check(_terrain.Pick(_camera, facePixel, out float faceDepth) is null && float.IsFinite(faceDepth),
+            "The ray must hit the cliff face without picking ground behind it.");
+        var scout = _actors[_scout];
+        var originalPosition = scout.Node.Position;
+        var offset = scout.PickCenter - originalPosition;
+        var origin = _camera.ProjectRayOrigin(facePixel);
+        var direction = _camera.ProjectRayNormal(facePixel);
+        try
+        {
+            scout.Node.Position = origin + direction * (Mathf.Sqrt(faceDepth) + 1) - offset;
+            Check(Pick(facePixel) != _scout, "A click through the cliff selected an obscured unit.");
+            scout.Node.Position = origin + direction * (Mathf.Sqrt(faceDepth) - 1) - offset;
+            Check(Pick(facePixel) == _scout, "A unit in front of the cliff could not be selected.");
+        }
+        finally { scout.Node.Position = originalPosition; }
+        Click(MouseButton.Right, facePixel);
         var cursor = Pixel(FirstGoal);
         Check(_terrain.Pick(_camera, cursor) == FirstGoal, "The ray missed the exact raised target before zoom.");
         Mouse(MouseButton.WheelUp, cursor, true);
@@ -911,10 +1087,10 @@ public partial class Sandbox3D
         GetViewport().PushInput(input, inLocalCoords: true);
     }
 
-    private void Press(Key key, bool control = false)
+    private void Press(Key key, bool control = false, bool alt = false)
     {
         using var input = new InputEventKey
-        { Device = VerificationInputDevice, PhysicalKeycode = key, Pressed = true, CtrlPressed = control };
+        { Device = VerificationInputDevice, PhysicalKeycode = key, Pressed = true, CtrlPressed = control, AltPressed = alt };
         GetViewport().PushInput(input, inLocalCoords: true);
     }
 

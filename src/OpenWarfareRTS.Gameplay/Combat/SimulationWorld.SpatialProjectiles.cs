@@ -92,16 +92,21 @@ public sealed partial class SimulationWorld
     private int SpatialTerrainHit(WorldPosition from, WorldPosition to, bool profile = false, byte? requiredTerrain = null)
     {
         if (CombatTerrain() is not { } grid) return requiredTerrain.HasValue ? 0 : 65537;
-        int size = grid.CellSize;
         if (Math.Min(from.X, to.X) < 0 || Math.Min(from.Y, to.Y) < 0 || Math.Max(from.X, to.X) >= Width || Math.Max(from.Y, to.Y) >= Depth) return 0;
+        bool relief = grid.HasCliffs || profile || _underpassNavigation is not null || requiredTerrain.HasValue;
+        return TraceTerrain(grid, from, to, relief, BridgeSlabHit(from, to), requiredTerrain);
+    }
+
+    private static int TraceTerrain(NavigationGrid grid, WorldPosition from, WorldPosition to, bool relief,
+        int first = 65537, byte? requiredTerrain = null, bool anyHit = false)
+    {
+        int size = grid.CellSize;
         int x = from.X / size, y = from.Y / size, ex = to.X / size, ey = to.Y / size;
         long dx = (long)to.X - from.X, dy = (long)to.Y - from.Y;
         int sx = Math.Sign(dx), sy = Math.Sign(dy);
         long ax = Math.Abs(dx), ay = Math.Abs(dy);
         long tx = sx > 0 ? (long)(x + 1) * size - from.X : from.X - (long)x * size;
         long ty = sy > 0 ? (long)(y + 1) * size - from.Y : from.Y - (long)y * size;
-        bool relief = grid.HasCliffs || profile || _underpassNavigation is not null || requiredTerrain.HasValue;
-        int first = BridgeSlabHit(from, to);
         while (true)
         {
             Visit(x, y);
@@ -109,7 +114,7 @@ public sealed partial class SimulationWorld
             if (relief && sy == 0 && y > 0 && from.Y % size == 0) Visit(x, y - 1);
             if (relief && sx == 0 && sy == 0 && x > 0 && y > 0 && from.X % size == 0 && from.Y % size == 0)
                 Visit(x - 1, y - 1);
-            if ((!relief && first <= 65536) || x == ex && y == ey) return first;
+            if (((!relief || anyHit) && first <= 65536) || x == ex && y == ey) return first;
             if (x != ex && y != ey && tx * ay == ty * ax) Visit(x, y + sy);
             if (x != ex && (y == ey || tx * ay <= ty * ax)) { x += sx; tx += size; }
             else { y += sy; ty += size; }
@@ -199,7 +204,7 @@ public sealed partial class SimulationWorld
     private WorldPosition ProfileStep(in ProjectileState shot, int budget)
     {
         var weapon = shot.Weapon;
-        int duration = Math.Max(4, (shot.InitialDistance + weapon.ProjectileSpeed - 1) / weapon.ProjectileSpeed);
+        int duration = ProfileFlightTicks(shot);
         long elapsed = Tick - shot.BornTick;
         int rise = VerticalLaunchHeight(weapon);
         int age = (int)Math.Min(elapsed - weapon.VerticalLaunchTicks, duration);
@@ -241,6 +246,9 @@ public sealed partial class SimulationWorld
             return shelf;
         }
     }
+
+    private static int ProfileFlightTicks(in ProjectileState shot) =>
+        Math.Max(4, (shot.InitialDistance + shot.Weapon.ProjectileSpeed - 1) / shot.Weapon.ProjectileSpeed);
 
     private static int VerticalLaunchHeight(WeaponDefinition weapon) =>
         Math.Min(weapon.HasFlightProfile ? Math.Max(weapon.VerticalLaunchTicks, weapon.TrajectoryHeight / 3) : WorldPosition.UnitsPerCell,

@@ -2,6 +2,7 @@ using DeclarativeContent;
 using Godot;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Navigation;
 
 namespace OpenWarfareRTS.Godot.Authoring;
 
@@ -92,7 +93,7 @@ public static class MapSceneExtractor
         var layers = MapTerrain.Compose(root, pendingStroke);
         return new(root.MapId, root.IsSkirmish, root.Size.X, root.Size.Y,
             layers.Terrain, layers.Visual, slots,
-            objects.Select(o => o.Object).ToArray(), origin: Origin(root));
+            objects.Select(o => o.Object).ToArray(), origin: Origin(root), surface: layers.Surface);
     }
 
     internal static int CompareOrder(int[] first, int[] second)

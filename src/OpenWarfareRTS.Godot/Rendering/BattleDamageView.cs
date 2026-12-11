@@ -45,6 +45,7 @@ internal sealed class BattleDamageView
     private readonly UnitCatalog _catalog;
     private readonly Profile[] _profiles;
     private readonly int _water;
+    private readonly float _wreckSmokeSeconds;
     private readonly PartChoice[][] _breakaways;
     private readonly uint[] _airborneStates;
     private readonly Dictionary<EntityId, WorldEvent> _hits = [];
@@ -52,7 +53,7 @@ internal sealed class BattleDamageView
     private readonly Dictionary<EntityId, Wreck> _wrecks = [];
     private readonly List<EntityId> _expiredHits = [];
     private readonly HashSet<EntityId> _spentSources = [];
-    private readonly ColoredMeshBatch _puffs = NewPuffs();
+    private readonly ColoredMeshBatch _puffs = NewPuffs("BattleDamage");
     private readonly ColoredMeshBatch _ripples = NewRipples();
     private readonly ColoredMeshBatch _shards = new(new BoxMesh { Size = Vector3.One }, "WreckShards");
     private double _time;
@@ -68,7 +69,7 @@ internal sealed class BattleDamageView
     }
 
     public BattleDamageView(UnitCatalog catalog, Func<int, IReadOnlyDictionary<string, ModelBreakaway>?>? breakawayParts = null,
-        IReadOnlyList<ModelDefinition?>? modelDefinitions = null)
+        IReadOnlyList<ModelDefinition?>? modelDefinitions = null, float wreckSmokeSeconds = 8)
     {
         _catalog = catalog;
         _profiles = catalog.Units.Select(Classify).ToArray();
@@ -81,6 +82,7 @@ internal sealed class BattleDamageView
         }).ToArray();
         _airborneStates = catalog.Units.Select(type => type.States.Contains("airborne") ? type.StateMask("airborne") : 0u).ToArray();
         _water = catalog.Locomotion?.Terrains.ToList().IndexOf("water") ?? -1;
+        _wreckSmokeSeconds = wreckSmokeSeconds;
         Node.AddChild(_ripples.Node);
         _shards.Node.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         Node.AddChild(_shards.Node);
@@ -354,8 +356,9 @@ internal sealed class BattleDamageView
             float burst = profile == Profile.Drone ? 0.7f : flight.HasValue ? 1.75f : 1.5f;
             if (flight.HasValue || entry.Effect == DestructionEffect.Default)
                 Burst(Display(point) + Vector3.Up * 0.98f, basis, aftermath, burst);
-            if (aftermath < 8)
-                Smoke(Display(point) + Vector3.Up * 0.96f, basis, death.Entity, Math.Min(1, (8 - aftermath) / 3));
+            if (aftermath < _wreckSmokeSeconds)
+                Smoke(Display(point) + Vector3.Up * 0.96f, basis, death.Entity,
+                    Math.Min(1, (_wreckSmokeSeconds - aftermath) / 3));
 
             void AddWreck(float roll, float pitch, bool inWater = false, float depth = 0, float opacity = 1) =>
                 _wrecks[death.Entity] = new(death.Entity, death.UnitType, death.Owner, point, facing, falling, roll, pitch, rotorAngle)
@@ -611,7 +614,7 @@ internal sealed class BattleDamageView
             """ }
     });
 
-    private static ColoredMeshBatch NewPuffs() => new(new QuadMesh { Size = Vector2.One }, "BattleDamage", new ShaderMaterial
+    internal static ColoredMeshBatch NewPuffs(string name) => new(new QuadMesh { Size = Vector2.One }, name, new ShaderMaterial
     {
         Shader = new Shader { Code = """
             shader_type spatial;

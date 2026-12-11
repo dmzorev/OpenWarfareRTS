@@ -100,7 +100,12 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             _economy.CopyPlayers(initialPlayers, null);
             var viewers = initialPlayers.Where(p => p.Id != 0).Select(p => p.Id).ToArray();
             if (hasFog)
-                _fog = new(width, depth, viewers, mechanics.FogCellSize!.Value, mechanics.OptimizeFogGroups, mechanics.FogMode, mechanics.FogVisibilityHoldTicks);
+            {
+                if (mechanics.TerrainOccludesFog && navigationGrid is null)
+                    throw new ArgumentException("Terrain fog requires a navigation grid.", nameof(navigationGrid));
+                _fog = new(width, depth, viewers, mechanics.FogCellSize!.Value, mechanics.OptimizeFogGroups, mechanics.FogMode,
+                    mechanics.FogVisibilityHoldTicks, mechanics.TerrainOccludesFog ? TerrainSight(navigationGrid!) : null);
+            }
             // Trusted diagnostic worlds without observers do not maintain player knowledge.
             if (hasSensors && viewers.Length > 0) _sensors = new(_types, viewers);
         }
@@ -647,7 +652,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         RejectAction(command.Entity);
     }
 
-    private void RejectAction(EntityId id = default) => EmitEvent(new(Tick, WorldEventKind.ActionUnavailable, id));
+    private void RejectAction(EntityId id = default, uint issuer = 0) => EmitEvent(new(Tick, WorldEventKind.ActionUnavailable, id, Owner: issuer));
 
     private void DestroyIndex(int index, bool wreck = true, bool replacing = false, NavigationGrid? collapsedDeckSurface = null,
         DestructionHit? hit = null)

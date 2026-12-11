@@ -8,6 +8,8 @@
 
 ## 3D-полигон
 
+Сухой грунт, слоистая грань скалы, выветренная вершина и осыпь перевала `RidgePass` процедурно запечены в бесшовные PNG 256×256. RGB хранит цвет, альфа-канал — микровысоту для смешивания и освещения. Текстуры воспроизводятся командой `python3 tools/generate_ridge_materials.py`. [Рецепт](../../tools/generate_ridge_materials.py) · [Набор материалов](../../sandbox3d/content/terrain/materials/arid-ridge.tres)
+
 В [AssetShowcase.tscn](../../sandbox3d/AssetShowcase.tscn) собраны двенадцать типов зданий и четыре юнита. Для просмотра можно открыть сцену через `./tools/dev.sh editor3d res://AssetShowcase.tscn` и запустить её клавишей F6. Размеры и повороты экземпляров в витрине заданы для сравнения силуэтов.
 
 Центр снабжения, бараки и завод изготовлены в Blender по приложенным концептам. Редактируемые сцены, предпросмотр и скрипты сборки находятся в соседнем репозитории в `Assets/buildings/supply-center` и `Assets/buildings/production-buildings`. [Центр снабжения](../../sandbox3d/assets/supply-center/supply-center.glb) · [Бараки](../../sandbox3d/assets/production-buildings/barracks.glb) · [Завод](../../sandbox3d/assets/production-buildings/factory.glb)

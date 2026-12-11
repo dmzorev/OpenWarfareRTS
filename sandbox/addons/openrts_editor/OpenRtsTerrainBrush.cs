@@ -10,5 +10,12 @@ public partial class OpenRtsTerrainBrush : Resource
     [Export] public string[] Terrain { get; set; } = ["grass"];
     [Export] public string[] Visual { get; set; } = ["grass"];
 
-    public OpenRtsTerrainBrush Snapshot() => new() { Size = Size, Terrain = (string[])Terrain.Clone(), Visual = (string[])Visual.Clone(), ResourceLocalToScene = true };
+    /// <summary>Optional (elevation, rise east, rise south) per cell, in simulation units.</summary>
+    [Export] public global::Godot.Collections.Array<Vector3I> Surface { get; set; } = new();
+
+    public OpenRtsTerrainBrush Snapshot() => new()
+    {
+        Size = Size, Terrain = (string[])Terrain.Clone(), Visual = (string[])Visual.Clone(),
+        Surface = Surface.Duplicate(), ResourceLocalToScene = true
+    };
 }

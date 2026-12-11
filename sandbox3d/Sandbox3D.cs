@@ -1,7 +1,11 @@
 using System.Diagnostics;
+using System.Text.Json;
 using OpenWarfareRTS.Godot.Rendering;
 using Godot;
+using OpenWarfareRTS.Godot.Audio;
+using OpenWarfareRTS.Godot.Authoring;
 using DeclarativeContent;
+using OpenWarfareRTS.AI;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Combat;
@@ -21,8 +25,10 @@ public partial class Sandbox3D : Node3D
     private SimulationSession? _session;
     private TerrainScenario _scenario = null!;
     private TerrainSurface _terrain = null!;
+    private FogWorldView? _fogView;
     private ActorModel[] _models = [];
     private Camera3D _camera = null!;
+    private CombatAudio? _combatAudio;
     private RtsOverlay _overlay = null!;
     private Label _status = null!;
     private Mesh _selectionMesh = null!, _targetMesh = null!, _blueMesh = null!;
@@ -30,7 +36,10 @@ public partial class Sandbox3D : Node3D
     private float _cameraDistance, _baseCameraDistance;
     private bool _verify, _ridgeCombat, _failed;
     private bool _verifyBase;
+    private bool _verifyAi;
+    private SkirmishAi? _opponent;
     private uint _player = 1;
+    private uint ObservationViewer => _ridgeCombat || _baseMatch?.HasLocalFog == true ? _player : 0;
     private Vector2 _mapSize;
     private Rect2 ViewRect => GetViewport().GetVisibleRect();
 
@@ -41,42 +50,80 @@ public partial class Sandbox3D : Node3D
         try
         {
             var args = OS.GetCmdlineUserArgs();
+            string? mapPath = args.SingleOrDefault(arg => arg.StartsWith("--map=", StringComparison.Ordinal))?[6..];
+            bool reportMap = args.Contains("--verify-map");
+            if (reportMap && mapPath is null) throw new ArgumentException("--verify-map requires --map=...scenemap.json.");
             bool verifyDrive = args.Contains("--verify-drive");
             bool driveLab = verifyDrive || args.Contains("--drive-lab");
             _verify = !driveLab && args.Contains("--verify");
             _verifyBase = !driveLab && !_verify && args.Contains("--verify-base");
+            _verifyAi = args.Contains("--verify-ai");
+            bool aiMatch = _verifyAi || args.Contains("--skirmish-ai");
             _ridgeCombat = !driveLab && !_verify && !_verifyBase && args.Contains("--ridge-combat");
             bool damageLab = !driveLab && !_verify && !_verifyBase && !_ridgeCombat && args.Contains("--damage-lab");
             bool wreckLab = !driveLab && !_verify && !_verifyBase && !_ridgeCombat && !damageLab && args.Contains("--wreck-lab");
             bool destructionLab = !driveLab && !_verify && !_verifyBase && !_ridgeCombat && !damageLab && !wreckLab && args.Contains("--destruction-lab");
-            var terrain = LocomotionCatalog.Load([ReadContent("res://terrain.yaml")]);
-            const string armorPath = "res://armor.yaml";
-            var armor = Godot.FileAccess.FileExists(armorPath) ? ArmorCatalog.Load([ReadContent(armorPath)]) : null;
-            var weaponSources = new List<ContentSource> { ReadContent("res://weapons.yaml") };
-            if (destructionLab || _verify) weaponSources.Add(ReadContent("res://destruction-lab-weapons.yaml"));
-            var weapons = WeaponCatalog.Load(weaponSources, armor);
-            bool baseMatch = !driveLab && (_verifyBase || !_verify && !_ridgeCombat && !damageLab && !wreckLab && !destructionLab &&
+            bool firingLab = !driveLab && !_verify && !_verifyBase && !_ridgeCombat && !damageLab && !wreckLab && !destructionLab &&
+                args.Contains("--firing-lab");
+            bool rocketLab = !driveLab && !_verify && !_verifyBase && !_ridgeCombat && !damageLab && !wreckLab && !destructionLab &&
+                !firingLab && args.Contains("--rocket-lab");
+            if (mapPath is not null && (driveLab || _verify || _verifyBase || _ridgeCombat || damageLab || wreckLab ||
+                destructionLab || firingLab || rocketLab || args.Contains("--terrain-lab")))
+                throw new ArgumentException("--map cannot be combined with a built-in scenario.");
+            bool baseMatch = !driveLab && (_verifyBase || !_verify && !_ridgeCombat && !damageLab && !wreckLab && !destructionLab && !firingLab && !rocketLab &&
                 !args.Contains("--terrain-lab"));
-            var unitSources = new List<ContentSource> { ReadContent("res://units.yaml") };
-            if (destructionLab || _verify) unitSources.Add(ReadContent("res://destruction-lab-units.yaml"));
-            if (baseMatch) unitSources.Add(ReadContent("res://base-match-units.yaml"));
-            if (driveLab || wreckLab || _verify) unitSources.Add(ReadContent("res://drive-ships.yaml"));
-            var catalog = _orderCatalog = UnitCatalog.Load(unitSources, terrain, weapons, armor);
+            if (aiMatch && (!baseMatch || mapPath is not null || _verifyBase))
+                throw new ArgumentException("Skirmish AI requires the built-in local base match.");
+            var bundle = mapPath is null ? null : SceneMapBundle.Read(Sandbox3DMap.Read(mapPath));
+            var manifest = bundle is null ? null : Sandbox3DMap.LoadManifest(bundle.Mod);
+            var catalog = _orderCatalog = manifest?.LoadUnits() ?? LoadScenarioCatalog();
             var drive = driveLab ? new DriveScenario(catalog) : null;
             var wreckGrid = wreckLab || _verify ? new DriveScenario(catalog).Grid : null;
-            if (baseMatch) _baseMatch = new(catalog);
+            OpenRtsMap? mapScene = null;
+            if (bundle is not null)
+            {
+                var map = bundle.LoadMap(mapPath!, Sandbox3DMap.Read, catalog).Map;
+                var match = Sandbox3DMap.Prepare(map, manifest!);
+                _baseMatch = new(catalog, authored: match, simulation: manifest!.Settings.Simulation);
+                mapScene = Sandbox3DMap.Instantiate(bundle, map);
+                if (mapScene.FindChildren("*", "WorldEnvironment", owned: false).Count > 0)
+                    GetNode<WorldEnvironment>("Environment").Environment = null;
+                if (mapScene.FindChildren("*", "DirectionalLight3D", owned: false).Count > 0)
+                    GetNode<DirectionalLight3D>("Sun").Visible = false;
+                AddChild(mapScene);
+                _terrain = Sandbox3DMap.CreateTerrain(map, mapScene);
+            }
+            else if (baseMatch)
+            {
+                _baseMatch = new(catalog, verifyRepair: _verifyBase);
+                if (aiMatch)
+                    _opponent = _baseMatch.CreateOpponent(SkirmishAiCatalog.Load(ReadContent("res://base-match-ai.yaml"),
+                        catalog, BaseMatchScenario.AiProfileId));
+            }
             else if (drive is null) _scenario = new(catalog);
             var grid = drive?.Grid ?? _baseMatch?.Grid ?? (wreckLab ? wreckGrid! : destructionLab ? _scenario.DestructionGrid :
-                _ridgeCombat ? _scenario.RidgeGrid : _scenario.Grid);
+                firingLab ? _scenario.FiringGrid : rocketLab ? _scenario.RocketGrid : _ridgeCombat ? _scenario.RidgeGrid : _scenario.Grid);
             _mapSize = new(grid.Width, grid.Height);
-            _terrain = new(grid);
-            GetNode<MeshInstance3D>("Ground").Mesh = _terrain.Mesh;
+            var ground = GetNode<MeshInstance3D>("Ground");
+            if (mapScene is null) _terrain = new(grid);
+            else ground.MaterialOverride = null;
+            if (mapScene?.DrawCompiledTerrain != false) ground.Mesh = _terrain.Mesh;
+            if (_baseMatch?.HasLocalFog == true)
+            {
+                var material = ground.MaterialOverride as ShaderMaterial ??
+                    throw new InvalidOperationException("The local match terrain needs a fog shader.");
+                _fogView = new(drawPlane: false);
+                _fogView.UseSurfaceFog(material);
+                material.SetShaderParameter("map_size", _mapSize);
+                AddChild(_fogView.Node);
+            }
             if (driveLab || wreckLab) AddDriveWater();
             if (_ridgeCombat) AddWaterPlane(new(TerrainScenario.PondWidth, TerrainScenario.PondDepth), Display(_scenario.RidgePondCenter));
-            _models = catalog.Units.Select((type, index) => LoadModel(type, catalog.Presentations[index].Name)).ToArray();
+            var effects = EffectCatalog.Load(manifest?.Effects ?? [ReadContent("res://effects.yaml")]);
+            _models = catalog.Units.Select((type, index) => LoadModel(type, catalog.Presentations[index].Name, effects)).ToArray();
 
             _camera = GetNode<Camera3D>("Camera");
-            if ((_verify || _verifyBase) && DisplayServer.GetName() == "headless")
+            if ((_verify || _verifyBase || _verifyAi) && DisplayServer.GetName() == "headless")
                 window.Size = new(ProjectSettings.GetSetting("display/window/size/viewport_width").AsInt32(),
                     ProjectSettings.GetSetting("display/window/size/viewport_height").AsInt32());
             _cameraFocus = PlanarCamera.GroundPoint(_camera, ViewRect.GetCenter())!.Value;
@@ -110,10 +157,27 @@ public partial class Sandbox3D : Node3D
                 _cameraDistance *= 0.72f;
                 PositionCamera();
             }
+            if (firingLab)
+            {
+                _cameraFocus = new(8.7f, 0.6f, 8.0f);
+                _cameraDistance *= 0.58f;
+                PositionCamera();
+            }
+            if (rocketLab)
+            {
+                _cameraFocus = new(12.5f, 1.4f, 9.5f);
+                _cameraDistance *= 0.84f;
+                PositionCamera();
+            }
             _selectionMesh = RingMesh(new Color("#84efb9"));
             _targetMesh = RingMesh(new Color("#f28b77"));
             _blueMesh = RingMesh(new Color("#80bbff"));
-            CreateCombatEffects(catalog, EffectCatalog.Load([ReadContent("res://effects.yaml")]));
+            CreateCombatEffects(catalog, effects);
+            if (DisplayServer.GetName() != "headless")
+            {
+                _combatAudio = new(catalog, (unit, mount) => _weaponEffects[unit][mount].Style);
+                AddChild(_combatAudio.Node);
+            }
             if (_ridgeCombat)
                 AddChild(new MeshInstance3D
                 {
@@ -144,6 +208,10 @@ public partial class Sandbox3D : Node3D
                 hints.Text = "СКМ — сдвиг    Shift+СКМ — вращение    Колесо — масштаб    Ctrl+1–9 — сохранить группу";
             if (wreckLab || destructionLab)
                 hints.Text = "Техника уничтожается автоматически\nСКМ — сдвиг    Shift+СКМ — вращение    Колесо — масштаб";
+            if (firingLab)
+                hints.Text = "БТР, танк и САУ стреляют по очереди\nСКМ — сдвиг    Shift+СКМ — вращение    Колесо — масштаб";
+            if (rocketLab)
+                hints.Text = "Ракетчик, РСЗО, крылатая и баллистическая ракеты стартуют по очереди\nСКМ — сдвиг    Shift+СКМ — вращение    Колесо — масштаб";
             hints.AddThemeConstantOverride("outline_size", 5);
             hints.AddThemeColorOverride("font_outline_color", new Color("#141c1d"));
             layer.AddChild(hints);
@@ -158,6 +226,14 @@ public partial class Sandbox3D : Node3D
                 FocusBase();
             }
             CreateOrderLineSettings(layer);
+            if (reportMap)
+            {
+                using var world = _baseMatch!.CreateWorld();
+                for (int tick = 0; tick < 8; tick++) world.Step();
+                GD.Print("OPENRTS_SIMULATION:" + JsonSerializer.Serialize(world.Report()));
+                GetTree().Quit();
+                return;
+            }
             if (_verify)
             {
                 VerifyMixedRelief(catalog);
@@ -171,6 +247,8 @@ public partial class Sandbox3D : Node3D
                 VerifyModelBreakaways(catalog, wreckGrid!);
                 VerifySmallArms(catalog, "rifleman", 3);
                 VerifySmallArms(catalog, "sniper", 1);
+                VerifyFiringCharacters();
+                VerifyRocketCharacters();
             }
             if (verifyDrive)
             {
@@ -180,12 +258,37 @@ public partial class Sandbox3D : Node3D
             }
             Func<SimulationWorld> createWorld = drive is not null ? () => drive.CreateWorld() : _baseMatch is not null ? _baseMatch.CreateWorld :
                 _ridgeCombat ? _scenario.CreateRidgeWorld : damageLab ? _scenario.CreateDamageWorld :
-                wreckLab ? () => _scenario.CreateWreckWorld(wreckGrid!) : destructionLab ? _scenario.CreateDestructionWorld : _scenario.CreateWorld;
+                wreckLab ? () => _scenario.CreateWreckWorld(wreckGrid!) : destructionLab ? _scenario.CreateDestructionWorld :
+                firingLab ? _scenario.CreateFiringWorld : rocketLab ? _scenario.CreateRocketWorld : _scenario.CreateWorld;
             var scripted = damageLab ? _scenario.DamagePatrol : wreckLab ? TerrainScenario.WreckCommands :
-                destructionLab ? TerrainScenario.DestructionCommands : null;
-            _session = new SimulationSession(createWorld, scriptedCommands: scripted, startPaused: _verify || _verifyBase,
+                destructionLab ? TerrainScenario.DestructionCommands : firingLab ? TerrainScenario.FiringCommands :
+                rocketLab ? TerrainScenario.RocketCommands : null;
+            _session = new SimulationSession(createWorld, scriptedCommands: scripted, startPaused: _verify || _verifyBase || _verifyAi,
+                collectCommands: _opponent is null ? null : _opponent.Plan,
                 projectLaunchAim: _models.Any(model => model.Barrel is not null));
             UpdateStatus();
+
+            UnitCatalog LoadScenarioCatalog()
+            {
+                var terrain = LocomotionCatalog.Load([ReadContent("res://terrain.yaml")]);
+                const string armorPath = "res://armor.yaml";
+                var armor = Godot.FileAccess.FileExists(armorPath) ? ArmorCatalog.Load([ReadContent(armorPath)]) : null;
+                var weapons = new List<ContentSource> { ReadContent("res://weapons.yaml") };
+                var units = new List<ContentSource> { ReadContent("res://units.yaml") };
+                if (destructionLab || _verify)
+                {
+                    weapons.Add(ReadContent("res://destruction-lab-weapons.yaml"));
+                    units.Add(ReadContent("res://destruction-lab-units.yaml"));
+                }
+                if (rocketLab || _verify)
+                {
+                    weapons.Add(ReadContent("res://rocket-lab-weapons.yaml"));
+                    units.Add(ReadContent("res://rocket-lab-units.yaml"));
+                }
+                if (baseMatch) units.Add(ReadContent("res://base-match-units.yaml"));
+                if (driveLab || wreckLab || _verify) units.Add(ReadContent("res://drive-ships.yaml"));
+                return UnitCatalog.Load(units, terrain, WeaponCatalog.Load(weapons, armor), armor);
+            }
         }
         catch (Exception error) { Fail(error); }
     }
@@ -203,11 +306,13 @@ public partial class Sandbox3D : Node3D
         try
         {
             if (_session.Completion.IsCompleted) _session.Completion.GetAwaiter().GetResult();
-            if (!_verify && !_verifyBase) PanCamera(delta);
-            using var frame = _session.Frames.AcquireLatest(_ridgeCombat ? 1u : 0u);
+            bool verifying = _verify || _verifyBase || _verifyAi;
+            if (!verifying) PanCamera(delta);
+            using var frame = _session.Frames.AcquireLatest(ObservationViewer);
             if (frame is null) return;
 
-            float alpha = _verify || _verifyBase ? 1 : RenderAlpha(frame, Stopwatch.GetTimestamp());
+            float alpha = verifying ? 1 : RenderAlpha(frame, Stopwatch.GetTimestamp());
+            _combatAudio?.BeginFrame(_camera, ViewRect, frame.Tick, frame.TickRate);
             while (_session.TryReadEvent(out var e))
             {
                 if (frame.Viewer != 0)
@@ -215,27 +320,45 @@ public partial class Sandbox3D : Node3D
                     if (e.ForViewer(frame.Viewer) is not { } filtered) continue;
                     e = filtered;
                 }
+                _combatAudio?.Accept(e);
                 AcceptFiringEvent(e);
                 _battleDamage.Accept(e);
                 if (_baseMatch is not null) _baseNoticeEvents.Add(e);
             }
-            _battleDamage.Apply(frame, alpha, _camera.Basis.Z);
-            UpdateActors(frame.Poses, frame.Weapons, alpha, frame.Tick, frame.TickRate);
-            UpdateWreckModels();
-            foreach (var e in _baseNoticeEvents) UpdateBaseNotice(e);
-            _baseNoticeEvents.Clear();
-            UpdateFiringEffects(frame, alpha);
-            if (_baseMatch is not null) UpdateBaseHud(frame);
-            UpdateOrderLines(frame);
-            if (!_verify && !_verifyBase) UpdateCommandCursor(delta);
+            _combatAudio?.FinishFrame(frame.Projectiles);
+            PresentObservation(frame, alpha);
+            if (!verifying) UpdateCommandCursor(delta);
             if (_verify) VerifyControls(frame);
             if (_verifyBase) VerifyBaseMatch(frame);
+            if (_verifyAi) VerifyAiMatch(frame);
         }
         catch (Exception error) { Fail(error); }
     }
 
+    private void PresentObservation(FrameExchange.FrameLease frame, float alpha)
+    {
+        _fogView?.Apply(frame, FogDisplayStyle.Exact);
+        _battleDamage.Apply(frame, alpha, _camera.Basis.Z);
+        UpdateActors(frame.Poses, frame.Weapons, alpha, frame.Tick, frame.TickRate);
+        UpdateWreckModels();
+        foreach (var e in _baseNoticeEvents) UpdateBaseNotice(e);
+        _baseNoticeEvents.Clear();
+        UpdateFiringEffects(frame, alpha);
+        if (_baseMatch is not null) UpdateBaseHud(frame);
+        UpdateOrderLines(frame);
+    }
+
     private static float RenderAlpha(FrameExchange.FrameLease frame, long now) =>
         (float)Math.Clamp(Stopwatch.GetElapsedTime(frame.Timestamp, now).TotalSeconds * frame.TickRate, 0, 1);
+
+    private void SubmitCommand(WorldCommand command) => _session!.SubmitForPlayer(_player, command);
+
+    private void SubmitCommand(CommandKind kind, WorldPosition position = default, EntityId entity = default, uint owner = 0,
+        EntityId targetEntity = default, EntitySet? recipients = null, bool queued = false, string? action = null,
+        int amount = 1, bool repeat = false, bool enabled = false, long taskId = 0, int quarterTurns = 0) =>
+        SubmitCommand(new WorldCommand(0, 0, 0, kind, entity, position, Owner: owner, TargetEntity: targetEntity,
+            Recipients: recipients, Queued: queued, Action: action, Amount: amount, Repeat: repeat, Enabled: enabled, TaskId: taskId)
+            { QuarterTurns = quarterTurns });
 
     private void UpdateActors(ReadOnlySpan<EntityPose> poses, ReadOnlySpan<WeaponPose> weapons, float alpha, long tick, int tickRate)
     {
@@ -265,6 +388,7 @@ public partial class Sandbox3D : Node3D
             {
                 if (_battleDamage.Wrecks.TryGetValue(id, out var wreck) && !_wreckModels.ContainsKey(id))
                     CreateWreckModel(wreck, actor);
+                actor.Node.Hide();
                 actor.Node.QueueFree();
                 _removed.Add(id);
             }
@@ -280,10 +404,12 @@ public partial class Sandbox3D : Node3D
         foreach (var (id, view) in _actors) UpdateMarker(id, view);
         _status.Text = _groundAction switch
         {
-            _ when _placingBarracks => "ЛКМ — площадка для казарм    ПКМ / Esc — отмена",
-            UnitActionKind.Move => RallyProducer is null ? "Укажите цель движения (ЛКМ)" : "Укажите точку сбора (ЛКМ)",
+            _ when _placement is { } site => $"{_baseCatalog.Presentations[site.UnitType].Name} · ЛКМ — разместить · [ / ] — поворот",
+            _ when _armedAbility is { } ability => $"{ActionHint(ability)} · ЛКМ · Esc отмена",
+            UnitActionKind.Move => HasRallyProducer() ? "Укажите точку сбора (ЛКМ)" : "Укажите цель движения (ЛКМ)",
             UnitActionKind.AttackMove => "ЛКМ по врагу — атаковать, по земле — движение с боем",
             UnitActionKind.Patrol => "Укажите точку патруля (ЛКМ, Shift — очередь)",
+            UnitActionKind.Defend => "Укажите точку или объект для охраны (ЛКМ, Shift — очередь)",
             UnitActionKind.ForceFire => "Укажите точку обстрела (ЛКМ)",
             _ => _baseMatch is null ? $"Выбрано: {_selection.Count}" : ""
         };

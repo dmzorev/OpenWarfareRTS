@@ -9,35 +9,56 @@ public partial class Sandbox3D
 {
     private FiringEffectsView _firingEffects = null!;
     private RocketSmokeView _rocketSmoke = null!;
+    private BattleTracesView _battleTraces = null!;
     private ColoredMeshBatch _projectiles = null!;
+    private ColoredMeshBatch _lightRockets = null!;
+    private readonly Dictionary<string, (ColoredMeshBatch Batch, float HalfLength)> _missileModels = new(StringComparer.Ordinal);
     private UnitCatalog _combatCatalog = null!;
     private (WeaponDefinition Weapon, EffectStyle Style)[][] _weaponEffects = [];
     private readonly List<WorldEvent> _firingEvents = [];
     private readonly Dictionary<EntityId, WorldEvent> _barrelShots = [];
     private long _lastExhaustTick = -1;
+    private int _firingWaterTerrain = -1;
 
     private void CreateCombatEffects(UnitCatalog catalog, EffectCatalog effects)
     {
         _combatCatalog = catalog;
-        _battleDamage = new BattleDamageView(catalog, index => _models[index].BreakawayParts);
+        _firingWaterTerrain = catalog.Locomotion?.Terrains.ToList().IndexOf("water") ?? -1;
+        _battleDamage = new BattleDamageView(catalog, index => _models[index].BreakawayParts, wreckSmokeSeconds: 12);
         AddChild(_battleDamage.Node);
         _weaponEffects = catalog.Units.Select(unit => unit.Weapons.Select(mount =>
             (mount.Weapon, effects.Weapons[mount.Weapon.Id])).ToArray()).ToArray();
         _projectiles = new(new SphereMesh { Radius = 0.5f, Height = 1, RadialSegments = 8, Rings = 4 }, "Projectiles");
         _projectiles.Node.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        _lightRockets = new(new CapsuleMesh { Radius = 0.11f, Height = 1, RadialSegments = 8, Rings = 3 }, "LightRockets",
+            new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.72f });
+        _lightRockets.Node.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         _firingEffects = new(dynamicLights: true);
         _rocketSmoke = new();
+        _battleTraces = new(catalog, capacity: 160);
         AddChild(_projectiles.Node);
+        AddChild(_lightRockets.Node);
         AddChild(_firingEffects.Node);
         AddChild(_rocketSmoke.Node);
+        AddChild(_battleTraces.Node);
+        foreach (var path in _weaponEffects.SelectMany(mounts => mounts).Select(mount => mount.Style.ProjectileModel).OfType<string>().Distinct())
+        {
+            var model = ProjectileMesh.Load(path);
+            _missileModels.Add(path, model);
+            AddChild(model.Batch.Node);
+        }
     }
 
     private void AcceptFiringEvent(WorldEvent value)
     {
         if (value.UnitType >= 0 && value.Kind is (WorldEventKind.WeaponFired or WorldEventKind.ProjectileImpact))
+        {
             _firingEvents.Add(value);
+            if (value.Kind == WorldEventKind.ProjectileImpact)
+                _battleTraces.Accept(value, _weaponEffects[value.UnitType][value.Mount].Style);
+        }
         if (value.UnitType >= 0 && value.Kind == WorldEventKind.WeaponFired && value.Mount == 0 &&
-            _models[value.UnitType].Barrel is not null)
+            (_models[value.UnitType].Barrel is not null || _models[value.UnitType].TurretMount?.Weapon.Projectile == ProjectileKind.Missile))
             _barrelShots[value.Entity] = value;
     }
 
@@ -70,29 +91,37 @@ public partial class Sandbox3D
                     FiringEffectsView.SurfaceOf(_combatCatalog, contact), incoming);
                 continue;
             }
-            var launch = weapon.Trajectory == ProjectileTrajectory.Arc || _models[value.UnitType].Barrel is not null
+            var launch = weapon.VerticalLaunchTicks > 0 ? Vector3.Up :
+                weapon.Trajectory == ProjectileTrajectory.Arc || _models[value.UnitType].Barrel is not null
                 ? LaunchDirection(weapon, value.SourcePosition, value.Position) : Vector3.Zero;
-            var source = VisualMuzzle(value.UnitType, value.SourcePosition, value.Departure, launch, value.Outlet);
+            var rack = RackLaunch(value.UnitType, value.Departure);
+            var source = rack?.Tail ?? VisualMuzzle(value.UnitType, value.SourcePosition, value.Departure, launch, value.Outlet);
             if (smallArms)
             {
                 if (contact is { UnitType: not null, Airborne: false }) target.Y += 0.65f;
                 _firingEffects.DrawShot(source, target, style, (float)(age / frame.TickRate), _camera.Basis.Z,
                     FiringEffectsView.VisibleFraction(frame, value.SourcePosition, endpoint),
-                    contact is null ? ImpactSurface.Suppressed : FiringEffectsView.SurfaceOf(_combatCatalog, contact));
+                    contact is null ? ImpactSurface.Suppressed : FiringEffectsView.SurfaceOf(_combatCatalog, contact),
+                    FiringEffectsView.HasTracer(style, weapon, value));
             }
             else
             {
-                var direction = launch == Vector3.Zero ? source.DirectionTo(target) : launch;
-                _firingEffects.DrawProjectileLaunch(source, direction, style, (float)(age / frame.TickRate), _camera.Basis.Z);
+                var direction = rack?.Direction ?? (launch == Vector3.Zero ? source.DirectionTo(target) : launch);
+                var dust = FiringEffectsView.GroundDustPoint(value, style, frame.Grid, _firingWaterTerrain);
+                _firingEffects.DrawProjectileLaunch(source, direction, style, (float)(age / frame.TickRate), _camera.Basis.Z,
+                    dust is { } point && FiringEffectsView.Visible(frame, point) ? Display(point) : null);
             }
         }
         if (write < _firingEvents.Count) _firingEvents.RemoveRange(write, _firingEvents.Count - write);
+        _battleTraces.Apply(frame.BaseGrid ?? frame.Grid, frame, frame.Tick, alpha, frame.TickRate, _camera.Basis.Z);
         _firingEffects.Publish();
     }
 
     private void UpdateProjectiles(FrameExchange.FrameLease frame, float alpha, double time)
     {
         _projectiles.Clear();
+        _lightRockets.Clear();
+        foreach (var mesh in _missileModels.Values) mesh.Batch.Clear();
         if (frame.Tick < _lastExhaustTick) _rocketSmoke.Clear();
         bool emitSmoke = frame.Tick != _lastExhaustTick;
         _lastExhaustTick = frame.Tick;
@@ -102,14 +131,23 @@ public partial class Sandbox3D
             var from = Display(shot.Previous);
             var to = Display(shot.Current);
             var launch = Vector3.Zero;
+            (Vector3 Center, Vector3 Tail, Vector3 Direction)? rack = null;
             if (shot.LaunchProjection is { PreviousWeight: > 0, Origin: { } origin } anchor && shot.Departure.Tick > 0)
             {
+                rack = RackLaunch(shot.UnitType, shot.Departure);
                 if (anchor.LaunchTangent is { } tangent) launch = Display(tangent).Normalized();
-                var offset = VisualMuzzle(shot.UnitType, origin, shot.Departure, launch) - Display(origin);
+                var muzzle = rack?.Center ?? VisualMuzzle(shot.UnitType, origin, shot.Departure, launch);
+                var offset = muzzle - Display(origin);
                 from += offset * anchor.PreviousWeight;
                 to += offset * anchor.CurrentWeight;
             }
             var forward = from.DirectionTo(to);
+            if (rack is { } departure)
+            {
+                if (forward == Vector3.Zero && frame.Tick == shot.Departure.Tick) forward = departure.Direction;
+                else if (frame.Tick == shot.Departure.Tick + 1 && forward != Vector3.Zero)
+                    forward = departure.Direction.Slerp(forward, alpha);
+            }
             if (forward == Vector3.Zero) forward = launch;
             if (forward == Vector3.Zero) forward = new Vector3(shot.Facing.X, 0, shot.Facing.Y).Normalized();
             if (forward == Vector3.Zero) forward = Vector3.Forward;
@@ -117,17 +155,48 @@ public partial class Sandbox3D
             var point = from.Lerp(to, alpha);
             float size = (float)style.Size;
             var color = new Color((float)style.Color[0], (float)style.Color[1], (float)style.Color[2]);
-            _projectiles.Add(point, new(size, size, size * 2.3f), Basis.LookingAt(forward, up), color);
+            var basis = Basis.LookingAt(forward, up);
+            if (style.ProjectileModel is { } path)
+            {
+                var mesh = _missileModels[path];
+                mesh.Batch.Add(point, Vector3.One * (size / mesh.HalfLength), basis, Colors.White);
+            }
+            else if (weapon.Projectile == ProjectileKind.Missile)
+            {
+                var rocketBasis = new Basis(basis.X, forward, basis.Y);
+                var casing = new Color(0.45f, 0.49f, 0.46f).Lerp(color, 0.2f);
+                _lightRockets.Add(point, Vector3.One * (2 * size), rocketBasis, casing);
+            }
+            else _projectiles.Add(point, new(size, size, size * 2.3f), basis, color);
 
             if (weapon.Projectile == ProjectileKind.Missile)
             {
-                var tail = point - forward * (size * 1.15f);
-                _firingEffects.DrawExhaust(tail, forward, style, time, shot.Id, _camera.Basis.Z);
-                if (emitSmoke) _rocketSmoke.Emit(tail, shot.Current, style, time);
+                var motor = RocketSmokeView.Motor.At(style, weapon, shot, time, frame.TickRate);
+                var offset = forward * size;
+                _firingEffects.DrawExhaust(point - offset, forward, style, motor, time, shot.Id, _camera.Basis.Z);
+                if (emitSmoke) _rocketSmoke.Emit(from - offset, to - offset, shot, motor, frame.Tick);
             }
         }
         _projectiles.Publish();
+        _lightRockets.Publish();
+        foreach (var mesh in _missileModels.Values) mesh.Batch.Publish();
         _rocketSmoke.Publish(time, frame);
+    }
+
+    private (Vector3 Center, Vector3 Tail, Vector3 Direction)? RackLaunch(int type, ProjectileDeparture departure)
+    {
+        if (departure.Tick <= 0 || _models[type].Rack is not { } rack) return null;
+        var normal = _terrain.NormalAt(departure.Origin);
+        var body = departure.BodyFacing;
+        var heading = rack.Style.FollowsBody ? body : departure.MountFacing;
+        var bodyFacing = AlongSlope(Mathf.Atan2(body.X, body.Y), normal);
+        var tubeFacing = AlongSlope(Mathf.Atan2(heading.X, heading.Y), normal);
+        var bodyBasis = new Basis(-normal.Cross(bodyFacing).Normalized(), normal, -bodyFacing);
+        var tubeBasis = new Basis(-normal.Cross(tubeFacing).Normalized(), normal, -tubeFacing);
+        var socket = Display(departure.Origin) + bodyBasis * rack.Socket;
+        var mounted = rack.Pose(1);
+        return (socket + tubeBasis * mounted.Origin, socket + tubeBasis * rack.Tail,
+            (tubeBasis * mounted.Basis * Vector3.Forward).Normalized());
     }
 
     private static Vector3 LaunchDirection(WeaponDefinition weapon, WorldPosition from, WorldPosition to) =>

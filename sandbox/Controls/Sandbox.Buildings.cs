@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Godot;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox
 {
@@ -16,9 +17,8 @@ public partial class Sandbox
     private WorldPosition PlacementPoint(WorldPosition point, int? unitType = null)
     {
         var footprint = _catalog!.Units[unitType ?? PlaceableType].WithRotation(_placementTurns).Footprint!; int step = _displayGrid?.CellSize ?? 1024;
-        int x = (int)Math.Round((point.X - footprint.HalfWidth) / (double)step, MidpointRounding.AwayFromZero) * step + footprint.HalfWidth;
-        int y = (int)Math.Round((point.Y - footprint.HalfHeight) / (double)step, MidpointRounding.AwayFromZero) * step + footprint.HalfHeight;
-        return new(Math.Clamp(x, 0, (int)_mapWidth * 1024), Math.Clamp(y, 0, (int)_mapDepth * 1024), point.Elevation);
+        var snapped = BuildingPlacement.Snap(point, footprint, step);
+        return new(Math.Clamp(snapped.X, 0, (int)_mapWidth * 1024), Math.Clamp(snapped.Y, 0, (int)_mapDepth * 1024), snapped.Elevation);
     }
     private void ResetPlacementRotation()
     {

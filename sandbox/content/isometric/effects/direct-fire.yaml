@@ -15,12 +15,22 @@ rifleman:
   Effect:
     SmallArms: { FlashSize: 0.42, TracerLength: 0.85 }
 
+vehicle-machinegun:
+  Inherits: rifle
+  Effect:
+    ShotSound: MachineGun
+    SmallArms: { FlashSize: 0.49, FlashSeconds: 0.052, TracerLength: 1.05, TracerSpeed: 48, TracerEvery: 2 }
+    Recoil: { Travel: 0.032, KickSeconds: 0.017, ReturnSeconds: 0.078 }
+    ProjectileEffects: { MuzzleSmokeSize: 0.13, MuzzleSmokeSeconds: 0.17, MuzzleSmokeTravel: 0.15 }
+
 autocanon:
   Inherits: rifle
   Effect:
+    ShotSound: MachineGun
     BeamWidth: 0.039
     ImpactSize: 0.37
-    SmallArms: { FlashSize: 0.74, TracerLength: 1.65, TracerSpeed: 58 }
+    SmallArms: { FlashSize: 0.74, FlashSeconds: 0.06, TracerLength: 1.65, TracerSpeed: 58, TracerEvery: 2 }
+    Recoil: { Travel: 0.057, KickSeconds: 0.018, ReturnSeconds: 0.088 }
 
 cannon:
   Effect:
@@ -31,7 +41,9 @@ cannon:
       Size: 0.16,
       ImpactSize: 0.75,
       DurationTicks: 8,
-      ProjectileEffects: { FlashSize: 1.1, FlashSeconds: 0.10, MuzzleSmokeSize: 0.66, ImpactSmokeSize: 1.0 },
+      ImpactAftermath: { Size: 1.05, ScorchSeconds: 6, DustSeconds: 1.2 },
+      Recoil: { Travel: 0.12, KickSeconds: 0.025, ReturnSeconds: 0.25 },
+      ProjectileEffects: { FlashSize: 1.1, FlashSeconds: 0.085, MuzzleSmokeSize: 0.66, MuzzleSmokeSeconds: 0.40, MuzzleSmokeTravel: 0.78, ImpactSmokeSize: 1.0 },
     }
 
 missile:
@@ -44,7 +56,12 @@ missile:
       ImpactSize: 0.85,
       DurationTicks: 10,
       BeamWidth: 0.07,
-      ProjectileEffects: { FlashSize: 0.56, MuzzleSmokeSize: 0.35, ImpactSmokeSize: 1.1, ExhaustLength: 0.45 },
+      ProjectileEffects: { FlashSize: 0.56, FlashSeconds: 0.082, MuzzleSmokeSize: 0.35, MuzzleSmokeSeconds: 0.30, MuzzleSmokeTravel: -0.37, ImpactSmokeSize: 1.1, ExhaustLength: 0.45 },
+      RocketMotor: {
+        BoostSeconds: 0.22, BlendSeconds: 0.12,
+        Boost: { ExhaustLength: 0.59, SmokeSize: 0.19, SmokeTicks: 16, SmokeOpacity: 0.72 },
+        Sustain: { ExhaustLength: 0.31, SmokeSize: 0.10, SmokeTicks: 12, SmokeOpacity: 0.51 },
+      },
     }
 
 anti-air-missile:
@@ -53,6 +70,9 @@ anti-air-missile:
     SmokeSize: 0.09
     SmokeTicks: 10
     ProjectileEffects: { FlashSize: 0.48, ExhaustLength: 0.31 }
+    RocketMotor:
+      Boost: { ExhaustLength: 0.48, SmokeSize: 0.16, SmokeTicks: 14, SmokeOpacity: 0.65 }
+      Sustain: { ExhaustLength: 0.25, SmokeSize: 0.09, SmokeTicks: 10, SmokeOpacity: 0.47 }
 
 grenade:
   Effect:
@@ -72,7 +92,7 @@ sniper-rifle:
 rocketeer-missile:
   Inherits: missile
   Effect:
-    ProjectileEffects: { FlashSize: 0.43, MuzzleSmokeSize: 0.48, ExhaustLength: 0.35 }
+    ProjectileEffects: { FlashSize: 0.43, MuzzleSmokeSize: 0.48, MuzzleSmokeTravel: -0.62, GroundDustSize: 0.36, GroundDustSeconds: 0.44, GroundDustBias: -0.85, ExhaustLength: 0.35 }
 
 rifleman-grenade:
   Inherits: grenade

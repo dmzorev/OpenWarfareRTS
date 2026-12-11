@@ -1,6 +1,9 @@
 using Godot;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Combat;
+using OpenWarfareRTS.Core.Navigation;
+using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Visibility;
 
 namespace OpenWarfareRTS.Godot.Rendering;
@@ -8,10 +11,25 @@ namespace OpenWarfareRTS.Godot.Rendering;
 /// <summary>Firing, exhaust and impact cues evaluated from the shot clock in shared render batches.</summary>
 internal sealed partial class FiringEffectsView
 {
-    private const float FlashSeconds = 0.075f, ImpactSeconds = 0.12f;
+    private const float ImpactSeconds = 0.12f;
     internal const float LifetimeSeconds = 0.28f;
-    internal static double LaunchLifetime(EffectStyle style) =>
-        Math.Max(LifetimeSeconds, style.ProjectileEffects?.FlashSeconds ?? 0);
+    internal static double LaunchLifetime(EffectStyle style)
+    {
+        double visual = LifetimeSeconds;
+        if (style.ProjectileEffects is { } launch)
+        {
+            visual = Math.Max(visual, launch.FlashSeconds);
+            if (launch.MuzzleSmokeSize > 0) visual = Math.Max(visual, launch.MuzzleSmokeSeconds);
+            if (launch.GroundDustSize > 0) visual = Math.Max(visual, launch.GroundDustSeconds);
+        }
+        return Math.Max(visual, style.Recoil?.Duration ?? 0);
+    }
+
+    internal static bool HasTracer(EffectStyle style, WeaponDefinition weapon, WorldEvent shot)
+    {
+        int every = style.SmallArms?.TracerEvery ?? 1;
+        return every == 1 || (shot.Tick / Math.Max(1, weapon.BurstIntervalTicks) + shot.Entity.Value + shot.Mount) % every == 0;
+    }
 
     private readonly ColoredMeshBatch _flashes = new(new QuadMesh { Size = Vector2.One }, "MuzzleFlashes", new ShaderMaterial
     {
@@ -61,12 +79,14 @@ internal sealed partial class FiringEffectsView
             """ }
     });
     private readonly OmniLight3D[] _lights;
+    private readonly ColoredMeshBatch _exhaust;
     private int _lightCount;
     internal Node3D Node { get; } = new() { Name = "FiringEffects" };
 
     internal FiringEffectsView(bool dynamicLights)
     {
-        foreach (var batch in new[] { _flashes, _tracers, _impacts, _impactFragments, _waterRings })
+        _exhaust = new(new QuadMesh { Size = Vector2.One }, "RocketExhaust", _flashes.Node.Multimesh.Mesh.SurfaceGetMaterial(0));
+        foreach (var batch in new[] { _flashes, _exhaust, _tracers, _impacts, _impactFragments, _waterRings })
         {
             batch.Node.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             Node.AddChild(batch.Node);
@@ -83,6 +103,7 @@ internal sealed partial class FiringEffectsView
     internal void BeginFrame()
     {
         _flashes.Clear();
+        _exhaust.Clear();
         _tracers.Clear();
         _impacts.Clear();
         _impactFragments.Clear();
@@ -92,24 +113,25 @@ internal sealed partial class FiringEffectsView
     }
 
     internal void DrawShot(Vector3 source, Vector3 target, EffectStyle style, float age, Vector3 cameraBack,
-        float visibleFraction = 1, ImpactSurface surface = ImpactSurface.Dust)
+        float visibleFraction = 1, ImpactSurface surface = ImpactSurface.Dust, bool tracer = true)
     {
-        if (style.SmallArms is not { } look || age < 0 || age >= LifetimeSeconds) return;
+        if (style.SmallArms is not { } look || age < 0 || age >= LaunchLifetime(style)) return;
         var delta = target - source;
         float distance = delta.Length();
         var direction = distance > 0.003f ? delta / distance : Vector3.Forward;
         var flashColor = ColorOf(style.Color);
         var screen = Billboard(cameraBack, direction);
         // The lifetime of the flash is independent of the length of the tracer.
-        if (age < FlashSeconds)
+        if (age < look.FlashSeconds)
         {
-            float decay = 1 - age / FlashSeconds;
+            float decay = 1 - age / (float)look.FlashSeconds;
             float size = (float)look.FlashSize * (0.8f + 0.2f * decay);
             Flash(source, direction, screen, size, flashColor, decay, (float)look.LightEnergy, 2.2f);
         }
+        if (style.ProjectileEffects is { } muzzle) DrawMuzzleSmoke(source, direction, screen, muzzle, age);
         if (distance <= 0.003f) return;
         float travel = Math.Clamp(distance / (float)look.TracerSpeed, 0.045f, 0.16f);
-        if (age < travel)
+        if (age < travel && tracer)
         {
             float phase = age / travel;
             float length = Math.Min((float)look.TracerLength, distance * 0.65f);
@@ -127,7 +149,7 @@ internal sealed partial class FiringEffectsView
                 _tracers.Add(center, new(head - tail, width, 1), orientation, flashColor with { A = 0.9f });
             }
         }
-        else if (visibleFraction == 1 && surface != ImpactSurface.Suppressed && age < travel + ImpactSeconds)
+        else if (age >= travel && visibleFraction == 1 && surface != ImpactSurface.Suppressed && age < travel + ImpactSeconds)
         {
             float phase = (age - travel) / ImpactSeconds;
             float size = (float)style.ImpactSize;
@@ -140,7 +162,8 @@ internal sealed partial class FiringEffectsView
         }
     }
 
-    internal void DrawProjectileLaunch(Vector3 source, Vector3 direction, EffectStyle style, float age, Vector3 cameraBack)
+    internal void DrawProjectileLaunch(Vector3 source, Vector3 direction, EffectStyle style, float age, Vector3 cameraBack,
+        Vector3? ground = null)
     {
         if (style.ProjectileEffects is not { } look || age < 0) return;
         var screen = Billboard(cameraBack, direction);
@@ -150,14 +173,48 @@ internal sealed partial class FiringEffectsView
             float size = (float)look.FlashSize * (0.77f + 0.23f * decay);
             Flash(source, direction, screen, size, ColorOf(style.Color), decay, (float)look.LightEnergy, size * 4);
         }
-        if (look.MuzzleSmokeSize > 0 && age < 0.28f)
+        DrawMuzzleSmoke(source, direction, screen, look, age);
+        if (ground is { } anchor && look.GroundDustSize > 0 && age < look.GroundDustSeconds)
         {
-            float phase = age / 0.28f;
-            float size = (float)look.MuzzleSmokeSize;
-            float drift = look.ExhaustLength > 0 ? -(phase + 0.22f) : phase;
-            var center = source + direction * (drift * size * 0.7f) + Vector3.Up * (phase * size * 0.35f);
-            Cloud(center, screen, size * (0.65f + phase), new(0.66f, 0.61f, 0.52f, 0.55f * (1 - phase)));
+            float phase = age / (float)look.GroundDustSeconds;
+            float size = (float)look.GroundDustSize;
+            float spread = size * (0.37f + 0.98f * Mathf.Sqrt(phase));
+            bool vertical = Math.Abs(direction.Y) > 0.96f;
+            var forward = vertical ? Vector3.Forward : new Vector3(direction.X, 0, direction.Z).Normalized();
+            if (forward == Vector3.Zero) forward = Vector3.Forward;
+            var side = Vector3.Up.Cross(forward);
+            var tint = new Color(0.59f, 0.50f, 0.39f, 0.52f * Math.Min(1, age / 0.06f) * (1 - phase));
+            float bias = vertical ? 0 : (float)look.GroundDustBias;
+            var center = anchor + forward * (spread * bias) + Vector3.Up * (0.10f + phase * size * 0.28f);
+            Cloud(center + side * spread, screen, size * (0.62f + phase), tint);
+            Cloud(center - side * spread, screen, size * (0.55f + phase), tint);
+            Cloud(center + forward * (bias < 0 ? -spread : spread), screen, size * (0.70f + phase), tint);
+            if (vertical) Cloud(center - forward * spread, screen, size * (0.66f + phase), tint);
         }
+    }
+
+    private void DrawMuzzleSmoke(Vector3 source, Vector3 direction, Basis screen, ProjectileEffectStyle look, float age)
+    {
+        if (look.MuzzleSmokeSize <= 0 || age >= look.MuzzleSmokeSeconds) return;
+        float phase = age / (float)look.MuzzleSmokeSeconds;
+        float size = (float)look.MuzzleSmokeSize;
+        float travel = look.MuzzleSmokeTravel is { } authored ? (float)authored * Mathf.Sqrt(phase) :
+            (look.ExhaustLength > 0 ? -(phase + 0.22f) : phase) * size * 0.7f;
+        var center = source + direction * travel + Vector3.Up * (phase * size * 0.35f);
+        var color = new Color(0.66f, 0.61f, 0.52f, 0.55f * (1 - phase));
+        Cloud(center, screen, size * (0.65f + phase), color);
+        if (look.MuzzleSmokeTravel is not null)
+            Cloud(source.Lerp(center, 0.47f), screen, size * (0.42f + phase * 0.52f), color with { A = color.A * 0.54f });
+    }
+
+    internal static WorldPosition? GroundDustPoint(WorldEvent shot, EffectStyle style, NavigationGrid? grid, int waterTerrain)
+    {
+        if (style.ProjectileEffects is not { GroundDustSize: > 0 } || grid is null || shot.Departure.Tick == 0) return null;
+        var origin = shot.Departure.Origin;
+        if ((uint)origin.X >= (long)grid.Width * grid.CellSize || (uint)origin.Y >= (long)grid.Height * grid.CellSize ||
+            grid.TerrainAt(origin) == waterTerrain) return null;
+        int height = grid.SurfaceElevationAt(origin);
+        return Math.Abs((long)origin.Elevation - height) <= WorldPosition.UnitsPerCell / 5 ? origin with { Elevation = height } : null;
     }
 
     internal void DrawProjectileImpact(Vector3 target, EffectStyle style, float phase, Vector3 cameraBack,
@@ -177,12 +234,13 @@ internal sealed partial class FiringEffectsView
         if (secondary > 0) SurfaceResponse(target, incoming, screen, surface, secondary, phase);
     }
 
-    internal void DrawExhaust(Vector3 tail, Vector3 forward, EffectStyle style, double time, long id, Vector3 cameraBack)
+    internal void DrawExhaust(Vector3 tail, Vector3 forward, EffectStyle style, RocketSmokeView.Motor motor,
+        double time, long id, Vector3 cameraBack)
     {
-        if (style.ProjectileEffects is not { ExhaustLength: > 0 } look) return;
-        float length = (float)look.ExhaustLength * (0.88f + 0.12f * MathF.Sin((float)(time % 1000) * 2.7f + id % 17));
+        if (motor.Exhaust < 0.01f) return;
+        float length = motor.Exhaust * (0.88f + 0.12f * MathF.Sin((float)(time % 1000) * 2.7f + id % 17));
         var screen = Billboard(cameraBack, -forward);
-        _flashes.Add(tail + screen.X * (length * 0.13f), new(length, (float)style.Size * 0.54f, 1),
+        _exhaust.Add(tail + screen.X * (length * 0.13f), new(length, Math.Min((float)style.Size * 0.54f, length * 0.5f), 1),
             screen, ColorOf(style.Color) with { A = 0.84f });
     }
 
@@ -207,6 +265,7 @@ internal sealed partial class FiringEffectsView
     internal void Publish()
     {
         _flashes.Publish();
+        _exhaust.Publish();
         _tracers.Publish();
         _impacts.Publish();
         _impactFragments.Publish();
@@ -214,7 +273,7 @@ internal sealed partial class FiringEffectsView
         for (int i = _lightCount; i < _lights.Length; i++) _lights[i].Visible = false;
     }
 
-    private static Basis Billboard(Vector3 cameraBack, Vector3 direction)
+    internal static Basis Billboard(Vector3 cameraBack, Vector3 direction)
     {
         var normal = cameraBack.Normalized();
         var right = direction.Slide(normal).Normalized();

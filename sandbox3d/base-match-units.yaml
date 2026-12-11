@@ -1,6 +1,7 @@
 ^match-building:
   Health: { HP: 450 }
-  Movement: { Enabled: false, Locomotor: vehicle }
+  Vision: { Radius: 9216 }
+  Movement: { Enabled: false, Locomotor: building-site }
   Footprint:
     Types:
       "#": { Traverse: false, CanStop: false }
@@ -10,6 +11,10 @@ match-depot:
   Inherits: ^match-building
   Supply: { Role: Depot }
   Footprint: { Rows: ["###", "==="] }
+  Production@buildings:
+    Queue: { Capacity: 2, Payment: Upfront }
+    Products:
+      workshop: { Unit: match-workshop, Label: Мастерская }
   Presentation: { Model: supply-center, Name: Центр снабжения }
 
 match-mine:
@@ -21,20 +26,40 @@ match-mine:
 
 match-truck:
   Health: { HP: 180 }
+  Vision: { Radius: 6144 }
   Movement: { Locomotor: vehicle }
   Body: { Radius: 470 }
+  Targetable: { Categories: [ground, mechanical] }
   Supply: { Role: Truck, Capacity: 96 }
+  Buildable: { Ticks: 35, Cost: 32 }
   Actions:
     Definitions:
       harvest: { Harvest: true }
+  ActionPanel:
+    Buttons:
+      harvest: { Label: Добыча, Hotkey: Q }
   Presentation: { Model: supply-truck, Name: Грузовик снабжения }
 
 match-engineer:
   Inherits: engineer
+  Vision: { Radius: 7168 }
+  Targetable: { Categories: [ground, mechanical] }
   Builder: { Range: 2560 }
+  Buildable: { Ticks: 45, Cost: 40 }
+  Armaments:
+    Mounts:
+      repair: { Weapon: field-repair, Animation: idle }
+  Actions:
+    Definitions:
+      repair: { Mount: repair }
+  ActionPanel:
+    Buttons:
+      repair: { Label: Ремонт, Hotkey: R, Order: 3 }
   Production@sites:
     Products:
       site-barracks: { Unit: match-barracks, OnSite: true, Label: Построить казармы }
+      site-power-plant: { Unit: match-power-plant, OnSite: true, Label: Электростанция, Order: 1 }
+      site-headquarters: { Unit: match-headquarters, OnSite: true, Label: Штаб, Order: 2 }
   Presentation: { Model: engineer, Name: Инженер }
 
 match-barracks:
@@ -44,10 +69,77 @@ match-barracks:
   Production@infantry:
     Queue: { Capacity: 9, Payment: Upfront, Exit: [0, 1536] }
     Products:
-      infantry: { Unit: match-infantry, Label: Выпустить отряд }
-  Presentation: { Model: barracks, Name: Казармы }
+      infantry: { Unit: match-infantry, Label: Гранатомётчик }
+      riflemen: { Unit: match-rifleman, Label: Автоматчик }
+      snipers: { Unit: match-sniper, Label: Снайпер }
+  Production@upgrades:
+    Upgrades:
+      marksman-training: { Label: Подготовка снайперов, Cost: 32, Ticks: 80, Products: [snipers] }
+  Presentation: { Model: barracks, Name: Казармы, States: [marksman-training] }
 
 match-infantry:
   Inherits: rocketeer
   Buildable: { Ticks: 20, Cost: 16 }
   Presentation: { Name: Гранатомётчик }
+
+match-rifleman:
+  Inherits: rifleman
+  Buildable: { Ticks: 16, Cost: 12 }
+
+match-sniper:
+  Inherits: sniper
+  Buildable: { Ticks: 30, Cost: 24 }
+
+match-workshop:
+  Inherits: ^match-building
+  Buildable: { Ticks: 36, Cost: 32, Kind: PlaceBuilding, PlacementRadius: 14336 }
+  Footprint: { Rows: ["####", "####", "===="] }
+  Production@vehicles:
+    Queue: { Capacity: 4, Payment: Upfront, Exit: [0, 2048] }
+    Products:
+      truck: { Unit: match-truck, Label: Грузовик снабжения }
+      engineer: { Unit: match-engineer, Label: Инженер }
+      apc: { Unit: match-apc, Label: Гусеничный БТР, Order: 2 }
+      tank: { Unit: match-tank, Label: Танк, Order: 3 }
+  Presentation: { Model: factory, Name: Мастерская }
+
+match-apc:
+  Inherits: apc
+  Vision: { Radius: 13312 }
+  Buildable: { Ticks: 48, Cost: 44 }
+  Actions:
+    Definitions:
+      scout-area: { Recon: { Radius: 3072, DurationTicks: 65, CooldownTicks: 220 } }
+  ActionPanel:
+    Buttons:
+      scout-area: { Label: Разведка, Hotkey: T }
+
+match-tank:
+  Inherits: tank
+  Vision: { Radius: 10240 }
+  Buildable: { Ticks: 62, Cost: 64 }
+
+match-power-plant:
+  Inherits: ^match-building
+  Economy: { Energy: 30 }
+  Buildable: { Ticks: 32, Cost: 28, Kind: PlaceBuilding }
+  Footprint: { Rows: ["##", "#="] }
+  Presentation: { Model: power-plant, Name: Электростанция, States: [lowpower] }
+
+match-headquarters:
+  Inherits: ^match-building
+  Economy: { Energy: -20 }
+  Buildable: { Ticks: 48, Cost: 72, Kind: PlaceBuilding }
+  Footprint: { Rows: ["###", "#=#"] }
+  Armaments:
+    Mounts:
+      support: { Weapon: headquarters-barrage, Animation: idle }
+  Actions:
+    Definitions:
+      satellite-recon: { Recon: { Radius: 6144, DurationTicks: 140, CooldownTicks: 500 } }
+      artillery-support: { Mount: support, GroundTarget: true }
+  GlobalActionPanel:
+    Buttons:
+      satellite-recon: { Label: Спутниковая разведка, Hotkey: F6 }
+      artillery-support: { Label: Артиллерийский удар, Hotkey: F7, Order: 1 }
+  Presentation: { Model: headquarters, Name: Штаб, States: [lowpower] }

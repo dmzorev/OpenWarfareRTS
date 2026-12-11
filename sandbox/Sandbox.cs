@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using DeclarativeContent;
 using Godot;
+using OpenWarfareRTS.Godot.Audio;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Godot;
 using OpenWarfareRTS.Core;
@@ -34,6 +35,7 @@ public partial class Sandbox : Node3D
     private WorldView? _view;
     private SpriteWorldView? _sprites;
     private CombatEffectsView? _combatEffects;
+    private CombatAudio? _combatAudio;
     private bool _showcase, _assetShowcase, _verifyPresentation, _naval;
     private bool _verifyActions, _productionScenario;
     private readonly SelectionState _selection = new();
@@ -335,9 +337,16 @@ public partial class Sandbox : Node3D
             _modelCatalog = _manifest.LoadModels();
             _sprites = new(catalog, _modelCatalog, TeamColor, groundShadows: true)
                 { ObjectScales = _mapMatch?.ObjectScales, ShadowsEnabled = _showUnitShadows };
-            _combatEffects = new(catalog, EffectCatalog.Load(_manifest.Effects), _modelCatalog) { ObjectScales = _mapMatch?.ObjectScales };
+            var effects = EffectCatalog.Load(_manifest.Effects);
+            _combatEffects = new(catalog, effects, _modelCatalog) { ObjectScales = _mapMatch?.ObjectScales };
             _sprites.Damage = _combatEffects.Damage;
+            _sprites.Firing = _combatEffects;
             AddChild(_combatEffects.Node);
+            if (DisplayServer.GetName() != "headless")
+            {
+                _combatAudio = new(catalog, _combatEffects.Style);
+                AddChild(_combatAudio.Node);
+            }
             var entry = InstantiateMapScene(_mapMatch?.Map);
             Texture2D TextureFor(string id) => entry is not null && entry.VisualTextures.TryGetValue(id, out var texture) && texture is not null
                 ? texture : GD.Load<Texture2D>("res://resources/terrain/" + id + ".tres");
@@ -419,6 +428,7 @@ public partial class Sandbox : Node3D
         _sitePlacement = null; _selectedProject = default; _visibleProjects = []; _visibleProjectsTick = -1; _constructionViewer = _networkMode != 0 ? _fogViewer : 1;
         var catalog = _mapMatch?.Map.Catalog ?? _catalog ?? throw new InvalidOperationException("Контент не загружен.");
         _combatEffects?.Clear(); _sprites?.ClearWrecks(); _coastalWater?.Amphibious.Reset(); ResetBridgeArtwork();
+        _combatAudio?.Clear();
         _rtsOverlay?.RadarContacts.Clear();
         _reconLine = null;
         var map = _mapMatch;
@@ -544,9 +554,11 @@ public partial class Sandbox : Node3D
                 _playtestReady = true;
                 GD.Print(PlaytestReadyLine);
             }
+            if (_camera is { } camera) _combatAudio?.BeginFrame(camera, Playfield(), frame.Tick, frame.TickRate);
             while (_session.TryReadEvent(out var value))
             {
                 if (PlayerFog) { if (value.ForViewer(_fogViewer) is not { } filtered) continue; value = filtered; }
+                _combatAudio?.Accept(value);
                 _combatEffects?.Accept(value);
                 if (!PlayerFog && _combatEffects?.Damage.Supports(value.UnitType) != true) _sprites?.Accept(value);
                 _notice = value.Kind switch
@@ -574,6 +586,7 @@ public partial class Sandbox : Node3D
                     _ => _notice
                 };
             }
+            _combatAudio?.FinishFrame(frame.Projectiles);
             if (_rtsOverlay is not null) _rtsOverlay.RadarStyle = _radarStyle;
             uint silhouetteOwner = _manifest.Settings.Presentation.Camera != GameCamera.Isometric ? 0 :
                 PlayerFog || _networkMode != 0 ? _fogViewer : _session.Replay is null ? 1u : 0;
@@ -582,7 +595,7 @@ public partial class Sandbox : Node3D
                 BuildingPreview() ?? UpgradePreview(), frame.Contacts, _radarStyle, silhouetteOwner);
             _combatEffects?.Apply(frame.Projectiles, alpha, frame.Tick, _sprites?.FlightSurface ?? 0, PlayerFog ? frame : null,
                 reliefProjection: _rampTerrain is not null, actors: frame.Poses, weapons: frame.Weapons, cameraBack: _camera?.Basis.Z,
-                tickRate: frame.TickRate);
+                tickRate: frame.TickRate, ground: frame.Grid, traceGround: frame.BaseGrid);
             UpdateTerminal(frame, alpha);
             if (_jammingScenario && _verifySimulation && completed)
             {

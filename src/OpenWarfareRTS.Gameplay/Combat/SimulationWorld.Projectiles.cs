@@ -323,6 +323,9 @@ public sealed partial class SimulationWorld
                 launchProjection = new(launch.Origin, launch.Origin.Elevation - shot.Departure.Origin.Elevation,
                     Weight(previousTravel), Weight(travelled))
                 {
+                    ProfileProgress = shot.Weapon.HasFlightProfile
+                        ? Math.Clamp((Tick - shot.BornTick - shot.Weapon.VerticalLaunchTicks) / (float)ProfileFlightTicks(shot), 0, 1)
+                        : 0,
                     LaunchTangent = shot.Weapon.Trajectory == ProjectileTrajectory.Arc ||
                                     shot.Weapon is { Projectile: ProjectileKind.Cannon, Trajectory: ProjectileTrajectory.Direct }
                         ? shot.Weapon.LaunchTangent(launch.Origin, shot.Destination) : null

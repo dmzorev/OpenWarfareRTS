@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="TerrainAppearance" format=3]
+
+[ext_resource type="Script" path="res://TerrainAppearance.cs" id="appearance"]
+[ext_resource type="Shader" path="res://content/terrain/materials/terrain_blend.gdshader" id="shader"]
+[ext_resource type="Texture2D" path="res://content/terrain/materials/dry-ground.png" id="soil"]
+[ext_resource type="Texture2D" path="res://content/terrain/materials/layered-rock.png" id="rock"]
+[ext_resource type="Texture2D" path="res://content/terrain/materials/rock-cap.png" id="cap"]
+[ext_resource type="Texture2D" path="res://content/terrain/materials/scree.png" id="scree"]
+
+[sub_resource type="ShaderMaterial" id="material"]
+shader = ExtResource("shader")
+shader_parameter/soil = ExtResource("soil")
+shader_parameter/stone = ExtResource("rock")
+shader_parameter/rock_cap = ExtResource("cap")
+shader_parameter/gravel = ExtResource("scree")
+
+[resource]
+script = ExtResource("appearance")
+Material = SubResource("material")
+Rock = PackedStringArray("cliff", "plateau")
+Scree = PackedStringArray("scree")
+CompactedGround = PackedStringArray("path")

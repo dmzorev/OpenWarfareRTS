@@ -1,27 +1,39 @@
 ground:
   Terrain: { Default: true }
+construction-slope:
+  Terrain: {}
 steep-slope:
   Terrain: {}
 very-steep-slope:
   Terrain: {}
 water:
   Terrain: {}
+mountains:
+  Terrain: {}
 infantry:
   Locomotor:
     Terrain:
       very-steep-slope: { Traverse: false }
       water: { Traverse: false }
+      mountains: { Traverse: false }
 vehicle:
   Locomotor:
     Terrain:
       steep-slope: { Traverse: false }
       very-steep-slope: { Traverse: false }
       water: { Traverse: false }
+      mountains: { Traverse: false }
+building-site:
+  Inherits: vehicle
+  Locomotor:
+    Terrain:
+      construction-slope: { Traverse: false }
 amphibious:
   Inherits: vehicle
   Locomotor:
     Terrain:
       water: { Traverse: true, Speed: 740 }
+      mountains: { Traverse: false }
 tracked-tank:
   Inherits: vehicle
   Locomotor:
@@ -32,6 +44,7 @@ naval:
       ground: { Traverse: false }
       steep-slope: { Traverse: false }
       very-steep-slope: { Traverse: false }
+      mountains: { Traverse: false }
       water: { Speed: 880 }
 naval-corvette:
   Inherits: naval

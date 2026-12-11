@@ -1,0 +1,21 @@
+red-assault:
+  Strategy: Assault
+  Members:
+    match-rifleman: { Min: 2, Target: 4, Recipe: { Producer: match-barracks, Action: riflemen } }
+    match-infantry: { Min: 1, Target: 2, Recipe: { Producer: match-barracks, Action: infantry } }
+
+ridge-skirmish:
+  Version: 2
+  Opening: [match-barracks, match-workshop]
+  Buildings:
+    match-barracks: 1
+    match-workshop: 1
+  Recipes:
+    match-barracks: { Producer: match-engineer, Action: site-barracks }
+    match-workshop: { Producer: match-depot, Action: workshop }
+    match-truck: { Producer: match-workshop, Action: truck }
+  Sergeants:
+    red-assault: { Min: 1, Max: 1 }
+  Supply: { Truck: match-truck, Target: 1, HarvestAction: harvest }
+  MacroIntervalTicks: 10
+  BlockedGoalTicks: 150

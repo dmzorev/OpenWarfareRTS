@@ -1,6 +1,7 @@
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Combat;
+using OpenWarfareRTS.Core.Navigation;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Visibility;
 
@@ -13,6 +14,44 @@ internal static class FogChecks
 
     internal static void Run(Action<string, Action> test)
     {
+        test("Fog: terrain blocks cells and live models, and restored coverage preserves exploration", () =>
+        {
+            const int size = WorldPosition.UnitsPerCell, columns = 12, rows = 4;
+            var surface = Enumerable.Range(0, columns * rows)
+                .Select(cell => new SurfaceSample(cell % columns == 5 ? 2 * size : 0)).ToArray();
+            var grid = new NavigationGrid(columns, rows, surface: surface);
+            var targetPoint = grid.Center(columns + 8);
+            SimulationWorld Create()
+            {
+                var match = SimulationWorld.CreateWithMechanics(new()
+                    {
+                        FogCellSize = size, TerrainOccludesFog = true, TerrainOccludesVision = true
+                    },
+                    [new("scout", 100, body: BodyShape.None, visionRadius: 8 * size), new("target", 100, body: BodyShape.None)],
+                    columns * size, rows * size, navigationGrid: grid, players: [new(1, "Blue"), new(2, "Red")]);
+                match.AddInitialUnit(0, grid.Center(columns + 2), 1);
+                match.AddInitialUnit(1, targetPoint, 2);
+                return match;
+            }
+
+            using var world = Create();
+            EntityId target = new(2);
+            world.SynchronizeVisibility();
+            Check(world.Fog!.At(1, targetPoint) == CellVisibility.Unknown && !world.IsVisible(1, target),
+                "The ridge let a scout reveal a cell in range on the far side.");
+            world.Step([new(1, 0, 1, CommandKind.Spawn, Position: grid.Center(columns + 7), Owner: 1)]);
+            var scout = world.Events.ToArray().Single(e => e.Kind == WorldEventKind.Spawned).Entity;
+            Check(world.Fog.At(1, targetPoint) == CellVisibility.Visible && world.IsVisible(1, target),
+                "A scout on the far side did not reveal the target.");
+            using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
+            Check(restored.Fog!.At(1, targetPoint) == CellVisibility.Visible, "Restore lost terrain-clipped coverage.");
+            WorldCommand[] remove = [new(2, 0, 1, CommandKind.Remove, scout)];
+            world.Step(remove);
+            restored.Step(remove);
+            Check(restored.Report() == world.Report() && restored.Fog.At(1, targetPoint) == CellVisibility.Explored &&
+                !restored.IsVisible(1, target), "Removing the scout after restore kept the target visible or lost exploration.");
+        });
+
         test("Fog: capture progress reaches visible neutral and enemy buildings without selection or hidden-state leaks", () =>
         {
             foreach (bool sensors in new[] { false, true })

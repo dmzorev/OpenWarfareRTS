@@ -44,7 +44,15 @@ public sealed partial class SimulationWorld
     bool IProductionWorld.TryPlaceBuilding(int type, WorldPosition position, uint owner, int quarterTurns, out EntityId created)
     {
         created = default;
-        if (!PrepareFootprint(_types[type].WithRotation(quarterTurns), position, out var grid)) return false;
+        var target = _types[type].WithRotation(quarterTurns);
+        if (target.Footprint is not { } footprint || !SiteTerrainAllows(target, position)) return false;
+        foreach (var id in _footprints)
+        {
+            var other = _entityHandles[_indices[id]];
+            if (footprint.Overlaps(position, TypeOf(other).Footprint!, other.Get<SpatialState>().Position))
+                return false;
+        }
+        if (!PrepareFootprint(target, position, out var grid)) return false;
         created = Spawn(type, position, owner, quarterTurns: quarterTurns);
         if (grid is not null) CommitGrid(grid);
         return true;

@@ -4,9 +4,12 @@ namespace OpenWarfareRTS.Core.Visibility;
 
 public enum FogMode { Hidden, Explored, Visible }
 public enum CellVisibility : byte { Unknown, Explored, Visible }
-public readonly record struct VisionSource(EntityId Id, uint Owner, int X, int Y, int Radius);
+public readonly record struct VisionSource(EntityId Id, uint Owner, int X, int Y, int Radius)
+{
+    internal int? SightElevation { get; init; }
+}
 
-/// <summary>Single-owner, incremental circular coverage. Samples are centers of clipped cells.</summary>
+/// <summary>Single-owner, incremental coverage. Samples are centers of clipped cells.</summary>
 public sealed partial class FogOfWar
 {
     public int Width { get; }
@@ -31,15 +34,22 @@ public sealed partial class FogOfWar
     private readonly bool[] _dirty;
     private readonly List<int> _touched = [];
     private Dictionary<EntityId, VisionSource> _sources = [], _next = [];
+    private readonly Func<VisionSource, int, int, bool>? _canSeeCell;
+    private readonly Dictionary<EntityId, List<Strip>>? _terrainStrips;
 
     public FogOfWar(int width, int depth, IEnumerable<uint> players, int cellSize = 1024, bool optimizeGroups = false, FogMode mode = FogMode.Hidden, int holdTicks = 0)
+        : this(width, depth, players, cellSize, optimizeGroups, mode, holdTicks, null) { }
+
+    internal FogOfWar(int width, int depth, IEnumerable<uint> players, int cellSize, bool optimizeGroups, FogMode mode, int holdTicks,
+        Func<VisionSource, int, int, bool>? canSeeCell)
     {
         if (width <= 0 || width > WorldPosition.MaximumExtent || depth <= 0 || depth > WorldPosition.MaximumExtent || cellSize <= 0)
             throw new ArgumentOutOfRangeException(nameof(width));
         if (!Enum.IsDefined(mode) || mode == FogMode.Visible) throw new ArgumentException("Visible mode does not need fog fields.");
         if (holdTicks is < 0 or > 250) throw new ArgumentOutOfRangeException(nameof(holdTicks));
         HoldTicks = holdTicks;
-        Mode = mode; OptimizeGroups = optimizeGroups;
+        Mode = mode; _canSeeCell = canSeeCell; OptimizeGroups = optimizeGroups && canSeeCell is null;
+        if (canSeeCell is not null) _terrainStrips = [];
         Width = width; Depth = depth; CellSize = cellSize;
         Columns = (int)(((long)width + cellSize - 1) / cellSize); Rows = (int)(((long)depth + cellSize - 1) / cellSize);
         _players = players.Order().ToArray();
@@ -127,12 +137,37 @@ public sealed partial class FogOfWar
     private void Change(VisionSource old, VisionSource next, bool sameOwner, CancellationToken token)
     {
         RasterizedSources++;
+        if (_terrainStrips is { } terrainStrips)
+        {
+            List<Strip>? strips = null;
+            if (old.SightElevation.HasValue)
+            {
+                if (!terrainStrips.Remove(old.Id, out strips))
+                {
+                    strips = [];
+                    RasterizeTerrain(old, strips, token);
+                }
+                ApplyTerrain(strips, old.Owner, -1, token);
+                old = default;
+            }
+            if (next.SightElevation.HasValue)
+            {
+                strips ??= [];
+                strips.Clear();
+                RasterizeTerrain(next, strips, token);
+                ApplyTerrain(strips, next.Owner, 1, token);
+                terrainStrips.Add(next.Id, strips);
+                next = default;
+            }
+        }
+
         int first = Rows, last = -1;
         void Include(VisionSource s)
         {
             if (s.Radius == 0) return;
-            first = Math.Min(first, (int)Math.Max(0, ((long)s.Y - s.Radius) / CellSize - 1));
-            last = Math.Max(last, (int)Math.Min(Rows - 1, ((long)s.Y + s.Radius) / CellSize + 1));
+            var (top, bottom) = SourceRows(s);
+            first = Math.Min(first, top);
+            last = Math.Max(last, bottom);
         }
         Include(old); Include(next);
         for (int y = first; y <= last; y++)
@@ -143,6 +178,47 @@ public sealed partial class FogOfWar
             if (next.Radius > 0) Difference(b, sameOwner ? a : (0, -1), next.Owner, y, 1);
         }
     }
+
+    private (int Top, int Bottom) SourceRows(VisionSource source) =>
+        ((int)Math.Max(0, ((long)source.Y - source.Radius) / CellSize - 1),
+         (int)Math.Min(Rows - 1, ((long)source.Y + source.Radius) / CellSize + 1));
+
+    // Absolute row spans let moving sources subtract their previous contribution without retracing it.
+    private void RasterizeTerrain(VisionSource source, List<Strip> strips, CancellationToken token)
+    {
+        var (top, bottom) = SourceRows(source);
+        for (int row = top; row <= bottom; row++)
+        {
+            token.ThrowIfCancellationRequested();
+            var (left, right) = Interval(source, row);
+            int y = (int)(Center2(row, Depth) / 2);
+            int start = -1;
+            for (int x = left; x <= right; x++)
+            {
+                if (_canSeeCell!(source, (int)(Center2(x, Width) / 2), y))
+                {
+                    if (start < 0) start = x;
+                }
+                else if (start >= 0)
+                {
+                    strips.Add(new(row, start, x - 1));
+                    start = -1;
+                }
+            }
+            if (start >= 0) strips.Add(new(row, start, right));
+        }
+    }
+
+    private void ApplyTerrain(List<Strip> strips, uint owner, int delta, CancellationToken token)
+    {
+        int offset = _slots[owner] * CellCount;
+        foreach (var strip in strips)
+        {
+            token.ThrowIfCancellationRequested();
+            int start = offset + strip.Row * Columns;
+            for (int x = strip.Left; x <= strip.Right; x++) ChangeCell(start + x, delta);
+        }
+    }
     private void Difference((int L, int R) a, (int L, int R) b, uint owner, int row, int delta)
     {
         if (a.L > a.R) return;
@@ -151,24 +227,24 @@ public sealed partial class FogOfWar
         void Segment(int l, int r)
         {
             int offset = _slots[owner] * CellCount + row * Columns;
-            for (int x = l; x <= r; x++)
-            {
-                int i = offset + x;
-                if ((Mode == FogMode.Hidden || HoldTicks > 0) && !_dirty[i])
-                {
-                    _dirty[i] = true; _touched.Add(i);
-                    if (HoldTicks > 0) _wasCovered[i] = _coverage[i] > 0;
-                }
-                _coverage[i] = checked(_coverage[i] + delta);
-                if (_coverage[i] < 0) throw new InvalidOperationException("Negative vision coverage.");
-            }
+            for (int x = l; x <= r; x++) ChangeCell(offset + x, delta);
         }
     }
-    private long Center2(int column) => (long)column * CellSize + Math.Min((long)(column + 1) * CellSize, Width);
+    private void ChangeCell(int i, int delta)
+    {
+        if ((Mode == FogMode.Hidden || HoldTicks > 0) && !_dirty[i])
+        {
+            _dirty[i] = true; _touched.Add(i);
+            if (HoldTicks > 0) _wasCovered[i] = _coverage[i] > 0;
+        }
+        _coverage[i] = checked(_coverage[i] + delta);
+        if (_coverage[i] < 0) throw new InvalidOperationException("Negative vision coverage.");
+    }
+    private long Center2(int index, int extent) => (long)index * CellSize + Math.Min((long)(index + 1) * CellSize, extent);
     private (int L, int R) Interval(VisionSource s, int row)
     {
         if (s.Radius == 0) return (0, -1);
-        long dy = (long)row * CellSize + Math.Min((long)(row + 1) * CellSize, Depth) - 2L * s.Y;
+        long dy = Center2(row, Depth) - 2L * s.Y;
         // WorldPosition.MaximumExtent bounds doubled coordinates to 2^30 and squares to 2^60.
         long q = (2L * s.Radius) * (2L * s.Radius) - dy * dy;
         if (q < 0) return (0, -1);
@@ -184,7 +260,7 @@ public sealed partial class FogOfWar
             long offset = limit - CellSize, stride = 2L * CellSize;
             long column = offset >= 0 ? (offset + stride - 1) / stride : offset / stride;
             int result = (int)Math.Clamp(column, 0, Columns - 1);
-            return result == Columns - 1 && Center2(result) < limit ? Columns : result;
+            return result == Columns - 1 && Center2(result, Width) < limit ? Columns : result;
         }
         return (Lower(left), Lower(right + 1) - 1);
     }

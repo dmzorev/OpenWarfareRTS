@@ -250,4 +250,73 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 		new(206, 0, 6, CommandKind.AttackTarget, new(6), TargetEntity: new(9)),
 		new(230, 0, 7, CommandKind.Stop, new(8))
 	];
+
+	public NavigationGrid FiringGrid { get; } = new(21, 17);
+
+	public SimulationWorld CreateFiringWorld()
+	{
+		var world = new SimulationWorld(catalog.Units, FiringGrid.Width * CellSize, FiringGrid.Height * CellSize,
+			initialCapacity: 5, navigationGrid: FiringGrid);
+		try
+		{
+			Add("apc", 6, 5, 1);
+			Add("tank", 6, 8, 1);
+			Add("ridge-howitzer", 6, 11, 1);
+			Add("target-tank", 12, 5, 2);
+			Add("target-tank", 13, 8, 2);
+			return world;
+		}
+		catch { world.Dispose(); throw; }
+
+		void Add(string id, int x, int y, uint owner)
+		{
+			int type = Enumerable.Range(0, catalog.Units.Count).First(index => catalog.Units[index].Id == id);
+			world.AddInitialMapUnit(type, new(x * CellSize, y * CellSize), owner, isStart: false);
+		}
+	}
+
+	public static WorldCommand[] FiringCommands => Enumerable.Range(0, 4).SelectMany(cycle => new WorldCommand[]
+	{
+		new(18 + cycle * 158, 0, cycle * 6 + 1, CommandKind.AttackTarget, new(1), TargetEntity: new(4)),
+		new(46 + cycle * 158, 0, cycle * 6 + 2, CommandKind.Stop, new(1)),
+		new(52 + cycle * 158, 0, cycle * 6 + 3, CommandKind.AttackTarget, new(2), TargetEntity: new(5)),
+		new(88 + cycle * 158, 0, cycle * 6 + 4, CommandKind.Stop, new(2)),
+		new(92 + cycle * 158, 0, cycle * 6 + 5, CommandKind.ForceFire, new(3), Position: new(14 * CellSize, 11 * CellSize)),
+		new(142 + cycle * 158, 0, cycle * 6 + 6, CommandKind.Stop, new(3))
+	}).ToArray();
+
+	public NavigationGrid RocketGrid { get; } = new(28, 22);
+
+	public SimulationWorld CreateRocketWorld()
+	{
+		var world = new SimulationWorld(catalog.Units, RocketGrid.Width * CellSize, RocketGrid.Height * CellSize,
+			initialCapacity: 4, navigationGrid: RocketGrid);
+		try
+		{
+			Add("rocketeer", 4);
+			Add("mlrs", 8);
+			Add("tomahawk", 12);
+			Add("scud", 16);
+			return world;
+		}
+		catch { world.Dispose(); throw; }
+
+		void Add(string id, int row)
+		{
+			int type = Enumerable.Range(0, catalog.Units.Count).First(index => catalog.Units[index].Id == id);
+			world.AddInitialUnit(type, new(6 * CellSize, row * CellSize), owner: 1);
+		}
+	}
+
+	public static WorldCommand[] RocketCommands => Enumerable.Range(0, 2).SelectMany(pass => new WorldCommand[]
+	{
+		new(20 + pass * 310, 0, pass * 8 + 1, CommandKind.ForceFire, new(1), Position: new(11 * CellSize, 4 * CellSize)),
+		new(38 + pass * 310, 0, pass * 8 + 2, CommandKind.Stop, new(1)),
+		new(63 + pass * 310, 0, pass * 8 + 3, CommandKind.ForceFire, new(2), Position: new(16 * CellSize, 8 * CellSize)),
+		new(99 + pass * 310, 0, pass * 8 + 4, CommandKind.Stop, new(2)),
+		new(116 + pass * 310, 0, pass * 8 + 5, CommandKind.ForceFire, new(3), Position: new(21 * CellSize, 12 * CellSize)),
+		new(153 + pass * 310, 0, pass * 8 + 6, CommandKind.Stop, new(3)),
+		new(183 + pass * 310, 0, pass * 8 + 7, CommandKind.ForceFire, new(4), Position: new(22 * CellSize, 16 * CellSize)),
+		new(230 + pass * 310, 0, pass * 8 + 8, CommandKind.Stop, new(4))
+	}).ToArray();
 }

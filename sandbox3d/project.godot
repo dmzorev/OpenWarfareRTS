@@ -26,9 +26,13 @@ window/size/viewport_height=800
 
 project/assembly_name="OpenWarfareRTS.Sandbox3D"
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/map_authoring/plugin.cfg")
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
-renderer/rendering_method.macos="mobile"
 renderer/rendering_method.mobile="gl_compatibility"
 environment/defaults/default_clear_color=Color(0.045, 0.065, 0.085, 1)
+renderer/rendering_method.macos="mobile"

@@ -23,9 +23,13 @@ public static class SkirmishAiCatalog
             data.BlockedGoalTicks <= Math.Max(data.MacroIntervalTicks, data.TacticsIntervalTicks) || data.BlockedGoalTicks > 1000000)
             throw Error("Timing", "Expected nonnegative reserve, positive intervals and a bounded timeout longer than either interval.");
 
-        int engineer = Type(data.Capture.Unit, "Capture.Unit");
-        if (!catalog.Units[engineer].Movable || !catalog.Units[engineer].Abilities.Any(a => a.Id == data.Capture.Action && a.Kind == AbilityKind.Capture))
-            throw Error("Capture.Action", "A mobile unit with the named capture ability is required.");
+        int engineer = -1;
+        if (data.Capture is { } capture)
+        {
+            engineer = Type(capture.Unit, "Capture.Unit");
+            if (!catalog.Units[engineer].Movable || !catalog.Units[engineer].Abilities.Any(a => a.Id == capture.Action && a.Kind == AbilityKind.Capture))
+                throw Error("Capture.Action", "A mobile unit with the named capture ability is required.");
+        }
 
         AiRecipe ProfileRecipe(string name, ProductionKind kind)
         {
@@ -119,19 +123,20 @@ public static class SkirmishAiCatalog
         {
             var truck = ProfileRecipe(logistics.Truck, ProductionKind.Unit);
             var definition = catalog.Units[truck.ProductType];
-            if (logistics.Target is < 1 or > 8 ||
-                definition.Supply?.Role != SupplyRole.Truck || !definition.Abilities.Any(a => a.Kind == AbilityKind.Harvest && a.AutoCast) ||
-                catalog.Units[truck.ProducerType].Supply?.Role != SupplyRole.Depot)
-                throw Error("Supply", "Expected 1..8 automatic supply trucks from a depot, outside the sergeant rosters.");
-            if (logistics.ImproveMines && catalog.Units[engineer].ConstructionRange == 0)
+            bool harvest = definition.Abilities.Any(a => a.Kind == AbilityKind.Harvest &&
+                (logistics.HarvestAction is { } action ? a.Id == action : a.AutoCast));
+            if (logistics.Target is < 1 or > 8 || definition.Supply?.Role != SupplyRole.Truck || !harvest)
+                throw Error("Supply", "Expected 1..8 supply trucks with automatic harvesting or a named HarvestAction.");
+            if (logistics.ImproveMines && (engineer < 0 || catalog.Units[engineer].ConstructionRange == 0))
                 throw Error("Supply.ImproveMines", "Mine upgrades require an engineer with construction range.");
-            supply = new(truck, logistics.Target, logistics.ImproveMines);
+            supply = new(truck, logistics.Target, logistics.ImproveMines) { HarvestAction = logistics.HarvestAction };
         }
-        AiRecipe? replacement = data.Recipes.ContainsKey(data.Capture.Unit) ? ProfileRecipe(data.Capture.Unit, ProductionKind.Unit) : null;
+        var engineerName = data.Capture?.Unit;
+        AiRecipe? replacement = engineerName is not null && data.Recipes.ContainsKey(engineerName) ? ProfileRecipe(engineerName, ProductionKind.Unit) : null;
         foreach (string name in data.Recipes.Keys)
-            if (!data.Buildings.ContainsKey(name) && !data.Group.ContainsKey(name) && name != data.Capture.Unit && name != data.Supply?.Truck)
+            if (!data.Buildings.ContainsKey(name) && !data.Group.ContainsKey(name) && name != engineerName && name != data.Supply?.Truck)
                 throw Error("Recipes." + name, "Unused recipe.");
-        return new(id, opening, buildings, sergeants, engineer, data.Capture.Action,
+        return new(id, opening, buildings, sergeants, engineer, data.Capture?.Action,
             data.CreditReserve, data.MacroIntervalTicks, data.TacticsIntervalTicks, data.BlockedGoalTicks, supply, replacement);
     }
 
@@ -143,7 +148,7 @@ public static class SkirmishAiCatalog
         public Dictionary<string, int> BuildingPriorities { get; set; } = [];
         public Dictionary<string, MemberOptions> Group { get; set; } = [];
         public Dictionary<string, SergeantRuleOptions> Sergeants { get; set; } = [];
-        public CaptureOptions Capture { get; set; } = new();
+        public CaptureOptions? Capture { get; set; }
         public SupplyOptions? Supply { get; set; }
         public Dictionary<string, RecipeOptions> Recipes { get; set; } = [];
         public int CreditReserve { get; set; }
@@ -177,6 +182,12 @@ public static class SkirmishAiCatalog
         public RecipeOptions? Recipe { get; set; }
     }
     private sealed class CaptureOptions { public string Unit { get; set; } = ""; public string Action { get; set; } = ""; }
-    private sealed class SupplyOptions { public string Truck { get; set; } = ""; public int Target { get; set; } public bool ImproveMines { get; set; } }
+    private sealed class SupplyOptions
+    {
+        public string Truck { get; set; } = "";
+        public int Target { get; set; }
+        public bool ImproveMines { get; set; }
+        public string? HarvestAction { get; set; }
+    }
     private sealed class RecipeOptions { public string Producer { get; set; } = ""; public string Action { get; set; } = ""; }
 }

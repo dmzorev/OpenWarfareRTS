@@ -240,6 +240,7 @@ apc-upgradable:
         Parent: body
         Facing: Weapon
         Mount: option-mg
+        ShotEffect: vehicle-machinegun
         Resource: res://resources/units/apc-mg-turret.tres
         Muzzle: [0.50, 0.13]
         Size: [1.25, 1.25]

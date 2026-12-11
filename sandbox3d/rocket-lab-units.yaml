@@ -1,0 +1,31 @@
+mlrs:
+  Inherits: tank
+  Health: { HP: 240 }
+  Movement: { Locomotor: vehicle }
+  Armaments:
+    Mounts:
+      main:
+        Weapon: salvo-rocket
+        OutletPivot: [0, -315, 0]
+        Outlets:
+          - { Offset: [-167, 327, 574] }
+          - { Offset: [167, 327, 574] }
+  Presentation: { Name: РСЗО }
+
+tomahawk:
+  Inherits: mlrs
+  Health: { HP: 180 }
+  Armaments:
+    Mounts:
+      main:
+        Weapon: cruise-missile
+        -OutletPivot:
+        -Outlets:
+  Presentation: { Name: Пусковая крылатой ракеты }
+
+scud:
+  Inherits: tomahawk
+  Armaments:
+    Mounts:
+      main: { Weapon: ballistic-missile }
+  Presentation: { Name: Пусковая баллистической ракеты }

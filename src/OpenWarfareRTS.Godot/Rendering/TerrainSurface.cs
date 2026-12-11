@@ -13,7 +13,7 @@ internal sealed class TerrainSurface
     private readonly FaceGroup _faceIndex;
     public ArrayMesh Mesh { get; }
 
-    public TerrainSurface(NavigationGrid grid, Func<int, int, Texture2D>? textureAt = null, Texture2D? cliff = null,
+    public TerrainSurface(NavigationGrid grid, Func<int, int, Texture2D?>? textureAt = null, Texture2D? cliff = null,
         Func<int, int, Texture2D?>? upperTextureAt = null, Func<int, int, int?>? visualElevationAt = null)
     {
         _grid = grid;
@@ -334,14 +334,21 @@ internal sealed class TerrainSurface
         }
     }
 
-    public WorldPosition? Pick(Camera3D camera, Vector2 pixel)
+    public WorldPosition? Pick(Camera3D camera, Vector2 pixel) => Pick(camera, pixel, out _);
+
+    internal WorldPosition? Pick(Camera3D camera, Vector2 pixel, out float depthSquared) =>
+        Pick(camera, pixel, out depthSquared, out _);
+
+    internal WorldPosition? Pick(Camera3D camera, Vector2 pixel, out float depthSquared, out Vector3 hit)
     {
         var origin = camera.ProjectRayOrigin(pixel);
         var direction = camera.ProjectRayNormal(pixel);
         float nearest = float.PositiveInfinity;
-        Vector3 hit = default;
+        Vector3 nearestPoint = default;
         int cell = -1;
         TestFaces(_faceIndex);
+        depthSquared = nearest;
+        hit = nearestPoint;
         if (cell < 0) return null;
 
         int size = _grid.CellSize, left = cell % _grid.Width * size, top = cell / _grid.Width * size;
@@ -368,7 +375,7 @@ internal sealed class TerrainSurface
                 float distance = origin.DistanceSquaredTo(point);
                 if (distance > nearest || distance == nearest && cell >= 0) continue;
                 nearest = distance;
-                hit = point;
+                nearestPoint = point;
                 cell = face.Cell;
             }
         }

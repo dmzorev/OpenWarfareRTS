@@ -1,4 +1,6 @@
 using Godot;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Combat;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Godot.Controls;
 
@@ -22,7 +24,7 @@ public partial class Sandbox3D
         }
         if (!show)
         {
-            if (_placingBarracks) _sitePreview.Visible = false;
+            if (IsPlacing) _sitePreview.Visible = false;
             return;
         }
 
@@ -45,7 +47,7 @@ public partial class Sandbox3D
         var edge = CursorEdgeDirection(pixel);
         if (!ViewRect.HasPoint(pixel) || !_cameraDrag && (_dragging || edge == Vector2I.Zero && OverBaseHud(pixel)))
         {
-            if (_placingBarracks) _sitePreview.Visible = false;
+            if (IsPlacing) _sitePreview.Visible = false;
             return;
         }
         if (_cameraDrag || edge != Vector2I.Zero)
@@ -53,10 +55,10 @@ public partial class Sandbox3D
             if (_cameraDrag) _overlay.Cursor = RtsCursor.CameraPan;
             else (_overlay.Cursor, _overlay.ScrollDirection) = PlanarCamera.EdgeCursor(edge, _cameraFocus, _mapSize,
                 PanDirection(Vector2I.Right), PanDirection(Vector2I.Down));
-            if (_placingBarracks) _sitePreview.Visible = false;
+            if (IsPlacing) _sitePreview.Visible = false;
             return;
         }
-        if (_placingBarracks)
+        if (IsPlacing)
         {
             _overlay.Cursor = UpdateSitePreview(pixel) ? RtsCursor.Place : RtsCursor.Unavailable;
             return;
@@ -64,30 +66,47 @@ public partial class Sandbox3D
 
         bool contextual = _groundAction is null;
         var action = _groundAction ?? UnitActionKind.Move;
-        var friendly = contextual ? Pick(pixel) : default;
-        if (contextual && WorkCursor(friendly) is { } work)
+        var target = Pick(pixel, out var point);
+        if (_armedAbility is { } ability)
         {
-            _overlay.Cursor = work;
+            _overlay.Cursor = !CanTargetWithAbility(ability, target, point) ? RtsCursor.Unavailable :
+                ability.Ability.Kind switch
+                {
+                    AbilityKind.Harvest => RtsCursor.Harvest,
+                    AbilityKind.Build => RtsCursor.Build,
+                    _ when ability.Effect == WeaponEffect.Repair => RtsCursor.Repair,
+                    _ => RtsCursor.Ability
+                };
             return;
         }
-        var (target, point) = ResolveGroundOrder(action, pixel, contextual);
-        if (target != default)
+        if (contextual && ContextHarvest(target) is not null)
+        {
+            _overlay.Cursor = RtsCursor.Harvest;
+            return;
+        }
+        if (contextual && Assistants(target, point, out _).Length != 0)
+        {
+            _overlay.Cursor = RtsCursor.Build;
+            return;
+        }
+        var order = ResolveOrder(target, point, contextual);
+        if (order is { Action: UnitActionKind.Attack })
         {
             _overlay.Cursor = RtsCursor.Attack;
             return;
         }
-        if (contextual && friendly != default && RallyProducer is null)
+        if (contextual && OwnsActor(target) && !HasRallyProducer())
         {
             _overlay.Cursor = RtsCursor.Select;
             return;
         }
-        if (point is null)
+        if (order is null)
         {
-            if (action == UnitActionKind.Move && RallyProducer is null && CanIssueOrder(action))
+            if (action == UnitActionKind.Move && !HasRallyProducer() && CanIssueOrder(action))
                 _overlay.Cursor = RtsCursor.BlockedMove;
             else if (_selection.Count != 0 || !contextual)
                 _overlay.Cursor = RtsCursor.Unavailable;
-            else if (Pick(pixel, hostile: true) != default)
+            else if (target != default)
                 _overlay.Cursor = RtsCursor.Inspect;
             return;
         }
@@ -100,6 +119,7 @@ public partial class Sandbox3D
         UnitActionKind.AttackMove => RtsCursor.AttackMove,
         UnitActionKind.ForceFire => RtsCursor.ForceFire,
         UnitActionKind.Patrol => RtsCursor.Patrol,
-        _ => RallyProducer is null ? RtsCursor.Move : RtsCursor.Rally
+        UnitActionKind.Defend => RtsCursor.Defend,
+        _ => !HasRallyProducer() ? RtsCursor.Move : RtsCursor.Rally
     };
 }

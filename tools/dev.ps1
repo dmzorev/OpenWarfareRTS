@@ -87,7 +87,7 @@ try {
     }
     $sandbox = Join-Path $PWD.Path 'sandbox'
     $sandbox3d = Join-Path $PWD.Path 'sandbox3d'
-    if ($Action -match '^(run|editor|run3d|editor3d|verify3d|map-build|map-images|scene-map|scene-map-pack|verify-map-export|verify-authoring|verify-directory|verify-replay|verify-menu|verify-network|verify)$') {
+    if ($Action -match '^(run|editor|run3d|editor3d|verify3d|map-build|map-build3d|verify-map3d|map-images|scene-map|scene-map-pack|verify-map-export|verify-authoring|verify-directory|verify-replay|verify-menu|verify-network|verify)$') {
         $godot = Resolve-Godot
     }
 
@@ -137,6 +137,12 @@ try {
                     if (!($output -match '^Sandbox3D base match verified:')) {
                         throw 'Sandbox3D did not report a completed local base match.'
                     }
+                    $output = Invoke-Native $godot @('--headless', '--max-fps', '60', '--quit-after', '600',
+                                                     '--path', $sandbox3d, '--', '--verify-ai')
+                    $output
+                    if (!($output -match '^Sandbox3D AI match verified:')) {
+                        throw 'Sandbox3D did not verify the local match against AI.'
+                    }
                     $output = Invoke-Native $godot @('--headless', '--quit-after', '600', '--path', $sandbox3d, '--', '--verify-drive')
                     $output
                     if (!($output -match '^Sandbox3D drive verified:')) {
@@ -147,7 +153,7 @@ try {
                 }
             }
         }
-        '^(map-build|map-images|scene-map|scene-map-pack|verify-map-export|verify-authoring)$' {
+        '^(map-build|map-build3d|verify-map3d|map-images|scene-map|scene-map-pack|verify-map-export|verify-authoring)$' {
             Invoke-Python (@('tools/dev_maps.py', $godot, $Action) + $forwarded)
         }
         '^verify-wan$' {
@@ -181,7 +187,7 @@ try {
             Invoke-Python @('tools/verify.py', $godot)
         }
         default {
-            [Console]::Error.WriteLine('Usage: tools/dev.ps1 [build|test|headless|replay|benchmark|run|editor|run3d|editor3d|verify3d|map-build|map-images|scene-map|scene-map-pack|verify|verify-authoring|verify-map-export|verify-network|verify-menu|verify-replay|verify-wan|match-directory|verify-directory]')
+            [Console]::Error.WriteLine('Usage: tools/dev.ps1 [build|test|headless|replay|benchmark|run|editor|run3d|editor3d|verify3d|map-build|map-build3d|verify-map3d|map-images|scene-map|scene-map-pack|verify|verify-authoring|verify-map-export|verify-network|verify-menu|verify-replay|verify-wan|match-directory|verify-directory]')
             exit 2
         }
     }

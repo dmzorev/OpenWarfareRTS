@@ -6,9 +6,21 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../src/OpenWarfareRTS.Content/OpenWarfareRTS.Content.csproj" />
+    <Compile Include="../src/OpenWarfareRTS.Godot/Audio/*.cs" Link="Audio/%(Filename)%(Extension)" />
+    <Compile Include="../src/OpenWarfareRTS.Godot/Controls/ActionCard.cs" Link="Controls/ActionCard.cs" />
+    <Compile Include="../src/OpenWarfareRTS.Godot/Controls/UnitPortrait.cs" Link="Controls/UnitPortrait.cs" />
+    <Compile Include="../src/OpenWarfareRTS.Godot/Controls/ProductionCard.cs;../src/OpenWarfareRTS.Godot/Controls/BuildingPlacement.cs;../src/OpenWarfareRTS.Godot/Controls/UpgradeCard.cs" Link="Controls/%(Filename)%(Extension)" />
     <Compile Include="../sandbox/Scenarios/DriveScenario.cs" Link="Scenarios/DriveScenario.cs" />
-    <Compile Include="../src/OpenWarfareRTS.Godot/Controls/PlanarCamera.cs;../src/OpenWarfareRTS.Godot/Controls/OrderLines.cs;../src/OpenWarfareRTS.Godot/Controls/SelectionState.cs;../src/OpenWarfareRTS.Godot/Controls/TerminalStyle.cs" Link="Controls/%(Filename)%(Extension)" />
+    <Compile Include="../sandbox/Scenarios/DiagnosticScenario.cs" Link="Scenarios/DiagnosticScenario.cs" />
+    <Compile Include="../sandbox/Scenarios/MapScenario.cs" Link="Scenarios/MapScenario.cs" />
+    <SharedMapScript Include="../sandbox/addons/openrts_editor/OpenRtsMap.cs;../sandbox/addons/openrts_editor/OpenRtsMapStart.cs;../sandbox/addons/openrts_editor/OpenRtsMapGroup.cs;../sandbox/addons/openrts_editor/OpenRtsMapObject.cs;../sandbox/addons/openrts_editor/OpenRtsHealthVariant.cs;../sandbox/addons/openrts_editor/OpenRtsTerrainData.cs;../sandbox/addons/openrts_editor/OpenRtsTerrainStroke.cs;../sandbox/addons/openrts_editor/OpenRtsTerrainBrush.cs;../sandbox/addons/openrts_editor/MapSceneExtractor.cs;../sandbox/addons/openrts_editor/MapTerrain.cs;../sandbox/addons/openrts_editor/SceneMapFiles.cs;../sandbox/addons/openrts_editor/OpenRtsMapGizmos.cs;../sandbox/addons/openrts_editor/MapPreviewGeometry.cs" />
+    <Compile Remove="addons/map_authoring/Shared/*.cs" />
+    <Compile Include="@(SharedMapScript->'addons/map_authoring/Shared/%(Filename)%(Extension)')" />
+    <Compile Include="../src/OpenWarfareRTS.Godot/Controls/PlanarCamera.cs;../src/OpenWarfareRTS.Godot/Controls/OrderLines.cs;../src/OpenWarfareRTS.Godot/Controls/SelectionState.cs;../src/OpenWarfareRTS.Godot/Controls/StancePanel.cs;../src/OpenWarfareRTS.Godot/Controls/TerminalStyle.cs" Link="Controls/%(Filename)%(Extension)" />
     <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/ContactDisplayStyle.cs;../src/OpenWarfareRTS.Godot/Rendering/TerrainSurface.cs;../src/OpenWarfareRTS.Godot/Rendering/ColoredMeshBatch.cs;../src/OpenWarfareRTS.Godot/Rendering/FiringEffectsView*.cs;../src/OpenWarfareRTS.Godot/Rendering/RocketSmokeView.cs;../src/OpenWarfareRTS.Godot/Rendering/BattleDamageView.cs" Link="Rendering/%(Filename)%(Extension)" />
+    <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/ProjectileMesh.cs" Link="Rendering/ProjectileMesh.cs" />
+    <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/BattleTracesView.cs" Link="Rendering/BattleTracesView.cs" />
+    <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/FogWorldView.cs;../src/OpenWarfareRTS.Godot/Rendering/TemporalSight.cs" Link="Rendering/%(Filename)%(Extension)" />
     <SharedControl Include="../src/OpenWarfareRTS.Godot/Controls/RtsOverlay.cs;../src/OpenWarfareRTS.Godot/Controls/TerminalMinimap.cs" />
     <Compile Remove="Controls/Shared/*.cs" />
     <Compile Include="@(SharedControl->'Controls/Shared/%(Filename)%(Extension)')" />
@@ -16,5 +28,6 @@
   <!-- Godot registers the resource paths of the Control scripts for exports. -->
   <Target Name="CopySharedControls" BeforeTargets="PrepareForBuild">
     <Copy SourceFiles="@(SharedControl)" DestinationFolder="Controls/Shared" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(SharedMapScript)" DestinationFolder="addons/map_authoring/Shared" SkipUnchangedFiles="true" />
   </Target>
 </Project>

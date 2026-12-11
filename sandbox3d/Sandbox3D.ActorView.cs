@@ -14,6 +14,8 @@ public partial class Sandbox3D
     {
         public BarrelRig? Barrel { get; init; }
         public WeaponMountDefinition? TurretMount { get; init; }
+        public RocketRack? Rack { get; init; }
+        public RecoilStyle? Recoil { get; init; }
         public bool Aircraft { get; init; }
         public bool Rotorcraft { get; init; }
         public IReadOnlyDictionary<string, ModelBreakaway> BreakawayParts { get; init; } =
@@ -22,9 +24,18 @@ public partial class Sandbox3D
         public string Run => Launcher is null ? "MixRunLowReady" : "RpgRun";
     }
 
-    private static ActorModel LoadModel(UnitDefinition type, string name)
+    private static ActorModel LoadModel(UnitDefinition type, string name, EffectCatalog effects)
     {
-        string id = type.Id switch { "destruction-lab-tank" => "tank", "destruction-lab-rocketeer" => "rocketeer", _ => type.Id };
+        string id = type.Id switch
+        {
+            "destruction-lab-tank" => "tank",
+            "destruction-lab-rocketeer" => "rocketeer",
+            "match-rifleman" => "rifleman",
+            "match-sniper" => "sniper",
+            "match-apc" => "apc",
+            "match-tank" => "tank",
+            _ => type.Id
+        };
         string? infantryScene = id switch
         {
             "scout" or "rifleman" => "Infantry.tscn", "sniper" => "Sniper.tscn", "rocketeer" or "match-infantry" => "Rocketeer.tscn",
@@ -34,13 +45,17 @@ public partial class Sandbox3D
         {
             "tank" or "target-tank" or "ridge-cannon" => "MediumTank", "ridge-howitzer" => "WheeledArtillery",
             "apc" or "amphibious-apc" => "TrackedAPC", "radar-buggy" => "RadarBuggy", "tank-mixed" => "MixedTank", "engineer" or "match-engineer" => "EngineeringTruck",
-            "match-truck" => "SupplyTruckEmpty", _ => null
+            "match-truck" => "SupplyTruckEmpty", "mlrs" => "SalvoTruck", "tomahawk" => "CruiseTruck", "scud" => "ScudTruck",
+            _ => null
         };
         string? building = type.Id switch
         {
             "match-depot" => "supply-center/supply-center",
             "match-mine" => "infrastructure/mine",
             "match-barracks" => "production-buildings/barracks",
+            "match-workshop" => "production-buildings/factory",
+            "match-headquarters" => "infrastructure/radar",
+            "match-power-plant" => "infrastructure/power-plant",
             _ => null
         };
         float? waterDraft = type.Id switch { "escort-corvette" => 0.32f, "faceted-destroyer" => 0.365f, _ => null };
@@ -61,6 +76,7 @@ public partial class Sandbox3D
             _ => null
         };
         bool articulated = modularScene is "MediumTank" or "WheeledArtillery" or "TrackedAPC" or "RadarBuggy" or "MixedTank";
+        var turret = modularScene is not null ? type.Weapons.FirstOrDefault() : null;
         var sample = scene.Instantiate<Node3D>();
         try
         {
@@ -70,13 +86,46 @@ public partial class Sandbox3D
                 type.Id is "rifleman" or "sniper", shoulder, building is null ? null : name, waterDraft)
             {
                 Barrel = articulated ? BarrelRig.Read(sample) : null,
-                TurretMount = modularScene is not null ? type.Weapons.FirstOrDefault() : null,
+                TurretMount = turret,
+                Recoil = turret is null ? null : effects.Weapons.GetValueOrDefault(turret.Weapon.Id)?.Recoil,
+                Rack = turret is not null && effects.Weapons.GetValueOrDefault(turret.Weapon.Id)?.MountedRocket is { } mounted
+                    ? RocketRack.Read(sample, mounted) : null,
                 Aircraft = aircraft,
                 Rotorcraft = rotorcraft,
                 BreakawayParts = ReadBreakawayParts(sample, path)
             };
         }
         finally { sample.Free(); }
+    }
+
+    private sealed record RocketRack(Vector3 Socket, Vector3 Tail, Transform3D Rest, Transform3D ToParent,
+        NodePath ReadyPath, MountedRocketStyle Style)
+    {
+        public Transform3D Pose(float phase)
+        {
+            var turn = new Basis(Vector3.Right, Mathf.DegToRad((float)Style.LaunchPitch) * phase);
+            return new(turn * Rest.Basis, Tail + turn * (Rest.Origin - Tail));
+        }
+
+        public static RocketRack Read(Node3D model, MountedRocketStyle style)
+        {
+            var socket = model.GetNode<Node3D>("HullShell/TurretSocket");
+            var missile = (Node3D)socket.FindChild("ReadyMissile", recursive: true, owned: false);
+            var marker = (Node3D)socket.FindChild("ProjectileOrigin", recursive: true, owned: false);
+            return new(socket.Position, InSocket(marker).Origin, InSocket(missile),
+                InSocket(missile.GetParent<Node3D>()).AffineInverse(), model.GetPathTo(missile), style);
+
+            Transform3D InSocket(Node3D node)
+            {
+                var pose = Transform3D.Identity;
+                while (node != socket)
+                {
+                    pose = node.Transform * pose;
+                    node = node.GetParent<Node3D>();
+                }
+                return pose;
+            }
+        }
     }
 
     private sealed record BarrelRig(Vector3 Socket, Vector3 Pivot, Vector3 Bore, Vector3[] Outlets)
@@ -122,6 +171,7 @@ public partial class Sandbox3D
         private readonly Node3D? _turret;
         private readonly Node3D? _gun;
         private readonly Node3D? _barrelPivot;
+        private readonly Node3D? _readyMissile;
         private readonly Vector3 _gunMount;
         private readonly Node3D? _leftRotor, _rightRotor;
         private WorldEvent? _barrelShot;
@@ -191,6 +241,7 @@ public partial class Sandbox3D
                 _visual.Rotation = new(0, Mathf.Pi, 0);
                 _turret = _visual.FindChild("TurretSocket", recursive: true, owned: false) as Node3D
                     ?? throw new InvalidOperationException("The modular vehicle is missing its turret socket.");
+                if (model.Rack is { } rack) _readyMissile = _visual.GetNode<Node3D>(rack.ReadyPath);
                 if (model.Barrel is not null)
                 {
                     _barrelPivot = (Node3D)_turret.FindChild("BarrelPivot", recursive: true, owned: false);
@@ -403,14 +454,25 @@ public partial class Sandbox3D
                 return;
             }
 
+            double time = tick + (double)alpha;
+            if (_model.Rack is { } rack && _readyMissile is { } missile)
+            {
+                float phase = weapon.WindupEndTick > 0 && mount.Weapon.WindupTicks > 0
+                    ? Mathf.SmoothStep(0, 1, 1 - (float)((weapon.WindupEndTick - time) / mount.Weapon.WindupTicks)) : 0;
+                missile.Visible = !weapon.Reloading;
+                if (missile.Visible) missile.Transform = rack.ToParent * rack.Pose(phase);
+            }
             if (barrelShot.HasValue) _barrelShot = barrelShot;
             bool travelling = moving || pose.Order.Phase is OrderPhase.Moving or OrderPhase.Approaching or OrderPhase.Withdrawing;
-            bool canAim = !travelling || mount.FireWhileMoving;
+            bool canAim = _model.Rack is not { Style.FollowsBody: true } && (!travelling || mount.FireWhileMoving);
             var direction = canAim && weapon.LaunchAim is { } tangent ? Display(tangent).Normalized() : Vector3.Zero;
             bool released = false;
             if (canAim && _barrelShot is { } shot && shot.Tick == tick)
             {
-                direction = LaunchDirection(mount.Weapon, shot.SourcePosition, shot.Position);
+                var heading = shot.Departure.MountFacing;
+                direction = mount.Weapon.Projectile == ProjectileKind.Missile && heading != default
+                    ? AlongSlope(Mathf.Atan2(heading.X, heading.Y), normal)
+                    : LaunchDirection(mount.Weapon, shot.SourcePosition, shot.Position);
                 released = true;
             }
 
@@ -422,12 +484,12 @@ public partial class Sandbox3D
                 forward = aim.Forward;
                 pitch = aim.Pitch;
             }
-            else if (canAim && weapon.Target != default)
+            else if (canAim && (weapon.Target != default || weapon.WindupEndTick > tick ||
+                pose.Order is { Kind: UnitActionKind.ForceFire, Phase: OrderPhase.Engaging }))
                 forward = AlongSlope(Mathf.Atan2(weapon.Facing.X, weapon.Facing.Y), normal);
             var local = Node.Basis.Inverse() * forward;
             float yaw = Mathf.Atan2(local.X, local.Z);
 
-            double time = tick + (double)alpha;
             float elapsed = (float)Math.Max(0, time - (_turretTime ?? time - 1));
             _turretTime = time;
             const int HeadingUnitsPerTurn = 1024;
@@ -440,10 +502,19 @@ public partial class Sandbox3D
             _barrelPivot!.Rotation = new(released ? pitch : Mathf.MoveToward(_barrelPivot.Rotation.X, pitch, step), 0, 0);
 
             float age = (tick - weapon.Animation.StartTick + alpha) / tickRate;
-            float kick = firing
-                ? Math.Clamp(age / 0.025f, 0, 1) * Math.Clamp((0.16f - age) / 0.135f, 0, 1) : 0;
-            float travel = mount.Weapon.Projectile == ProjectileKind.Hitscan ? 0.03f : 0.12f;
-            _gun!.Position = _gunMount - new Vector3(0, barrel.Bore.Y, barrel.Bore.Z).Normalized() * (kick * travel);
+            float displacement;
+            if (_model.Recoil is { } recoil)
+            {
+                long shotTick = _barrelShot?.Tick ?? long.MinValue;
+                if (firing) shotTick = Math.Max(shotTick, weapon.Animation.StartTick);
+                displacement = shotTick == long.MinValue ? 0 : recoil.Displacement((time - shotTick) / tickRate);
+            }
+            else
+            {
+                float kick = firing ? Math.Clamp(age / 0.025f, 0, 1) * Math.Clamp((0.16f - age) / 0.135f, 0, 1) : 0;
+                displacement = kick * (mount.Weapon.Projectile == ProjectileKind.Hitscan ? 0.03f : 0.12f);
+            }
+            _gun!.Position = _gunMount - new Vector3(0, barrel.Bore.Y, barrel.Bore.Z).Normalized() * displacement;
         }
     }
 

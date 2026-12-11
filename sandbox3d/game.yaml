@@ -1,0 +1,7 @@
+Version: 1
+Title: OpenWarfare RTS Sandbox 3D
+Rules: [units.yaml, base-match-units.yaml]
+Terrain: [terrain.yaml]
+Weapons: [weapons.yaml]
+Effects: [effects.yaml]
+Settings: [content/map-settings.yaml]

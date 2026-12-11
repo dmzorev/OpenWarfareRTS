@@ -7,7 +7,7 @@ namespace OpenWarfareRTS.AI;
 /// <summary>Skirmish policy for an exclusively controlled player. Call once per completed world tick.</summary>
 public sealed class SkirmishAi
 {
-    public const int PolicyVersion = 7;
+    public const int PolicyVersion = 8;
 
     private readonly SkirmishAiProfile _profile;
     private readonly IReadOnlyList<UnitDefinition> _types;
@@ -78,7 +78,8 @@ public sealed class SkirmishAi
             Array.Resize(ref _projects, world.ConstructionProjectCount);
             world.CopyConstructionProjects(_projects);
             long credits = PlanProduction(world, own, tactics);
-            PlanCapture(tick, own);
+            PlanHarvest(own);
+            if (_profile.CaptureAction is { } captureAction) PlanCapture(tick, own, captureAction);
             PlanMineUpgrade(tick, own, credits);
         }
         else
@@ -96,7 +97,7 @@ public sealed class SkirmishAi
         if (world.NavigationGrid is null || !new[] { _baseCenter, _rally, _attack }.All(p => p.X >= 0 && p.X <= world.Width && p.Y >= 0 && p.Y <= world.Depth))
             throw new ArgumentException("AI0 requires a navigation map with in-bounds scenario points.", nameof(world));
         var reachable = own.Where(p => !p.Construction.Active).Select(p => p.UnitType).ToHashSet();
-        if (!reachable.Contains(_profile.EngineerType))
+        if (_profile.EngineerType >= 0 && !reachable.Contains(_profile.EngineerType))
             throw new ArgumentException("AI0 requires its capture unit in the starting set.", nameof(world));
         foreach (int type in _profile.Opening)
         {
@@ -180,8 +181,7 @@ public sealed class SkirmishAi
             IssueProduction(engineer);
         if (_profile.Supply is { } supply && (!opening || Count(supply.Truck.ProductType) == 0) &&
             Count(supply.Truck.ProductType) + Pending(supply.Truck.ProductType) < supply.Target &&
-            _poses.Any(p => (_types[p.UnitType].Supply?.Role == SupplyRole.Mine) && p.Supply.Amount > 0 &&
-                (p.Presentation.Owner == 0 || p.Presentation.Owner == _player)))
+            _poses.Any(HasSupply))
             IssueProduction(supply.Truck);
         UpdateArmy(world, own, credits, tactics);
         _army.PlanReinforcements(_tasks, own, _player, IssueProduction);
@@ -191,7 +191,25 @@ public sealed class SkirmishAi
         return credits;
     }
 
-    private void PlanCapture(long tick, EntityPose[] own)
+    private bool HasSupply(EntityPose pose) => _types[pose.UnitType].Supply?.Role == SupplyRole.Mine &&
+        pose.Supply.Amount > 0 && (pose.Presentation.Owner == 0 || pose.Presentation.Owner == _player);
+
+    private void PlanHarvest(EntityPose[] own)
+    {
+        if (_profile.Supply is not { HarvestAction: { } action } supply ||
+            !own.Any(p => !p.Construction.Active && _types[p.UnitType].Supply?.Role == SupplyRole.Depot)) return;
+        var mines = _poses.Where(p => !p.Construction.Active && !p.Upgrade.Active && p.Carrier == default && HasSupply(p)).ToArray();
+        if (mines.Length == 0) return;
+        foreach (var truck in own)
+        {
+            if (truck.UnitType != supply.Truck.ProductType || truck.Supply.Automatic || truck.Construction.Active ||
+                truck.TerrainStranded || truck.Order.Phase != OrderPhase.Idle) continue;
+            var mine = mines.MinBy(p => (Distance(truck.Current, p.Current), p.Id.Value));
+            _commands.Add(new(0, 0, 0, CommandKind.UseAbility, truck.Id, TargetEntity: mine.Id, Action: action));
+        }
+    }
+
+    private void PlanCapture(long tick, EntityPose[] own, string action)
     {
         var actor = Array.Find(own, p => p.Id == _engineer);
         var target = Array.Find(_poses, p => p.Id == _deposit);
@@ -230,7 +248,7 @@ public sealed class SkirmishAi
         _capturePosition = actor.Current;
         _captureProgress = 0;
         _captureLastProgress = tick;
-        _commands.Add(new(0, 0, 0, CommandKind.UseAbility, actor.Id, TargetEntity: target.Id, Action: _profile.CaptureAction));
+        _commands.Add(new(0, 0, 0, CommandKind.UseAbility, actor.Id, TargetEntity: target.Id, Action: action));
     }
 
     private void PlanMineUpgrade(long tick, EntityPose[] own, long credits)

@@ -1,4 +1,5 @@
 #if TOOLS
+using static OpenWarfareRTS.Godot.Authoring.SceneMapFiles;
 using Godot;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
@@ -340,7 +341,7 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
                 verification = await VerifyMap(staged, contentPath, receipt!, manifest, catalog, stop.Token);
                 CheckInputs();
                 CheckContent();
-                if (bundle) Sandbox.CheckSceneMapDependencies(SceneMapBundle.Read(new(staged, File.ReadAllText(staged))));
+                if (bundle) SceneMapFiles.CheckSceneMapDependencies(SceneMapBundle.Read(new(staged, File.ReadAllText(staged))));
                 stop.Token.ThrowIfCancellationRequested();
                 File.Move(staged, output, overwrite: true);
                 staged = null;
@@ -366,17 +367,6 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
             if (staged is not null) File.Delete(staged);
         }
         return null;
-    }
-
-    private static void SaveTextAtomically(string text, string path, CancellationToken stop)
-    {
-        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            File.WriteAllText(temporary, text, new System.Text.UTF8Encoding(false));
-            stop.ThrowIfCancellationRequested(); File.Move(temporary, path, overwrite: true);
-        }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
     private void OnEdited() { RefreshOwners(); _refresh = true; Invalidate("Changed; compile again."); }

@@ -21,7 +21,7 @@ public partial class Sandbox
     private readonly Dictionary<UnitActionKind, Button> _actionButtons = new();
     private bool _patrolPointPlaced;
     private bool _issuingOrdersAlongsideRally;
-    private readonly Dictionary<UnitStance, Button> _stanceButtons = new();
+    private StancePanel? _stancePanel;
     private readonly Dictionary<Locomotor, DestinationResolver> _cursorResolvers = new();
     private NavigationGrid? _cursorGrid;
     private float[] _ringBuffer = [];
@@ -199,15 +199,7 @@ public partial class Sandbox
             button.Disabled = !CanIssue(kind);
             button.Modulate = _armedAction == kind ? ActiveButtonColor : Colors.White;
         }
-        if (_stanceButtons.Count > 0)
-        {
-            var stances = StanceRecipients().Select(id => _selectionPoses[id].Stance).Distinct().Take(2).ToArray();
-            foreach (var (stance, button) in _stanceButtons)
-            {
-                button.Disabled = stances.Length == 0;
-                button.Modulate = stances.Length == 1 && stances[0] == stance ? ActiveButtonColor : Colors.White;
-            }
-        }
+        _stancePanel?.Refresh(StancePoses());
     }
 
     private IEnumerable<EntityId> StanceRecipients() => Controlled().Where(id =>
@@ -217,11 +209,12 @@ public partial class Sandbox
         return type.Movable || type.Weapons.Count > 0;
     });
 
+    private IEnumerable<EntityPose> StancePoses() => StanceRecipients().Select(id => _selectionPoses[id]);
+
     private bool SetSelectedStance(UnitStance stance)
     {
-        var recipients = StanceRecipients().ToArray();
-        if (_session is null || recipients.Length == 0) return false;
-        _session.Submit(SimulationSession.StanceCommand(new EntitySet(recipients), stance));
+        if (_session is null || !StancePanel.TryCommand(stance, StancePoses(), out var command)) return false;
+        _session.Submit(command);
         return true;
     }
     private EntityPose? Selected()
@@ -383,7 +376,7 @@ public partial class Sandbox
     {
         var pose = _selectionPoses[id];
         var type = _catalog!.Units[pose.UnitType];
-        return !type.Movable && type.TaskQueues.Count > 0;
+        return ProductionCard.IsRallyProducer(type);
     }
 
     private bool IsContextRecipient(EntityId id) => !_issuingOrdersAlongsideRally || !IsRallyProducer(id);
@@ -839,15 +832,8 @@ public partial class Sandbox
         if (code == Key.Escape && _sitePlacement is not null) { ResetPlacementRotation(); _sitePlacement = null; _panelDirty = true; return true; }
         if (code == Key.Escape && _placing) { ResetPlacementRotation(); _placing = false; _productionPlacement = null; _panelDirty = true; return true; }
         if (code == Key.Escape && _selectedProject.Value != 0) { _selectedProject = default; RefreshProjectButton(); return true; }
-        if (key.AltPressed || key.MetaPressed)
-        {
-            UnitStance? stance = code switch
-            {
-                Key.A => UnitStance.Aggressive, Key.S => UnitStance.Defensive, Key.D => UnitStance.MaintainFormation,
-                Key.F => UnitStance.ReturnFire, Key.G => UnitStance.HoldFire, _ => null
-            };
-            if (stance is { } requested) return SetSelectedStance(requested);
-        }
+        if ((key.AltPressed || key.MetaPressed) && StancePanel.ForKey(code) is { } stance)
+            return SetSelectedStance(stance);
         if (code == Key.D && !key.CtrlPressed && !key.AltPressed && !key.MetaPressed && CanIssue(UnitActionKind.Defend))
             return ActivateAction(UnitActionKind.Defend, key.ShiftPressed);
         if (code == Key.F && !key.CtrlPressed && !key.AltPressed && !key.MetaPressed && CanIssue(UnitActionKind.ForceFire))

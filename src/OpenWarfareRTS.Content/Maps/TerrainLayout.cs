@@ -43,18 +43,22 @@ public sealed class TerrainLayout
             throw new ArgumentOutOfRangeException(nameof(x), "The brush must fit entirely on the map.");
         foreach (var cell in values)
         {
-            var (dx, dy) = quarterTurns switch
-            {
-                1 => (height - 1 - cell.Y, cell.X),
-                2 => (width - 1 - cell.X, height - 1 - cell.Y),
-                3 => (cell.Y, width - 1 - cell.X),
-                _ => (cell.X, cell.Y)
-            };
+            var (dx, dy) = RotateBrushCell(cell.X, cell.Y, width, height, quarterTurns);
             int index = (y + dy) * Width + x + dx;
             if (cell.Terrain is { } type) _terrain[index] = type;
             if (cell.Visual is { } visual) _visual[index] = visual;
         }
     }
+
+    public static (int X, int Y) RotateBrushCell(int x, int y, int width, int height, int quarterTurns) =>
+        quarterTurns switch
+        {
+            1 => (height - 1 - y, x),
+            2 => (width - 1 - x, height - 1 - y),
+            3 => (y, width - 1 - x),
+            0 => (x, y),
+            _ => throw new ArgumentOutOfRangeException(nameof(quarterTurns))
+        };
 
     internal static bool HasRelief(IReadOnlyList<MapSurfaceCell>? surface) =>
         surface?.Any(cell => cell.Elevation != 0 || cell.Rise != default) == true;

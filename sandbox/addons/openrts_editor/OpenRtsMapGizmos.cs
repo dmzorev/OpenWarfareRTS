@@ -10,6 +10,7 @@ namespace OpenWarfareRTS.Godot.Authoring;
 public partial class OpenRtsMapGizmos : EditorNode3DGizmoPlugin
 {
     internal UnitCatalog? Catalog;
+    internal Func<Node3D, float>? MarkerHeight;
     public OpenRtsMapGizmos()
     {
         CreateMaterial("object", new Color(0.3f, 0.8f, 1));
@@ -43,15 +44,10 @@ public partial class OpenRtsMapGizmos : EditorNode3DGizmoPlugin
                 new(0, 0, 0), new(0, radius * 2, 0), new(-radius, 0, 0), new(0, radius * 2, 0),
                 new(radius, 0, 0), new(0, radius * 2, 0)];
         }
-        gizmo.AddLines(lines, GetMaterial(material, gizmo));
-        gizmo.AddCollisionSegments(lines);
+        float offset = node is OpenRtsMap ? 0 : MarkerHeight?.Invoke(node) ?? 0;
+        Add(lines, material);
         if (node is OpenRtsMapObject obj && Catalog?.Units.FirstOrDefault(unit => unit.Id == obj.TypeId) is { } unit)
         {
-            void Add(Vector3[] geometry, string name)
-            {
-                if (geometry.Length == 0) return;
-                gizmo.AddLines(geometry, GetMaterial(name, gizmo)); gizmo.AddCollisionSegments(geometry);
-            }
             Add(MapPreviewGeometry.Body(unit.Body), "body");
             if (unit.Footprint is not null && (uint)obj.QuarterTurns <= 3 && unit.WithRotation(obj.QuarterTurns).Footprint is { } footprint)
                 foreach (var cell in footprint.Cells)
@@ -60,6 +56,15 @@ public partial class OpenRtsMapGizmos : EditorNode3DGizmoPlugin
                     Add(box, cell.Navigation.Traverse == false ? "blocked" : cell.Navigation.CanStop == false ? "no-stop" : "passable");
                     if (!cell.Targetable) Add([box[0], box[3]], "untargetable");
                 }
+        }
+
+        void Add(Vector3[] geometry, string name)
+        {
+            if (geometry.Length == 0) return;
+            if (offset != 0)
+                for (int i = 0; i < geometry.Length; i++) geometry[i].Y += offset;
+            gizmo.AddLines(geometry, GetMaterial(name, gizmo));
+            gizmo.AddCollisionSegments(geometry);
         }
     }
 }

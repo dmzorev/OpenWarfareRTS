@@ -17,6 +17,7 @@ public partial class OpenRtsMap : Node3D
     [Export] public bool DrawCompiledTerrain { get; set; } = true;
     [Export] public string VisualId { get; set; } = "grass";
     [Export] public global::Godot.Collections.Array<OpenRtsTerrainStroke> TerrainStrokes { get; set; } = new();
+    [Export] public OpenRtsTerrainData? TerrainData { get; set; }
     [Export] public global::Godot.Collections.Dictionary<string, Texture2D> VisualTextures { get; set; } = new();
     [Export] public string[] FixtureSlots { get; set; } = ["blue", "red"];
     [Export(PropertyHint.File, "*.yaml")] public string ContentManifest { get; set; } = "res://content/topdown/game.yaml";

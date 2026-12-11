@@ -87,6 +87,7 @@ apc-upgradable:
         Parent: body
         Facing: Weapon
         Mount: option-mg
+        ShotEffect: vehicle-machinegun
         Resource: res://resources/units/isometric/tracked-apc-turret.tres
         HeightAtlas: res://assets/units/isometric/tracked-apc-turret-height.png
         Size: [2.03650, 2.03650]

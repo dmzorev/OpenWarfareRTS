@@ -1,6 +1,7 @@
 #if TOOLS
 using Godot;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Geometry;
 using OpenWarfareRTS.Core.Navigation;
 
 namespace OpenWarfareRTS.Godot.Authoring;
