@@ -52,8 +52,13 @@ public sealed class SpriteWorldView
     private (float Height, float Stride)[] _drawDepths = [];
     private readonly HashSet<EntityId> _liveIds = [];
     private readonly Dictionary<EntityId, int> _cargoCarriers = [];
-    public int WreckCount => _wrecks.Count;
-    public void ClearWrecks() => _wrecks.Clear();
+    public int WreckCount => _wrecks.Count + (Damage?.Wrecks.Count ?? 0);
+    internal BattleDamageView? Damage { get; set; }
+    public void ClearWrecks()
+    {
+        _wrecks.Clear();
+        Damage?.ClearWrecks();
+    }
     public void Accept(WorldEvent value)
     {
         if (value.Kind == WorldEventKind.Removed) { _wrecks.Remove(value.Entity); return; }
@@ -336,7 +341,7 @@ public sealed class SpriteWorldView
         foreach (var batch in _batches) batch.Clear();
         Span<Vector2> pivots = stackalloc Vector2[MaximumParts];
         Span<float> angles = stackalloc float[MaximumParts];
-        int count = poses.Length + _wrecks.Count + projects.Length + (preview.HasValue ? 1 : 0);
+        int count = poses.Length + _wrecks.Count + (Damage?.Wrecks.Count ?? 0) + projects.Length + (preview.HasValue ? 1 : 0);
         foreach (var contact in contacts) if (ContactDisplay.ShowsModel(contact.Knowledge, contactStyle)) count++;
         if (_ordered.Length < count) Array.Resize(ref _ordered, Math.Max(count, _ordered.Length * 2));
         int at = 0;
@@ -346,10 +351,26 @@ public sealed class SpriteWorldView
             if (!pose.Transit.Active && (pose.Carrier == default || pose.ExternalCargo)) _ordered[at++] = pose;
             if (pose.ExternalCargo) _cargoCarriers.TryAdd(pose.Carrier, -1);
         }
-        if (_wrecks.Count > 0)
+        if (_wrecks.Count > 0 || Damage?.Wrecks.Count > 0)
         {
             _liveIds.Clear(); foreach (var pose in poses) _liveIds.Add(pose.Id);
-            foreach (var wreck in _wrecks.Values) if (wreck.Presentation.Body.StartTick <= tick && !_liveIds.Contains(wreck.Id)) _ordered[at++] = wreck;
+            foreach (var wreck in _wrecks.Values)
+                if (wreck.Presentation.Body.StartTick <= tick && !_liveIds.Contains(wreck.Id) && Damage?.Wrecks.ContainsKey(wreck.Id) != true)
+                    _ordered[at++] = wreck;
+            if (Damage is { } damage)
+                foreach (var wreck in damage.Wrecks.Values)
+                {
+                    if (_liveIds.Contains(wreck.Entity)) continue;
+                    var model = _models[wreck.UnitType];
+                    var facing = wreck.Facing;
+                    _ordered[at++] = new(wreck.Entity, wreck.UnitType, wreck.Position, wreck.Position,
+                        new(wreck.Owner, facing, facing, facing, facing, new(model.Unit.IdleAnimation, tick, 0), AnimationPlayback.None,
+                            wreck.Falling ? model.Damaged : model.Destroyed))
+                    {
+                        Flight = new(wreck.Falling ? FlightPhase.Flying : FlightPhase.Landed, 0, 0, default, -1, wreck.Falling),
+                        UnderBridge = wreck.UnderBridge
+                    };
+                }
         }
         _ghostIds.Clear();
         uint ghostId = uint.MaxValue;
@@ -447,6 +468,8 @@ public sealed class SpriteWorldView
             float elevation = FlightVisualElevation(anchorModel, point, surface);
             float height = Math.Max(0, elevation - surface);
             float body = _workFlights.Heading(anchor, time, Angle(anchor.Presentation.PreviousBodyFacing, anchor.Presentation.BodyFacing, alpha));
+            var wreck = default(BattleDamageView.Wreck);
+            bool combatWreck = Damage?.Wrecks.TryGetValue(pose.Id, out wreck) == true;
             float immersion = 0, submersion = 0;
             float? waterline = null;
             bool naval = model.Unit.Locomotor.Id is "naval" or "naval-drone";
@@ -454,7 +477,14 @@ public sealed class SpriteWorldView
             float dive = underwaterMine ? 1 :
                 SubmergenceBlend(Mathf.Lerp(pose.Submergence.PreviousDepth, pose.Submergence.Depth, alpha));
             bool amphibious = model.Unit.Movable && model.Unit.Locomotor.Id == "amphibious";
-            if (!ghost && !pose.ExternalCargo && !pose.Flight.Airborne &&
+            if (combatWreck && wreck.InWater)
+            {
+                immersion = 1;
+                submersion = Math.Max(0, model.WaterDraft) * baseScale + wreck.SinkDepth;
+                elevation = point.Y - submersion;
+                waterline = _waterlineUp.Dot(point) - (model.WaterDraft > 0 ? 0 : 0.085f * baseScale);
+            }
+            else if (!ghost && !pose.ExternalCargo && !pose.Flight.Airborne &&
                 (amphibious || naval && model.WaterDraft > 0) && _waterGrid is { } waterGrid && _waterTerrain is { } water)
             {
                 float wave = model.Unit.Movable ? MathF.Sin((float)(time / tickRate * 3.1 + point.X * 0.8)) * 0.025f : 0;
@@ -534,6 +564,9 @@ public sealed class SpriteWorldView
             Color tint = ghost ? new(0.7f, 0.9f, 1, 0.42f) :
                 dive > 0 ? new(1, 1, 1, Mathf.Lerp(1, 0.80f, dive)) :
                 pose.Cloaked ? new(0.62f, 0.7f, 0.76f, 0.42f) : Colors.White;
+            float hitPulse = Damage?.HitPulse(pose.Id) ?? 0;
+            if (combatWreck) tint *= wreck.Falling ? new Color(0.83f, 0.72f, 0.64f) : new Color(0.40f, 0.37f, 0.34f, wreck.Opacity);
+            else if (hitPulse > 0) tint *= new Color(1, 1 - 0.22f * hitPulse, 1 - 0.32f * hitPulse);
             bool silhouette = silhouetteOwner != 0 && view.Owner == silhouetteOwner && !ghost && pose.Health > 0 &&
                 model.Unit.Movable && model.Unit.Footprint is null;
             float scale = baseScale, stateFlash = 0;
@@ -644,6 +677,7 @@ public sealed class SpriteWorldView
                 mount += parentOffset;
                 angles[p] = angle;
                 float drawAngle = (part.Facings == 0 ? angle : 0) + Mathf.DegToRad((float)part.SpriteRotation);
+                if (combatWreck && (wreck.Falling || wreck.InWater)) drawAngle += wreck.Bank * 0.55f;
                 float progress = playback.DurationTicks > 0 ? (float)Math.Clamp((time - playback.StartTick) / playback.DurationTicks, 0, 1) : 0;
                 float pulse = playback.DurationTicks > 0 ? MathF.Sin(MathF.PI * Math.Clamp(progress * 3, 0, 1)) : 0;
                 float bob = (float)effect.Bob * MathF.Sin((float)(time - playback.StartTick) * MathF.Tau * 3 / tickRate);

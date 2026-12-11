@@ -60,6 +60,8 @@ public sealed partial class SimulationWorld
         EmitEvent(new(Tick, WorldEventKind.NoRoute, identity.Id, target, identity.Type));
     }
 
+    WorldPosition? IGroundMovementRules.GroupAnchor(Entity actor) => actor.Get<OrderState>().ActiveOrder.GroupAnchor;
+
     void IGroundMovementRules.GroupGoalChanged(Entity actor, WorldPosition goal)
     {
         ref var orders = ref actor.Get<OrderState>();

@@ -17,6 +17,7 @@ public partial class Sandbox3D : Node3D
     private readonly Dictionary<EntityId, ActorView> _actors = new();
     private readonly HashSet<EntityId> _displayed = [];
     private readonly List<EntityId> _removed = [];
+    private readonly List<WorldEvent> _baseNoticeEvents = [];
     private SimulationSession? _session;
     private TerrainScenario _scenario = null!;
     private TerrainSurface _terrain = null!;
@@ -24,10 +25,9 @@ public partial class Sandbox3D : Node3D
     private Camera3D _camera = null!;
     private RtsOverlay _overlay = null!;
     private Label _status = null!;
-    private MeshInstance3D _goal = null!;
     private Mesh _selectionMesh = null!, _targetMesh = null!, _blueMesh = null!;
     private Vector3 _cameraFocus;
-    private float _cameraDistance, _baseCameraDistance, _goalTime;
+    private float _cameraDistance, _baseCameraDistance;
     private bool _verify, _ridgeCombat, _failed;
     private bool _verifyBase;
     private uint _player = 1;
@@ -37,7 +37,7 @@ public partial class Sandbox3D : Node3D
     public override void _Ready()
     {
         var window = GetWindow();
-        window.FocusExited += CancelDrag;
+        window.FocusExited += CancelCameraInput;
         try
         {
             var args = OS.GetCmdlineUserArgs();
@@ -46,23 +46,26 @@ public partial class Sandbox3D : Node3D
             _verify = !driveLab && args.Contains("--verify");
             _verifyBase = !driveLab && !_verify && args.Contains("--verify-base");
             _ridgeCombat = !driveLab && !_verify && !_verifyBase && args.Contains("--ridge-combat");
+            bool damageLab = !driveLab && !_verify && !_verifyBase && !_ridgeCombat && args.Contains("--damage-lab");
+            bool wreckLab = !driveLab && !_verify && !_verifyBase && !_ridgeCombat && !damageLab && args.Contains("--wreck-lab");
             var terrain = LocomotionCatalog.Load([ReadContent("res://terrain.yaml")]);
             const string armorPath = "res://armor.yaml";
             var armor = Godot.FileAccess.FileExists(armorPath) ? ArmorCatalog.Load([ReadContent(armorPath)]) : null;
             var weapons = WeaponCatalog.Load([ReadContent("res://weapons.yaml")], armor);
-            bool baseMatch = !driveLab && (_verifyBase || !_verify && !_ridgeCombat && !args.Contains("--terrain-lab"));
+            bool baseMatch = !driveLab && (_verifyBase || !_verify && !_ridgeCombat && !damageLab && !wreckLab && !args.Contains("--terrain-lab"));
             var unitSources = new List<ContentSource> { ReadContent("res://units.yaml") };
             if (baseMatch) unitSources.Add(ReadContent("res://base-match-units.yaml"));
-            if (driveLab) unitSources.Add(ReadContent("res://drive-ships.yaml"));
-            var catalog = UnitCatalog.Load(unitSources, terrain, weapons, armor);
+            if (driveLab || wreckLab || _verify) unitSources.Add(ReadContent("res://drive-ships.yaml"));
+            var catalog = _orderCatalog = UnitCatalog.Load(unitSources, terrain, weapons, armor);
             var drive = driveLab ? new DriveScenario(catalog) : null;
+            var wreckGrid = wreckLab || _verify ? new DriveScenario(catalog).Grid : null;
             if (baseMatch) _baseMatch = new(catalog);
             else if (drive is null) _scenario = new(catalog);
-            var grid = drive?.Grid ?? _baseMatch?.Grid ?? (_ridgeCombat ? _scenario.RidgeGrid : _scenario.Grid);
+            var grid = drive?.Grid ?? _baseMatch?.Grid ?? (wreckLab ? wreckGrid! : _ridgeCombat ? _scenario.RidgeGrid : _scenario.Grid);
             _mapSize = new(grid.Width, grid.Height);
             _terrain = new(grid);
             GetNode<MeshInstance3D>("Ground").Mesh = _terrain.Mesh;
-            if (driveLab) AddDriveWater();
+            if (driveLab || wreckLab) AddDriveWater();
             if (_ridgeCombat) AddWaterPlane(new(TerrainScenario.PondWidth, TerrainScenario.PondDepth), Display(_scenario.RidgePondCenter));
             _models = catalog.Units.Select((type, index) => LoadModel(type, catalog.Presentations[index].Name)).ToArray();
 
@@ -83,11 +86,21 @@ public partial class Sandbox3D : Node3D
                 _cameraDistance *= 0.65f;
                 PositionCamera();
             }
+            if (damageLab)
+            {
+                _cameraFocus = new(8, 0.6f, 6);
+                _cameraDistance *= 0.68f;
+                PositionCamera();
+            }
+            if (wreckLab)
+            {
+                _cameraFocus = new(17, 0.6f, 12);
+                _cameraDistance *= 0.78f;
+                PositionCamera();
+            }
             _selectionMesh = RingMesh(new Color("#84efb9"));
             _targetMesh = RingMesh(new Color("#f28b77"));
             _blueMesh = RingMesh(new Color("#80bbff"));
-            _goal = new MeshInstance3D { Mesh = RingMesh(new Color("#ffe184")), Visible = false };
-            AddChild(_goal);
             CreateCombatEffects(catalog, EffectCatalog.Load([ReadContent("res://effects.yaml")]));
             if (_ridgeCombat)
                 AddChild(new MeshInstance3D
@@ -106,7 +119,6 @@ public partial class Sandbox3D : Node3D
             var cursorLayer = new CanvasLayer { Layer = 20 };
             AddChild(cursorLayer);
             cursorLayer.AddChild(_overlay);
-            CreateGroundCursor();
             var hints = new Label
             {
                 Position = new Vector2(16, 12),
@@ -118,6 +130,8 @@ public partial class Sandbox3D : Node3D
             };
             if (baseMatch)
                 hints.Text = "СКМ — сдвиг    Shift+СКМ — вращение    Колесо — масштаб    Ctrl+1–9 — сохранить группу";
+            if (wreckLab)
+                hints.Text = "Техника уничтожается автоматически\nСКМ — сдвиг    Shift+СКМ — вращение    Колесо — масштаб";
             hints.AddThemeConstantOverride("outline_size", 5);
             hints.AddThemeColorOverride("font_outline_color", new Color("#141c1d"));
             layer.AddChild(hints);
@@ -131,10 +145,16 @@ public partial class Sandbox3D : Node3D
                 CreateBaseHud(layer, catalog);
                 FocusBase();
             }
+            CreateOrderLineSettings(layer);
             if (_verify)
             {
                 VerifyMixedRelief(catalog);
+                VerifyQueuedTerrainGroup();
                 VerifyRidgeCombat();
+                VerifyMovingTurret(catalog, "tank", canFireWhileMoving: true);
+                VerifyMovingTurret(catalog, "ridge-howitzer", canFireWhileMoving: false);
+                VerifyBattleDamage();
+                VerifyVehicleWrecks(wreckGrid!);
                 VerifySmallArms(catalog, "rifleman", 3);
                 VerifySmallArms(catalog, "sniper", 1);
             }
@@ -145,8 +165,11 @@ public partial class Sandbox3D : Node3D
                 return;
             }
             Func<SimulationWorld> createWorld = drive is not null ? () => drive.CreateWorld() : _baseMatch is not null ? _baseMatch.CreateWorld :
-                _ridgeCombat ? _scenario.CreateRidgeWorld : _scenario.CreateWorld;
-            _session = new SimulationSession(createWorld, startPaused: _verify || _verifyBase);
+                _ridgeCombat ? _scenario.CreateRidgeWorld : damageLab ? _scenario.CreateDamageWorld :
+                wreckLab ? () => _scenario.CreateWreckWorld(wreckGrid!) : _scenario.CreateWorld;
+            var scripted = damageLab ? _scenario.DamagePatrol : wreckLab ? TerrainScenario.WreckCommands : null;
+            _session = new SimulationSession(createWorld, scriptedCommands: scripted, startPaused: _verify || _verifyBase,
+                projectLaunchAim: _models.Any(model => model.Barrel is not null));
             UpdateStatus();
         }
         catch (Exception error) { Fail(error); }
@@ -166,12 +189,10 @@ public partial class Sandbox3D : Node3D
         {
             if (_session.Completion.IsCompleted) _session.Completion.GetAwaiter().GetResult();
             if (!_verify && !_verifyBase) PanCamera(delta);
-            if (_goal.Visible && (_goalTime -= (float)delta) <= 0) _goal.Visible = false;
             using var frame = _session.Frames.AcquireLatest(_ridgeCombat ? 1u : 0u);
             if (frame is null) return;
 
             float alpha = _verify || _verifyBase ? 1 : RenderAlpha(frame, Stopwatch.GetTimestamp());
-            UpdateActors(frame.Poses, frame.Weapons, alpha, frame.Tick, frame.TickRate);
             while (_session.TryReadEvent(out var e))
             {
                 if (frame.Viewer != 0)
@@ -180,10 +201,17 @@ public partial class Sandbox3D : Node3D
                     e = filtered;
                 }
                 AcceptFiringEvent(e);
-                if (_baseMatch is not null) UpdateBaseNotice(e);
+                _battleDamage.Accept(e);
+                if (_baseMatch is not null) _baseNoticeEvents.Add(e);
             }
+            _battleDamage.Apply(frame, alpha, _camera.Basis.Z);
+            UpdateActors(frame.Poses, frame.Weapons, alpha, frame.Tick, frame.TickRate);
+            UpdateWreckModels();
+            foreach (var e in _baseNoticeEvents) UpdateBaseNotice(e);
+            _baseNoticeEvents.Clear();
             UpdateFiringEffects(frame, alpha);
             if (_baseMatch is not null) UpdateBaseHud(frame);
+            UpdateOrderLines(frame);
             if (!_verify && !_verifyBase) UpdateCommandCursor(delta);
             if (_verify) VerifyControls(frame);
             if (_verifyBase) VerifyBaseMatch(frame);
@@ -210,9 +238,12 @@ public partial class Sandbox3D : Node3D
                 _actors.Add(pose.Id, actor);
             }
             var weapon = pose.WeaponCount == 0 ? default : weapons[pose.WeaponOffset];
-            actor.Apply(pose, alpha, _terrain, tick, weapon, tickRate);
+            WorldEvent? barrelShot = _models[pose.UnitType].Barrel is not null && _barrelShots.TryGetValue(pose.Id, out var shot) ? shot : null;
+            actor.Apply(pose, alpha, _terrain, tick, weapon, tickRate, barrelShot);
+            if (_battleDamage.Supports(pose.UnitType)) actor.ApplyHit(_battleDamage.HitPulse(pose.Id));
             if (previousOwner != actor.Owner) UpdateMarker(pose.Id, actor);
         }
+        _barrelShots.Clear();
         _removed.Clear();
         foreach (var (id, actor) in _actors)
             if (!_displayed.Contains(id))
@@ -252,7 +283,7 @@ public partial class Sandbox3D : Node3D
 
     public override void _ExitTree()
     {
-        GetWindow().FocusExited -= CancelDrag;
+        GetWindow().FocusExited -= CancelCameraInput;
         if (_overlay is { ShowCursor: true }) Input.MouseMode = Input.MouseModeEnum.Visible;
         _session?.Dispose();
         _session = null;

@@ -94,7 +94,7 @@ apc-mg:
       # main: { Weapon: rifle, FireWhileMoving: true }
       main: { Weapon: missile, FireWhileMoving: true }
       option-mg: { Weapon: rifle, FireWhileMoving: true }
-      option-cannon: { Weapon: cannon }
+      option-cannon: { Weapon: cannon, TurnRate: 28 }
   Production@upgrades:
     Upgrades:
       # rockets:
@@ -136,7 +136,7 @@ tank:
   -Transport:
   Armaments:
     Mounts:
-      main: { Weapon: cannon }
+      main: { Weapon: cannon, TurnRate: 26 }
   Movement: { Locomotor: tracked }
   Health: { HP: 400 }
   Presentation: { Model: tank, Name: Танк }
@@ -163,7 +163,7 @@ tank-mixed:
   Inherits: tank
   Armaments:
     Mounts:
-      main: { Weapon: autocanon, Animation: fire }
+      main: { Weapon: autocanon, Animation: fire, TurnRate: 32 }
       missiles: { Weapon: missile, Animation: missiles, FireWhileMoving: true }
   Presentation:
     Model: tank-mixed
@@ -232,7 +232,7 @@ howitzer:
   Health: { HP: 280, Armor: Light }
   Armaments:
     Mounts:
-      main: { Weapon: howitzer }
+      main: { Weapon: howitzer, TurnRate: 16 }
   Presentation: { Model: howitzer-carrier, Name: Самоходная гаубица }
 
 mlrs:

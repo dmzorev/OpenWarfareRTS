@@ -8,6 +8,20 @@ rifleman:
     ReloadTicks: 24
     WindupTicks: 1
     AnimationTicks: 7
+light-turret:
+  Inherits: rifleman
+  Weapon:
+    Trajectory: Direct
+    Targets: [ground, air]
+    Range: 8192
+    AcquireRange: 8192
+    WindupTicks: 4
+    Damage: 11
+quad-turret:
+  Inherits: light-turret
+  Weapon:
+    Burst: 4
+    Damage: 14
 sniper-rifle:
   Weapon:
     Range: 10192
@@ -35,6 +49,15 @@ ridge-direct:
     Speed: 640
     Damage: 35
     ReloadTicks: 72
+tank-cannon:
+  Inherits: ridge-direct
+  Weapon:
+    -SpatialTrajectory:
+    Trajectory: Arc
+    TrajectoryHeight: 128
+    Range: 9216
+    AcquireRange: 9216
+    WindupTicks: 9
 ridge-arc:
   Weapon:
     Projectile: Cannon
@@ -45,3 +68,4 @@ ridge-arc:
     SplashRadius: 640
     Damage: 60
     ReloadTicks: 100
+    WindupTicks: 24

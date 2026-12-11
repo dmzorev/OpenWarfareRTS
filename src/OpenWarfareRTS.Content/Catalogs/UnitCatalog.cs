@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using DeclarativeContent;
@@ -19,6 +20,7 @@ public sealed record UnitPresentationBinding(string UnitId, string? Model, strin
     public ReadOnlyCollection<ActionButtonBinding> Production { get; init; } = Array.AsReadOnly(Array.Empty<ActionButtonBinding>());
     public ReadOnlyCollection<ActionButtonBinding> GlobalActions { get; init; } = Array.AsReadOnly(Array.Empty<ActionButtonBinding>());
     public ReadOnlyCollection<ActionButtonBinding> UpgradeButtons { get; init; } = Array.AsReadOnly(Array.Empty<ActionButtonBinding>());
+    public IReadOnlyDictionary<string, uint?> OrderLines { get; init; } = ReadOnlyDictionary<string, uint?>.Empty;
 }
 
 public sealed record CatalogSummary(int DefinitionCount, string Fingerprint);
@@ -195,7 +197,8 @@ public sealed partial class UnitCatalog
                 {
                     QuickSelector = traits.All<QuickSelectorOptions>().SingleOrDefault()?.Type ?? QuickSelectorType.None,
                     Production = Array.AsReadOnly(productButtons), GlobalActions = Array.AsReadOnly(globalButtons),
-                    UpgradeButtons = Array.AsReadOnly(upgradeButtons)
+                    UpgradeButtons = Array.AsReadOnly(upgradeButtons),
+                    OrderLines = visual?.CompileOrderLines(abilities) ?? ReadOnlyDictionary<string, uint?>.Empty
                 };
             }
             catch (ArgumentException error) { throw definition.Error(id, error.Message); }
@@ -249,10 +252,28 @@ public sealed partial class UnitCatalog
         public RangeOverlaySettings[] Ranges { get; set; } = [];
         public string[] Animations { get; set; } = ["idle", "move"];
         public string[] States { get; set; } = [];
+        public Dictionary<string, string> OrderLines { get; set; } = new(StringComparer.Ordinal);
         public Dictionary<string, ConditionalPresentationOptions> ConditionStates { get; set; } = new();
         public IEnumerable<ConditionalPresentation> CompileStates() => ConditionStates.Select(pair => new ConditionalPresentation(pair.Key,
             pair.Value.Compile() ?? throw new ArgumentException("ConditionStates requires RequiresCondition or UnlessCondition."),
             pair.Value.Idle, pair.Value.Move));
+
+        public IReadOnlyDictionary<string, uint?> CompileOrderLines(AbilityDefinition[] abilities)
+        {
+            if (OrderLines.Count == 0) return ReadOnlyDictionary<string, uint?>.Empty;
+            var result = new Dictionary<string, uint?>(StringComparer.Ordinal);
+            foreach (var (action, setting) in OrderLines)
+            {
+                if (!Enum.GetNames<UnitActionKind>().Contains(action) && !abilities.Any(ability => ability.Id == action) && action != "Rally")
+                    throw new ArgumentException($"Presentation.OrderLines references unknown order or ability '{action}'.");
+                if (string.Equals(setting, "off", StringComparison.OrdinalIgnoreCase)) result.Add(action, null);
+                else if (setting is { Length: 7 } && setting[0] == '#' &&
+                    uint.TryParse(setting.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out uint rgb))
+                    result.Add(action, (rgb << 8) | 0xff);
+                else throw new ArgumentException($"Presentation.OrderLines.{action} requires '#RRGGBB' or 'off'.");
+            }
+            return new ReadOnlyDictionary<string, uint?>(result);
+        }
     }
 
     private sealed class TerrainConditionOptions

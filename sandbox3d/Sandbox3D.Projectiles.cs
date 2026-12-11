@@ -13,11 +13,14 @@ public partial class Sandbox3D
     private UnitCatalog _combatCatalog = null!;
     private (WeaponDefinition Weapon, EffectStyle Style)[][] _weaponEffects = [];
     private readonly List<WorldEvent> _firingEvents = [];
+    private readonly Dictionary<EntityId, WorldEvent> _barrelShots = [];
     private long _lastExhaustTick = -1;
 
     private void CreateCombatEffects(UnitCatalog catalog, EffectCatalog effects)
     {
         _combatCatalog = catalog;
+        _battleDamage = new BattleDamageView(catalog);
+        AddChild(_battleDamage.Node);
         _weaponEffects = catalog.Units.Select(unit => unit.Weapons.Select(mount =>
             (mount.Weapon, effects.Weapons[mount.Weapon.Id])).ToArray()).ToArray();
         _projectiles = new(new SphereMesh { Radius = 0.5f, Height = 1, RadialSegments = 8, Rings = 4 }, "Projectiles");
@@ -33,6 +36,9 @@ public partial class Sandbox3D
     {
         if (value.UnitType >= 0 && value.Kind is (WorldEventKind.WeaponFired or WorldEventKind.ProjectileImpact))
             _firingEvents.Add(value);
+        if (value.UnitType >= 0 && value.Kind == WorldEventKind.WeaponFired && value.Mount == 0 &&
+            _models[value.UnitType].Barrel is not null)
+            _barrelShots[value.Entity] = value;
     }
 
     private void UpdateFiringEffects(FrameExchange.FrameLease frame, float alpha)
@@ -64,7 +70,9 @@ public partial class Sandbox3D
                     FiringEffectsView.SurfaceOf(_combatCatalog, contact), incoming);
                 continue;
             }
-            var source = VisualMuzzle(value.UnitType, value.SourcePosition, value.Departure);
+            var launch = weapon.Trajectory == ProjectileTrajectory.Arc || _models[value.UnitType].Barrel is not null
+                ? LaunchDirection(weapon, value.SourcePosition, value.Position) : Vector3.Zero;
+            var source = VisualMuzzle(value.UnitType, value.SourcePosition, value.Departure, launch, value.Outlet);
             if (smallArms)
             {
                 if (contact is { UnitType: not null, Airborne: false }) target.Y += 0.65f;
@@ -74,12 +82,7 @@ public partial class Sandbox3D
             }
             else
             {
-                var direction = source.DirectionTo(target);
-                if (weapon.Trajectory == ProjectileTrajectory.Arc && value.Departure.MountFacing != default)
-                {
-                    var aim = value.Departure.MountFacing;
-                    direction = (new Vector3(aim.X, 0, aim.Y).Normalized() + Vector3.Up * 0.38f).Normalized();
-                }
+                var direction = launch == Vector3.Zero ? source.DirectionTo(target) : launch;
                 _firingEffects.DrawProjectileLaunch(source, direction, style, (float)(age / frame.TickRate), _camera.Basis.Z);
             }
         }
@@ -98,13 +101,16 @@ public partial class Sandbox3D
             var (weapon, style) = _weaponEffects[shot.UnitType][shot.Mount];
             var from = Display(shot.Previous);
             var to = Display(shot.Current);
+            var launch = Vector3.Zero;
             if (shot.LaunchProjection is { PreviousWeight: > 0, Origin: { } origin } anchor && shot.Departure.Tick > 0)
             {
-                var offset = VisualMuzzle(shot.UnitType, origin, shot.Departure) - Display(origin);
+                if (anchor.LaunchTangent is { } tangent) launch = Display(tangent).Normalized();
+                var offset = VisualMuzzle(shot.UnitType, origin, shot.Departure, launch) - Display(origin);
                 from += offset * anchor.PreviousWeight;
                 to += offset * anchor.CurrentWeight;
             }
             var forward = from.DirectionTo(to);
+            if (forward == Vector3.Zero) forward = launch;
             if (forward == Vector3.Zero) forward = new Vector3(shot.Facing.X, 0, shot.Facing.Y).Normalized();
             if (forward == Vector3.Zero) forward = Vector3.Forward;
             var up = MathF.Abs(forward.Y) > 0.99f ? Vector3.Right : Vector3.Up;
@@ -124,7 +130,10 @@ public partial class Sandbox3D
         _rocketSmoke.Publish(time, frame);
     }
 
-    private Vector3 VisualMuzzle(int type, WorldPosition fallback, ProjectileDeparture departure)
+    private static Vector3 LaunchDirection(WeaponDefinition weapon, WorldPosition from, WorldPosition to) =>
+        Display(weapon.LaunchTangent(from, to)).Normalized();
+
+    private Vector3 VisualMuzzle(int type, WorldPosition fallback, ProjectileDeparture departure, Vector3 launch = default, int outlet = 0)
     {
         var model = _models[type];
         if (departure.Tick <= 0) return Display(fallback);
@@ -133,16 +142,18 @@ public partial class Sandbox3D
         var origin = Display(departure.Origin);
         if (model.ShoulderMuzzle is { } shoulder)
             return origin + shoulder.Rotated(Vector3.Up, heading);
-        if (model.TurretMuzzle is not { } cannon) return Display(fallback);
+        if (model.Barrel is not { } barrel) return Display(fallback);
 
         var normal = _terrain.NormalAt(departure.Origin);
         var body = departure.BodyFacing;
-        return origin + GroundBasis(Mathf.Atan2(body.X, body.Y)) * cannon.Pivot + GroundBasis(heading) * cannon.Tip;
-
-        Basis GroundBasis(float yaw)
-        {
-            var forward = AlongSlope(yaw, normal);
-            return new(normal.Cross(forward).Normalized(), normal, forward);
-        }
+        var bodyForward = AlongSlope(Mathf.Atan2(body.X, body.Y), normal);
+        var mount = new Basis(normal.Cross(bodyForward).Normalized(), normal, bodyForward);
+        var forward = AlongSlope(heading, normal);
+        var adjusted = BarrelRig.Aim(launch, normal, forward);
+        var turret = new Basis(-normal.Cross(adjusted.Forward).Normalized(), normal, -adjusted.Forward);
+        float pitch = launch == Vector3.Zero ? 0 : adjusted.Pitch - barrel.RestPitch;
+        var socket = new Vector3(-barrel.Socket.X, barrel.Socket.Y, -barrel.Socket.Z);
+        var muzzle = (uint)outlet < (uint)barrel.Outlets.Length ? barrel.Outlets[outlet] : barrel.Bore;
+        return origin + mount * socket + turret * (barrel.Pivot + muzzle.Rotated(Vector3.Right, pitch));
     }
 }

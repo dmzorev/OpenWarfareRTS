@@ -130,6 +130,32 @@ internal static class FogChecks
             exchange.TryPublish(w); using var after=exchange.AcquireLatest(1)!;
             Check(!w.IsVisible(1,hidden) && after.Poses.Length==1 && after.FogStates.Contains(CellVisibility.Explored),"removal coverage");
         });
+        test("Fog: order guides break the chain at concealed targets and keep enemy queues private", () =>
+        {
+            using var world = World([new("fighter", 100, ["idle", "move", "fire"], body: BodyShape.None, visionRadius: 2048,
+                weapon: new(1024, 2048, 10, 30)), new("observer", 100, body: BodyShape.None, visionRadius: 3200)]);
+            var actor = world.AddInitialUnit(0, new(2048, 2048), 1);
+            var scout = world.AddInitialUnit(1, new(10240, 2048), 1);
+            var target = world.AddInitialUnit(1, new(11264, 2048), 2);
+            world.AddInitialUnit(1, new(3072, 1024), 2);
+            var final = new WorldPosition(8192, 6144);
+            world.Step([new(1, 0, 1, CommandKind.Move, actor, new(4096, 6144)),
+                new(1, 0, 2, CommandKind.AttackTarget, actor, TargetEntity: target, Queued: true),
+                new(1, 0, 3, CommandKind.Move, actor, final, Queued: true)]);
+            var exchange = new FrameExchange();
+            exchange.TryPublish(world);
+            using var before = exchange.AcquireLatest(1)!;
+            var known = before.PendingOrderGuides(actor);
+            Check(known.Length == 2 && known[0]?.Target == target && known[1]?.Position == final, "The owner lost a visible queued target.");
+            using (var enemy = exchange.AcquireLatest(2)!)
+                Check(enemy.Poses.ToArray().Any(p => p.Id == actor) && enemy.PendingOrderGuides(actor).IsEmpty, "A visible enemy exposed its queue.");
+            world.Step([new(2, 0, 1, CommandKind.Remove, scout)]);
+            exchange.TryPublish(world);
+            using var after = exchange.AcquireLatest(1)!;
+            var concealed = after.PendingOrderGuides(actor);
+            Check(concealed.Length == 2 && concealed[0] is null && concealed[1]?.Position == final &&
+                known[0]?.Target == target, "A concealed goal leaked, a later waypoint was lost, or the pinned frame changed.");
+        });
         test("Fog: targeting ignores hidden nearest and cancels a hidden windup", () =>
         {
             var gun=new WeaponDefinition(4096,4096,10,30,windupTicks:2);

@@ -26,18 +26,11 @@ public sealed partial class GroundMovement
 
     public IEnumerable<GroupPlan?> PlanGroup(NavigationMap map, WorldPosition requested, NavigationGroupMember[] members,
         bool deferred, bool multipleLayers, int width, int depth, CancellationToken token = default) =>
-        members.Length == 0 ? [] : PlanGroup(map.Planner, requested, members.ToArray(), deferred, multipleLayers, width, depth, token);
+        members.Length == 0 ? [] : PlanGroup(map.Planner, requested, members.ToArray(), deferred, multipleLayers, token);
 
     private IEnumerable<GroupPlan?> PlanGroup(TerrainRoutePlanner planner, WorldPosition requested,
-        NavigationGroupMember[] members, bool deferred, bool multipleLayers, int width, int depth, CancellationToken token)
+        NavigationGroupMember[] members, bool deferred, bool multipleLayers, CancellationToken token)
     {
-        if (deferred)
-        {
-            yield return new(requested, GroupDestinations.QueuedSlots(requested, members.Length,
-                members.Max(member => _profiles[member.UnitType].BodyExtent), width, depth, multipleLayers), members, deferred: true);
-            yield break;
-        }
-
         var grid = planner.Grid;
         var components = new Dictionary<Locomotor, (DestinationResolver Resolver, int Component)>();
         foreach (var member in members)
@@ -67,7 +60,7 @@ public sealed partial class GroundMovement
         long started = planner.ObserveWeightedRoute is null ? 0 : Stopwatch.GetTimestamp();
         var slots = GroupDestinations.Slots(grid, destination, members.Length, components.Keys.ToArray(), Valid);
         if (started != 0) GroupSlotSearchTicks += Stopwatch.GetTimestamp() - started;
-        yield return slots is null ? null : new(destination, slots, members, deferred: false);
+        yield return slots is null ? null : new(destination, slots, members, deferred);
 
         IEnumerable<GroupPlan?> Split()
         {
@@ -80,7 +73,7 @@ public sealed partial class GroundMovement
             }).OrderBy(g => g.Key.Id, StringComparer.Ordinal).ThenBy(g => g.Key.Component).Select(g => g.ToArray()).ToArray();
             if (parts.Length == 1) { yield return null; yield break; }
             foreach (var part in parts)
-                foreach (var plan in PlanGroup(planner, requested, part, deferred: false, multipleLayers, width, depth, token))
+                foreach (var plan in PlanGroup(planner, requested, part, deferred, multipleLayers, token))
                     yield return plan;
         }
     }
@@ -89,7 +82,7 @@ public sealed partial class GroundMovement
     public void AssignGroup(NavigationMap map, GroupPlan plan, Action<int, WorldPosition> assign)
     {
         if (!plan.Deferred) BeginGroup(map.Planner, plan);
-        if (plan.Deferred || !map.Planner.UsesWeightedRoutes || !TryAssignByArrival(plan, assign))
+        if (!map.Planner.UsesWeightedRoutes || !TryAssignByArrival(plan, assign))
             GroupDestinations.Assign(plan.Members, plan.Slots, assign);
         if (!plan.Deferred) RememberGroup(plan);
     }
@@ -164,6 +157,60 @@ public sealed partial class GroundMovement
         GroupDestinations.Assign(members.ToArray(), slots, assign);
         _groupSlots = slots;
         return true;
+    }
+
+    /// <summary>Checks an early turn using a direct segment or an already prepared tree for the next leg.</summary>
+    public WorldPosition[]? TryPrepareGroupContinuation(Entity entity, NavigationMap map, WorldPosition target,
+        WorldPosition anchor, CancellationToken token)
+    {
+        ref var agent = ref entity.Get<NavigationAgentState>();
+        var motion = entity.Get<MotionState>();
+        var position = entity.Get<SpatialState>().Position;
+        var grid = map.Grid;
+        if (!agent.GroupMember || agent.YieldFor != default || agent.PathLength != 0 ||
+            motion.Maneuver.Active || motion.DriveBackoff != 0) return null;
+        if (agent.Route is { } current && (!current.HasWaypoint || current.Revision != grid.Revision ||
+            current.Waypoint != motion.Target || current.Cursor != current.Points.Length - 1)) return null;
+        long radius = Math.Min(grid.CellSize / 2, WorldPosition.UnitsPerCell / 2);
+        if (DistanceSquared(position, motion.Target) > radius * radius ||
+            DistanceSquared(motion.Target, target) <= radius * radius) return null;
+
+        int unitType = entity.Get<EntityIdentity>().Type;
+        var profile = _profiles[unitType];
+        if (agent.Route is null && !Clear(position, motion.Target) ||
+            !TerrainGeometry.CanStop(grid, target, profile.Body, profile.Locomotor) ||
+            !_rules.SiteStopClear(target, profile.Body)) return null;
+
+        var planner = map.Planner;
+        if (Clear(position, target))
+        {
+            long squared = DistanceSquared(position, target);
+            long length = (long)IntegerMath.SquareRoot((ulong)squared);
+            if (length * length < squared) length++;
+            if (!planner.UsesWeightedRoutes ||
+                TerrainCost.Segment(grid, profile.Locomotor, position, target) <= length * profile.Locomotor.MinimumCost * 2)
+                return [target];
+        }
+
+        var resolver = planner.Resolver(unitType, profile.Locomotor);
+        int start = planner.UsesWeightedRoutes ? resolver.NodeAt(position, token) : grid.CellAt(position);
+        int goal = planner.UsesWeightedRoutes ? resolver.NodeAt(target, token) : grid.CellAt(target);
+        if (start < 0 || goal < 0 || !planner.TryAnchoredRoute(unitType, profile.Locomotor, anchor, start, goal,
+            target, build: false, out var points, token) || points is null || !Clear(position, points[0])) return null;
+        return points;
+
+        bool Clear(WorldPosition from, WorldPosition to) =>
+            TerrainGeometry.Clear(grid, from, to, profile.Body, profile.Locomotor) &&
+            _siteMovementClear?.Invoke(from, to, profile.Body) != false;
+    }
+
+    public static void FollowGroupContinuation(Entity entity, NavigationMap map, WorldPosition[] points, long cohort)
+    {
+        int remainder = entity.Get<MotionState>().MovementRemainder;
+        SetTarget(entity, points[^1], map);
+        entity.Get<MotionState>().MovementRemainder = remainder;
+        AssignCohort(entity, true, cohort);
+        entity.Get<NavigationAgentState>().Route = new(points, map.Grid.Revision);
     }
 
     public void WriteGroupState(BinaryWriter writer, NavigationMap map, ReadOnlySpan<Entity> actors)

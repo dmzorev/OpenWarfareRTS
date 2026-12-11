@@ -133,7 +133,7 @@ public sealed partial class SimulationWorld
                 PointOnWeaponTerrain(from, terrain) && SpatialTerrainHit(from, to, requiredTerrain: terrain) == 65537;
         return !weapon.BelowMinimum(distance) && distance <= (long)range * range &&
             (!BridgeOccludes(from, to) && (weapon.HasFlightProfile || CombatTerrain() is not { } grid || (spatial || _underpassNavigation is not null
-                ? SpatialTerrainClear(WeaponPoint(from, weapon, Airborne(_entityHandles[index])), WeaponPoint(to, weapon, Airborne(_entityHandles[target])))
+                ? SpatialTerrainClear(WeaponMuzzle(from, weapon, Airborne(_entityHandles[index])), WeaponPoint(to, weapon, Airborne(_entityHandles[target])))
                 : TerrainGeometry.Clear(grid, from, to, 0))));
     }
 
@@ -171,6 +171,17 @@ public sealed partial class SimulationWorld
         to = BridgeAimPoint(origin, anchor, type, bridge.Approaches);
         from = ObjectGeometry.ClosestPoint(sourceType, origin, to) with { Elevation = origin.Elevation };
         return DistanceSquared(from, to);
+    }
+
+    private void LaunchContacts(UnitDefinition sourceType, WorldPosition origin, int target, WorldPosition? ground,
+        out WorldPosition muzzle, out WorldPosition impactPoint)
+    {
+        if (ground is { } point)
+        {
+            impactPoint = point;
+            muzzle = ObjectGeometry.ClosestPoint(sourceType, origin, point) with { Elevation = origin.Elevation };
+        }
+        else WeaponContacts(sourceType, origin, target, out muzzle, out impactPoint);
     }
 
     private WorldPosition AimPoint(int source, int target) => TargetContact(target, _entityHandles[source].Get<SpatialState>().Position);
@@ -491,13 +502,8 @@ public sealed partial class SimulationWorld
                                 state.Animation = new(animation, Tick, duration);
                             }
                             entityPresentation.WeaponAnimation = state.Animation;
-                            WorldPosition muzzle, impactPoint;
-                            if (ground)
-                            {
-                                impactPoint = point;
-                                muzzle = ObjectGeometry.ClosestPoint(sourceType, entitySpatial.Position, point) with { Elevation = entitySpatial.Position.Elevation };
-                            }
-                            else WeaponContacts(sourceType, entitySpatial.Position, target, out muzzle, out impactPoint);
+                            LaunchContacts(sourceType, entitySpatial.Position, target, ground ? point : null,
+                                out var muzzle, out var impactPoint);
                             if (weapon.RequiredTerrain.HasValue && !weapon.SeeksOnTerrain)
                             {
                                 muzzle = _entityHandles[origin].Get<SpatialState>().Position;
@@ -506,7 +512,6 @@ public sealed partial class SimulationWorld
                             else
                             {
                                 if (weapon.VerticalLaunchTicks > 0) muzzle = entitySpatial.Position;
-                                muzzle = WeaponPoint(muzzle, weapon, Airborne(_entityHandles[origin]));
                                 if (!ground) impactPoint = WeaponPoint(impactPoint, weapon, Airborne(_entityHandles[target]));
                             }
                             var hover = sourceType.Flight?.Mode == FlightMode.Hover ? HoverEndpoints.Source : HoverEndpoints.None;
@@ -520,7 +525,10 @@ public sealed partial class SimulationWorld
                                 muzzle = ObjectGeometry.ClosestPoint(sourceType, originPoint,
                                     originPoint with { X = originPoint.X + forward.X, Y = originPoint.Y + forward.Y }) with { Elevation = muzzle.Elevation };
                             }
+                            if (!weapon.RequiredTerrain.HasValue || weapon.SeeksOnTerrain)
+                                muzzle = WeaponMuzzle(muzzle, weapon, Airborne(_entityHandles[origin]));
                             var departure = stored ? default : CaptureDeparture(origin, launchFacing);
+                            int firingOutlet = state.NextOutlet;
                             if (mount.Outlets is { Count: > 0 } outlets)
                             {
                                 var outlet = outlets[state.NextOutlet];
@@ -540,27 +548,43 @@ public sealed partial class SimulationWorld
                                 var victim = _entityHandles[target];
                                 impactPoint = WeaponPoint(TargetContact(target, muzzle), weapon, Airborne(victim));
                             }
-                            var fan = weapon.Homing || weapon.BowLaunch ? launchFacing : FanDirection(weapon, state.BurstRemaining, state.Facing);
                             if (weapon.ScatterRadius > 0)
+                            {
+                                ulong shotKey = weapon.Projectile == ProjectileKind.Hitscan
+                                    ? unchecked((ulong)Tick * 0x9E3779B97F4A7C15UL + (uint)mountIndex) : (ulong)_nextProjectileId;
+                                bool airborneAim = ground ? intercept != 0 || radarAircraft >= 0 ||
+                                    impactPoint.Elevation > GroundHeight(impactPoint) + 256 : Airborne(_entityHandles[target]);
                                 impactPoint = ScatterImpact(ground || IsBridge(state.Target) ? impactPoint : WeaponPoint(
-                                    _entityHandles[target].Get<SpatialState>().Position, weapon, Airborne(_entityHandles[target])),
-                                    weapon.ScatterRadius, _nextProjectileId, entityIdentity.Id);
+                                    _entityHandles[target].Get<SpatialState>().Position, weapon, airborneAim),
+                                    weapon, shotKey, entityIdentity.Id, airborneAim);
+                            }
+                            var launchCourse = weapon.Homing && weapon.ScatterRadius > 0
+                                ? new FacingDirection(impactPoint.X - muzzle.X, impactPoint.Y - muzzle.Y) : launchFacing;
+                            var fan = weapon.LaunchFan > 0 ? FanDirection(weapon, state.BurstRemaining, launchCourse) :
+                                weapon.Homing || weapon.BowLaunch ? launchCourse : default;
                             var fired = new WorldEvent(Tick, WorldEventKind.WeaponFired, entityIdentity.Id, impactPoint, entityIdentity.Type,
                                 state.Animation.Animation, state.Animation.DurationTicks, TargetEntity: state.Target, Mount: mountIndex, SourcePosition: muzzle)
-                                { Hover = hover, Departure = departure };
+                                { Hover = hover, Departure = departure, Outlet = firingOutlet };
                             if (weapon.Projectile == ProjectileKind.Hitscan)
                             {
                                 var hit = state.Target;
-                                if (contactOrder || forceFire && ground)
+                                bool terrainHit = false;
+                                if (contactOrder || forceFire && ground || weapon.ScatterRadius > 0)
                                 {
                                     hit = TraceProjectileHit(weapon, entityIdentity.Id, entityOwnership.Owner, muzzle, impactPoint,
-                                        swept: false, out int fraction);
-                                    if (hit != default) impactPoint = weapon.SpatialTrajectory
+                                        swept: false, out int fraction, forcedTarget: forceFire ? state.Target : default);
+                                    bool spatialHit = weapon.SpatialTrajectory || _underpassNavigation is not null;
+                                    if (weapon.ScatterRadius > 0)
+                                    {
+                                        int wall = ScatteredRayTerrainHit(muzzle, impactPoint, spatialHit, weapon.RequiredTerrain);
+                                        if (wall <= 65536 && wall <= fraction) { fraction = wall; hit = default; terrainHit = true; }
+                                    }
+                                    if (fraction <= 65536) impactPoint = spatialHit
                                         ? SpatialInterpolate(muzzle, impactPoint, fraction)
                                         : Interpolate(muzzle, impactPoint, fraction);
                                 }
                                 if (weapon.Effect == WeaponEffect.Damage && !weapon.ConsumesSource)
-                                    fired = fired with { Impact = CaptureImpact(impactPoint, hit) };
+                                    fired = fired with { Impact = CaptureImpact(impactPoint, hit, terrainHit) };
                                 EmitEvent(fired);
                                 Impact(weapon, entityOwnership.Owner, hit, impactPoint, entityIdentity.Id,
                                     forcedTarget: forceFire ? state.Target : default);
@@ -694,7 +718,9 @@ public sealed partial class SimulationWorld
         }
     }
     public int WeaponCount => CountWeapons();
-    public void CopyWeaponPoses(Span<WeaponPose> destination)
+    public void CopyWeaponPoses(Span<WeaponPose> destination) => CopyWeaponPoses(destination, projectLaunchAim: false);
+
+    internal void CopyWeaponPoses(Span<WeaponPose> destination, bool projectLaunchAim)
     {
         ThrowIfDisposed();
         if (_failed) throw new InvalidOperationException("An interrupted world cannot publish a frame.");
@@ -703,16 +729,41 @@ public sealed partial class SimulationWorld
         for (int i = 0; i < Count; i++)
         {
             ref var entity = ref _entityHandles[i];
-            var entityIdentity = entity.Get<EntityIdentity>();
             ref var combat = ref entity.Get<CombatState>();
+            if (combat.Weapons.Length == 0) continue;
+            var entityIdentity = entity.Get<EntityIdentity>();
+            var type = projectLaunchAim ? TypeOf(entity) : null;
             ref var orders = ref entity.Get<OrderState>();
             for (int mount = 0; mount < combat.Weapons.Length; mount++)
             {
                 var state = combat.Weapons[mount];
                 destination[offset++] = new(entityIdentity.Id, mount, state.PreviousFacing, state.Facing, state.Animation, state.ReadyTick, state.BurstRemaining, state.Target, state.AutoCast, state.FireAtTick > 0 || orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.Ability && MountAbility(entityIdentity.Type, mount) == orders.ActiveOrder.Ability)
-                { WindupEndTick = state.FireAtTick, Reloading = Tick < state.ReadyTick, NextOutlet = state.NextOutlet };
+                {
+                    WindupEndTick = state.FireAtTick, Reloading = Tick < state.ReadyTick, NextOutlet = state.NextOutlet,
+                    LaunchAim = type?.Weapons[mount].Weapon is
+                        { Projectile: ProjectileKind.Cannon or ProjectileKind.Hitscan, Trajectory: ProjectileTrajectory.Arc or ProjectileTrajectory.Direct or ProjectileTrajectory.Planar } weapon
+                        ? ProjectLaunchAim(entity, type, weapon, state.Target, orders) : null
+                };
             }
         }
+    }
+
+    private WorldPosition? ProjectLaunchAim(Frent.Entity entity, UnitDefinition type, WeaponDefinition weapon, EntityId targetId, in OrderState orders)
+    {
+        WorldPosition? ground = null;
+        int target = -1;
+        if (targetId != default)
+        {
+            if (!_indices.TryGetValue(targetId, out target) || !IsOnMap(_entityHandles[target])) return null;
+        }
+        else if (orders is { HasOrder: true, OrderPhase: OrderPhase.Engaging, ActiveOrder: { Kind: UnitActionKind.ForceFire, Target.Value: 0 } })
+            ground = ContactWeaponPoint(orders.ActiveOrder.Position, weapon);
+        else return null;
+
+        LaunchContacts(type, entity.Get<SpatialState>().Position, target, ground, out var muzzle, out var point);
+        muzzle = WeaponMuzzle(muzzle, weapon, Airborne(entity));
+        if (target >= 0) point = WeaponPoint(point, weapon, Airborne(_entityHandles[target]));
+        return weapon.LaunchTangent(muzzle, point);
     }
     private static WorldPosition OffsetAtHeading(WorldPosition position, FacingDirection facing, int right, int forward, int height)
     {

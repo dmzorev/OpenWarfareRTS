@@ -19,7 +19,7 @@ apc-mg:
           - { Offset: [-77, 118, 648] }
           - { Offset: [77, 118, 648] }
       option-mg: { Weapon: rifle, FireWhileMoving: true }
-      option-cannon: { Weapon: cannon }
+      option-cannon: { Weapon: cannon, TurnRate: 28 }
   Production@upgrades:
     Upgrades:
       # rockets:
@@ -68,7 +68,7 @@ tank:
   -Transport:
   Armaments:
     Mounts:
-      main: { Weapon: cannon }
+      main: { Weapon: cannon, TurnRate: 26 }
   # Movement: { Locomotor: tracked-tank }
   Health: { HP: 400 }
   Presentation: { Model: tank, Name: Танк }
@@ -102,6 +102,7 @@ tank-mixed:
     Mounts:
       main:
         Weapon: autocanon
+        TurnRate: 32
         Outlets:
           - { Offset: [-87, 590, 583] }
           - { Offset: [87, 590, 583] }

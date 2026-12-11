@@ -117,10 +117,20 @@ public sealed partial class GroundMovement
                 if (entityNavigation.GroupMember)
                 {
                     long before = Stopwatch.GetTimestamp();
-                    var points = navigation.WeightedGroupRoute(profile, resolver, locomotor, start, goal, entityMotion.Target, token);
+                    WorldPosition[]? points;
+                    bool ready;
+                    if (_state._rules.GroupAnchor(entity) is { } anchor)
+                        ready = navigation.TryAnchoredRoute(entityIdentity.Type, locomotor, anchor, start, goal,
+                            entityMotion.Target, build: true, out points, token);
+                    else
+                    {
+                        points = navigation.WeightedGroupRoute(profile, resolver, locomotor, start, goal, entityMotion.Target, token);
+                        ready = true;
+                    }
+                    _state.GroupRouteBuildMilliseconds += Stopwatch.GetElapsedTime(before).TotalMilliseconds;
+                    if (!ready) continue;
                     if (points is null) RejectRoute(entity);
                     else entityNavigation.Route = new(points, grid.Revision);
-                    _state.GroupRouteBuildMilliseconds += Stopwatch.GetElapsedTime(before).TotalMilliseconds;
                 }
                 else
                 {

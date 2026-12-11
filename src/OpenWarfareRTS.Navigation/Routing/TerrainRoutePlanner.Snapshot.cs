@@ -22,4 +22,29 @@ internal sealed partial class TerrainRoutePlanner
             if (a.Reading) _weightedTrees.Add(profile, new(Grid, root, a.Cancellation, _weighted!.ProfileAt(profile), _weighted.Geometry(profile)));
         }
     }
+    internal void SnapshotAnchoredGroups(RuntimeArchive archive)
+    {
+        int count = archive.Count(_anchoredTreeOrder.Count, AnchoredTreeCapacity);
+        if (!archive.Reading)
+        {
+            foreach (var (profile, root) in _anchoredTreeOrder)
+            {
+                archive.Value(profile);
+                archive.Value(root);
+            }
+            return;
+        }
+
+        _anchoredTrees.Clear();
+        _anchoredTreeOrder.Clear();
+        for (int i = 0; i < count; i++)
+        {
+            int profile = archive.Value(0), root = archive.Value(0);
+            bool validProfile = UsesWeightedRoutes ? (uint)profile < (uint)_profiles.Length : profile == -1;
+            if (!validProfile || _anchoredTrees.ContainsKey((profile, root)) ||
+                (uint)root >= (uint)(UsesWeightedRoutes ? _weighted!.Geometry(profile).Nodes.CellCount : Grid.CellCount))
+                throw new InvalidDataException("Invalid anchored group route tree.");
+            AddAnchoredTree((profile, root), archive.Cancellation);
+        }
+    }
 }

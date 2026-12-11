@@ -1,4 +1,5 @@
 using Godot;
+using OpenWarfareRTS.Core.Combat;
 using OpenWarfareRTS.Samples;
 
 public partial class Sandbox3D
@@ -25,9 +26,11 @@ public partial class Sandbox3D
     private void VerifyDrive(DriveScenario scenario)
     {
         using var world = scenario.CreateWorld();
+        var weapons = new WeaponPose[world.WeaponCount];
         string result = scenario.Verify(world, (poses, tick) =>
         {
-            UpdateActors(poses, [], 1, tick, world.TickRate);
+            world.CopyWeaponPoses(weapons);
+            UpdateActors(poses, weapons, 1, tick, world.TickRate);
             foreach (var pose in poses)
             {
                 var node = _actors[pose.Id].Node;

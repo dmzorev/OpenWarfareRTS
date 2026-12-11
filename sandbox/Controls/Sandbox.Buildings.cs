@@ -148,10 +148,7 @@ public partial class Sandbox
         {
             point = building.Position;
             preview = _catalog!.Units[building.UnitType].WithRotation(building.QuarterTurns).Footprint;
-            valid = _sitePlacement is not null ? CanPlanSite(building.UnitType, point) :
-                point.X >= preview!.HalfWidth && point.Y >= preview.HalfHeight &&
-                point.X + preview.HalfWidth <= _mapWidth * 1024 && point.Y + preview.HalfHeight <= _mapDepth * 1024 &&
-                !FootprintOverBridge(preview, point);
+            valid = PlacementPreviewValid(building, preview!);
         }
         var project = _visibleProjects.FirstOrDefault(p => p.Id == _selectedProject);
         if (project.Id.Value != 0) definition = _catalog!.Units[project.UnitType].WithRotation(project.QuarterTurns).Footprint;
@@ -165,5 +162,14 @@ public partial class Sandbox
             if (!type.Movable) radius = type.ConstructionRange;
         }
         _footprintView.SetRange(rangeSource?.Current ?? default, radius, _sitePlacement is not null);
+    }
+
+    private bool PlacementPreviewValid(ConstructionProjectPose building, FootprintDefinition footprint)
+    {
+        var point = building.Position;
+        return _sitePlacement is not null ? CanPlanSite(building.UnitType, point) :
+            point.X >= footprint.HalfWidth && point.Y >= footprint.HalfHeight &&
+            point.X + footprint.HalfWidth <= _mapWidth * 1024 && point.Y + footprint.HalfHeight <= _mapDepth * 1024 &&
+            !FootprintOverBridge(footprint, point);
     }
 }

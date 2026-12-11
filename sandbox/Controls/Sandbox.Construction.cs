@@ -185,6 +185,7 @@ public partial class Sandbox
         if (ContextSupplyAction(target) is not { } ability || ActiveRecipients() is not { Length: > 0 } ids)
             return false;
         _session!.Submit(CommandKind.UseAbility, recipients: new(ids), targetEntity: target.Id, action: ability.Id);
+        _rtsOverlay?.Orders.Reveal();
         return true;
     }
 

@@ -14,9 +14,14 @@ public readonly record struct EntityPresentation(uint Owner, FacingDirection Pre
 public readonly record struct EmitterVisual(int JamRange, int StealthRange, long DeployStartTick, int DeployTicks, bool Moving, bool HasStealthRotor);
 public readonly record struct CargoDescent(long StartTick, int Ticks, WorldPosition Destination, WorldPosition? Origin = null);
 public readonly record struct SubmergencePose(float PreviousDepth, float Depth, bool Diving);
+public readonly record struct OrderGuide(UnitActionKind Kind, long StartedTick, WorldPosition Position,
+    EntityId Target = default, int Ability = -1, long ContactId = 0, long Cohort = 0);
+
 public readonly record struct EntityPose(EntityId Id, int UnitType, WorldPosition Previous, WorldPosition Current,
     EntityPresentation Presentation = default, OrderSnapshot Order = default, int Health = 0, int WeaponOffset = 0, int WeaponCount = 0, bool TerrainStranded = false, bool HasRally = false, WorldPosition Rally = default, EntityId Carrier = default, ConstructionProgress Construction = default, bool AutoBuild = false, SupplyPose Supply = default, UpgradePose Upgrade = default, CaptureTargetProgress Capture = default)
 {
+    [JsonIgnore]
+    public OrderGuide? Guide { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public EntityId RallyTarget { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

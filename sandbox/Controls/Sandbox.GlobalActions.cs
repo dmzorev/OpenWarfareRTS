@@ -151,6 +151,9 @@ public partial class Sandbox
             return true;
         }
         _session!.Submit(CommandKind.UseAbility, point, recipients: new(candidates), targetEntity: target, action: id);
+        _rtsOverlay?.Orders.Reveal();
+        if (_catalog!.Units[_selectionPoses[candidates[0]].UnitType].Abilities.Any(a => a.Id == id && a.Kind == AbilityKind.Recon))
+            RememberReconLine(candidates.ToArray(), id, point);
         _armedGlobal = null;
         _panelDirty = true;
         _notice = "";

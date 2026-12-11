@@ -25,6 +25,10 @@ public sealed record WeaponDefinition
     public bool SpatialTrajectory => Trajectory != ProjectileTrajectory.Planar;
     public bool HasFlightProfile => Trajectory is ProjectileTrajectory.Arc or ProjectileTrajectory.Ballistic or ProjectileTrajectory.Cruise;
     public int TrajectoryHeight { get; }
+    /// <summary>Initial tangent of a direct or arcing shot, in world axes.</summary>
+    public WorldPosition LaunchTangent(WorldPosition from, WorldPosition to) =>
+        new(to.X - from.X, to.Y - from.Y, to.Elevation - from.Elevation +
+            (Trajectory == ProjectileTrajectory.Arc ? 4 * TrajectoryHeight : 0));
     public int VerticalLaunchTicks { get; }
     public bool SeeksOnTerrain { get; }
     public bool BowLaunch { get; }
@@ -73,14 +77,13 @@ public sealed record WeaponDefinition
             _ => 0,
         });
         Homing = homing ?? projectile == ProjectileKind.Missile;
-        if (scatterRadius is < 0 or > 8192 || scatterRadius > 0 && (!HasFlightProfile || Homing))
-            throw new ArgumentOutOfRangeException(nameof(scatterRadius), "ScatterRadius requires an unguided flight profile and a radius in 0..8192.");
-        if (launchFan is < 0 or > 1000 || launchFan > 0 && (Trajectory != ProjectileTrajectory.Ballistic || projectile != ProjectileKind.Missile || Homing || burst < 2))
-            throw new ArgumentOutOfRangeException(nameof(launchFan), "LaunchFan requires a ballistic missile burst without homing and a spread in 0..1000.");
-        bool supportsVerticalLaunch = Trajectory == ProjectileTrajectory.Cruise ||
-            Trajectory == ProjectileTrajectory.Ballistic && !Homing;
-        if (verticalLaunchTicks is < 0 or > 16 || verticalLaunchTicks > 0 && (!supportsVerticalLaunch || launchFan != 0))
-            throw new ArgumentException("VerticalLaunchTicks requires a cruise or unguided ballistic profile without LaunchFan.");
+        if (scatterRadius is < 0 or > 8192 || scatterRadius > 0 && effect != WeaponEffect.Damage)
+            throw new ArgumentOutOfRangeException(nameof(scatterRadius), "ScatterRadius requires a damage weapon and a radius in 0..8192.");
+        if (launchFan is < 0 or > 1000 || launchFan > 0 && (projectile == ProjectileKind.Hitscan || burst < 2 || bowLaunch))
+            throw new ArgumentOutOfRangeException(nameof(launchFan), "LaunchFan requires a projectile burst with a spread in 0..1000 and no bow launch.");
+        if (verticalLaunchTicks is < 0 or > 16 || verticalLaunchTicks > 0 &&
+            (projectile == ProjectileKind.Hitscan || !SpatialTrajectory || requiredTerrain.HasValue))
+            throw new ArgumentException("VerticalLaunchTicks requires a spatial projectile that can leave the surface.");
         VerticalLaunchTicks = verticalLaunchTicks;
         ScatterRadius = scatterRadius; LaunchFan = launchFan;
         MinimumContact = minimumContact;
@@ -183,6 +186,8 @@ public readonly record struct WeaponPose(EntityId Entity, int Mount, FacingDirec
     [JsonIgnore] public long WindupEndTick { get; init; }
     [JsonIgnore] public bool Reloading { get; init; }
     [JsonIgnore] public int NextOutlet { get; init; }
+    /// <summary>Initial tangent of the planned cannon shot, before any scatter.</summary>
+    [JsonIgnore] public WorldPosition? LaunchAim { get; init; }
 }
 [Flags]
 public enum HoverEndpoints { None = 0, Source = 1, Target = 2 }
@@ -190,7 +195,10 @@ public enum HoverEndpoints { None = 0, Source = 1, Target = 2 }
 /// <summary>Physical flight samples used to project the visual path between two sprite anchors.</summary>
 public readonly record struct ProjectileProjection(HoverEndpoints Hover, int LaunchElevation, WorldPosition Destination, int Travelled);
 /// <summary>Visual launch projection. Origin is available to observers who saw the shot fired.</summary>
-public readonly record struct ProjectileLaunchProjection(WorldPosition? Origin, int HeightAboveActor, float PreviousWeight, float CurrentWeight);
+public readonly record struct ProjectileLaunchProjection(WorldPosition? Origin, int HeightAboveActor, float PreviousWeight, float CurrentWeight)
+{
+    public WorldPosition? LaunchTangent { get; init; }
+}
 
 /// <summary>Actor pose at the instant of firing, used to locate its visual muzzle.</summary>
 public readonly record struct ProjectileDeparture(long Tick, EntityId Source, WorldPosition Origin,

@@ -82,6 +82,11 @@ public sealed partial class FrameExchange
         for (int i = 0; i < source.Count; i++) if ((source.Observers[i] & bit) != 0) visible.Add(source.Poses[i].Id);
         var ownProjects = new HashSet<EntityId>();
         for (int i = 0; i < source.ProjectCount; i++) if (source.Projects[i].Owner == viewer) ownProjects.Add(source.Projects[i].Id);
+        var contactIds = result.Contacts is { Count: > 0 } contacts ?
+            contacts.Select(contact => contact.Knowledge.Id).ToHashSet() : null;
+        bool VisibleGoal(OrderGuide guide) =>
+            (guide.Target == default || visible.Contains(guide.Target) || ownProjects.Contains(guide.Target)) &&
+            (guide.ContactId == 0 || contactIds?.Contains(guide.ContactId) == true);
         var own = new HashSet<EntityId>(); var poses = new List<EntityPose>(); var weapons = new List<WeaponPose>();
         for (int i = 0; i < source.Count; i++)
         {
@@ -89,14 +94,28 @@ public sealed partial class FrameExchange
             bool mine = p.Presentation.Owner == viewer;
             bool health = !source.RestrictLiveFields || (source.HealthObservers[i] & bit) != 0;
             bool states = !source.RestrictLiveFields || (source.StateObservers[i] & bit) != 0;
-            if (mine) own.Add(p.Id);
+            bool visibleGuide = mine && p.Guide is { } guide && VisibleGoal(guide);
+            if (mine)
+            {
+                own.Add(p.Id);
+                var pending = source.PendingOrderGuides.For(p.Id);
+                if (!pending.IsEmpty)
+                {
+                    int first = result.PendingOrderGuides.Count;
+                    if (p.Guide.HasValue && !visibleGuide) result.PendingOrderGuides.Add(null);
+                    foreach (var queued in pending)
+                        result.PendingOrderGuides.Add(queued is { } step && VisibleGoal(step) ? step : null);
+                    result.PendingOrderGuides.Finish(p.Id, first);
+                }
+            }
             int start = weapons.Count;
             for (int m = 0; m < p.WeaponCount; m++)
             {
                 var w = source.Weapons[p.WeaponOffset + m];
                 weapons.Add(w with { Target = visible.Contains(w.Target) ? w.Target : default,
                     ReadyTick = mine ? w.ReadyTick : 0, BurstRemaining = mine ? w.BurstRemaining : 0, AutoCast = mine && w.AutoCast,
-                    Busy = states && w.Busy, Reloading = !states || w.Reloading, WindupEndTick = states ? w.WindupEndTick : 0 });
+                    Busy = states && w.Busy, Reloading = !states || w.Reloading, WindupEndTick = states ? w.WindupEndTick : 0,
+                    LaunchAim = states && (w.Target == default ? mine : visible.Contains(w.Target)) ? w.LaunchAim : null });
             }
             if ((source.PreviousObservers[i] & bit) == 0) p = p with { Previous = p.Current,
                 Submergence = p.Submergence with { PreviousDepth = p.Submergence.Depth },
@@ -104,6 +123,7 @@ public sealed partial class FrameExchange
             p = p with { Emitter = mine ? p.Emitter : p.Emitter with { JamRange = 0, StealthRange = 0 }, WeaponOffset = start,
                 Stance = mine ? p.Stance : default,
                 Order = mine ? p.Order with { Target = visible.Contains(p.Order.Target) || ownProjects.Contains(p.Order.Target) ? p.Order.Target : default } : default,
+                Guide = visibleGuide ? p.Guide : null,
                 Health = health ? p.Health : 0, Presentation = states ? p.Presentation : p.Presentation with { States = 0 },
                 Submergence = states ? p.Submergence : default,
                 TerrainStranded = states && p.TerrainStranded, Construction = states ? p.Construction : default,
@@ -136,6 +156,7 @@ public sealed partial class FrameExchange
                 launch = projection with
                 {
                     Origin = departureVisible ? projection.Origin : null,
+                    LaunchTangent = departureVisible ? projection.LaunchTangent : null,
                     PreviousWeight = previousVisible ? projection.PreviousWeight : projection.CurrentWeight
                 };
             return p with

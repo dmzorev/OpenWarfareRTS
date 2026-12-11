@@ -17,6 +17,11 @@ vehicle:
       steep-slope: { Traverse: false }
       very-steep-slope: { Traverse: false }
       water: { Traverse: false }
+amphibious:
+  Inherits: vehicle
+  Locomotor:
+    Terrain:
+      water: { Traverse: true, Speed: 740 }
 tracked-tank:
   Inherits: vehicle
   Locomotor:

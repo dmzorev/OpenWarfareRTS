@@ -268,6 +268,7 @@ public partial class Sandbox3D
 
     private void StartHarvest(EntityId truck, EntityId mine)
     {
+        _overlay.Orders.Reveal();
         _session!.Submit(CommandKind.UseAbility, entity: truck, targetEntity: mine, action: "harvest");
         _baseNotice = "Грузовик возит ресурс с шахты в центр снабжения";
     }
@@ -359,7 +360,6 @@ public partial class Sandbox3D
         _selection.Reset();
         _groundAction = null;
         _baseNotice = "";
-        _goal.Visible = false;
         FocusBase();
         UpdateStatus();
     }

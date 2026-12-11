@@ -86,7 +86,7 @@ public sealed partial class SimulationWorld
                 PointOnWeaponTerrain(from, terrain) && PointOnWeaponTerrain(point, terrain) &&
                 SpatialTerrainHit(from, point, requiredTerrain: terrain) == 65537;
         }
-        var muzzle = WeaponPoint(ObjectGeometry.ClosestPoint(TypeOf(actor), from, point) with { Elevation = from.Elevation },
+        var muzzle = WeaponMuzzle(ObjectGeometry.ClosestPoint(TypeOf(actor), from, point) with { Elevation = from.Elevation },
             weapon, Airborne(actor));
         if (BridgeOccludes(from, point)) { tooClose = false; return false; }
         if (!weapon.HasFlightProfile) point = ContactWeaponPoint(point, weapon);

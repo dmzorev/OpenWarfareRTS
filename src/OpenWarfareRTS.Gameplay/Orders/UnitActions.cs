@@ -10,6 +10,7 @@ public readonly record struct UnitOrder(UnitActionKind Kind, WorldPosition Posit
     public long ContactId { get; init; }
     public uint BoardingRevision { get; init; }
     internal bool GlobalRoute { get; init; }
+    internal WorldPosition? GroupAnchor { get; init; }
     internal List<WorldPosition>? PatrolRoute { get; init; }
     internal int PatrolPoint { get; init; }
 }

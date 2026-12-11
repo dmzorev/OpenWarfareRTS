@@ -7,7 +7,6 @@ namespace OpenWarfareRTS.Core.Navigation;
 public readonly record struct MovementProfile(Locomotor Locomotor, bool Aircraft)
 {
     internal BodyShape Body => Locomotor.Body;
-    internal int BodyExtent => Math.Max(Body.HalfWidth, Body.HalfHeight);
 }
 
 public interface IGroundMovementRules
@@ -23,6 +22,7 @@ public interface IGroundMovementRules
     bool AllowsPassThroughGoal(Entity actor) => false;
     void RouteRejected(Entity actor, WorldPosition target);
     void GroupGoalChanged(Entity actor, WorldPosition goal);
+    WorldPosition? GroupAnchor(Entity actor) => null;
 }
 
 /// <summary>Plans and advances ground movement over the simulation's existing ECS components.</summary>
@@ -165,6 +165,8 @@ public sealed partial class GroundMovement(MovementProfile[] profiles, IGroundMo
     public static void SetStranded(Entity actor, bool stranded) => actor.Get<NavigationAgentState>().TerrainStranded = stranded;
 
     public static bool HasWaited(Entity actor, int ticks) => actor.Get<NavigationAgentState>().WaitTicks >= ticks;
+
+    public static long LastProgressTick(Entity actor) => actor.Get<NavigationAgentState>().LastProgressTick;
 
     public static void AssignCohort(Entity actor, bool group, long cohort)
     {

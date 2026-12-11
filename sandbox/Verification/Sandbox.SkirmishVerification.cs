@@ -91,11 +91,12 @@ public partial class Sandbox
                 _rtsOverlay.GetCanvasLayerNode().Layer > panelLayer &&
                 _terminalRadar.GetThemeStylebox("panel") is StyleBoxFlat { BgColor.A: 1 },
                 "The HUD must cover world annotations and keep the cursor visible");
-            var window = new Rect2I(-1200, 100, 960, 600);
-            CheckSkirmish(WindowEdgeDirection(new(-241, 400), window) == Vector2I.Right &&
-                WindowEdgeDirection(new(-200, 750), window) == new Vector2I(1, 1) &&
-                WindowEdgeDirection(new(-1300, 50), window) == new Vector2I(-1, -1) &&
-                WindowEdgeDirection(new(-500, 550), window) == Vector2I.Zero, "Edge scroll ignored window bounds or an outside pointer");
+            var window = new Rect2(-1200, 100, 960, 600);
+            CheckSkirmish(PlanarCamera.EdgeDirection(new(-241, 400), window) == Vector2I.Right &&
+                PlanarCamera.EdgeDirection(new(-241, 699), window) == new Vector2I(1, 1) &&
+                PlanarCamera.EdgeDirection(new(-1199, 101), window) == new Vector2I(-1, -1) &&
+                PlanarCamera.EdgeDirection(new(-1300, 50), window) == Vector2I.Zero &&
+                PlanarCamera.EdgeDirection(new(-500, 550), window) == Vector2I.Zero, "Incorrect edge direction or an outside pointer moved the camera");
             VerifyMinimap(frame);
             ToggleMatchMenu();
             CheckSkirmish(_matchMenu!.Visible && _session!.IsPaused, "Match menu did not pause input and playback");

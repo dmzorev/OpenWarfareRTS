@@ -57,7 +57,7 @@ public sealed partial class SimulationWorld
         if (StartOrder(index, order) && !queued) entityOrders.PendingOrders?.Clear();
     }
 
-    private bool StartOrder(int index, UnitOrder order, bool resumed = false)
+    private bool StartOrder(int index, UnitOrder order, bool resumed = false, WorldPosition[]? groupContinuation = null)
     {
         if (!EscortOrderAllowed(index, order)) return false;
         if (_fog is not null && order.Target.Value != 0 && !IsVisible(_entityHandles[index].Get<OwnershipState>().Owner, order.Target)) return false;
@@ -123,7 +123,9 @@ public sealed partial class SimulationWorld
         { EmitEvent(new(Tick, WorldEventKind.InvalidOrder, entityIdentity.Id)); return false; }
         if (order.Kind is UnitActionKind.Move or UnitActionKind.AttackMove)
         {
-            if (order.GlobalRoute && !UsesGlobalMoveRoutes)
+            if (groupContinuation is not null)
+                GroundMovement.FollowGroupContinuation(entity, _navigation!, groupContinuation, order.Cohort);
+            else if (order.GlobalRoute && !UsesGlobalMoveRoutes)
             {
                 if (!StopAllowed(entityIdentity.Type, order.Position))
                 {
@@ -140,7 +142,7 @@ public sealed partial class SimulationWorld
                 {
                     bridgeWaiting = ShouldWaitForBridgeMove(index, order.Position);
                     if (bridgeWaiting) WaitForBridgeMove(index, order.Position);
-                    else if (!SetTarget(index, order.Position)) return false;
+                    else if (!SetTarget(index, order.Position, keepGroupSlot: order.GroupAnchor.HasValue)) return false;
                     _journeys.Remove(entityIdentity.Id.Value);
                 }
                 // Validate and project regular Move targets using the same rules in either mode.
@@ -260,6 +262,7 @@ public sealed partial class SimulationWorld
                 _journeys.ContainsKey(entityIdentity.Id.Value)) continue;
             if (!global && _bridgeDecks.Count != 0 && entityOrders.HasOrder && !entityMotion.Moving && entityOrders.CombatTarget == default &&
                 entityOrders.OrderPhase == OrderPhase.Waiting && entityOrders.ActiveOrder.Kind is UnitActionKind.Move or UnitActionKind.AttackMove) continue;
+            if (AdvanceQueuedGroupMove(i, entity, ref entityOrders)) continue;
             if (entityOrders.HasOrder && !interruptedAttackMove && !entityMotion.Moving && (!global || entityOrders.OrderPhase != OrderPhase.Waiting) &&
                 entityOrders.CombatTarget.Value == 0 && entityOrders.ActiveOrder.Kind is UnitActionKind.Move or UnitActionKind.AttackMove or UnitActionKind.Stop)
                 entityOrders.HasOrder = false;
@@ -436,6 +439,8 @@ public sealed partial class SimulationWorld
         void Write(UnitOrder order)
         {
             writer.Write((int)order.Kind); writer.Write(order.Position.X); writer.Write(order.Position.Y); writer.Write(order.Position.Elevation); writer.Write(order.Target.Value); writer.Write(order.Group); writer.Write(order.Cohort); writer.Write(order.Ability);
+            if (order.GroupAnchor is { } anchor)
+            { writer.Write(-42); writer.Write(anchor.X); writer.Write(anchor.Y); writer.Write(anchor.Elevation); }
             if (order.Kind == UnitActionKind.AttackContact) writer.Write(order.ContactId);
             if (order.Kind == UnitActionKind.Enter) writer.Write(order.BoardingRevision);
             if (order.GlobalRoute) writer.Write(-41);

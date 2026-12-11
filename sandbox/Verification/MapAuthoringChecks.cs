@@ -32,12 +32,144 @@ public partial class MapAuthoringChecks : Node
             CheckAircraftOnReliefMaps();
             CheckAircraftOverMountainDecorations();
             CheckDirectFire();
+            CheckBattleDamage("isometric");
+            CheckBattleDamage("topdown");
+            CheckCoastalWrecks();
             CheckIndirectFireMap();
             CheckIndirectFireMap(isometric: true);
             GD.Print($"OPENRTS_AUTHORING_CHECKS:{_checks} passed"); GetTree().Quit();
         }
         catch (Exception error) { GD.PushError(error.ToString()); GetTree().Quit(1); }
         finally { foreach (Node child in GetChildren()) child.Free(); }
+    }
+
+    private void CheckCoastalWrecks()
+    {
+        var manifest = GameManifest.Load(ProjectSettings.GlobalizePath("res://content/isometric/game.yaml"));
+        var catalog = manifest.LoadUnits();
+        const int size = 1024, width = 24, depth = 32, shore = 6;
+        byte water = catalog.Locomotion!.TerrainIndex("water");
+        var grid = new NavigationGrid(width, depth,
+            terrain: Enumerable.Range(0, width * depth).Select(i => i / width >= shore ? water : (byte)0));
+        var sprites = new SpriteWorldView(catalog, manifest.LoadModels());
+        var damage = new BattleDamageView(catalog);
+        var camera = new Camera3D { Position = new(0, 7, 7), RotationDegrees = new(-45, 0, 0) };
+        AddChild(camera); AddChild(damage.Node); AddChild(sprites.Node);
+        sprites.Damage = damage;
+        sprites.AlignDepthWithCamera(camera);
+        sprites.SetFlightSurface(grid);
+
+        using var world = new SimulationWorld(catalog.Units, width * size, depth * size, navigationGrid: grid);
+        var types = catalog.Units.ToList();
+        var aircraft = Add("fighter", 14, 28, 3800);
+        var ship = Add("escort-corvette", 4, 10);
+        var wet = Add("apc-mg", 8, 11);
+        var dry = Add("apc-mg", 8, 3);
+        var sub = Add("low-profile-submarine", 18, 12);
+        world.Step([new(1, 0, 1, CommandKind.UseAbility, sub, Action: "submerge")]);
+        for (int tick = 0; tick < 26; tick++) world.Step();
+        world.Step(new[] { aircraft, ship, wet, dry, sub }.Select((id, i) => new WorldCommand(world.Tick + 1, 0, i + 2, CommandKind.Destroy, id)).ToArray());
+        var loss = world.Events.ToArray().Single(e => e.Kind == WorldEventKind.Destroyed && e.Entity == sub);
+        Check(loss.Destruction is { Submergence: >= 0.75f } motion && motion.SupportTerrain == water,
+            "The death event did not retain the submarine's submerged water contact.");
+        foreach (var e in world.Events) damage.Accept(e);
+        var deckWreck = new EntityId(99);
+        var deckPosition = new WorldPosition(20 * size, 22 * size, 4096);
+        damage.Accept(new(world.Tick, WorldEventKind.Destroyed, deckWreck, deckPosition, types.FindIndex(type => type.Id == "tank"))
+        {
+            Destruction = new(deckPosition, FacingDirection.North, false, water, DropToElevation: 0)
+        });
+        int droneType = types.FindIndex(type => type.Id == "kamikaze-drone");
+        var interceptedDrone = new EntityId(97);
+        var spentDrone = new EntityId(98);
+        var dronePosition = new WorldPosition(20 * size, 14 * size, 2100);
+        var droneLoss = new WorldEvent(world.Tick, WorldEventKind.Destroyed, interceptedDrone, dronePosition, droneType)
+        {
+            Destruction = new(dronePosition, FacingDirection.North, true)
+        };
+        damage.Accept(droneLoss);
+        damage.Accept(new(world.Tick, WorldEventKind.ProjectileImpact, spentDrone, dronePosition, droneType));
+        damage.Accept(droneLoss with { Entity = spentDrone });
+        var frames = new FrameExchange();
+        Draw();
+        Check(damage.Wrecks[ship].InWater && damage.Wrecks[wet].InWater && !damage.Wrecks[dry].InWater &&
+            damage.Wrecks[aircraft].Falling && damage.Wrecks[deckWreck] is { Falling: true, InWater: false } &&
+            !damage.Wrecks.ContainsKey(sub) && sprites.SpriteCount >= 5,
+            "Coastal casualties were not separated into sinking, airborne and dry wrecks.");
+        Check(damage.Wrecks[interceptedDrone].Falling && !damage.Wrecks.ContainsKey(spentDrone),
+            "An intercepted drone should tumble and a drone that detonated on impact should leave no second wreck.");
+        for (int tick = 0; tick < 28; tick++) world.Step();
+        Draw();
+        Check(damage.Wrecks[ship].SinkDepth > 0.12f && damage.Wrecks[wet].SinkDepth > 0.12f &&
+            damage.Wrecks[deckWreck] is { Falling: false, InWater: true, Position.Elevation: 0 } &&
+            damage.Wrecks[dry].SinkDepth == 0 && damage.Node.GetNode<MultiMeshInstance3D>("WreckRipples").Multimesh.VisibleInstanceCount >= 3,
+            "Sinking hulls and submarine should produce surface effects while the dry hull stays at ground level.");
+        for (int tick = 28; tick < 75; tick++) world.Step();
+        Draw();
+        Check(damage.Wrecks[aircraft] is { Falling: false, InWater: true, SinkDepth: > 0 },
+            "A plane hitting open water must splash down and sink.");
+        for (int tick = 75; tick < 170; tick++) world.Step();
+        Draw();
+        Check(!damage.Wrecks.ContainsKey(ship) && !damage.Wrecks.ContainsKey(wet) &&
+            !damage.Wrecks.ContainsKey(aircraft) && damage.Wrecks.ContainsKey(dry), "Sunken models must retire while the dry wreck remains.");
+
+        EntityId Add(string id, int x, int y, int elevation = 0) =>
+            world.AddInitialUnit(types.FindIndex(type => type.Id == id), new(x * size, y * size, elevation), 1);
+
+        void Draw()
+        {
+            Check(frames.TryPublish(world), "Could not publish the coastal damage fixture.");
+            using var frame = frames.AcquireLatest()!;
+            damage.Apply(frame, 0, camera.Basis.Z);
+            sprites.Apply(frame.Poses, 0, frame.Tick, frame.TickRate, frame.Weapons);
+        }
+    }
+
+    private void CheckBattleDamage(string mod)
+    {
+        var manifest = GameManifest.Load(ProjectSettings.GlobalizePath($"res://content/{mod}/game.yaml"));
+        var catalog = manifest.LoadUnits();
+        var models = manifest.LoadModels();
+        var sprites = new SpriteWorldView(catalog, models);
+        var damage = new BattleDamageView(catalog);
+        sprites.Damage = damage;
+        AddChild(sprites.Node);
+        AddChild(damage.Node);
+        using var world = new SimulationWorld(catalog.Units, 16384, 16384, navigationGrid: new NavigationGrid(16, 16));
+        var types = catalog.Units.ToList();
+        var tank = world.AddInitialUnit(types.FindIndex(type => type.Id == "tank"), new(3072, 4096), 1);
+        var aircraft = world.AddInitialUnit(types.FindIndex(type => type.Id == "tiltrotor"), new(7680, 5680, 3200), 2);
+        world.Step([new(1, 0, 1, CommandKind.Destroy, tank), new(1, 0, 2, CommandKind.Destroy, aircraft)]);
+        foreach (var e in world.Events) damage.Accept(e);
+        var frames = new FrameExchange();
+        var eye = new Vector3(0, 0.65f, 0.76f);
+        Draw();
+        Check(damage.Wrecks[tank] is { Falling: false } && damage.Wrecks[aircraft] is { Falling: true } &&
+            damage.Node.Multimesh.VisibleInstanceCount > 0 && sprites.SpriteCount >= 2, $"{mod} did not render wrecks and falling aircraft.");
+        var departureFacing = damage.Wrecks[aircraft].Facing;
+        for (int tick = 0; tick < 37; tick++) world.Step();
+        Draw();
+        Check(damage.Wrecks[aircraft] is { Falling: true } spinning && spinning.Facing != departureFacing,
+            $"{mod} did not show a new heading during the longer fall.");
+        for (int tick = 37; tick < 60; tick++) world.Step();
+        Draw();
+        Check(damage.Wrecks[aircraft] is { Falling: false, Position.Elevation: 0 } && sprites.SpriteCount >= 2,
+            $"{mod} did not render the aircraft wreck at ground level.");
+        var stoppedFacing = damage.Wrecks[aircraft].Facing;
+        world.Step();
+        Draw();
+        Check(damage.Wrecks[aircraft].Facing == stoppedFacing, $"{mod} kept rotating the wreck after impact.");
+        sprites.ClearWrecks();
+        Draw();
+        Check(sprites.SpriteCount == 0, $"{mod} did not clear the combat wrecks.");
+
+        void Draw()
+        {
+            Check(frames.TryPublish(world), "Could not publish combat damage.");
+            using var frame = frames.AcquireLatest()!;
+            damage.Apply(frame, 0, eye);
+            sprites.Apply(frame.Poses, 0, frame.Tick, frame.TickRate, frame.Weapons);
+        }
     }
 
     private void CheckIsometricGrenade()

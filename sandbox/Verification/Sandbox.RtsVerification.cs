@@ -162,7 +162,10 @@ public partial class Sandbox
                 Check(_selectionPoses[new(1)].Order.QueuedCount == 1 && _selectionPoses[new(2)].Order.QueuedCount == 1, "Shift queue missing in the simulation");
                 _pointer = Pixel(_selectionPoses[new(6)].Current); UpdateRtsCursor(); Check(_rtsOverlay!.Cursor == RtsCursor.Attack, "Enemy attack cursor");
                 _pointer = Pixel(new(42 * 1024, 16 * 1024)); UpdateRtsCursor(); Check(_rtsOverlay.Cursor == RtsCursor.AdjustedMove, "Shore correction cursor");
-                _pointer = new(-10000, -10000); UpdateRtsCursor(); Check(_rtsOverlay.Cursor == RtsCursor.Unavailable, "Out-of-map action cursor");
+                KeyInput(Key.A);
+                Check(_rtsOverlay.Cursor == RtsCursor.AdjustedAttackMove, "Shore correction must preserve the attack-move cursor");
+                KeyInput(Key.Escape);
+                _pointer = new(-10000, -10000); UpdateRtsCursor(); Check(_rtsOverlay.Cursor == RtsCursor.BlockedMove, "Out-of-map move cursor");
                 _UnhandledInput(new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Right, Position = _actionButtons[UnitActionKind.Stop].GetGlobalRect().GetCenter() });
                 _actionButtons[UnitActionKind.Stop].EmitSignal(BaseButton.SignalName.Pressed);
                 _rtsCheck = 2; KeyInput(Key.N); return;
@@ -244,7 +247,7 @@ public partial class Sandbox
                 if (image.SavePng(path) != Error.Ok) throw new IOException("Could not capture RTS controls");
                 _rtsOverlay.Marquee = null; _rtsOverlay.Pointer = GetViewport().GetVisibleRect().Size / 2;
                 foreach (var cursor in new[] { RtsCursor.Select, RtsCursor.Move, RtsCursor.AdjustedMove, RtsCursor.Attack,
-                    RtsCursor.AttackMove, RtsCursor.Patrol, RtsCursor.ForceFire, RtsCursor.Unavailable })
+                    RtsCursor.AttackMove, RtsCursor.Patrol, RtsCursor.ForceFire, RtsCursor.BlockedMove })
                     for (int frame = 0; frame < 4; frame++)
                     {
                         _rtsOverlay.Cursor = cursor;

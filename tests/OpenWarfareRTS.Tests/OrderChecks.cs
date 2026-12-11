@@ -21,8 +21,11 @@ internal static class OrderChecks
             using var world = new SimulationWorld([new("tank", 100, locomotor: profile)], 12288, 7168, navigationGrid: grid);
             world.AddInitialUnit(0, new(1536, 3584)); world.Step([new(1, 0, 1, CommandKind.Move, new(1), new(8704, 3584))]);
             NavigationChecks.Check(world.Events.ToArray().Any(e => e.Kind == WorldEventKind.DestinationAdjusted), "Adjusted order had no event");
+            NavigationChecks.Check(Pose(world, 1).Guide is { Kind: UnitActionKind.Move, Position: var goal } && goal == shore,
+                "The order guide must show the resolved shoreline instead of the original click.");
             for (int i = 0; i < 60; i++) world.Step();
-            NavigationChecks.Check(Pose(world, 1).Current == shore && world.MovingCount == 0, "Tank did not reach shore");
+            NavigationChecks.Check(Pose(world, 1).Current == shore && world.MovingCount == 0 && Pose(world, 1).Guide is null,
+                "The tank must reach shore and remove the completed order guide.");
         });
         test("Orders: selected recipients leave unselected orders intact", () =>
         {
@@ -43,15 +46,60 @@ internal static class OrderChecks
             SimulationWorld Create() { var w = new SimulationWorld([new("u", 100)], 16384, 12288, navigationGrid: new(16, 12)); w.AddInitialUnit(0, new(2048, 2048)); return w; }
             using var session = new SimulationSession(Create, startPaused: true);
             session.Issue(new(UnitActionKind.Move, recipients, new(4096, 2048)));
-            session.Issue(new(UnitActionKind.Move, recipients, new(4096, 4096), Queued: true));
+            var second = new WorldPosition(4096, 4096);
+            var third = new WorldPosition(2048, 4096);
+            session.Issue(new(UnitActionKind.Move, recipients, second, Queued: true));
+            session.Issue(new(UnitActionKind.Move, recipients, third, Queued: true));
             session.StepOnce(); Wait(() => session.Frames.AcquireLatest() is { } frame && Tick(frame) == 1);
             var log = session.GetCommandLog(); using var direct = Create(); direct.Step(log);
             using var snapshot = session.Frames.AcquireLatest()!;
-            NavigationChecks.Check(snapshot.Poses[0].Order.QueuedCount == 1 && snapshot.Poses[0] == Pose(direct, 1), "UI-independent action and canonical command differ");
-            for (int i = 0; i < 50; i++) direct.Step();
-            NavigationChecks.Check(Pose(direct, 1).Current == new WorldPosition(4096, 4096), "Queued waypoint did not execute");
+            NavigationChecks.Check(snapshot.Poses[0].Order.QueuedCount == 2 && snapshot.Poses[0] == Pose(direct, 1), "UI-independent action and canonical command differ");
+            var pending = snapshot.PendingOrderGuides(new(1));
+            NavigationChecks.Check(pending.Length == 2 && pending[0]?.Position == second && pending[1]?.Position == third,
+                "The frame must preserve the order of both queued destinations.");
+            for (int i = 0; i < 80; i++) direct.Step();
+            NavigationChecks.Check(Pose(direct, 1).Current == third && Pose(direct, 1).Guide is null, "Queued waypoints did not execute");
             static long Tick(FrameExchange.FrameLease lease) { using (lease) return lease.Tick; }
             static void Wait(Func<bool> ready) { if (!SpinWait.SpinUntil(ready, 5000)) throw new Exception("Session did not publish"); }
+        });
+        test("Order guides follow Shift-appended patrol waypoints", () =>
+        {
+            using var world = new SimulationWorld([new("scout", 100)], 16384, 8192, navigationGrid: new(16, 8));
+            var origin = new WorldPosition(1536, 1536);
+            var first = new WorldPosition(6656, 1536);
+            var second = new WorldPosition(6656, 4608);
+            var actor = world.AddInitialUnit(0, origin, 1);
+            world.Step([new(1, 0, 1, CommandKind.Patrol, actor, first),
+                new(1, 0, 2, CommandKind.Patrol, actor, second, Queued: true)]);
+            var frames = new FrameExchange();
+            frames.TryPublish(world);
+            using var frame = frames.AcquireLatest()!;
+            var pending = frame.PendingOrderGuides(actor);
+            NavigationChecks.Check(frame.Poses[0].Guide?.Position == first && pending.Length == 2 &&
+                pending[0]?.Position == second && pending[1]?.Position == origin, "Appended points must form one patrol loop.");
+        });
+        test("Orders: queued group movement keeps distinct positions at the map edge", () =>
+        {
+            var grid = new NavigationGrid(20, 16);
+            using var world = new SimulationWorld([new("u", 100)], 20 * 1024, 16 * 1024, navigationGrid: grid);
+            var ids = Enumerable.Range(0, 9).Select(i =>
+                world.AddInitialUnit(0, new((i % 3 + 5) * 1024 + 512, (i / 3 + 4) * 1024 + 512), 1)).ToArray();
+            var group = new EntitySet(ids);
+            world.Step([new(1, 0, 1, CommandKind.MoveSelected, Position: new(12 * 1024 + 512, 10 * 1024 + 512), Recipients: group),
+                new(1, 0, 2, CommandKind.MoveSelected, Position: default, Recipients: group, Queued: true)]);
+            var frames = new FrameExchange();
+            frames.TryPublish(world);
+            using var frame = frames.AcquireLatest()!;
+            var destinations = new HashSet<WorldPosition>();
+            foreach (var id in ids)
+            {
+                var queued = frame.PendingOrderGuides(id);
+                NavigationChecks.Check(queued.Length == 1 && queued[0] is { } guide && destinations.Add(guide.Position),
+                    "The edge click collapsed different queued slots onto the same location.");
+            }
+            for (int tick = 0; tick < 280; tick++) world.Step();
+            NavigationChecks.Check(Poses(world).Select(p => p.Current).ToHashSet().SetEquals(destinations) &&
+                world.MovingCount == 0, "The formation did not finish in its separate slots at the map edge.");
         });
         test("Orders: invalid replacement preserves the pending queue, bounded to 32", () =>
         {

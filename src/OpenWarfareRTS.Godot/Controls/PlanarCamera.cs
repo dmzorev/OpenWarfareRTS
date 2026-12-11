@@ -16,9 +16,30 @@ internal static class PlanarCamera
     public static void Pan(Camera3D camera, Vector3 offset, Vector2 centerPixel, Vector2 mapSize)
     {
         if (GroundPoint(camera, centerPixel) is not { } center) return;
-        camera.Position += new Vector3(
-            Math.Clamp(center.X + offset.X, 0, mapSize.X) - center.X, 0,
-            Math.Clamp(center.Z + offset.Z, 0, mapSize.Y) - center.Z);
+        camera.Position += ClampPan(center, offset, mapSize);
+    }
+
+    public static Vector3 ClampPan(Vector3 center, Vector3 offset, Vector2 mapSize) => new(
+        Math.Clamp(center.X + offset.X, 0, mapSize.X) - center.X, 0,
+        Math.Clamp(center.Z + offset.Z, 0, mapSize.Y) - center.Z);
+
+    public static (RtsCursor Cursor, Vector2I Direction) EdgeCursor(Vector2I edge, Vector3 center, Vector2 mapSize,
+        Vector3 right, Vector3 down)
+    {
+        var offset = (right * edge.X + down * edge.Y).Normalized();
+        var actual = ClampPan(center, offset, mapSize);
+        if (actual.LengthSquared() < 0.00000001f) return (RtsCursor.EdgeBlocked, edge);
+        float angle = new Vector2(right.Dot(actual), down.Dot(actual)).Angle();
+        var snapped = Vector2.Right.Rotated(Mathf.Round(angle / (Mathf.Pi / 4)) * (Mathf.Pi / 4));
+        return (RtsCursor.EdgeScroll, new(Mathf.RoundToInt(snapped.X), Mathf.RoundToInt(snapped.Y)));
+    }
+
+    public static Vector2I EdgeDirection(Vector2 pixel, Rect2 view)
+    {
+        const int edge = 12;
+        if (!view.HasPoint(pixel)) return Vector2I.Zero;
+        return new(pixel.X < view.Position.X + edge ? -1 : pixel.X >= view.End.X - edge ? 1 : 0,
+            pixel.Y < view.Position.Y + edge ? -1 : pixel.Y >= view.End.Y - edge ? 1 : 0);
     }
 
     public static void ZoomAt(Camera3D camera, Vector2 pixel, float factor, float baseSize, Vector2 centerPixel, Vector2 mapSize, float elevation = 0)

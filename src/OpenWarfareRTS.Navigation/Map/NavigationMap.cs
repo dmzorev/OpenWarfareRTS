@@ -44,4 +44,6 @@ public sealed class NavigationMap(NavigationGrid grid, NavigationProfiles profil
     public void Snapshot(RuntimeArchive archive) => Planner.Snapshot(archive);
     public void WriteState(BinaryWriter writer) => Planner.WriteState(writer);
     public void WriteGroupState(BinaryWriter writer) => Planner.WriteGroupState(writer);
+    public bool HasAnchoredGroups => Planner.HasAnchoredGroups;
+    public void SnapshotAnchoredGroups(RuntimeArchive archive) => Planner.SnapshotAnchoredGroups(archive);
 }

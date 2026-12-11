@@ -397,6 +397,8 @@ public partial class Sandbox
         if (ids.Length == 0) { _notice = "Выберите допустимую цель способности."; return true; }
         _session!.Submit(CommandKind.UseAbility, point, recipients: new(ids), targetEntity: target, action: action,
             queued: click.ShiftPressed && ability.Kind is (AbilityKind.Build or AbilityKind.Capture or AbilityKind.Deploy));
+        _rtsOverlay?.Orders.Reveal();
+        if (ability.Kind == AbilityKind.Recon) RememberReconLine(ids, action, point);
         _armedCustom = null; return true;
     }
     private bool ContextCapture(EntityPose target, bool queued)

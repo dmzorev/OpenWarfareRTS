@@ -4,17 +4,6 @@ internal static class GroupDestinations
 {
     // Destination packing is in world units too; increasing terrain CellSize must not spread a crowd out.
 
-
-    internal static WorldPosition[] QueuedSlots(WorldPosition anchor, int count, int bodyExtent, int width, int depth, bool multipleLayers)
-    {
-        int pitch = Math.Max(1024, bodyExtent * 2 + 2);
-        int columns = (int)Math.Ceiling(Math.Sqrt(count));
-        return Enumerable.Range(0, count).Select(i => new WorldPosition(
-            Math.Clamp(anchor.X + (i % columns - (columns - 1) / 2) * pitch, 0, width),
-            Math.Clamp(anchor.Y + (i / columns - ((count + columns - 1) / columns - 1) / 2) * pitch, 0, depth),
-            multipleLayers ? anchor.Elevation : 0)).ToArray();
-    }
-
     internal static WorldPosition[]? Slots(NavigationGrid grid, WorldPosition anchor, int count, IReadOnlyList<Locomotor>? profiles = null, Func<WorldPosition, bool>? allowed = null)
     {
         if (count == 0) return [];

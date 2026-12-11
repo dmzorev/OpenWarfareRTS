@@ -49,6 +49,17 @@ internal static class PresentationChecks
             first.Step(commands); second.Step(commands);
             NavigationChecks.Check(first.Report() == second.Report(), "Model binding leaked into the simulation");
         });
+        test("Order line settings compile per unit and preserve the gameplay fingerprint", () =>
+        {
+            UnitCatalog Load(string visual) => UnitCatalog.Load([new("u", $"u: {{Health: {{HP: 100}}{visual}}}")]);
+            var baseline = Load("");
+            var styled = Load(", Presentation: {Model: test-model, OrderLines: {Move: '#12ab34', ForceFire: 'off'}}");
+            var lines = styled.Presentations[0].OrderLines;
+            NavigationChecks.Check(lines["Move"] == 0x12ab34ff && lines.ContainsKey("ForceFire") && lines["ForceFire"] is null &&
+                styled.Summary == baseline.Summary, "Order line styling must be local visual data.");
+            NavigationChecks.Reject<ContentException>(() => Load(", Presentation: {Model: test-model, OrderLines: {Unknown: 'off'}}"));
+            NavigationChecks.Reject<ContentException>(() => Load(", Presentation: {Model: test-model, OrderLines: {Move: '#12ab3'}}"));
+        });
         test("Movement, independent weapon aim, firing and two states coexist", () =>
         {
             var type = Unit(); using var world = new SimulationWorld([type], 10000, 10000);

@@ -18,7 +18,7 @@ bunker:
   Transport: { Accepts: [infantry], Slots: 4, FireFromInside: true }
   Armaments:
     Mounts:
-      cannon: { Weapon: cannon }
+      cannon: { Weapon: cannon, TurnRate: 30 }
       machinegun: { Weapon: autocanon }
       missiles:
         Weapon: missile

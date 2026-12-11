@@ -28,7 +28,10 @@
           Cursor: grenade,
           Icon: res://assets/units/rifleman.png,
         }
-  Presentation: { Model: infantry-rifleman, Name: Пехотинец с автоматом }
+  Presentation:
+    Model: infantry-rifleman
+    Name: Пехотинец с автоматом
+    OrderLines: { grenade: "#ff8678" }
 
 rifleman:
   Inherits: ^rifleman

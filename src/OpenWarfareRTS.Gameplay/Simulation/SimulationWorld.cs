@@ -302,11 +302,14 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             throw new ArgumentException("This world has no navigation layer.", batchArgument);
     }
 
-    public void CopyPoses(Span<EntityPose> destination)
+    public void CopyPoses(Span<EntityPose> destination) => CopyPoses(destination, null);
+
+    internal void CopyPoses(Span<EntityPose> destination, FrameExchange.OrderGuideBuffer? pendingGuides)
     {
         ThrowIfDisposed();
         if (_failed) throw new InvalidOperationException("An interrupted world cannot publish a frame.");
         if (destination.Length < Count) throw new ArgumentException("Destination is too small.", nameof(destination));
+        pendingGuides?.Clear();
         int weaponOffset = 0;
         for (int i = 0; i < Count; i++)
         {
@@ -385,6 +388,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 new(entityOrders.ActiveOrder.Kind, entityOrders.OrderPhase,
                     entityOrders.HasOrder && (entityOrders.ActiveOrder.GlobalRoute || entityOrders.ActiveOrder.Kind is UnitActionKind.AttackMove or UnitActionKind.Patrol or UnitActionKind.ForceFire) ? entityOrders.ActiveOrder.Position : entityMotion.Target, entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Build or UnitActionKind.UpgradeSupport or UnitActionKind.Capture or UnitActionKind.Pickup ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget, entityOrders.PendingOrders?.Count ?? 0, entityCombat.WeaponReadyTick, capture.Progress, capture.Duration), health, weaponOffset, entityCombat.Weapons.Length, GroundMovement.IsStranded(entity), rally.HasRally, rally.Rally, carrier, construction, entityOrders.AutoBuild, supply, upgrade, captureTarget)
                 { Stance = entityOrders.Stance, RallyTarget = rally.RallyTarget, Cloaked = IsOpticallyConcealed(entity), UnderBridge = underBridge, Emitter = ReadEmitterVisual(entity), QuarterTurns = type.Footprint is not null ? RotationOf(entity) : 0, Transformation = transformation,
+                    Guide = ReadOrderGuide(entity, entityIdentity.Id, entityOrders, entityMotion.Target, supply),
                     Submergence = ProjectSubmergence(entity), ExternalCargo = externalCargo, Transit = ReadTransitPose(entityIdentity.Id),
                     TransitEndpoint = ReadTransitEndpointPose(entityIdentity.Id, type),
                     CargoDrop = drop,
@@ -394,6 +398,9 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                     EscortReturning = _escortSorties.Count != 0 && _escortSorties.TryGetValue(entityIdentity.Id, out var sortie) &&
                         sortie.Phase is SortiePhase.Returning or SortiePhase.Reloading,
                     Flight = IsAircraft(entity) ? new(entity.Get<FlightState>().Phase, entity.Get<FlightState>().Ammo, type.Flight!.Ammo, entity.Get<FlightState>().Base, entity.Get<FlightState>().Slot, !docked && Airborne(entity)) : default };
+            if (pendingGuides is not null && (entityOrders.PendingOrders is { Count: > 0 } ||
+                entityOrders.HasOrder && entityOrders.ActiveOrder.PatrolRoute is { Count: > 1 }))
+                CopyPendingOrderGuides(entityIdentity.Id, entityOrders, destination[i].Guide, pendingGuides);
             weaponOffset += entityCombat.Weapons.Length;
         }
     }
@@ -642,7 +649,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
 
     private void RejectAction(EntityId id = default) => EmitEvent(new(Tick, WorldEventKind.ActionUnavailable, id));
 
-    private void DestroyIndex(int index, bool wreck = true, bool replacing = false)
+    private void DestroyIndex(int index, bool wreck = true, bool replacing = false, NavigationGrid? collapsedDeckSurface = null)
     {
         var actor = _entityHandles[index];
         var id = actor.Get<EntityIdentity>().Id;
@@ -676,7 +683,22 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         RemoveSupply(_entityHandles[index], actor.Get<EntityIdentity>());
         CancelUpgrade(actor, restoreNeutral: false);
         bool stamped = _footprints.Remove(id);
-        if (!replacing) EmitEvent(new(Tick, wreck ? WorldEventKind.Destroyed : WorldEventKind.Removed, id, _entityHandles[index].Get<SpatialState>().Position, _entityHandles[index].Get<EntityIdentity>().Type, Owner: _entityHandles[index].Get<OwnershipState>().Owner) { QuarterTurns = RotationOf(actor) });
+        if (!replacing)
+        {
+            var destroyed = _entityHandles[index];
+            var spatial = destroyed.Get<SpatialState>();
+            var support = wreck && _navigation is not null && IsOnMap(destroyed)
+                ? collapsedDeckSurface ?? GroundGrid(spatial.Position) : null;
+            int? landing = collapsedDeckSurface?.SurfaceElevationAt(spatial.Position);
+            EmitEvent(new(Tick, wreck ? WorldEventKind.Destroyed : WorldEventKind.Removed, id, spatial.Position,
+                destroyed.Get<EntityIdentity>().Type, Owner: destroyed.Get<OwnershipState>().Owner)
+            {
+                QuarterTurns = RotationOf(actor),
+                Destruction = wreck ? new(spatial.Previous, destroyed.Get<PresentationState>().BodyFacing, Airborne(destroyed),
+                    support?.TerrainAt(spatial.Position), UnderBridge(destroyed), ProjectSubmergence(destroyed).Depth,
+                    landing < spatial.Position.Elevation ? landing : null) : null
+            });
+        }
         _economy.InvalidatePower();
         _conditionGrants?.RemoveEntity(id);
         if (!replacing) _sensors?.Grants.Remove(id);
@@ -687,7 +709,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         if (!replacing && stamped && _baseGrid is not null) CommitGrid(ComposeFootprints(_baseGrid));
     }
 
-    private bool SetTarget(int index, WorldPosition position, bool requireMove = false, bool preservePursuitRoute = false)
+    private bool SetTarget(int index, WorldPosition position, bool requireMove = false, bool preservePursuitRoute = false,
+        bool keepGroupSlot = false)
     {
         ref var entity = ref _entityHandles[index];
         ref var entitySpatial = ref entity.Get<SpatialState>();
@@ -723,7 +746,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 NavigationDestinationTicks += Stopwatch.GetTimestamp() - started;
                 NavigationDestinationQueries++;
             }
-            if (!found)
+            if (!found || keepGroupSlot && (resolved.X != position.X || resolved.Y != position.Y))
             { EmitEvent(new(Tick, WorldEventKind.NoRoute, entityIdentity.Id, position, entityIdentity.Type)); return false; }
             if (resolved != position)
             {

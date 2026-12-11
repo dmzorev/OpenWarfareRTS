@@ -12,6 +12,58 @@ internal static class WeaponChecks
     private static WeaponPose[] Mounts(SimulationWorld world) { var poses = new WeaponPose[world.WeaponCount]; world.CopyWeaponPoses(poses); return poses; }
     public static void Run(Action<string, Action> test)
     {
+        test("Weapons: uphill arc clears the slope at the muzzle", () =>
+        {
+            const int size = 1024, width = 12, depth = 8, rise = 312, crest = 6;
+            var columns = Enumerable.Range(0, width * depth).Select(i => i % width).ToArray();
+            var grid = new NavigationGrid(width, depth,
+                surface: columns.Select(x => new SurfaceSample(x < crest ? x * rise + rise / 2 : crest * rise)),
+                rises: columns.Select(x => new SurfaceRise(x < crest ? rise : 0, 0)));
+            var start = new WorldPosition(3 * size + 256, 4 * size);
+            start = start with { Elevation = grid.SurfaceElevationAt(start) };
+            var aim = new WorldPosition(9 * size, start.Y, crest * rise);
+            var weapon = new WeaponDefinition(8192, 8192, 10, 100, windupTicks: 0, projectile: ProjectileKind.Cannon,
+                projectileSpeed: 320, trajectory: ProjectileTrajectory.Arc, trajectoryHeight: 4096);
+            using var world = new SimulationWorld([new("howitzer", 100, ["idle", "fire"], weapon: weapon, body: BodyShape.Circle(850), movable: false)],
+                width * size, depth * size, navigationGrid: grid);
+            var gun = world.AddInitialUnit(0, start, 1);
+            world.Step([new(1, 0, 1, CommandKind.ForceFire, gun, Position: aim)]);
+            var fired = world.Events.ToArray().Single(e => e.Kind == WorldEventKind.WeaponFired);
+            NavigationChecks.Check(start.Elevation + 128 < grid.SurfaceElevationAt(fired.SourcePosition) &&
+                fired.SourcePosition.Elevation >= grid.SurfaceElevationAt(fired.SourcePosition) + 128,
+                "The fixture must put the uphill hull edge into the terrain before adding muzzle clearance.");
+            WorldEvent? impact = null;
+            while (impact is null && world.ProjectileCount > 0 && world.Tick < 90)
+            {
+                world.Step();
+                foreach (var e in world.Events)
+                    if (e.Kind == WorldEventKind.ProjectileImpact) impact = e;
+            }
+            NavigationChecks.Check(impact?.Position == fired.Position, "The uphill shot must clear its slope and reach the commanded point.");
+        });
+        test("Weapons: hitscan scatter samples each ray and can miss the ordered target", () =>
+        {
+            var weapon = new WeaponDefinition(8192, 8192, 5, 1000, windupTicks: 0, burst: 8, burstIntervalTicks: 1,
+                scatterRadius: 1024);
+            using var world = new SimulationWorld([Armed("rifle", weapon, movable: false), new("small-target", 100, body: BodyShape.Circle(32))],
+                16384, 16384);
+            var aim = new WorldPosition(8192, 8192);
+            world.AddInitialUnit(0, new(2048, aim.Y), 1);
+            var target = world.AddInitialUnit(1, aim, 2);
+            var shots = new List<WorldEvent>();
+            world.Step([Attack(world)]);
+            for (int i = 0; i < weapon.Burst; i++)
+            {
+                foreach (var e in world.Events)
+                    if (e.Kind == WorldEventKind.WeaponFired) shots.Add(e);
+                world.Step();
+            }
+            int hitCount = shots.Count(e => e.Impact?.Entity == target);
+            NavigationChecks.Check(shots.Count == weapon.Burst && shots.Select(e => e.Position).Distinct().Count() == weapon.Burst &&
+                shots.All(e => MovementMath.DistanceSquared(e.Position, aim) <= 1024L * 1024) && hitCount < shots.Count &&
+                Pose(world, target.Value).Health == 100 - hitCount * weapon.Damage,
+                "Scatter must change each ray and apply damage only on contact.");
+        });
         test("Weapons: impact contact survives a lethal shot and follows viewer visibility", () =>
         {
             var rifle = new WeaponDefinition(8192, 8192, 20, 100, windupTicks: 0);
@@ -220,11 +272,12 @@ internal static class WeaponChecks
                     : world.Events.ToArray().Any(e => e.Kind == WorldEventKind.WeaponFired)), "Wrong damage or target eligibility: " + id);
             }
         });
-        test("Weapons: artillery scatter and salvo fan keep their sampled destinations through snapshot and target removal", () =>
+        foreach (var trajectory in new[] { ProjectileTrajectory.Planar, ProjectileTrajectory.Direct, ProjectileTrajectory.Ballistic })
+        test($"Weapons: {trajectory} scatter and salvo fan keep their sampled destinations through snapshot and target removal", () =>
         {
             const int radius = 680;
             var weapon = new WeaponDefinition(16000, 16000, 25, 1000, 0, projectile: ProjectileKind.Missile,
-                projectileSpeed: 440, burst: 4, burstIntervalTicks: 2, trajectory: ProjectileTrajectory.Ballistic,
+                projectileSpeed: 440, burst: 4, burstIntervalTicks: 2, trajectory: trajectory,
                 homing: false, scatterRadius: radius, launchFan: 500);
             var target = new WorldPosition(12288, 8192);
             SimulationWorld Create()
@@ -265,6 +318,37 @@ internal static class WeaponChecks
                 "The salvo did not select four distinct points inside the spread disk.");
             NavigationChecks.Check(impacts.Count == 4 && impacts.ToHashSet().SetEquals(points),
                 "A missile stopped following its original sampled point after the target was removed.");
+        });
+        test("Weapons: direct guided missiles can combine vertical launch scatter and salvo fan", () =>
+        {
+            var weapon = WeaponCatalog.Load([new("direct launch",
+                "salvo: {Weapon: {Projectile: Missile, Trajectory: Direct, Range: 8192, VerticalLaunchTicks: 3, ScatterRadius: 400, LaunchFan: 650, Burst: 2, WindupTicks: 0}}")]).Weapons["salvo"];
+            SimulationWorld Create()
+            {
+                var world = new SimulationWorld([Armed("launcher", weapon, movable: false), new("target", 100)], 16384, 16384);
+                world.AddInitialUnit(0, new(2048, 8192), 1);
+                world.AddInitialUnit(1, new(8192, 8192), 2);
+                return world;
+            }
+            using var world = Create();
+            world.Step([Attack(world)]);
+            using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
+            var samples = new ProjectilePose[2];
+            world.CopyProjectilePoses(samples);
+            var origin = samples[0].Current;
+            int first = 0, second = 0;
+            for (int tick = 2; tick <= 7; tick++)
+            {
+                world.Step(); restored.Step();
+                NavigationChecks.Check(world.Report() == restored.Report(), "The direct launcher diverged after recovery.");
+                world.CopyProjectilePoses(samples);
+                if (tick <= 4)
+                    NavigationChecks.Check(samples[0].Current.X == origin.X && samples[0].Current.Y == origin.Y &&
+                        samples[0].Current.Elevation > samples[0].Previous.Elevation, "A vertical stage moved sideways or failed to climb.");
+                if (tick == 5) first = samples[0].Current.Y - samples[0].Previous.Y;
+                if (tick == 7) second = samples[1].Current.Y - samples[1].Previous.Y;
+            }
+            NavigationChecks.Check(first < 0 && second > 0, "The direct guided missiles must fan out after leaving the launcher.");
         });
         test("Weapons: Trajectory chooses direct or planar flight and supports legacy YAML", () =>
         {

@@ -16,6 +16,11 @@ internal sealed partial class TerrainRoutePlanner
     private SharedRouteTree? _groupTree;
     private readonly Dictionary<int, SharedRouteTree> _weightedTrees = new();
     private int _groupRoot;
+    private const int AnchoredTreeCapacity = 8;
+    private const int AnchoredTreeBuildsPerTick = 4;
+    private readonly Dictionary<(int Profile, int Root), SharedRouteTree> _anchoredTrees = [];
+    private readonly Queue<(int Profile, int Root)> _anchoredTreeOrder = [];
+    internal bool HasAnchoredGroups => _anchoredTreeOrder.Count != 0;
 
     internal NavigationGrid Grid { get; private set; }
     internal bool UsesWeightedRoutes => _weighted is not null;
@@ -65,6 +70,8 @@ internal sealed partial class TerrainRoutePlanner
         Grid = grid;
         _plainResolver = null;
         ResetGroup(_groupRoot);
+        _anchoredTrees.Clear();
+        _anchoredTreeOrder.Clear();
     }
 
     internal int Profile(int unitType) => _profileIndices[unitType];
@@ -196,6 +203,39 @@ internal sealed partial class TerrainRoutePlanner
         return turns is null ? null : WeightedRoute(turns, target);
     }
 
+    // A leg is rooted at its own formation destination on this grid revision.
+    // Profile and root can also be reused by distinct cohorts headed to the same area.
+    internal bool TryAnchoredRoute(int unitType, Locomotor locomotor, WorldPosition anchor, int start, int goal,
+        WorldPosition target, bool build, out WorldPosition[]? points, CancellationToken token)
+    {
+        points = null;
+        int profile = UsesWeightedRoutes ? Profile(unitType) : -1;
+        int root = UsesWeightedRoutes ? Resolver(unitType, locomotor).NodeAt(anchor, token) : Grid.CellAt(anchor);
+        if (root < 0 || (UsesWeightedRoutes ? !CanReach(profile, root, goal, token) : Grid.IsBlocked(root))) root = goal;
+        var key = (profile, root);
+        if (!_anchoredTrees.TryGetValue(key, out var tree))
+        {
+            if (!build || GroupBuilds >= AnchoredTreeBuildsPerTick) return false;
+            tree = AddAnchoredTree(key, token);
+            GroupBuilds++;
+            GroupVisitedCells += tree.VisitedCells;
+        }
+        var turns = tree.Route(start, goal, token);
+        if (turns is not null) points = UsesWeightedRoutes ? WeightedRoute(turns, target) : PointRoute(turns, target);
+        return true;
+    }
+
+    private SharedRouteTree AddAnchoredTree((int Profile, int Root) key, CancellationToken token)
+    {
+        var tree = key.Profile < 0 ? new SharedRouteTree(Grid, key.Root, token) :
+            new SharedRouteTree(Grid, key.Root, token, _weighted!.ProfileAt(key.Profile), _weighted.Geometry(key.Profile));
+        if (_anchoredTreeOrder.Count == AnchoredTreeCapacity)
+            _anchoredTrees.Remove(_anchoredTreeOrder.Dequeue());
+        _anchoredTrees.Add(key, tree);
+        _anchoredTreeOrder.Enqueue(key);
+        return tree;
+    }
+
     private WorldPosition[] PointRoute(ReadOnlySpan<int> cells, WorldPosition target)
     {
         var points = new WorldPosition[Math.Max(1, cells.Length)];
@@ -228,6 +268,12 @@ internal sealed partial class TerrainRoutePlanner
         {
             writer.Write(pair.Key);
             writer.Write(pair.Value.Grid.Revision);
+        }
+        if (HasAnchoredGroups)
+        {
+            writer.Write(-42);
+            writer.Write(_anchoredTreeOrder.Count);
+            foreach (var (profile, root) in _anchoredTreeOrder) { writer.Write(profile); writer.Write(root); }
         }
     }
 }

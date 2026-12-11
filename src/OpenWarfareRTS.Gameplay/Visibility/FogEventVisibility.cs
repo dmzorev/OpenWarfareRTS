@@ -18,6 +18,7 @@ public sealed record FogEventVisibility(IReadOnlyList<uint> Players, ulong Audie
         return value with { Entity = entity ? value.Entity : default, UnitType = entity ? value.UnitType : -1,
             TargetEntity = target ? value.TargetEntity : default, SourcePosition = entity ? value.SourcePosition : default,
             Hover = entity && target ? value.Hover : default, Departure = entity ? value.Departure : default,
-            Impact = (Impacts & (1ul << slot)) != 0 ? value.Impact : null, Visibility = null };
+            Impact = (Impacts & (1ul << slot)) != 0 ? value.Impact : null,
+            Destruction = entity ? value.Destruction : null, Outlet = entity ? value.Outlet : 0, Visibility = null };
     }
 }

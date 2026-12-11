@@ -41,9 +41,10 @@ public sealed partial class SimulationWorld
         return new(Tick, actor.Get<EntityIdentity>().Id, origin, body, facing);
     }
 
-    private WorldPosition ScatterImpact(WorldPosition target, int radius, long projectileId, EntityId source)
+    private WorldPosition ScatterImpact(WorldPosition target, WeaponDefinition weapon, ulong shotKey, EntityId source, bool airborne)
     {
-        var random = new DeterministicRandom(_random.State ^ (ulong)projectileId ^ ((ulong)source.Value << 32));
+        var random = new DeterministicRandom(_random.State ^ shotKey ^ ((ulong)source.Value << 32));
+        int radius = weapon.ScatterRadius;
         int minX = Math.Max(-radius, -target.X), maxX = Math.Min(radius, Width - 1 - target.X);
         int minY = Math.Max(-radius, -target.Y), maxY = Math.Min(radius, Depth - 1 - target.Y);
         if (minX > maxX || minY > maxY) return target;
@@ -56,7 +57,9 @@ public sealed partial class SimulationWorld
             y = minY + random.NextInt(maxY - minY + 1);
         } while (x * x + y * y > radius * radius);
         var point = target with { X = target.X + x, Y = target.Y + y };
-        return _baseGrid is { } grid ? point with { Elevation = grid.SurfaceElevationAt(point) + 128 } : point;
+        if (airborne || _navigation is null) return point;
+        var grid = GroundGrid(target);
+        return WeaponPoint(point with { Elevation = grid.SurfaceElevationAt(point) }, weapon);
     }
 
     private static FacingDirection FanDirection(WeaponDefinition weapon, int remaining, FacingDirection aim)
@@ -190,7 +193,9 @@ public sealed partial class SimulationWorld
         if (shot.Forced && !IsVisible(shot.Owner, shot.Target)) return true;
         if (shot.Weapon.TrackRadar && !IsVisible(shot.Owner, shot.Target) &&
             !RadarTracksAircraft(shot.Owner, shot.Target, shot.Weapon.MinimumContact)) return false;
-        if (Tick - shot.BornTick <= Math.Max(HomingLaunchTicks, shot.Weapon.VerticalLaunchTicks)) return true;
+        int launchTicks = shot.Weapon is { HasFlightProfile: true, ScatterRadius: 0, LaunchFan: 0 }
+            ? Math.Max(HomingLaunchTicks, shot.Weapon.VerticalLaunchTicks) : shot.Weapon.VerticalLaunchTicks + HomingLaunchTicks;
+        if (Tick - shot.BornTick <= launchTicks) return true;
         var entity = _entityHandles[target];
         var aim = TargetContact(target, shot.Position);
         if (!IsBridge(shot.Target)) aim = aim with { Elevation = entity.Get<SpatialState>().Position.Elevation };
@@ -207,7 +212,12 @@ public sealed partial class SimulationWorld
     private WorldPosition ProjectileStep(ProjectileState shot)
     {
         var weapon = shot.Weapon;
-        if (weapon.VerticalLaunchTicks > 0) return ProfileStep(shot, shot.Remaining);
+        long age = Tick - shot.BornTick - weapon.VerticalLaunchTicks;
+        if (weapon.VerticalLaunchTicks > 0 && age <= 0)
+        {
+            int rise = VerticalLaunchHeight(weapon);
+            return shot.Position with { Elevation = shot.LaunchElevation + (int)(rise * (Tick - shot.BornTick) / weapon.VerticalLaunchTicks) };
+        }
         int budget = Math.Min(shot.Remaining, weapon.ProjectileSpeed);
         var facing = shot.FanDirection != default ? shot.FanDirection : shot.Departure.MountFacing;
         if (weapon.BowLaunch && Tick - shot.BornTick <= 2 && facing != default)
@@ -224,7 +234,8 @@ public sealed partial class SimulationWorld
             return new(Math.Clamp(shot.Position.X + direction.X * step / 65536, 0, Width - 1),
                 Math.Clamp(shot.Position.Y + direction.Y * step / 65536, 0, Depth - 1), shot.Position.Elevation);
         }
-        if (weapon.Homing && Tick - shot.BornTick <= HomingLaunchTicks && facing != default)
+        if (weapon.Homing && age <= HomingLaunchTicks && facing != default &&
+            (weapon.VerticalLaunchTicks == 0 || !weapon.HasFlightProfile))
         {
             var heading = AirMovement.Direction(AirMovement.Heading(facing.X, facing.Y));
             bool nearGround = shot.Position.Elevation < GroundHeight(shot.Position) + 384;
@@ -232,8 +243,13 @@ public sealed partial class SimulationWorld
                 Math.Clamp(shot.Position.Y + heading.Y * budget / 65536, 0, Depth - 1),
                 shot.Position.Elevation + (weapon.SpatialTrajectory && nearGround ? Math.Min(96, budget / 3) : 0));
         }
-        return weapon.HasFlightProfile ? ProfileStep(shot, shot.Remaining) : weapon.SpatialTrajectory || _underpassNavigation is not null
-            ? SpatialStep(shot.Position, shot.Destination, budget) : StepTowards(shot.Position, shot.Destination, budget);
+        if (weapon.HasFlightProfile) return ProfileStep(shot, shot.Remaining);
+        bool spatial = weapon.SpatialTrajectory || _underpassNavigation is not null;
+        var next = spatial ? SpatialStep(shot.Position, shot.Destination, budget) : StepTowards(shot.Position, shot.Destination, budget);
+        if (weapon.LaunchFan == 0 || age > 6 || next == shot.Destination) return next;
+        int horizontal = ProjectileTravel(shot.Position, next, spatial: false);
+        next = FanStep(shot, next, horizontal, (int)age);
+        return spatial ? SpatialStep(shot.Position, next, budget) : next;
     }
     private EntityId TraceProjectileHit(WeaponDefinition weapon, EntityId source, uint owner,
         WorldPosition from, WorldPosition to, bool swept, out int fraction, EntityId forcedTarget = default)
@@ -305,7 +321,12 @@ public sealed partial class SimulationWorld
                 int previousTravel = shot.BornTick == Tick ? 0 :
                     travelled - Math.Max(1, ProjectileTravel(previous, current, shot.Weapon.SpatialTrajectory));
                 launchProjection = new(launch.Origin, launch.Origin.Elevation - shot.Departure.Origin.Elevation,
-                    Weight(previousTravel), Weight(travelled));
+                    Weight(previousTravel), Weight(travelled))
+                {
+                    LaunchTangent = shot.Weapon.Trajectory == ProjectileTrajectory.Arc ||
+                                    shot.Weapon is { Projectile: ProjectileKind.Cannon, Trajectory: ProjectileTrajectory.Direct }
+                        ? shot.Weapon.LaunchTangent(launch.Origin, shot.Destination) : null
+                };
                 float Weight(int distance)
                 {
                     float fraction = Math.Clamp((float)distance / launch.Distance, 0, 1);
@@ -347,12 +368,13 @@ public sealed partial class SimulationWorld
             writer.Write(shot.UnitType); writer.Write(shot.Mount); writer.Write(shot.Remaining); writer.Write(shot.InitialDistance);
             writer.Write(shot.Position.X); writer.Write(shot.Position.Y); writer.Write(shot.Position.Elevation);
             writer.Write(shot.Destination.X); writer.Write(shot.Destination.Y); writer.Write(shot.Destination.Elevation);
-            if (shot.Weapon.HasFlightProfile) writer.Write(shot.LaunchElevation);
+            if (shot.Weapon.HasFlightProfile || shot.Weapon.VerticalLaunchTicks != 0) writer.Write(shot.LaunchElevation);
             if (shot.Weapon.LaunchFan > 0 || shot.Weapon.BowLaunch) { writer.Write(shot.FanDirection.X); writer.Write(shot.FanDirection.Y); }
             if (shot.Weapon.Interceptable is not null) writer.Write(shot.Health);
             if (shot.Weapon.TrackRadar) writer.Write(shot.InterceptTarget);
             if (shot.Forced) writer.Write(-44);
-            if (shot.Weapon.Homing && Tick - shot.BornTick <= HomingLaunchTicks)
+            if (shot.Weapon.Homing && Tick - shot.BornTick <=
+                HomingLaunchTicks + (shot.Weapon.HasFlightProfile ? 0 : shot.Weapon.VerticalLaunchTicks))
             {
                 var heading = shot.FanDirection != default ? shot.FanDirection : shot.Departure.MountFacing;
                 writer.Write(heading.X); writer.Write(heading.Y);

@@ -18,7 +18,7 @@ public sealed partial class SimulationWorld
         RequireCompletedBoundary(); CheckSnapshotMechanics();
         string hash = Report().StateHash;
         _snapshotOrigin ??= hash;
-        int extensionVersion = _types.Any(type => type.Weapons.Any(mount => mount.Outlets is { Count: > 0 })) ? 27 :
+        int extensionVersion = HasAnchoredGroupState() ? 28 : _types.Any(type => type.Weapons.Any(mount => mount.Outlets is { Count: > 0 })) ? 27 :
             _types.Any(type => type.Locomotor.Drive.HasValue) ? DriveSnapshotVersion() :
             _projectiles.Any(shot => shot.LaunchSubmergence != 0) ? 24 :
             _types.Any(type => type.Abilities.Any(ability => ability.Kind == AbilityKind.ActiveSonar)) ? 23 :
@@ -59,7 +59,7 @@ public sealed partial class SimulationWorld
         if (!reader.ReadBytes(13).AsSpan().SequenceEqual(new byte[] { 12, (byte)'O', (byte)'R', (byte)'T', (byte)'S', (byte)'-', (byte)'R', (byte)'U', (byte)'N', (byte)'T', (byte)'I', (byte)'M', (byte)'E' }))
             throw new InvalidDataException("Unknown runtime snapshot format.");
         int version = reader.ReadInt32();
-        if (version is < 1 or > 27) throw new InvalidDataException("Unknown runtime snapshot format.");
+        if (version is < 1 or > 28) throw new InvalidDataException("Unknown runtime snapshot format.");
         int length = reader.ReadInt32(); byte[] digest = reader.ReadBytes(32);
         if (length < 130 || length > MaximumSnapshotBytes || length != stream.Length - stream.Position ||
             !CryptographicOperations.FixedTimeEquals(digest, SHA256.HashData(snapshot[^length..])))
@@ -240,6 +240,11 @@ public sealed partial class SimulationWorld
         {
             if (a.Reading) RestoreDroneHangars(a.Reader!); else WriteDroneHangars(a.Writer!);
         }
+        if (orderVersion >= 28)
+        {
+            _navigation?.SnapshotAnchoredGroups(a);
+            _underpassNavigation?.SnapshotAnchoredGroups(a);
+        }
         if (a.Reading)
         {
             _production.InvalidateProducerOrder(); _economy.InvalidatePower(); _orderDirty = true;
@@ -247,6 +252,18 @@ public sealed partial class SimulationWorld
             RebuildMotionIndex();
             if (version >= 11) RestoreMunitionRadar();
         }
+    }
+
+    private bool HasAnchoredGroupState()
+    {
+        if (_navigation?.HasAnchoredGroups == true || _underpassNavigation?.HasAnchoredGroups == true) return true;
+        for (int i = 0; i < Count; i++)
+        {
+            ref var orders = ref _entityHandles[i].Get<OrderState>();
+            if (orders.ActiveOrder.GroupAnchor.HasValue || orders.SuspendedOrder?.GroupAnchor.HasValue == true ||
+                orders.PendingOrders?.Any(order => order.GroupAnchor.HasValue) == true) return true;
+        }
+        return false;
     }
 
     private int OrderSnapshotVersion()
@@ -283,6 +300,8 @@ public sealed partial class SimulationWorld
         if (orderVersion >= 15) order = [.. order, .. patrol];
         string[] omitted = globalRoutes ? [] : ["GlobalRoute"];
         if (orderVersion < 15) omitted = [.. omitted, .. patrol];
+        if (orderVersion >= 28) order = [.. order, "GroupAnchor"];
+        else omitted = [.. omitted, "GroupAnchor"];
         a.LayoutOmitting<UnitOrder>(omitted, order);
         string[] orders = ["ActiveOrder", "SuspendedOrder", "HasOrder", "AutoBuild", "OrderPhase", "PendingOrders", "CombatTarget", "OrderStarted"];
         string[] stanceFields = ["Stance", "DefenseOrigin", "LastAnchor", "Attackers", "ProtectedAttackers"];

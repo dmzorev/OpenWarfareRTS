@@ -208,7 +208,13 @@ public sealed partial class SimulationWorld
         CommitGrid(ComposeFootprints(_baseGrid!), bridgeChanged: true, collapseVictims: occupants.ToHashSet());
         EmitEvent(new(Tick, WorldEventKind.BridgeCollapsed, id, point, type));
         foreach (var occupant in occupants)
-            if (_indices.TryGetValue(occupant, out int index)) DestroyIndex(index);
+            if (_indices.TryGetValue(occupant, out int index))
+            {
+                var location = _entityHandles[index].Get<SpatialState>().Position;
+                var surface = TryGetUnderpass(location, out var span) && span.Bridge == id
+                    ? _underpassNavigation!.Grid : _navigation!.Grid;
+                DestroyIndex(index, collapsedDeckSurface: surface);
+            }
     }
 
     private void ReopenBridge(EntityId id, Entity bridge)

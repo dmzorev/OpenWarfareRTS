@@ -31,10 +31,58 @@ tank:
   Health: { HP: 200 }
   Movement: { Locomotor: tracked-tank }
   Body: { Radius: 850 }
+  Guard: { Radius: 0 }
+  Armaments:
+    Mounts:
+      main: { Weapon: tank-cannon, FireWhileMoving: true, TurnRate: 22 }
+  Presentation: { Model: tank, Animations: [idle, move, fire], Name: Танк }
+target-tank:
+  Inherits: tank
+  -Armaments:
 apc:
   Health: { HP: 150 }
   Movement: { Locomotor: vehicle }
   Body: { Radius: 800 }
+  Guard: { Radius: 0 }
+  Presentation: { Model: apc, Animations: [idle, move, fire], Name: Гусеничный БТР }
+  Armaments:
+    Mounts:
+      main: { Weapon: light-turret, FireWhileMoving: true, TurnRate: 31 }
+radar-buggy:
+  Inherits: apc
+  Health: { HP: 95 }
+  Body: { Radius: 570 }
+  Presentation: { Model: radar-buggy, Name: Разведывательный багги }
+amphibious-apc:
+  Inherits: apc
+  Movement: { Locomotor: amphibious }
+  Presentation: { Name: Плавающий БТР }
+tank-mixed:
+  Inherits: tank
+  Presentation: { Model: tank-mixed, Name: Танк с автоматическими пушками }
+  Armaments:
+    Mounts:
+      main:
+        Weapon: quad-turret
+        FireWhileMoving: true
+        TurnRate: 25
+        Outlets:
+          - { Offset: [-158, 1075, 1061] }
+          - { Offset: [158, 1075, 1061] }
+          - { Offset: [-158, 1027, 907] }
+          - { Offset: [158, 1027, 907] }
+tiltrotor:
+  Health: { HP: 100 }
+  Body: { Radius: 410 }
+  Movement: { Locomotor: infantry }
+  Aircraft: { Mode: Hover, Speed: 108, CruiseAltitude: 3200, VerticalSpeed: 128, Categories: [air, helicopter, tiltrotor] }
+  Presentation: { Model: tiltrotor, Animations: [idle, move], Name: Конвертоплан }
+fighter:
+  Health: { HP: 130 }
+  Body: { Radius: 410 }
+  Movement: { Locomotor: infantry }
+  Aircraft: { Mode: ForwardFlight, Speed: 155, MinimumSpeed: 115, CruiseAltitude: 3700, Categories: [air, plane] }
+  Presentation: { Model: fighter, Animations: [idle, move], Name: Истребитель }
 engineer:
   Health: { HP: 150 }
   Movement: { Locomotor: vehicle }
@@ -47,10 +95,11 @@ ridge-cannon:
   Presentation: { Model: ridge-cannon, Animations: [idle, move, fire] }
   Armaments:
     Mounts:
-      main: { Weapon: ridge-direct }
+      main: { Weapon: ridge-direct, FireWhileMoving: false, TurnRate: 22 }
 ridge-howitzer:
   Inherits: ridge-cannon
+  Movement: { Enabled: true, Locomotor: vehicle }
   Presentation: { Model: ridge-howitzer }
   Armaments:
     Mounts:
-      main: { Weapon: ridge-arc }
+      main: { Weapon: ridge-arc, TurnRate: 12 }

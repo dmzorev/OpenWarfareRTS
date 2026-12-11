@@ -42,6 +42,7 @@ public partial class Sandbox
             UseColors = true, Mesh = new PlaneMesh { Size = new(2, 2), Material = material } } };
         AddChild(_selectionRing);
         _rtsOverlay = new();
+        _rtsOverlay.Orders.Style = _orderLineStyle;
         var annotations = new CanvasLayer { Layer = 1 };
         AddChild(annotations);
         annotations.AddChild(_rtsOverlay.WorldAnnotations);
@@ -163,6 +164,7 @@ public partial class Sandbox
             return false;
         }
         _session!.AttackContact(new EntitySet(ids), CommandOwner, contact.Id, queued);
+        _rtsOverlay?.Orders.Reveal();
         _notice = "";
         return true;
     }
@@ -454,6 +456,7 @@ public partial class Sandbox
         if (kind == UnitActionKind.Pickup)
         {
             if (!_selectionPoses.TryGetValue(target, out var vehicle) || PickupCarrier(vehicle) is not { Value: > 0 } pickup) return false;
+            _rtsOverlay?.Orders.Reveal();
             _session.Issue(new(kind, new EntitySet([pickup]), Target: target, Queued: queued));
             return true;
         }
@@ -462,6 +465,7 @@ public partial class Sandbox
             if (!_selectionPoses.TryGetValue(target, out var carrier)) return false;
             var boarding = Controlled().Where(id => CanBoard(id, carrier)).ToArray();
             if (boarding.Length == 0) return false;
+            _rtsOverlay?.Orders.Reveal();
             _session.Issue(new(kind, new EntitySet(boarding), Target: target, Queued: queued));
             return true;
         }
@@ -469,6 +473,7 @@ public partial class Sandbox
         {
             var carriers = SelectedTransports();
             if (carriers.Length == 0) return false;
+            _rtsOverlay?.Orders.Reveal();
             _session.Issue(new(kind, new EntitySet(carriers), point, Queued: queued));
             return true;
         }
@@ -477,6 +482,7 @@ public partial class Sandbox
             if (!_selectionPoses.TryGetValue(target, out var station)) return false;
             var serviced = Controlled().Where(id => CanServiceAt(_selectionPoses[id], station)).ToArray();
             if (serviced.Length == 0) return false;
+            _rtsOverlay?.Orders.Reveal();
             _session.Issue(new(kind, new EntitySet(serviced), point, Target: target, Queued: queued));
             return true;
         }
@@ -515,6 +521,7 @@ public partial class Sandbox
             if (kind == UnitActionKind.ForceFire) _notice = "Выбранное оружие не поражает эту цель.";
             return false;
         }
+        _rtsOverlay?.Orders.Reveal();
         _session.Issue(new(kind, new EntitySet(recipients), point, target, queued)); _notice = ""; return true;
     }
 
@@ -708,6 +715,7 @@ public partial class Sandbox
             _catalog!.Units[actor.UnitType].TransportFor(actor.Upgrade.Completed) is { UsesPickupOrder: false })
             ? actor.Id : default;
         _session!.Submit(CommandKind.SetRally, point, recipients: new(producers), targetEntity: target);
+        _rtsOverlay?.Orders.Reveal();
         _notice = "";
         if (producers.Length == controlled.Length) return true;
 
@@ -886,7 +894,10 @@ public partial class Sandbox
             else if (_armedAction == UnitActionKind.Patrol)
                 cursor = Controlled().Any(id => CanFollow(id, default) && InEscortCommandRange(_selectionPoses[id], point))
                     ? RtsCursor.Patrol : RtsCursor.Unavailable;
-            else if (_armedAction == UnitActionKind.UnloadAt) cursor = RtsCursor.Unload;
+            else if (_armedAction == UnitActionKind.UnloadAt) cursor = RtsCursor.UnloadAt;
+            else if (_armedAction == UnitActionKind.Land)
+                cursor = Controlled().Any(id => SupportsAirOrder(_selectionPoses[id], UnitActionKind.Land) &&
+                    InEscortCommandRange(_selectionPoses[id], point)) ? RtsCursor.Land : RtsCursor.Unavailable;
             else if (_armedAction == UnitActionKind.Enter)
                 cursor = hovered is { } entry && CanBoardSelected(entry) ? RtsCursor.Enter : RtsCursor.Unavailable;
             else if (_armedAction == UnitActionKind.Pickup)
@@ -901,6 +912,9 @@ public partial class Sandbox
             else if (_armedAction is null && _armedCustom is null && !Input.IsPhysicalKeyPressed(Key.Ctrl) && !Input.IsPhysicalKeyPressed(Key.Alt) && hovered is { } transport &&
                 (CanBoardSelected(transport) || PickupCarrier(transport) != default))
                 cursor = RtsCursor.Enter;
+            else if (_armedAction is null && _armedCustom is null && !Input.IsPhysicalKeyPressed(Key.Alt) &&
+                hovered is { } station && Ally(station) && Controlled().Any(id => CanServiceAt(_selectionPoses[id], station)))
+                cursor = RtsCursor.AirService;
             else if (_armedAction == UnitActionKind.Repair || _armedAction is null && CanIssue(UnitActionKind.Repair) &&
                 hovered is { } candidate && RepairTarget(candidate) && !Input.IsPhysicalKeyPressed(Key.Ctrl))
             { cursor = hovered is { } ally && RepairTarget(ally) ? RtsCursor.Repair : RtsCursor.Unavailable; }
@@ -918,9 +932,10 @@ public partial class Sandbox
                         CanAttackMove(_selectionPoses[id], _catalog!.Units[_selectionPoses[id].UnitType]))
                         ? RtsCursor.AttackMove : RtsCursor.Unavailable;
                 else if (_armedAction is null && hovered is { } allyHover && Ally(allyHover)) cursor = RtsCursor.Select;
-                else cursor = CanMoveSelectionTo(point) ? RtsCursor.Move : RtsCursor.Unavailable;
+                else cursor = CanMoveSelectionTo(point) ? RtsCursor.Move : RtsCursor.BlockedMove;
                 if (cursor is RtsCursor.Move or RtsCursor.AttackMove && CommandGrid(preferWater) is { } grid && Selected() is not null)
                 {
+                    bool attackMove = cursor == RtsCursor.AttackMove;
                     if (!ReferenceEquals(grid, _cursorGrid)) { _cursorResolvers.Clear(); _cursorGrid = grid; }
                     _cursorProfiles.Clear();
                     foreach (var id in _selection.Ids)
@@ -930,14 +945,20 @@ public partial class Sandbox
                         var profile = type.Locomotor;
                         if (!_cursorResolvers.TryGetValue(profile, out var resolver)) { resolver = new(grid, profile, grid.HasGeometry || grid.CellSize < 514 || profile.Body != BodyShape.Default || profile.MaximumDepth != int.MaxValue); _cursorResolvers.Add(profile, resolver); }
                         if (!_cursorProfiles.Add((profile, resolver.ComponentAt(pose.Current)))) continue;
-                        if (!resolver.HasStoppingTerrain(pose.Current)) { cursor = RtsCursor.Unavailable; break; }
-                        if (!resolver.CanStop(point) || !resolver.CanReach(pose.Current, point)) cursor = RtsCursor.AdjustedMove;
+                        if (!resolver.HasStoppingTerrain(pose.Current))
+                        {
+                            cursor = attackMove ? RtsCursor.Unavailable : RtsCursor.BlockedMove;
+                            break;
+                        }
+                        if (!resolver.CanStop(point) || !resolver.CanReach(pose.Current, point))
+                            cursor = attackMove ? RtsCursor.AdjustedAttackMove : RtsCursor.AdjustedMove;
                     }
                 }
             }
             else if (hovered is { } pose) cursor = Controls(pose.Presentation.Owner) ? RtsCursor.Select : RtsCursor.Inspect;
         }
-        else if (_armedAction is not null || CanIssue(UnitActionKind.Move)) cursor = RtsCursor.Unavailable;
+        else if (_armedAction is null or UnitActionKind.Move && CanIssue(UnitActionKind.Move)) cursor = RtsCursor.BlockedMove;
+        else if (_armedAction is not null) cursor = RtsCursor.Unavailable;
         _rtsOverlay.CustomCursor = null;
         if (_armedCustom is { } custom && _activeType >= 0)
         {
@@ -950,12 +971,12 @@ public partial class Sandbox
             if (valid) _rtsOverlay.CustomCursor = binding.Cursor; else cursor = RtsCursor.Unavailable;
         }
         if (cursor is not (RtsCursor.Enter or RtsCursor.Unload) && _armedCustom is null && _armedAction is null && hovered is { } captureHover && CapturableTarget(captureHover) && Controlled().Any(id => _catalog!.Units[_selectionPoses[id].UnitType].Abilities.Any(a => a.Kind == AbilityKind.Capture))) _rtsOverlay.CustomCursor = "capture";
-        if (_sitePlacement is { } placement)
+        if (IsPlacingBuilding)
         {
             _rtsOverlay.CustomCursor = null;
-            if ((_placementDrag?.Anchor ?? pointerPoint) is { } buildPoint && CanPlanSite(placement.Type, PlacementPoint(buildPoint, placement.Type)))
-                _rtsOverlay.CustomCursor = "build";
-            else cursor = RtsCursor.Unavailable;
+            cursor = BuildingPreview() is { } building &&
+                PlacementPreviewValid(building, _catalog!.Units[building.UnitType].WithRotation(building.QuarterTurns).Footprint!)
+                ? RtsCursor.Place : RtsCursor.Unavailable;
         }
         else if (_armedAction is null && _armedCustom is null && !Input.IsPhysicalKeyPressed(Key.Ctrl) &&
             !Input.IsPhysicalKeyPressed(Key.Alt) && pointerPoint is { } workPoint)
@@ -1001,6 +1022,18 @@ public partial class Sandbox
         }
         if (OverRtsPanel(_pointer))
         { _rtsOverlay.CustomCursor = null; cursor = _actionButtons.Values.Any(button => button.IsVisibleInTree() && button.Disabled && button.GetGlobalRect().HasPoint(_pointer)) ? RtsCursor.Unavailable : RtsCursor.Default; }
+        if (_camera is not null && _matchMenu?.Visible != true && Playfield().HasPoint(_pointer) && !OverRtsPanel(_pointer))
+        {
+            var edge = KeyboardPanDirection() == Vector2I.Zero ? EdgePanDirection(_pointer) : Vector2I.Zero;
+            if (Input.IsMouseButtonPressed(MouseButton.Middle) || edge != Vector2I.Zero)
+            {
+                _rtsOverlay.CustomCursor = null;
+                if (Input.IsMouseButtonPressed(MouseButton.Middle)) cursor = RtsCursor.CameraPan;
+                else if (PlanarCamera.GroundPoint(_camera, Playfield().GetCenter()) is { } focus)
+                    (cursor, _rtsOverlay.ScrollDirection) = PlanarCamera.EdgeCursor(edge, focus, new(_mapWidth, _mapDepth),
+                        PanDirection(Vector2I.Right), PanDirection(Vector2I.Down));
+            }
+        }
         _rtsOverlay.Cursor = cursor;
     }
     private void UpdateSelection(float alpha)

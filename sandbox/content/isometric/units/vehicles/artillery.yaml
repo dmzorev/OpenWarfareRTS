@@ -3,7 +3,7 @@ howitzer:
   Health: { HP: 280, Armor: Light }
   Armaments:
     Mounts:
-      main: { Weapon: howitzer }
+      main: { Weapon: howitzer, TurnRate: 16 }
   Presentation: { Model: howitzer-carrier, Name: Самоходная гаубица }
 
 mlrs:

@@ -3,11 +3,37 @@ using System.Diagnostics;
 namespace OpenWarfareRTS.Core;
 
 /// <summary>One producer and multiple readers. Leases pin a slot until its last reader releases it.</summary>
-public sealed partial class FrameExchange
+public sealed partial class FrameExchange(bool projectLaunchAim)
 {
+    public FrameExchange() : this(false) { }
+
+    internal sealed class OrderGuideBuffer
+    {
+        private readonly Dictionary<EntityId, (int Start, int Length)> _ranges = [];
+        private readonly List<OrderGuide?> _waypoints = [];
+
+        public void Clear()
+        {
+            _ranges.Clear();
+            _waypoints.Clear();
+        }
+
+        public int Count => _waypoints.Count;
+        public void Add(OrderGuide? guide) => _waypoints.Add(guide);
+
+        public void Finish(EntityId actor, int start)
+        {
+            if (_waypoints.Count > start) _ranges.Add(actor, (start, _waypoints.Count - start));
+        }
+
+        public ReadOnlySpan<OrderGuide?> For(EntityId actor) => _ranges.TryGetValue(actor, out var range)
+            ? System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_waypoints).Slice(range.Start, range.Length) : [];
+    }
+
     internal sealed class Slot
     {
         public EntityPose[] Poses = [];
+        public readonly OrderGuideBuffer PendingOrderGuides = new();
         public ulong[] Observers = [], PreviousObservers = [];
         public ulong[] HealthObservers = [], StateObservers = [];
         public bool RestrictLiveFields;
@@ -53,7 +79,7 @@ public sealed partial class FrameExchange
             var slot = _slots[index];
             if (slot.Poses.Length < world.Count) Array.Resize(ref slot.Poses, Math.Max(world.Count, checked(Math.Max(16, slot.Poses.Length * 2))));
             world.SynchronizeVisibility();
-            world.CopyPoses(slot.Poses);
+            world.CopyPoses(slot.Poses, slot.PendingOrderGuides);
             world.CopySupplySources(slot.SupplySources);
             slot.ResourceIds.Clear();
             foreach (var resource in slot.SupplySources) slot.ResourceIds.Add(resource.Id);
@@ -70,7 +96,7 @@ public sealed partial class FrameExchange
             world.CopyConstructionProjects(slot.Projects);
             world.CopyTaskPoses(slot.Tasks);
             world.CopyAbilityCooldowns(slot.AbilityCooldowns);
-            world.CopyWeaponPoses(slot.Weapons); world.CopyProjectilePoses(slot.Projectiles);
+            world.CopyWeaponPoses(slot.Weapons, projectLaunchAim); world.CopyProjectilePoses(slot.Projectiles);
             slot.Count = world.Count;
             slot.Tick = world.Tick;
             slot.TickRate = world.TickRate;
@@ -151,6 +177,9 @@ public sealed partial class FrameExchange
         public ReadOnlySpan<WeaponPose> Weapons => Data.Weapons.AsSpan(0, Data.WeaponCount);
         public ReadOnlySpan<ProjectilePose> Projectiles => Data.Projectiles.AsSpan(0, Data.ProjectileCount);
         public ReadOnlySpan<EntityPose> Poses => Data.Poses.AsSpan(0, Data.Count);
+
+        /// <summary>Upcoming waypoints in execution order. A null entry breaks the chain at an unavailable target.</summary>
+        public ReadOnlySpan<OrderGuide?> PendingOrderGuides(EntityId actor) => Data.PendingOrderGuides.For(actor);
 
         public void Dispose()
         {

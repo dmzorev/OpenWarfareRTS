@@ -48,7 +48,7 @@ public partial class Sandbox3D
                 Check(!_harvest.Disabled && _build.Disabled && _train.Disabled, "The truck HUD did not offer harvest.");
                 var mineLabel = _camera.UnprojectPosition(_actors[mine.Id].LabelCenter);
                 UpdateCursorAt(mineLabel);
-                Check(_overlay.Cursor == RtsCursor.Harvest && !_groundCursor.Visible, "The mine did not offer a harvest cursor.");
+                Check(_overlay.Cursor == RtsCursor.Harvest, "The mine did not offer a harvest cursor.");
                 if (_player == 1) ClickButton(_harvest);
                 else Click(MouseButton.Right, mineLabel);
                 Check(_baseNotice == "Грузовик возит ресурс с шахты в центр снабжения", "The harvest interaction did not submit the order.");
@@ -75,7 +75,7 @@ public partial class Sandbox3D
                 Motion(ViewRect.GetCenter(), new Vector2(54, 15), MouseButtonMask.Middle, shift: true);
                 var cursor = Pixel(site);
                 Motion(cursor, Vector2.Zero, 0);
-                Check(_sitePreview.Visible && SiteAt(cursor) == site && _overlay.Cursor == RtsCursor.Build,
+                Check(_sitePreview.Visible && SiteAt(cursor) == site && _overlay.Cursor == RtsCursor.Place,
                     "The rotated camera missed the valid building site cursor.");
                 Click(MouseButton.Left, cursor);
                 Check(!_placingBarracks, "The free site did not submit the construction order.");
@@ -93,7 +93,7 @@ public partial class Sandbox3D
                 if (credits < _squadCost) break;
                 Check(!_train.Disabled, "Completed barracks did not offer the squad.");
                 UpdateCursorAt(Pixel(rally));
-                Check(_overlay.Cursor == RtsCursor.Rally && _groundCursor.Visible, "The barracks did not offer a rally cursor.");
+                Check(_overlay.Cursor == RtsCursor.Rally, "The barracks did not offer a rally cursor.");
                 if (_player == 1) Click(MouseButton.Right, Pixel(rally));
                 else
                 {
@@ -214,24 +214,24 @@ public partial class Sandbox3D
             CenterBaseCamera(new Vector2(field.X, field.Y) / CellSize);
             var destination = Pixel(field);
             UpdateCursorAt(destination);
-            Check(_overlay.Cursor == RtsCursor.AttackMove && _groundCursor.Visible,
+            Check(_overlay.Cursor == RtsCursor.AttackMove,
                 $"Attack move on terrain showed {_overlay.Cursor} at {destination}.");
             Press(Key.Escape);
             Press(Key.G);
             Check(_groundAction == UnitActionKind.Patrol, "G did not arm patrol.");
             UpdateCursorAt(destination);
-            Check(_overlay.Cursor == RtsCursor.Patrol && _groundCursor.Visible, "Patrol did not show its ground cursor.");
+            Check(_overlay.Cursor == RtsCursor.Patrol, "Patrol did not show its ground cursor.");
             _cameraFocus = previousFocus;
             PositionCamera();
             var (map, _) = _minimap.Layout();
             var miniGoal = _baseMatch.Point(_player, 21, 12);
             var screen = _minimap.GetGlobalRect().Position + map * (new Vector2(miniGoal.X, miniGoal.Y) / CellSize);
             UpdateCursorAt(screen);
-            Check(_overlay.Cursor == RtsCursor.Default && !_groundCursor.Visible, "A ground cursor leaked over the minimap.");
+            Check(_overlay.Cursor == RtsCursor.Default, "A ground cursor leaked over the minimap.");
             Click(MouseButton.Left, screen);
             Check(_cameraFocus.DistanceTo(Display(miniGoal)) < 0.01f, "The minimap did not center the orbit camera.");
             Click(MouseButton.Right, screen);
-            Check(!_groundAction.HasValue && _goal.Visible, "The minimap did not submit the patrol order.");
+            Check(!_groundAction.HasValue, "The minimap did not submit the patrol order.");
         }
     }
 

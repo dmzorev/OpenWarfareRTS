@@ -1,5 +1,6 @@
 using Frent;
 using OpenWarfareRTS.Core.Navigation;
+using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Presentation;
 using OpenWarfareRTS.Core.Simulation;
 
@@ -7,6 +8,66 @@ namespace OpenWarfareRTS.Core;
 
 public sealed partial class SimulationWorld
 {
+    private OrderGuide? ReadOrderGuide(Entity entity, EntityId id, in OrderState orders, WorldPosition movementTarget, SupplyPose supply)
+    {
+        if (orders.HasOrder)
+        {
+            var order = orders.ActiveOrder;
+            var target = order.Target;
+            bool ordinaryMove = order.Kind == UnitActionKind.Move && !order.GlobalRoute &&
+                (_journeys.Count == 0 || !_journeys.ContainsKey(id.Value));
+            var position = ordinaryMove ? movementTarget : order.Position;
+            if (order.Kind is UnitActionKind.ReturnToBase or UnitActionKind.Land)
+            {
+                var flight = entity.Get<FlightState>();
+                if (order.Kind == UnitActionKind.ReturnToBase && target == default) target = flight.Base;
+                if (order.Kind == UnitActionKind.Land && target == default) position = flight.LandingPoint;
+            }
+            if (GuideFor(order with { Position = position, Target = target }, orders.OrderStarted) is { } guide)
+                return guide;
+        }
+        if (supply.Automatic)
+        {
+            var target = entity.Get<TruckState>().Returning ? supply.Depot : supply.Mine;
+            if (target != default)
+                return new OrderGuide(UnitActionKind.Ability, orders.OrderStarted, default, target);
+        }
+        return null;
+    }
+
+    private static OrderGuide? GuideFor(in UnitOrder order, long startedTick = 0) =>
+        order.Target != default || order.ContactId != 0 || order.Kind is UnitActionKind.Move or UnitActionKind.AttackMove or
+            UnitActionKind.ForceFire or UnitActionKind.Defend or UnitActionKind.Patrol or UnitActionKind.UnloadAt or
+            UnitActionKind.Land or UnitActionKind.Ability
+            ? new OrderGuide(order.Kind, startedTick, order.Position, order.Target, order.Ability, order.ContactId, order.Cohort) : null;
+
+    private static void CopyPendingOrderGuides(EntityId id, in OrderState orders, OrderGuide? active, FrameExchange.OrderGuideBuffer guides)
+    {
+        int start = guides.Count;
+        if (orders.PendingOrders is { Count: > 0 } queue)
+        {
+            if (active is null && orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.ReturnToBase)
+                guides.Add(null);
+            int remaining = queue.Count;
+            foreach (var order in queue)
+            {
+                if (GuideFor(order) is { } guide) guides.Add(guide);
+                else if (order.Kind == UnitActionKind.ReturnToBase) guides.Add(null);
+                // A patrol yields to another queued order on reaching its first waypoint.
+                if (--remaining == 0 && order.PatrolRoute is { Count: > 1 } route)
+                    for (int i = 1; i < route.Count; i++)
+                        guides.Add(new OrderGuide(UnitActionKind.Patrol, 0, route[i]));
+            }
+        }
+        else if (orders.HasOrder && orders.ActiveOrder.PatrolRoute is { Count: > 1 } route)
+        {
+            int current = orders.ActiveOrder.PatrolPoint;
+            for (int i = 1; i < route.Count; i++)
+                guides.Add(new OrderGuide(UnitActionKind.Patrol, 0, route[(current + i) % route.Count]));
+        }
+        guides.Finish(id, start);
+    }
+
     private void ApplyPresentation(int index, WorldCommand command)
     {
         ref var entity = ref _entityHandles[index];
@@ -89,6 +150,12 @@ public sealed partial class SimulationWorld
                         { entityPresentation.WeaponFacing = mount.Facing; aimed = true; }
                     }
                     else if (mounts![i].TurnRate == 0) mount.Facing = entityPresentation.WeaponFacing;
+                    else
+                    {
+                        if (mount.Facing != entityPresentation.BodyFacing)
+                            mount.Facing = TurnBody(mount.Facing, entityPresentation.BodyFacing, mounts[i].TurnRate);
+                        if (i == 0) entityPresentation.WeaponFacing = mount.Facing;
+                    }
                 }
             }
         }

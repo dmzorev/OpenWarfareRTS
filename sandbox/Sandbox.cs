@@ -336,6 +336,7 @@ public partial class Sandbox : Node3D
             _sprites = new(catalog, _modelCatalog, TeamColor, groundShadows: true)
                 { ObjectScales = _mapMatch?.ObjectScales, ShadowsEnabled = _showUnitShadows };
             _combatEffects = new(catalog, EffectCatalog.Load(_manifest.Effects), _modelCatalog) { ObjectScales = _mapMatch?.ObjectScales };
+            _sprites.Damage = _combatEffects.Damage;
             AddChild(_combatEffects.Node);
             var entry = InstantiateMapScene(_mapMatch?.Map);
             Texture2D TextureFor(string id) => entry is not null && entry.VisualTextures.TryGetValue(id, out var texture) && texture is not null
@@ -419,6 +420,7 @@ public partial class Sandbox : Node3D
         var catalog = _mapMatch?.Map.Catalog ?? _catalog ?? throw new InvalidOperationException("Контент не загружен.");
         _combatEffects?.Clear(); _sprites?.ClearWrecks(); _coastalWater?.Amphibious.Reset(); ResetBridgeArtwork();
         _rtsOverlay?.RadarContacts.Clear();
+        _reconLine = null;
         var map = _mapMatch;
         _opponent = null;
         if (_networkMode != 0) { StartNetworkSession(map!); return; }
@@ -528,7 +530,7 @@ public partial class Sandbox : Node3D
                             break;
                         }
                 RefreshSelection(); UpdateBridgeArtwork(); UpdateRangeOverlays(frame); UpdateRadarContacts(frame); UpdateConstructionView(frame); UpdateCommandPanel(frame);
-                UpdateSelection(alpha); UpdateRtsCursor(); UpdateFootprintPreview();
+                UpdateSelection(alpha); UpdateRtsCursor(); UpdateOrderLines(frame); UpdateFootprintPreview();
             }
             _obstacles?.Apply(frame.Grid);
             if (_managedPlaytest && !_playtestReady && (!_recordPlaytest || frame.Tick > 0))
@@ -539,7 +541,8 @@ public partial class Sandbox : Node3D
             while (_session.TryReadEvent(out var value))
             {
                 if (PlayerFog) { if (value.ForViewer(_fogViewer) is not { } filtered) continue; value = filtered; }
-                _combatEffects?.Accept(value); if (!PlayerFog) _sprites?.Accept(value);
+                _combatEffects?.Accept(value);
+                if (!PlayerFog && _combatEffects?.Damage.Supports(value.UnitType) != true) _sprites?.Accept(value);
                 _notice = value.Kind switch
                 {
                     WorldEventKind.DestinationAdjusted => "Цель скорректирована к ближайшему достижимому месту.",
@@ -568,6 +571,7 @@ public partial class Sandbox : Node3D
             if (_rtsOverlay is not null) _rtsOverlay.RadarStyle = _radarStyle;
             uint silhouetteOwner = _manifest.Settings.Presentation.Camera != GameCamera.Isometric ? 0 :
                 PlayerFog || _networkMode != 0 ? _fogViewer : _session.Replay is null ? 1u : 0;
+            _combatEffects?.Damage.Apply(frame, alpha, _camera?.Basis.Z ?? new Vector3(0, 0.7f, 0.7f));
             _sprites?.Apply(frame.Poses, alpha, frame.Tick, frame.TickRate, frame.Weapons, _visibleProjects,
                 BuildingPreview() ?? UpgradePreview(), frame.Contacts, _radarStyle, silhouetteOwner);
             _combatEffects?.Apply(frame.Projectiles, alpha, frame.Tick, _sprites?.FlightSurface ?? 0, PlayerFog ? frame : null,
@@ -801,39 +805,36 @@ public partial class Sandbox : Node3D
             RampPick(mouse)?.Elevation / 1024f ?? 0);
     }
 
+    private Vector2I KeyboardPanDirection() => new(
+        (!_showcase && Input.IsPhysicalKeyPressed(Key.D) || Input.IsPhysicalKeyPressed(Key.Right) ? 1 : 0)
+            - (!_showcase && Input.IsPhysicalKeyPressed(Key.A) || Input.IsPhysicalKeyPressed(Key.Left) ? 1 : 0),
+        (!_showcase && Input.IsPhysicalKeyPressed(Key.S) || Input.IsPhysicalKeyPressed(Key.Down) ? 1 : 0)
+            - (!_showcase && Input.IsPhysicalKeyPressed(Key.W) || Input.IsPhysicalKeyPressed(Key.Up) ? 1 : 0));
+
+    private Vector2I EdgePanDirection(Vector2 pixel) => _terminal is null || !_edgeScroll || _pointerDown ||
+        _placementDrag.HasValue || Input.IsMouseButtonPressed(MouseButton.Middle) || OverRtsPanel(pixel)
+        ? Vector2I.Zero : PlanarCamera.EdgeDirection(pixel, Playfield());
+
+    private Vector3 PanDirection(Vector2I direction)
+    {
+        if (_manifest.Settings.Presentation.Camera != GameCamera.Isometric)
+            return new Vector3(direction.X, 0, direction.Y).Normalized();
+        var right = _camera!.Basis.X;
+        return (right * direction.X + right.Cross(Vector3.Up) * direction.Y).Normalized();
+    }
+
     private void PanCamera(double delta)
     {
         var window = GetWindow();
         if (_camera is null || _matchMenu?.Visible == true || _terminal is not null && !window.HasFocus()) return;
-        int x = (!_showcase && Input.IsPhysicalKeyPressed(Key.D) || Input.IsPhysicalKeyPressed(Key.Right) ? 1 : 0)
-            - (!_showcase && Input.IsPhysicalKeyPressed(Key.A) || Input.IsPhysicalKeyPressed(Key.Left) ? 1 : 0);
-        int z = (!_showcase && Input.IsPhysicalKeyPressed(Key.S) || Input.IsPhysicalKeyPressed(Key.Down) ? 1 : 0)
-            - (!_showcase && Input.IsPhysicalKeyPressed(Key.W) || Input.IsPhysicalKeyPressed(Key.Up) ? 1 : 0);
+        var direction = KeyboardPanDirection();
         float speed = 0.7f;
-        if (_terminal is not null && _edgeScroll && x == 0 && z == 0 && !_pointerDown && !Input.IsMouseButtonPressed(MouseButton.Middle))
+        if (direction == Vector2I.Zero)
         {
-            int id = window.GetWindowId();
-            var bounds = new Rect2I(DisplayServer.WindowGetPosition(id), DisplayServer.WindowGetSize(id));
-            var edge = WindowEdgeDirection(DisplayServer.MouseGetPosition(), bounds);
-            x = edge.X;
-            z = edge.Y;
+            direction = EdgePanDirection(GetViewport().GetMousePosition());
             speed = _edgeSpeed;
         }
-        var direction = new Vector3(x, 0, z);
-        if (_manifest.Settings.Presentation.Camera == GameCamera.Isometric)
-        {
-            var right = _camera.Basis.X;
-            direction = right * x + right.Cross(Vector3.Up) * z;
-        }
-        if (direction != Vector3.Zero) MoveCamera(direction.Normalized() * _camera.Size * (float)delta * speed);
-    }
-
-    private static Vector2I WindowEdgeDirection(Vector2I mouse, Rect2I bounds)
-    {
-        const int edge = 12;
-        return new(
-            mouse.X < bounds.Position.X + edge ? -1 : mouse.X >= bounds.End.X - edge ? 1 : 0,
-            mouse.Y < bounds.Position.Y + edge ? -1 : mouse.Y >= bounds.End.Y - edge ? 1 : 0);
+        if (direction != Vector2I.Zero) MoveCamera(PanDirection(direction) * _camera.Size * (float)delta * speed);
     }
 
     private void MoveCamera(Vector3 offset)

@@ -222,6 +222,76 @@ internal static class LocomotionChecks
             world.Step([new(14, 0, 1, CommandKind.Move, new(1), position)]);
             NavigationChecks.Check(world.MovingCount == 1 && Poses(world)[0].Current != position && world.Events.ToArray().Any(e => e.Kind == WorldEventKind.DestinationAdjusted), "Illegal endpoint stopped a unit on transit ground");
         });
+        test("Queued group legs turn early through a shared tree for the next destination", () =>
+        {
+            const int width = 24, height = 19, cell = WorldPosition.UnitsPerCell;
+            var grid = new NavigationGrid(width, height,
+                Enumerable.Range(0, height).Where(y => y is < 11 or > 15).Select(y => new GridCell(11, y)),
+                terrain: Enumerable.Repeat((byte)0, width * height));
+            var profile = new Locomotor("queue", [TerrainRule.Ground]);
+            SimulationWorld Create(int workers = 1, bool reverse = false)
+            {
+                var world = new SimulationWorld([new("u", 100, locomotor: profile)], width * cell, height * cell,
+                    navigationGrid: grid, speedPerTick: 160, navigationWorkers: workers, reverseNavigationJobs: reverse);
+                world.AddInitialUnit(0, Point(6, 8), 1);
+                world.AddInitialUnit(0, Point(4, 9), 1);
+                world.AddInitialUnit(0, Point(2, 7), 1);
+                return world;
+            }
+
+            WorldCommand[] commands =
+            [
+                new(1, 0, 1, CommandKind.MoveGroup, Position: Point(8, 8)),
+                new(1, 0, 2, CommandKind.MoveGroup, Position: Point(17, 8), Queued: true)
+            ];
+            using var world = Create();
+            using var parallel = Create(4, true);
+            world.Step(commands);
+            parallel.Step(commands);
+            var positions = Poses(world);
+            var firstCohort = positions[0].Guide!.Value.Cohort;
+            int builds = world.GroupRouteBuilds, cold = 0, warmEarly = 0;
+            var switched = new HashSet<EntityId>();
+            var final = new HashSet<WorldPosition>();
+            SimulationWorld? restored = null;
+            try
+            {
+                for (int tick = 2; tick < 380; tick++)
+                {
+                    world.Step(); parallel.Step(); restored?.Step();
+                    builds += world.GroupRouteBuilds;
+                    NavigationChecks.Check(world.Report() == parallel.Report(), "Worker order changed formation queue state.");
+                    if (restored is not null)
+                        NavigationChecks.Check(world.Report() == restored.Report(), "Snapshot lost ready trees or queued leg state.");
+                    if (world.GroupRouteBuilds > 0 && restored is null)
+                        restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), () => Create(4, true));
+
+                    var after = Poses(world);
+                    for (int i = 0; i < after.Length; i++)
+                    {
+                        if (positions[i].Guide is not { } previous || previous.Cohort != firstCohort ||
+                            after[i].Guide is not { } next || next.Cohort == firstCohort || !switched.Add(after[i].Id)) continue;
+                        final.Add(next.Position);
+                        if (positions[i].Current == previous.Position) cold++;
+                        else
+                        {
+                            long dx = positions[i].Current.X - previous.Position.X, dy = positions[i].Current.Y - previous.Position.Y;
+                            NavigationChecks.Check(dx * dx + dy * dy <= cell * cell / 4 && world.GroupRouteBuilds == 0,
+                                "The early transition cut the corner too far or built a new tree.");
+                            warmEarly++;
+                        }
+                    }
+                    positions = after;
+                    if (switched.Count == 3 && world.MovingCount == 0) break;
+                }
+            }
+            finally { restored?.Dispose(); }
+            NavigationChecks.Check(switched.Count == 3 && cold > 0 && warmEarly > 0 && builds == 1 &&
+                final.Count == 3 && positions.Select(p => p.Current).ToHashSet().SetEquals(final),
+                $"Expected distinct final slots and one reusable tree, with cold and warm transitions. Cold={cold}, warm={warmEarly}, trees={builds}.");
+
+            static WorldPosition Point(int x, int y) => new(x * cell + cell / 2, y * cell + cell / 2);
+        });
         stress("10000 weighted group members share terrain trees instead of individual global fields", () =>
         {
             var catalog = Units(); var ground = catalog.Locomotion!;

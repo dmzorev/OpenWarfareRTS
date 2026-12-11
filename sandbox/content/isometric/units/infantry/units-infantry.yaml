@@ -31,6 +31,7 @@ rifleman:
   Presentation:
     Model: infantry-rifleman
     Name: Пехотинец с автоматом
+    OrderLines: { grenade: "#ff8678" }
     Animations: [idle, move, fire, throw]
 
 rocketeer:

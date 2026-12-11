@@ -1,6 +1,7 @@
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Navigation;
+using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Visibility;
 
 internal sealed class TerrainScenario(UnitCatalog catalog)
@@ -52,7 +53,7 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 			Add("ridge-cannon", Point(45.5f, 8.5f));
 			Add("ridge-howitzer", Point(45.5f, 10.5f));
 			Add("scout", Point(44.5f, 13.25f));
-			Add("tank", RidgeTarget, 2);
+			Add("target-tank", RidgeTarget, 2);
 			world.SynchronizeVisibility();
 			return world;
 		}
@@ -146,9 +147,66 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 			var types = catalog.Units.Select((unit, index) => (unit.Id, Index: index)).ToDictionary(x => x.Id, x => x.Index);
 			foreach (var (type, x, y) in Starts)
 				world.AddInitialUnit(types[type], new WorldPosition((int)(x * CellSize), (int)(y * CellSize)), owner: 1);
-			world.AddInitialUnit(types["tank"], new WorldPosition(11 * CellSize, 4 * CellSize), owner: 2);
+			world.AddInitialUnit(types["target-tank"], new WorldPosition(11 * CellSize, 4 * CellSize), owner: 2);
 			return world;
 		}
 		catch { world.Dispose(); throw; }
 	}
+
+	public SimulationWorld CreateDamageWorld()
+	{
+		var world = new SimulationWorld(catalog.Units, Width * CellSize, Depth * CellSize,
+			initialCapacity: 6, navigationGrid: Grid, players: [new PlayerDefinition(1, "Sandbox"), new PlayerDefinition(2, "Targets")]);
+		try
+		{
+			Add("tank", 3, 7, 1);
+			Add("apc", 5, 9.5f, 1);
+			Add("radar-buggy", 4, 3.5f, 1);
+			Add("tank-mixed", 6, 6.5f, 1);
+			Add("target-tank", 11, 7, 2);
+			Add("tiltrotor", 9, 4, 2, 3200);
+			return world;
+		}
+		catch { world.Dispose(); throw; }
+
+		void Add(string id, float x, float y, uint owner, int altitude = 0)
+		{
+			var point = Point(x, y);
+			world.AddInitialUnit(Enumerable.Range(0, catalog.Units.Count).First(index => catalog.Units[index].Id == id),
+				point with { Elevation = point.Elevation + altitude }, owner);
+		}
+	}
+
+	public WorldCommand[] DamagePatrol => Enumerable.Range(0, 40).Select(i =>
+		new WorldCommand(1 + i * 27, 0, i + 1, CommandKind.Move, new(6), Point(i % 2 == 0 ? 11.5f : 8.5f, 4))).ToArray();
+
+	public SimulationWorld CreateWreckWorld(NavigationGrid grid)
+	{
+		var world = new SimulationWorld(catalog.Units, grid.Width * CellSize, grid.Height * CellSize, initialCapacity: 5,
+			navigationGrid: grid, players: [new PlayerDefinition(1, "Sandbox"), new PlayerDefinition(2, "Targets")]);
+		try
+		{
+			Add("fighter", 19, 20, 2, 3700);
+			Add("escort-corvette", 12, 14, 2);
+			Add("amphibious-apc", 17, 12, 2);
+			Add("amphibious-apc", 23, 8, 2);
+			Add("tank-mixed", 16, 8, 1);
+			return world;
+		}
+		catch { world.Dispose(); throw; }
+
+		void Add(string id, int x, int y, uint owner, int altitude = 0) =>
+			world.AddInitialUnit(Enumerable.Range(0, catalog.Units.Count).First(index => catalog.Units[index].Id == id),
+				new(x * CellSize, y * CellSize, altitude), owner);
+	}
+
+	public static WorldCommand[] WreckCommands =>
+	[
+		new(1, 0, 1, CommandKind.Move, new(1), new(19 * CellSize, 3 * CellSize)),
+		new(1, 0, 2, CommandKind.Move, new(2), new(12 * CellSize, 11 * CellSize)),
+		new(50, 0, 3, CommandKind.Destroy, new(1)),
+		new(88, 0, 4, CommandKind.Destroy, new(2)),
+		new(111, 0, 5, CommandKind.Destroy, new(3)),
+		new(134, 0, 6, CommandKind.Destroy, new(4))
+	];
 }

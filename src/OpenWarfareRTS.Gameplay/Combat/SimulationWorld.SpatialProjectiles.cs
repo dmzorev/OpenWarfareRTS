@@ -59,7 +59,35 @@ public sealed partial class SimulationWorld
         !airborne && (weapon.HasFlightProfile || TracesCliffRelief(weapon) || _underpassNavigation is not null)
         ? point with { Elevation = point.Elevation + 128 } : point;
 
+    private WorldPosition WeaponMuzzle(WorldPosition point, WeaponDefinition weapon, bool airborne)
+    {
+        var muzzle = WeaponPoint(point, weapon, airborne);
+        if (muzzle == point || _navigation is null || (uint)point.X >= (uint)Width || (uint)point.Y >= (uint)Depth)
+            return muzzle;
+        var grid = GroundGrid(point);
+        if (!grid.HasSurface && !grid.HasSlopedSurface) return muzzle;
+        int cell = grid.CellAt(point);
+        // The hull edge can lie uphill from the actor's support point. Keep the muzzle above that surface.
+        if (!grid.IsBlocked(cell) && !grid.IsCliff(cell))
+            muzzle = muzzle with { Elevation = Math.Max(muzzle.Elevation, grid.SurfaceElevationAt(cell, point.X, point.Y) + 128) };
+        return muzzle;
+    }
+
     private bool SpatialTerrainClear(WorldPosition from, WorldPosition to) => SpatialTerrainHit(from, to) == 65537;
+
+    private int ScatteredRayTerrainHit(WorldPosition from, WorldPosition to, bool spatial, byte? terrain)
+    {
+        if (spatial || terrain.HasValue) return SpatialTerrainHit(from, to, requiredTerrain: terrain);
+        if (CombatTerrain() is not { } grid || TerrainGeometry.Clear(grid, from, to, 0)) return 65537;
+        int low = 0, high = 65536;
+        while (high - low > 1)
+        {
+            int middle = (low + high) / 2;
+            if (TerrainGeometry.Clear(grid, from, Interpolate(from, to, middle), 0)) low = middle;
+            else high = middle;
+        }
+        return high;
+    }
 
     private int SpatialTerrainHit(WorldPosition from, WorldPosition to, bool profile = false, byte? requiredTerrain = null)
     {
@@ -173,9 +201,7 @@ public sealed partial class SimulationWorld
         var weapon = shot.Weapon;
         int duration = Math.Max(4, (shot.InitialDistance + weapon.ProjectileSpeed - 1) / weapon.ProjectileSpeed);
         long elapsed = Tick - shot.BornTick;
-        int rise = Math.Min(weapon.TrajectoryHeight / 3, weapon.VerticalLaunchTicks * weapon.ProjectileSpeed);
-        if (elapsed <= weapon.VerticalLaunchTicks && weapon.VerticalLaunchTicks > 0)
-            return shot.Position with { Elevation = shot.LaunchElevation + (int)(rise * elapsed / weapon.VerticalLaunchTicks) };
+        int rise = VerticalLaunchHeight(weapon);
         int age = (int)Math.Min(elapsed - weapon.VerticalLaunchTicks, duration);
         int remainingTicks = duration - age + 1;
         ulong squared = (ulong)DistanceSquared(shot.Position, shot.Destination);
@@ -183,20 +209,11 @@ public sealed partial class SimulationWorld
         if ((ulong)((long)distance * distance) < squared) distance++;
         int horizontal = Math.Min(weapon.ProjectileSpeed, (distance + remainingTicks - 1) / remainingTicks);
         var next = StepTowards(shot.Position, shot.Destination, horizontal);
-        if (weapon.LaunchFan > 0 && shot.FanDirection != default && age < duration && age <= 6 && distance > horizontal)
-        {
-            int strength = Math.Min(5, 7 - age);
-            var launchHeading = new WorldPosition(shot.Position.X + shot.FanDirection.X, shot.Position.Y + shot.FanDirection.Y);
-            var fanStep = StepTowards(shot.Position, launchHeading, horizontal);
-            next = next with
-            {
-                X = Math.Clamp(next.X + (fanStep.X - next.X) * strength / 5, 0, Width - 1),
-                Y = Math.Clamp(next.Y + (fanStep.Y - next.Y) * strength / 5, 0, Depth - 1)
-            };
-        }
+        if (weapon.LaunchFan > 0 && age < duration && age <= 6 && distance > horizontal)
+            next = FanStep(shot, next, horizontal, age);
         const long one = 65536;
         long t = age * one / duration;
-        long height = weapon.TrajectoryHeight - rise;
+        long height = Math.Max(0, weapon.TrajectoryHeight - rise);
         long from = shot.LaunchElevation + rise;
         long baseline = from + (shot.Destination.Elevation - from) * t / one;
         long elevation = weapon.Trajectory switch
@@ -223,5 +240,25 @@ public sealed partial class SimulationWorld
             if (t > one - leg) return to + (shelf - to) * (one - t) / leg;
             return shelf;
         }
+    }
+
+    private static int VerticalLaunchHeight(WeaponDefinition weapon) =>
+        Math.Min(weapon.HasFlightProfile ? Math.Max(weapon.VerticalLaunchTicks, weapon.TrajectoryHeight / 3) : WorldPosition.UnitsPerCell,
+            weapon.VerticalLaunchTicks * weapon.ProjectileSpeed);
+
+    private WorldPosition FanStep(in ProjectileState shot, WorldPosition next, int distance, int age)
+    {
+        if (shot.FanDirection == default) return next;
+        int strength = Math.Min(5, 7 - age);
+        // Use the authored fan vector for curved flight to retain existing salvo paths.
+        var heading = shot.Weapon.HasFlightProfile ? shot.FanDirection :
+            AirMovement.Direction(AirMovement.Heading(shot.FanDirection.X, shot.FanDirection.Y));
+        var launchHeading = new WorldPosition(shot.Position.X + heading.X, shot.Position.Y + heading.Y);
+        var fanStep = StepTowards(shot.Position, launchHeading, distance);
+        return next with
+        {
+            X = Math.Clamp(next.X + (fanStep.X - next.X) * strength / 5, 0, Width - 1),
+            Y = Math.Clamp(next.Y + (fanStep.Y - next.Y) * strength / 5, 0, Depth - 1)
+        };
     }
 }

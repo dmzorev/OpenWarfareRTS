@@ -91,7 +91,7 @@ public sealed partial class SimulationWorld
         }
         var e = _entityHandles[index];
         var closest = ObjectGeometry.ClosestPoint(TypeOf(e), e.Get<SpatialState>().Position, order.Position);
-        var muzzle = WeaponPoint(closest, weapon, Airborne(e));
+        var muzzle = WeaponMuzzle(closest, weapon, Airborne(e));
         bool relief = TracesCliffRelief(weapon) || _underpassNavigation is not null;
         long distance = ProjectileDistanceSquared(muzzle, order.Position, relief && !weapon.HasFlightProfile);
         tooClose = weapon.BelowMinimum(distance);

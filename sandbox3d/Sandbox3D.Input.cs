@@ -7,12 +7,24 @@ public partial class Sandbox3D
 {
     private const float DragThresholdSquared = 36;
     private Vector2? _dragStart;
-    private bool _dragging, _dragAdd;
+    private bool _dragging, _dragAdd, _cameraDrag;
     private UnitActionKind? _groundAction;
 
     public override void _Input(InputEvent input)
     {
-        if (_baseMatch is null || input is not InputEventMouse mouse || !OverBaseHud(mouse.Position)) return;
+        if (input is InputEventMouseButton { ButtonIndex: MouseButton.Middle } middle)
+        {
+            _cameraDrag = middle.Pressed && !OverBaseHud(middle.Position);
+            _cursorRefresh = 0;
+            if (_cameraDrag) CancelDrag();
+        }
+        if (_cameraDrag && input is InputEventMouseMotion motion && OverBaseHud(motion.Position))
+        {
+            DragCamera(motion);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (input is not InputEventMouse mouse || !OverBaseHud(mouse.Position)) return;
         if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false }) CancelDrag();
         if (_placingBarracks) _sitePreview.Visible = false;
     }
@@ -27,9 +39,7 @@ public partial class Sandbox3D
                 case InputEventMouseMotion motion:
                     if ((motion.ButtonMask & MouseButtonMask.Middle) != 0)
                     {
-                        CancelDrag();
-                        if (motion.ShiftPressed) RotateCamera(motion.Relative);
-                        else PanCameraBetween(motion.Position - motion.Relative, motion.Position, PickElevation(motion.Position - motion.Relative));
+                        if (_cameraDrag || _verify || _verifyBase) DragCamera(motion);
                     }
                     else
                         UpdateDrag(motion.Position);
@@ -42,6 +52,13 @@ public partial class Sandbox3D
             }
         }
         catch (Exception error) { Fail(error); }
+    }
+
+    private void DragCamera(InputEventMouseMotion motion)
+    {
+        CancelDrag();
+        if (motion.ShiftPressed) RotateCamera(motion.Relative);
+        else PanCameraBetween(motion.Position - motion.Relative, motion.Position, PickElevation(motion.Position - motion.Relative));
     }
 
     private bool HandleMouse(InputEventMouseButton button)
@@ -282,7 +299,6 @@ public partial class Sandbox3D
             if (order is UnitActionKind.Stop or UnitActionKind.HoldPosition)
             {
                 SubmitOrder(order, default, default, false);
-                _goal.Visible = false;
             }
             else _groundAction = order;
         }
@@ -299,6 +315,7 @@ public partial class Sandbox3D
                 StartHarvest(selected.Pose.Id, friendly);
                 return true;
             case RtsCursor.Build:
+                _overlay.Orders.Reveal();
                 _session!.Submit(CommandKind.BuildSite, entity: selected.Pose.Id, targetEntity: friendly, queued: queued);
                 return true;
             default:
@@ -350,16 +367,7 @@ public partial class Sandbox3D
                         _session!.Submit(CommandKind.SetAutoCast, entity: id, action: "harvest", enabled: false);
             _session!.Issue(new UnitAction(action, new EntitySet(ids), destination, target, queued));
         }
-        if (action is UnitActionKind.Stop or UnitActionKind.HoldPosition or UnitActionKind.Attack)
-        {
-            _goal.Visible = false;
-            return true;
-        }
-        _goal.Position = Display(destination) + Vector3.Up * 0.05f;
-        _goal.Quaternion = new Quaternion(Vector3.Up, _terrain.NormalAt(destination));
-        _goal.Scale = new(0.35f, 0.4f, 0.35f);
-        _goal.Visible = true;
-        _goalTime = 1.5f;
+        _overlay.Orders.Reveal();
         return true;
     }
 
@@ -415,30 +423,31 @@ public partial class Sandbox3D
 
     private void PanCamera(Vector3 offset)
     {
-        _cameraFocus.X = Math.Clamp(_cameraFocus.X + offset.X, 0, _mapSize.X);
-        _cameraFocus.Z = Math.Clamp(_cameraFocus.Z + offset.Z, 0, _mapSize.Y);
+        _cameraFocus += PlanarCamera.ClampPan(_cameraFocus, offset, _mapSize);
         PositionCamera();
     }
+
+    private static Vector2I KeyboardPanDirection() => new(
+        (Input.IsPhysicalKeyPressed(Key.Right) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.Left) ? 1 : 0),
+        (Input.IsPhysicalKeyPressed(Key.Down) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.Up) ? 1 : 0));
+
+    private Vector2I EdgePanDirection(Vector2 pixel) => _dragStart.HasValue || _cameraDrag || OverBaseHud(pixel)
+        ? Vector2I.Zero : PlanarCamera.EdgeDirection(pixel, ViewRect);
+
+    private Vector3 PanDirection(Vector2I direction) =>
+        new Basis(Vector3.Up, _camera.Rotation.Y) * new Vector3(direction.X, 0, direction.Y).Normalized();
 
     private void PanCamera(double delta)
     {
         if (!GetWindow().HasFocus()) return;
-        var direction = new Vector2(
-            (Input.IsPhysicalKeyPressed(Key.Right) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.Left) ? 1 : 0),
-            (Input.IsPhysicalKeyPressed(Key.Down) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.Up) ? 1 : 0));
-        if (direction == Vector2.Zero && !_dragStart.HasValue && !Input.IsMouseButtonPressed(MouseButton.Middle))
-        {
-            const int edge = 12;
-            var view = ViewRect;
-            var mouse = GetViewport().GetMousePosition();
-            if (view.HasPoint(mouse) && !OverBaseHud(mouse))
-                direction = new(
-                    mouse.X < view.Position.X + edge ? -1 : mouse.X >= view.End.X - edge ? 1 : 0,
-                    mouse.Y < view.Position.Y + edge ? -1 : mouse.Y >= view.End.Y - edge ? 1 : 0);
-        }
-        if (direction == Vector2.Zero) return;
-        var heading = new Basis(Vector3.Up, _camera.Rotation.Y);
-        var offset = heading * new Vector3(direction.X, 0, direction.Y).Normalized() * _cameraDistance * (float)delta * 0.5f;
-        PanCamera(offset);
+        var direction = KeyboardPanDirection();
+        if (direction == Vector2I.Zero) direction = EdgePanDirection(GetViewport().GetMousePosition());
+        if (direction != Vector2I.Zero) PanCamera(PanDirection(direction) * _cameraDistance * (float)delta * 0.5f);
+    }
+
+    private void CancelCameraInput()
+    {
+        _cameraDrag = false;
+        CancelDrag();
     }
 }

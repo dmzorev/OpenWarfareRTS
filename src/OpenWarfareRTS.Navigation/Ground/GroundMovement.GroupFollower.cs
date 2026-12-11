@@ -88,7 +88,15 @@ public sealed partial class GroundMovement
                     entityNavigation.Route = new([entityMotion.Target], grid.Revision);
                 else
                 {
-                    var route = _navigation.GroupRoute(grid.CellAt(entitySpatial.Position), entityNavigation.GoalCell, entityMotion.Target, token);
+                    int start = grid.CellAt(entitySpatial.Position);
+                    WorldPosition[]? route;
+                    if (_state._rules.GroupAnchor(entity) is { } anchor)
+                    {
+                        int type = entity.Get<EntityIdentity>().Type;
+                        if (!_navigation.TryAnchoredRoute(type, _state._profiles[type].Locomotor, anchor, start,
+                            entityNavigation.GoalCell, entityMotion.Target, build: true, out route, token)) continue;
+                    }
+                    else route = _navigation.GroupRoute(start, entityNavigation.GoalCell, entityMotion.Target, token);
                     if (route is null) RejectRoute(entity);
                     else entityNavigation.Route = new(route, grid.Revision);
                 }
@@ -127,8 +135,8 @@ public sealed partial class GroundMovement
             ref var blockerNavigation = ref blocker.Get<NavigationAgentState>();
             ref var blockerMotion = ref blocker.Get<MotionState>();
             var oldTarget = requesterMotion.Target;
-            requesterMotion.Target = _lower is null ? blockerMotion.Target with { Elevation = requesterSpatial.Position.Elevation } : blockerMotion.Target;
-            blockerMotion.Target = _lower is null ? oldTarget with { Elevation = blockerSpatial.Position.Elevation } : oldTarget;
+            requesterMotion.Target = GroundPosition(blockerMotion.Target, requesterSpatial.Position.Elevation, RoutePlanner(requester).Grid);
+            blockerMotion.Target = GroundPosition(oldTarget, blockerSpatial.Position.Elevation, RoutePlanner(blocker).Grid);
             (requesterNavigation.GoalCell, blockerNavigation.GoalCell) = (blockerNavigation.GoalCell, requesterNavigation.GoalCell);
             _state._rules.GroupGoalChanged(requester, requesterMotion.Target);
             _state._rules.GroupGoalChanged(blocker, blockerMotion.Target);

@@ -13,6 +13,17 @@ sniper-rifle:
     BeamWidth: 0.020
     SmallArms: { FlashSize: 0.29, TracerLength: 1.15, TracerSpeed: 69, LightEnergy: 0.55 }
 
+light-turret:
+  Inherits: rifleman
+  Effect:
+    ImpactSize: 0.21
+    SmallArms: { FlashSize: 0.36, TracerLength: 0.86 }
+quad-turret:
+  Inherits: light-turret
+  Effect:
+    ImpactSize: 0.27
+    SmallArms: { FlashSize: 0.43, TracerLength: 1.12 }
+
 ridge-direct:
   Effect:
     Color: [1, 0.73, 0.41]
@@ -21,6 +32,9 @@ ridge-direct:
     ImpactSize: 0.56
     DurationTicks: 9
     ProjectileEffects: { FlashSize: 0.63, MuzzleSmokeSize: 0.46, ImpactSmokeSize: 0.76, LightEnergy: 1.25 }
+
+tank-cannon:
+  Inherits: ridge-direct
 
 ridge-arc:
   Inherits: ridge-direct

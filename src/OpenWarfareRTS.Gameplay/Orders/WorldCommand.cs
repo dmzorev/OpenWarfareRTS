@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using OpenWarfareRTS.Core.Combat;
+using OpenWarfareRTS.Core.Presentation;
 
 namespace OpenWarfareRTS.Core.Orders;
 
@@ -29,6 +30,8 @@ public readonly record struct WorldCommand(long Tick, uint Issuer, long Sequence
 }
 
 public enum WorldEventKind { Spawned, Destroyed, MissingEntity, NoRoute, CellOccupied, CellBlocked, InvalidPresentation, AnimationPlayed, DestinationAdjusted, InvalidOrder, QueueFull, WeaponFired, Damaged, Repaired, ProjectileImpact, ProjectileExpired, TerrainStranded, Removed, ActionUnavailable, TaskAdded, TaskCancelled, ProductionReady, Produced, ProductionBlocked, RallyChanged, OwnerChanged, EnteredTransport, Unloaded, TransportFull, UnloadBlocked, ConstructionStarted, ConstructionCompleted, ConstructionCancelled, ConditionGranted, ConditionRevoked, CommandDenied, ActorTransformed, TransformationCompleted, TransformationCancelled, BridgeCollapsed, BridgeRestored, TransitEntered, TransitExited, TransitClosed, TransitRestored, ProjectileIntercepted }
+public readonly record struct DestructionMotion(WorldPosition Previous, FacingDirection Facing, bool Airborne,
+    byte? SupportTerrain = null, bool UnderBridge = false, float Submergence = 0, int? DropToElevation = null);
 public readonly record struct WorldEvent(long Tick, WorldEventKind Kind, EntityId Entity,
     WorldPosition Position = default, int UnitType = -1, int Animation = -1, int DurationTicks = 0, AnimationTrack Track = AnimationTrack.Weapon,
     int Amount = 0, EntityId TargetEntity = default, int Mount = 0, WorldPosition SourcePosition = default, long ProjectileId = 0, uint Owner = 0, uint PreviousOwner = 0)
@@ -42,6 +45,8 @@ public readonly record struct WorldEvent(long Tick, WorldEventKind Kind, EntityI
     public HoverEndpoints Hover { get; init; }
     [JsonIgnore] public ProjectileDeparture Departure { get; init; }
     [JsonIgnore] public ImpactContact? Impact { get; init; }
+    [JsonIgnore] public DestructionMotion? Destruction { get; init; }
+    [JsonIgnore] public int Outlet { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public GameplayConditions Condition { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

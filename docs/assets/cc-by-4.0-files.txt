@@ -505,6 +505,7 @@ sandbox/content/labs/maps/DiagonalCliffTiles.png
 sandbox/content/labs/maps/DiagonalRampTiles.png
 sandbox/content/labs/maps/IsometricTerrain.png
 sandbox/content/labs/maps/RockyPassTiles.png
+sandbox/resources/ui/cursors/lockframe.png
 sandbox/resources/ui/hud/ability-build.svg
 sandbox/resources/ui/hud/ability-deploy-buoy.svg
 sandbox/resources/ui/hud/ability-deploy-mine.svg
@@ -610,3 +611,4 @@ sandbox3d/assets/vehicles/wheeled-artillery-air-defense.glb
 sandbox3d/assets/vehicles/wheeled-artillery-hull.glb
 sandbox3d/assets/vehicles/wheeled-artillery-radar.glb
 sandbox3d/assets/vehicles/wheeled-artillery-turret.glb
+sandbox3d/resources/ui/cursors/lockframe.png

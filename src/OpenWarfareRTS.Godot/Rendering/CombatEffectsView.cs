@@ -23,6 +23,7 @@ public sealed partial class CombatEffectsView
     public Node3D Node { get; } = new() { Name = "CombatEffects" };
     public int ProjectileCount { get; private set; }
     public int ActiveEffects => _events.Count;
+    internal BattleDamageView Damage { get; }
     internal IReadOnlyDictionary<EntityId, double>? ObjectScales { get; set; }
     internal void AlignDepthWithCamera(Camera3D camera)
     {
@@ -33,6 +34,8 @@ public sealed partial class CombatEffectsView
     public CombatEffectsView(UnitCatalog units, EffectCatalog effects, ModelCatalog? models = null)
     {
         _units = units; _effects = effects;
+        Damage = new BattleDamageView(units);
+        Node.AddChild(Damage.Node);
         _models = units.Presentations.Select(binding => binding.Model is { } id ? models?.Models.GetValueOrDefault(id) : null).ToArray();
         foreach (var type in units.Units) foreach (var mount in type.Weapons)
         {
@@ -70,10 +73,14 @@ public sealed partial class CombatEffectsView
         Node.AddChild(_rounds.Node); Node.AddChild(_beams.Node); Node.AddChild(_impacts.Node); Node.AddChild(_smoke.Node);
     }
     public void Accept(WorldEvent value)
-    { if (value.UnitType >= 0 && value.Kind is (WorldEventKind.WeaponFired or WorldEventKind.ProjectileImpact)) _events.Add(value); }
+    {
+        if (value.UnitType >= 0 && value.Kind is (WorldEventKind.WeaponFired or WorldEventKind.ProjectileImpact)) _events.Add(value);
+        Damage.Accept(value);
+    }
     public void Clear()
     {
         _events.Clear();
+        Damage.Clear();
         _smoke.Clear();
         _bubbleTrail.Clear();
         _lastSmokeTick = -1;

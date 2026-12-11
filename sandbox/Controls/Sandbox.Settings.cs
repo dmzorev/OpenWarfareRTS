@@ -1,11 +1,13 @@
 using System;
 using Godot;
 using OpenWarfareRTS.Godot.Rendering;
+using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox
 {
     private const string TerminalSettingsPath = "user://terminal.cfg";
     private bool _followProductionSelection = true;
+    private OrderLineStyle _orderLineStyle = OrderLineStyle.Dashed;
     private bool _showUnitShadows = true;
     private ScrollContainer? _matchMenuPage, _matchSettingsPage;
     private VBoxContainer? _matchSettingsControls;
@@ -25,6 +27,7 @@ public partial class Sandbox
         _allHealth = (bool)settings.GetValue("hud", "all_health", false);
         _followProductionSelection = ReadFollowProductionSelection(settings);
         LoadRangeSettings(settings);
+        _orderLineStyle = OrderLines.ReadStyle((int)settings.GetValue("view", "order_lines", (int)_orderLineStyle));
         if ((bool)settings.GetValue("display", "exclusive_fullscreen", false))
             SetTerminalFullscreen(true, save: false);
         if (!loadView) return;
@@ -52,6 +55,7 @@ public partial class Sandbox
         settings.SetValue("display", "unit_shadows", _showUnitShadows);
         settings.SetValue("view", "fog", (int)_fogStyle);
         settings.SetValue("view", "radar", (int)_radarStyle);
+        settings.SetValue("view", "order_lines", (int)_orderLineStyle);
         SaveRangeSettings(settings);
     }
 
@@ -88,6 +92,16 @@ public partial class Sandbox
         _layoutOption = AddSettingsChoice(controls, "Расположение панели строительства", "HudLayout",
             ["Справа", "Снизу"], _rightHud ? 0 : 1, value => SetTerminalLayout(value == 0));
         AddCheck("Показывать здоровье всех объектов", _allHealth, enabled => { _allHealth = enabled; SaveTerminalSettings(); });
+        AddSettingsChoice(controls, "Линии приказов", "OrderLineStyle", OrderLines.Labels, Array.IndexOf(OrderLines.Styles, _orderLineStyle), value =>
+        {
+            _orderLineStyle = OrderLines.Styles[value];
+            if (_rtsOverlay is not null)
+            {
+                _rtsOverlay.Orders.Style = _orderLineStyle;
+                _rtsOverlay.Orders.Reveal();
+            }
+            SaveTerminalSettings();
+        });
         var fog = AddSettingsChoice(controls, "Отображение тумана", "FogStyle",
             ["Точная сетка", "Круги обзора", "Круги и сетка"], (int)_fogStyle,
             value => { _fogStyle = (FogDisplayStyle)value; SaveTerminalSettings(); });

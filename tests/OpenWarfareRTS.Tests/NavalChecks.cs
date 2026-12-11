@@ -913,10 +913,19 @@ internal static class NavalChecks
             NavigationChecks.Check(At(world, tank).Current == (spans[0].center with { Elevation = 4096 }) &&
                 world.BridgeSupportOf(tank) == spans[0].id, "The destroyer interfered with the deck occupant.");
 
+            byte water = catalog.Locomotion!.TerrainIndex("water");
+            restored.Step([new(restored.Tick + 1, 0, 1, CommandKind.Destroy, Entity: ships[0])]);
+            var shipLoss = restored.Events.ToArray().Single(e => e.Kind == WorldEventKind.Destroyed && e.Entity == ships[0]);
+            NavigationChecks.Check(shipLoss.Destruction is { UnderBridge: true, DropToElevation: null } shipMotion &&
+                shipMotion.SupportTerrain == water, "A ship destroyed below the bridge lost its lower water surface.");
+
             world.Step([new(world.Tick + 1, 0, 1, CommandKind.Destroy, Entity: spans[0].id)]);
             NavigationChecks.Check(!Poses(world).Any(pose => pose.Id == tank) && !At(world, ships[0]).UnderBridge &&
                 At(world, ships[0]).Current == spans[0].center && At(world, ships[0]).Health > 0 &&
                 ships.Skip(1).All(ship => At(world, ship).UnderBridge), "A bridge collapse affected the wrong route.");
+            var tankLoss = world.Events.ToArray().Single(e => e.Kind == WorldEventKind.Destroyed && e.Entity == tank);
+            NavigationChecks.Check(tankLoss.Destruction is { Airborne: false, DropToElevation: 0 } tankMotion &&
+                tankMotion.SupportTerrain == water, "A deck casualty should fall from deck height to the water below.");
             var goals = spans.Select((span, i) =>
             {
                 // The second ship stops just past the edge with part of its hull still below the deck.
