@@ -59,6 +59,8 @@ infantry-rocket:
 apc-machinegun:
   Inherits: ^sprite
   Model:
+    BreakawayParts:
+      turret: { MinimumStrength: 0.13, Height: 0.9, Lifetime: 3.2, Lift: 3.8, Speed: 2.8, Spin: 7.4 }
     Parts:
       body:
         Resource: res://resources/units/apc-hull.tres
@@ -93,6 +95,8 @@ apc-missiles:
 tank:
   Inherits: apc-machinegun
   Model:
+    BreakawayParts:
+      turret: { MinimumStrength: 0.16, Height: 0.72, Lifetime: 3.8, Lift: 4.2, Speed: 2.5, Spin: 5.4 }
     Parts:
       body:
         Resource: res://resources/units/tank-hull.tres
@@ -124,6 +128,8 @@ engineer:
 tank-mixed:
   Inherits: tank
   Model:
+    BreakawayParts:
+      radar: { MinimumStrength: 0.13, Height: 0.9, Lift: 3.4, Speed: 3.2, Spin: 8.5 }
     Parts:
       radar:
         Parent: turret
@@ -196,6 +202,10 @@ bunker-mixed:
 apc-upgradable:
   Inherits: ^sprite
   Model:
+    BreakawayParts:
+      turret: { MinimumStrength: 0.13, Height: 0.64, Lifetime: 3.2, Lift: 3.8, Speed: 2.8, Spin: 7.4 }
+      cannon: { MinimumStrength: 0.16, Height: 0.68, Lifetime: 3.5, Lift: 3.3, Speed: 2.5, Spin: 5.0 }
+      firing-ports: { MinimumStrength: 0.13, Height: 0.60, Lifetime: 3.0, Lift: 3.8, Speed: 2.8, Spin: 7.4 }
     States:
       #rockets: {}
       cannon: {}
@@ -281,6 +291,9 @@ fighter:
 tiltrotor:
   Inherits: fighter
   Model:
+    BreakawayParts:
+      rotor-left: { AirborneOnly: true, Bank: 0.9, Height: 0.66, Lift: 2.8, Side: -1, Speed: 2.5, Spin: 7.0 }
+      rotor-right: { AirborneOnly: true, Bank: 0.9, Height: 0.66, Lift: 2.8, Side: 1, Speed: 2.5, Spin: 7.0 }
     Parts:
       body:
         Resource: res://resources/units/tiltrotor.tres
@@ -310,6 +323,9 @@ tiltrotor:
 missile-tiltrotor:
   Inherits: ^sprite
   Model:
+    BreakawayParts:
+      rotor-left: { AirborneOnly: true, Bank: 0.9, Height: 0.6, Lift: 2.8, Side: -1, Speed: 2.5, Spin: 7.0, RotorSilhouette: 1.02, RotorOffset: 0.82 }
+      rotor-right: { AirborneOnly: true, Bank: 0.9, Height: 0.6, Lift: 2.8, Side: 1, Speed: 2.5, Spin: 7.0, RotorSilhouette: 1.02, RotorOffset: 0.82 }
     States:
       airborne: { Tint: [1, 1, 1] }
     Parts:
@@ -398,6 +414,9 @@ stealth-generator:
 engineering-tiltrotor:
   Inherits: ^sprite
   Model:
+    BreakawayParts:
+      rotor-left: { AirborneOnly: true, Bank: 0.9, Height: 0.64, Lift: 2.8, Side: -1, Speed: 2.5, Spin: 7.0, RotorSilhouette: 1.06, RotorOffset: 0.9 }
+      rotor-right: { AirborneOnly: true, Bank: 0.9, Height: 0.64, Lift: 2.8, Side: 1, Speed: 2.5, Spin: 7.0, RotorSilhouette: 1.06, RotorOffset: 0.9 }
     States:
       airborne: { Tint: [1, 1, 1] }
     Parts:

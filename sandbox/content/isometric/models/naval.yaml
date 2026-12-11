@@ -56,6 +56,8 @@ stern-ramp-shuttle:
 ^armed-naval-model:
   Inherits: ^naval-model
   Model:
+    BreakawayParts:
+      turret: { MinimumStrength: 0.19, Height: 0.20, Lifetime: 2.4, Lift: 2.2, Speed: 1.5, Spin: 3.3 }
     Parts:
       body: { Layer: 2, Facings: 32 }
       turret:
@@ -125,6 +127,8 @@ faceted-destroyer:
   Model:
     Scale: 0.475
     WaterDraft: 0.365
+    BreakawayParts:
+      turret: { MinimumStrength: 0.23, Height: 0.22, Lifetime: 2.5, Lift: 1.8, Speed: 1.3, Spin: 2.9 }
     Parts:
       body:
         Resource: res://resources/units/isometric/naval/faceted-destroyer.tres

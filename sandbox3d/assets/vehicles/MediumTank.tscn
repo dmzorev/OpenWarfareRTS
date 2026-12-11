@@ -4,5 +4,6 @@
 [ext_resource type="PackedScene" path="res://assets/vehicles/medium-tank-turret.glb" id="2"]
 
 [node name="MediumTank" instance=ExtResource("1")]
+metadata/breakaway_parts = {"HullShell/TurretSocket/Turret": {"Height": 0.7, "Speed": 2.5}}
 
 [node name="Turret" parent="HullShell/TurretSocket" instance=ExtResource("2")]

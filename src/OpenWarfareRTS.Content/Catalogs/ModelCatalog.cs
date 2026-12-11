@@ -21,6 +21,8 @@ public sealed record ModelDefinition(string Id, ReadOnlyCollection<ModelPart> Pa
     (double X, double Y, double Z)? CargoOffset = null, double PickScale = 1, string? CargoParachute = null, double Scale = 1,
     double? WaterDraft = null)
 {
+    public IReadOnlyDictionary<string, ModelBreakaway> BreakawayParts { get; init; } = ReadOnlyDictionary<string, ModelBreakaway>.Empty;
+
     public double PartHeight(int index)
     {
         double height = 0;
@@ -134,9 +136,19 @@ public sealed class ModelCatalog
                 throw node.Error(id + ".Model.CargoParachute", "Requires a res:// texture path.");
             if (options.WaterDraft.HasValue && !ordered.Any(part => part.Parent < 0 && part.HeightAtlas is not null))
                 throw node.Error(id + ".Model.WaterDraft", "A water draft requires a root part with a height atlas.");
+            foreach (var (name, settings) in options.BreakawayParts)
+            {
+                string path = id + ".Model.BreakawayParts." + name;
+                var part = ordered.Find(part => part.Id == name);
+                if (string.IsNullOrWhiteSpace(name) || !settings.IsValid())
+                    throw node.Error(path, "Invalid breakaway settings.");
+                if (settings.RotorSilhouette > 0 ? part is not null : part is not { Parent: >= 0 })
+                    throw node.Error(path, "Choose an attached sprite part or a new ID with a rotor silhouette.");
+            }
             models.Add(id, new(id, Array.AsReadOnly(ordered.ToArray()), new(animations), new(states), options.DamagedState, options.DestroyedState,
                 options.DrawLayer, options.SortOffset, options.Icon, options.CargoOffset is { } anchor ? (anchor[0], anchor[1], anchor[2]) : null,
-                options.PickScale, options.CargoParachute, options.Scale, options.WaterDraft));
+                options.PickScale, options.CargoParachute, options.Scale, options.WaterDraft)
+            { BreakawayParts = new ReadOnlyDictionary<string, ModelBreakaway>(options.BreakawayParts) });
             void ValidateVector(double[] value, double min, double max, string name)
             {
                 if (value.Length != 2 || value.Any(v => v < min || v > max)) throw node.Error(id + ".Model.Parts." + name, $"Requires two values in {min}..{max}.");
@@ -201,6 +213,7 @@ public sealed class ModelCatalog
         public ModelDrawLayer DrawLayer { get; set; } = ModelDrawLayer.World;
         [Range(-32.0, 32.0)] public double SortOffset { get; set; }
         public Dictionary<string, PartOptions> Parts { get; set; } = new();
+        public Dictionary<string, ModelBreakaway> BreakawayParts { get; set; } = new();
         public Dictionary<string, AnimationOptions> Animations { get; set; } = new();
         public Dictionary<string, StateOptions> States { get; set; } = new();
     }

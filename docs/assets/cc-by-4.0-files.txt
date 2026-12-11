@@ -560,7 +560,9 @@ sandbox3d/assets/infrastructure/tunnel-flat-destroyed.glb
 sandbox3d/assets/infrastructure/tunnel-flat.glb
 sandbox3d/assets/infrastructure/tunnel-shallow-destroyed.glb
 sandbox3d/assets/infrastructure/tunnel-shallow.glb
+sandbox3d/assets/naval/escort-corvette-turret.glb
 sandbox3d/assets/naval/escort-corvette.glb
+sandbox3d/assets/naval/faceted-destroyer-turret.glb
 sandbox3d/assets/naval/faceted-destroyer.glb
 sandbox3d/assets/production-buildings/barracks.glb
 sandbox3d/assets/production-buildings/factory.glb

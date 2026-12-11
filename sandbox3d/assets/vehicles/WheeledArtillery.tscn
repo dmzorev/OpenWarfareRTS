@@ -4,5 +4,9 @@
 [ext_resource type="PackedScene" path="res://assets/vehicles/wheeled-artillery-turret.glb" id="2"]
 
 [node name="WheeledArtillery" instance=ExtResource("1")]
+metadata/breakaway_parts = {
+"HullShell/TurretSocket/Turret": {"Height": 0.86, "Lifetime": 4.2, "Lift": 2.9, "MinimumStrength": 0.25, "Speed": 1.8, "Spin": 3.0},
+"HullShell/TurretSocket/Turret/TurretShell/BarrelPivot/Barrel": {"Height": 1.35, "Lift": 3.0, "MinimumStrength": 0.17, "Speed": 2.4, "Spin": 4.4}
+}
 
 [node name="Turret" parent="HullShell/TurretSocket" instance=ExtResource("2")]

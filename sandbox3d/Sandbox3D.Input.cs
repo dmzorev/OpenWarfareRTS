@@ -431,7 +431,7 @@ public partial class Sandbox3D
         (Input.IsPhysicalKeyPressed(Key.Right) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.Left) ? 1 : 0),
         (Input.IsPhysicalKeyPressed(Key.Down) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.Up) ? 1 : 0));
 
-    private Vector2I EdgePanDirection(Vector2 pixel) => _dragStart.HasValue || _cameraDrag || OverBaseHud(pixel)
+    private Vector2I EdgePanDirection(Vector2 pixel) => _dragStart.HasValue || _cameraDrag
         ? Vector2I.Zero : PlanarCamera.EdgeDirection(pixel, ViewRect);
 
     private Vector3 PanDirection(Vector2I direction) =>

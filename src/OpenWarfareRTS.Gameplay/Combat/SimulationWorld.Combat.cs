@@ -7,7 +7,9 @@ namespace OpenWarfareRTS.Core;
 
 public sealed partial class SimulationWorld
 {
-    private readonly Dictionary<EntityId, long> _damage = new(), _healing = new();
+    private readonly record struct PendingDamage(long Total, DestructionHit? Largest = null);
+    private readonly Dictionary<EntityId, PendingDamage> _damage = new();
+    private readonly Dictionary<EntityId, long> _healing = new();
     private readonly List<EntityId> _dead = [], _affected = [], _disabledTransports = [];
     private readonly List<EntityId> _combatCandidates = [];
     private bool ValidTarget(int index, EntityId id, WeaponDefinition weapon, out int target, bool explicitOrder = false,
@@ -586,7 +588,7 @@ public sealed partial class SimulationWorld
                                 if (weapon.Effect == WeaponEffect.Damage && !weapon.ConsumesSource)
                                     fired = fired with { Impact = CaptureImpact(impactPoint, hit, terrainHit) };
                                 EmitEvent(fired);
-                                Impact(weapon, entityOwnership.Owner, hit, impactPoint, entityIdentity.Id,
+                                Impact(weapon, entityOwnership.Owner, hit, impactPoint, entityIdentity.Id, muzzle,
                                     forcedTarget: forceFire ? state.Target : default);
                             }
                             else
@@ -601,7 +603,8 @@ public sealed partial class SimulationWorld
                                 EmitEvent(new(Tick, WorldEventKind.ProjectileImpact, entityIdentity.Id, impactPoint,
                                     entityIdentity.Type, TargetEntity: state.Target, Mount: mountIndex)
                                     { Hover = hover, Impact = CaptureImpact(impactPoint, state.Target) });
-                                _damage[entityIdentity.Id] = Math.Max(type.MaxHealth, _damage.GetValueOrDefault(entityIdentity.Id));
+                                var pending = _damage.GetValueOrDefault(entityIdentity.Id);
+                                _damage[entityIdentity.Id] = pending with { Total = Math.Max(type.MaxHealth, pending.Total) };
                                 break;
                             }
                             if (manual && state.BurstRemaining == 0) { entityOrders.HasOrder = false; entityOrders.CombatTarget = default; entityOrders.OrderPhase = OrderPhase.Idle; }
@@ -636,7 +639,7 @@ public sealed partial class SimulationWorld
                 if (health.Current == maximum) (restoredCrossings ??= []).Add(id);
                 continue;
             }
-            _damage.TryGetValue(id, out long damage); health.Current = (int)Math.Max(0, health.Current - damage);
+            health.Current = (int)Math.Max(0, health.Current - _damage.GetValueOrDefault(id).Total);
             if (before != health.Current) EmitEvent(new(Tick, WorldEventKind.Damaged, id, entitySpatial.Position, entityIdentity.Type, Amount: before - health.Current));
             if (health.Current == 0)
             {
@@ -651,7 +654,8 @@ public sealed partial class SimulationWorld
             before = health.Current; _healing.TryGetValue(id, out long healing); health.Current = (int)Math.Min(_types[entityIdentity.Type].MaxHealth, health.Current + healing);
             if (before != health.Current) EmitEvent(new(Tick, WorldEventKind.Repaired, id, entitySpatial.Position, entityIdentity.Type, Amount: health.Current - before));
         }
-        foreach (var id in _dead) if (_indices.TryGetValue(id, out int index)) DestroyIndex(index);
+        foreach (var id in _dead)
+            if (_indices.TryGetValue(id, out int index)) DestroyIndex(index, hit: _damage.GetValueOrDefault(id).Largest);
         if (restoredCrossings is not null)
             foreach (var id in restoredCrossings)
                 if (TryGetEntity(id, out var crossing))
@@ -662,7 +666,7 @@ public sealed partial class SimulationWorld
         foreach (var id in _disabledTransports) _transport!.RemovePassengers(_entityHandles[_indices[id]]);
         if (_dead.Count > 0 || _disabledTransports.Count > 0) RebuildMotionIndex();
     }
-    private void Impact(WeaponDefinition weapon, uint owner, EntityId target, WorldPosition position, EntityId source,
+    private void Impact(WeaponDefinition weapon, uint owner, EntityId target, WorldPosition position, EntityId source, WorldPosition approach,
         EntityId forcedTarget = default)
     {
         bool directBridge = IsBridge(target);
@@ -699,19 +703,31 @@ public sealed partial class SimulationWorld
             long value = (long)weapon.Damage * modifier / 100;
             if (value > 0)
             {
-                var effects = repair ? _healing : _damage;
-                effects.TryGetValue(id, out long previous);
-                effects[id] = previous + value;
-                if (!repair && !allied && owner != 0 && entityOwnership.Owner != 0) RememberAttack(entity, source);
+                if (repair) _healing[id] = _healing.GetValueOrDefault(id) + value;
+                else
+                {
+                    var pending = _damage.GetValueOrDefault(id);
+                    bool direct = id == target;
+                    var largest = pending.Largest;
+                    if (largest is null || value > largest.Value.Damage || value == largest.Value.Damage && direct && !largest.Value.Direct)
+                    {
+                        var center = entity.Get<SpatialState>().Position;
+                        var from = direct || (position.X == center.X && position.Y == center.Y) ? approach : position;
+                        var direction = new FacingDirection(Math.Sign(center.X - from.X), Math.Sign(center.Y - from.Y));
+                        largest = new(value, weapon.Projectile, direct, direction, direct ? position : null);
+                    }
+                    _damage[id] = new(pending.Total + value, largest);
+                    if (!allied && owner != 0 && entityOwnership.Owner != 0) RememberAttack(entity, source);
+                }
             }
             if (weapon.PassengerDamage == 0 || _transport is null) return;
             int remaining = weapon.PassengerDamage;
             foreach (var occupant in _transport.Passengers(entity))
             {
-                _damage.TryGetValue(occupant, out long pending);
+                var pending = _damage.GetValueOrDefault(occupant);
                 int health = _entityHandles[_indices[occupant]].Get<HealthState>().Current;
-                int dealt = (int)Math.Min(remaining, Math.Max(0, health - pending));
-                if (dealt > 0) _damage[occupant] = pending + dealt;
+                int dealt = (int)Math.Min(remaining, Math.Max(0, health - pending.Total));
+                if (dealt > 0) _damage[occupant] = pending with { Total = pending.Total + dealt };
                 remaining -= dealt;
                 if (!weapon.PassengerDamageSpill || remaining == 0) break;
             }

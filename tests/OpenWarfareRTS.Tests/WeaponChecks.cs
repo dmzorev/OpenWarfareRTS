@@ -85,6 +85,25 @@ internal static class WeaponChecks
                 hit == armor && contact.Position.X < aim.X, "The shot lost its actual contact or overwrote the aim point.");
             NavigationChecks.Check(fired.ForViewer(1)?.Impact == fired.Impact && fired.ForViewer(3) is { Impact: null },
                 "A viewer seeing only the shooter received the hidden contact, or the attacker lost the lethal hit.");
+            var destroyed = world.Events.ToArray().Single(e => e.Kind == WorldEventKind.Destroyed);
+            NavigationChecks.Check(destroyed.Destruction?.Hit is { Damage: 20, Direct: true, Projectile: ProjectileKind.Hitscan } result &&
+                result.Contact == fired.Impact!.Value.Position && destroyed.ForViewer(3) is null,
+                "The visible death should identify the lethal hit and its unclamped damage without exposing it through the fog.");
+        });
+
+        test("Weapons: destruction uses the strongest contribution in the lethal tick", () =>
+        {
+            var light = new WeaponDefinition(8192, 8192, 12, 100, windupTicks: 0);
+            var heavy = new WeaponDefinition(8192, 8192, 22, 100, windupTicks: 0);
+            using var world = new SimulationWorld([Armed("light", light), Armed("heavy", heavy), new("target", 26)], 16384, 16384);
+            world.AddInitialUnit(0, new(2450, 3820), 1);
+            world.AddInitialUnit(1, new(3000, 6400), 1);
+            var victim = world.AddInitialUnit(2, new(6144, 5120), 2);
+            world.Step([Attack(world, 1, 3) with { Sequence = 1 }, Attack(world, 2, 3) with { Sequence = 2 }]);
+            var loss = world.Events.ToArray().Single(e => e.Kind == WorldEventKind.Destroyed && e.Entity == victim);
+            NavigationChecks.Check(loss.Destruction?.Hit is { Damage: 22, Direct: true, Direction: { X: 1, Y: -1 } } &&
+                world.Events.ToArray().Any(e => e.Kind == WorldEventKind.Damaged && e.Entity == victim && e.Amount == 26),
+                "The strongest hit should survive aggregation independently of damage capped by remaining health.");
         });
 
         test("Weapons: projectile impact captures the terrain at its actual contact", () =>

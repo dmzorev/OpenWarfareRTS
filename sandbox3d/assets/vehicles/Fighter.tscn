@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/vehicles/fighter.glb" id="1"]
+
+[node name="Fighter" instance=ExtResource("1")]
+metadata/breakaway_parts = {"Airframe/LandingGear": {"AirborneOnly": true, "Height": 0.18, "Lift": 0.55, "MinimumStrength": 0.30, "Speed": 1.65, "Spin": 7.0}}

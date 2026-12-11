@@ -31,7 +31,12 @@ public readonly record struct WorldCommand(long Tick, uint Issuer, long Sequence
 
 public enum WorldEventKind { Spawned, Destroyed, MissingEntity, NoRoute, CellOccupied, CellBlocked, InvalidPresentation, AnimationPlayed, DestinationAdjusted, InvalidOrder, QueueFull, WeaponFired, Damaged, Repaired, ProjectileImpact, ProjectileExpired, TerrainStranded, Removed, ActionUnavailable, TaskAdded, TaskCancelled, ProductionReady, Produced, ProductionBlocked, RallyChanged, OwnerChanged, EnteredTransport, Unloaded, TransportFull, UnloadBlocked, ConstructionStarted, ConstructionCompleted, ConstructionCancelled, ConditionGranted, ConditionRevoked, CommandDenied, ActorTransformed, TransformationCompleted, TransformationCancelled, BridgeCollapsed, BridgeRestored, TransitEntered, TransitExited, TransitClosed, TransitRestored, ProjectileIntercepted }
 public readonly record struct DestructionMotion(WorldPosition Previous, FacingDirection Facing, bool Airborne,
-    byte? SupportTerrain = null, bool UnderBridge = false, float Submergence = 0, int? DropToElevation = null);
+    byte? SupportTerrain = null, bool UnderBridge = false, float Submergence = 0, int? DropToElevation = null)
+{
+    public DestructionHit? Hit { get; init; }
+    public FacingDirection WeaponFacing { get; init; }
+    public uint VisualStates { get; init; }
+}
 public readonly record struct WorldEvent(long Tick, WorldEventKind Kind, EntityId Entity,
     WorldPosition Position = default, int UnitType = -1, int Animation = -1, int DurationTicks = 0, AnimationTrack Track = AnimationTrack.Weapon,
     int Amount = 0, EntityId TargetEntity = default, int Mount = 0, WorldPosition SourcePosition = default, long ProjectileId = 0, uint Owner = 0, uint PreviousOwner = 0)

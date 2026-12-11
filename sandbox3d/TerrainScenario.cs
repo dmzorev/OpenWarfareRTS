@@ -209,4 +209,45 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 		new(111, 0, 5, CommandKind.Destroy, new(3)),
 		new(134, 0, 6, CommandKind.Destroy, new(4))
 	];
+
+	public NavigationGrid DestructionGrid { get; } = new(25, 18);
+
+	public SimulationWorld CreateDestructionWorld()
+	{
+		var world = new SimulationWorld(catalog.Units, DestructionGrid.Width * CellSize, DestructionGrid.Height * CellSize,
+			initialCapacity: 9, navigationGrid: DestructionGrid,
+			players: [new PlayerDefinition(1, "Shooter"), new PlayerDefinition(2, "Targets")]);
+		try
+		{
+			Add("target-tank", 10.5f, 6, 2, health: 23);
+			Add("target-tank", 14.5f, 6, 2);
+			Add("tiltrotor", 18, 7.5f, 2, elevation: 3200);
+			Add("target-tank", 8, 12, 2, health: 50);
+			Add("rifleman", 7.5f, 6, 1);
+			Add("destruction-lab-tank", 14.5f, 10.6f, 1);
+			Add("destruction-lab-rocketeer", 20, 10.5f, 1);
+			Add("ridge-howitzer", 4, 13.2f, 1);
+			Add("apc", 17.5f, 11.6f, 2);
+			return world;
+		}
+		catch { world.Dispose(); throw; }
+
+		void Add(string id, float x, float y, uint owner, int elevation = 0, int? health = null)
+		{
+			int type = Enumerable.Range(0, catalog.Units.Count).First(index => catalog.Units[index].Id == id);
+			var position = new WorldPosition((int)(x * CellSize), (int)(y * CellSize), elevation);
+			world.AddInitialMapUnit(type, position, owner, isStart: false, initialHealth: health);
+		}
+	}
+
+	public static WorldCommand[] DestructionCommands =>
+	[
+		new(32, 0, 1, CommandKind.AttackTarget, new(5), TargetEntity: new(1)),
+		new(63, 0, 2, CommandKind.AttackTarget, new(6), TargetEntity: new(2)),
+		new(94, 0, 3, CommandKind.Move, new(3), new(20 * CellSize, 7 * CellSize)),
+		new(105, 0, 4, CommandKind.AttackTarget, new(7), TargetEntity: new(3)),
+		new(148, 0, 5, CommandKind.ForceFire, new(8), Position: new(8 * CellSize, 13 * CellSize + CellSize / 5)),
+		new(206, 0, 6, CommandKind.AttackTarget, new(6), TargetEntity: new(9)),
+		new(230, 0, 7, CommandKind.Stop, new(8))
+	];
 }

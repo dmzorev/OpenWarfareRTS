@@ -19,7 +19,7 @@ public partial class Sandbox3D
     private void CreateCombatEffects(UnitCatalog catalog, EffectCatalog effects)
     {
         _combatCatalog = catalog;
-        _battleDamage = new BattleDamageView(catalog);
+        _battleDamage = new BattleDamageView(catalog, index => _models[index].BreakawayParts);
         AddChild(_battleDamage.Node);
         _weaponEffects = catalog.Units.Select(unit => unit.Weapons.Select(mount =>
             (mount.Weapon, effects.Weapons[mount.Weapon.Id])).ToArray()).ToArray();

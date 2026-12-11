@@ -6,6 +6,10 @@
 [ext_resource type="PackedScene" path="res://assets/vehicles/mixed-tank-radar.glb" id="4"]
 
 [node name="MixedTank" instance=ExtResource("1")]
+metadata/breakaway_parts = {
+"HullShell/TurretSocket/GunTurret": {"Height": 0.7, "Lift": 3.8, "MinimumStrength": 0.22, "Speed": 2.0},
+"HullShell/TurretSocket/MissileRack": {"Height": 0.87, "Lift": 3.1, "MinimumStrength": 0.16, "Speed": 2.8, "Spin": 6.2}
+}
 
 [node name="GunTurret" parent="HullShell/TurretSocket" instance=ExtResource("2")]
 

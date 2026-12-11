@@ -1,0 +1,10 @@
+destruction-lab-cannon:
+  Inherits: tank-cannon
+  Weapon:
+    Damage: 200
+destruction-lab-missile:
+  Inherits: rocketeer-missile
+  Weapon:
+    Damage: 100
+    Targets: [air]
+    Speed: 384

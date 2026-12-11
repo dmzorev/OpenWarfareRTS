@@ -11,7 +11,9 @@ public partial class Sandbox3D
     {
         if (DisplayServer.GetName() == "headless") return;
         var pixel = GetViewport().GetMousePosition();
-        bool show = GetWindow().HasFocus() && ViewRect.HasPoint(pixel) && (_cameraDrag || !OverBaseHud(pixel));
+        var edge = CursorEdgeDirection(pixel);
+        bool show = GetWindow().HasFocus() && ViewRect.HasPoint(pixel) &&
+            (edge != Vector2I.Zero || _cameraDrag || !OverBaseHud(pixel));
         if (_overlay.ShowCursor != show)
         {
             _overlay.ShowCursor = show;
@@ -33,16 +35,19 @@ public partial class Sandbox3D
         }
     }
 
+    private Vector2I CursorEdgeDirection(Vector2 pixel) =>
+        KeyboardPanDirection() == Vector2I.Zero ? EdgePanDirection(pixel) : Vector2I.Zero;
+
     private void UpdateCursorAt(Vector2 pixel)
     {
         _overlay.Pointer = pixel;
         _overlay.Cursor = RtsCursor.Default;
-        if (!ViewRect.HasPoint(pixel) || !_cameraDrag && (OverBaseHud(pixel) || _dragging))
+        var edge = CursorEdgeDirection(pixel);
+        if (!ViewRect.HasPoint(pixel) || !_cameraDrag && (_dragging || edge == Vector2I.Zero && OverBaseHud(pixel)))
         {
             if (_placingBarracks) _sitePreview.Visible = false;
             return;
         }
-        var edge = KeyboardPanDirection() == Vector2I.Zero ? EdgePanDirection(pixel) : Vector2I.Zero;
         if (_cameraDrag || edge != Vector2I.Zero)
         {
             if (_cameraDrag) _overlay.Cursor = RtsCursor.CameraPan;

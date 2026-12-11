@@ -54,3 +54,9 @@ rocketeer-missile:
     SmokeSize: 0.14
     SmokeTicks: 16
     ProjectileEffects: { FlashSize: 0.36, MuzzleSmokeSize: 0.41, ImpactSmokeSize: 1, ExhaustLength: 0.44, LightEnergy: 1 }
+
+destruction-lab-cannon:
+  Inherits: tank-cannon
+
+destruction-lab-missile:
+  Inherits: rocketeer-missile

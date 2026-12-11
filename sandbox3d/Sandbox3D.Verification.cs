@@ -769,6 +769,10 @@ public partial class Sandbox3D
         _camera.Rotation = rotation with { Y = 0 };
         var edge = new Vector2(ViewRect.Position.X + 2, ViewRect.GetCenter().Y);
         _cameraFocus = new(_mapSize.X / 2, focus.Y, _mapSize.Y / 2);
+        var outside = edge - Vector2.Right * 24;
+        Check(EdgePanDirection(outside) == Vector2I.Left, "The camera must keep scrolling outside the viewport.");
+        UpdateCursorAt(outside);
+        Check(_overlay.Cursor == RtsCursor.Default, "An outside pointer must not draw the game's edge cursor.");
         UpdateCursorAt(edge);
         Check(_overlay.Cursor == RtsCursor.EdgeScroll && _overlay.ScrollDirection == Vector2I.Left,
             "The edge cursor must show the available scroll direction.");

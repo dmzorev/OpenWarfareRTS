@@ -132,6 +132,13 @@ internal static class PresentationChecks
             NavigationChecks.Reject<ContentException>(() => Load("m: {Model: {Parts: {body: {Resource: 'res://x', Facings: 65}}}}"));
             NavigationChecks.Reject<ContentException>(() => Load("m: {Model: {Parts: {body: {Resource: 'res://x', HeightOffset: 33}}}}"));
             NavigationChecks.Reject<ContentException>(() => Load("m: {Model: {Parts: {body: {Resource: 'res://x'}}, Animations: {idle: {Sequence: stand, Parts: [missing]}}}}"));
+            NavigationChecks.Reject<ContentException>(() => Load("m: {Model: {Parts: {body: {Resource: 'res://x'}}, BreakawayParts: {typo: {Speed: 3}}}}"));
+            NavigationChecks.Reject<ContentException>(() => Load("m: {Model: {Parts: {body: {Resource: 'res://x'}}, BreakawayParts: {body: {Speed: 3}}}}"));
+            NavigationChecks.Reject<ContentException>(() => Load("m: {Model: {Parts: {body: {Resource: 'res://x'}, part: {Resource: 'res://p', Parent: body}}, BreakawayParts: {part: {Lifetime: -1}}}}"));
+            var liveModels = LiveContent.Manifest("topdown/game.yaml").LoadModels().Models;
+            NavigationChecks.Check(liveModels["howitzer-carrier"].BreakawayParts["turret"] is { Lift: 2.9, Lifetime: 4.2 } &&
+                liveModels["apc-missiles"].BreakawayParts["turret"] is { Speed: 2.8, MinimumStrength: 0.13 },
+                "Breakaway profiles did not preserve model-specific overrides and inheritance.");
             var missing = UnitCatalog.Load([new("u", "u: {Health: {HP: 1}, Presentation: {Model: absent}}")]);
             NavigationChecks.Reject<ArgumentException>(() => models.ValidateUnits(missing));
         });
@@ -150,6 +157,24 @@ internal static class PresentationChecks
             double Height(string id) => model.PartHeight(model.Parts.IndexOf(model.Parts.Single(part => part.Id == id)));
             NavigationChecks.Check(Height("frame") == 0.5 && Height("cargo") == -0.75 &&
                 Height("turret") == 2.25 && Height("floor") == 0, "Part heights did not resolve through their parents");
+        });
+        test("Destruction preserves the fitted model states of an upgraded vehicle", () =>
+        {
+            var apc = LiveContent.Manifest("isometric/game.yaml").LoadUnits().Units.Single(unit => unit.Id == "apc-mg");
+            using var world = new SimulationWorld([apc, new("engineer", 100, constructionRange: 3072)], 16384, 16384,
+                players: [new(1, "Player", 500)]);
+            var carrier = world.AddInitialUnit(0, new(8000, 10000), 1);
+            var engineer = world.AddInitialUnit(1, new(8000, 8000), 1);
+            world.Step([new(1, 1, 1, CommandKind.StartUpgrade, engineer, TargetEntity: carrier, Action: "cannon")]);
+            for (int i = 0; i < 160 && Poses(world).Single(pose => pose.Id == carrier).Upgrade.Completed != "cannon"; i++)
+                world.Step();
+            uint cannon = apc.StateMask("cannon");
+            NavigationChecks.Check((Poses(world).Single(pose => pose.Id == carrier).Presentation.States & cannon) != 0,
+                "The vehicle must show its fitted cannon before destruction.");
+            world.Step([new(world.Tick + 1, 0, 1, CommandKind.Destroy, carrier)]);
+            var destroyed = world.Events.ToArray().Single(e => e.Kind == WorldEventKind.Destroyed && e.Entity == carrier);
+            NavigationChecks.Check(destroyed.Destruction is { } motion && (motion.VisualStates & cannon) != 0,
+                "The destroyed vehicle lost its fitted cannon.");
         });
     }
 }

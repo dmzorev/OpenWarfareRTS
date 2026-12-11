@@ -4,5 +4,6 @@
 [ext_resource type="PackedScene" path="res://assets/vehicles/radar-buggy-turret.glb" id="2"]
 
 [node name="RadarBuggy" instance=ExtResource("1")]
+metadata/breakaway_parts = {"HullShell/TurretSocket/Turret": {"Height": 0.70, "Lifetime": 3.0, "Lift": 3.4, "MinimumStrength": 0.13, "Speed": 3.0, "Spin": 8.0}}
 
 [node name="Turret" parent="HullShell/TurretSocket" instance=ExtResource("2")]

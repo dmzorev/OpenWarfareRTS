@@ -4,5 +4,6 @@
 [ext_resource type="PackedScene" path="res://assets/vehicles/tracked-apc-turret.glb" id="2"]
 
 [node name="TrackedAPC" instance=ExtResource("1")]
+metadata/breakaway_parts = {"HullShell/TurretSocket/Turret": {"Height": 0.9, "Lifetime": 3.2, "Lift": 3.8, "MinimumStrength": 0.13, "Speed": 2.8, "Spin": 7.4}}
 
 [node name="Turret" parent="HullShell/TurretSocket" instance=ExtResource("2")]

@@ -95,8 +95,19 @@ public partial class Sandbox
             CheckSkirmish(PlanarCamera.EdgeDirection(new(-241, 400), window) == Vector2I.Right &&
                 PlanarCamera.EdgeDirection(new(-241, 699), window) == new Vector2I(1, 1) &&
                 PlanarCamera.EdgeDirection(new(-1199, 101), window) == new Vector2I(-1, -1) &&
-                PlanarCamera.EdgeDirection(new(-1300, 50), window) == Vector2I.Zero &&
-                PlanarCamera.EdgeDirection(new(-500, 550), window) == Vector2I.Zero, "Incorrect edge direction or an outside pointer moved the camera");
+                PlanarCamera.EdgeDirection(new(-1300, 50), window) == new Vector2I(-1, -1) &&
+                PlanarCamera.EdgeDirection(new(-100, 400), window) == Vector2I.Right &&
+                PlanarCamera.EdgeDirection(new(-500, 720), window) == Vector2I.Down &&
+                PlanarCamera.EdgeDirection(new(-500, 550), window) == Vector2I.Zero,
+                "The edge direction must extend outside an offset game window.");
+            var hudEdge = Playfield().End - new Vector2(1, 4);
+            var edgePanel = new Control { Position = hudEdge - Vector2.One * 8, Size = Vector2.One * 16 };
+            _terminal!.AddChild(edgePanel);
+            _rtsPanels.Add(edgePanel);
+            CheckSkirmish(OverRtsPanel(hudEdge) && EdgePanDirection(hudEdge) == new Vector2I(1, 1),
+                "The HUD must leave edge scrolling available.");
+            _rtsPanels.Remove(edgePanel);
+            edgePanel.QueueFree();
             VerifyMinimap(frame);
             ToggleMatchMenu();
             CheckSkirmish(_matchMenu!.Visible && _session!.IsPaused, "Match menu did not pause input and playback");

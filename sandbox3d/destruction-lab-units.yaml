@@ -1,0 +1,10 @@
+destruction-lab-tank:
+  Inherits: tank
+  Armaments:
+    Mounts:
+      main: { Weapon: destruction-lab-cannon }
+destruction-lab-rocketeer:
+  Inherits: rocketeer
+  Armaments:
+    Mounts:
+      main: { Weapon: destruction-lab-missile }

@@ -20,6 +20,8 @@ engineer:
   Inherits: ^sprite
   Inherits@hull: ^truck-hull
   Model:
+    BreakawayParts:
+      crane: { Height: 0.9, Lift: 2.5, Speed: 1.9, Spin: 3.8 }
     Scale: 0.55
     WaterDraft: 0.50
     Parts:

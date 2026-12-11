@@ -405,9 +405,8 @@ public partial class Sandbox
         }
         else _paused = _pauseBeforeMenu;
         _matchMenu.Visible = !_matchMenu.Visible;
-        _rtsOverlay!.ShowCursor = !_matchMenu.Visible;
-        if (DisplayServer.GetName() != "headless")
-            Input.MouseMode = _matchMenu.Visible ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Hidden;
+        if (DisplayServer.GetName() == "headless") _rtsOverlay!.ShowCursor = !_matchMenu.Visible;
+        else UpdateRtsCursorVisibility();
         if (_networkMode == 0) _session.SetPlayback(_playbackSpeed, _paused);
     }
 

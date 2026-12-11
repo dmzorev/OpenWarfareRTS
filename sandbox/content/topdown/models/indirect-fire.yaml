@@ -1,6 +1,8 @@
 howitzer-carrier:
   Inherits: tank
   Model:
+    BreakawayParts:
+      turret: { MinimumStrength: 0.25, Height: 0.86, Lifetime: 4.2, Lift: 2.9, Speed: 1.8, Spin: 3.0 }
     Parts:
       body:
         Resource: res://resources/units/indirect-fire/artillery-hull.tres
@@ -15,6 +17,8 @@ howitzer-carrier:
 salvo-carrier:
   Inherits: tank
   Model:
+    BreakawayParts:
+      turret: { MinimumStrength: 0.17, Height: 0.9, Lift: 3.45, Speed: 2.45, Spin: 5.2 }
     Parts:
       body:
         Resource: res://resources/units/indirect-fire/salvo-hull.tres
@@ -32,6 +36,8 @@ salvo-carrier:
 cruise-carrier:
   Inherits: tank
   Model:
+    BreakawayParts:
+      turret: { MinimumStrength: 0.21, Height: 0.9, Lift: 3.0, Speed: 2.3, Spin: 4.0 }
     Parts:
       body:
         Resource: res://resources/units/indirect-fire/cruise-hull.tres

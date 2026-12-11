@@ -34,9 +34,9 @@ public sealed partial class CombatEffectsView
     public CombatEffectsView(UnitCatalog units, EffectCatalog effects, ModelCatalog? models = null)
     {
         _units = units; _effects = effects;
-        Damage = new BattleDamageView(units);
-        Node.AddChild(Damage.Node);
         _models = units.Presentations.Select(binding => binding.Model is { } id ? models?.Models.GetValueOrDefault(id) : null).ToArray();
+        Damage = new BattleDamageView(units, modelDefinitions: _models);
+        Node.AddChild(Damage.Node);
         foreach (var type in units.Units) foreach (var mount in type.Weapons)
         {
             if (mount.Weapon.Effect == WeaponEffect.Designate) continue;

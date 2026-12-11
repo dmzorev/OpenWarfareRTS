@@ -1,4 +1,5 @@
 using Godot;
+using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Combat;
 using OpenWarfareRTS.Core.Orders;
@@ -15,18 +16,21 @@ public partial class Sandbox3D
         public WeaponMountDefinition? TurretMount { get; init; }
         public bool Aircraft { get; init; }
         public bool Rotorcraft { get; init; }
+        public IReadOnlyDictionary<string, ModelBreakaway> BreakawayParts { get; init; } =
+            System.Collections.ObjectModel.ReadOnlyDictionary<string, ModelBreakaway>.Empty;
         public string Idle => Launcher is null ? "MixIdle" : "RpgIdle";
         public string Run => Launcher is null ? "MixRunLowReady" : "RpgRun";
     }
 
     private static ActorModel LoadModel(UnitDefinition type, string name)
     {
-        string? infantryScene = type.Id switch
+        string id = type.Id switch { "destruction-lab-tank" => "tank", "destruction-lab-rocketeer" => "rocketeer", _ => type.Id };
+        string? infantryScene = id switch
         {
             "scout" or "rifleman" => "Infantry.tscn", "sniper" => "Sniper.tscn", "rocketeer" or "match-infantry" => "Rocketeer.tscn",
             "uav-operator" => "uav-operator.glb", _ => null
         };
-        string? modularScene = type.Id switch
+        string? modularScene = id switch
         {
             "tank" or "target-tank" or "ridge-cannon" => "MediumTank", "ridge-howitzer" => "WheeledArtillery",
             "apc" or "amphibious-apc" => "TrackedAPC", "radar-buggy" => "RadarBuggy", "tank-mixed" => "MixedTank", "engineer" or "match-engineer" => "EngineeringTruck",
@@ -43,12 +47,13 @@ public partial class Sandbox3D
         bool aircraft = type.Flight is not null;
         bool rotorcraft = type.Id == "tiltrotor";
         string file = infantryScene ?? type.Id + ".glb";
-        string path = aircraft ? "res://assets/vehicles/" + file : waterDraft.HasValue ? "res://assets/naval/" + file : building is not null ? $"res://assets/{building}.glb" : modularScene is null
+        string path = aircraft ? "res://assets/vehicles/" + (id == "tiltrotor" ? "Tiltrotor.tscn" : id == "fighter" ? "Fighter.tscn" : file)
+            : waterDraft.HasValue ? $"res://assets/naval/{id}.tscn" : building is not null ? $"res://assets/{building}.glb" : modularScene is null
             ? "res://assets/quaternius/" + file : $"res://assets/vehicles/{modularScene}.tscn";
         var scene = GD.Load<PackedScene>(path)
             ?? throw new InvalidOperationException($"Cannot load model {path}.");
         // Infantry anchors are sampled from the first shot pose at display scale.
-        Vector3? shoulder = type.Id switch
+        Vector3? shoulder = id switch
         {
             "rifleman" => new(-0.04719f, 1.06304f, 0.46010f),
             "sniper" => new(-0.01858f, 1.10146f, 0.70348f),
@@ -56,16 +61,22 @@ public partial class Sandbox3D
             _ => null
         };
         bool articulated = modularScene is "MediumTank" or "WheeledArtillery" or "TrackedAPC" or "RadarBuggy" or "MixedTank";
-        return new ActorModel(scene, infantryScene is not null, modularScene is not null, type.Id == "engineer",
-            Math.Max(type.Body.HalfWidth, type.Body.HalfHeight) / (float)CellSize,
-            type.Id is "rocketeer" or "match-infantry" ? type.Weapons[0].Weapon : null,
-            type.Id is "rifleman" or "sniper", shoulder, building is null ? null : name, waterDraft)
+        var sample = scene.Instantiate<Node3D>();
+        try
         {
-            Barrel = articulated ? BarrelRig.Read(scene) : null,
-            TurretMount = modularScene is not null ? type.Weapons.FirstOrDefault() : null,
-            Aircraft = aircraft,
-            Rotorcraft = rotorcraft
-        };
+            return new ActorModel(scene, infantryScene is not null, modularScene is not null, type.Id == "engineer",
+                Math.Max(type.Body.HalfWidth, type.Body.HalfHeight) / (float)CellSize,
+                id is "rocketeer" or "match-infantry" ? type.Weapons[0].Weapon : null,
+                type.Id is "rifleman" or "sniper", shoulder, building is null ? null : name, waterDraft)
+            {
+                Barrel = articulated ? BarrelRig.Read(sample) : null,
+                TurretMount = modularScene is not null ? type.Weapons.FirstOrDefault() : null,
+                Aircraft = aircraft,
+                Rotorcraft = rotorcraft,
+                BreakawayParts = ReadBreakawayParts(sample, path)
+            };
+        }
+        finally { sample.Free(); }
     }
 
     private sealed record BarrelRig(Vector3 Socket, Vector3 Pivot, Vector3 Bore, Vector3[] Outlets)
@@ -73,20 +84,15 @@ public partial class Sandbox3D
         public const string PivotPath = "Turret/TurretShell/BarrelPivot";
         public float RestPitch => Mathf.Atan2(Bore.Y, -Bore.Z);
 
-        public static BarrelRig Read(PackedScene scene)
+        public static BarrelRig Read(Node3D model)
         {
-            var model = scene.Instantiate<Node3D>();
-            try
-            {
-                var socket = model.GetNode<Node3D>("HullShell/TurretSocket");
-                var pivot = (Node3D)socket.FindChild("BarrelPivot", recursive: true, owned: false);
-                var barrel = pivot.GetNode<Node3D>("Barrel");
-                var muzzle = barrel.GetNode<Node3D>("ProjectileOrigin");
-                var outlets = barrel.GetChildren().OfType<Node3D>().Where(node => node.Name.ToString().StartsWith("Outlet", StringComparison.Ordinal))
-                    .OrderBy(node => node.Name.ToString(), StringComparer.Ordinal).Select(node => node.Position).ToArray();
-                return new(socket.Position, pivot.Position, muzzle.Position, outlets);
-            }
-            finally { model.Free(); }
+            var socket = model.GetNode<Node3D>("HullShell/TurretSocket");
+            var pivot = (Node3D)socket.FindChild("BarrelPivot", recursive: true, owned: false);
+            var barrel = pivot.GetNode<Node3D>("Barrel");
+            var muzzle = barrel.GetNode<Node3D>("ProjectileOrigin");
+            var outlets = barrel.GetChildren().OfType<Node3D>().Where(node => node.Name.ToString().StartsWith("Outlet", StringComparison.Ordinal))
+                .OrderBy(node => node.Name.ToString(), StringComparer.Ordinal).Select(node => node.Position).ToArray();
+            return new(socket.Position, pivot.Position, muzzle.Position, outlets);
         }
 
         public static (Vector3 Forward, float Pitch) Aim(Vector3 direction, Vector3 normal, Vector3 fallback)
@@ -141,6 +147,19 @@ public partial class Sandbox3D
         {
             _visual.Position = _visualRestPosition + Vector3.Down * (0.045f * pulse);
             _visual.Rotation = _visualRestRotation + new Vector3(-0.044f * pulse, 0, 0);
+        }
+
+        public void CopyWreckPose(Node3D wreckVisual, string? detached)
+        {
+            foreach (var part in new[] { _turret, _barrelPivot, _gun, _leftRotor, _rightRotor })
+                if (part is not null && wreckVisual.GetNodeOrNull<Node3D>(_visual.GetPathTo(part)) is { } copy)
+                    copy.Transform = part.Transform;
+            if (detached is null) return;
+            var source = _visual.GetNode<Node3D>(detached);
+            foreach (var node in source.FindChildren("*", "Node3D", recursive: true, owned: false).OfType<Node3D>())
+                wreckVisual.GetNode<Node3D>(_visual.GetPathTo(node)).Transform = node.Transform;
+            for (Node3D? node = source; node is not null && node != _visual; node = node.GetParent() as Node3D)
+                wreckVisual.GetNode<Node3D>(_visual.GetPathTo(node)).Transform = node.Transform;
         }
 
         public ActorView(ActorModel model, int type)

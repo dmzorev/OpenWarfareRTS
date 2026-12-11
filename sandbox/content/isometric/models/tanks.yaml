@@ -1,6 +1,8 @@
 ^tank-model:
   Inherits: ^sprite
   Model:
+    BreakawayParts:
+      turret: { Height: 0.72, Speed: 2.5 }
     Parts:
       turret: { Parent: body, Facing: Weapon, Mount: main, Layer: 1 }
     Animations:
@@ -35,6 +37,9 @@ tank:
 tank-mixed:
   Inherits: ^medium-tank-model
   Model:
+    BreakawayParts:
+      turret: { MinimumStrength: 0.22, Lift: 3.8, Speed: 2.0 }
+      rack: { MinimumStrength: 0.16, Height: 0.87, Lift: 3.1, Speed: 2.8, Spin: 6.2 }
     Parts:
       turret:
         Resource: res://resources/units/isometric/mixed-tank-turret.tres

@@ -341,6 +341,7 @@ public sealed class SpriteWorldView
         foreach (var batch in _batches) batch.Clear();
         Span<Vector2> pivots = stackalloc Vector2[MaximumParts];
         Span<float> angles = stackalloc float[MaximumParts];
+        Span<bool> detachedParts = stackalloc bool[MaximumParts];
         int count = poses.Length + _wrecks.Count + (Damage?.Wrecks.Count ?? 0) + projects.Length + (preview.HasValue ? 1 : 0);
         foreach (var contact in contacts) if (ContactDisplay.ShowsModel(contact.Knowledge, contactStyle)) count++;
         if (_ordered.Length < count) Array.Resize(ref _ordered, Math.Max(count, _ordered.Length * 2));
@@ -363,9 +364,16 @@ public sealed class SpriteWorldView
                     if (_liveIds.Contains(wreck.Entity)) continue;
                     var model = _models[wreck.UnitType];
                     var facing = wreck.Facing;
+                    var weaponFacing = wreck.WeaponFacing;
+                    uint states = wreck.VisualStates | (wreck.Falling ? model.Damaged : model.Destroyed);
+                    if (model.Unit.States.Contains("airborne"))
+                    {
+                        uint airborne = model.Unit.StateMask("airborne");
+                        states = wreck.Falling ? states | airborne : states & ~airborne;
+                    }
                     _ordered[at++] = new(wreck.Entity, wreck.UnitType, wreck.Position, wreck.Position,
-                        new(wreck.Owner, facing, facing, facing, facing, new(model.Unit.IdleAnimation, tick, 0), AnimationPlayback.None,
-                            wreck.Falling ? model.Damaged : model.Destroyed))
+                        new(wreck.Owner, facing, facing, weaponFacing, weaponFacing, new(model.Unit.IdleAnimation, tick, 0), AnimationPlayback.None,
+                            states))
                     {
                         Flight = new(wreck.Falling ? FlightPhase.Flying : FlightPhase.Landed, 0, 0, default, -1, wreck.Falling),
                         UnderBridge = wreck.UnderBridge
@@ -574,10 +582,16 @@ public sealed class SpriteWorldView
             {
                 var style = model.States[state]; stateFlash = Math.Max(stateFlash, (float)style.Pulse * (0.5f + 0.5f * MathF.Sin((float)time * MathF.Tau * 2 / tickRate))); tint *= new Color((float)style.Red, (float)style.Green, (float)style.Blue, (float)style.Opacity); scale *= (float)style.Scale;
             }
+            Vector2 breakawayPivot = default, breakawayShift = default;
+            Vector3 breakawayOffset = default;
             for (int p = 0; p < model.Parts.Length; p++)
             {
                 var runtime = model.Parts[p]; var part = runtime.Definition;
-                if ((view.States & runtime.Visible) != runtime.Visible || (view.States & runtime.Hidden) != 0) { pivots[p] = origin; angles[p] = body; continue; }
+                bool detachesHere = combatWreck && part.Id == wreck.Part;
+                bool detached = detachedParts[p] = combatWreck && (detachesHere || part.Parent >= 0 && detachedParts[part.Parent]);
+                if (detached && wreck.Detached.Opacity <= 0) continue;
+                if (!detached && ((view.States & runtime.Visible) != runtime.Visible || (view.States & runtime.Hidden) != 0))
+                { pivots[p] = origin; angles[p] = body; continue; }
                 var playback = construct >= 0 ? new AnimationPlayback(construct, tick - pose.Upgrade.Work + 1, pose.Upgrade.Required) : view.Body;
                 int animation = playback.Animation;
                 if (animation < 0 || animation >= runtime.Sequences.Length || runtime.Sequences[animation] is null)
@@ -638,6 +652,7 @@ public sealed class SpriteWorldView
                 var effect = runtime.Animations[animation]!;
                 var facing = effect.Facing ?? part.Facing;
                 float angle = facing == ModelFacing.Body ? body : weapon;
+                if (detached && facing == ModelFacing.Body) angle = Angle(wreck.InitialFacing, wreck.InitialFacing, 1);
                 if (facing == ModelFacing.Weapon && stagedChannel is { } stagedAim)
                     angle = Angle(stagedAim.Facing, stagedAim.Facing, 1);
                 else if (!pose.ExternalCargo && !ghost && facing == ModelFacing.Weapon && runtime.Mount >= 0 && pose.WeaponOffset + runtime.Mount < weapons.Length)
@@ -677,7 +692,7 @@ public sealed class SpriteWorldView
                 mount += parentOffset;
                 angles[p] = angle;
                 float drawAngle = (part.Facings == 0 ? angle : 0) + Mathf.DegToRad((float)part.SpriteRotation);
-                if (combatWreck && (wreck.Falling || wreck.InWater)) drawAngle += wreck.Bank * 0.55f;
+                if (combatWreck && !detached) drawAngle += wreck.Bank * 0.55f;
                 float progress = playback.DurationTicks > 0 ? (float)Math.Clamp((time - playback.StartTick) / playback.DurationTicks, 0, 1) : 0;
                 float pulse = playback.DurationTicks > 0 ? MathF.Sin(MathF.PI * Math.Clamp(progress * 3, 0, 1)) : 0;
                 float bob = (float)effect.Bob * MathF.Sin((float)(time - playback.StartTick) * MathF.Tau * 3 / tickRate);
@@ -695,7 +710,23 @@ public sealed class SpriteWorldView
                     size *= Mathf.Lerp(0.6f, 1f, deploy);
                 }
                 var partTint = tint; if (playback.DurationTicks > 0) partTint.A *= Mathf.Lerp((float)effect.OpacityFrom, 1, progress);
+                if (detachesHere)
+                {
+                    breakawayPivot = mount;
+                    float launchAngle = Angle(wreck.InitialFacing, wreck.InitialFacing, 1);
+                    breakawayShift = Rotate(mount - origin, launchAngle - body) - (mount - origin);
+                    var launch = new Vector3(wreck.Origin.X, wreck.Origin.Elevation, wreck.Origin.Y) / WorldPosition.UnitsPerCell;
+                    float launchElevation = FlightVisualElevation(anchorModel, launch, FlightSurfaceAt(anchorModel, launch));
+                    breakawayOffset = new Vector3(launch.X - point.X, launchElevation - elevation,
+                        launch.Z - point.Z + lift - HoverLift(anchorType, launchElevation)) + wreck.Detached.Offset;
+                }
                 Vector2 center = mount + Rotate(new((0.5f - (float)part.PivotX) * size.X, (0.5f - (float)part.PivotY) * size.Y), drawAngle);
+                if (detached)
+                {
+                    center = breakawayPivot + breakawayShift + Rotate(center - breakawayPivot, wreck.Detached.Spin);
+                    drawAngle += wreck.Detached.Spin;
+                    partTint = new(0.55f, 0.47f, 0.40f, wreck.Detached.Opacity);
+                }
                 var team = _ownerColor(view.Owner);
                 team.A = Math.Max(stateFlash, Math.Max(pulse * (float)effect.Flash, extraFlash));
                 var directions = windingUp ?? runtime.Sequences[animation]!;
@@ -735,6 +766,11 @@ public sealed class SpriteWorldView
                 float? cut = frame.HasHeightAtlas
                     ? (submersion > 0 ? submersion / (scale * buildScale) - runtime.Height : null)
                     : waterline - _waterlineUp.Dot(position);
+                if (detached)
+                {
+                    position += breakawayOffset;
+                    cut = null;
+                }
                 TintedBatch(frame, partTint).Add(position, drawAngle, size, partTint, team, cut, dive);
                 // The inverted depth test draws the silhouette only where the normal sprite is covered.
                 if (silhouette)

@@ -21,6 +21,8 @@ howitzer-carrier:
   Inherits@hull: ^wheeled-artillery-hull
   Model:
     Scale: 0.5
+    BreakawayParts:
+      turret: { MinimumStrength: 0.25, Height: 0.86, Lifetime: 4.2, Lift: 2.9, Speed: 1.8, Spin: 3.0 }
     Parts:
       turret:
         Resource: res://resources/units/isometric/wheeled-artillery-turret.tres
@@ -39,6 +41,9 @@ mobile-aa:
   Inherits@hull: ^wheeled-artillery-hull
   Model:
     Scale: 0.5
+    BreakawayParts:
+      turret: { MinimumStrength: 0.22, Height: 0.76, Lift: 3.2, Speed: 2.15 }
+      radar: { MinimumStrength: 0.13, Height: 0.9, Lift: 3.4, Speed: 3.2, Spin: 8.5 }
     Parts:
       turret:
         Parent: body

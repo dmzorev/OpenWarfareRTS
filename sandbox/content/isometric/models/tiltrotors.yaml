@@ -1,5 +1,12 @@
+^baked-rotor-breakaway:
+  Model:
+    BreakawayParts:
+      rotor-left: { AirborneOnly: true, Bank: 0.9, Height: 0.6, Lift: 2.8, Side: -1, Speed: 2.5, Spin: 7.0, RotorSilhouette: 1.02, RotorOffset: 0.82 }
+      rotor-right: { AirborneOnly: true, Bank: 0.9, Height: 0.6, Lift: 2.8, Side: 1, Speed: 2.5, Spin: 7.0, RotorSilhouette: 1.02, RotorOffset: 0.82 }
+
 tiltrotor:
   Inherits: ^sprite
+  Inherits@breakaway: ^baked-rotor-breakaway
   Model:
     Scale: 0.5
     States:
@@ -43,6 +50,7 @@ missile-tiltrotor:
 
 naval-asw-tiltrotor:
   Inherits: ^sprite
+  Inherits@breakaway: ^baked-rotor-breakaway
   Model:
     Scale: 0.43
     States:
@@ -73,6 +81,7 @@ naval-asw-tiltrotor:
 
 engineering-tiltrotor:
   Inherits: ^sprite
+  Inherits@breakaway: ^baked-rotor-breakaway
   Model:
     Scale: 0.5
     States:
@@ -102,6 +111,7 @@ engineering-tiltrotor:
 
 supply-tiltrotor:
   Inherits: supply-carryall
+  Inherits@breakaway: ^baked-rotor-breakaway
   Model:
     Scale: 0.5
     Parts:

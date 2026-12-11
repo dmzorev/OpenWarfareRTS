@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/vehicles/tiltrotor.glb" id="1"]
+
+[node name="Tiltrotor" instance=ExtResource("1")]
+metadata/breakaway_parts = {
+"Airframe/NacelleLeft/RotorLeft": {"AirborneOnly": true, "Bank": 0.9, "Height": 1.06, "Lift": 2.8, "Side": -1, "Speed": 2.5, "Spin": 7.0},
+"Airframe/NacelleRight/RotorRight": {"AirborneOnly": true, "Bank": 0.9, "Height": 1.06, "Lift": 2.8, "Side": 1, "Speed": 2.5, "Spin": 7.0}
+}

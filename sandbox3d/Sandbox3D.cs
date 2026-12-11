@@ -48,12 +48,17 @@ public partial class Sandbox3D : Node3D
             _ridgeCombat = !driveLab && !_verify && !_verifyBase && args.Contains("--ridge-combat");
             bool damageLab = !driveLab && !_verify && !_verifyBase && !_ridgeCombat && args.Contains("--damage-lab");
             bool wreckLab = !driveLab && !_verify && !_verifyBase && !_ridgeCombat && !damageLab && args.Contains("--wreck-lab");
+            bool destructionLab = !driveLab && !_verify && !_verifyBase && !_ridgeCombat && !damageLab && !wreckLab && args.Contains("--destruction-lab");
             var terrain = LocomotionCatalog.Load([ReadContent("res://terrain.yaml")]);
             const string armorPath = "res://armor.yaml";
             var armor = Godot.FileAccess.FileExists(armorPath) ? ArmorCatalog.Load([ReadContent(armorPath)]) : null;
-            var weapons = WeaponCatalog.Load([ReadContent("res://weapons.yaml")], armor);
-            bool baseMatch = !driveLab && (_verifyBase || !_verify && !_ridgeCombat && !damageLab && !wreckLab && !args.Contains("--terrain-lab"));
+            var weaponSources = new List<ContentSource> { ReadContent("res://weapons.yaml") };
+            if (destructionLab || _verify) weaponSources.Add(ReadContent("res://destruction-lab-weapons.yaml"));
+            var weapons = WeaponCatalog.Load(weaponSources, armor);
+            bool baseMatch = !driveLab && (_verifyBase || !_verify && !_ridgeCombat && !damageLab && !wreckLab && !destructionLab &&
+                !args.Contains("--terrain-lab"));
             var unitSources = new List<ContentSource> { ReadContent("res://units.yaml") };
+            if (destructionLab || _verify) unitSources.Add(ReadContent("res://destruction-lab-units.yaml"));
             if (baseMatch) unitSources.Add(ReadContent("res://base-match-units.yaml"));
             if (driveLab || wreckLab || _verify) unitSources.Add(ReadContent("res://drive-ships.yaml"));
             var catalog = _orderCatalog = UnitCatalog.Load(unitSources, terrain, weapons, armor);
@@ -61,7 +66,8 @@ public partial class Sandbox3D : Node3D
             var wreckGrid = wreckLab || _verify ? new DriveScenario(catalog).Grid : null;
             if (baseMatch) _baseMatch = new(catalog);
             else if (drive is null) _scenario = new(catalog);
-            var grid = drive?.Grid ?? _baseMatch?.Grid ?? (wreckLab ? wreckGrid! : _ridgeCombat ? _scenario.RidgeGrid : _scenario.Grid);
+            var grid = drive?.Grid ?? _baseMatch?.Grid ?? (wreckLab ? wreckGrid! : destructionLab ? _scenario.DestructionGrid :
+                _ridgeCombat ? _scenario.RidgeGrid : _scenario.Grid);
             _mapSize = new(grid.Width, grid.Height);
             _terrain = new(grid);
             GetNode<MeshInstance3D>("Ground").Mesh = _terrain.Mesh;
@@ -98,6 +104,12 @@ public partial class Sandbox3D : Node3D
                 _cameraDistance *= 0.78f;
                 PositionCamera();
             }
+            if (destructionLab)
+            {
+                _cameraFocus = new(12.5f, 0.9f, 9.5f);
+                _cameraDistance *= 0.72f;
+                PositionCamera();
+            }
             _selectionMesh = RingMesh(new Color("#84efb9"));
             _targetMesh = RingMesh(new Color("#f28b77"));
             _blueMesh = RingMesh(new Color("#80bbff"));
@@ -130,7 +142,7 @@ public partial class Sandbox3D : Node3D
             };
             if (baseMatch)
                 hints.Text = "СКМ — сдвиг    Shift+СКМ — вращение    Колесо — масштаб    Ctrl+1–9 — сохранить группу";
-            if (wreckLab)
+            if (wreckLab || destructionLab)
                 hints.Text = "Техника уничтожается автоматически\nСКМ — сдвиг    Shift+СКМ — вращение    Колесо — масштаб";
             hints.AddThemeConstantOverride("outline_size", 5);
             hints.AddThemeColorOverride("font_outline_color", new Color("#141c1d"));
@@ -155,6 +167,8 @@ public partial class Sandbox3D : Node3D
                 VerifyMovingTurret(catalog, "ridge-howitzer", canFireWhileMoving: false);
                 VerifyBattleDamage();
                 VerifyVehicleWrecks(wreckGrid!);
+                VerifyDestruction();
+                VerifyModelBreakaways(catalog, wreckGrid!);
                 VerifySmallArms(catalog, "rifleman", 3);
                 VerifySmallArms(catalog, "sniper", 1);
             }
@@ -166,8 +180,9 @@ public partial class Sandbox3D : Node3D
             }
             Func<SimulationWorld> createWorld = drive is not null ? () => drive.CreateWorld() : _baseMatch is not null ? _baseMatch.CreateWorld :
                 _ridgeCombat ? _scenario.CreateRidgeWorld : damageLab ? _scenario.CreateDamageWorld :
-                wreckLab ? () => _scenario.CreateWreckWorld(wreckGrid!) : _scenario.CreateWorld;
-            var scripted = damageLab ? _scenario.DamagePatrol : wreckLab ? TerrainScenario.WreckCommands : null;
+                wreckLab ? () => _scenario.CreateWreckWorld(wreckGrid!) : destructionLab ? _scenario.CreateDestructionWorld : _scenario.CreateWorld;
+            var scripted = damageLab ? _scenario.DamagePatrol : wreckLab ? TerrainScenario.WreckCommands :
+                destructionLab ? TerrainScenario.DestructionCommands : null;
             _session = new SimulationSession(createWorld, scriptedCommands: scripted, startPaused: _verify || _verifyBase,
                 projectLaunchAim: _models.Any(model => model.Barrel is not null));
             UpdateStatus();
@@ -248,6 +263,8 @@ public partial class Sandbox3D : Node3D
         foreach (var (id, actor) in _actors)
             if (!_displayed.Contains(id))
             {
+                if (_battleDamage.Wrecks.TryGetValue(id, out var wreck) && !_wreckModels.ContainsKey(id))
+                    CreateWreckModel(wreck, actor);
                 actor.Node.QueueFree();
                 _removed.Add(id);
             }

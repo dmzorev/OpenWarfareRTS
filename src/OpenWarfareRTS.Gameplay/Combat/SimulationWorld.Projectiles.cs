@@ -168,7 +168,7 @@ public sealed partial class SimulationWorld
             EmitEvent(new(Tick, WorldEventKind.ProjectileImpact, shot.Source, point, shot.UnitType, TargetEntity: target,
                 Mount: shot.Mount, SourcePosition: shot.Previous, ProjectileId: shot.Id)
                 { Hover = hover, Impact = CaptureImpact(point, target, terrainHit) });
-            Impact(shot.Weapon, shot.Owner, target, point, shot.Source, forcedTarget: shot.Forced ? shot.Target : default);
+            Impact(shot.Weapon, shot.Owner, target, point, shot.Source, shot.Previous, forcedTarget: shot.Forced ? shot.Target : default);
         }
         void Expire(ProjectileState shot) => EmitEvent(new(Tick, WorldEventKind.ProjectileExpired, shot.Source, shot.Position, shot.UnitType, Mount: shot.Mount, ProjectileId: shot.Id));
     }

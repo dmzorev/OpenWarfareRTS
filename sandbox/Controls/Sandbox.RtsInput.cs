@@ -59,7 +59,20 @@ public partial class Sandbox
         _rtsOverlay.RegisterCursor("upgrade", RtsOverlay.CursorColor(RtsCursor.Upgrade), symbol: RtsCursor.Upgrade);
         _rtsOverlay.RegisterCursor("capture", RtsOverlay.CursorColor(RtsCursor.Capture), symbol: RtsCursor.Capture);
         _rtsOverlay.RegisterCursor("repair", RtsOverlay.CursorColor(RtsCursor.Repair), symbol: RtsCursor.Repair);
-        if (DisplayServer.GetName() != "headless") Input.MouseMode = Input.MouseModeEnum.Hidden;
+        if (DisplayServer.GetName() != "headless")
+        {
+            _pointer = GetViewport().GetMousePosition();
+            UpdateRtsCursorVisibility();
+        }
+    }
+
+    private void UpdateRtsCursorVisibility()
+    {
+        if (_rtsOverlay is null) return;
+        bool show = _matchMenu?.Visible != true && GetWindow().HasFocus() && Playfield().HasPoint(_pointer);
+        _rtsOverlay.ShowCursor = show;
+        var mode = show ? Input.MouseModeEnum.Hidden : Input.MouseModeEnum.Visible;
+        if (Input.MouseMode != mode) Input.MouseMode = mode;
     }
 
     private void UpdateRadarContacts(FrameExchange.FrameLease frame)
@@ -1022,13 +1035,14 @@ public partial class Sandbox
         }
         if (OverRtsPanel(_pointer))
         { _rtsOverlay.CustomCursor = null; cursor = _actionButtons.Values.Any(button => button.IsVisibleInTree() && button.Disabled && button.GetGlobalRect().HasPoint(_pointer)) ? RtsCursor.Unavailable : RtsCursor.Default; }
-        if (_camera is not null && _matchMenu?.Visible != true && Playfield().HasPoint(_pointer) && !OverRtsPanel(_pointer))
+        if (_camera is not null && _matchMenu?.Visible != true && Playfield().HasPoint(_pointer))
         {
             var edge = KeyboardPanDirection() == Vector2I.Zero ? EdgePanDirection(_pointer) : Vector2I.Zero;
-            if (Input.IsMouseButtonPressed(MouseButton.Middle) || edge != Vector2I.Zero)
+            bool cameraDrag = Input.IsMouseButtonPressed(MouseButton.Middle) && !OverRtsPanel(_pointer);
+            if (cameraDrag || edge != Vector2I.Zero)
             {
                 _rtsOverlay.CustomCursor = null;
-                if (Input.IsMouseButtonPressed(MouseButton.Middle)) cursor = RtsCursor.CameraPan;
+                if (cameraDrag) cursor = RtsCursor.CameraPan;
                 else if (PlanarCamera.GroundPoint(_camera, Playfield().GetCenter()) is { } focus)
                     (cursor, _rtsOverlay.ScrollDirection) = PlanarCamera.EdgeCursor(edge, focus, new(_mapWidth, _mapDepth),
                         PanDirection(Vector2I.Right), PanDirection(Vector2I.Down));

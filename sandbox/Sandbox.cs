@@ -488,7 +488,13 @@ public partial class Sandbox : Node3D
             return;
         }
         if (_verifyNetwork && (_networkVerifyElapsed += delta) > 40) { GD.PushError("Network verification timed out."); GetTree().Quit(1); return; }
-        if (!_verifySimulation && !_verifyRamps) PanCamera(delta);
+        var pixel = GetViewport().GetMousePosition();
+        if (_rtsOverlay is not null && DisplayServer.GetName() != "headless")
+        {
+            _pointer = pixel;
+            UpdateRtsCursorVisibility();
+        }
+        if (!_verifySimulation && !_verifyRamps) PanCamera(delta, pixel);
         if (_session is null || _view is null && _sprites is null || _verificationDone) return;
         try
         {
@@ -812,7 +818,7 @@ public partial class Sandbox : Node3D
             - (!_showcase && Input.IsPhysicalKeyPressed(Key.W) || Input.IsPhysicalKeyPressed(Key.Up) ? 1 : 0));
 
     private Vector2I EdgePanDirection(Vector2 pixel) => _terminal is null || !_edgeScroll || _pointerDown ||
-        _placementDrag.HasValue || Input.IsMouseButtonPressed(MouseButton.Middle) || OverRtsPanel(pixel)
+        _placementDrag.HasValue || Input.IsMouseButtonPressed(MouseButton.Middle)
         ? Vector2I.Zero : PlanarCamera.EdgeDirection(pixel, Playfield());
 
     private Vector3 PanDirection(Vector2I direction)
@@ -823,7 +829,7 @@ public partial class Sandbox : Node3D
         return (right * direction.X + right.Cross(Vector3.Up) * direction.Y).Normalized();
     }
 
-    private void PanCamera(double delta)
+    private void PanCamera(double delta, Vector2 pixel)
     {
         var window = GetWindow();
         if (_camera is null || _matchMenu?.Visible == true || _terminal is not null && !window.HasFocus()) return;
@@ -831,7 +837,7 @@ public partial class Sandbox : Node3D
         float speed = 0.7f;
         if (direction == Vector2I.Zero)
         {
-            direction = EdgePanDirection(GetViewport().GetMousePosition());
+            direction = EdgePanDirection(pixel);
             speed = _edgeSpeed;
         }
         if (direction != Vector2I.Zero) MoveCamera(PanDirection(direction) * _camera.Size * (float)delta * speed);

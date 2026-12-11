@@ -36,10 +36,11 @@ internal static class PlanarCamera
 
     public static Vector2I EdgeDirection(Vector2 pixel, Rect2 view)
     {
-        const int edge = 12;
-        if (!view.HasPoint(pixel)) return Vector2I.Zero;
-        return new(pixel.X < view.Position.X + edge ? -1 : pixel.X >= view.End.X - edge ? 1 : 0,
-            pixel.Y < view.Position.Y + edge ? -1 : pixel.Y >= view.End.Y - edge ? 1 : 0);
+        if (!view.HasArea() || !pixel.IsFinite()) return Vector2I.Zero;
+        const float edge = 12;
+        var band = view.Size.Min(Vector2.One * (edge * 2)) * 0.5f;
+        return new(pixel.X < view.Position.X + band.X ? -1 : pixel.X >= view.End.X - band.X ? 1 : 0,
+            pixel.Y < view.Position.Y + band.Y ? -1 : pixel.Y >= view.End.Y - band.Y ? 1 : 0);
     }
 
     public static void ZoomAt(Camera3D camera, Vector2 pixel, float factor, float baseSize, Vector2 centerPixel, Vector2 mapSize, float elevation = 0)

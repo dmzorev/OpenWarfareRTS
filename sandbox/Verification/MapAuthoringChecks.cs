@@ -34,6 +34,8 @@ public partial class MapAuthoringChecks : Node
             CheckDirectFire();
             CheckBattleDamage("isometric");
             CheckBattleDamage("topdown");
+            CheckBreakawaySprites("isometric");
+            CheckBreakawaySprites("topdown");
             CheckCoastalWrecks();
             CheckIndirectFireMap();
             CheckIndirectFireMap(isometric: true);
@@ -41,6 +43,84 @@ public partial class MapAuthoringChecks : Node
         }
         catch (Exception error) { GD.PushError(error.ToString()); GetTree().Quit(1); }
         finally { foreach (Node child in GetChildren()) child.Free(); }
+    }
+
+    private void CheckBreakawaySprites(string mod)
+    {
+        var manifest = GameManifest.Load(ProjectSettings.GlobalizePath($"res://content/{mod}/game.yaml"));
+        var catalog = manifest.LoadUnits();
+        var models = manifest.LoadModels();
+        var damage = new BattleDamageView(catalog, models);
+        var sprites = new SpriteWorldView(catalog, models) { Damage = damage };
+        var camera = new Camera3D { RotationDegrees = new(mod == "isometric" ? -45 : -90, 0, 0) };
+        AddChild(camera);
+        AddChild(damage.Node);
+        AddChild(sprites.Node);
+        sprites.AlignDepthWithCamera(camera);
+        var grid = new NavigationGrid(16, 16);
+        using var world = new SimulationWorld(catalog.Units, 16384, 16384, navigationGrid: grid);
+        var types = catalog.Units.ToList();
+        int tank = Type("tank"), rotor = Type("tiltrotor"), apc = Type("apc-mg"), howitzer = Type("howitzer");
+        var heavy = new EntityId(1);
+        var weak = new EntityId(2);
+        var aircraft = new EntityId(3);
+        var vehicle = new EntityId(4);
+        var artillery = new EntityId(5);
+        var parkedAircraft = new EntityId(6);
+        var upgradedVehicle = new EntityId(7);
+        var shards = damage.Node.GetNode<MultiMeshInstance3D>("WreckShards").Multimesh;
+        var frames = new FrameExchange();
+        var heavyPosition = new WorldPosition(128, 7168);
+        var weakPosition = new WorldPosition(4096, 7168);
+        var flightPosition = new WorldPosition(7168, 4096, 3200);
+        AcceptLoss(heavy, tank, heavyPosition, ProjectileKind.Cannon, catalog.Units[tank].MaxHealth);
+        AcceptLoss(weak, tank, weakPosition, ProjectileKind.Hitscan, 9);
+        AcceptLoss(aircraft, rotor, flightPosition, ProjectileKind.Missile, catalog.Units[rotor].MaxHealth);
+        AcceptLoss(vehicle, apc, new(8192, 7168), ProjectileKind.Cannon, catalog.Units[apc].MaxHealth);
+        AcceptLoss(artillery, howitzer, new(11264, 7168), ProjectileKind.Cannon, catalog.Units[howitzer].MaxHealth);
+        AcceptLoss(parkedAircraft, rotor, new(9216, 4096), ProjectileKind.Missile, catalog.Units[rotor].MaxHealth);
+        AcceptLoss(upgradedVehicle, apc, new(8192, 10240), ProjectileKind.Cannon, catalog.Units[apc].MaxHealth,
+            states: types[apc].StateMask("cannon"));
+
+        for (int tick = 0; tick < 8; tick++) world.Step();
+        Draw();
+        Check(damage.Wrecks[heavy] is { Part: "turret", Detached.Opacity: > 0 } turret &&
+            turret.Detached.Offset.X < -0.3f && damage.Wrecks[weak] is
+                { Effect: BattleDamageView.DestructionEffect.Burn, Part: null } &&
+            damage.Wrecks[aircraft] is { Falling: true, Part: "rotor-left" } &&
+            shards.VisibleInstanceCount >= 12, $"{mod} did not draw distinct burn, blast, and aircraft debris.");
+        Check(damage.Wrecks[vehicle] is { Part: "turret" } && damage.Wrecks[artillery] is { Part: "turret" } &&
+            damage.Wrecks[vehicle].Detached.Offset.Y > damage.Wrecks[artillery].Detached.Offset.Y &&
+            damage.Wrecks[parkedAircraft].Part is null && damage.Wrecks[upgradedVehicle].Part == "cannon",
+            $"{mod} did not use each model's lift, configuration, or airborne restrictions.");
+        int withTurret = sprites.SpriteCount;
+        for (int tick = 8; tick < 108; tick++) world.Step();
+        Draw();
+        Check(damage.Wrecks[heavy] is { Detached.Opacity: 0 } && shards.VisibleInstanceCount == 0 &&
+            sprites.SpriteCount < withTurret, $"{mod} kept drawing a separated turret after the debris expired.");
+
+        int Type(string id) => types.FindIndex(type => type.Id == id);
+
+        void AcceptLoss(EntityId id, int type, WorldPosition point, ProjectileKind projectile, int amount, uint states = 0)
+        {
+            damage.Accept(new(1, WorldEventKind.Destroyed, id, point, type, Owner: 1)
+            {
+                Destruction = new(point, FacingDirection.North, point.Elevation > 0)
+                {
+                    Hit = new(amount, projectile, true, id == heavy ? new(-1, 0) : new(1, 0), point),
+                    WeaponFacing = new(1, 0),
+                    VisualStates = states
+                }
+            });
+        }
+
+        void Draw()
+        {
+            Check(frames.TryPublish(world), "Could not publish the breakaway sprite fixture.");
+            using var frame = frames.AcquireLatest()!;
+            damage.Apply(frame, 0, camera.Basis.Z);
+            sprites.Apply(frame.Poses, 0, frame.Tick, frame.TickRate, frame.Weapons);
+        }
     }
 
     private void CheckCoastalWrecks()

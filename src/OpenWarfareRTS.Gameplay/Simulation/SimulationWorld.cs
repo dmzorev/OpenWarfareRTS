@@ -649,7 +649,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
 
     private void RejectAction(EntityId id = default) => EmitEvent(new(Tick, WorldEventKind.ActionUnavailable, id));
 
-    private void DestroyIndex(int index, bool wreck = true, bool replacing = false, NavigationGrid? collapsedDeckSurface = null)
+    private void DestroyIndex(int index, bool wreck = true, bool replacing = false, NavigationGrid? collapsedDeckSurface = null,
+        DestructionHit? hit = null)
     {
         var actor = _entityHandles[index];
         var id = actor.Get<EntityIdentity>().Id;
@@ -681,6 +682,14 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         _production.BeforeRemove(_entityHandles[index]);
         _construction?.BeforeRemove(_entityHandles[index]);
         RemoveSupply(_entityHandles[index], actor.Get<EntityIdentity>());
+        uint wreckStates = 0;
+        if (wreck && !replacing)
+        {
+            var destroyed = _entityHandles[index];
+            var type = TypeOf(destroyed);
+            wreckStates = destroyed.Get<PresentationState>().VisualStates;
+            ReadUpgrade(destroyed, type, ref wreckStates);
+        }
         CancelUpgrade(actor, restoreNeutral: false);
         bool stamped = _footprints.Remove(id);
         if (!replacing)
@@ -696,7 +705,12 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 QuarterTurns = RotationOf(actor),
                 Destruction = wreck ? new(spatial.Previous, destroyed.Get<PresentationState>().BodyFacing, Airborne(destroyed),
                     support?.TerrainAt(spatial.Position), UnderBridge(destroyed), ProjectSubmergence(destroyed).Depth,
-                    landing < spatial.Position.Elevation ? landing : null) : null
+                    landing < spatial.Position.Elevation ? landing : null)
+                {
+                    Hit = hit,
+                    VisualStates = wreckStates,
+                    WeaponFacing = destroyed.Get<CombatState>().Weapons is [var first, ..] ? first.Facing : destroyed.Get<PresentationState>().WeaponFacing
+                } : null
             });
         }
         _economy.InvalidatePower();

@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/naval/escort-corvette.glb" id="1"]
+[ext_resource type="PackedScene" path="res://assets/naval/escort-corvette-turret.glb" id="2"]
+
+[node name="EscortCorvette" instance=ExtResource("1")]
+metadata/breakaway_parts = {"EscortCorvette/TurretSocket/Turret": {"Height": 0.2, "Lifetime": 2.4, "Lift": 2.2, "MinimumStrength": 0.19, "Speed": 1.5, "Spin": 3.3}}
+
+[node name="Turret" parent="EscortCorvette/TurretSocket" instance=ExtResource("2")]
+rotation = Vector3(0, 3.141593, 0)

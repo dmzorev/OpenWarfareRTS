@@ -12,6 +12,9 @@ naval-kamikaze:
 escort-frigate:
   Inherits: ^naval-model
   Model:
+    BreakawayParts:
+      turret: { MinimumStrength: 0.22, Height: 0.25, Lifetime: 2.4, Lift: 2.1, Speed: 1.5, Spin: 3.3 }
+      array: { MinimumStrength: 0.12, Height: 0.76, Lifetime: 2.5, Lift: 2.9, Speed: 2.7, Spin: 7.5 }
     Scale: 0.475
     WaterDraft: 0.335
     Parts:

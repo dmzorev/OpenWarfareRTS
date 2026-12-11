@@ -2,6 +2,8 @@ salvo-carrier:
   Inherits: ^tank-model
   Inherits@hull: ^truck-hull
   Model:
+    BreakawayParts:
+      turret: { MinimumStrength: 0.17, Height: 0.9, Lift: 3.45, Speed: 2.45, Spin: 5.2 }
     Scale: 0.55
     Parts:
       turret:
@@ -22,6 +24,8 @@ cruise-carrier:
   Inherits: ^tank-model
   Inherits@hull: ^truck-hull
   Model:
+    BreakawayParts:
+      turret: { MinimumStrength: 0.21, Height: 0.9, Lift: 3.0, Speed: 2.3, Spin: 4.0 }
     Scale: 0.55
     Parts:
       turret:
@@ -40,6 +44,8 @@ ballistic-carrier:
   Inherits: ^sprite
   Inherits@hull: ^truck-hull
   Model:
+    BreakawayParts:
+      deck: { MinimumStrength: 0.25, Height: 1.0, Lift: 2.5, Speed: 1.8, Spin: 3.3 }
     Scale: 0.55
     Parts:
       deck:

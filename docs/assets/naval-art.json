@@ -141,6 +141,7 @@
   },
   "destroyer-turret": {
     "source": "vehicles/faceted-destroyer/destroyer-bow-turret",
+    "glb_sha256": "f6019904a5fb80fec95317b2d2a008dd5252a533b7ccad8771d7795d7bf21cb4",
     "color_sha256": "feb9ff66c00a92c67e907cec675c36acc7e5aeb1a4a942622401540c4643c2b8",
     "height_sha256": "cd1e2dd97bfdd2a3e0eee44829bfa85d55ea3e00135cb26213fdf875ccb627ea",
     "size": [
@@ -390,6 +391,7 @@
   },
   "escort-frigate-aa-turret": {
     "source": "vehicles/escort-frigate/aa-turret",
+    "glb_sha256": "c5f05c42d521fc3f6fc9c716e7fccdc7ac176319cfdf0b7c93964d2e8477037e",
     "color_sha256": "5801f569e2ab37bf683ede4b009cec6cbf89c52876d35d16dde6577bca2b2b26",
     "height_sha256": "867494847ba2d25abab69fa68691f5a60e1bd75e848a05130f58518e91966c54",
     "size": [
