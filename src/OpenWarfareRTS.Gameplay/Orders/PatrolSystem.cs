@@ -1,13 +1,14 @@
 using Frent;
 using OpenWarfareRTS.Core.Simulation;
 
-namespace OpenWarfareRTS.Core;
+namespace OpenWarfareRTS.Core.Orders;
 
-public sealed partial class SimulationWorld
+internal sealed class PatrolSystem(IOrderActors actors, IOrderMovement movement, IOrderWeapons weapons,
+    StanceSystem stances, OrderCombat combat, IOrderActivation activation)
 {
     private const int MaximumPatrolPoints = 32;
 
-    private bool AppendPatrolPoint(Entity actor, WorldPosition point)
+    internal bool AppendPatrolPoint(Entity actor, WorldPosition point)
     {
         ref var orders = ref actor.Get<OrderState>();
         var route = orders.PendingOrders is { Count: > 0 } queue ? queue.Last().PatrolRoute : null;
@@ -16,14 +17,14 @@ public sealed partial class SimulationWorld
         if (route[^1] == point) return true;
         bool pending = !ReferenceEquals(route, orders.ActiveOrder.PatrolRoute);
         if (route.Count >= MaximumPatrolPoints - (pending ? 1 : 0))
-            EmitEvent(new(Tick, WorldEventKind.QueueFull, actor.Get<EntityIdentity>().Id));
+            actors.Emit(new(actors.Tick, WorldEventKind.QueueFull, actor.Get<EntityIdentity>().Id));
         else route.Add(point);
         return true;
     }
 
-    private bool SetPatrolLeg(int index, ref UnitOrder order, int firstPoint, out bool waiting)
+    internal bool SetPatrolLeg(int index, ref UnitOrder order, int firstPoint, out bool waiting)
     {
-        var actor = _entityHandles[index];
+        var actor = actors[index];
         var origin = actor.Get<SpatialState>().Position;
         var route = order.PatrolRoute!;
         waiting = false;
@@ -32,21 +33,21 @@ public sealed partial class SimulationWorld
             int point = (firstPoint + step) % route.Count;
             var goal = route[point];
             if (goal == origin) continue;
-            if (TransitMove(index, goal, out waiting))
+            if (movement.TransitMove(index, goal, out waiting))
             {
                 order = order with { PatrolPoint = point, Position = goal };
                 return true;
             }
-            if (ShouldWaitForBridgeMove(index, goal))
+            if (movement.ShouldWaitForBridgeMove(index, goal))
             {
-                _journeys.Remove(actor.Get<EntityIdentity>().Id.Value);
-                WaitForBridgeMove(index, goal);
+                movement.CancelJourney(actor.Get<EntityIdentity>().Id);
+                movement.WaitForBridgeMove(index, goal);
                 waiting = true;
                 order = order with { PatrolPoint = point, Position = goal };
                 return true;
             }
-            if (!SetTarget(index, goal, requireMove: true)) continue;
-            _journeys.Remove(actor.Get<EntityIdentity>().Id.Value);
+            if (!movement.SetTarget(index, goal, requireMove: true)) continue;
+            movement.CancelJourney(actor.Get<EntityIdentity>().Id);
             GroundMovement.AssignCohort(actor, order.Group, order.Cohort);
             order = order with { PatrolPoint = point, Position = actor.Get<MotionState>().Target };
             return true;
@@ -54,9 +55,9 @@ public sealed partial class SimulationWorld
         return false;
     }
 
-    private void UpdatePatrolOrder(int index)
+    internal void UpdatePatrolOrder(int index)
     {
-        var actor = _entityHandles[index];
+        var actor = actors[index];
         var id = actor.Get<EntityIdentity>();
         ref var orders = ref actor.Get<OrderState>();
         ref var motion = ref actor.Get<MotionState>();
@@ -77,30 +78,30 @@ public sealed partial class SimulationWorld
             return;
         }
         if (!fighting && !motion.Moving && orders.OrderPhase == OrderPhase.Waiting) return;
-        var policy = _stances[orders.Stance];
+        var policy = stances[orders.Stance];
         if (!policy.Automatic) return;
 
-        var weapon = OrderWeapon(index, target: orders.CombatTarget);
+        var weapon = weapons.OrderWeapon(index, target: orders.CombatTarget);
         int target = -1;
         bool pursue = policy.CanPursue;
         if (weapon is not null)
         {
-            var type = TypeOf(actor);
-            int guard = RouteGuardRadius(index, weapon);
-            int range = pursue ? policy.PatrolPursuitRange(guard, type.VisionRadius) : Math.Max(weapon.Range, CombatRange(index));
-            if (!ValidTarget(index, orders.CombatTarget, weapon, out target) ||
-                !AllowsAutomaticTarget(index, target, weapon) || !(pursue
+            var type = actors.TypeOf(actor);
+            int guard = combat.RouteGuardRadius(index, weapon);
+            int range = pursue ? policy.PatrolPursuitRange(guard, type.VisionRadius) : Math.Max(weapon.Range, stances.CombatRange(index));
+            if (!weapons.ValidTarget(index, orders.CombatTarget, weapon, out target) ||
+                !stances.AllowsAutomaticTarget(index, target, weapon) || !(pursue
                     ? policy.Anchored
-                        ? WithinAnchor(target, orders.DefenseOrigin ?? position, 2L * guard)
-                        : WithinAnchor(target, position, range)
-                    : InWeaponRange(index, target, weapon.Range, weapon)))
+                        ? combat.WithinAnchor(target, orders.DefenseOrigin ?? position, 2L * guard)
+                        : combat.WithinAnchor(target, position, range)
+                    : weapons.InWeaponRange(index, target, weapon.Range, weapon)))
                 target = -1;
 
             if (target < 0 && (!fighting || policy.FreePursuit) &&
-                (fighting || orders.OrderStarted == Tick || (Tick + id.Id.Value) % 4 == 0))
+                (fighting || orders.OrderStarted == actors.Tick || (actors.Tick + id.Id.Value) % 4 == 0))
             {
                 WeaponDefinition selected = weapon;
-                target = AcquireRouteTarget(index, null, range, pursue, ref selected);
+                target = combat.AcquireRouteTarget(index, null, range, pursue, ref selected);
                 weapon = selected;
                 if (target >= 0 && policy.Anchored) orders.DefenseOrigin = position;
             }
@@ -110,25 +111,25 @@ public sealed partial class SimulationWorld
             if (fighting) ResumePatrolAfterCombat(index, rejoin: policy.Anchored);
             return;
         }
-        var targetId = _entityHandles[target].Get<EntityIdentity>().Id;
+        var targetId = actors[target].Get<EntityIdentity>().Id;
         bool sameTarget = orders.CombatTarget == targetId;
         orders.CombatTarget = targetId;
-        EngageAutomatic(index, target, weapon!, pursue, keepMoving: !pursue, sameTarget: sameTarget);
+        combat.EngageAutomatic(index, target, weapon!, pursue, keepMoving: !pursue, sameTarget: sameTarget);
         if (orders.OrderPhase == OrderPhase.Waiting && !motion.Moving)
             ResumePatrolAfterCombat(index);
     }
 
-    private void ResumePatrolAfterCombat(int index, bool rejoin = false)
+    internal void ResumePatrolAfterCombat(int index, bool rejoin = false)
     {
-        var actor = _entityHandles[index];
+        var actor = actors[index];
         ref var orders = ref actor.Get<OrderState>();
         orders.CombatTarget = default;
         var origin = orders.DefenseOrigin;
         orders.DefenseOrigin = null;
-        ClearAutomaticAim(index);
+        combat.ClearAutomaticAim(index);
         if (orders.OrderPhase == OrderPhase.Moving) return;
         bool arrived = AtPatrolPoint(actor, orders.ActiveOrder.Position);
-        if (!arrived && rejoin && origin is { } contact && SetTarget(index, contact, requireMove: true))
+        if (!arrived && rejoin && origin is { } contact && movement.SetTarget(index, contact, requireMove: true))
         {
             orders.OrderPhase = OrderPhase.Withdrawing;
             return;
@@ -136,15 +137,15 @@ public sealed partial class SimulationWorld
         AdvancePatrol(index, orders.ActiveOrder.PatrolPoint + (arrived ? 1 : 0), arrived);
     }
 
-    private void AdvancePatrol(int index, int point, bool arrived)
+    internal void AdvancePatrol(int index, int point, bool arrived)
     {
-        var actor = _entityHandles[index];
+        var actor = actors[index];
         ref var orders = ref actor.Get<OrderState>();
         if (arrived && orders.PendingOrders is { Count: > 0 } queue)
             while (queue.TryDequeue(out var next))
-                if (StartOrder(index, next)) return;
+                if (activation.StartOrder(index, next)) return;
 
-        if (orders.CombatTarget != default) ClearAutomaticAim(index);
+        if (orders.CombatTarget != default) combat.ClearAutomaticAim(index);
         orders.CombatTarget = default;
         orders.DefenseOrigin = null;
         if (SetPatrolLeg(index, ref orders.ActiveOrder, point, out bool waiting))
@@ -155,16 +156,16 @@ public sealed partial class SimulationWorld
         orders.HasOrder = false;
         orders.ActiveOrder = orders.ActiveOrder with { PatrolRoute = null, PatrolPoint = 0 };
         orders.OrderPhase = OrderPhase.Idle;
-        Halt(index);
+        GroundMovement.Halt(actor);
         var id = actor.Get<EntityIdentity>();
-        EmitEvent(new(Tick, WorldEventKind.NoRoute, id.Id, UnitType: id.Type));
+        actors.Emit(new(actors.Tick, WorldEventKind.NoRoute, id.Id, UnitType: id.Type));
     }
 
     private bool AtPatrolPoint(Entity actor, WorldPosition point)
     {
         var position = actor.Get<SpatialState>().Position;
-        if (TypeOf(actor).Flight is { Mode: FlightMode.ForwardFlight })
+        if (actors.TypeOf(actor).Flight is { Mode: FlightMode.ForwardFlight })
             return Navigation.AirMovement.Reached(actor.Get<SpatialState>().Previous, position, point, true, actor.Get<FlightState>().Speed);
-        return IsAircraft(actor) ? DistanceSquared(position, point) == 0 : position == point;
+        return actor.Has<FlightState>() ? DistanceSquared(position, point) == 0 : position == point;
     }
 }

@@ -128,7 +128,7 @@ public sealed partial class SimulationWorld
 
     private void ApplyDronePatrol(WorldCommand command)
     {
-        foreach (int index in Recipients(command))
+        foreach (int index in _orders.Recipients(command))
         {
             var host = _entityHandles[index];
             var id = host.Get<EntityIdentity>().Id;
@@ -156,7 +156,7 @@ public sealed partial class SimulationWorld
             else if (orders.HasOrder && (escort.Role == DroneEscortRole.Engineering
                 ? IsEngineeringDroneOrder(host, orders.ActiveOrder)
                 : orders.ActiveOrder.Kind is UnitActionKind.Attack or UnitActionKind.AttackMove or UnitActionKind.AttackContact))
-                IssueOrder(index, new(UnitActionKind.Stop, default), queued: false);
+                _orders.IssueOrder(index, new(UnitActionKind.Stop, default), queued: false);
 
             if (!_escorts.TryGetValue(id.Value, out var escorts)) continue;
             foreach (var drone in escorts.Drones)

@@ -81,15 +81,15 @@ public sealed partial class SimulationWorld
         {
             uint targetOwner = destination.Get<OwnershipState>().Owner;
             if (_transport?.CanBoardAtRally(unit, target) == true &&
-                StartOrder(index, new(UnitActionKind.Enter, default, target))) return;
+                _orders.StartOrder(index, new(UnitActionKind.Enter, default, target))) return;
             if (targetOwner != 0)
             {
                 var kind = AreAllied(owner, targetOwner) ? UnitActionKind.Defend : UnitActionKind.Attack;
                 var position = destination.Get<SpatialState>().Position;
-                if (StartOrder(index, new(kind, position, target))) return;
+                if (_orders.StartOrder(index, new(kind, position, target))) return;
             }
         }
-        IssueOrder(index, new(UnitActionKind.Move, point), false);
+        _orders.IssueOrder(index, new(UnitActionKind.Move, point), false);
     }
 
     void IProductionWorld.Emit(WorldEvent value) => EmitEvent(value);

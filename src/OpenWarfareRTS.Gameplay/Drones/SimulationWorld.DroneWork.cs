@@ -44,7 +44,7 @@ public sealed partial class SimulationWorld
             }
             position = target.Get<SpatialState>().Position;
             if (repair && orders.SuspendedOrder is { } route &&
-                (AutomaticRepairWeapon(index, order.Target) is null || route.Kind != UnitActionKind.Defend &&
+                (_orders.Combat.AutomaticRepairWeapon(index, order.Target) is null || route.Kind != UnitActionKind.Defend &&
                     (!_stances[orders.Stance].Automatic ||
                      !WithinDroneWorkRange(host.Get<SpatialState>().Position, position, escort.Radius))))
             {
@@ -63,7 +63,7 @@ public sealed partial class SimulationWorld
         if (!_stances[orders.Stance].Automatic ||
             orders.HasOrder && orders.ActiveOrder.Kind is not (UnitActionKind.AttackMove or UnitActionKind.HoldPosition) ||
             (Tick + host.Get<EntityIdentity>().Id.Value) % 4 != 0 ||
-            AutomaticRepairWeapon(index) is not { } weapon) return false;
+            _orders.Combat.AutomaticRepairWeapon(index) is not { } weapon) return false;
 
         var position = host.Get<SpatialState>().Position;
         if (!StopAllowed(host.Get<EntityIdentity>().Type, position)) return false;
@@ -75,7 +75,7 @@ public sealed partial class SimulationWorld
 
     private bool SuspendForDroneRepair(int index, EntityId target, UnitOrder resume)
     {
-        if (!StartOrder(index, new(UnitActionKind.Repair, default, target))) return false;
+        if (!_orders.StartOrder(index, new(UnitActionKind.Repair, default, target))) return false;
         _entityHandles[index].Get<OrderState>().SuspendedOrder = resume;
         return true;
     }
@@ -207,13 +207,7 @@ public sealed partial class SimulationWorld
             orders.OrderStarted = Tick;
             orders.CombatTarget = default;
         }
-        switch (delegated.Kind)
-        {
-            case UnitActionKind.Build: _construction!.UpdateOrder(drone, delegated); break;
-            case UnitActionKind.Capture: _capture!.Advance(drone, Tick); break;
-            case UnitActionKind.UpgradeSupport: UpdateUpgradeSupport(index); break;
-            case UnitActionKind.Repair: UpdateAbilityOrder(index); break;
-        }
+        _orders.AdvanceOrder(index, ref orders.ActiveOrder);
     }
 
     private bool IsEngineeringDroneOrder(Entity host, UnitOrder order) =>
@@ -229,7 +223,7 @@ public sealed partial class SimulationWorld
         orders.HasOrder = false;
         orders.OrderPhase = OrderPhase.Idle;
         orders.CombatTarget = default;
-        ClearAutomaticAim(index);
+        _orders.Combat.ClearAutomaticAim(index);
         Halt(index);
     }
 }

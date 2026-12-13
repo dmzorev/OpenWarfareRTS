@@ -1,0 +1,111 @@
+using Frent;
+using OpenWarfareRTS.Core.Simulation;
+
+namespace OpenWarfareRTS.Core.Orders;
+
+internal interface IOrderGroups
+{
+    int Width { get; }
+    int Depth { get; }
+    bool HasAircraft { get; }
+    bool HasNavigation { get; }
+    void StopTransit(WorldCommand command);
+    bool TryRally(Entity actor, WorldPosition point);
+    void SetGroupTarget(WorldPosition goal, int[] members, UnitActionKind kind, bool queued);
+}
+
+/// <summary>Translate authorized commands into actor orders, keeping rally and formation assignment separate.</summary>
+internal sealed class OrderCommands(OrderSystem orders, IOrderGroups groups)
+{
+    internal bool TryApply(WorldCommand command)
+    {
+        switch (command.Kind)
+        {
+            case CommandKind.SetStance:
+                orders.ApplyStance(command);
+                return true;
+            case CommandKind.AttackContact:
+                ApplyContactAttack(command);
+                return true;
+            case CommandKind.ForceFire:
+                var position = command.TargetEntity == default ? command.Position : default;
+                foreach (int index in orders.Recipients(command))
+                    orders.IssueOrder(index, new(UnitActionKind.ForceFire, position, command.TargetEntity), command.Queued);
+                return true;
+        }
+
+        UnitActionKind? kind = command.Kind switch
+        {
+            CommandKind.Move or CommandKind.MoveSelected or CommandKind.MoveGroup => UnitActionKind.Move,
+            CommandKind.AttackMove => UnitActionKind.AttackMove,
+            CommandKind.AttackTarget => UnitActionKind.Attack,
+            CommandKind.RepairTarget => UnitActionKind.Repair,
+            CommandKind.CaptureTarget => UnitActionKind.Capture,
+            CommandKind.Land => UnitActionKind.Land,
+            CommandKind.ReturnToBase => UnitActionKind.ReturnToBase,
+            CommandKind.Stop => UnitActionKind.Stop,
+            CommandKind.HoldPosition => UnitActionKind.HoldPosition,
+            CommandKind.Defend => UnitActionKind.Defend,
+            CommandKind.Follow => UnitActionKind.Follow,
+            CommandKind.Patrol => UnitActionKind.Patrol,
+            _ => null
+        };
+        if (kind is not { } action) return false;
+        Assign(command, action);
+        return true;
+    }
+
+    private void Assign(WorldCommand command, UnitActionKind action)
+    {
+        if (action == UnitActionKind.Stop) groups.StopTransit(command);
+        var members = orders.Recipients(command);
+        if (action == UnitActionKind.Move)
+            members = Array.FindAll(members, index => !groups.TryRally(orders.Actors[index], command.Position));
+        if (members.Length == 0) return;
+        if (groups.HasAircraft)
+        {
+            var flying = members.Where(i => orders.Actors[i].Has<FlightState>()).ToArray();
+            bool formation = action is UnitActionKind.Move or UnitActionKind.AttackMove or UnitActionKind.Patrol;
+            AirMovement.AssignGroup(command.Position, flying, formation, groups.Width, groups.Depth,
+                (index, target) =>
+                {
+                    var order = new UnitOrder(action, target, command.TargetEntity);
+                    if (target != command.Position && !orders.Escorts.EscortOrderAllowed(index, order))
+                        order = order with { Position = command.Position };
+                    orders.IssueOrder(index, order, command.Queued);
+                });
+            members = members.Where(i => !orders.Actors[i].Has<FlightState>()).ToArray();
+        }
+        if (members.Length == 0) return;
+        if (groups.HasNavigation && (command.Kind is CommandKind.MoveGroup or CommandKind.MoveSelected ||
+            action is UnitActionKind.AttackMove or UnitActionKind.Patrol && members.Length > 1))
+        {
+            groups.SetGroupTarget(command.Position, members, action, command.Queued);
+            return;
+        }
+        bool global = command.Kind == CommandKind.Move && orders.Movement.UsesGlobalMoveRoutes;
+        foreach (int member in members)
+            orders.IssueOrder(member, new(action, command.Position, command.TargetEntity) { GlobalRoute = global }, command.Queued);
+    }
+
+    private void ApplyContactAttack(WorldCommand command)
+    {
+        foreach (int i in orders.Recipients(command))
+        {
+            var actor = orders.Actors[i];
+            uint owner = actor.Get<OwnershipState>().Owner;
+            uint viewer = command.Owner != 0 ? command.Owner : command.Issuer != 0 ? command.Issuer : owner;
+            if (viewer != owner || !orders.Weapons.TryGetContact(viewer, command.ContactId, out var contact))
+            {
+                orders.Actors.Emit(new(orders.Actors.Tick, WorldEventKind.CommandDenied, actor.Get<EntityIdentity>().Id, Owner: viewer));
+                continue;
+            }
+            if (!orders.Weapons.HasContactWeapon(i, contact))
+            {
+                orders.Actors.Emit(new(orders.Actors.Tick, WorldEventKind.InvalidOrder, actor.Get<EntityIdentity>().Id));
+                continue;
+            }
+            orders.IssueOrder(i, new(UnitActionKind.AttackContact, contact.Position) { ContactId = contact.Id }, command.Queued);
+        }
+    }
+}

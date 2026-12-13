@@ -57,7 +57,7 @@ public sealed partial class SimulationWorld
             _groundMovement.AssignGroup(planner, plan, (index, destination) =>
             {
                 var goal = _underpassNavigation is not null ? GroundPosition(destination, position.Elevation, planner.Grid) : destination;
-                IssueOrder(index, new(action, goal, Group: true, Cohort: cohort)
+                _orders.IssueOrder(index, new(action, goal, Group: true, Cohort: cohort)
                 {
                     GlobalRoute = action == UnitActionKind.Move && UsesGlobalMoveRoutes,
                     GroupAnchor = action is UnitActionKind.Move or UnitActionKind.AttackMove ? plan.Anchor : null
@@ -90,7 +90,7 @@ public sealed partial class SimulationWorld
 
         if (motion.Moving && _groundMovement.TryPrepareGroupContinuation(actor, _navigation,
             GroundPosition(next.Position, position.Elevation), nextAnchor, StepCancellation) is { } route &&
-            StartOrder(index, next, groupContinuation: route))
+            _orders.StartOrder(index, next, groupContinuation: route))
             upcoming.Dequeue();
         return false;
     }

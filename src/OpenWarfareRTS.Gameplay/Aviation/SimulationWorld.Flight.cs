@@ -606,7 +606,7 @@ public sealed partial class SimulationWorld
             FlightFiringArc(actor, point))
         {
             long distance = DistanceSquared(p, point);
-            int range = CombatRange(_indices[actor.Get<EntityIdentity>().Id]);
+            int range = _stances.CombatRange(_indices[actor.Get<EntityIdentity>().Id]);
             if (distance > 1536L * 1536 && distance <= (long)range * range)
                 flight = flight with { CruiseAltitude = dive };
         }
@@ -617,7 +617,7 @@ public sealed partial class SimulationWorld
         }
         else if (_escortSorties.TryGetValue(actor.Get<EntityIdentity>().Id, out var sortie) && sortie.Phase == SortiePhase.Reloading)
             flight = flight with { CruiseAltitude = EscortReloadAltitude };
-        if (IsAmbushDrone(type) && !f.ReturnRequested && !f.LandRequested &&
+        if (OrderTraits.IsAmbushDrone(type) && !f.ReturnRequested && !f.LandRequested &&
             !(orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.HoldPosition))
         {
             bool hasTarget = TryGetEntity(orders.CombatTarget, out var victim);

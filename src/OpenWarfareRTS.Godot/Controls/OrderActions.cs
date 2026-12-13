@@ -100,7 +100,7 @@ internal sealed class OrderActions
         {
             if (!TryActor(selection.Ids[i], out var actor)) continue;
             var type = _targets.Type(actor);
-            if (type.Movable || type.Weapons.Count > 0) yield return actor;
+            if (CombatStances.Supports(type)) yield return actor;
         }
     }
 

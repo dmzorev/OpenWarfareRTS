@@ -1,6 +1,6 @@
 # L2 в штатных приказах движения
 
-`GameplayMechanics.UseGlobalRoutes` включает передачу маршрута напрямую follower для наземных `Move`, `MoveGroup` и `MoveSelected`. Точки остановки и групповые слоты выбираются по штатным правилам. L2 готовит до восьми маршрутов за тик. Если L2 не построил путь, активный приказ пробует штатный планировщик. Флаг выключен по умолчанию. Путь авиации, `AttackMove`, `MoveAll` и зарегистрированный пользовательский планировщик используют свои обычные режимы. Для восстановления снимка нужен мир с тем же режимом. [Вход и подготовка маршрута](../../src/OpenWarfareRTS.Gameplay/Simulation/SimulationWorld.GlobalNavigation.cs) · [Активация приказа](../../src/OpenWarfareRTS.Gameplay/Orders/SimulationWorld.Orders.cs)
+`GameplayMechanics.UseGlobalRoutes` включает передачу маршрута напрямую follower для наземных `Move`, `MoveGroup` и `MoveSelected`. Точки остановки и групповые слоты выбираются по штатным правилам. L2 готовит до восьми маршрутов за тик. Если L2 не построил путь, активный приказ пробует штатный планировщик. Флаг выключен по умолчанию. Путь авиации, `AttackMove`, `MoveAll` и зарегистрированный пользовательский планировщик используют свои обычные режимы. Для восстановления снимка нужен мир с тем же режимом. [Вход и подготовка маршрута](../../src/OpenWarfareRTS.Gameplay/Simulation/SimulationWorld.GlobalNavigation.cs) · [Активация приказа](../../src/OpenWarfareRTS.Gameplay/Orders/OrderSystem.cs)
 
 ## Сравнение
 

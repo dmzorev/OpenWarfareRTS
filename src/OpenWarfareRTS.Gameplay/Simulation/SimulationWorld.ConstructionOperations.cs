@@ -8,7 +8,7 @@ namespace OpenWarfareRTS.Core;
 
 public sealed partial class SimulationWorld
 {
-    IEnumerable<Entity> IConstructionWorld.Recipients(WorldCommand command) => Recipients(command).Select(index => _entityHandles[index]);
+    IEnumerable<Entity> IConstructionWorld.Recipients(WorldCommand command) => _orders.Recipients(command).Select(index => _entityHandles[index]);
     bool IConstructionWorld.TryGetEntity(EntityId id, out Entity entity) => TryGetEntity(id, out entity);
     UnitDefinition IConstructionWorld.TypeOf(int type) => _types[type];
 
@@ -33,8 +33,8 @@ public sealed partial class SimulationWorld
 
     bool IConstructionWorld.IsOnMap(Entity entity) => IsOnMap(entity);
     GameplayConditions IConstructionWorld.ReadConditions(Entity actor) => ReadConditions(TypeOf(actor), actor.Get<OwnershipState>().Owner);
-    bool IConstructionWorld.CanQueueOrder(Entity actor) => (actor.Get<OrderState>().PendingOrders?.Count ?? 0) < MaximumQueuedOrders;
-    void IConstructionWorld.IssueOrder(EntityId actor, UnitOrder order, bool queued) => IssueOrder(_indices[actor], order, queued);
+    bool IConstructionWorld.CanQueueOrder(Entity actor) => (actor.Get<OrderState>().PendingOrders?.Count ?? 0) < OrderSystem.MaximumQueuedOrders;
+    void IConstructionWorld.IssueOrder(EntityId actor, UnitOrder order, bool queued) => _orders.IssueOrder(_indices[actor], order, queued);
     void IConstructionWorld.Halt(EntityId actor) => Halt(_indices[actor]);
     bool IConstructionWorld.CanApproach(Entity actor, WorldPosition position)
     {

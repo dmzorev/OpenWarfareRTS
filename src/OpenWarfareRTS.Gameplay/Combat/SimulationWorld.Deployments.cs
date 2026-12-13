@@ -14,7 +14,7 @@ public sealed partial class SimulationWorld
         var source = _entityHandles[index];
         if (type < 0 || !TypeOf(source).Movable || !StopAllowed(type, command.Position) ||
             !command.Queued && !_economy.CanAfford(source.Get<OwnershipState>().Owner, action.Cost)) return false;
-        IssueOrder(index, new(UnitActionKind.Ability, command.Position, default, Ability: ability), command.Queued);
+        _orders.IssueOrder(index, new(UnitActionKind.Ability, command.Position, default, Ability: ability), command.Queued);
         return true;
     }
 

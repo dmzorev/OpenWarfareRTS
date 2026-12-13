@@ -103,8 +103,8 @@ public sealed partial class SimulationWorld
 {
     private void WriteMechanics(BinaryWriter writer)
     {
-        _stances.WriteConfiguration(writer, _stanceTargeting);
-        _handlers.WriteConfiguration(writer);
+        _stances.WriteConfiguration(writer);
+        _orders.Handlers.WriteConfiguration(writer);
         if (_mechanics.TerrainOccludesFog && _fog is not null) writer.Write(43);
         if (_mechanics.TerrainOccludesVision && _fog is not null) writer.Write(42);
         if (UsesGlobalMoveRoutes) writer.Write(41);

@@ -1,10 +1,10 @@
 using OpenWarfareRTS.Core.Simulation;
 
-namespace OpenWarfareRTS.Core;
+namespace OpenWarfareRTS.Core.Orders;
 
-public sealed partial class SimulationWorld
+internal static class OrderHash
 {
-    private static void WriteOrders(BinaryWriter writer, Frent.Entity entity)
+    internal static void Write(BinaryWriter writer, Frent.Entity entity)
     {
         ref var entityOrders = ref entity.Get<OrderState>();
         GroundMovement.WriteCohortState(writer, entity); writer.Write(entityOrders.HasOrder); Write(entityOrders.ActiveOrder); writer.Write((int)entityOrders.OrderPhase); writer.Write(entityOrders.OrderStarted);
@@ -53,6 +53,6 @@ public sealed partial class SimulationWorld
         }
     }
 
-    private static bool HasStanceState(in OrderState orders) => orders.Stance != default || orders.DefenseOrigin.HasValue ||
+    internal static bool HasStanceState(in OrderState orders) => orders.Stance != default || orders.DefenseOrigin.HasValue ||
         orders.LastAnchor.HasValue || orders.Attackers is not null || orders.ProtectedAttackers is not null;
 }

@@ -406,7 +406,7 @@ public sealed partial class SimulationWorld
     private void FinishTransformation(EntityId id, PendingTransformation plan)
     {
         EmitEvent(new(Tick, WorldEventKind.TransformationCompleted, id, plan.Position, plan.Recipe.Target) { QuarterTurns = plan.Turns });
-        if (plan.MoveAfter is { } move) IssueOrder(_indices[id], new(UnitActionKind.Move, move), queued: false);
+        if (plan.MoveAfter is { } move) _orders.IssueOrder(_indices[id], new(UnitActionKind.Move, move), queued: false);
     }
 
     private void WriteTransformations(BinaryWriter writer)

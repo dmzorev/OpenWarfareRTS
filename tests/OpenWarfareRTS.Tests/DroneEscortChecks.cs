@@ -24,6 +24,7 @@ internal static class DroneEscortChecks
         test("Drone escorts accept direct grenade orders and ignore commands when empty", DirectGrenadeOrders);
         test("Drone escorts follow long-range attack orders from firing transports and garrisons", GarrisonOrders);
         test("Drone escorts attack along routes and return to defended points", ArmedRouteOrders);
+        test("Drone escorts advance a replaced follow handler within their leash", ReplaceEscortFollow);
         test("Drone escorts follow actors, patrol waypoints and reject routes outside the leash", EscortNavigationOrders);
     }
 
@@ -122,6 +123,44 @@ internal static class DroneEscortChecks
             NavigationChecks.Check(fired && arrived,
                 $"The {(grenade ? "grenade" : "ring")} drone did not fire and reach its destination. Defend {defend}, fired {fired}");
         }
+    }
+
+    private sealed class EscortFollow : OrderHandler
+    {
+        public override bool StartOn(in OrderExecution actor, EntityId target) =>
+            BuiltIn(UnitActionKind.Follow).StartOn(actor, target);
+
+        public override void Advance(in OrderExecution actor)
+        {
+            if (actor.EscortRoute) actor.SetPhase(OrderPhase.Holding);
+            else BuiltIn(UnitActionKind.Follow).Advance(actor);
+        }
+    }
+
+    private static void ReplaceEscortFollow()
+    {
+        var mechanics = new GameplayMechanics
+        {
+            Orders = new Dictionary<UnitActionKind, GameplayRegistration<OrderHandler>>
+            {
+                [UnitActionKind.Follow] = new("test.escort-follow", 1, static () => new EscortFollow())
+            }
+        };
+        using var world = SimulationWorld.CreateWithMechanics(mechanics, [
+            new("controller", 100, droneEscort: new("ring", 1, 8000)),
+            new("ring", 100, ["idle", "move", "fire"], weapon: new(1750, 1750, 12, 4),
+                flight: new(speed: 256, cruiseAltitude: 512)),
+            new("ally", 100)
+        ], 30000, 22000);
+        var controller = world.AddInitialUnit(0, new(8000, 10000), 1);
+        var ally = world.AddInitialUnit(2, new(11500, 11000), 1);
+        world.Step();
+        var drone = Poses(world).Single(p => p.DroneController == controller).Id;
+        world.Step([new(world.Tick + 1, 1, 1, CommandKind.Follow, drone, TargetEntity: ally),
+            new(world.Tick + 1, 1, 2, CommandKind.Move, drone, new(9300, 8000), Queued: true)]);
+        NavigationChecks.Check(Poses(world).Single(p => p.Id == drone).Order is
+            { Kind: UnitActionKind.Follow, Phase: OrderPhase.Holding, QueuedCount: 1 },
+            "The escort bypassed the replacement or lost its pending move");
     }
 
     private static void EscortNavigationOrders()

@@ -94,7 +94,7 @@ public sealed partial class SimulationWorld
         {
             if (existing.Payer != owner || existing.Project != variant || !upgrade.Support ||
                 !selectedTarget && !CanSupportUpgrade(actor, target)) { RejectAction(command.TargetEntity); return; }
-            if (!selectedTarget) IssueOrder(actorIndex, new(UnitActionKind.UpgradeSupport, default, command.TargetEntity), command.Queued);
+            if (!selectedTarget) _orders.IssueOrder(actorIndex, new(UnitActionKind.UpgradeSupport, default, command.TargetEntity), command.Queued);
             return;
         }
         if ((upgrade.ClaimNeutral ? previousOwner != 0 || _transport?.HasPassengers(target) == true ||
@@ -115,7 +115,7 @@ public sealed partial class SimulationWorld
         project.Support = upgrade.Support && !selectedTarget ? command.Entity : default;
         _upgradeProjects.Add(command.TargetEntity.Value);
         if (upgrade.Support && !selectedTarget)
-            IssueOrder(actorIndex, new(UnitActionKind.UpgradeSupport, default, command.TargetEntity), command.Queued);
+            _orders.IssueOrder(actorIndex, new(UnitActionKind.UpgradeSupport, default, command.TargetEntity), command.Queued);
     }
 
     private bool CanSupportUpgradeProject(Entity actor, EntityId id) =>
@@ -193,46 +193,9 @@ public sealed partial class SimulationWorld
             if (best != default)
             {
                 target.Get<UpgradeState>().Support = best.Get<EntityIdentity>().Id;
-                IssueOrder(_indices[best.Get<EntityIdentity>().Id], new(UnitActionKind.UpgradeSupport, default, new(id)), false);
+                _orders.IssueOrder(_indices[best.Get<EntityIdentity>().Id], new(UnitActionKind.UpgradeSupport, default, new(id)), false);
             }
         }
-    }
-
-    private void UpdateUpgradeSupport(int index)
-    {
-        var actor = _entityHandles[index];
-        ref var orders = ref actor.Get<OrderState>();
-        var identity = actor.Get<EntityIdentity>();
-        if (!CanSupportUpgradeProject(actor, orders.ActiveOrder.Target) || !TryGetEntity(orders.ActiveOrder.Target, out var target))
-        {
-            orders.HasOrder = false;
-            orders.OrderPhase = OrderPhase.Idle;
-            Halt(index);
-            return;
-        }
-
-        var position = actor.Get<SpatialState>().Position;
-        if (!PrepareAirWork(actor, target.Get<SpatialState>().Position)) { orders.OrderPhase = OrderPhase.Approaching; return; }
-        if (!InUpgradeRange(actor, target) || TypeOf(actor).Movable && !StopAllowed(identity.Type, position))
-        {
-            if (TypeOf(target).Footprint is not null)
-            {
-                if (!actor.Get<MotionState>().Moving && (Tick + identity.Id.Value) % 4 == 0)
-                    foreach (var point in UpgradeApproaches(actor, target))
-                        if (SetTarget(index, point) && actor.Get<MotionState>().Moving) break;
-            }
-            else if ((Tick + identity.Id.Value) % 4 == 0 || orders.OrderStarted == Tick)
-            {
-                var goal = ObjectGeometry.ClosestPoint(TypeOf(target), target.Get<SpatialState>().Position, position);
-                if (actor.Get<MotionState>().Target != goal || !actor.Get<MotionState>().Moving) SetTarget(index, goal);
-            }
-            orders.OrderPhase = OrderPhase.Approaching;
-            return;
-        }
-        Halt(index);
-        if (UtilityDroneController(identity.Id) == default) target.Get<UpgradeState>().Support = identity.Id;
-        orders.OrderPhase = OrderPhase.Engaging;
-        if (TypeOf(actor).WorksAt(Tick, identity.Id)) AdvanceUpgrade(target);
     }
 
     private void AdvanceUpgrade(Entity target)

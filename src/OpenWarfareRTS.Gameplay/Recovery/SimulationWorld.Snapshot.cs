@@ -277,7 +277,7 @@ public sealed partial class SimulationWorld
             if (orders.ActiveOrder.PatrolRoute is not null || orders.SuspendedOrder?.PatrolRoute is not null ||
                 orders.PendingOrders?.Any(order => order.PatrolRoute is not null) == true)
                 return 15;
-            if (HasStanceState(orders)) version = 14;
+            if (OrderHash.HasStanceState(orders)) version = 14;
         }
         return version;
     }

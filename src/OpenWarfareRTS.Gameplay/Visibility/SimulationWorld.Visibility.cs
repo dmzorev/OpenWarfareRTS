@@ -158,7 +158,7 @@ public sealed partial class SimulationWorld
             var e = _entityHandles[i]; uint owner = e.Get<OwnershipState>().Owner;
             ref var orders = ref e.Get<OrderState>(); ref var visual = ref e.Get<PresentationState>();
             if (orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.AttackContact &&
-                !TryGetContact(owner, orders.ActiveOrder.ContactId, out _)) EndContactOrder(i);
+                !TryGetContact(owner, orders.ActiveOrder.ContactId, out _)) _orders.Targets.EndContactOrder(i);
             if (orders.HasOrder && orders.ActiveOrder.Target.Value != 0 &&
                 orders.ActiveOrder.Kind is not (UnitActionKind.Defend or UnitActionKind.Follow or UnitActionKind.ForceFire) &&
                 !IsVisible(owner, orders.ActiveOrder.Target))

@@ -13,7 +13,7 @@ public sealed partial class SimulationWorld
         (_journeys.Count == 0 || !InTransit(entity.Get<EntityIdentity>().Id)) &&
         (_dockedDrones.Count == 0 || !IsDockedDrone(entity.Get<EntityIdentity>().Id));
 
-    IEnumerable<Entity> ITransportWorld.Recipients(WorldCommand command) => Recipients(command).Select(index => _entityHandles[index]);
+    IEnumerable<Entity> ITransportWorld.Recipients(WorldCommand command) => _orders.Recipients(command).Select(index => _entityHandles[index]);
     bool ITransportWorld.TryGetEntity(EntityId id, out Entity entity) => TryGetEntity(id, out entity);
     Entity ITransportWorld.GetEntity(EntityId id) => _entityHandles[_indices[id]];
     UnitDefinition ITransportWorld.TypeOf(Entity entity) => TypeOf(entity);
@@ -148,7 +148,7 @@ public sealed partial class SimulationWorld
         return false;
     }
 
-    void ITransportWorld.IssueOrder(EntityId actor, UnitOrder order, bool queued) => IssueOrder(_indices[actor], order, queued);
+    void ITransportWorld.IssueOrder(EntityId actor, UnitOrder order, bool queued) => _orders.IssueOrder(_indices[actor], order, queued);
     bool ITransportWorld.TrySetTarget(EntityId actor, WorldPosition position) => SetTarget(_indices[actor], position);
     void ITransportWorld.Halt(EntityId actor) => Halt(_indices[actor]);
     void ITransportWorld.ChangeOwner(EntityId actor, uint owner) => ChangeOwner(_indices[actor], owner);

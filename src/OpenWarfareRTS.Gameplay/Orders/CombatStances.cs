@@ -29,6 +29,8 @@ public sealed class CombatStances
         new(Pursuit.None, AutomaticFire.Disabled)
     ]);
 
+    public static bool Supports(UnitDefinition type) => type.Movable || type.Weapons.Count != 0;
+
     public bool Contains(UnitStance stance) => (uint)stance < _slots.Length && _slots[(int)stance] is not null;
     public StancePolicy this[UnitStance stance] => Contains(stance) ? _slots[(int)stance]! : throw new ArgumentOutOfRangeException(nameof(stance));
 

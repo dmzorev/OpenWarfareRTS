@@ -65,7 +65,7 @@ RtsOverlay рисует анимированные векторные курсо
 | --- | --- |
 | Core/Simulation | Мир и его partial-фазы; фасад OpenWarfareRTS.Core |
 | Core/Navigation | Грунт, resolver, поля, геометрия, broad phase; OpenWarfareRTS.Core.Navigation |
-| Core/Orders | UnitAction, команды, очередь и обработка; OpenWarfareRTS.Core.Orders |
+| Gameplay/Orders | UnitAction, команды, очередь и обработчики в OpenWarfareRTS.Core.Orders |
 | Core/Combat | WeaponDefinition и исполнение выстрелов; OpenWarfareRTS.Core.Combat |
 | Core/Presentation | Публикуемые позы/анимации; OpenWarfareRTS.Core.Presentation |
 | Core/Hosting | Session/FrameExchange; фасад OpenWarfareRTS.Core |
@@ -90,7 +90,17 @@ Partial-файлы SimulationWorld остаются одним типом OpenWa
 
 ### Исполнение и боевые режимы
 
-[OrderHandler](../../src/OpenWarfareRTS.Gameplay/Orders/OrderHandler.cs) принимает краткоживущий контекст `SimulationWorld.OrderExecution`. `StartAt` получает точку, `StartOn` получает ID объекта, `Advance` исполняет активный приказ на тике. По умолчанию неподдерживаемая цель отклоняется. Проверки должны предшествовать изменению движения. Состояние юнита остаётся в компонентах. Мир отвечает за общие ограничения, очередь, возобновление и фиксацию принятого приказа. Встроенный обработчик доступен через `OrderHandler.BuiltIn(kind)`.
+[OrderCommands](../../src/OpenWarfareRTS.Gameplay/Orders/OrderCommands.cs) получает команды после проверки прав игрока. [OrderSystem](../../src/OpenWarfareRTS.Gameplay/Orders/OrderSystem.cs) выбирает получателей, проверяет ограничения, активирует и возобновляет приказы. Только после согласия обработчика система фиксирует замену в [OrderState](../../src/OpenWarfareRTS.Gameplay/Orders/OrderState.cs). Отказ сохраняет текущий приказ и очередь.
+
+[OrderHandler](../../src/OpenWarfareRTS.Gameplay/Orders/OrderHandler.cs) получает [OrderExecution](../../src/OpenWarfareRTS.Gameplay/Orders/OrderExecution.cs) на время одного вызова. В существующих обработчиках замените тип параметра `SimulationWorld.OrderExecution` на `OrderExecution` из `OpenWarfareRTS.Core.Orders`. Контекст читает текущие компоненты исполнителя. Хранить его до следующего тика нельзя. Для проверки цели используйте `TryGetTarget`, который учитывает видимость и присутствие на карте.
+
+- `StartAt` получает точку, `StartOn` получает ID объекта. По умолчанию неподдерживаемая цель отклоняется. Проверки должны предшествовать изменению движения.
+- `Advance` исполняет активный приказ на тике. Встроенный обработчик доступен через `OrderHandler.BuiltIn(kind)`.
+- `OnStanceChanged` вызывается для активного приказа при смене режима. `actor.Policy` уже содержит новую политику, а `actor.PolicyFor(previous)` возвращает предыдущую. По умолчанию обработчик сохраняет приказ. Если обёртка должна наследовать реакцию встроенного приказа, передайте ему и этот вызов.
+
+[StanceSystem](../../src/OpenWarfareRTS.Gameplay/Orders/StanceSystem.cs) применяет политики, ведёт память об атакующих в компонентах юнитов и фильтрует автоматические цели. Для свободного юнита система сама обрабатывает смену режима. Общее правило `CombatStances.Supports` определяет, каким типам юнитов доступна смена режима в симуляции и панели Godot.
+
+[Адаптер мира](../../src/OpenWarfareRTS.Gameplay/Simulation/SimulationWorld.OrderServices.cs) предоставляет [контракты](../../src/OpenWarfareRTS.Gameplay/Orders/OrderServices.cs) доступа к сущностям, движению, оружию, работам и сопровождению. [Фаза приказов](../../src/OpenWarfareRTS.Gameplay/Simulation/SimulationWorld.OrderPhase.cs) сохраняет порядок обхода по ID и координирует специальные циклы дронов, снабжения и глобальной навигации. Системы получают актуальные компоненты на каждом вызове. После структурных изменений индекс сущности может измениться.
 
 Например, для игры с охраной только точек и отдельным режимом без преследования можно задать следующие правила.
 
@@ -99,10 +109,13 @@ sealed class GuardPostsOnly : OrderHandler
 {
     private static readonly OrderHandler Guard = BuiltIn(UnitActionKind.Defend);
 
-    public override bool StartAt(in SimulationWorld.OrderExecution actor, WorldPosition point) =>
+    public override bool StartAt(in OrderExecution actor, WorldPosition point) =>
         Guard.StartAt(actor, point);
 
-    public override void Advance(in SimulationWorld.OrderExecution actor) => Guard.Advance(actor);
+    public override void Advance(in OrderExecution actor) => Guard.Advance(actor);
+
+    public override void OnStanceChanged(in OrderExecution actor, UnitStance previous) =>
+        Guard.OnStanceChanged(actor, previous);
 }
 ```
 
@@ -125,4 +138,4 @@ var mechanics = new GameplayMechanics
 
 Стандартный сетевой формат принимает пять штатных ID боевых режимов. Дополнительный локальный ID требует расширения протокола для сетевой игры. Реестр приказов заменяет обработчики существующих длительных приказов. Новый вид команды с собственной полезной нагрузкой потребует изменений контракта, сериализации и повторов.
 
-[Проверки замены приказа и восстановления](../../tests/OpenWarfareRTS.Tests/StanceChecks.cs) · [Проверка приоритета целей](../../tests/OpenWarfareRTS.Tests/CombatTargetRuleChecks.cs) · [Сценарий 3D-матча](../../sandbox3d/Sandbox3D.BaseVerification.cs)
+[Проверка зависимостей обработчиков](../../tests/OpenWarfareRTS.Tests/OrderBoundaryChecks.cs) · [Проверки замены приказа и восстановления](../../tests/OpenWarfareRTS.Tests/StanceChecks.cs) · [Проверка приоритета целей](../../tests/OpenWarfareRTS.Tests/CombatTargetRuleChecks.cs) · [Сценарий 3D-матча](../../sandbox3d/Sandbox3D.BaseVerification.cs)

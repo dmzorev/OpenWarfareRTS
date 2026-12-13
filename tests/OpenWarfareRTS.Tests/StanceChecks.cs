@@ -38,16 +38,64 @@ internal static class StanceChecks
 
     private sealed class GuardPostsOnly : OrderHandler
     {
-        public override bool StartAt(in SimulationWorld.OrderExecution actor, WorldPosition point) =>
+        public override bool StartAt(in OrderExecution actor, WorldPosition point) =>
             BuiltIn(UnitActionKind.Defend).StartAt(actor, point);
-        public override void Advance(in SimulationWorld.OrderExecution actor)
+        public override void Advance(in OrderExecution actor)
         {
             if (!actor.Moving) actor.SetPhase(OrderPhase.Holding);
         }
     }
 
+    private sealed class FollowUntilPassive : OrderHandler
+    {
+        public override bool StartOn(in OrderExecution actor, EntityId target) =>
+            actor.TryGetTarget(out _, out _, out uint owner) && owner == actor.Owner ? actor.Halt() : actor.Reject();
+
+        public override void Advance(in OrderExecution actor) => actor.SetPhase(OrderPhase.Holding);
+
+        public override void OnStanceChanged(in OrderExecution actor, UnitStance previous)
+        {
+            if (actor.PolicyFor(previous).Automatic && !actor.Policy.Automatic) actor.Complete();
+        }
+    }
+
     public static void Run(Action<string, Action> test)
     {
+        test("Stances: the active handler owns stance transitions and releases its queue after restore", () =>
+        {
+            const UnitStance passive = (UnitStance)17;
+            var policies = CombatStances.Standard.With(passive, new(Pursuit.None, AutomaticFire.Disabled));
+            var rules = new GameplayMechanics
+            {
+                Stances = policies,
+                Orders = new Dictionary<UnitActionKind, GameplayRegistration<OrderHandler>>
+                {
+                    [UnitActionKind.Follow] = new("test.follow-until-passive", 1, static () => new FollowUntilPassive())
+                }
+            };
+            SimulationWorld Create()
+            {
+                var world = SimulationWorld.CreateWithMechanics(rules, [Fighter("guard")], 32768, 16384);
+                world.AddInitialUnit(0, Start, 1);
+                world.AddInitialUnit(0, Post, 1);
+                return world;
+            }
+
+            using var game = Create();
+            Send(game, Order(CommandKind.Follow, Guard, target: new(2)),
+                Order(CommandKind.Move, Guard, Post, queued: true));
+            NavigationChecks.Check(Pose(game, Guard).Order is { Phase: OrderPhase.Holding, QueuedCount: 1 },
+                "The replacement did not read its target or retain the queued move");
+            using var restored = SimulationWorld.RestoreSnapshot(game.CaptureSnapshot(), Create);
+            foreach (var world in new[] { game, restored })
+            {
+                Send(world, SimulationSession.StanceCommand(new([Guard]), passive, policies));
+                NavigationChecks.Check(Pose(world, Guard) is { Stance: passive, Order: { Kind: UnitActionKind.Move, QueuedCount: 0 } }
+                    && Pose(world, Guard).Current.X > Start.X, "The custom stance transition did not release its queued move");
+            }
+            NavigationChecks.Check(game.Report() == restored.Report(), "Handler activation after restore changed the state hash");
+        });
+
         test("Stances: game-local policy and replaced order survive replay and do not leak across worlds", () =>
         {
             const UnitStance passive = (UnitStance)16;

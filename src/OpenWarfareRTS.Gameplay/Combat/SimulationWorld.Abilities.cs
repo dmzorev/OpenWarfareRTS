@@ -11,7 +11,7 @@ public sealed partial class SimulationWorld
     {
         bool issuedOrder = false;
         bool toggling = command.Kind == CommandKind.SetAutoCast;
-        foreach (int i in Recipients(command))
+        foreach (int i in _orders.Recipients(command))
         {
             ref var e = ref _entityHandles[i];
             var eIdentity = e.Get<EntityIdentity>();
@@ -56,7 +56,7 @@ public sealed partial class SimulationWorld
             {
                 if (toggling) { eOrders.AutoBuild = command.Enabled; continue; }
                 if (_construction?.CanBuild(e, command.TargetEntity) != true) continue;
-                IssueOrder(i, new(UnitActionKind.Build, default, command.TargetEntity), command.Queued);
+                _orders.IssueOrder(i, new(UnitActionKind.Build, default, command.TargetEntity), command.Queued);
                 issuedOrder = true;
                 continue;
             }
@@ -75,7 +75,7 @@ public sealed partial class SimulationWorld
                 eOrders.ActiveOrder.Kind == UnitActionKind.Ability || GroundMovement.IsStranded(e)) continue;
             bool target = ValidTarget(i, command.TargetEntity, weapon, out _);
             if (!target && (!definition.GroundTarget || command.TargetEntity.Value != 0)) continue;
-            IssueOrder(i, new(UnitActionKind.Ability, command.Position, command.TargetEntity, Ability: ability), command.Queued);
+            _orders.IssueOrder(i, new(UnitActionKind.Ability, command.Position, command.TargetEntity, Ability: ability), command.Queued);
             return;
         }
         if (!toggling && !issuedOrder) RejectAction(issuer: command.Issuer);
@@ -98,26 +98,5 @@ public sealed partial class SimulationWorld
         return !tooClose && distance <= (long)weapon.Range * weapon.Range && !BridgeOccludes(closest, order.Position) &&
             (weapon.HasFlightProfile || CombatTerrain() is not { } grid || (relief ? SpatialTerrainClear(muzzle, order.Position)
                 : TerrainGeometry.Clear(grid, closest, order.Position, 0)));
-    }
-    private void UpdateAbilityOrder(int i)
-    {
-        ref var e = ref _entityHandles[i];
-        var eIdentity = e.Get<EntityIdentity>();
-        ref var ePresentation = ref e.Get<PresentationState>();
-        ref var eOrders = ref e.Get<OrderState>();
-        ref var eMotion = ref e.Get<MotionState>();
-        var order = eOrders.ActiveOrder;
-        var action = _types[eIdentity.Type].Abilities[order.Ability];
-        if (action.Kind == AbilityKind.Deploy) { UpdateDeployment(i, order, action); return; }
-        int mount = AbilityMount(eIdentity.Type, order.Ability); var weapon = _types[eIdentity.Type].Weapons[mount].Weapon;
-        if (order.Target.Value != 0 && !ValidTarget(i, order.Target, weapon, out _)) { eOrders.HasOrder = false; Halt(i); return; }
-        var aim = order.Target.Value != 0 ? DisplayAimPoint(_indices[order.Target], e.Get<SpatialState>().Position) : order.Position;
-        if (weapon.Effect == WeaponEffect.Repair && !PrepareAirWork(e, aim)) { eOrders.OrderPhase = OrderPhase.Approaching; return; }
-        ePresentation.HasAim = true; ePresentation.AimEntity = order.Target; ePresentation.AimPoint = aim;
-        if (AbilityInRange(i, order, weapon, out bool tooClose)) { Halt(i); eOrders.OrderPhase = OrderPhase.Engaging; }
-        else if (tooClose) { Halt(i); eOrders.OrderPhase = OrderPhase.Waiting; }
-        else if (_types[eIdentity.Type].Movable)
-        { if (!eMotion.Moving || (Tick + eIdentity.Id.Value) % 4 == 0) SetTarget(i, aim); eOrders.OrderPhase = eMotion.Moving ? OrderPhase.Approaching : OrderPhase.Waiting; }
-        else eOrders.OrderPhase = OrderPhase.Waiting;
     }
 }

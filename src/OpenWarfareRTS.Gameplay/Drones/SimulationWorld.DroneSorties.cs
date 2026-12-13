@@ -20,7 +20,7 @@ public sealed partial class SimulationWorld
 
     private void ApplyDroneReload(WorldCommand command)
     {
-        foreach (int i in Recipients(command))
+        foreach (int i in _orders.Recipients(command))
         {
             var controller = _entityHandles[i];
             var id = controller.Get<EntityIdentity>().Id;
@@ -103,11 +103,11 @@ public sealed partial class SimulationWorld
             droneOrders.PendingOrders is { Count: > 0 } && DistanceSquared(position, droneOrders.ActiveOrder.Position) == 0)
             droneOrders.HasOrder = false;
         if (sortie.Phase == SortiePhase.Ready)
-            while (!droneOrders.HasOrder && droneOrders.PendingOrders is { Count: > 0 }) StartOrder(index, droneOrders.PendingOrders.Dequeue());
-        bool route = droneOrders.HasOrder && IsEscortRoute(droneOrders.ActiveOrder.Kind);
+            while (!droneOrders.HasOrder && droneOrders.PendingOrders is { Count: > 0 }) _orders.StartOrder(index, droneOrders.PendingOrders.Dequeue());
+        bool route = droneOrders.HasOrder && OrderTraits.IsEscortRoute(droneOrders.ActiveOrder.Kind);
         if (route && sortie.Phase == SortiePhase.Ready)
         {
-            UpdateEscortRouteOrder(index, payload);
+            _orders.AdvanceOrder(index, ref droneOrders.ActiveOrder, escortRoute: true, escortWeapon: payload);
             if (droneOrders.CombatTarget == default) return;
         }
         var routeTarget = droneOrders.CombatTarget;
@@ -116,7 +116,7 @@ public sealed partial class SimulationWorld
         int victim = -1;
         EntityId attack = default;
         if (!manual) attack = EscortAttackTarget(controller, index, payload, out victim);
-        else if (route && ValidTarget(index, routeTarget, payload, out victim) && AllowsAutomaticTarget(index, victim, payload) &&
+        else if (route && ValidTarget(index, routeTarget, payload, out victim) && _stances.AllowsAutomaticTarget(index, victim, payload) &&
             (_stances[droneOrders.Stance].CanPursue || InWeaponRange(index, victim, payload.Range, payload)))
             attack = routeTarget;
         else if (droneOrders.ActiveOrder.Kind == UnitActionKind.Attack &&
@@ -158,9 +158,9 @@ public sealed partial class SimulationWorld
                         droneOrders.HasOrder = valid = false;
                     if (route)
                     {
-                        if (droneOrders.ActiveOrder.Kind == UnitActionKind.AttackMove) ResumeAttackMove(index);
+                        if (droneOrders.ActiveOrder.Kind == UnitActionKind.AttackMove) _orders.Combat.ResumeAttackMove(index);
                         else if (droneOrders.ActiveOrder.Kind == UnitActionKind.Patrol)
-                            AdvancePatrol(index, droneOrders.ActiveOrder.PatrolPoint, arrived: false);
+                            _orders.Patrol.AdvancePatrol(index, droneOrders.ActiveOrder.PatrolPoint, arrived: false);
                         else droneOrders.LastAnchor = null;
                         return;
                     }

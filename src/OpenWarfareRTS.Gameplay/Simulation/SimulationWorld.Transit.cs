@@ -231,7 +231,7 @@ public sealed partial class SimulationWorld
         ref var orders = ref actor.Get<OrderState>();
         if (orders.ActiveOrder.Kind == UnitActionKind.Patrol)
         {
-            AdvancePatrol(index, orders.ActiveOrder.PatrolPoint, arrived: false);
+            _orders.Patrol.AdvancePatrol(index, orders.ActiveOrder.PatrolPoint, arrived: false);
             return;
         }
         if (orders.HasOrder && orders.ActiveOrder.GlobalRoute)

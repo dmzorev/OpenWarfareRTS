@@ -105,6 +105,7 @@ CombatTargetRuleChecks.Run(Test);
 ConditionGrantChecks.Run(Test);
 FootprintChecks.Run(Test);
 ActionProductionChecks.Run(Test);
+OrderBoundaryChecks.Run(Test);
 StanceChecks.Run(Test);
 PatrolChecks.Run(Test);
 ForceFireChecks.Run(Test);

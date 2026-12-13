@@ -44,6 +44,10 @@ public sealed partial class SimulationWorld
             : !IsClosedCrossing(id) && (forced || (otherOwnership.Owner != 0 || explicitOrder && IsRepairableCrossing(id)) &&
                 !AreAllied(otherOwnership.Owner, owner));
     }
+
+    private bool CanAutoFireMount(Frent.Entity actor, int index) =>
+        MountAbility(actor.Get<EntityIdentity>().Type, index) < 0 || actor.Get<CombatState>().Weapons[index].AutoCast;
+
     private WeaponDefinition? OrderWeapon(int index, bool repair = false, EntityId target = default, bool designate = false,
         bool forced = false, WorldPosition groundPoint = default)
     {
@@ -57,7 +61,7 @@ public sealed partial class SimulationWorld
         {
             if ((enabled & (1 << m)) == 0) continue;
             var mount = mounts[m];
-            if (MountAbility(_entityHandles[index].Get<EntityIdentity>().Type, m) >= 0 && !repair && !_entityHandles[index].Get<CombatState>().Weapons[m].AutoCast) continue;
+            if (!repair && !CanAutoFireMount(actor, m)) continue;
             if (mount.Weapon.Effect == WeaponEffect.Designate)
             {
                 if (designate && EscortDesignationWeapon(actor) is not null &&
@@ -235,7 +239,7 @@ public sealed partial class SimulationWorld
             x = y = 0;
         }
         (_combatIndex ?? _motion)!.Query(new(position.X - x, position.Y - y), new(position.X + x, position.Y + y), range, _combatCandidates);
-        var rule = _stanceTargeting?[(int)origin.Get<OrderState>().Stance] ?? _combatTargetRule;
+        var rule = _stances.Targeting(origin) ?? _combatTargetRule;
         var query = new CombatTargetQuery(identity.Id, owner, type, weapon, range);
         int best = -1;
         EntityId bestId = default;
@@ -244,7 +248,7 @@ public sealed partial class SimulationWorld
         {
             if (!ValidTarget(index, candidateId, weapon, out int candidate, allowRadar: radarOnly) || radarOnly &&
                 (!Airborne(_entityHandles[candidate]) || IsVisible(owner, candidateId))) continue;
-            if (automatic && !AllowsAutomaticTarget(index, candidate, weapon)) continue;
+            if (automatic && !_stances.AllowsAutomaticTarget(index, candidate, weapon)) continue;
             long distance;
             if (escort != default)
             {
@@ -254,7 +258,7 @@ public sealed partial class SimulationWorld
             }
             else if (guardCenter is { } anchor)
             {
-                if (!WithinAnchor(candidate, anchor, range) || !guard && !InWeaponRange(index, candidate, weapon.Range, weapon))
+                if (!_orders.Combat.WithinAnchor(candidate, anchor, range) || !guard && !InWeaponRange(index, candidate, weapon.Range, weapon))
                     continue;
                 distance = ActorDistanceSquared(origin, _entityHandles[candidate]);
             }
@@ -316,7 +320,7 @@ public sealed partial class SimulationWorld
             ref var entityOrders = ref carrier.Get<OrderState>();
             ref var entityMotion = ref carrier.Get<MotionState>();
             bool canFireInFlight = FlightCanFire(entity) &&
-                (!IsAmbushDrone(type) || !entity.Get<FlightState>().LandRequested);
+                (!OrderTraits.IsAmbushDrone(type) || !entity.Get<FlightState>().LandRequested);
             bool weaponsDisabled = WeaponsDisabled(entityIdentity.Id) ||
                 sourceType.DisableWeaponsOnLowPower && ReadConditions(sourceType, entityOwnership.Owner).HasFlag(GameplayConditions.LowPower);
             entityCombat.WeaponReadyTick = 0;
@@ -331,7 +335,7 @@ public sealed partial class SimulationWorld
                 { state.Target = state.ChargingTarget = default; state.FireAtTick = 0; continue; }
                 if (stored && (!mount.FireFromTransport || weapon.Effect != WeaponEffect.Damage || weapon.ConsumesSource)) continue;
                 if (!state.Animation.IsActive(Tick)) state.Animation = AnimationPlayback.None;
-                bool groundedTrigger = weapon.ConsumesSource && !IsAmbushDrone(type) && IsAircraft(entity) &&
+                bool groundedTrigger = weapon.ConsumesSource && !OrderTraits.IsAmbushDrone(type) && IsAircraft(entity) &&
                     entity.Get<FlightState>().Phase == FlightPhase.Landed;
                 if (weaponsDisabled || !canFireInFlight && !groundedTrigger)
                 { state.Target = state.ChargingTarget = default; state.FireAtTick = 0; entityCombat.WeaponReadyTick = Math.Max(entityCombat.WeaponReadyTick, state.ReadyTick); continue; }
@@ -412,7 +416,7 @@ public sealed partial class SimulationWorld
                             (!entityOrders.HasOrder || entityOrders.ActiveOrder.Kind == UnitActionKind.AttackMove)
                             ? Math.Min(weapon.Range, sourceType.GuardRadius ?? weapon.AcquireRange) : weapon.Range;
                         if (!ValidTarget(origin, preferred, weapon, out target, explicitOrder) || !InWeaponRange(origin, target, range, weapon) ||
-                            !explicitOrder && !AllowsAutomaticTarget(origin, target, weapon))
+                            !explicitOrder && !_stances.AllowsAutomaticTarget(origin, target, weapon))
                         {
                             target = -1;
                             if (!explicitOrder && (!defendOrder || weapon.Effect == WeaponEffect.Damage) &&
@@ -422,10 +426,10 @@ public sealed partial class SimulationWorld
                                 bool incidentallyMoving = defendOrder && entityOrders.OrderPhase == OrderPhase.Approaching &&
                                     entityOrders.CombatTarget == default && mount.FireWhileMoving;
                                 WorldPosition? center = defendOrder && !incidentallyMoving ? entityOrders.LastAnchor : null;
-                                int guardRange = center.HasValue ? sourceType.GuardRadius ?? Math.Max(weapon.Range, CombatRange(origin)) : range;
+                                int guardRange = center.HasValue ? sourceType.GuardRadius ?? Math.Max(weapon.Range, _stances.CombatRange(origin)) : range;
                                 if (ValidTarget(origin, state.Target, weapon, out int previous) &&
-                                    AllowsAutomaticTarget(origin, previous, weapon) && InWeaponRange(origin, previous, range, weapon) &&
-                                    (center is null || WithinAnchor(previous, center.Value, guardRange))) target = previous;
+                                    _stances.AllowsAutomaticTarget(origin, previous, weapon) && InWeaponRange(origin, previous, range, weapon) &&
+                                    (center is null || _orders.Combat.WithinAnchor(previous, center.Value, guardRange))) target = previous;
                                 else if ((Tick + entityIdentity.Id.Value + mountIndex) % 4 == 0 || entityOrders.OrderStarted == Tick)
                                     target = AcquireWeaponTarget(origin, weapon, guardRange, guardCenter: center, automatic: true);
                             }
@@ -717,7 +721,7 @@ public sealed partial class SimulationWorld
                         largest = new(value, weapon.Projectile, direct, direction, direct ? position : null);
                     }
                     _damage[id] = new(pending.Total + value, largest);
-                    if (!allied && owner != 0 && entityOwnership.Owner != 0) RememberAttack(entity, source);
+                    if (!allied && owner != 0 && entityOwnership.Owner != 0) _stances.RememberAttack(entity, source);
                 }
             }
             if (weapon.PassengerDamage == 0 || _transport is null) return;

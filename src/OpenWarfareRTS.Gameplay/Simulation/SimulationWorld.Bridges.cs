@@ -251,7 +251,7 @@ public sealed partial class SimulationWorld
     {
         if (order.Kind == UnitActionKind.Patrol)
         {
-            AdvancePatrol(index, order.PatrolPoint, arrived: false);
+            _orders.Patrol.AdvancePatrol(index, order.PatrolPoint, arrived: false);
             return;
         }
         var actor = _entityHandles[index];

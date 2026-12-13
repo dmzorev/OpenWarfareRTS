@@ -41,7 +41,7 @@ public sealed partial class SimulationWorld
         foreach (var (index, goal) in plan)
         {
             bool ground = !IsAircraft(_entityHandles[index]);
-            IssueOrder(index, new(UnitActionKind.Move, goal, Cohort: cohort) { GlobalRoute = ground }, queued);
+            _orders.IssueOrder(index, new(UnitActionKind.Move, goal, Cohort: cohort) { GlobalRoute = ground }, queued);
         }
         return true;
     }

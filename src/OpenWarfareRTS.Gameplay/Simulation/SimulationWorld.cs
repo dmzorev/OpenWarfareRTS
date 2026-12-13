@@ -16,9 +16,9 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
 {
     private readonly UnitDefinition[] _types;
     private readonly GameplayMechanics _mechanics;
-    private readonly CombatStances _stances;
-    private readonly ICombatTargetRule?[]? _stanceTargeting;
-    private readonly OrderHandlers _handlers;
+    private readonly OrderSystem _orders;
+    private readonly OrderCommands _orderCommands;
+    private StanceSystem _stances => _orders.Stances;
     private readonly EconomySystem _economy;
     private readonly BuildRecipes _buildRecipes;
     private readonly ProductionSystem _production;
@@ -80,9 +80,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             throw new ArgumentException("Unit definitions must be nonempty, nonnull and uniquely named.", nameof(unitTypes));
         CompileEscortTypes();
         _mechanics = mechanics;
-        _handlers = mechanics.Orders.Count == 0 ? OrderHandlers.Standard : new(mechanics.Orders);
-        _stances = mechanics.Stances ?? throw new ArgumentNullException(nameof(mechanics.Stances));
-        _stanceTargeting = _stances.CreateTargeting();
+        ArgumentNullException.ThrowIfNull(mechanics.Stances);
+        var handlers = mechanics.Orders.Count == 0 ? OrderHandlers.Standard : new(mechanics.Orders);
         _transformationRecipes = CompileTransformations(mechanics.Transformations);
         bool usesCapture = _types.Any(type => type.Capturable is not null || type.Abilities.Any(a => a.Kind == AbilityKind.Capture));
         if (usesCapture && mechanics.Capture is null)
@@ -140,6 +139,9 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             _construction = new(this, construction.Create(), mechanics.ConstructionPayment);
         _groundMovement = new(_types.Select(t => new MovementProfile(t.Locomotor, t.Flight is not null)).ToArray(), this,
             _construction is { } sites ? sites.SiteMovementClear : null);
+        _orders = new(actors: this, movement: this, weapons: this, activities: this, escorts: this,
+            handlers, mechanics.Stances, _capture, _transport, _construction);
+        _orderCommands = new(_orders, this);
         _combatTargetRule = mechanics.CombatTargeting?.Create();
         _endOfTick = mechanics.EndOfTick?.Create();
     }
@@ -482,7 +484,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                     if (entityMotion.Maneuver.Active)
                     { writer.Write("DriveManeuver"); entityMotion.Maneuver.Write(writer); }
                 }
-                WritePresentation(writer, entity); WriteOrders(writer, entity); WriteWeapons(writer, entity);
+                WritePresentation(writer, entity); OrderHash.Write(writer, entity); WriteWeapons(writer, entity);
                 TransportSystem.WriteEntityState(_transport, writer, entity);
                 ConstructionSystem.WriteFoundation(_construction, writer, entity);
                 WriteSupply(writer, entity);
@@ -525,15 +527,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             return;
         }
         if (command.Kind is CommandKind.GrantCondition or CommandKind.RevokeCondition) { ApplyConditionCommand(command); return; }
-        if (command.Kind == CommandKind.AttackContact) { ApplyContactAttack(command); return; }
-        if (command.Kind == CommandKind.ForceFire)
-        {
-            foreach (int recipient in Recipients(command))
-                IssueOrder(recipient, new(UnitActionKind.ForceFire, command.TargetEntity == default ? command.Position : default,
-                    command.TargetEntity), command.Queued);
-            return;
-        }
-        if (command.Kind == CommandKind.SetStance) { ApplyStance(command); return; }
+        if (_orderCommands.TryApply(command)) return;
         if (command.Kind == CommandKind.ReloadDrone) { ApplyDroneReload(command); return; }
         if (command.Kind is CommandKind.LaunchDrones or CommandKind.RecallDrones) { ApplyDronePatrol(command); return; }
         if (command.Kind is CommandKind.UseAbility or CommandKind.SetAutoCast) { ApplyAbility(command); return; }
@@ -548,7 +542,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 }
                 command = command with { Position = target.Get<SpatialState>().Position };
             }
-            var recipients = Array.ConvertAll(Recipients(command), index => _entityHandles[index]);
+            var recipients = Array.ConvertAll(_orders.Recipients(command), index => _entityHandles[index]);
             _production.Apply(command, recipients);
             return;
         }
@@ -561,42 +555,6 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         if (command.Kind is CommandKind.Enter or CommandKind.Pickup or CommandKind.Unload or CommandKind.UnloadAt)
         {
             TransportSystem.Apply(_transport, this, command);
-            return;
-        }
-        if (command.Kind is CommandKind.Move or CommandKind.MoveGroup or CommandKind.MoveSelected or CommandKind.AttackMove or CommandKind.AttackTarget or CommandKind.RepairTarget or CommandKind.CaptureTarget or CommandKind.Stop or CommandKind.HoldPosition or CommandKind.Land or CommandKind.ReturnToBase or CommandKind.Defend or CommandKind.Follow or CommandKind.Patrol)
-        {
-            if (command.Kind == CommandKind.Stop) StopTransit(command);
-            var members = Recipients(command);
-            if (command.Kind is CommandKind.Move or CommandKind.MoveSelected or CommandKind.MoveGroup)
-                members = Array.FindAll(members, index => !_production.TryHandleMoveAsRally(_entityHandles[index], command.Position));
-            if (members.Length == 0) return;
-            var action = command.Kind switch { CommandKind.AttackMove => UnitActionKind.AttackMove, CommandKind.AttackTarget => UnitActionKind.Attack, CommandKind.RepairTarget => UnitActionKind.Repair, CommandKind.CaptureTarget => UnitActionKind.Capture,
-                CommandKind.Land => UnitActionKind.Land, CommandKind.ReturnToBase => UnitActionKind.ReturnToBase, CommandKind.Stop => UnitActionKind.Stop, CommandKind.HoldPosition => UnitActionKind.HoldPosition,
-                CommandKind.Defend => UnitActionKind.Defend, CommandKind.Follow => UnitActionKind.Follow,
-                CommandKind.Patrol => UnitActionKind.Patrol, _ => UnitActionKind.Move };
-            if (_aircraft.Count > 0)
-            {
-                var flying = members.Where(i => IsAircraft(_entityHandles[i])).ToArray();
-                AirMovement.AssignGroup(command.Position, flying, action is UnitActionKind.Move or UnitActionKind.AttackMove or UnitActionKind.Patrol, Width, Depth,
-                    (index, target) =>
-                    {
-                        var order = new UnitOrder(action, target, command.TargetEntity);
-                        if (target != command.Position && !EscortOrderAllowed(index, order))
-                            order = order with { Position = command.Position };
-                        IssueOrder(index, order, command.Queued);
-                    });
-                members = members.Where(i => !IsAircraft(_entityHandles[i])).ToArray();
-            }
-            if (members.Length == 0) return;
-            if (_navigation is not null && (command.Kind is CommandKind.MoveGroup or CommandKind.MoveSelected ||
-                command.Kind is CommandKind.AttackMove or CommandKind.Patrol && members.Length > 1))
-                SetGroupTarget(command.Position, members, action, command.Queued);
-            else
-            {
-                bool global = command.Kind == CommandKind.Move && UsesGlobalMoveRoutes;
-                foreach (int member in members)
-                    IssueOrder(member, new(action, command.Position, command.TargetEntity) { GlobalRoute = global }, command.Queued);
-            }
             return;
         }
         if (command.Kind is CommandKind.BlockCell or CommandKind.UnblockCell)
@@ -634,7 +592,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 var random = new DeterministicRandom(seed ^ _entityHandles[i].Get<EntityIdentity>().Id.Value);
                 var target = command.Kind == CommandKind.Scatter
                     ? new WorldPosition(random.NextInt(command.Position.X), random.NextInt(command.Position.Y)) : command.Position;
-                IssueOrder(i, new(UnitActionKind.Move, target), false);
+                _orders.IssueOrder(i, new(UnitActionKind.Move, target), false);
             }
             return;
         }
@@ -801,7 +759,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
     UnitDefinition ICaptureWorld.TypeOf(Entity entity) => TypeOf(entity);
     bool ICaptureWorld.AreAllied(uint first, uint second) => AreAllied(first, second);
     bool ICaptureWorld.HasPassengers(Entity entity) => _transport?.HasPassengers(entity) == true;
-    void ICaptureWorld.IssueOrder(EntityId actor, UnitOrder order, bool queued) => IssueOrder(_indices[actor], order, queued);
+    void ICaptureWorld.IssueOrder(EntityId actor, UnitOrder order, bool queued) => _orders.IssueOrder(_indices[actor], order, queued);
     void ICaptureWorld.SetMovementTarget(EntityId actor, WorldPosition position) => SetTarget(_indices[actor], position);
     void ICaptureWorld.Halt(EntityId actor) => Halt(_indices[actor]);
     bool ICaptureWorld.PrepareWork(Entity actor, WorldPosition target) => PrepareAirWork(actor, target);

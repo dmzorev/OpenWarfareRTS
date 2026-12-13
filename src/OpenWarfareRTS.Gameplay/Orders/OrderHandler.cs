@@ -1,5 +1,3 @@
-using Execution = OpenWarfareRTS.Core.SimulationWorld.OrderExecution;
-
 namespace OpenWarfareRTS.Core.Orders;
 
 /// <summary>Stateless per-order behavior. Keep per-actor state in the simulation. Reject before changing motion.</summary>
@@ -9,12 +7,14 @@ public abstract class OrderHandler
     public static OrderHandler BuiltIn(UnitActionKind kind) => OrderHandlers.Standard[kind];
 
     // Commands without an entity (including immediate commands) use the point overload.
-    public virtual bool StartAt(in Execution actor, WorldPosition point) => actor.Reject();
-    public virtual bool StartOn(in Execution actor, EntityId target) => actor.Reject();
-    public abstract void Advance(in Execution actor);
+    public virtual bool StartAt(in OrderExecution actor, WorldPosition point) => actor.Reject();
+    public virtual bool StartOn(in OrderExecution actor, EntityId target) => actor.Reject();
+    public abstract void Advance(in OrderExecution actor);
+    /// <summary>Called after a stance change while this order is active. The new policy is already visible.</summary>
+    public virtual void OnStanceChanged(in OrderExecution actor, UnitStance previous) { }
     public virtual void WriteConfiguration(BinaryWriter writer) { }
 
-    internal bool Start(in Execution actor) => actor.Order.Target == default
+    internal bool Start(in OrderExecution actor) => actor.Order.Target == default
         ? StartAt(actor, actor.Order.Position) : StartOn(actor, actor.Order.Target);
 }
 
@@ -57,6 +57,10 @@ internal sealed class OrderHandlers
             _handlers[(int)kind] = registration.Create();
         }
     }
+
+    // External activities (such as transformation) can occupy the order slot without a handler.
+    internal void NotifyStanceChanged(in OrderExecution actor, UnitStance previous) =>
+        _handlers[(int)actor.Order.Kind]?.OnStanceChanged(actor, previous);
 
     public void WriteConfiguration(BinaryWriter writer)
     {

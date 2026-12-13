@@ -83,7 +83,7 @@ public sealed partial class SimulationWorld
             for (int y = -ring + 1; y < ring; y++) { Test(-ring, y); Test(ring, y); }
         }
         if (best == long.MaxValue) return false;
-        IssueOrder(_indices[carrier.Get<EntityIdentity>().Id], new(UnitActionKind.Land, landing, passenger.Get<EntityIdentity>().Id), false);
+        _orders.IssueOrder(_indices[carrier.Get<EntityIdentity>().Id], new(UnitActionKind.Land, landing, passenger.Get<EntityIdentity>().Id), false);
         flight.RetryTick = Tick + 8;
         approach = waiting;
         return true;
