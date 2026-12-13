@@ -11,18 +11,19 @@ public partial class Sandbox3D
 {
     private enum BaseStage
     {
-        Harvest, StartHaul, Deliver, Place, Blueprint, ResumeBlueprint, CancelBlueprint, Construct, Train, CancelTask, Requeue, Deploy,
+        Harvest, AutoHaul, PauseHaul, ResumeHaul, ManualMove, StartHaul, Deliver, Place, Blueprint, ResumeBlueprint, CancelBlueprint, Construct, Train, CancelTask, Requeue, Deploy,
         FundWorkshop, PrepareWorkshop, PlaceWorkshop, ReleaseTruck, FundUpgrade, StartUpgrade, CancelUpgrade, RestartUpgrade,
         CompleteUpgrade, ReleaseSniper, Orders, Patrol, Stop,
-        MixedStance, DefendActor, DefendPoint, Repair, ToggleAutoRepair,
+        MixedStance, DefendActor, DefendPoint, Repair, RepeatRepair, ContextRepair, ToggleAutoRepair,
         RidgeApproach, RidgeReveal, AttackRevealed, BuildHeadquarters, BuildPowerPlant, VerifySatellite,
-        FireSupport, VerifyBarrage, TrainVehicles, ScoutArea, VerifyScoutCooldown
+        FireSupport, VerifyBarrage, TrainVehicles, ScoutArea, VerifyScoutCooldown, Follow, AttackMove, ForceFire, Hold
     }
     private BaseStage _baseStage;
     private long _baseCheckTick = -1;
     private long _baseNextTick;
     private long _baseStageTick;
     private bool _cargoSeen, _foundationSeen, _queueSeen;
+    private long _beforeHaul;
     private bool _cancelledBlueprint;
     private long _upgradeSpendBefore, _pausedTask;
     private int _pausedWork;
@@ -47,13 +48,16 @@ public partial class Sandbox3D
         int sniperType = FindType("match-sniper");
         int sniperCost = _baseCatalog.Units[sniperType].Build!.Cost;
         var credits = Credits(_player);
-        var spent = mine.Supply.Capacity - mine.Supply.Amount - truck.Supply.Amount - credits;
+        long spent = mine.Supply.Capacity - mine.Supply.Amount - credits;
+        foreach (var pose in frame.Poses)
+            if (pose.Presentation.Owner == _player && pose.UnitType == truck.UnitType) spent -= pose.Supply.Amount;
         uint other = _player == 1 ? 2u : 1u;
         var site = _baseMatch!.Point(_player, 15.5f, 13);
         var rally = _baseMatch.Point(_player, 18.5f, 13);
         var sniperRally = _baseMatch.Point(_player, 16.5f, 18);
         var lookout = _baseMatch.Point(1, 22.5f, 9.5f);
         var approach = _baseMatch.Point(1, 37.5f, 9.5f);
+        var tankGoal = _baseMatch.Point(1, 21, 17);
         var crest = _baseMatch.Point(1, 30.5f, 9.5f);
         Check(frame.Viewer == _player, "The HUD rendered a frame for the previous side.");
         if (frame.Tick - _baseStageTick >= 300)
@@ -69,16 +73,74 @@ public partial class Sandbox3D
         switch (_baseStage)
         {
             case BaseStage.Harvest:
-                Check(credits == 0 && !truck.Supply.Automatic, "A side started with passive credits or automatic hauling.");
+                Check(truck.Supply.Automatic && (_player == 1 ? credits == 0 : credits > 0),
+                    "The first player must start at zero and the other side must haul independently before F8.");
                 Check(Find("match-truck", other).Id == default &&
                     !FiringEffectsView.Visible(frame, _baseMatch.Base(other)), "The other base appeared through fog.");
                 if (_player == 1) VerifySameTickSwitch();
                 Select(mine);
                 Check(_productButtons.Count == 0 && _actionButtons.Count == 0, "Selecting the mine offered a truck or builder action.");
+                // An active hauler can be behind the mine when switching sides.
+                if (_player == 2)
+                {
+                    _camera.RotationDegrees = _camera.RotationDegrees with { X = -80 };
+                    Focus(truck.Current);
+                }
                 Select(truck);
+                _beforeHaul = credits;
+                Advance(BaseStage.AutoHaul);
+                break;
+            case BaseStage.AutoHaul:
+                Check(truck.Supply.Automatic && truck.Supply.Mine == default && truck.Supply.Depot == default &&
+                    ActionButton("harvest").TooltipText.Contains(" · авто", StringComparison.Ordinal),
+                    "Automatic hauling should not pin a station or require a command.");
+                Check(_actors[truck.Id].CarryingSupply == (truck.Supply.Amount > 0),
+                    "The cargo model does not match the live supply amount.");
+                if (truck.Supply.Station != default)
+                {
+                    Check(truck.Guide?.Target == truck.Supply.Station, "Automatic route line missed its station.");
+                    Check(_hud.Selection.Text.Contains(SupplyStatus.Describe(this, truck), StringComparison.Ordinal),
+                        "The selected truck card does not reflect its supply leg.");
+                }
+                _cargoSeen |= truck.Supply.Amount > 0;
+                if (!_cargoSeen || credits <= _beforeHaul || truck.Supply.Station != mine.Id) break;
+                Check(spent == 0 && !_session!.GetCommandLog().Any(c => c.Issuer == _player && c.Action == "harvest"),
+                    "The autonomous delivery required input or lost resources.");
+                Click(MouseButton.Right, ActionButton("harvest").GetGlobalRect().GetCenter());
+                Advance(BaseStage.PauseHaul);
+                break;
+            case BaseStage.PauseHaul:
+                Check(!truck.Supply.Automatic && truck.Supply.Station == default && truck.Guide is null &&
+                    truck.Order.Phase == OrderPhase.Idle && truck.Current == truck.Previous,
+                    "Turning off harvesting did not release the dock and stop the truck.");
+                Click(MouseButton.Right, ActionButton("harvest").GetGlobalRect().GetCenter());
+                Advance(BaseStage.ResumeHaul);
+                break;
+            case BaseStage.ResumeHaul:
+                Check(truck.Supply.Automatic && truck.Supply.Station == mine.Id && truck.Guide?.Target == mine.Id,
+                    "Turning harvesting back on did not resume the route.");
+                _cargoSeen = false;
+                _beforeHaul = credits;
+                var manual = _baseMatch.Point(_player, 17, 7);
+                Focus(_baseMatch.Base(_player));
+                Click(MouseButton.Right, Pixel(manual));
+                Click(MouseButton.Right, Pixel(_baseMatch.Point(_player, 17, 15)), shift: true);
+                Advance(BaseStage.ManualMove);
+                break;
+            case BaseStage.ManualMove:
+                Check(truck.Guide is { Kind: UnitActionKind.Move } && truck.Order.QueuedCount == 1 &&
+                    truck.Supply.Station == default, $"Movement did not interrupt hauling: {truck.Order}");
+                var depotLabel = _camera.UnprojectPosition(_actors[depotPose.Id].LabelCenter);
+                UpdateCursorAt(depotLabel);
+                Check(_overlay.Cursor == RtsCursor.Harvest, "The depot did not offer the same supply cursor as the mine.");
+                Click(MouseButton.Right, depotLabel);
                 Advance(BaseStage.StartHaul);
                 break;
             case BaseStage.StartHaul:
+                Check(truck.Supply.Depot == depotPose.Id && truck.Order.QueuedCount == 0 &&
+                    _session!.GetCommandLog()[^1] is { Kind: CommandKind.UseAbility, Action: "harvest" } pin &&
+                    pin.Issuer == _player && pin.TargetEntity == depotPose.Id,
+                    "Right-clicking the depot did not replace the group route and pin the unloading station.");
                 Check(!ActionButton("harvest").Disabled && _productButtons.Count == 0, "The truck HUD did not offer harvest.");
                 var mineLabel = _camera.UnprojectPosition(_actors[mine.Id].LabelCenter);
                 UpdateCursorAt(mineLabel);
@@ -108,7 +170,11 @@ public partial class Sandbox3D
                 Check(haul.Issuer == _player && haul.Action == "harvest" && haul.TargetEntity == mine.Id && !haul.Queued &&
                     haul.Recipients!.Ids.SequenceEqual(new[] { truck.Id }), "The HUD and context must submit the same harvest contract.");
                 _cargoSeen |= truck.Supply.Amount > 0;
-                if (credits < buildCost + squadCost) break;
+                Check(truck.Order is { Kind: UnitActionKind.Ability, QueuedCount: 0 } &&
+                    (truck.Supply.Station == default || truck.Guide?.Target == truck.Supply.Station) &&
+                    Math.Abs(truck.Order.Destination.X - depotPose.Current.X) < 6 * CellSize,
+                    $"A previous waypoint reappeared during the haul: {truck.Order}, {truck.Supply}");
+                if (!_cargoSeen || credits <= _beforeHaul || truck.Supply.Station != mine.Id || credits < buildCost + squadCost) break;
                 Check(_cargoSeen && mine.Supply.Amount < mine.Supply.Capacity, "Credits did not come from the active player's delivery.");
                 SelectBuilder();
                 Check(_selection.Count == 1 && _selection.Contains(engineer.Id), "The engineer shortcut did not select the builder.");
@@ -287,7 +353,8 @@ public partial class Sandbox3D
                 var produced = frame.Poses.ToArray().FirstOrDefault(pose =>
                     pose.UnitType == truck.UnitType && pose.Presentation.Owner == _player && pose.Id != truck.Id);
                 if (produced.Id == default) break;
-                Check(produced.Current.X < workshop.Current.X, "The new truck did not use the rotated workshop exit.");
+                Check(produced.Current.X < workshop.Current.X && produced.Supply.Automatic,
+                    "The new truck did not use the rotated workshop exit or start with automatic harvesting.");
                 ChangeSelection([barracks.Id], SelectionChange.Replace);
                 UpdateBaseHud(frame);
                 Advance(BaseStage.FundUpgrade);
@@ -419,9 +486,26 @@ public partial class Sandbox3D
                     repair.TargetEntity == truck.Id && repair.Recipients!.Ids.SequenceEqual(new[] { engineer.Id }),
                     "Repair did not select the engineer from the mixed group.");
                 if (truck.Health <= _baseCatalog.Units[truck.UnitType].MaxHealth / 2) break;
-                var (repairButton, cooldown) = _actionButtons.Single(pair => pair.Key.Ability.Id == "repair").Value;
+                var (_, cooldown) = _actionButtons.Single(pair => pair.Key.Ability.Id == "repair").Value;
                 Check(cooldown.Visible && cooldown.Value < 100, "The repair card did not show recovery after a repair.");
-                Click(MouseButton.Right, repairButton.GetGlobalRect().GetCenter());
+                Advance(BaseStage.RepeatRepair);
+                break;
+            case BaseStage.RepeatRepair:
+                if (Cooldown("repair").Visible) break;
+                Press(Key.R);
+                Check(_armedAbility?.Ability.Id == "repair", "A completed ability blocked repair after cooldown.");
+                Press(Key.Escape);
+                var damagedPixel = _camera.UnprojectPosition(_actors[truck.Id].PickCenter);
+                UpdateCursorAt(damagedPixel);
+                Check(_overlay.Cursor == RtsCursor.Repair, "Right-click did not offer repair on the damaged truck.");
+                Click(MouseButton.Right, damagedPixel);
+                Advance(BaseStage.ContextRepair);
+                break;
+            case BaseStage.ContextRepair:
+                Check(_session!.GetCommandLog()[^1] is { Kind: CommandKind.UseAbility, Action: "repair", Issuer: 2 } contextRepair &&
+                    contextRepair.TargetEntity == truck.Id && contextRepair.Recipients!.Ids.SequenceEqual(new[] { engineer.Id }) &&
+                    Cooldown("repair").Visible, "Right-click did not reuse the engineer's ready repair ability.");
+                Click(MouseButton.Right, ActionButton("repair").GetGlobalRect().GetCenter());
                 Advance(BaseStage.ToggleAutoRepair);
                 break;
             case BaseStage.ToggleAutoRepair:
@@ -568,7 +652,36 @@ public partial class Sandbox3D
                 Check(_armedAbility is null && Cooldown("scout-area").Visible &&
                     _session!.GetCommandLog()[^1] is { Kind: CommandKind.UseAbility, Issuer: 1, Action: "scout-area" },
                     "The selected APC did not use its reconnaissance action and enter recharge.");
-                GD.Print("Sandbox3D base match verified: construction, production, upgrade, ridge fog and F8, unit card, headquarters actions, APC and tank.");
+                ChangeSelection([Find("match-tank", 1).Id], SelectionChange.Replace);
+                Focus(barracks.Current);
+                Press(Key.M);
+                Click(MouseButton.Left, _camera.UnprojectPosition(_actors[barracks.Id].LabelCenter));
+                Advance(BaseStage.Follow);
+                break;
+            case BaseStage.Follow:
+                Check(Find("match-tank", 1).Guide is { Kind: UnitActionKind.Follow } follow && follow.Target == barracks.Id,
+                    "The M shortcut did not activate follow in the simulation.");
+                Press(Key.A);
+                Click(MouseButton.Right, MinimapPixel(tankGoal));
+                Advance(BaseStage.AttackMove);
+                break;
+            case BaseStage.AttackMove:
+                Check(Find("match-tank", 1).Guide is { Kind: UnitActionKind.AttackMove } attackMove &&
+                    Near(attackMove.Position, tankGoal), "Attack-move lost its minimap destination on the slope.");
+                Press(Key.F);
+                Click(MouseButton.Right, MinimapPixel(tankGoal));
+                Advance(BaseStage.ForceFire);
+                break;
+            case BaseStage.ForceFire:
+                Check(Find("match-tank", 1).Guide is { Kind: UnitActionKind.ForceFire } fire &&
+                    Near(fire.Position, tankGoal) && fire.Target == default, "Force fire lost its ground target.");
+                Press(Key.H);
+                Advance(BaseStage.Hold);
+                break;
+            case BaseStage.Hold:
+                Check(Find("match-tank", 1).Order is { Kind: UnitActionKind.HoldPosition, Phase: OrderPhase.Holding },
+                    "Holding position did not end force fire.");
+                GD.Print("Sandbox3D base match verified: automatic hauling, route replacement, repair, construction, production, upgrade, fog and F8, headquarters actions, APC and tank orders.");
                 GetTree().Quit();
                 return;
         }

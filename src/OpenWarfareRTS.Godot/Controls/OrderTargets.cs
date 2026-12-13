@@ -24,6 +24,7 @@ internal sealed class OrderTargets(IOrderView view)
     {
         foreach (var mount in Type(actor).Weapons)
             if (mount.Weapon.Effect == WeaponEffect.Repair && (target is not { } victim ||
+                (view.Bridge(victim) || mount.Weapon.CanTarget(PoseTargetCategories(victim))) &&
                 mount.Weapon.Modifier(Type(victim).Armor) > 0 && WeaponTerrainMatches(mount.Weapon, victim))) return true;
         return false;
     }

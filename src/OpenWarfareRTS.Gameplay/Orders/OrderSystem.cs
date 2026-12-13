@@ -121,6 +121,27 @@ internal sealed class OrderSystem : IOrderActivation
     private bool TargetVisible(Entity actor, EntityId target) =>
         !Actors.HasFog || target == default || Actors.IsVisible(actor.Get<OwnershipState>().Owner, target);
 
+    // A validated work assignment replaces the route, but leaves the order slot free for automatic work.
+    internal void ReplaceWithAutomaticWork(int index)
+    {
+        var actor = Actors[index];
+        Movement.CancelJourney(actor.Get<EntityIdentity>().Id);
+        Activities.InterruptWork(actor);
+        GroundMovement.Halt(actor);
+        GroundMovement.AssignCohort(actor, false, 0);
+        Combat.ClearAutomaticAim(index);
+        ref var orders = ref actor.Get<OrderState>();
+        orders.ActiveOrder = default;
+        orders.HasOrder = false;
+        orders.SuspendedOrder = null;
+        orders.PendingOrders?.Clear();
+        orders.CombatTarget = default;
+        orders.DefenseOrigin = orders.LastAnchor = null;
+        orders.ProtectedAttackers = null;
+        orders.OrderStarted = Actors.Tick;
+        orders.OrderPhase = OrderPhase.Idle;
+    }
+
     public bool StartOrder(int index, UnitOrder order, bool resumed = false, WorldPosition[]? groupContinuation = null)
     {
         var entity = Actors[index];

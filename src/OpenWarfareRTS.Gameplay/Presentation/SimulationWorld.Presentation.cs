@@ -23,12 +23,13 @@ public sealed partial class SimulationWorld
                 if (order.Kind == UnitActionKind.ReturnToBase && target == default) target = flight.Base;
                 if (order.Kind == UnitActionKind.Land && target == default) position = flight.LandingPoint;
             }
-            if (GuideFor(order with { Position = position, Target = target }, orders.OrderStarted) is { } guide)
-                return guide;
+            return GuideFor(order with { Position = position, Target = target }, orders.OrderStarted);
         }
         if (supply.Automatic)
         {
-            var target = entity.Get<TruckState>().Returning ? supply.Depot : supply.Mine;
+            // Mine and Depot are optional player assignments. Station is the current leg, including automatic choices.
+            var target = supply.Station != default ? supply.Station :
+                entity.Get<TruckState>().Returning ? supply.Depot : supply.Mine;
             if (target != default)
                 return new OrderGuide(UnitActionKind.Ability, orders.OrderStarted, default, target);
         }

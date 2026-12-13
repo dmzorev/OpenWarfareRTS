@@ -21,8 +21,8 @@ public partial class Sandbox3D
             using var initialRed = session.Frames.AcquireLatest(bot)!;
             var initialTruck = initialRed.Poses.ToArray().Single(p => p.UnitType == FindType("match-truck") && p.Presentation.Owner == bot);
             Check(initialRed.Players.ToArray().Single(p => p.Id == bot).Credits == 0 &&
-                !initialTruck.Supply.Automatic,
-                "The bot must start without credits or an automatic truck.");
+                initialTruck.Supply.Automatic,
+                "The bot must start with an automatic truck and zero credits.");
 
             var rifleman = frame.Poses.ToArray().Single(p => p.UnitType == FindType("rifleman") && p.Presentation.Owner == 1);
             ChangeSelection([rifleman.Id], SelectionChange.Replace);
@@ -49,7 +49,7 @@ public partial class Sandbox3D
         int rocketeers = own.Count(p => p.UnitType == FindType("match-infantry"));
         string state = $"{_opponent!.Diagnostics}. Delivered {delivered}, credits {credits}, troops {riflemen}/{rocketeers}. " +
             string.Join(", ", own.Select(p => $"{_baseCatalog.Units[p.UnitType].Id} {p.Current} {p.Order.Kind}/{p.Order.Phase}"));
-        Check(delivered > 0 && trucks.Any(p => p.Supply.Automatic && p.Supply.Mine == mine.Id),
+        Check(delivered > 0 && trucks.Any(p => p.Supply.Automatic),
             $"The bot did not load and deliver resources. {state}");
         Check(own.Any(p => p.UnitType == FindType("match-barracks") && !p.Construction.Active) &&
             own.Any(p => p.UnitType == FindType("match-workshop") && !p.Construction.Active),
@@ -61,12 +61,12 @@ public partial class Sandbox3D
             journal.All(c => c.Issuer is 1 or bot) &&
             frame.Poses.ToArray().Any(p => p.Id == _verifiedPlayerUnit && p.Stance == UnitStance.HoldFire),
             "Human input and bot commands did not keep separate issuers.");
-        Check(journal.Any(c => c is { Issuer: bot, Kind: CommandKind.UseAbility, Action: "harvest" } && c.TargetEntity == mine.Id) &&
+        Check(!journal.Any(c => c is { Issuer: bot, Kind: CommandKind.UseAbility, Action: "harvest" }) &&
             journal.Any(c => c is { Issuer: bot, Kind: CommandKind.PlanConstruction, Action: "site-barracks" }) &&
             journal.Any(c => c is { Issuer: bot, Kind: CommandKind.PlaceProduced, Action: "workshop" }) &&
             journal.Any(c => c is { Issuer: bot, Kind: CommandKind.EnqueueTask, Action: "riflemen" }) &&
             journal.Any(c => c is { Issuer: bot, Kind: CommandKind.EnqueueTask, Action: "infantry" }),
-            "The bot's logistics, construction and troop commands were not journaled under its own issuer.");
+            "The bot overrode automatic hauling or failed to issue its construction and troop commands.");
 
         using var replay = _baseMatch!.CreateWorld();
         DiagnosticScenario.Run(replay, verificationTicks, journal);

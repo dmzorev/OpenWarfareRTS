@@ -55,7 +55,7 @@ internal sealed class OrderActions
         Register(new AttackAction());
         Register(new AttackMoveAction());
         Register(new ForceFireAction());
-        Register(new RepairAction());
+        Register(new RepairAction(_targets));
         Register(new StopAction());
         Register(new HoldAction());
     }
@@ -240,7 +240,7 @@ internal sealed class AttackAction() : OrderAction(UnitActionKind.Attack, RtsCur
         targets.Attackable(target, actor.Presentation.Owner) && targets.CanDamage(actor, target);
 }
 
-internal sealed class RepairAction() : OrderAction(UnitActionKind.Repair, RtsCursor.Repair)
+internal sealed class RepairAction(OrderTargets rules) : OrderAction(UnitActionKind.Repair, RtsCursor.Repair)
 {
     internal override bool Supports(OrderTargets targets, EntityPose actor) => targets.HasRepair(actor);
     internal override OrderAim? OnActor(OrderTargets targets, EntityPose hit, WorldPosition? point, uint owner) =>
@@ -248,6 +248,31 @@ internal sealed class RepairAction() : OrderAction(UnitActionKind.Repair, RtsCur
     internal override bool CanTarget(OrderTargets targets, EntityPose actor, WorldPosition point) => false;
     internal override bool CanTarget(OrderTargets targets, EntityPose actor, EntityPose target) =>
         actor.Id != target.Id && targets.Repairable(target, actor.Presentation.Owner) && targets.HasRepair(actor, target);
+
+    internal override void Submit(IOrderView view, UnitAction action)
+    {
+        // A normal click uses the same skill and cooldown as the button. Bridges and queued
+        // repairs need the persistent order, which can wait for the mount to become ready.
+        if (!action.Queued && view.TryPose(action.Target, out var target) && !view.Bridge(target))
+        {
+            foreach (var id in action.Recipients.Ids)
+            {
+                if (!view.TryPose(id, out var caster)) continue;
+                var type = rules.Type(caster);
+                var skill = type.Abilities.FirstOrDefault(a => ActionCard.WeaponFor(type, a)?.Effect == WeaponEffect.Repair &&
+                    rules.AbilityTarget(a, type, target, caster.Presentation.Owner));
+                if (skill is null) continue;
+                var recipients = new List<EntityId>();
+                foreach (var candidate in action.Recipients.Ids)
+                    if (view.TryPose(candidate, out var actor) && actor.UnitType == caster.UnitType &&
+                        actor.Presentation.Owner == caster.Presentation.Owner) recipients.Add(candidate);
+                view.Submit(new(0, 0, 0, CommandKind.UseAbility, Position: target.Current,
+                    TargetEntity: target.Id, Recipients: new(recipients), Action: skill.Id));
+                return;
+            }
+        }
+        base.Submit(view, action);
+    }
 }
 
 internal sealed class ForceFireAction() : OrderAction(UnitActionKind.ForceFire, RtsCursor.ForceFire)

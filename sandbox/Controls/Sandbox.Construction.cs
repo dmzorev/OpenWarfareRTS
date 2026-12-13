@@ -188,13 +188,7 @@ public partial class Sandbox
         string progress = upgrade.Project is { } variant ? $"\n{UpgradeLabel(variant)} · {100 * upgrade.Work / upgrade.Required}%" : "";
         if (_catalog!.Units[selected.UnitType].Supply?.Role == SupplyRole.Truck)
         {
-            string phase = !supply.Automatic ? "автодобыча выкл." : selected.Order.Phase switch
-            {
-                OrderPhase.Engaging => "обслуживание",
-                OrderPhase.Waiting => "ожидание",
-                OrderPhase.Approaching => "в пути",
-                _ => "автодобыча"
-            };
+            string phase = SupplyStatus.Describe(this, selected);
             return _catalog.Units[selected.UnitType].DroneEscort?.Role == DroneEscortRole.Supply
                 ? $"\nДроны снабжения · {phase}" : $"\nГруз {supply.Amount}/{supply.Capacity} · {phase}";
         }

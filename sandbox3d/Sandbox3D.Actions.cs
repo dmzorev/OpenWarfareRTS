@@ -220,7 +220,7 @@ public partial class Sandbox3D
     private ActionCard? ContextHarvest(EntityId target)
     {
         if (_baseMatch is null || !_actors.TryGetValue(target, out var actor) ||
-            _baseCatalog.Units[actor.Type].Supply?.Role != SupplyRole.Mine)
+            !Orders.Targets.HarvestTarget(actor.Pose, _player, mineOnly: false))
             return null;
         foreach (var card in SelectedActions())
             if (card.Ability.Kind == AbilityKind.Harvest && CanTargetWithAbility(card, target)) return card;

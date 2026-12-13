@@ -12,6 +12,8 @@ public partial class Sandbox3D
         WeaponDefinition? Launcher, bool Rifle, Vector3? ShoulderMuzzle,
         string? Building, float? WaterDraft)
     {
+        public PackedScene? LoadedScene { get; init; }
+        public PackedScene? LoadedCargo { get; init; }
         public BarrelRig? Barrel { get; init; }
         public WeaponMountDefinition? TurretMount { get; init; }
         public RocketRack? Rack { get; init; }
@@ -102,6 +104,8 @@ public partial class Sandbox3D
                 id is "rocketeer" or "match-infantry" ? type.Weapons[0].Weapon : null,
                 id is "rifleman" or "sniper", shoulder, building is null ? null : name, waterDraft)
             {
+                LoadedScene = modularScene == "SupplyTruckEmpty" ? GD.Load<PackedScene>("res://assets/vehicles/SupplyTruckLoaded.tscn") : null,
+                LoadedCargo = modularScene == "SupplyTruckEmpty" ? GD.Load<PackedScene>("res://assets/vehicles/military-truck-cargo-loaded.glb") : null,
                 Barrel = articulated ? BarrelRig.Read(sample) : null,
                 TurretMount = turret,
                 Recoil = turret is null ? null : effects.Weapons.GetValueOrDefault(turret.Weapon.Id)?.Recoil,
@@ -190,6 +194,8 @@ public partial class Sandbox3D
         private readonly MeshInstance3D _ring;
         private readonly AnimationPlayer? _animation;
         private readonly Node3D? _turret;
+        private readonly Node3D? _emptyCargo, _loadedCargo;
+        public bool CarryingSupply => _loadedCargo?.Visible == true;
         public Node3D? Payload { get; }
         private readonly Vector3 _payloadRest;
         private readonly Node3D? _gun;
@@ -265,6 +271,13 @@ public partial class Sandbox3D
                 _visual.Rotation = new(0, Mathf.Pi, 0);
                 _turret = _visual.FindChild("TurretSocket", recursive: true, owned: false) as Node3D
                     ?? throw new InvalidOperationException("The modular vehicle is missing its turret socket.");
+                if (model.LoadedCargo is { } cargo)
+                {
+                    _emptyCargo = _turret.GetNode<Node3D>("Cargo");
+                    _loadedCargo = cargo.Instantiate<Node3D>();
+                    _loadedCargo.Visible = false;
+                    _turret.AddChild(_loadedCargo);
+                }
                 if (model.Rack is { } rack) _readyMissile = _visual.GetNode<Node3D>(rack.ReadyPath);
                 if (model.Barrel is not null)
                 {
@@ -379,6 +392,11 @@ public partial class Sandbox3D
             int tickRate = 25, WorldEvent? barrelShot = null)
         {
             var oldConstruction = Pose.Construction;
+            if (_loadedCargo is not null && CarryingSupply != (pose.Supply.Amount > 0))
+            {
+                _loadedCargo.Visible = pose.Supply.Amount > 0;
+                _emptyCargo!.Visible = !_loadedCargo.Visible;
+            }
             Pose = pose;
             Node.Position = Display(pose.Previous).Lerp(Display(pose.Current), alpha);
             if (_model.Building is not null)

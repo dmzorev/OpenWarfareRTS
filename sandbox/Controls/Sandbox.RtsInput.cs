@@ -553,7 +553,6 @@ public partial class Sandbox : IOrderView
         if (!click.CtrlPressed && picked is { } supply && (TryContextUpgrade(supply, click.ShiftPressed) || ContextSupply(supply))) return;
         if (picked is { } capturable && CapturableTarget(capturable) && ContextCapture(capturable, click.ShiftPressed)) return;
         if (Orders.Resolve(null, point, picked, CommandOwner, click.CtrlPressed) is not { } aim) return;
-        if (aim.Kind == UnitActionKind.Repair && picked is { } ally && !IsBridgeTarget(ally) && ContextRepair(ally)) return;
         IssueAction(aim.Kind, point, aim.Target, click.ShiftPressed);
     }
 

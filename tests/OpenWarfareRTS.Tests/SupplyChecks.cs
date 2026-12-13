@@ -25,6 +25,45 @@ internal static class SupplyChecks
 
     public static void Run(Action<string, Action> test)
     {
+        test("Supply: harvest replaces an active group route and its queue for the entire round trip", () =>
+        {
+            using var world = new SimulationWorld([Truck(12), Mine(100), Depot()], 32 * 1024, 24 * 1024,
+                navigationGrid: new(32, 24), speedPerTick: 256);
+            var mine = world.AddInitialUnit(1, new(6144, 8192), 1);
+            var depot = world.AddInitialUnit(2, new(6144, 18432), 1);
+            var truck = world.AddInitialUnit(0, new(10240, 8192), 1);
+            var group = new EntitySet([truck]);
+            world.Step([
+                new(1, 0, 1, CommandKind.MoveSelected, Position: new(24576, 8192), Recipients: group),
+                new(1, 0, 2, CommandKind.MoveSelected, Position: new(24576, 18432), Recipients: group, Queued: true)
+            ]);
+            NavigationChecks.Check(Pose(world, truck).Order is { QueuedCount: 1, Destination.X: > 20000 }, "The manual route was not activated");
+            world.Step([new(2, 0, 1, CommandKind.UseAbility, truck, TargetEntity: truck, Action: "harvest")]);
+            NavigationChecks.Check(Pose(world, truck).Order is { QueuedCount: 1, Destination.X: > 20000 },
+                "A rejected assignment cleared the manual route");
+            world.Step([new(3, 0, 1, CommandKind.UseAbility, truck, TargetEntity: mine, Action: "harvest")]);
+            bool loaded = false, delivered = false, resumed = false;
+            for (int i = 0; i < 180; i++, world.Step())
+            {
+                var pose = Pose(world, truck);
+                NavigationChecks.Check(pose.Order is { Kind: UnitActionKind.Ability, QueuedCount: 0, Destination.X: < 12000 } &&
+                    pose.Current.X < 12000,
+                    $"A stale waypoint took over the haul at {world.Tick}: {pose.Order}");
+                loaded |= pose.Supply.Amount == 12;
+                delivered |= Credits(world, 1) == 12;
+                if (delivered && pose.Supply.Amount > 0) { resumed = true; break; }
+                if (pose.Supply.Station == default) continue;
+                NavigationChecks.Check(pose.Supply.Station == (loaded && !delivered ? depot : mine), "The haul selected the wrong station");
+                NavigationChecks.Check(pose.Guide is { Kind: UnitActionKind.Ability } guide && guide.Target == pose.Supply.Station,
+                    $"The route guide did not follow the selected station at {world.Tick}: {pose.Guide}, {pose.Supply}");
+            }
+            NavigationChecks.Check(loaded && delivered && resumed, "The truck did not return to the mine after delivering its first load");
+            world.Step([new(world.Tick + 1, 0, 1, CommandKind.HoldPosition, truck)]);
+            var held = Pose(world, truck);
+            NavigationChecks.Check(held.Supply.Automatic && held.Order.Phase == OrderPhase.Holding &&
+                held.Guide == null && held.Supply.Station == default, "The mine pin masked a manual hold");
+        });
+
         test("Supply: nearby crates fill one trip and disappear, then a partial load returns", () =>
         {
             var crate = UnitCatalog.Load([new("crate.yaml", """

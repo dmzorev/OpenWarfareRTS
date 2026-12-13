@@ -11,8 +11,9 @@ internal readonly record struct ActionRecipient(EntityPose Pose, WeaponPose? Mou
     public bool Automatic => Mount?.AutoCast ?? Pose.Supply.Automatic;
     public long ReadyTick => Mount?.ReadyTick ?? CooldownUntil;
     public int Recovery => Weapon?.CooldownTicks ?? CooldownTicks;
+    // Order.Kind can retain a finished ability. Only an active guide with an ability slot blocks another cast.
     public bool Ready(long tick) => ReadyTick <= tick && (Mount is not { } mount ||
-        !mount.Busy && !Pose.TerrainStranded && Pose.Guide?.Kind != UnitActionKind.Ability && Pose.Order.Kind != UnitActionKind.Ability);
+        !mount.Busy && !Pose.TerrainStranded && Pose.Guide is not { Kind: UnitActionKind.Ability, Ability: >= 0 });
 }
 
 /// <summary>Copy related offsets and cooldown data together. The host refreshes this with its current viewer's poses.</summary>

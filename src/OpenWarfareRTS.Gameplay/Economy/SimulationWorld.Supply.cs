@@ -82,14 +82,8 @@ public sealed partial class SimulationWorld
                 default:
                     return false;
             }
-            ref var orders = ref actor.Get<OrderState>();
-            orders.HasOrder = false;
-            orders.SuspendedOrder = null;
-            orders.PendingOrders?.Clear();
-            orders.CombatTarget = default;
-            BeforeFlightOrder(actor);
+            _orders.ReplaceWithAutomaticWork(index);
             truck.Automatic = true;
-            Halt(index);
         }
         truck.Station = default;
         truck.Arrival = 0;

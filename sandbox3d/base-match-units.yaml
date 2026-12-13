@@ -35,7 +35,7 @@ match-truck:
   Buildable: { Ticks: 35, Cost: 32 }
   Actions:
     Definitions:
-      harvest: { Harvest: true }
+      harvest: { Harvest: true, AutoCast: true }
   ActionPanel:
     Buttons:
       harvest: { Label: Добыча, Hotkey: Q }
