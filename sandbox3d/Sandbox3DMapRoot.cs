@@ -5,6 +5,7 @@ using OpenWarfareRTS.Godot.Authoring;
 public partial class Sandbox3DMapRoot : OpenRtsMap
 {
     [Export] public TerrainAppearance? Appearance { get; set; }
+    [Export] public Marker3D? OpeningFocus { get; set; }
     [Export] public DirectionalLight3D? Sun { get; set; }
     [Export] public bool ShadowsInCompatibility { get; set; } = true;
 

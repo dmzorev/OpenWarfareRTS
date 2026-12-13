@@ -1,0 +1,13 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/vehicles/bomber.glb" id="1"]
+[ext_resource type="PackedScene" path="res://assets/vehicles/aerial-bomb.glb" id="2"]
+
+[node name="Bomber" instance=ExtResource("1")]
+
+[node name="LandingGear" parent="Airframe" index="0"]
+visible = false
+
+[node name="Payload" parent="Airframe" instance=ExtResource("2")]
+position = Vector3(0, 0.112, -0.04)
+scale = Vector3(0.37, 0.37, 0.37)

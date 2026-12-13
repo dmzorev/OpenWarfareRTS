@@ -96,7 +96,7 @@ rocketeer-missile:
 
 rifleman-grenade:
   Inherits: grenade
-  Effect: { Size: 0.11 }
+  Effect: { Size: 0.052, ProjectileModel: res://assets/effects/drone-grenade.glb }
 
 operator-pistol:
   Inherits: rifle

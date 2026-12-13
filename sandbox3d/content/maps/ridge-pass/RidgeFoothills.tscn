@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://content/maps/ridge-pass/RidgePass.tscn" id="ridge"]
+[ext_resource type="Resource" path="res://content/terrain/materials/temperate-foothills.tres" id="profile"]
+
+[node name="RidgeFoothills" instance=ExtResource("ridge")]
+Appearance = ExtResource("profile")
+CompiledPath = "res://artifacts/maps/ridge-foothills.ortmap.json"

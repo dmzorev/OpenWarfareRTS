@@ -220,9 +220,9 @@ public partial class Sandbox3D
         PositionCamera();
     }
 
-    private void FocusBase()
+    private void FocusBase(Vector3? openingFocus = null)
     {
-        _cameraFocus = Display(_baseMatch!.Base(_player));
+        _cameraFocus = openingFocus ?? Display(_baseMatch!.Base(_player));
         _cameraDistance = _baseCameraDistance * 0.58f;
         _camera.RotationDegrees = _baseCameraRotation + Vector3.Up * (180 * (_player - 1));
         PositionCamera();

@@ -12,6 +12,8 @@ public sealed partial class SimulationWorld
         if (players.Count != 0)
         {
             ulong audience = 0, entities = 0, targets = 0, impacts = 0;
+            bool interception = value.Kind == WorldEventKind.ProjectileIntercepted;
+            bool effect = interception || value.Kind is WorldEventKind.ProjectileImpact or WorldEventKind.ProjectileExpired;
             bool spatial = value.Kind is WorldEventKind.Spawned or WorldEventKind.Destroyed or WorldEventKind.Removed or
                 WorldEventKind.WeaponFired or WorldEventKind.ProjectileImpact or WorldEventKind.ProjectileExpired or WorldEventKind.ProjectileIntercepted or
                 WorldEventKind.Damaged or WorldEventKind.Repaired or WorldEventKind.AnimationPlayed or WorldEventKind.OwnerChanged or
@@ -29,11 +31,12 @@ public sealed partial class SimulationWorld
                     (_fog is null || (impact.Position == value.Position ? location : _fog.At(player, impact.Position) == CellVisibility.Visible)) &&
                     (impact.Entity == default || (impact.Entity == value.TargetEntity ? target : IsVisible(player, impact.Entity))))
                     impacts |= bit;
-                bool effect = value.Kind is WorldEventKind.ProjectileImpact or WorldEventKind.ProjectileExpired;
                 if (UsesSensors && (value.Kind is WorldEventKind.Damaged or WorldEventKind.Repaired) &&
                     ((ModelObservation(player, value.Entity) ?? LiveObservationFields.None) & LiveObservationFields.Health) == 0)
                     continue;
-                if (spatial ? (effect ? location : value.Entity.Value != 0 ? entity : location) : owner == player || value.Owner == player) audience |= bit;
+                if (effect ? location || interception && value.Owner == player :
+                    spatial ? value.Entity.Value != 0 ? entity : location : owner == player || value.Owner == player)
+                    audience |= bit;
             }
             value = value with { Visibility = new(players, audience, entities, targets, impacts) };
         }

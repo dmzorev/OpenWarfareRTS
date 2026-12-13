@@ -127,6 +127,8 @@ sandbox/assets/buildings/teleport-gate-arch-top.png
 sandbox/assets/buildings/teleport-gate-deck-top.png
 sandbox/assets/buildings/trees.png
 sandbox/assets/buildings/work-strip.png
+sandbox/assets/effects/aerial-bomb.glb
+sandbox/assets/effects/air-missile.glb
 sandbox/assets/effects/cargo-parachute.png
 sandbox/assets/effects/drone-grenade.glb
 sandbox/assets/effects/indirect-fire/ballistic-missile.png
@@ -567,6 +569,8 @@ sandbox3d/assets/naval/faceted-destroyer.glb
 sandbox3d/assets/production-buildings/barracks.glb
 sandbox3d/assets/production-buildings/factory.glb
 sandbox3d/assets/supply-center/supply-center.glb
+sandbox3d/assets/vehicles/aerial-bomb.glb
+sandbox3d/assets/vehicles/air-missile.glb
 sandbox3d/assets/vehicles/attack-aircraft.glb
 sandbox3d/assets/vehicles/awacs.glb
 sandbox3d/assets/vehicles/bomber.glb
@@ -615,6 +619,12 @@ sandbox3d/assets/vehicles/wheeled-artillery-radar.glb
 sandbox3d/assets/vehicles/wheeled-artillery-turret.glb
 sandbox3d/content/terrain/materials/dry-ground.png
 sandbox3d/content/terrain/materials/layered-rock.png
+sandbox3d/content/terrain/materials/loam.png
+sandbox3d/content/terrain/materials/meadow.png
+sandbox3d/content/terrain/materials/pasture.png
 sandbox3d/content/terrain/materials/rock-cap.png
 sandbox3d/content/terrain/materials/scree.png
+sandbox3d/content/terrain/materials/slate.png
+sandbox3d/content/terrain/materials/talus.png
+sandbox3d/content/terrain/materials/weathered-slate.png
 sandbox3d/resources/ui/cursors/lockframe.png

@@ -12,7 +12,7 @@ public sealed record ModelPart(string Id, int Parent, string Resource, ModelFaci
     double Spin = 0, string? SpinWhen = null, string? LoopWhen = null, string? LoopAnimation = null, int Facings = 0,
     ModelDrawLayer? DrawLayer = null, bool EmitterSpin = false, double SpriteRotation = 0, (double X, double Y)? Muzzle = null,
     bool AimAtConstruction = false, (double X, double Y, double Z)? MuzzleLocal = null, int? FarLayer = null, double HeightOffset = 0,
-    string? HeightAtlas = null, double HeightRange = 2, string? ShotEffect = null);
+    string? HeightAtlas = null, double HeightRange = 2, string? ShotEffect = null, bool HideWhileReloading = false);
 public sealed record ModelAnimation(string Sequence, ReadOnlyCollection<string> Parts, double Bob, double Recoil, double Flash, double ScaleFrom = 1, double OpacityFrom = 1, double SlideX = 0, double SlideY = 0, ModelFacing? Facing = null, string? WindupSequence = null, (double X, double Y, double Z)? LaunchLocal = null);
 public sealed record ModelState(double Red, double Green, double Blue, double Scale, double Opacity, double Pulse = 0);
 public sealed record ModelDefinition(string Id, ReadOnlyCollection<ModelPart> Parts,
@@ -106,9 +106,11 @@ public sealed class ModelCatalog
                     if (part.ShotEffect is { } shotEffect && (string.IsNullOrWhiteSpace(shotEffect) ||
                         part.Mount is null || ordered.Any(other => other.Mount == part.Mount && other.ShotEffect is not null)))
                         throw node.Error(id + ".Model.Parts." + name + ".ShotEffect", "Each shot effect override must name a distinct Mount.");
+                    if (part.HideWhileReloading && part.Mount is null)
+                        throw node.Error(id + ".Model.Parts." + name + ".HideWhileReloading", "Requires a Mount.");
                     ordered.Add(new(name, parent, part.Resource, part.Facing, part.Size[0], part.Size[1], part.Pivot[0], part.Pivot[1], part.Offset[0], part.Offset[1], part.Layer, part.Mount, Array.AsReadOnly(part.VisibleWhen), Array.AsReadOnly(part.HiddenWhen), part.Spin, part.SpinWhen, part.LoopWhen, part.LoopAnimation, part.Facings, part.DrawLayer, part.EmitterSpin, part.SpriteRotation, part.Muzzle is { } point ? (point[0], point[1]) : null, part.AimAtConstruction,
                         part.MuzzleLocal is { } local ? (local[0], local[1], local[2]) : null, part.FarLayer, part.HeightOffset, part.HeightAtlas, part.HeightRange,
-                        part.ShotEffect));
+                        part.ShotEffect, part.HideWhileReloading));
                     pending.RemoveAt(i--); progress = true;
                 }
                 if (!progress) throw node.Error(id + ".Model.Parts", "Part parent cycle.");
@@ -237,6 +239,7 @@ public sealed class ModelCatalog
         public string? SpinWhen { get; set; }
         public bool EmitterSpin { get; set; }
         public bool AimAtConstruction { get; set; }
+        public bool HideWhileReloading { get; set; }
         public string? LoopWhen { get; set; }
         public string? LoopAnimation { get; set; }
         public ModelFacing Facing { get; set; }

@@ -237,10 +237,16 @@ public sealed partial class SimulationWorld
         if (weapon.Homing && age <= HomingLaunchTicks && facing != default &&
             (weapon.VerticalLaunchTicks == 0 || !weapon.HasFlightProfile))
         {
-            var heading = AirMovement.Direction(AirMovement.Heading(facing.X, facing.Y));
+            int heading = AirMovement.Heading(facing.X, facing.Y);
+            if (shot.InterceptTarget != 0 && age > 1 && (shot.Destination.X != shot.Position.X || shot.Destination.Y != shot.Position.Y))
+            {
+                int targetHeading = AirMovement.Heading(shot.Destination.X - shot.Position.X, shot.Destination.Y - shot.Position.Y);
+                heading += HeadingDifference(heading, targetHeading) * (int)(age - 1) / HomingLaunchTicks;
+            }
+            var direction = AirMovement.Direction(heading);
             bool nearGround = shot.Position.Elevation < GroundHeight(shot.Position) + 384;
-            return new(Math.Clamp(shot.Position.X + heading.X * budget / 65536, 0, Width - 1),
-                Math.Clamp(shot.Position.Y + heading.Y * budget / 65536, 0, Depth - 1),
+            return new(Math.Clamp(shot.Position.X + direction.X * budget / 65536, 0, Width - 1),
+                Math.Clamp(shot.Position.Y + direction.Y * budget / 65536, 0, Depth - 1),
                 shot.Position.Elevation + (weapon.SpatialTrajectory && nearGround ? Math.Min(96, budget / 3) : 0));
         }
         if (weapon.HasFlightProfile) return ProfileStep(shot, shot.Remaining);
@@ -336,7 +342,8 @@ public sealed partial class SimulationWorld
                     return 1 - (shot.Weapon.HasFlightProfile ? fraction * fraction * (3 - 2 * fraction) : fraction);
                 }
             }
-            if (!shot.Weapon.HasFlightProfile && shot.Weapon.Projectile == ProjectileKind.Grenade)
+            // Only ground throws get the extra display arc. Airborne releases start at the carrier.
+            if (!shot.Weapon.HasFlightProfile && shot.Weapon.Projectile == ProjectileKind.Grenade && _types[shot.UnitType].Flight is null)
             {
                 long distance = shot.InitialDistance;
                 current = Arc(current); previous = Arc(previous);

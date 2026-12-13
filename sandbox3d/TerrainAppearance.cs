@@ -9,6 +9,11 @@ public partial class TerrainAppearance : Resource
     [Export] public string[] Rock { get; set; } = [];
     [Export] public string[] Scree { get; set; } = [];
     [Export] public string[] CompactedGround { get; set; } = [];
+    [Export] public string[] WornGround { get; set; } = [];
+
+    [Export] public bool RockyCliffs { get; set; }
+    [Export] public int RockSeed { get; set; }
+    [Export(PropertyHint.Range, "0,32")] public int ScreeDensity { get; set; }
 
     internal ShaderMaterial Bind(GameMap map)
     {
@@ -17,6 +22,7 @@ public partial class TerrainAppearance : Resource
         var rock = Rock.ToHashSet(StringComparer.Ordinal);
         var scree = Scree.ToHashSet(StringComparer.Ordinal);
         var compacted = CompactedGround.ToHashSet(StringComparer.Ordinal);
+        var worn = WornGround.ToHashSet(StringComparer.Ordinal);
         var control = new byte[grid.CellCount * 4];
         for (int y = 0; y < grid.Height; y++)
             for (int x = 0; x < grid.Width; x++)
@@ -25,8 +31,8 @@ public partial class TerrainAppearance : Resource
                 int offset = (y * grid.Width + x) * 4;
                 control[offset] = rock.Contains(visual) ? (byte)255 : (byte)0;
                 control[offset + 1] = scree.Contains(visual) ? (byte)255 : (byte)0;
-                control[offset + 2] = compacted.Contains(visual) ? (byte)255 : (byte)0;
-                control[offset + 3] = 255;
+                control[offset + 2] = compacted.Contains(visual) ? (byte)255 : worn.Contains(visual) ? (byte)76 : (byte)0;
+                control[offset + 3] = RockyCliffs && grid.IsCliff(y * grid.Width + x) ? (byte)255 : (byte)0;
             }
         using var image = Image.CreateFromData(grid.Width, grid.Height, false, Image.Format.Rgba8, control);
         material.SetShaderParameter("paint", ImageTexture.CreateFromImage(image));

@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="TerrainAppearance" format=3]
+
+[ext_resource type="Script" path="res://TerrainAppearance.cs" id="appearance"]
+[ext_resource type="Shader" path="res://content/terrain/materials/terrain_blend.gdshader" id="shader"]
+[ext_resource type="Texture2D" path="res://content/terrain/materials/loam.png" id="soil"]
+[ext_resource type="Texture2D" path="res://content/terrain/materials/slate.png" id="rock"]
+[ext_resource type="Texture2D" path="res://content/terrain/materials/weathered-slate.png" id="cap"]
+[ext_resource type="Texture2D" path="res://content/terrain/materials/talus.png" id="scree"]
+[ext_resource type="Texture2D" path="res://content/terrain/materials/meadow.png" id="grass"]
+[ext_resource type="Texture2D" path="res://content/terrain/materials/pasture.png" id="patches"]
+
+[sub_resource type="ShaderMaterial" id="material"]
+shader = ExtResource("shader")
+shader_parameter/soil = ExtResource("soil")
+shader_parameter/stone = ExtResource("rock")
+shader_parameter/rock_cap = ExtResource("cap")
+shader_parameter/gravel = ExtResource("scree")
+shader_parameter/ground_cover = ExtResource("grass")
+shader_parameter/cover_pattern = ExtResource("patches")
+shader_parameter/cover_density = 0.81
+shader_parameter/edge_warp = 0.36
+shader_parameter/relief_strength = 0.026
+
+[resource]
+script = ExtResource("appearance")
+Material = SubResource("material")
+Rock = PackedStringArray("cliff", "plateau")
+Scree = PackedStringArray("scree")
+CompactedGround = PackedStringArray("path")
+WornGround = PackedStringArray("worn")
+RockyCliffs = true
+RockSeed = 127
+ScreeDensity = 14

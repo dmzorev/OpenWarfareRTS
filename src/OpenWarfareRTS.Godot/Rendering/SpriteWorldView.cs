@@ -591,7 +591,9 @@ public sealed class SpriteWorldView
                 bool detachesHere = combatWreck && part.Id == wreck.Part;
                 bool detached = detachedParts[p] = combatWreck && (detachesHere || part.Parent >= 0 && detachedParts[part.Parent]);
                 if (detached && wreck.Detached.Opacity <= 0) continue;
-                if (!detached && ((view.States & runtime.Visible) != runtime.Visible || (view.States & runtime.Hidden) != 0))
+                bool reloading = part.HideWhileReloading && !ghost && (uint)runtime.Mount < pose.WeaponCount &&
+                    pose.WeaponOffset + runtime.Mount < weapons.Length && weapons[pose.WeaponOffset + runtime.Mount].Reloading;
+                if (!detached && (reloading || (view.States & runtime.Visible) != runtime.Visible || (view.States & runtime.Hidden) != 0))
                 { pivots[p] = origin; angles[p] = body; continue; }
                 var playback = construct >= 0 ? new AnimationPlayback(construct, tick - pose.Upgrade.Work + 1, pose.Upgrade.Required) : view.Body;
                 int animation = playback.Animation;

@@ -66,7 +66,10 @@ public partial class Sandbox3D : Node3D
             bool firingLab = !driveLab && !_verify && !_verifyBase && !_ridgeCombat && !damageLab && !wreckLab && !destructionLab &&
                 args.Contains("--firing-lab");
             bool rocketLab = !driveLab && !_verify && !_verifyBase && !_ridgeCombat && !damageLab && !wreckLab && !destructionLab &&
-                !firingLab && args.Contains("--rocket-lab");
+                !firingLab && (args.Contains("--rocket-lab") || args.Contains("--interception-lab") || args.Contains("--drop-lab") || args.Contains("--air-strike-lab"));
+            bool interceptionLab = rocketLab && args.Contains("--interception-lab");
+            bool dropLab = rocketLab && !interceptionLab && args.Contains("--drop-lab");
+            bool airStrikeLab = rocketLab && !interceptionLab && !dropLab && args.Contains("--air-strike-lab");
             if (mapPath is not null && (driveLab || _verify || _verifyBase || _ridgeCombat || damageLab || wreckLab ||
                 destructionLab || firingLab || rocketLab || args.Contains("--terrain-lab")))
                 throw new ArgumentException("--map cannot be combined with a built-in scenario.");
@@ -79,6 +82,7 @@ public partial class Sandbox3D : Node3D
             var catalog = _orderCatalog = manifest?.LoadUnits() ?? LoadScenarioCatalog();
             var drive = driveLab ? new DriveScenario(catalog) : null;
             var wreckGrid = wreckLab || _verify ? new DriveScenario(catalog).Grid : null;
+            var ground = GetNode<MeshInstance3D>("Ground");
             OpenRtsMap? mapScene = null;
             if (bundle is not null)
             {
@@ -91,7 +95,7 @@ public partial class Sandbox3D : Node3D
                 if (mapScene.FindChildren("*", "DirectionalLight3D", owned: false).Count > 0)
                     GetNode<DirectionalLight3D>("Sun").Visible = false;
                 AddChild(mapScene);
-                _terrain = Sandbox3DMap.CreateTerrain(map, mapScene);
+                _terrain = Sandbox3DMap.CreateTerrain(map, mapScene, ground);
             }
             else if (baseMatch)
             {
@@ -104,7 +108,6 @@ public partial class Sandbox3D : Node3D
             var grid = drive?.Grid ?? _baseMatch?.Grid ?? (wreckLab ? wreckGrid! : destructionLab ? _scenario.DestructionGrid :
                 firingLab ? _scenario.FiringGrid : rocketLab ? _scenario.RocketGrid : _ridgeCombat ? _scenario.RidgeGrid : _scenario.Grid);
             _mapSize = new(grid.Width, grid.Height);
-            var ground = GetNode<MeshInstance3D>("Ground");
             if (mapScene is null) _terrain = new(grid);
             else ground.MaterialOverride = null;
             if (mapScene?.DrawCompiledTerrain != false) ground.Mesh = _terrain.Mesh;
@@ -165,8 +168,10 @@ public partial class Sandbox3D : Node3D
             }
             if (rocketLab)
             {
-                _cameraFocus = new(12.5f, 1.4f, 9.5f);
-                _cameraDistance *= 0.84f;
+                _cameraFocus = airStrikeLab ? new(13, 3.2f, 11) : dropLab ? new(13, 1.9f, 12) : new(12.5f, 1.4f, 9.5f);
+                _cameraDistance *= airStrikeLab ? 0.52f : dropLab ? 0.40f : 0.84f;
+                if (airStrikeLab) _camera.RotationDegrees = new(-23, 126, 0);
+                if (dropLab) _camera.RotationDegrees = new(-35, 65, 0);
                 PositionCamera();
             }
             _selectionMesh = RingMesh(new Color("#84efb9"));
@@ -211,7 +216,10 @@ public partial class Sandbox3D : Node3D
             if (firingLab)
                 hints.Text = "БТР, танк и САУ стреляют по очереди\nСКМ — сдвиг    Shift+СКМ — вращение    Колесо — масштаб";
             if (rocketLab)
-                hints.Text = "Ракетчик, РСЗО, крылатая и баллистическая ракеты стартуют по очереди\nСКМ — сдвиг    Shift+СКМ — вращение    Колесо — масштаб";
+                hints.Text = (airStrikeLab ? "Подвески авиации и атака штурмовика A-10" : dropLab ? "Сброс бомб с самолёта и гранат с дрона" :
+                    interceptionLab ? "ПВО перехватывает крылатую и баллистическую ракеты" :
+                    "Ракетчик, РСЗО, крылатая и баллистическая ракеты стартуют по очереди") +
+                    "\nСКМ — сдвиг    Shift+СКМ — вращение    Колесо — масштаб";
             hints.AddThemeConstantOverride("outline_size", 5);
             hints.AddThemeColorOverride("font_outline_color", new Color("#141c1d"));
             layer.AddChild(hints);
@@ -223,7 +231,7 @@ public partial class Sandbox3D : Node3D
             if (_baseMatch is not null)
             {
                 CreateBaseHud(layer, catalog);
-                FocusBase();
+                FocusBase((mapScene as Sandbox3DMapRoot)?.OpeningFocus?.GlobalPosition);
             }
             CreateOrderLineSettings(layer);
             if (reportMap)
@@ -249,6 +257,14 @@ public partial class Sandbox3D : Node3D
                 VerifySmallArms(catalog, "sniper", 1);
                 VerifyFiringCharacters();
                 VerifyRocketCharacters();
+                VerifyInterceptions();
+                VerifyDrops();
+                VerifyAirStrike();
+            }
+            if (_verifyBase)
+            {
+                VerifySmallArms(catalog, "match-rifleman", 3);
+                VerifySmallArms(catalog, "match-sniper", 1);
             }
             if (verifyDrive)
             {
@@ -259,9 +275,12 @@ public partial class Sandbox3D : Node3D
             Func<SimulationWorld> createWorld = drive is not null ? () => drive.CreateWorld() : _baseMatch is not null ? _baseMatch.CreateWorld :
                 _ridgeCombat ? _scenario.CreateRidgeWorld : damageLab ? _scenario.CreateDamageWorld :
                 wreckLab ? () => _scenario.CreateWreckWorld(wreckGrid!) : destructionLab ? _scenario.CreateDestructionWorld :
-                firingLab ? _scenario.CreateFiringWorld : rocketLab ? _scenario.CreateRocketWorld : _scenario.CreateWorld;
+                firingLab ? _scenario.CreateFiringWorld : interceptionLab ? _scenario.CreateInterceptionWorld :
+                airStrikeLab ? _scenario.CreateAirStrikeWorld : dropLab ? _scenario.CreateDropWorld : rocketLab ? _scenario.CreateRocketWorld : _scenario.CreateWorld;
             var scripted = damageLab ? _scenario.DamagePatrol : wreckLab ? TerrainScenario.WreckCommands :
                 destructionLab ? TerrainScenario.DestructionCommands : firingLab ? TerrainScenario.FiringCommands :
+                airStrikeLab ? TerrainScenario.AirStrikeCommands :
+                interceptionLab ? TerrainScenario.InterceptionCommands : dropLab ? TerrainScenario.DropCommands :
                 rocketLab ? TerrainScenario.RocketCommands : null;
             _session = new SimulationSession(createWorld, scriptedCommands: scripted, startPaused: _verify || _verifyBase || _verifyAi,
                 collectCommands: _opponent is null ? null : _opponent.Plan,
@@ -367,16 +386,18 @@ public partial class Sandbox3D : Node3D
         {
             if (pose.Carrier.Value != 0) continue;
             _displayed.Add(pose.Id);
+            var model = _models[pose.UnitType];
             _actors.TryGetValue(pose.Id, out var actor);
             uint? previousOwner = actor?.Owner;
             if (actor is null)
             {
-                actor = new ActorView(_models[pose.UnitType], pose.UnitType);
+                actor = new ActorView(model, pose.UnitType);
                 AddChild(actor.Node);
                 _actors.Add(pose.Id, actor);
             }
             var weapon = pose.WeaponCount == 0 ? default : weapons[pose.WeaponOffset];
-            WorldEvent? barrelShot = _models[pose.UnitType].Barrel is not null && _barrelShots.TryGetValue(pose.Id, out var shot) ? shot : null;
+            bool usesReleasePose = model.Barrel is not null || model.TurretMount?.Weapon is { Projectile: ProjectileKind.Missile, TrackRadar: true };
+            WorldEvent? barrelShot = usesReleasePose && _barrelShots.TryGetValue(pose.Id, out var shot) ? shot : null;
             actor.Apply(pose, alpha, _terrain, tick, weapon, tickRate, barrelShot);
             if (_battleDamage.Supports(pose.UnitType)) actor.ApplyHit(_battleDamage.HitPulse(pose.Id));
             if (previousOwner != actor.Owner) UpdateMarker(pose.Id, actor);

@@ -131,12 +131,12 @@ public partial class Sandbox3DMapEditor : EditorPlugin
         if (OpenMap is not { } root) return;
         var catalog = Sandbox3DMap.LoadManifest(root.ContentManifest).LoadUnits();
         var map = MapCompiler.Compile(MapSceneExtractor.Extract(root), catalog).Map;
-        var surface = Sandbox3DMap.CreateTerrain(map, root);
         ClearPreview();
+        _preview = new MeshInstance3D { Name = "TerrainPreview", Visible = root.DrawCompiledTerrain };
+        _surface = Sandbox3DMap.CreateTerrain(map, root, _preview);
+        _preview.Mesh = _surface.Mesh;
         _gizmos.Catalog = catalog;
-        _surface = surface;
         _grid = map.Grid;
-        _preview = new MeshInstance3D { Name = "TerrainPreview", Mesh = _surface.Mesh, Visible = root.DrawCompiledTerrain };
         root.AddChild(_preview, @internal: Node.InternalMode.Back);
         foreach (var node in root.FindChildren("*", "Node3D").OfType<Node3D>())
             if (node is OpenRtsMapObject or OpenRtsMapGroup or OpenRtsMapStart) node.UpdateGizmos();
@@ -381,6 +381,12 @@ public partial class Sandbox3DMapEditor : EditorPlugin
         var catalog = Sandbox3DMap.LoadManifest(root.ContentManifest).LoadUnits();
         var originalResource = root.TerrainData ?? throw new InvalidDataException("Для проверки нужен внешний ресурс рельефа.");
         var original = MapCompiler.Compile(MapSceneExtractor.Extract(root), catalog);
+        VerifySurface(root, original.Map);
+        if (original.Map.Id == "stone-gates")
+        {
+            GD.Print("OPENRTS_MAP3D_AUTHORING:PASS");
+            return;
+        }
         if (original.Map.Grid.SurfaceRiseAt(original.Map.Grid.Index(new(11, 10))).X != 256 ||
             !original.Map.Grid.IsCliff(original.Map.Grid.Index(new(21, 12))))
             throw new InvalidDataException("Рампа или обрыв не попали в игровую проекцию.");
@@ -441,6 +447,151 @@ public partial class Sandbox3DMapEditor : EditorPlugin
         if (!savedMarker || MapSceneExtractor.Extract(root).Slots.Count != original.Source.Slots.Count)
             throw new InvalidDataException("Стартовый маркер не принадлежит сцене или Undo не удалил его.");
         GD.Print("OPENRTS_MAP3D_AUTHORING:PASS");
+    }
+
+    private static void VerifySurface(OpenRtsMap root, GameMap map)
+    {
+        var ground = new MeshInstance3D();
+        try
+        {
+            var surface = Sandbox3DMap.CreateTerrain(map, root, ground);
+            if (root is not Sandbox3DMapRoot { Appearance: { RockyCliffs: true } profile } ||
+                surface.Mesh.SurfaceGetMaterial(0) is not ShaderMaterial material)
+                throw new InvalidDataException("Профиль карты не назначил материал.");
+            bool foothills = map.Id == "stone-gates" || root.SceneFilePath.EndsWith("/RidgeFoothills.tscn", StringComparison.Ordinal);
+            bool hasCover = material.GetShaderParameter("cover_density").AsSingle() > 0;
+            if (hasCover != foothills || hasCover &&
+                (material.GetShaderParameter("ground_cover").AsGodotObject() is not Texture2D ||
+                 material.GetShaderParameter("cover_pattern").AsGodotObject() is not Texture2D))
+                throw new InvalidDataException("Проверьте профиль карты и текстуры травяного покрова.");
+            var batches = ground.GetChildren().OfType<MultiMeshInstance3D>().ToArray();
+            int chips = batches.Sum(node => node.Multimesh.InstanceCount);
+            if (chips == 0 || batches.Length >= chips || batches.Any(node => node.Owner != null))
+                throw new InvalidDataException("Осыпь должна собираться временными группами MultiMesh.");
+
+            var grid = map.Grid;
+            VerifyBeds(grid, profile.RockSeed);
+            if (map.Id == "stone-gates") VerifyValley(grid);
+            else VerifyPass(surface, grid);
+
+            float sky = surface.Mesh.GetAabb().End.Y + 1;
+            int peaks = 0;
+            for (int y = 0; y < grid.Height; y++)
+                for (int x = 0; x < grid.Width; x++)
+                {
+                    int cell = grid.Index(new(x, y));
+                    var point = surface.PickRay(new(x + .5f, sky, y + .5f), Vector3.Down, out float depth, out var hit);
+                    if (grid.IsCliff(cell))
+                    {
+                        if (point != null || !float.IsFinite(depth))
+                            throw new InvalidDataException($"Обрыв ({x}, {y}) пропустил луч.");
+                        if (hit.Y > grid.SurfaceAt(cell).Elevation / (float)WorldPosition.UnitsPerCell + .02f) peaks++;
+                    }
+                    else
+                    {
+                        int px = x * grid.CellSize + grid.CellSize / 2, py = y * grid.CellSize + grid.CellSize / 2;
+                        if (point != new WorldPosition(px, py, grid.SurfaceElevationAt(cell, px, py)))
+                            throw new InvalidDataException($"Камни перекрыли центр клетки ({x}, {y}).");
+                        // Check the shoulders as well as the centre at diagonal joints and overhangs.
+                        for (int j = -1; j <= 1; j += 2)
+                            for (int i = -1; i <= 1; i += 2)
+                            {
+                                int u = px + i * grid.CellSize / 4, v = py + j * grid.CellSize / 4;
+                                var origin = new Vector3(x + .5f + i * .25f, sky, y + .5f + j * .25f);
+                                var groundHit = surface.PickRay(origin, Vector3.Down, out _, out _);
+                                if (groundHit != new WorldPosition(u, v, grid.SurfaceElevationAt(cell, u, v)))
+                                    throw new InvalidDataException($"Скала закрыла поверхность у края клетки ({x}, {y}) в ({u}, {v}).");
+                            }
+                    }
+                }
+            if (peaks == 0) throw new InvalidDataException("Выступы над гребнем не попали в геометрию выбора.");
+            GD.Print($"OPENRTS_RIDGE: peaks={peaks} chips={chips} batches={batches.Length}");
+        }
+        finally { ground.Free(); }
+    }
+
+    private static void VerifyBeds(NavigationGrid grid, int seed)
+    {
+        // Interior edges cancel in opposite directions, including at a join
+        // emitted by separate cells. A changed profile on one side leaves a seam.
+        var rocks = new TerrainRocks(grid, seed);
+        var edges = new Dictionary<(Vector3, Vector3), int>();
+        int connections = 0;
+        bool spansCells = false;
+        for (int i = 0; i < grid.CellCount; i++)
+        {
+            if (!grid.IsCliff(i)) continue;
+            connections += rocks.BuildBeds(new(i % grid.Width, i / grid.Width), Face);
+            spansCells |= edges.Count > 0;
+        }
+        if (!spansCells) throw new InvalidDataException("Скальные пласты не продолжаются между клетками.");
+        if (edges.Count != 0)
+            throw new InvalidDataException($"В скальных пластах осталось незамкнутых рёбер {edges.Count}. Первый стык {edges.First().Key}.");
+        GD.Print($"OPENRTS_BEDS: spans={connections / 2}");
+
+        void Face(Vector3 a, Vector3 b, Vector3 c, Color tint)
+        {
+            if (a == b || b == c || c == a) return;
+            Edge(a, b);
+            Edge(b, c);
+            Edge(c, a);
+        }
+
+        void Edge(Vector3 a, Vector3 b)
+        {
+            if (edges.TryGetValue((b, a), out int count))
+            {
+                if (count == 1) edges.Remove((b, a));
+                else edges[(b, a)] = count - 1;
+            }
+            else edges[(a, b)] = edges.GetValueOrDefault((a, b)) + 1;
+        }
+    }
+
+    private static void VerifyPass(TerrainSurface surface, NavigationGrid grid)
+    {
+        foreach (float z in new[] { 8.5f, 15.5f })
+        {
+            var point = surface.PickRay(new(14.5f, .5f, z), Vector3.Right, out float depth, out var hit);
+            if (point != null || !Mathf.IsEqualApprox(depth, .25f) || !Mathf.IsEqualApprox(hit.X, 15))
+                throw new InvalidDataException("У стыка рампы и плато луч прошёл через стенку.");
+        }
+
+        var navigator = new GridNavigator(grid);
+        for (int row = 10; row <= 13; row++)
+        {
+            int entry = grid.Index(new(10, row)), exit = grid.Index(new(15, row));
+            navigator.Prepare([exit]);
+            if (!navigator.TryDistance(exit, entry, out int steps) || steps != 5)
+                throw new InvalidDataException($"Нет прямого проезда по рампе в строке {row}.");
+        }
+    }
+
+    private static void VerifyValley(NavigationGrid grid)
+    {
+        int start = grid.Index(new(10, 25));
+        var navigator = new GridNavigator(grid);
+        navigator.Prepare([start]);
+        int size = grid.CellSize, reachable = 0;
+        for (int i = 0; i < grid.CellCount; i++)
+        {
+            if (grid.IsCliff(i)) continue;
+            if (!navigator.TryDistance(start, i, out int steps) || steps < 0)
+                throw new InvalidDataException($"Недоступная площадка в клетке {i}.");
+            reachable++;
+            int x = i % grid.Width, y = i / grid.Width;
+            if (x + 1 < grid.Width) CheckEdge(i, i + 1, (x + 1) * size, y * size, 0, size);
+            if (y + 1 < grid.Height) CheckEdge(i, i + grid.Width, x * size, (y + 1) * size, size, 0);
+        }
+        GD.Print($"OPENRTS_STONE_GATES: reachable={reachable} cliffs={grid.CellCount - reachable}");
+
+        void CheckEdge(int a, int b, int x, int y, int dx, int dy)
+        {
+            if (grid.IsCliff(b)) return;
+            if (grid.SurfaceElevationAt(a, x, y) != grid.SurfaceElevationAt(b, x, y) ||
+                grid.SurfaceElevationAt(a, x + dx, y + dy) != grid.SurfaceElevationAt(b, x + dx, y + dy))
+                throw new InvalidDataException($"Разрыв высоты между проезжими клетками {a} и {b}.");
+        }
     }
 
     private void StopPlaytest()

@@ -1,6 +1,7 @@
 """Map authoring, image capture and pack checks for Bash and PowerShell."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import platform
@@ -18,6 +19,8 @@ SANDBOX3D = ROOT / 'sandbox3d'
 PROJECT3D = 'sandbox3d/OpenWarfareRTS.Sandbox3D.csproj'
 AUTHORING_PLUGIN = '"res://addons/openrts_editor/plugin.cfg"'
 RIDGE_PASS_3D = 'res://content/maps/ridge-pass/RidgePass.tscn'
+RIDGE_FOOTHILLS_3D = 'res://content/maps/ridge-pass/RidgeFoothills.tscn'
+STONE_GATES_3D = 'res://content/maps/stone-gates/StoneGates.tscn'
 ROCKY_PASS = 'res://content/labs/maps/RockyPass.tscn'
 AUTHORING_MAP = 'res://content/labs/maps/AuthoringMap.tscn'
 
@@ -129,19 +132,33 @@ def check_map_run(godot, cwd, marker, *args):
 
 def verify_map3d(godot):
     bundle = 'artifacts/maps/ridge-pass.scenemap.json'
-    require_map_build(godot, SANDBOX3D, RIDGE_PASS_3D, '--verify-authoring')
+    foothills = 'artifacts/maps/ridge-foothills.scenemap.json'
     prefix = 'OPENRTS_SIMULATION:'
-    actual = check_map_run(godot, ROOT, prefix, '--path', SANDBOX3D, '--', '--map=res://' + bundle, '--verify-map')
+
+    def verify_scene(scene, path):
+        require_map_build(godot, SANDBOX3D, scene, '--verify-authoring')
+        manifest = json.loads((SANDBOX3D / path).read_text(encoding='utf-8'))
+        if manifest['scene'] != scene:
+            raise RuntimeError(f'{path} does not launch {scene}.')
+        report = check_map_run(godot, ROOT, prefix, '--path', SANDBOX3D, '--', '--map=res://' + path, '--verify-map')
+        return manifest['data'], report
+
+    data, actual = verify_scene(RIDGE_PASS_3D, bundle)
+    if verify_scene(RIDGE_FOOTHILLS_3D, foothills) != (data, actual):
+        raise RuntimeError('The two RidgePass profiles must share compiled map data and simulation results.')
+    valley = 'artifacts/maps/stone-gates.scenemap.json'
+    _, valley_report = verify_scene(STONE_GATES_3D, valley)
     headless = 'tools/OpenWarfareRTS.Headless/OpenWarfareRTS.Headless.csproj'
     build(headless)
-    result = subprocess.run(['dotnet', 'run', '--project', headless, '--no-build', '--no-launch-profile', '--',
-                             f'--mod={SANDBOX3D / "game.yaml"}', f'--map={SANDBOX3D / bundle}', '--ticks=8'],
-                            cwd=ROOT, capture_output=True, text=True)
-    if result.returncode:
-        raise RuntimeError(f'Headless verification failed.\n{result.stdout}{result.stderr}')
-    expected = '\n'.join(line for line in result.stdout.splitlines() if line.startswith(prefix))
-    if expected != actual:
-        raise RuntimeError(f'Sandbox3D and headless differ.\nSandbox3D {actual}\nHeadless {expected}')
+    for path, report in ((bundle, actual), (valley, valley_report)):
+        result = subprocess.run(['dotnet', 'run', '--project', headless, '--no-build', '--no-launch-profile', '--',
+                                 f'--mod={SANDBOX3D / "game.yaml"}', f'--map={SANDBOX3D / path}', '--ticks=8'],
+                                cwd=ROOT, capture_output=True, text=True)
+        if result.returncode:
+            raise RuntimeError(f'Headless verification failed.\n{result.stdout}{result.stderr}')
+        expected = '\n'.join(line for line in result.stdout.splitlines() if line.startswith(prefix))
+        if expected != report:
+            raise RuntimeError(f'Sandbox3D and headless differ.\nSandbox3D {report}\nHeadless {expected}')
     print('OPENRTS_MAP3D_VERIFY:PASS', flush=True)
 
 

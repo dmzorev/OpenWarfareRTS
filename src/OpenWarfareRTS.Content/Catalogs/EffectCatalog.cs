@@ -32,7 +32,8 @@ public sealed record EffectStyle(double[] Color, double Size, double[] ImpactCol
     double BeamWidth, string? ProjectileTexture = null, double SmokeSize = 0.12, int SmokeTicks = 15,
     MountedRocketStyle? MountedRocket = null, string? ProjectileModel = null, bool BubbleTrail = false,
     SmallArmsStyle? SmallArms = null, ProjectileEffectStyle? ProjectileEffects = null, RecoilStyle? Recoil = null,
-    RocketMotorStyle? RocketMotor = null, WeaponShotSound? ShotSound = null, ImpactAftermathStyle? ImpactAftermath = null);
+    RocketMotorStyle? RocketMotor = null, WeaponShotSound? ShotSound = null, ImpactAftermathStyle? ImpactAftermath = null,
+    bool AirDrop = false, int? AirLaunchDelayTicks = null);
 
 /// <summary>Adapter-only presentation keyed by semantic weapon ID; excluded from gameplay hashes.</summary>
 public sealed class EffectCatalog
@@ -55,12 +56,17 @@ public sealed class EffectCatalog
                 !model.EndsWith(".glb", StringComparison.Ordinal) || o.ProjectileTexture is not null))
                 throw node.Error(id + ".Effect.ProjectileModel", "Expected a GLB resource in place of ProjectileTexture.");
             var rocket = o.MountedRocket;
+            if (o.AirDrop && (o.ProjectileModel is null || rocket is not null || o.BubbleTrail))
+                throw node.Error(id + ".Effect.AirDrop", "An air drop requires a projectile model without a rocket rack or bubble trail.");
             if (rocket is not null && o.ProjectileTexture is null && o.ProjectileModel is null)
                 throw node.Error(id + ".Effect.MountedRocket", "A mounted rocket requires a projectile texture or model.");
             var smallArms = o.SmallArms;
             var projectile = o.ProjectileEffects;
             var recoil = o.Recoil;
             var motor = o.RocketMotor;
+            if (o.AirLaunchDelayTicks is int delay && (delay is < 0 or > 3 || o.AirDrop || rocket is not null ||
+                o.ProjectileModel is null || o.BubbleTrail || motor is null))
+                throw node.Error(id + ".Effect.AirLaunchDelayTicks", "An air launch requires a model, motor and a delay of 0–3 ticks.");
             var aftermath = o.ImpactAftermath;
             result.Add(id, new(o.Color, o.Size, o.ImpactColor, o.ImpactSize, o.DurationTicks, o.BeamWidth, o.ProjectileTexture,
                 o.SmokeSize, o.SmokeTicks, rocket is null ? null :
@@ -72,7 +78,7 @@ public sealed class EffectCatalog
                     projectile.MuzzleSmokeTravel, projectile.GroundDustSize, projectile.GroundDustSeconds, projectile.GroundDustBias),
                 recoil is null ? null : new(recoil.Travel, recoil.KickSeconds, recoil.ReturnSeconds),
                 motor is null ? null : new(motor.BoostSeconds, motor.BlendSeconds, motor.Boost.ToStyle(), motor.Sustain.ToStyle(), motor.CoastAt),
-                o.ShotSound, aftermath is null ? null : new(aftermath.Size, aftermath.ScorchSeconds, aftermath.DustSeconds)));
+                o.ShotSound, aftermath is null ? null : new(aftermath.Size, aftermath.ScorchSeconds, aftermath.DustSeconds), o.AirDrop, o.AirLaunchDelayTicks));
         }
         return new(result);
     }
@@ -87,6 +93,8 @@ public sealed class EffectCatalog
         public string? ProjectileTexture { get; set; }
         public string? ProjectileModel { get; set; }
         public bool BubbleTrail { get; set; }
+        public bool AirDrop { get; set; }
+        public int? AirLaunchDelayTicks { get; set; }
         public SmallArmsOptions? SmallArms { get; set; }
         public ProjectileEffectOptions? ProjectileEffects { get; set; }
         public RecoilOptions? Recoil { get; set; }

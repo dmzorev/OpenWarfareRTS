@@ -577,10 +577,12 @@ public sealed partial class SimulationWorld
         var p = actor.Get<SpatialState>().Position;
         ref var motion = ref actor.Get<MotionState>(); var orders = actor.Get<OrderState>();
         bool forward = definition.Mode == FlightMode.ForwardFlight;
+        WorldPosition? strike = null;
         if (forward && !f.ReturnRequested && !f.LandRequested &&
             orders.CombatTarget.Value != 0 && TryGetEntity(orders.CombatTarget, out var enemy))
         {
             var ep = enemy.Get<SpatialState>().Position;
+            if (definition.AttackAltitude.HasValue && !Airborne(enemy)) strike = ep;
             target = AirMovement.AttackPassTarget(p, ep, f.Heading, ref f.ExitPoint);
             go = true;
         }
@@ -588,13 +590,26 @@ public sealed partial class SimulationWorld
             orders.ActiveOrder.Kind == UnitActionKind.AttackContact &&
             TryGetContact(actor.Get<OwnershipState>().Owner, orders.ActiveOrder.ContactId, out var contact))
         {
+            strike = contact.Position;
             target = AirMovement.AttackPassTarget(p, contact.Position, f.Heading, ref f.ExitPoint);
             go = true;
         }
+        else if (definition.AttackAltitude.HasValue && !f.ReturnRequested && !f.LandRequested &&
+            orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.ForceFire)
+            strike = orders.ActiveOrder.Position;
         WorldPosition? aim = !forward && !go && orders.CombatTarget.Value != 0 && TryGetEntity(orders.CombatTarget, out var aimed)
             ? aimed.Get<SpatialState>().Position : null;
         var separation = AirSeparation(actor);
         var flight = definition.Motion;
+        // Change only the requested clearance. Relief following still controls the actual descent and pull-up.
+        if (definition.AttackAltitude is int dive && strike is { } point && f.ExitPoint == default &&
+            FlightFiringArc(actor, point))
+        {
+            long distance = DistanceSquared(p, point);
+            int range = CombatRange(_indices[actor.Get<EntityIdentity>().Id]);
+            if (distance > 1536L * 1536 && distance <= (long)range * range)
+                flight = flight with { CruiseAltitude = dive };
+        }
         if (boardingAltitude is { } altitude)
         {
             separation = default;

@@ -81,6 +81,35 @@ rocketeer-missile:
       Boost: { ExhaustLength: 0.62, SmokeSize: 0.19, SmokeTicks: 18, SmokeOpacity: 0.76 }
       Sustain: { ExhaustLength: 0.31, SmokeSize: 0.10, SmokeTicks: 12, SmokeOpacity: 0.52 }
 
+bomber-bomb:
+  Effect:
+    ProjectileModel: res://assets/vehicles/aerial-bomb.glb
+    AirDrop: true
+    ShotSound: Throw
+    Size: 0.37
+    ImpactSize: 1.15
+    DurationTicks: 12
+    ImpactAftermath: { Size: 1.6, ScorchSeconds: 9, DustSeconds: 2.4 }
+    ProjectileEffects: { ImpactSmokeSize: 1.45 }
+
+drone-dropped-grenade:
+  Effect:
+    ProjectileModel: res://assets/vehicles/drone-grenade.glb
+    AirDrop: true
+    Size: 0.1047
+    ImpactSize: 0.67
+    DurationTicks: 9
+    ImpactAftermath: { Size: 0.72, ScorchSeconds: 4, DustSeconds: 1.2 }
+    ProjectileEffects: { ImpactSmokeSize: 0.82 }
+
+lab-interceptor:
+  Inherits: rocketeer-missile
+  Effect:
+    Size: 0.19
+    RocketMotor:
+      Boost: { ExhaustLength: 0.75 }
+      Sustain: { ExhaustLength: 0.35 }
+
 salvo-rocket:
   Inherits: rocketeer-missile
   Effect:
@@ -129,3 +158,29 @@ destruction-lab-cannon:
 
 destruction-lab-missile:
   Inherits: rocketeer-missile
+
+fighter-missile:
+  Inherits: rocketeer-missile
+  Effect:
+    ProjectileModel: res://assets/vehicles/air-missile.glb
+    AirLaunchDelayTicks: 2
+    Size: 0.28
+    ProjectileEffects: { GroundDustSize: 0, MuzzleSmokeSize: 0.14 }
+
+interceptor-missile:
+  Inherits: fighter-missile
+  Effect: { Size: 0.31 }
+
+attack-aircraft-rockets:
+  Inherits: fighter-missile
+  Effect: { Size: 0.225, AirLaunchDelayTicks: 0 }
+
+tiltrotor-missile:
+  Inherits: fighter-missile
+  Effect: { Size: 0.255, AirLaunchDelayTicks: 0 }
+
+attack-aircraft-autocannon:
+  Inherits: light-turret
+  Effect:
+    -Recoil:
+    SmallArms: { FlashSize: 0.58, FlashSeconds: 0.045, TracerLength: 1.85, TracerSpeed: 68, TracerEvery: 2 }

@@ -20,3 +20,6 @@ Material = SubResource("material")
 Rock = PackedStringArray("cliff", "plateau")
 Scree = PackedStringArray("scree")
 CompactedGround = PackedStringArray("path")
+RockyCliffs = true
+RockSeed = 127
+ScreeDensity = 14

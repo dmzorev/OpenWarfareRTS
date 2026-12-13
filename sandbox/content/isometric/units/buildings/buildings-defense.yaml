@@ -28,7 +28,7 @@ bunker:
       air-defense:
         Weapon: anti-air-missile
         Animation: fire-aa
-        TurnRate: 32
+        TurnRate: 112
         Outlets:
           - { Offset: [-277, 501, 1167] }
           - { Offset: [277, 501, 1167] }

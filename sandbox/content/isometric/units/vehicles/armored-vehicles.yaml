@@ -131,7 +131,7 @@ mobile-aa:
       main:
         Weapon: anti-air-missile
         FireWhileMoving: true
-        TurnRate: 32
+        TurnRate: 112
         OutletPivot: [0, -266, 0]
         Outlets:
           - { Offset: [-188, 340, 793] }

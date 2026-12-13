@@ -4,7 +4,7 @@ ring-drone-gun:
 
 drone-dropped-grenade:
   Inherits: rifleman-grenade
-  Effect: { ProjectileModel: res://assets/effects/drone-grenade.glb }
+  Effect: { AirDrop: true, Size: 0.042 }
 
 drone-impact:
   Inherits: grenade

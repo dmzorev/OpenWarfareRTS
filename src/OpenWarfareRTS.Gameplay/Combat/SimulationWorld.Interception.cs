@@ -146,7 +146,8 @@ public sealed partial class SimulationWorld
                 victim.Health = Math.Max(0, victim.Health - damage);
                 _projectiles[target] = victim;
                 if (victim.Health == 0)
-                    EmitEvent(new(Tick, WorldEventKind.ProjectileIntercepted, shot.Source, impact, shot.UnitType, Mount: shot.Mount, ProjectileId: victim.Id, Owner: shot.Owner));
+                    EmitEvent(new(Tick, WorldEventKind.ProjectileIntercepted, shot.Source, impact, shot.UnitType, Mount: shot.Mount,
+                        ProjectileId: victim.Id, Owner: shot.Owner) { Impact = new(impact, Airborne: true) });
                 shot.Remaining = 0;
             }
             else if (terrain <= 65536) shot.Remaining = 0;

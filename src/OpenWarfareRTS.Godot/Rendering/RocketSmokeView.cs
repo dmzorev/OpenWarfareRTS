@@ -12,6 +12,11 @@ internal sealed class RocketSmokeView
     {
         public static Motor At(EffectStyle style, WeaponDefinition weapon, in ProjectilePose shot, double time, int tickRate)
         {
+            if (style.AirLaunchDelayTicks is > 0 && shot.Departure.Tick > 0)
+            {
+                time -= 1 + style.AirLaunchDelayTicks.Value;
+                if (time < shot.Departure.Tick) return default;
+            }
             if (style.RocketMotor is not { } motor)
                 return new((float)(style.ProjectileEffects?.ExhaustLength ?? 0), (float)style.SmokeSize, style.SmokeTicks, 0.78f);
             float blend = 1;

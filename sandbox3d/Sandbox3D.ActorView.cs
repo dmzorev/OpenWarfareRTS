@@ -17,6 +17,10 @@ public partial class Sandbox3D
         public RocketRack? Rack { get; init; }
         public RecoilStyle? Recoil { get; init; }
         public bool Aircraft { get; init; }
+        public bool AttackDive { get; init; }
+        public bool WingStores { get; init; }
+        public NodePath? PayloadPath { get; init; }
+        public Vector3 PayloadOffset { get; init; }
         public bool Rotorcraft { get; init; }
         public IReadOnlyDictionary<string, ModelBreakaway> BreakawayParts { get; init; } =
             System.Collections.ObjectModel.ReadOnlyDictionary<string, ModelBreakaway>.Empty;
@@ -28,6 +32,7 @@ public partial class Sandbox3D
     {
         string id = type.Id switch
         {
+            "lab-fighter" => "fighter",
             "destruction-lab-tank" => "tank",
             "destruction-lab-rocketeer" => "rocketeer",
             "match-rifleman" => "rifleman",
@@ -45,7 +50,7 @@ public partial class Sandbox3D
         {
             "tank" or "target-tank" or "ridge-cannon" => "MediumTank", "ridge-howitzer" => "WheeledArtillery",
             "apc" or "amphibious-apc" => "TrackedAPC", "radar-buggy" => "RadarBuggy", "tank-mixed" => "MixedTank", "engineer" or "match-engineer" => "EngineeringTruck",
-            "match-truck" => "SupplyTruckEmpty", "mlrs" => "SalvoTruck", "tomahawk" => "CruiseTruck", "scud" => "ScudTruck",
+            "match-truck" => "SupplyTruckEmpty", "mlrs" or "lab-air-defense" => "SalvoTruck", "tomahawk" => "CruiseTruck", "scud" => "ScudTruck",
             _ => null
         };
         string? building = type.Id switch
@@ -60,9 +65,17 @@ public partial class Sandbox3D
         };
         float? waterDraft = type.Id switch { "escort-corvette" => 0.32f, "faceted-destroyer" => 0.365f, _ => null };
         bool aircraft = type.Flight is not null;
-        bool rotorcraft = type.Id == "tiltrotor";
+        bool rotorcraft = type.Id is "tiltrotor" or "missile-tiltrotor";
         string file = infantryScene ?? type.Id + ".glb";
-        string path = aircraft ? "res://assets/vehicles/" + (id == "tiltrotor" ? "Tiltrotor.tscn" : id == "fighter" ? "Fighter.tscn" : file)
+        string aircraftFile = id switch
+        {
+            "tiltrotor" => "Tiltrotor.tscn",
+            "fighter" => "Fighter.tscn",
+            "grenade-drone" => "QuadDroneGrenade.tscn",
+            "bomber" => "Bomber.tscn",
+            _ => file
+        };
+        string path = aircraft ? "res://assets/vehicles/" + aircraftFile
             : waterDraft.HasValue ? $"res://assets/naval/{id}.tscn" : building is not null ? $"res://assets/{building}.glb" : modularScene is null
             ? "res://assets/quaternius/" + file : $"res://assets/vehicles/{modularScene}.tscn";
         var scene = GD.Load<PackedScene>(path)
@@ -80,10 +93,14 @@ public partial class Sandbox3D
         var sample = scene.Instantiate<Node3D>();
         try
         {
+            var payload = aircraft ? sample.FindChild("Payload", recursive: true, owned: false) as Node3D : null;
+            var payloadTransform = Transform3D.Identity;
+            for (var part = payload; part is not null && part != sample; part = part.GetParent<Node3D>())
+                payloadTransform = part.Transform * payloadTransform;
             return new ActorModel(scene, infantryScene is not null, modularScene is not null, type.Id == "engineer",
                 Math.Max(type.Body.HalfWidth, type.Body.HalfHeight) / (float)CellSize,
                 id is "rocketeer" or "match-infantry" ? type.Weapons[0].Weapon : null,
-                type.Id is "rifleman" or "sniper", shoulder, building is null ? null : name, waterDraft)
+                id is "rifleman" or "sniper", shoulder, building is null ? null : name, waterDraft)
             {
                 Barrel = articulated ? BarrelRig.Read(sample) : null,
                 TurretMount = turret,
@@ -91,6 +108,10 @@ public partial class Sandbox3D
                 Rack = turret is not null && effects.Weapons.GetValueOrDefault(turret.Weapon.Id)?.MountedRocket is { } mounted
                     ? RocketRack.Read(sample, mounted) : null,
                 Aircraft = aircraft,
+                AttackDive = type.Flight?.AttackAltitude.HasValue == true,
+                WingStores = aircraft && type.Weapons.Any(m => effects.Weapons[m.Weapon.Id].AirLaunchDelayTicks.HasValue),
+                PayloadPath = payload is null ? null : sample.GetPathTo(payload),
+                PayloadOffset = payloadTransform.Origin,
                 Rotorcraft = rotorcraft,
                 BreakawayParts = ReadBreakawayParts(sample, path)
             };
@@ -169,13 +190,16 @@ public partial class Sandbox3D
         private readonly MeshInstance3D _ring;
         private readonly AnimationPlayer? _animation;
         private readonly Node3D? _turret;
+        public Node3D? Payload { get; }
+        private readonly Vector3 _payloadRest;
         private readonly Node3D? _gun;
         private readonly Node3D? _barrelPivot;
         private readonly Node3D? _readyMissile;
         private readonly Vector3 _gunMount;
         private readonly Node3D? _leftRotor, _rightRotor;
         private WorldEvent? _barrelShot;
-        private double? _turretTime;
+        private double? _turretTime, _pitchTime;
+        private float _pitch;
         private readonly Node3D _visual;
         private readonly Vector3 _visualRestPosition, _visualRestRotation;
         private readonly List<(MeshInstance3D Node, TriangleMesh Mesh)> _buildingMeshes = [];
@@ -252,6 +276,13 @@ public partial class Sandbox3D
             else if (model.Aircraft)
             {
                 _visual.Rotation = new(0, Mathf.Pi, 0);
+                if (model.WingStores &&
+                    _visual.FindChild("LandingGear", recursive: true, owned: false) is Node3D gear) gear.Visible = false;
+                if (model.PayloadPath is { } payloadPath)
+                {
+                    Payload = _visual.GetNode<Node3D>(payloadPath);
+                    _payloadRest = Payload.Position;
+                }
                 if (model.Rotorcraft)
                 {
                     _leftRotor = (Node3D)_visual.FindChild("RotorLeft", recursive: true, owned: false);
@@ -364,8 +395,26 @@ public partial class Sandbox3D
             bool moving = pose.Previous != pose.Current;
             if (_model.Aircraft)
             {
+                if (Payload is { } payload)
+                {
+                    bool loaded = pose.Flight.Capacity == 0 || pose.Flight.Ammo > 0;
+                    double remaining = weapon.ReadyTick - tick - alpha;
+                    bool feeding = weapon.Reloading && remaining is >= 0 and < 3 && weapon.Animation.StartTick != tick;
+                    payload.Visible = loaded && (!weapon.Reloading || feeding);
+                    payload.Position = _payloadRest + Vector3.Up * (feeding ? 0.18f * Mathf.SmoothStep(0, 3, (float)remaining) : 0);
+                }
                 float yaw = Mathf.LerpAngle(Mathf.Atan2(before.X, before.Y), Mathf.Atan2(after.X, after.Y), alpha);
                 Node.Basis = new Basis(Vector3.Up, yaw);
+                if (_model.AttackDive)
+                {
+                    var travel = Display(pose.Current) - Display(pose.Previous);
+                    float desired = Mathf.Clamp(Mathf.Atan2(-travel.Y, new Vector2(travel.X, travel.Z).Length()), -0.36f, 0.41f);
+                    double now = tick + (double)alpha;
+                    float elapsed = (float)Math.Max(0, now - (_pitchTime ?? now));
+                    _pitchTime = now;
+                    _pitch = Mathf.MoveToward(_pitch, desired, elapsed * 0.09f);
+                    Node.Basis *= new Basis(Vector3.Right, _pitch);
+                }
                 float spin = (float)((tick + (double)alpha) % 500 / tickRate * 38);
                 if (_leftRotor is { } left) left.Rotation = new(0, spin, 0);
                 if (_rightRotor is { } right) right.Rotation = new(0, -spin, 0);
@@ -465,9 +514,11 @@ public partial class Sandbox3D
             if (barrelShot.HasValue) _barrelShot = barrelShot;
             bool travelling = moving || pose.Order.Phase is OrderPhase.Moving or OrderPhase.Approaching or OrderPhase.Withdrawing;
             bool canAim = _model.Rack is not { Style.FollowsBody: true } && (!travelling || mount.FireWhileMoving);
+            bool followsMountFacing = mount.Weapon is { Projectile: ProjectileKind.Missile, TrackRadar: true } &&
+                _model.Rack is not { Style.FollowsBody: true } && weapon.Facing != default;
             var direction = canAim && weapon.LaunchAim is { } tangent ? Display(tangent).Normalized() : Vector3.Zero;
             bool released = false;
-            if (canAim && _barrelShot is { } shot && shot.Tick == tick)
+            if ((canAim || followsMountFacing) && _barrelShot is { } shot && shot.Tick == tick)
             {
                 var heading = shot.Departure.MountFacing;
                 direction = mount.Weapon.Projectile == ProjectileKind.Missile && heading != default
@@ -484,6 +535,9 @@ public partial class Sandbox3D
                 forward = aim.Forward;
                 pitch = aim.Pitch;
             }
+            else if (followsMountFacing)
+                forward = AlongSlope(Mathf.LerpAngle(Mathf.Atan2(weapon.PreviousFacing.X, weapon.PreviousFacing.Y),
+                    Mathf.Atan2(weapon.Facing.X, weapon.Facing.Y), alpha), normal);
             else if (canAim && (weapon.Target != default || weapon.WindupEndTick > tick ||
                 pose.Order is { Kind: UnitActionKind.ForceFire, Phase: OrderPhase.Engaging }))
                 forward = AlongSlope(Mathf.Atan2(weapon.Facing.X, weapon.Facing.Y), normal);
@@ -496,7 +550,7 @@ public partial class Sandbox3D
             int turnRate = mount.TurnRate > 0 ? mount.TurnRate : 20;
             float step = elapsed * turnRate * Mathf.Tau / HeadingUnitsPerTurn;
             // Keep the muzzle aligned with the actual release sample, even when the renderer skips a frame.
-            _turret.Rotation = new(0, released ? yaw : Mathf.RotateToward(_turret.Rotation.Y, yaw, step), 0);
+            _turret.Rotation = new(0, released || followsMountFacing ? yaw : Mathf.RotateToward(_turret.Rotation.Y, yaw, step), 0);
             if (_model.Barrel is not { } barrel) return;
             if (direction != Vector3.Zero) pitch -= barrel.RestPitch;
             _barrelPivot!.Rotation = new(released ? pitch : Mathf.MoveToward(_barrelPivot.Rotation.X, pitch, step), 0, 0);

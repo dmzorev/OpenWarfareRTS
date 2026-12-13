@@ -10,6 +10,7 @@ anti-air-missile:
     TravelLimit: 16384
     Damage: 100
     ReloadTicks: 26
+    WindupTicks: 3
     Versus: { Missile: 100 }
 
 rifle:
@@ -120,9 +121,13 @@ fighter-missile:
 attack-aircraft-autocannon:
   Inherits: autocanon
   Weapon:
-    Range: 7168
+    Range: 4864
     Targets: [ground]
-    Damage: 22
+    Damage: 10
+    Burst: 6
+    BurstIntervalTicks: 1
+    ReloadTicks: 22
+    WindupTicks: 0
     Versus: { Living: 100, Light: 75, Mechanical: 60, Building: 15 }
 
 tiltrotor-autogun:
@@ -172,7 +177,7 @@ attack-aircraft-rockets:
     Speed: 640
     Damage: 60
     SplashRadius: 120
-    ReloadTicks: 12
+    ReloadTicks: 28
     WindupTicks: 0
     TravelLimit: 24576
     Versus: { Living: 40, Light: 120, Mechanical: 120, Building: 80 }

@@ -1,0 +1,67 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Sandbox3DMapRoot.cs" id="map"]
+[ext_resource type="Script" path="res://addons/map_authoring/Shared/OpenRtsMapStart.cs" id="start"]
+[ext_resource type="Script" path="res://addons/map_authoring/Shared/OpenRtsMapObject.cs" id="object"]
+[ext_resource type="Resource" path="res://content/maps/stone-gates/terrain.tres" id="terrain"]
+
+[ext_resource type="Resource" path="res://content/terrain/materials/temperate-foothills.tres" id="appearance"]
+
+[sub_resource type="Environment" id="valley_light"]
+ambient_light_source = 2
+ambient_light_color = Color(0.8, 0.87, 1, 1)
+ambient_light_energy = 0.52
+reflected_light_source = 2
+
+[node name="StoneGates" type="Node3D" node_paths=PackedStringArray("Sun", "OpeningFocus")]
+script = ExtResource("map")
+MapId = "stone-gates"
+Size = Vector2i(80, 56)
+TerrainId = "ground"
+VisualId = "ground"
+TerrainData = ExtResource("terrain")
+Appearance = ExtResource("appearance")
+Sun = NodePath("ValleySun")
+OpeningFocus = NodePath("GorgeView")
+ShadowsInCompatibility = false
+ContentManifest = "res://game.yaml"
+CompiledPath = "res://artifacts/maps/stone-gates.ortmap.json"
+
+[node name="ValleyEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("valley_light")
+
+[node name="ValleySun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-37, -34, 0)
+light_color = Color(1, 0.93, 0.83, 1)
+light_energy = 1.16
+shadow_enabled = true
+shadow_bias = 0.055
+shadow_normal_bias = 0.22
+directional_shadow_max_distance = 100
+
+[node name="GorgeView" type="Marker3D" parent="."]
+position = Vector3(36, 1.7, 20)
+
+[node name="West" type="Node3D" parent="."]
+position = Vector3(10.5, 0, 25)
+script = ExtResource("start")
+StartId = "west"
+
+[node name="East" type="Node3D" parent="."]
+position = Vector3(69.5, 0, 30)
+script = ExtResource("start")
+StartId = "east"
+Reverse = true
+
+[node name="WestMine" type="Node3D" parent="."]
+position = Vector3(9.5, 0, 18.5)
+script = ExtResource("object")
+ObjectId = "west-mine"
+TypeId = "match-mine"
+
+[node name="EastMine" type="Node3D" parent="."]
+position = Vector3(70.5, 0, 36.5)
+script = ExtResource("object")
+ObjectId = "east-mine"
+TypeId = "match-mine"
+Order = 1

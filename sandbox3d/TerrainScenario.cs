@@ -319,4 +319,90 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 		new(183 + pass * 310, 0, pass * 8 + 7, CommandKind.ForceFire, new(4), Position: new(22 * CellSize, 16 * CellSize)),
 		new(230 + pass * 310, 0, pass * 8 + 8, CommandKind.Stop, new(4))
 	}).ToArray();
+
+	public SimulationWorld CreateAirStrikeWorld()
+	{
+		var world = new SimulationWorld(catalog.Units, RocketGrid.Width * CellSize, RocketGrid.Height * CellSize,
+			initialCapacity: 8, navigationGrid: RocketGrid);
+		try
+		{
+			Add("interceptor", 5, 20, 1);
+			Add("lab-fighter", 10, 20, 1);
+			Add("attack-aircraft", 15, 20, 1);
+			Add("missile-tiltrotor", 20, 18, 1);
+			Add("tiltrotor", 5, 5, 2);
+			Add("target-tank", 10, 5, 2);
+			Add("target-tank", 15, 5, 2);
+			Add("target-tank", 20, 5, 2);
+			return world;
+		}
+		catch { world.Dispose(); throw; }
+
+		void Add(string id, int x, int y, uint owner)
+		{
+			int type = Enumerable.Range(0, catalog.Units.Count).First(index => catalog.Units[index].Id == id);
+			world.AddInitialUnit(type, new(x * CellSize, y * CellSize, catalog.Units[type].Flight?.CruiseAltitude ?? 0), owner);
+		}
+	}
+
+	public static WorldCommand[] AirStrikeCommands =>
+	[
+		new(1, 0, 1, CommandKind.AttackTarget, new(1), TargetEntity: new(5)),
+		new(1, 0, 2, CommandKind.AttackTarget, new(2), TargetEntity: new(6)),
+		new(1, 0, 3, CommandKind.AttackTarget, new(3), TargetEntity: new(7)),
+		new(1, 0, 4, CommandKind.AttackTarget, new(4), TargetEntity: new(8))
+	];
+
+	public SimulationWorld CreateDropWorld()
+	{
+		var world = new SimulationWorld(catalog.Units, RocketGrid.Width * CellSize, RocketGrid.Height * CellSize,
+			initialCapacity: 2, navigationGrid: RocketGrid);
+		try
+		{
+			Add("bomber", 11, 20);
+			Add("grenade-drone", 15, 13);
+			return world;
+		}
+		catch { world.Dispose(); throw; }
+
+		void Add(string id, int x, int y)
+		{
+			int type = Enumerable.Range(0, catalog.Units.Count).First(index => catalog.Units[index].Id == id);
+			world.AddInitialUnit(type, new(x * CellSize, y * CellSize, catalog.Units[type].Flight!.CruiseAltitude), 1);
+		}
+	}
+
+	public static WorldCommand[] DropCommands =>
+	[
+		new(1, 0, 1, CommandKind.ForceFire, new(1), Position: new(11 * CellSize, 9 * CellSize)),
+		new(82, 0, 2, CommandKind.ForceFire, new(2), Position: new(15 * CellSize, 11 * CellSize))
+	];
+
+	public SimulationWorld CreateInterceptionWorld()
+	{
+		var world = new SimulationWorld(catalog.Units, RocketGrid.Width * CellSize, RocketGrid.Height * CellSize,
+			initialCapacity: 3, navigationGrid: RocketGrid);
+		try
+		{
+			Add("tomahawk", 4, 7, 2);
+			Add("scud", 4, 15, 2);
+			Add("lab-air-defense", 16, 11, 1);
+			return world;
+		}
+		catch { world.Dispose(); throw; }
+
+		void Add(string id, int x, int y, uint owner)
+		{
+			int type = Enumerable.Range(0, catalog.Units.Count).First(index => catalog.Units[index].Id == id);
+			world.AddInitialUnit(type, new(x * CellSize, y * CellSize), owner);
+		}
+	}
+
+	public static WorldCommand[] InterceptionCommands => Enumerable.Range(0, 3).SelectMany(pass => new WorldCommand[]
+	{
+		new(20 + pass * 340, 0, pass * 4 + 1, CommandKind.ForceFire, new(1), Position: new(23 * CellSize, 7 * CellSize)),
+		new(58 + pass * 340, 0, pass * 4 + 2, CommandKind.Stop, new(1)),
+		new(130 + pass * 340, 0, pass * 4 + 3, CommandKind.ForceFire, new(2), Position: new(23 * CellSize, 15 * CellSize)),
+		new(175 + pass * 340, 0, pass * 4 + 4, CommandKind.Stop, new(2))
+	}).ToArray();
 }

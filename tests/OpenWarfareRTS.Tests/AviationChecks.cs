@@ -18,6 +18,42 @@ internal static class AviationChecks
     private static void Step(SimulationWorld w, int ticks) { for (int i = 0; i < ticks; i++) w.Step(); }
     public static void Run(Action<string, Action> test)
     {
+        test("Aviation: strike aircraft alternate wing stores, strafe and regain cruise height", () =>
+        {
+            NavigationChecks.Reject<ArgumentException>(() => new FlightDefinition(attackAltitude: 800));
+            NavigationChecks.Reject<ArgumentException>(() => new FlightDefinition(FlightMode.ForwardFlight, attackAltitude: 1536));
+            foreach (string layout in new[] { "isometric", "topdown" })
+            {
+                var catalog = LiveContent.Manifest(layout + "/game.yaml").LoadUnits();
+                var type = catalog.Units.Single(u => u.Id == "attack-aircraft");
+                var flight = type.Flight!;
+                NavigationChecks.Check(catalog.Units.Single(u => u.Id == "bomber").Weapons[0].Outlets is not { Count: > 0 },
+                    "Bomber inherited fighter wing stores.");
+                using var world = new SimulationWorld([new("plane", 300, ["idle", "move", "fire"],
+                    flight: flight, weapons: type.Weapons), new("target", 3000)], 32768, 32768);
+                var plane = world.AddInitialUnit(0, new(16384, 26000, flight.CruiseAltitude), 1);
+                var target = world.AddInitialUnit(1, new(16384, 11000), 2);
+                var outlets = new List<int>();
+                int lowest = flight.CruiseAltitude, rounds = 0;
+                bool recovered = false;
+                for (int tick = 1; tick <= 110 && !recovered; tick++)
+                {
+                    if (tick == 1) world.Step([new(1, 0, 1, CommandKind.AttackTarget, plane, TargetEntity: target)]);
+                    else world.Step();
+                    var pose = Pose(world, plane);
+                    lowest = Math.Min(lowest, pose.Current.Elevation);
+                    recovered = lowest < flight.CruiseAltitude && pose.Current.Elevation == flight.CruiseAltitude;
+                    foreach (var e in world.Events)
+                    {
+                        if (e.Kind != WorldEventKind.WeaponFired) continue;
+                        if (type.Weapons[e.Mount].Id == "main") outlets.Add(e.Outlet);
+                        else rounds++;
+                    }
+                }
+                NavigationChecks.Check(recovered && lowest == flight.AttackAltitude && outlets.SequenceEqual([0, 1, 0, 1]) && rounds == 6,
+                    $"{layout} strike height {lowest}, recovery {recovered}, outlets {string.Join(",", outlets)}, cannon {rounds}.");
+            }
+        });
         test("Aviation: categories are extensible, canonical and validated before use", () =>
         {
             var a = new TargetCategories(["submarine", "water", "custom.drone"]);

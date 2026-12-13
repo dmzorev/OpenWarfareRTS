@@ -17,7 +17,12 @@ fighter:
     NeedsRunway: true
   Armaments:
     Mounts:
-      main: { Weapon: fighter-missile, FireWhileMoving: true }
+      main:
+        Weapon: fighter-missile
+        FireWhileMoving: true
+        Outlets:
+          - { Offset: [-278, 0, 72], BodyRelative: true }
+          - { Offset: [278, 0, 72], BodyRelative: true }
   Presentation:
     Model: fighter
     Name: Истребитель
@@ -29,19 +34,32 @@ interceptor:
   Aircraft: { Speed: 320, MinimumSpeed: 176, TurnRate: 16 }
   Armaments:
     Mounts:
-      main: { Weapon: interceptor-missile, FireWhileMoving: true }
+      main:
+        Weapon: interceptor-missile
+        FireWhileMoving: true
+        Outlets:
+          - { Offset: [-312, 15, 108], BodyRelative: true }
+          - { Offset: [312, 15, 108], BodyRelative: true }
   Presentation: { Model: interceptor, Name: Перехватчик }
 
 attack-aircraft:
   Inherits: fighter
   Health: { HP: 360 }
   Buildable: { Ticks: 475, Cost: 1350 }
-  Aircraft: { Speed: 224, MinimumSpeed: 152, Ammo: 12 } # Ammo 30
+  Aircraft: { Speed: 224, MinimumSpeed: 152, Ammo: 20, AttackAltitude: 2304 }
   Armaments:
     Mounts:
-      # main: { Weapon: attack-aircraft-autocannon, FireWhileMoving: true }
-      main: { Weapon: attack-aircraft-rockets, FireWhileMoving: true }
-  Presentation: { Model: attack-aircraft, Name: Штурмовик }
+      main:
+        Weapon: attack-aircraft-rockets
+        FireWhileMoving: true
+        Outlets:
+          - { Offset: [-493, 55, 123], BodyRelative: true }
+          - { Offset: [493, 55, 123], BodyRelative: true }
+      cannon:
+        Weapon: attack-aircraft-autocannon
+        FireWhileMoving: true
+        Outlets: [{ Offset: [0, 750, 211], BodyRelative: true }]
+  Presentation: { Model: attack-aircraft, Name: A-10 Thunderbolt II }
 
 awacs:
   Inherits: fighter
@@ -74,7 +92,7 @@ bomber:
   Aircraft: { Speed: 200, MinimumSpeed: 144, Ammo: 4 }
   Armaments:
     Mounts:
-      main: { Weapon: bomber-bomb, FireWhileMoving: true }
+      main: { Weapon: bomber-bomb, FireWhileMoving: true, -Outlets: }
   Presentation: { Model: bomber, Name: Бомбардировщик }
 
 transport-aircraft:
@@ -125,7 +143,12 @@ missile-tiltrotor:
   Aircraft: { Ammo: 8 }
   Armaments:
     Mounts:
-      main: { Weapon: tiltrotor-missile, FireWhileMoving: true }
+      main:
+        Weapon: tiltrotor-missile
+        FireWhileMoving: true
+        Outlets:
+          - { Offset: [-420, 293, 282], BodyRelative: true }
+          - { Offset: [420, 293, 282], BodyRelative: true }
   Presentation: { Model: missile-tiltrotor, Name: Ракетный конвертоплан }
 
 engineering-tiltrotor:

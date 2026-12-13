@@ -44,6 +44,9 @@ quad-drone-grenade:
         Layer: 1
       grenade:
         Parent: turret
+        Mount: main
+        MuzzleLocal: [0, 0, 0]
+        HideWhileReloading: true
         Resource: res://resources/units/isometric/drone-grenade.tres
         Size: [0.70073, 0.70073]
         Pivot: [0.48438, 0.48438]

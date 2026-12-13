@@ -242,6 +242,187 @@ public partial class Sandbox3D
         }
     }
 
+    private void VerifyAirStrike()
+    {
+        using var world = _scenario.CreateAirStrikeWorld();
+        var frames = new FrameExchange();
+        var launches = new HashSet<string>();
+        bool descended = false, climbed = false, ignited = false;
+        int lowest = int.MaxValue;
+        try
+        {
+            for (int tick = 1; tick <= 115; tick++)
+            {
+                world.Step(tick == 1 ? TerrainScenario.AirStrikeCommands : []);
+                Check(frames.TryPublish(world), "Could not publish air strike.");
+                using var frame = frames.AcquireLatest()!;
+                UpdateActors(frame.Poses, frame.Weapons, 1, tick, frame.TickRate);
+                UpdateProjectiles(frame, 1, tick + 1);
+                var plane = ActorPose(frame.Poses, new(3));
+                lowest = Math.Min(lowest, plane.Current.Elevation);
+                float rise = _actors[plane.Id].Node.Basis.Z.Y;
+                descended |= rise < -0.15f;
+                climbed |= descended && rise > 0.15f;
+                foreach (var e in world.Events)
+                    if (e.Kind == WorldEventKind.WeaponFired)
+                        launches.Add(_weaponEffects[e.UnitType][e.Mount].Weapon.Id);
+                foreach (var shot in frame.Projectiles)
+                {
+                    var (weapon, style) = _weaponEffects[shot.UnitType][shot.Mount];
+                    int age = (int)(tick - shot.Departure.Tick);
+                    int delay = style.AirLaunchDelayTicks!.Value;
+                    var motor = RocketSmokeView.Motor.At(style, weapon, shot, tick + 1, frame.TickRate);
+                    if (age < delay) Check(motor.Exhaust == 0 && motor.SmokeSize == 0, "Exhaust before separation.");
+                    if (age == delay)
+                    {
+                        Check(motor.Exhaust > 0, "Missing air launch exhaust.");
+                        ignited |= delay > 0;
+                    }
+                    if (age == 0)
+                    {
+                        var socket = Display(shot.LaunchProjection!.Value.Origin!.Value);
+                        Check(socket.DistanceTo(Display(shot.Departure.Origin)) > 0.35f &&
+                            _missileModels[style.ProjectileModel!].Batch.Node.Multimesh.VisibleInstanceCount > 0,
+                            "Missing model or air launch from the aircraft center.");
+                    }
+                }
+            }
+            GD.Print($"Sandbox3D air strike: {string.Join(", ", launches)}, minimum height {lowest}, pull-up {climbed}.");
+            Check(launches.Count == 5 && ignited && climbed && lowest < 3500, "Incomplete air strike.");
+        }
+        finally
+        {
+            foreach (var actor in _actors.Values) actor.Node.Free();
+            _actors.Clear();
+            _rocketSmoke.Clear();
+        }
+    }
+
+    private void VerifyDrops()
+    {
+        using var world = _scenario.CreateDropWorld();
+        var frames = new FrameExchange();
+        var commands = TerrainScenario.DropCommands.ToLookup(command => command.Tick);
+        var lastHeight = new Dictionary<long, float>();
+        int bombs = 0, grenades = 0, impacts = 0;
+        try
+        {
+            for (int tick = 1; tick <= 150; tick++)
+            {
+                world.Step(commands[tick].ToArray());
+                foreach (var e in world.Events)
+                    if (e.Kind == WorldEventKind.ProjectileImpact) impacts++;
+                Check(frames.TryPublish(world), "Could not publish air drops.");
+                using var frame = frames.AcquireLatest()!;
+                UpdateActors(frame.Poses, frame.Weapons, 1, tick, frame.TickRate);
+                UpdateProjectiles(frame, 1, tick + 1);
+                foreach (var shot in frame.Projectiles)
+                {
+                    var (weapon, style) = _weaponEffects[shot.UnitType][shot.Mount];
+                    var mesh = _missileModels[style.ProjectileModel!];
+                    bool grenade = weapon.Projectile == ProjectileKind.Grenade;
+                    var origin = Display(shot.LaunchProjection!.Value.Origin!.Value);
+                    var drop = DropPose(shot, origin, Display(shot.Previous), Display(shot.Current), 1, tick + 1, grenade);
+                    Check(drop.IsFinite() && mesh.Batch.Node.Multimesh.VisibleInstanceCount > 0, "Air drop model missing.");
+                    if (shot.Departure.Tick == tick)
+                    {
+                        var payload = _actors[shot.Departure.Source].Payload!;
+                        Check(!payload.Visible && payload.GlobalPosition.DistanceTo(drop.Origin) < 0.001f &&
+                            Math.Abs(payload.GlobalBasis.Scale.X * mesh.HalfLength - style.Size) < 0.001f,
+                            "Air drop changed position or size at the release socket.");
+                        if (grenade) grenades++; else bombs++;
+                    }
+                    else Check(drop.Origin.Y < lastHeight[shot.Id], "A released payload rose above its previous position.");
+                    lastHeight[shot.Id] = drop.Origin.Y;
+                }
+            }
+            Check(bombs == 2 && grenades == 2 && impacts == bombs + grenades,
+                $"Air drops did not finish. Bombs {bombs}, grenades {grenades}, impacts {impacts}.");
+            GD.Print($"Sandbox3D drops: {bombs} bombs and {grenades} grenades released at their sockets and fell to impact.");
+        }
+        finally
+        {
+            foreach (var actor in _actors.Values) actor.Node.Free();
+            _actors.Clear();
+        }
+    }
+
+    private void VerifyInterceptions()
+    {
+        using var world = _scenario.CreateInterceptionWorld();
+        var frames = new FrameExchange();
+        var commands = TerrainScenario.InterceptionCommands.ToLookup(command => command.Tick);
+        var initial = new EntityPose[world.Count];
+        world.CopyPoses(initial);
+        var defense = ActorPose(initial, new(3));
+        var view = new ActorView(_models[defense.UnitType], defense.UnitType);
+        AddChild(view.Node);
+        var turret = (Node3D)view.Node.FindChild("TurretSocket", recursive: true, owned: false);
+        var fragments = _firingEffects.Node.GetNode<MultiMeshInstance3D>("ImpactFragments").Multimesh;
+        var destroyed = new HashSet<long>();
+        bool survivingHit = false, turningBeforeRelease = false, hadRelease = false;
+        try
+        {
+            for (int tick = 1; tick <= 310; tick++)
+            {
+                world.Step(commands[tick].ToArray());
+                WorldEvent? intercepted = null;
+                bool contacted = false;
+                foreach (var e in world.Events)
+                {
+                    if (e.Kind == WorldEventKind.ProjectileIntercepted) intercepted = e;
+                    if (e.Kind == WorldEventKind.ProjectileImpact && e.Impact is { Airborne: true }) contacted = true;
+                    AcceptFiringEvent(e);
+                }
+                Check(frames.TryPublish(world), "Could not publish the interception lab.");
+                using var frame = frames.AcquireLatest()!;
+                var pose = ActorPose(frame.Poses, defense.Id);
+                var weapon = frame.Weapons[pose.WeaponOffset];
+                WorldEvent? release = _barrelShots.Remove(defense.Id, out var shotEvent) ? shotEvent : null;
+                const float alpha = 0.5f;
+                view.Apply(pose, alpha, _terrain, frame.Tick, weapon, frame.TickRate, release);
+                var forward = turret.GlobalBasis * Vector3.Forward;
+                float measured = Mathf.Atan2(forward.X, forward.Z);
+                float previous = Mathf.Atan2(weapon.PreviousFacing.X, weapon.PreviousFacing.Y);
+                float current = Mathf.Atan2(weapon.Facing.X, weapon.Facing.Y);
+                float expected = release is { } fired
+                    ? Mathf.Atan2(fired.Departure.MountFacing.X, fired.Departure.MountFacing.Y)
+                    : Mathf.LerpAngle(previous, current, alpha);
+                Check(Math.Abs(Mathf.AngleDifference(measured, expected)) < 0.01f,
+                    "The visible AA turret did not match the simulated aim at windup or release.");
+                turningBeforeRelease |= !hadRelease && weapon.WindupEndTick > tick && Math.Abs(Mathf.AngleDifference(previous, measured)) > 0.05f;
+                hadRelease |= release.HasValue;
+                UpdateFiringEffects(frame, 0);
+                if (intercepted is { } kill)
+                {
+                    destroyed.Add(kill.ProjectileId);
+                    Check(fragments.VisibleInstanceCount == 3, "A successful interception must spawn three falling fragments.");
+                    foreach (var shot in frame.Projectiles)
+                        Check(shot.Id != kill.ProjectileId, "A destroyed munition must no longer render its rocket motor.");
+                }
+                else if (contacted)
+                {
+                    Check(fragments.VisibleInstanceCount == 0, "A rocket that survives a hit should not break apart.");
+                    survivingHit = true;
+                }
+            }
+            Check(destroyed.Count == 2 && survivingHit && fragments.VisibleInstanceCount == 0,
+                "The lab must show cruise and ballistic interceptions, a nonlethal hit and finite debris.");
+            Check(turningBeforeRelease && hadRelease, "The AA turret must visibly turn before releasing the interceptor.");
+            GD.Print("Sandbox3D interceptions: staged turret turn, aligned release, cruise and ballistic breakup, intact hit and debris expiry.");
+        }
+        finally
+        {
+            view.Node.Free();
+            _barrelShots.Clear();
+            _firingEvents.Clear();
+            _firingEffects.ClearInterceptions();
+            _firingEffects.BeginFrame();
+            _firingEffects.Publish();
+            _rocketSmoke.Clear();
+        }
+    }
+
     private void VerifyRidgeCombat()
     {
         using var world = _scenario.CreateRidgeWorld();

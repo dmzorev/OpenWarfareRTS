@@ -38,6 +38,7 @@ public partial class MapAuthoringChecks : Node
             CheckShotProfiles("topdown");
             CheckCombatAudio();
             CheckBattleTraces();
+            CheckInterceptionEffects();
             CheckBattleDamage("isometric");
             CheckBattleDamage("topdown");
             CheckBreakawaySprites("isometric");
@@ -320,7 +321,7 @@ public partial class MapAuthoringChecks : Node
             "The projectile and first empty-hand frame must appear on the same tick.");
         world.CopyProjectilePoses(projectiles);
         effects.Apply(projectiles, 0, world.Tick);
-        var shot = effects.Node.GetNode<MultiMeshInstance3D>("Projectiles").Multimesh;
+        var shot = effects.Node.GetNode<MultiMeshInstance3D>("drone-grenade").Multimesh;
         var rifleModel = models.Models["infantry-rifleman"];
         var local = rifleModel.Animations["throw"].LaunchLocal!.Value;
         var origin = new Vector3(4, SpriteWorldView.OverlayHeight, 4);
@@ -437,7 +438,71 @@ public partial class MapAuthoringChecks : Node
                 $"Wrong impact response for {sample.Surface}.");
         }
         profiles.Node.Free();
-        GD.Print("OPENRTS_GRENADE_RELEASE:PASS windup, release, arc, cancellation, movement and rifle muzzle");
+        var droneType = catalog.Units.ToList().FindIndex(u => u.Id == "grenade-drone");
+        var dropStyle = effectCatalog.Weapons["drone-dropped-grenade"];
+        Check(dropStyle.AirDrop && !style.AirDrop && dropStyle.ProjectileModel == style.ProjectileModel,
+            "The drone and rifleman should share the grenade mesh with distinct release animations.");
+        using var drops = new SimulationWorld(catalog.Units, 12288, 12288);
+        var drone = drops.AddInitialUnit(droneType, new(6144, 6144, 2048), 1);
+        var poses = new EntityPose[1];
+        var channels = new WeaponPose[1];
+        int AttachedParts()
+        {
+            drops.CopyPoses(poses);
+            drops.CopyWeaponPoses(channels);
+            sprites.Apply(poses, 1, drops.Tick, drops.TickRate, channels);
+            return sprites.Node.GetChildren().OfType<MultiMeshInstance3D>().Sum(n => n.Multimesh.VisibleInstanceCount);
+        }
+        int loaded = AttachedParts();
+        drops.Step([new(1, 0, 1, CommandKind.ForceFire, drone, new(6144, 4700))]);
+        while (drops.ProjectileCount == 0 && drops.Tick < 30) drops.Step();
+        Check(drops.ProjectileCount == 1 && AttachedParts() == loaded - 1, "The released grenade remained attached to the drone.");
+        drops.CopyProjectilePoses(projectiles);
+        var dropped = projectiles[0];
+        var socket = effects.LaunchVisual(droneType, 0, dropped.Departure, dropStyle, Vector3.Down);
+        var center = new Vector3(dropped.Departure.Origin.X, dropped.Departure.Origin.Elevation, dropped.Departure.Origin.Y) / 1024f;
+        var offset = new Vector3(0, 0.298f - 0.159f, -0.315f - 0.149f) * 0.4f;
+        Check(socket is { } anchor && anchor.Center.IsEqualApprox(center + offset + Vector3.Up * SpriteWorldView.OverlayHeight),
+            "The drone release must include both the module and grenade offsets.");
+        effects.Apply(projectiles, 1, drops.Tick, reliefProjection: true);
+        Check(shot.VisibleInstanceCount == 1, "The grenade mesh disappeared at separation.");
+        if (graphics) Check(shot.GetInstanceTransform(0).Origin.IsEqualApprox(socket!.Value.Center),
+            "The visible grenade jumped at separation.");
+        drops.Step([new(drops.Tick + 1, 0, 2, CommandKind.Stop, drone)]);
+        while (drops.Tick < channels[0].ReadyTick) drops.Step();
+        Check(AttachedParts() == loaded, "The drone did not present its remaining grenade after reload.");
+        GD.Print("OPENRTS_GRENADE_RELEASE:PASS hand throw, drone socket, separation and reload");
+
+        int fighter = catalog.Units.ToList().FindIndex(u => u.Id == "fighter");
+        using var pass = new SimulationWorld(catalog.Units, 24576, 24576);
+        var jet = pass.AddInitialUnit(fighter, new(12288, 19456, 5120), 1);
+        var stores = effects.Node.GetNode<MultiMeshInstance3D>("air-missile").Multimesh;
+        void DrawPass()
+        {
+            pass.CopyPoses(poses);
+            pass.CopyWeaponPoses(channels);
+            pass.CopyProjectilePoses(projectiles);
+            effects.Apply(projectiles.AsSpan(0, pass.ProjectileCount), 1, pass.Tick, reliefProjection: true,
+                actors: poses, weapons: channels);
+        }
+        pass.Step([new(1, 0, 1, CommandKind.ForceFire, jet, new(12288, 6144))]);
+        DrawPass();
+        Check(stores.VisibleInstanceCount == 2, "Fighter should carry two ready missiles.");
+        while (pass.ProjectileCount == 0 && pass.Tick < 90) pass.Step();
+        DrawPass();
+        Check(pass.ProjectileCount == 1 && stores.VisibleInstanceCount == 2 && channels[0].NextOutlet == 1,
+            "One wing store must become the airborne missile on the release frame.");
+        var start = projectiles[0].LaunchProjection!.Value.Origin!.Value;
+        var releasePoint = new Vector3(start.X, start.Elevation, start.Y) / 1024f + Vector3.Up * SpriteWorldView.OverlayHeight;
+        if (graphics) Check(stores.GetInstanceTransform(1).Origin.IsEqualApprox(releasePoint),
+            "Fighter missile jumped at release.");
+        pass.Step();
+        DrawPass();
+        var missile = catalog.Units[fighter].Weapon!;
+        var motor = RocketSmokeView.Motor.At(effectCatalog.Weapons[missile.Id], missile, projectiles[0], pass.Tick + 1, pass.TickRate);
+        Check(motor.Exhaust == 0 && motor.SmokeSize == 0 && (!graphics ||
+            stores.GetInstanceTransform(1).Origin.Y < releasePoint.Y), "Fighter missile must fall before ignition.");
+        GD.Print("OPENRTS_AIR_LAUNCH:PASS wing stores, separation and delayed ignition");
     }
 
     private void CheckVisualLayers2D()
@@ -698,6 +763,41 @@ public partial class MapAuthoringChecks : Node
 
         static WorldEvent Hit(int type, long tick, WorldPosition point, bool airborne = false) =>
             new WorldEvent(tick, WorldEventKind.ProjectileImpact, new(1), point, type) { Impact = new(point, Airborne: airborne) };
+    }
+
+    private void CheckInterceptionEffects()
+    {
+        var manifest = GameManifest.Load(ProjectSettings.GlobalizePath("res://content/isometric/game.yaml"));
+        var catalog = manifest.LoadUnits();
+        int defender = catalog.Units.ToList().FindIndex(unit => unit.Id == "mobile-aa");
+        var view = new CombatEffectsView(catalog, EffectCatalog.Load(manifest.Effects));
+        AddChild(view.Node);
+        var effects = view.Node.GetNode<Node3D>("FiringEffects");
+        var debris = effects.GetNode<MultiMeshInstance3D>("ImpactFragments").Multimesh;
+        var clouds = effects.GetNode<MultiMeshInstance3D>("BulletImpacts").Multimesh;
+        var position = new WorldPosition(4096, 4096, 3072);
+        var impact = new WorldEvent(20, WorldEventKind.ProjectileImpact, new(1), position, defender, ProjectileId: 8)
+            { Impact = new(position, Airborne: true) };
+        var destruction = impact with { Kind = WorldEventKind.ProjectileIntercepted, ProjectileId = 7 };
+        try
+        {
+            view.Accept(impact);
+            view.Accept(destruction with { Impact = null });
+            view.Apply([], 0, 20);
+            Check(debris.VisibleInstanceCount == 0 && clouds.VisibleInstanceCount == 1,
+                "An ordinary hit or radar-only report should play the existing impact without debris.");
+
+            view.Clear();
+            view.Accept(impact with { UnitType = -1, Entity = default });
+            view.Accept(destruction with { UnitType = -1, Entity = default });
+            view.Apply([], 0, 28);
+            Check(debris.VisibleInstanceCount == 3 && clouds.VisibleInstanceCount >= 4,
+                "A visible interception must show falling fragments and smoke even if the launcher is concealed.");
+            view.Apply([], 0, 48);
+            Check(debris.VisibleInstanceCount == 0 && clouds.VisibleInstanceCount == 0,
+                "Airborne debris and smoke should expire.");
+        }
+        finally { view.Node.Free(); }
     }
 
     private void CheckShotProfiles(string mod)

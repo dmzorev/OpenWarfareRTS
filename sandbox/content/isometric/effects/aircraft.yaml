@@ -1,8 +1,17 @@
 fighter-missile:
   Inherits: anti-air-missile
+  Effect:
+    -ProjectileTexture:
+    ProjectileModel: res://assets/effects/air-missile.glb
+    AirLaunchDelayTicks: 2
+    Size: 0.185
+    ProjectileEffects: { FlashSize: 0.32, MuzzleSmokeSize: 0.12 }
 
 attack-aircraft-autocannon:
   Inherits: autocanon
+  Effect:
+    -Recoil:
+    SmallArms: { FlashSize: 0.58, FlashSeconds: 0.045, TracerLength: 1.85, TracerSpeed: 68, TracerEvery: 2, FallbackMuzzleHeight: 0 }
 
 tiltrotor-autogun:
   Inherits: rifle
@@ -10,11 +19,22 @@ tiltrotor-autogun:
 
 tiltrotor-missile:
   Inherits: missile
+  Effect:
+    -ProjectileTexture:
+    ProjectileModel: res://assets/effects/air-missile.glb
+    AirLaunchDelayTicks: 0
+    Size: 0.16
+    ProjectileEffects: { FlashSize: 0.32, MuzzleSmokeSize: 0.12 }
 
 bomber-bomb:
   Inherits: cannon
   Effect:
-    Size: 0.30
+    -ProjectileTexture:
+    -Recoil:
+    ProjectileModel: res://assets/effects/aerial-bomb.glb
+    AirDrop: true
+    ShotSound: Throw
+    Size: 0.185
     ImpactSize: 1.15
     ProjectileEffects: { FlashSize: 0, MuzzleSmokeSize: 0, ImpactSmokeSize: 1.45 }
 
@@ -23,4 +43,9 @@ interceptor-missile:
 
 attack-aircraft-rockets:
   Inherits: missile
-  Effect: { ProjectileEffects: { FlashSize: 0.39, MuzzleSmokeSize: 0.14, ExhaustLength: 0.34 } }
+  Effect:
+    -ProjectileTexture:
+    ProjectileModel: res://assets/effects/air-missile.glb
+    AirLaunchDelayTicks: 0
+    Size: 0.145
+    ProjectileEffects: { FlashSize: 0.32, MuzzleSmokeSize: 0.12 }

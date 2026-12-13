@@ -47,4 +47,5 @@ anti-air-missile:
     TravelLimit: 16384
     Damage: 100
     ReloadTicks: 26
+    WindupTicks: 3
     Versus: { Missile: 100 }

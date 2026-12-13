@@ -51,6 +51,7 @@ public partial class Sandbox3D
 
     private void AcceptFiringEvent(WorldEvent value)
     {
+        _firingEffects.AcceptInterception(value);
         if (value.UnitType >= 0 && value.Kind is (WorldEventKind.WeaponFired or WorldEventKind.ProjectileImpact))
         {
             _firingEvents.Add(value);
@@ -85,17 +86,27 @@ public partial class Sandbox3D
             var target = Display(endpoint);
             if (!fired)
             {
+                if (_firingEffects.IsInterception(value)) continue;
                 var incoming = value.ProjectileId > 0 && value.SourcePosition != default
                     ? Display(value.SourcePosition).DirectionTo(target) : Vector3.Zero;
                 _firingEffects.DrawProjectileImpact(target, style, (float)(age / duration), _camera.Basis.Z,
                     FiringEffectsView.SurfaceOf(_combatCatalog, contact), incoming);
                 continue;
             }
+            if (style.AirDrop || style.AirLaunchDelayTicks is > 0) continue;
             var launch = weapon.VerticalLaunchTicks > 0 ? Vector3.Up :
                 weapon.Trajectory == ProjectileTrajectory.Arc || _models[value.UnitType].Barrel is not null
                 ? LaunchDirection(weapon, value.SourcePosition, value.Position) : Vector3.Zero;
             var rack = RackLaunch(value.UnitType, value.Departure);
             var source = rack?.Tail ?? VisualMuzzle(value.UnitType, value.SourcePosition, value.Departure, launch, value.Outlet);
+            if (_models[value.UnitType].Aircraft && _actors.TryGetValue(value.Entity, out var carrier) &&
+                _combatCatalog.Units[value.UnitType].Weapons[value.Mount].Outlets is { } sockets)
+            {
+                var socket = sockets[value.Outlet];
+                source = carrier.Node.Transform * (new Vector3(-socket.Right, socket.Height, socket.Forward) / CellSize);
+                launch = carrier.Node.Basis.Z;
+                if (!smallArms) source -= launch * (float)style.Size;
+            }
             if (smallArms)
             {
                 if (contact is { UnitType: not null, Airborne: false }) target.Y += 0.65f;
@@ -114,6 +125,7 @@ public partial class Sandbox3D
         }
         if (write < _firingEvents.Count) _firingEvents.RemoveRange(write, _firingEvents.Count - write);
         _battleTraces.Apply(frame.BaseGrid ?? frame.Grid, frame, frame.Tick, alpha, frame.TickRate, _camera.Basis.Z);
+        _firingEffects.DrawInterceptions(time, frame.TickRate, _camera.Basis.Z, frame);
         _firingEffects.Publish();
     }
 
@@ -122,6 +134,19 @@ public partial class Sandbox3D
         _projectiles.Clear();
         _lightRockets.Clear();
         foreach (var mesh in _missileModels.Values) mesh.Batch.Clear();
+        foreach (ref readonly var pose in frame.Poses)
+        {
+            if (!pose.Flight.Airborne || !_models[pose.UnitType].WingStores || !_actors.TryGetValue(pose.Id, out var actor)) continue;
+            foreach (var channel in frame.Weapons.Slice(pose.WeaponOffset, pose.WeaponCount))
+            {
+                var style = _weaponEffects[pose.UnitType][channel.Mount].Style;
+                if (!style.AirLaunchDelayTicks.HasValue) continue;
+                var carrier = actor.Node.Transform;
+                carrier.Basis *= new Basis(Vector3.Up, Mathf.Pi);
+                ProjectileMesh.AirStores(_missileModels[style.ProjectileModel!], (float)style.Size,
+                    carrier, pose.Flight, channel, _combatCatalog.Units[pose.UnitType].Weapons[channel.Mount]);
+            }
+        }
         if (frame.Tick < _lastExhaustTick) _rocketSmoke.Clear();
         bool emitSmoke = frame.Tick != _lastExhaustTick;
         _lastExhaustTick = frame.Tick;
@@ -131,6 +156,13 @@ public partial class Sandbox3D
             var from = Display(shot.Previous);
             var to = Display(shot.Current);
             var launch = Vector3.Zero;
+            if (style.AirDrop && shot.LaunchProjection is { Origin: { } release } && shot.Departure.Tick > 0)
+            {
+                var drop = DropPose(shot, Display(release), from, to, alpha, time, weapon.Projectile == ProjectileKind.Grenade);
+                var model = _missileModels[style.ProjectileModel!];
+                model.Batch.Add(drop.Origin, Vector3.One * ((float)style.Size / model.HalfLength), drop.Basis, Colors.White);
+                continue;
+            }
             (Vector3 Center, Vector3 Tail, Vector3 Direction)? rack = null;
             if (shot.LaunchProjection is { PreviousWeight: > 0, Origin: { } origin } anchor && shot.Departure.Tick > 0)
             {
@@ -141,7 +173,17 @@ public partial class Sandbox3D
                 from += offset * anchor.PreviousWeight;
                 to += offset * anchor.CurrentWeight;
             }
+            if (style.AirLaunchDelayTicks is int delay && _combatCatalog.Units[shot.UnitType].Flight is { } flight)
+                ProjectileMesh.Separate(shot, delay, weapon.ProjectileSpeed, flight, frame.Tick, ref from, ref to);
             var forward = from.DirectionTo(to);
+            if (style.AirLaunchDelayTicks.HasValue && shot.Departure.Tick == frame.Tick &&
+                shot.LaunchProjection is { Origin: { } socket } && _actors.TryGetValue(shot.Departure.Source, out var carrier))
+            {
+                var body = shot.Departure.BodyFacing;
+                var local = (Display(socket) - Display(shot.Departure.Origin)).Rotated(Vector3.Up, -Mathf.Atan2(body.X, body.Y));
+                from = to = carrier.Node.Transform * local;
+                forward = carrier.Node.Basis.Z;
+            }
             if (rack is { } departure)
             {
                 if (forward == Vector3.Zero && frame.Tick == shot.Departure.Tick) forward = departure.Direction;
@@ -181,6 +223,23 @@ public partial class Sandbox3D
         _lightRockets.Publish();
         foreach (var mesh in _missileModels.Values) mesh.Batch.Publish();
         _rocketSmoke.Publish(time, frame);
+    }
+
+    private Transform3D DropPose(in ProjectilePose shot, Vector3 origin, Vector3 previous, Vector3 current,
+        float alpha, double time, bool tumble)
+    {
+        var departure = shot.Departure;
+        if (time < departure.Tick + 1 && _actors.TryGetValue(departure.Source, out var actor) &&
+            actor.Payload is { } payload)
+            return payload.GlobalTransform.Orthonormalized();
+
+        var body = departure.BodyFacing;
+        var heading = new Basis(Vector3.Up, Mathf.Atan2(body.X, body.Y) + Mathf.Pi);
+        var socket = Display(departure.Origin) + heading * _models[shot.UnitType].PayloadOffset;
+        var anchor = shot.LaunchProjection!.Value;
+        previous += (socket - origin) * anchor.PreviousWeight;
+        current += (socket - origin) * anchor.CurrentWeight;
+        return ProjectileMesh.Drop(shot, socket, previous, current, alpha, time, tumble);
     }
 
     private (Vector3 Center, Vector3 Tail, Vector3 Direction)? RackLaunch(int type, ProjectileDeparture departure)

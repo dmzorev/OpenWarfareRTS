@@ -6,6 +6,7 @@ namespace OpenWarfareRTS.Godot.Rendering;
 
 internal sealed class TerrainSurface
 {
+    internal delegate void CliffBuilder(int x, int y, Action<Vector3, Vector3, Vector3, Color> triangle);
     private readonly record struct Face(Vector3 A, Vector3 B, Vector3 C, int Cell);
     private sealed record FaceGroup(Aabb Bounds, int Start, int End, FaceGroup? Left = null, FaceGroup? Right = null);
     private readonly NavigationGrid _grid;
@@ -14,7 +15,8 @@ internal sealed class TerrainSurface
     public ArrayMesh Mesh { get; }
 
     public TerrainSurface(NavigationGrid grid, Func<int, int, Texture2D?>? textureAt = null, Texture2D? cliff = null,
-        Func<int, int, Texture2D?>? upperTextureAt = null, Func<int, int, int?>? visualElevationAt = null)
+        Func<int, int, Texture2D?>? upperTextureAt = null, Func<int, int, int?>? visualElevationAt = null,
+        CliffBuilder? buildCliff = null, bool closeHeightGaps = false)
     {
         _grid = grid;
         int size = grid.CellSize;
@@ -42,15 +44,21 @@ internal sealed class TerrainSurface
                         raised && !rising ? new Color("#c3cdaf") : Colors.White;
                     var surface = Surface(texture);
                     if (grid.IsCliff(cell))
-                        CliffCell(x, y, left, top, grid.SurfaceAt(cell).Elevation, surface, color);
+                    {
+                        if (buildCliff is null) CliffCell(x, y, left, top, grid.SurfaceAt(cell).Elevation, surface, color);
+                        else buildCliff(x, y, RockFace);
+                    }
                     else if (cut == default)
                     {
                         var a = Vertex(cell, left, top);
                         var b = Vertex(cell, right, top);
                         var c = Vertex(cell, left, bottom);
                         var d = Vertex(cell, right, bottom);
+                        // Blend lighting across adjoining ramp planes only. Rocks keep their fractured edges.
+                        if (buildCliff is not null) surface.SetSmoothGroup(0);
                         Add(surface, a, b, c, cell, color);
                         Add(surface, b, d, c, cell, color);
+                        if (buildCliff is not null) surface.SetSmoothGroup(uint.MaxValue);
                     }
                     else
                     {
@@ -78,9 +86,8 @@ internal sealed class TerrainSurface
                                 upper && upperTexture is not null ? Colors.White : color);
                         }
                     }
-                    // Water in the bridge lab is a visual plane below its navigation surface.
-                    if (x + 1 < grid.Width) JoinVisualOverride(cell, cell + 1, right, top, right, bottom);
-                    if (y + 1 < grid.Height) JoinVisualOverride(cell, cell + grid.Width, left, bottom, right, bottom);
+                    if (x + 1 < grid.Width) JoinEdges(cell, cell + 1, right, top, right, bottom);
+                    if (y + 1 < grid.Height) JoinEdges(cell, cell + grid.Width, left, bottom, right, bottom);
                 }
             if (hasUntextured) Finish(untextured);
             if (hasCliffs && untexturedCliffs is not null) Finish(untexturedCliffs);
@@ -95,10 +102,23 @@ internal sealed class TerrainSurface
 
         Vector3 Vertex(int cell, int x, int y) => VertexAt(x, y, visualElevations?[cell] ?? grid.SurfaceElevationAt(cell, x, y));
         static Vector3 VertexAt(int x, int y, int elevation) => new Vector3(x, elevation, y) / WorldPosition.UnitsPerCell;
-        void JoinVisualOverride(int cell, int neighbor, int x0, int y0, int x1, int y1)
+        // Detailed cliffs and the picking index consume exactly the same triangles.
+        void RockFace(Vector3 a, Vector3 b, Vector3 c, Color tint)
         {
-            if (visualElevations?[cell] is null && visualElevations?[neighbor] is null ||
-                grid.IsCliff(cell) || grid.IsCliff(neighbor)) return;
+            hasUntextured = true;
+            Add(untextured, a, b, c, -1, tint);
+        }
+
+        void JoinEdges(int cell, int neighbor, int x0, int y0, int x1, int y1)
+        {
+            // Authored plateaus can also end directly at lower ground between two cliff cells.
+            if (visualElevations?[cell] is null && visualElevations?[neighbor] is null)
+            {
+                if (!closeHeightGaps) return;
+                if (grid.SurfaceAt(cell).Elevation == grid.SurfaceAt(neighbor).Elevation &&
+                    grid.SurfaceRiseAt(cell) == default && grid.SurfaceRiseAt(neighbor) == default) return;
+            }
+            if (grid.IsCliff(cell) || grid.IsCliff(neighbor)) return;
             AddCliff(Vertex(cell, x0, y0), Vertex(cell, x1, y1), Vertex(neighbor, x0, y0), Vertex(neighbor, x1, y1));
         }
 
@@ -339,10 +359,11 @@ internal sealed class TerrainSurface
     internal WorldPosition? Pick(Camera3D camera, Vector2 pixel, out float depthSquared) =>
         Pick(camera, pixel, out depthSquared, out _);
 
-    internal WorldPosition? Pick(Camera3D camera, Vector2 pixel, out float depthSquared, out Vector3 hit)
+    internal WorldPosition? Pick(Camera3D camera, Vector2 pixel, out float depthSquared, out Vector3 hit) =>
+        PickRay(camera.ProjectRayOrigin(pixel), camera.ProjectRayNormal(pixel), out depthSquared, out hit);
+
+    internal WorldPosition? PickRay(Vector3 origin, Vector3 direction, out float depthSquared, out Vector3 hit)
     {
-        var origin = camera.ProjectRayOrigin(pixel);
-        var direction = camera.ProjectRayNormal(pixel);
         float nearest = float.PositiveInfinity;
         Vector3 nearestPoint = default;
         int cell = -1;

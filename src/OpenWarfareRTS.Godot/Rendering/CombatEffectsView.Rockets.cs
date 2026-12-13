@@ -12,18 +12,29 @@ public sealed partial class CombatEffectsView
     private readonly RocketSmokeView _smoke = new();
     private long _lastSmokeTick = -1;
 
-    private void ApplyMountedRockets(ReadOnlySpan<EntityPose> actors, ReadOnlySpan<WeaponPose> weapons, long tick, float alpha, Vector3 eye)
+    private void ApplyMountedRockets(ReadOnlySpan<EntityPose> actors, ReadOnlySpan<WeaponPose> weapons, long tick, float alpha, Vector3 eye, bool relief, float surface)
     {
         foreach (var actor in actors)
         {
             var mounts = _units.Units[actor.UnitType].Weapons;
             foreach (var channel in weapons.Slice(actor.WeaponOffset, actor.WeaponCount))
             {
-                if (channel.Reloading) continue;
+                if (channel.Reloading && !actor.Flight.Airborne) continue;
                 var weapon = mounts[channel.Mount].Weapon;
                 if (weapon.Effect == WeaponEffect.Designate) continue;
                 var style = Style(actor.UnitType, channel.Mount);
-                if (style.MountedRocket is not { } mount) continue;
+                if (style.AirLaunchDelayTicks.HasValue)
+                {
+                    var centerPoint = Position(actor.Previous).Lerp(Position(actor.Current), alpha);
+                    if (!relief && _units.Units[actor.UnitType].Flight?.Mode == FlightMode.Hover)
+                        centerPoint.Z -= SpriteWorldView.HoverLift(centerPoint.Y - _overlayOffset.Y, surface);
+                    var body = actor.Presentation;
+                    float yaw = SpriteWorldView.Angle(body.PreviousBodyFacing, body.BodyFacing, alpha);
+                    ProjectileMesh.AirStores(_projectileModels[style.ProjectileModel!], (float)style.Size,
+                        new(new Basis(Vector3.Up, -yaw), centerPoint), actor.Flight, channel, mounts[channel.Mount]);
+                    continue;
+                }
+                if (channel.Reloading || style.MountedRocket is not { } mount) continue;
                 float phase = channel.WindupEndTick > 0 && weapon.WindupTicks > 0
                     ? Mathf.SmoothStep(0, 1, 1 - (channel.WindupEndTick - tick - alpha) / weapon.WindupTicks) : 0;
                 var view = actor.Presentation;

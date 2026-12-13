@@ -29,3 +29,82 @@ scud:
     Mounts:
       main: { Weapon: ballistic-missile }
   Presentation: { Name: Пусковая баллистической ракеты }
+
+lab-air-defense:
+  Inherits: mlrs
+  Armaments:
+    Mounts:
+      main: { Weapon: lab-interceptor, TurnRate: 112 }
+  Presentation: { Name: Пусковая ПВО }
+
+bomber:
+  Inherits: fighter
+  Aircraft: { Speed: 200, MinimumSpeed: 144, Ammo: 2 }
+  Armaments:
+    Mounts:
+      main: { Weapon: bomber-bomb, FireWhileMoving: true }
+  Presentation: { Model: bomber, Animations: [idle, move, fire], Name: Бомбардировщик }
+
+grenade-drone:
+  Inherits: tiltrotor
+  Aircraft: { CruiseAltitude: 2304, Ammo: 2, Categories: [air, drone] }
+  Armaments:
+    Mounts:
+      main: { Weapon: drone-dropped-grenade, FireWhileMoving: true }
+  Presentation: { Model: quad-drone-grenade, Animations: [idle, move, fire], Name: Дрон с гранатами }
+
+lab-fighter:
+  Inherits: fighter
+  Aircraft: { Speed: 256, MinimumSpeed: 160, TurnRate: 12, CruiseAltitude: 5120, VerticalSpeed: 160, Ammo: 6 }
+  Armaments:
+    Mounts:
+      main:
+        Weapon: fighter-missile
+        FireWhileMoving: true
+        Outlets:
+          - { Offset: [-480, 40, 130], BodyRelative: true }
+          - { Offset: [480, 40, 130], BodyRelative: true }
+  Presentation: { Animations: [idle, move, fire] }
+
+interceptor:
+  Inherits: lab-fighter
+  Aircraft: { Speed: 320, MinimumSpeed: 176, TurnRate: 16 }
+  Armaments:
+    Mounts:
+      main:
+        Weapon: interceptor-missile
+        FireWhileMoving: true
+        Outlets:
+          - { Offset: [-690, 30, 160], BodyRelative: true }
+          - { Offset: [690, 30, 160], BodyRelative: true }
+  Presentation: { Model: interceptor, Name: Перехватчик }
+
+attack-aircraft:
+  Inherits: lab-fighter
+  Aircraft: { Speed: 224, MinimumSpeed: 152, Ammo: 20, AttackAltitude: 2304 }
+  Armaments:
+    Mounts:
+      main:
+        Weapon: attack-aircraft-rockets
+        FireWhileMoving: true
+        Outlets:
+          - { Offset: [-760, 80, 190], BodyRelative: true }
+          - { Offset: [760, 80, 190], BodyRelative: true }
+      cannon:
+        Weapon: attack-aircraft-autocannon
+        FireWhileMoving: true
+        Outlets: [{ Offset: [0, 1157, 325], BodyRelative: true }]
+  Presentation: { Model: attack-aircraft, Name: A-10 Thunderbolt II }
+
+missile-tiltrotor:
+  Inherits: tiltrotor
+  Aircraft: { Ammo: 8 }
+  Armaments:
+    Mounts:
+      main:
+        Weapon: tiltrotor-missile
+        FireWhileMoving: true
+        Outlets:
+          - { Offset: [-820, 573, 551], BodyRelative: true }
+          - { Offset: [820, 573, 551], BodyRelative: true }
+  Presentation: { Model: missile-tiltrotor, Animations: [idle, move, fire], Name: Ракетный конвертоплан }

@@ -73,7 +73,7 @@ public sealed partial class CombatEffectsView
             AddProjectileLight(new Vector3(-54, -38, 0), 0.9f);
             AddProjectileLight(new Vector3(-29, 136, 0), 0.45f);
         }
-        _hasMountedRockets = effects.Weapons.Values.Any(style => style.MountedRocket is not null);
+        _hasMountedRockets = effects.Weapons.Values.Any(style => style.MountedRocket is not null || style.AirLaunchDelayTicks.HasValue);
         if (effects.Weapons.Values.Any(style => style.SmallArms is not null || style.ProjectileEffects is not null))
         {
             _firingEffects = new(dynamicLights: false);
@@ -88,6 +88,7 @@ public sealed partial class CombatEffectsView
     }
     public void Accept(WorldEvent value)
     {
+        _firingEffects?.AcceptInterception(value);
         if (value.UnitType >= 0 && value.Kind is (WorldEventKind.WeaponFired or WorldEventKind.ProjectileImpact))
         {
             _events.Add(value);
@@ -111,6 +112,7 @@ public sealed partial class CombatEffectsView
         _recoilShots.Clear();
         Damage.Clear();
         _battleTraces.Clear();
+        _firingEffects?.ClearInterceptions();
         _smoke.Clear();
         _bubbleTrail.Clear();
         _lastSmokeTick = -1;
@@ -130,7 +132,9 @@ public sealed partial class CombatEffectsView
         _lastSmokeTick = tick;
         double time = (double)tick + alpha;
         var eye = cameraBack ?? Vector3.Up;
-        if (_hasMountedRockets) ApplyMountedRockets(actors, weapons, tick, alpha, eye);
+        _workSources.Clear();
+        bool sourcesLoaded = false;
+        if (_hasMountedRockets) ApplyMountedRockets(actors, weapons, tick, alpha, eye, reliefProjection, flightSurface);
         foreach (var shot in shots)
         {
             var weapon = _units.Units[shot.UnitType].Weapons[shot.Mount].Weapon;
@@ -139,7 +143,19 @@ public sealed partial class CombatEffectsView
             var previous = Position(shot.Previous);
             float heading = MathF.Atan2(shot.Facing.X, shot.Facing.Y);
             var projection = shot.Projection;
-            if (!reliefProjection && projection.Hover != HoverEndpoints.None)
+            bool release = shot.LaunchProjection is { Origin: not null } && shot.Departure.Tick > 0;
+            bool visibleDrop = style.AirDrop && release;
+            bool airLaunch = style.AirLaunchDelayTicks.HasValue && release;
+            if (style.AirLaunchDelayTicks is int delay && _units.Units[shot.UnitType].Flight is { } flight)
+                ProjectileMesh.Separate(shot, delay, weapon.ProjectileSpeed, flight, tick, ref previous, ref current);
+            if (!reliefProjection && (visibleDrop || airLaunch) && _units.Units[shot.UnitType].Flight?.Mode == FlightMode.Hover)
+            {
+                var drop = shot.LaunchProjection!.Value;
+                float lift = SpriteWorldView.HoverLift(shot.Departure.Origin.Elevation / 1024f, flightSurface);
+                previous.Z -= lift * drop.PreviousWeight;
+                current.Z -= lift * drop.CurrentWeight;
+            }
+            else if (!reliefProjection && projection.Hover != HoverEndpoints.None)
             {
                 var destination = Position(projection.Destination);
                 float sourceLift = Lift(projection.LaunchElevation, HoverEndpoints.Source, projection.Hover, flightSurface);
@@ -159,6 +175,7 @@ public sealed partial class CombatEffectsView
                 forward = weapon.VerticalLaunchTicks > 0 && tick <= shot.Departure.Tick + weapon.VerticalLaunchTicks
                     ? Vector3.Up : new(MathF.Sin(heading), 0, MathF.Cos(heading));
             bool handThrown = weapon.Projectile == ProjectileKind.Grenade && LaunchAnimation(shot.UnitType, shot.Mount)?.LaunchLocal is not null;
+            Vector3? dropSocket = visibleDrop ? Position(shot.Departure.Origin) : null;
             if (shot.LaunchProjection is { PreviousWeight: > 0 } anchor &&
                 LaunchVisual(shot.UnitType, shot.Mount, shot.Departure, style, forward) is { } launch)
             {
@@ -167,6 +184,7 @@ public sealed partial class CombatEffectsView
                     Vector3.Up * (launch.Center.Y - _overlayOffset.Y - anchor.HeightAboveActor / 1024f);
                 previous += offset * anchor.PreviousWeight;
                 current += offset * anchor.CurrentWeight;
+                if (dropSocket.HasValue) dropSocket = launch.Center;
                 var tangent = previous.DirectionTo(current);
                 if (tangent != Vector3.Zero)
                     forward = anchor.Origin.HasValue && tick == shot.Departure.Tick + 1 && style.MountedRocket is not null
@@ -186,7 +204,25 @@ public sealed partial class CombatEffectsView
             }
             var point = previous.Lerp(current, alpha);
             float size = (float)style.Size;
-            if (style.ProjectileModel is not null || style.ProjectileTexture is not null) ProjectileVisual(style, point, forward, eye);
+            if ((visibleDrop || airLaunch) && shot.Departure.Tick == tick && alpha < 1 && !actors.IsEmpty)
+            {
+                if (!sourcesLoaded)
+                {
+                    foreach (ref readonly var actor in actors)
+                        if (actor.Flight.Airborne) _workSources[actor.Id] = actor;
+                    sourcesLoaded = true;
+                }
+                if (_workSources.TryGetValue(shot.Departure.Source, out var carrier))
+                    point += (Position(carrier.Previous) - Position(carrier.Current)) * (1 - alpha);
+            }
+            if (dropSocket is { } socket && style.ProjectileModel is { } path)
+            {
+                var drop = ProjectileMesh.Drop(shot, socket, previous, current, alpha, time, weapon.Projectile == ProjectileKind.Grenade);
+                drop.Origin += point - previous.Lerp(current, alpha);
+                var (mesh, halfLength) = _projectileModels[path];
+                mesh.Add(drop.Origin, Vector3.One * (size / halfLength), drop.Basis, Colors.White);
+            }
+            else if (style.ProjectileModel is not null || style.ProjectileTexture is not null) ProjectileVisual(style, point, forward, eye);
             else _rounds.Add(point, new(size, size, handThrown ? size : size * 1.7f), PitchBasis(forward, eye), Color(style.Color));
             if (style.BubbleTrail)
             {
@@ -210,8 +246,6 @@ public sealed partial class CombatEffectsView
         }
         _smoke.Publish(time, observation);
         PublishBubbles(time, observation);
-        _workSources.Clear();
-        bool sourcesLoaded = false;
         int write = 0;
         for (int read = 0; read < _events.Count; read++)
         {
@@ -238,7 +272,7 @@ public sealed partial class CombatEffectsView
             var endpoint = contact?.Position ?? value.Position;
             if (fired)
             {
-                if (weapon.ConsumesSource || style.BubbleTrail) continue;
+                if (weapon.ConsumesSource || style.BubbleTrail || style.AirDrop || style.AirLaunchDelayTicks is > 0) continue;
                 if (weapon.Projectile == ProjectileKind.Grenade &&
                     LaunchAnimation(value.UnitType, value.Mount)?.LaunchLocal is not null)
                     continue;
@@ -261,6 +295,12 @@ public sealed partial class CombatEffectsView
                 {
                     source = style.MountedRocket is null ? launch.Center : launch.Center - launch.Direction * (float)style.Size;
                     direction = launch.Direction;
+                }
+                else if (style.AirLaunchDelayTicks.HasValue && value.Departure.Tick > 0)
+                {
+                    var body = value.Departure.BodyFacing;
+                    direction = new Vector3(body.X, 0, body.Y).Normalized();
+                    source -= direction * (float)style.Size;
                 }
                 else if (smallArms) source.Y += (float)style.SmallArms!.FallbackMuzzleHeight;
                 if (!reliefProjection) source.Z -= Lift(sourcePoint.Elevation, HoverEndpoints.Source, value.Hover, flightSurface);
@@ -291,6 +331,7 @@ public sealed partial class CombatEffectsView
             }
             else
             {
+                if (_firingEffects?.IsInterception(value) == true) continue;
                 float size = (float)style.ImpactSize * (0.3f + phase);
                 var target = Position(endpoint);
                 if (!reliefProjection) target.Z -= Lift(endpoint.Elevation, HoverEndpoints.Target, value.Hover, flightSurface);
@@ -305,6 +346,7 @@ public sealed partial class CombatEffectsView
         }
         if (write < _events.Count) _events.RemoveRange(write, _events.Count - write);
         _battleTraces.Apply(traceGround ?? observation?.BaseGrid ?? ground ?? observation?.Grid, observation, tick, alpha, tickRate, eye);
+        _firingEffects?.DrawInterceptions(time, tickRate, eye, observation, _overlayOffset);
         _firingEffects?.Publish();
         _rounds.Publish(); _beams.Publish(); _impacts.Publish();
         foreach (var sprite in _projectileSprites.Values) sprite.Batch.Publish();

@@ -20,6 +20,7 @@ salvo-rocket:
 
 cruise-missile:
   Weapon:
+    Interceptable: { Health: 75, Armor: Missile, Categories: [munition] }
     Projectile: Missile
     Trajectory: Cruise
     TrajectoryHeight: 1536
@@ -36,6 +37,7 @@ cruise-missile:
 
 ballistic-missile:
   Weapon:
+    Interceptable: { Health: 125, Armor: Missile, Categories: [munition] }
     Projectile: Missile
     Trajectory: Ballistic
     TrajectoryHeight: 5120
@@ -50,3 +52,71 @@ ballistic-missile:
     ReloadTicks: 220
     WindupTicks: 26
     Damage: 265
+
+lab-interceptor:
+  Weapon:
+    Projectile: Missile
+    SpatialTrajectory: true
+    TrackRadar: true
+    MinimumContact: Contact
+    Targets: [munition]
+    Range: 8192
+    AcquireRange: 8192
+    TravelLimit: 13500
+    Speed: 540
+    ReloadTicks: 11
+    WindupTicks: 3
+    Damage: 80
+
+bomber-bomb:
+  Weapon:
+    Projectile: Cannon
+    SpatialTrajectory: true
+    Range: 6144
+    Speed: 330
+    TravelLimit: 12288
+    SplashRadius: 1152
+    Burst: 2
+    BurstIntervalTicks: 5
+    Damage: 125
+    ReloadTicks: 35
+    WindupTicks: 0
+
+drone-dropped-grenade:
+  Weapon:
+    Projectile: Grenade
+    SpatialTrajectory: true
+    Range: 3072
+    Speed: 190
+    SplashRadius: 1024
+    Damage: 35
+    ReloadTicks: 28
+    WindupTicks: 0
+
+fighter-missile:
+  Weapon:
+    Projectile: Missile
+    SpatialTrajectory: true
+    Targets: [ground, air]
+    Range: 7168
+    AcquireRange: 8192
+    Speed: 640
+    TravelLimit: 24576
+    Damage: 70
+    ReloadTicks: 8
+    WindupTicks: 0
+
+interceptor-missile:
+  Inherits: fighter-missile
+  Weapon: { Range: 11264, AcquireRange: 11264, Targets: [air, munition], MinimumContact: Contact, TrackRadar: true }
+
+tiltrotor-missile:
+  Inherits: fighter-missile
+  Weapon: { Damage: 40, ReloadTicks: 10 }
+
+attack-aircraft-rockets:
+  Inherits: fighter-missile
+  Weapon: { Range: 6168, Targets: [ground], Burst: 4, BurstIntervalTicks: 2, Damage: 60, SplashRadius: 120, ReloadTicks: 28 }
+
+attack-aircraft-autocannon:
+  Weapon: { Range: 4864, AcquireRange: 8192, Targets: [ground], Burst: 6, BurstIntervalTicks: 1, ReloadTicks: 22, WindupTicks: 0, Damage: 10 }
