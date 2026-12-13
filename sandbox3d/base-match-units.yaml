@@ -8,6 +8,7 @@
       "=": { Traverse: true, CanStop: true, Targetable: false }
 
 match-depot:
+  QuickSelector: { Type: Supply }
   Inherits: ^match-building
   Supply: { Role: Depot }
   Footprint: { Rows: ["###", "==="] }
@@ -41,6 +42,7 @@ match-truck:
   Presentation: { Model: supply-truck, Name: Грузовик снабжения }
 
 match-engineer:
+  QuickSelector: { Type: Builders }
   Inherits: engineer
   Vision: { Radius: 7168 }
   Targetable: { Categories: [ground, mechanical] }
@@ -63,6 +65,7 @@ match-engineer:
   Presentation: { Model: engineer, Name: Инженер }
 
 match-barracks:
+  QuickSelector: { Type: Barracks }
   Inherits: ^match-building
   Buildable: { Ticks: 40, Cost: 48, Kind: PlaceBuilding }
   Footprint: { Rows: ["###", "#=#"] }
@@ -91,6 +94,7 @@ match-sniper:
   Buildable: { Ticks: 30, Cost: 24 }
 
 match-workshop:
+  QuickSelector: { Type: Factory }
   Inherits: ^match-building
   Buildable: { Ticks: 36, Cost: 32, Kind: PlaceBuilding, PlacementRadius: 14336 }
   Footprint: { Rows: ["####", "####", "===="] }

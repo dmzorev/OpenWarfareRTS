@@ -79,47 +79,28 @@ public partial class Sandbox3D
                 };
             return;
         }
-        if (contextual && ContextHarvest(target) is not null)
+        bool forceMove = Input.IsPhysicalKeyPressed(Key.Ctrl);
+        if (contextual && !forceMove && ContextHarvest(target) is not null)
         {
             _overlay.Cursor = RtsCursor.Harvest;
             return;
         }
-        if (contextual && Assistants(target, point, out _).Length != 0)
+        if (contextual && !forceMove && Assistants(target, point, out _).Length != 0)
         {
             _overlay.Cursor = RtsCursor.Build;
             return;
         }
-        var order = ResolveOrder(target, point, contextual);
-        if (order is { Action: UnitActionKind.Attack })
-        {
-            _overlay.Cursor = RtsCursor.Attack;
-            return;
-        }
-        if (contextual && OwnsActor(target) && !HasRallyProducer())
-        {
+        var order = ResolveOrder(target, point, forceMove);
+        if (action == UnitActionKind.Move && HasRallyProducer() && point.HasValue)
+            _overlay.Cursor = RtsCursor.Rally;
+        else if (contextual && OwnsActor(target) && order is not { Kind: UnitActionKind.Repair })
             _overlay.Cursor = RtsCursor.Select;
-            return;
-        }
-        if (order is null)
-        {
-            if (action == UnitActionKind.Move && !HasRallyProducer() && CanIssueOrder(action))
-                _overlay.Cursor = RtsCursor.BlockedMove;
-            else if (_selection.Count != 0 || !contextual)
-                _overlay.Cursor = RtsCursor.Unavailable;
-            else if (target != default)
-                _overlay.Cursor = RtsCursor.Inspect;
-            return;
-        }
-
-        _overlay.Cursor = GroundCursor(action);
+        else if (_selection.Count == 0 && contextual)
+            _overlay.Cursor = target == default ? RtsCursor.Default : RtsCursor.Inspect;
+        else if (order is { } aim)
+            _overlay.Cursor = Orders.Cursor(aim);
+        else if (action == UnitActionKind.Move && CanIssueOrder(action))
+            _overlay.Cursor = RtsCursor.BlockedMove;
+        else _overlay.Cursor = RtsCursor.Unavailable;
     }
-
-    private RtsCursor GroundCursor(UnitActionKind action) => action switch
-    {
-        UnitActionKind.AttackMove => RtsCursor.AttackMove,
-        UnitActionKind.ForceFire => RtsCursor.ForceFire,
-        UnitActionKind.Patrol => RtsCursor.Patrol,
-        UnitActionKind.Defend => RtsCursor.Defend,
-        _ => !HasRallyProducer() ? RtsCursor.Move : RtsCursor.Rally
-    };
 }

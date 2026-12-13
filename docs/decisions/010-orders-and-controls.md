@@ -76,3 +76,53 @@ RtsOverlay рисует анимированные векторные курсо
 Partial-файлы SimulationWorld остаются одним типом OpenWarfareRTS.Core, независимо от каталога. GlobalUsings проектов явно связывают подпространства. Локальные потребители обновлены; импорт MIT-библиотеки DeclarativeContent не менялся. Версии: direct hash 4, navigation hash 8, UnitCatalog fingerprint 4.
 
 Дополнение этапа 011: сценарии перенесены в sandbox/Scenarios (OpenWarfareRTS.Samples); минимальный hitscan заменён [системой оружия и снарядов](011-weapons-and-projectiles.md). Форматы и численные отчёты этого документа исторические.
+
+## Общий интерфейс и замена правил
+
+14 декабря 2026 года. Оба Godot-хоста подключают исходники из [Controls](../../src/OpenWarfareRTS.Godot/Controls). В локальных матчах [TerminalHud](../../src/OpenWarfareRTS.Godot/Controls/TerminalHud.cs) создаёт дерево элементов, управляет компоновкой и принимает портрет и кнопки навигации от игры. `QuickSelector` хранит номера и временный выбор производителей. `TerminalQueue` группирует заказы и обрабатывает отмену. `ActionAvailability` копирует данные кадра об оружии, перезарядке и энергии вместе с позами того же наблюдателя. Хост подставляет изображения, отображаемые данные, обработчики специфических действий и проекцию.
+
+### От кнопки до команды
+
+1. Хост реализует `IOrderView` и создаёт [OrderActions](../../src/OpenWarfareRTS.Godot/Controls/OrderActions.cs). Адаптер отвечает за доступные позы, владельца, союзников, поверхность и отправку команды. Результат попадания луча в модель или изометрического выбора передаётся как `EntityPose?` и `WorldPosition?`.
+2. Кнопка или клавиша активирует действие. `RequiresTarget` разделяет немедленное исполнение и наведение. `Resolve` вызывает `OnActor` или `OnGround`. Допустима передача другому действию, например M по объекту даёт Follow. Обычная ПКМ по союзнику не включает Follow.
+3. `Supports` и `CanTarget` проверяются и для курсора, и при отправке. Курсору достаточно первого подходящего адресата. При клике собираются все подходящие адресаты в стабильном порядке. `DestinationPreview` показывает поправку движения на поверхности карты. Симуляция заново проверяет приказ при активации, в том числе после ожидания в очереди.
+4. Игра может заменить клиентское поведение через `OrderActions.Register`. Специальные действия на контактах радара, посадка, транспорт и проекты строительства сохраняют отдельные пути ввода там, где они поддерживаются.
+
+### Исполнение и боевые режимы
+
+[OrderHandler](../../src/OpenWarfareRTS.Gameplay/Orders/OrderHandler.cs) принимает краткоживущий контекст `SimulationWorld.OrderExecution`. `StartAt` получает точку, `StartOn` получает ID объекта, `Advance` исполняет активный приказ на тике. По умолчанию неподдерживаемая цель отклоняется. Проверки должны предшествовать изменению движения. Состояние юнита остаётся в компонентах. Мир отвечает за общие ограничения, очередь, возобновление и фиксацию принятого приказа. Встроенный обработчик доступен через `OrderHandler.BuiltIn(kind)`.
+
+Например, для игры с охраной только точек и отдельным режимом без преследования можно задать следующие правила.
+
+```csharp
+sealed class GuardPostsOnly : OrderHandler
+{
+    private static readonly OrderHandler Guard = BuiltIn(UnitActionKind.Defend);
+
+    public override bool StartAt(in SimulationWorld.OrderExecution actor, WorldPosition point) =>
+        Guard.StartAt(actor, point);
+
+    public override void Advance(in SimulationWorld.OrderExecution actor) => Guard.Advance(actor);
+}
+```
+
+```csharp
+const UnitStance sentry = (UnitStance)16;
+var stances = CombatStances.Standard.With(sentry, new(Pursuit.None, AutomaticFire.Engage));
+var mechanics = new GameplayMechanics
+{
+    Stances = stances,
+    Orders = new Dictionary<UnitActionKind, GameplayRegistration<OrderHandler>>
+    {
+        [UnitActionKind.Defend] = new("example.guard-posts", 1, () => new GuardPostsOnly())
+    }
+};
+```
+
+Передайте `mechanics` в `SimulationWorld.CreateWithMechanics`. Для соответствующего курсора переопределите клиентский `OrderAction` охраны и отклоняйте цель-объект. В Godot передайте тот же каталог в `new OrderActions(view, stances, [.. StancePanel.Standard, new(sentry, Key.H, "Часовой", "stance-defensive")])`. Вне Godot команда создаётся через `SimulationSession.StanceCommand(recipients, sentry, stances)`.
+
+[CombatStances.With](../../src/OpenWarfareRTS.Gameplay/Orders/CombatStances.cs) заменяет существующий режим или добавляет локальный ID до 255. `StancePolicy.Targeting` принимает версионированную фабрику `ICombatTargetRule` для приоритета при автоматическом выборе цели. Без неё действует правило мира. Явный приказ атаки обходит ранжирование. Правила обязаны быть детерминированными. Меняйте версию при смене алгоритма, параметры записывайте в `WriteConfiguration`. Состав правил учитывается в хеше. Визуальные привязки остаются локальными.
+
+Стандартный сетевой формат принимает пять штатных ID боевых режимов. Дополнительный локальный ID требует расширения протокола для сетевой игры. Реестр приказов заменяет обработчики существующих длительных приказов. Новый вид команды с собственной полезной нагрузкой потребует изменений контракта, сериализации и повторов.
+
+[Проверки замены приказа и восстановления](../../tests/OpenWarfareRTS.Tests/StanceChecks.cs) · [Проверка приоритета целей](../../tests/OpenWarfareRTS.Tests/CombatTargetRuleChecks.cs) · [Сценарий 3D-матча](../../sandbox3d/Sandbox3D.BaseVerification.cs)

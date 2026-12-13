@@ -55,8 +55,8 @@ public partial class Sandbox
         _selected = drone.Id;
         if (!CanIssue(UnitActionKind.Attack) || !CanIssue(UnitActionKind.AttackMove) ||
             !CanIssue(UnitActionKind.Defend) || !CanIssue(UnitActionKind.Follow) || !CanIssue(UnitActionKind.Patrol) ||
-            !StanceRecipients().Contains(drone.Id) || !CanMoveSelectionTo(controller.Current) ||
-            CanMoveSelectionTo(controller.Current with { X = controller.Current.X + radius + 1 }))
+            !Orders.StanceRecipients().Any(pose => pose.Id == drone.Id) || !Orders.CanTarget(new(UnitActionKind.Move, controller.Current)) ||
+            Orders.CanTarget(new(UnitActionKind.Move, controller.Current with { X = controller.Current.X + radius + 1 })))
             throw new InvalidOperationException("Ring drone command availability must respect the controller's radius.");
 
         var style = _rangeStyles.Single(entry => entry.Id == "drone-escort");
@@ -74,14 +74,14 @@ public partial class Sandbox
             Controls(pose.Presentation.Owner) && _catalog.Units[pose.UnitType].Id == "scout-drone");
         var vehicle = _selectionPoses[scout.DroneController];
         _selected = scout.Id;
-        if (!_catalog.Presentations[scout.UnitType].Selectable || !CanMoveSelectionTo(vehicle.Current) ||
+        if (!_catalog.Presentations[scout.UnitType].Selectable || !Orders.CanTarget(new(UnitActionKind.Move, vehicle.Current)) ||
             !CanIssue(UnitActionKind.Follow) || !CanIssue(UnitActionKind.Patrol) || CanIssue(UnitActionKind.Attack) || CanIssue(UnitActionKind.AttackMove))
             throw new InvalidOperationException("The scout must be selectable and accept movement orders without offering an attack.");
         var grenade = _selectionPoses.Values.Single(pose => pose.DroneController != default &&
             Controls(pose.Presentation.Owner) && _catalog.Units[pose.UnitType].Id == "grenade-drone");
         _selected = grenade.Id;
         if (!_catalog.Presentations[grenade.UnitType].Selectable || !CanIssue(UnitActionKind.Attack) ||
-            !CanMoveSelectionTo(_selectionPoses[grenade.DroneController].Current))
+            !Orders.CanTarget(new(UnitActionKind.Move, _selectionPoses[grenade.DroneController].Current)))
             throw new InvalidOperationException("The grenade drone must be selectable and accept attack and movement orders.");
         _selected = grenade.DroneController;
         RefreshCommandSelection();

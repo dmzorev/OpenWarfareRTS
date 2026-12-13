@@ -36,8 +36,62 @@ internal static class StanceChecks
         return false;
     }
 
+    private sealed class GuardPostsOnly : OrderHandler
+    {
+        public override bool StartAt(in SimulationWorld.OrderExecution actor, WorldPosition point) =>
+            BuiltIn(UnitActionKind.Defend).StartAt(actor, point);
+        public override void Advance(in SimulationWorld.OrderExecution actor)
+        {
+            if (!actor.Moving) actor.SetPhase(OrderPhase.Holding);
+        }
+    }
+
     public static void Run(Action<string, Action> test)
     {
+        test("Stances: game-local policy and replaced order survive replay and do not leak across worlds", () =>
+        {
+            const UnitStance passive = (UnitStance)16;
+            var policies = CombatStances.Standard.With(passive, new(Pursuit.None, AutomaticFire.Disabled))
+                .With(UnitStance.Aggressive, new(Pursuit.None, AutomaticFire.Disabled));
+            var rules = new GameplayMechanics
+            {
+                Stances = policies,
+                Orders = new Dictionary<UnitActionKind, GameplayRegistration<OrderHandler>>
+                {
+                    [UnitActionKind.Defend] = new("test.posts", 1, () => new GuardPostsOnly())
+                }
+            };
+            SimulationWorld Create(GameplayMechanics mechanics)
+            {
+                var world = SimulationWorld.CreateWithMechanics(mechanics, [Fighter("guard"), new("enemy", 500)],
+                    32768, 16384, tickRate: 10, speedPerTick: 512);
+                world.AddInitialUnit(0, Start, 1);
+                world.AddInitialUnit(1, new(Start.X + 768, Start.Y), 2);
+                return world;
+            }
+
+            using var game = Create(rules);
+            using var standard = Create(new());
+            using var onlyPolicies = Create(new() { Stances = policies });
+            NavigationChecks.Check(onlyPolicies.Report().StateHash != standard.Report().StateHash, "Stances were absent from the hash");
+            NavigationChecks.Check(game.Report().StateHash != onlyPolicies.Report().StateHash, "Order replacement was absent from the hash");
+            Send(standard, Stance(UnitStance.Aggressive, Guard));
+            Send(game, Stance(UnitStance.Aggressive, Guard));
+            for (int tick = 0; tick < 8; tick++) { standard.Step(); game.Step(); }
+            NavigationChecks.Check(Pose(standard, Enemy).Health < 500 && Pose(game, Enemy).Health == 500,
+                "The stance replacement was ignored or shared");
+            Send(game, SimulationSession.StanceCommand(new([Guard]), passive, policies),
+                Order(CommandKind.Defend, Guard, Post), Order(CommandKind.Move, Guard, Start, queued: true));
+            Send(game, Order(CommandKind.Defend, Guard, target: Enemy));
+            NavigationChecks.Check(Pose(game, Guard) is { Stance: passive, Order: { Kind: UnitActionKind.Defend, QueuedCount: 1 } } &&
+                game.Events.ToArray().Any(e => e.Kind == WorldEventKind.InvalidOrder),
+                "A rejected entity target replaced a point order or its queue");
+            using var restored = SimulationWorld.RestoreSnapshot(game.CaptureSnapshot(), () => Create(rules));
+            for (int i = 0; i < 20; i++) { game.Step(); restored.Step(); }
+            NavigationChecks.Check(Pose(game, Guard).Current == Post && Pose(game, Guard).Order.Phase == OrderPhase.Holding &&
+                game.Report().StateHash == restored.Report().StateHash, "Custom order did not advance identically after restore");
+        });
+
         test("Stances: Defend acquires around the destination immediately and keeps an intercepted enemy only within 2R", () =>
         {
             foreach (var stance in new[] { UnitStance.Aggressive, UnitStance.Defensive })

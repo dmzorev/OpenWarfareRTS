@@ -235,7 +235,7 @@ public sealed partial class SimulationWorld
             x = y = 0;
         }
         (_combatIndex ?? _motion)!.Query(new(position.X - x, position.Y - y), new(position.X + x, position.Y + y), range, _combatCandidates);
-        var rule = _combatTargetRule;
+        var rule = _stanceTargeting?[(int)origin.Get<OrderState>().Stance] ?? _combatTargetRule;
         var query = new CombatTargetQuery(identity.Id, owner, type, weapon, range);
         int best = -1;
         EntityId bestId = default;
@@ -341,7 +341,7 @@ public sealed partial class SimulationWorld
                 bool defendOrder = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Defend;
                 bool explicitAttack = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Attack;
                 bool forceFire = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.ForceFire;
-                bool automaticRadar = !forceFire && !defendOrder && entityOrders.Stance is not (UnitStance.ReturnFire or UnitStance.HoldFire);
+                bool automaticRadar = !forceFire && !defendOrder && _stances[entityOrders.Stance].Fire == AutomaticFire.Engage;
                 int ability = MountAbility(entityIdentity.Type, mountIndex);
                 bool manual = !stored && ability >= 0 && entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Ability && entityOrders.ActiveOrder.Ability == ability;
                 bool allowed = manual || ability < 0 || state.AutoCast || repairOrder && weapon.Effect == WeaponEffect.Repair;
@@ -408,7 +408,7 @@ public sealed partial class SimulationWorld
                             AreAllied(entityOwnership.Owner, ward.Get<OwnershipState>().Owner);
                         var preferred = repairOrder || directAid || explicitAttack ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget;
                         bool explicitOrder = explicitAttack || repairOrder || directAid;
-                        int range = !weapon.TrackRadar && !stored && entityOrders.Stance == UnitStance.Defensive &&
+                        int range = !weapon.TrackRadar && !stored && _stances[entityOrders.Stance].Anchored &&
                             (!entityOrders.HasOrder || entityOrders.ActiveOrder.Kind == UnitActionKind.AttackMove)
                             ? Math.Min(weapon.Range, sourceType.GuardRadius ?? weapon.AcquireRange) : weapon.Range;
                         if (!ValidTarget(origin, preferred, weapon, out target, explicitOrder) || !InWeaponRange(origin, target, range, weapon) ||
@@ -417,7 +417,7 @@ public sealed partial class SimulationWorld
                             target = -1;
                             if (!explicitOrder && (!defendOrder || weapon.Effect == WeaponEffect.Damage) &&
                                 (weapon.Effect == WeaponEffect.Damage || state.AutoCast) &&
-                                entityOrders.Stance != UnitStance.HoldFire)
+                                _stances[entityOrders.Stance].Automatic)
                             {
                                 bool incidentallyMoving = defendOrder && entityOrders.OrderPhase == OrderPhase.Approaching &&
                                     entityOrders.CombatTarget == default && mount.FireWhileMoving;

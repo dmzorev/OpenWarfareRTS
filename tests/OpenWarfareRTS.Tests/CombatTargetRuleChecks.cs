@@ -10,6 +10,21 @@ internal static class CombatTargetRuleChecks
 
     internal static void Run(Action<string, Action> test)
     {
+        test("Combat targeting: a game-local stance overrides the default rule only for its recipients", () =>
+        {
+            const UnitStance focus = (UnitStance)16;
+            var policies = CombatStances.Standard.With(focus, new(Pursuit.Free, AutomaticFire.Engage,
+                Targeting: Mechanics().CombatTargeting));
+            var rules = new GameplayMechanics { Stances = policies, CombatTargeting = Mechanics(weakestFirst: false).CombatTargeting };
+            using var standard = World(rules, 1);
+            using var focused = World(rules, 1);
+            var move = new WorldCommand(1, 0, 2, CommandKind.AttackMove, Shooter, new(9216, 4608));
+            standard.Step([move]);
+            focused.Step([SimulationSession.StanceCommand(new([Shooter]), focus, policies).WithStamp(1, 0, 1), move]);
+            NavigationChecks.Check(Shot(standard).TargetEntity == Nearest && Shot(focused).TargetEntity == Wounded,
+                "The stance-specific rule must override the default priority during acquisition");
+        });
+
         foreach (var kind in new[] { CommandKind.AttackMove, CommandKind.Move })
             test($"Combat targeting: registered priorities during {kind} preserve legality, locks and explicit orders", () =>
             {

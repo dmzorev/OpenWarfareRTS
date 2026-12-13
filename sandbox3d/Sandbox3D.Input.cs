@@ -1,17 +1,37 @@
+using OpenWarfareRTS.Core.Navigation;
 using Godot;
+using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Combat;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Presentation;
 using OpenWarfareRTS.Godot.Controls;
 
-public partial class Sandbox3D
+public partial class Sandbox3D : IOrderView
 {
+    private OrderActions? _orders;
+    private OrderActions Orders => _orders ??= new(this);
+    private bool _alongsideRally, _queueArmed;
+    UnitCatalog IOrderView.Catalog => _orderCatalog;
+    SelectionState IOrderView.Selection => _selection;
+    bool IOrderView.TryPose(EntityId id, out EntityPose pose)
+    {
+        if (_actors.TryGetValue(id, out var actor)) { pose = actor.Pose; return true; }
+        pose = default;
+        return false;
+    }
+    bool IOrderView.Controlled(EntityPose actor) => actor.Presentation.Owner == _player &&
+        (!_alongsideRally || !ProductionCard.IsRallyProducer(_orderCatalog.Units[actor.UnitType]));
+    bool IOrderView.Allied(uint left, uint right) => left != 0 && left == right;
+    NavigationGrid? IOrderView.Ground => _baseMatch?.Grid;
+    WeaponPose? IOrderView.Mounted(EntityPose actor, AbilityDefinition ability) =>
+        _availability.Mounted(_orderCatalog.Units[actor.UnitType], actor, ability);
+    void IOrderView.Submit(WorldCommand command) => SubmitCommand(command);
+
     private const float DragThresholdSquared = 36;
     private Vector2? _dragStart;
     private bool _dragging, _dragAdd, _cameraDrag;
     private UnitActionKind? _groundAction;
-    private readonly record struct TargetedOrder(UnitActionKind Action, WorldPosition Position, EntityId Target = default);
 
     public override void _Input(InputEvent input)
     {
@@ -95,7 +115,7 @@ public partial class Sandbox3D
                 return true;
             }
             var target = Pick(pixel, out var point);
-            ConfirmOrder(target, point, button.ShiftPressed, contextual: true);
+            ConfirmOrder(target, point, button.ShiftPressed, contextual: true, forceMove: button.CtrlPressed);
             return true;
         }
         if (button.ButtonIndex != MouseButton.Left) return false;
@@ -224,6 +244,7 @@ public partial class Sandbox3D
 
     private void ChangeSelection(IEnumerable<EntityId> ids, SelectionChange change)
     {
+        _quick?.ClearProduction();
         _selection.Change(ids, change);
         _selectedProject = default;
         _groundAction = null;
@@ -237,12 +258,13 @@ public partial class Sandbox3D
         var code = key.PhysicalKeycode == Key.None ? key.Keycode : key.PhysicalKeycode;
         bool control = key.CtrlPressed || key.MetaPressed;
         if (RotatePlacement(code)) return true;
-        if (_baseMatch is not null && key.AltPressed && StancePanel.ForKey(code) is { } stance)
+        if (_baseMatch is not null && (key.AltPressed || key.MetaPressed) && Orders.StanceForKey(code) is { } stance)
             return SetSelectedStance(stance);
-        if (code is >= Key.Key1 and <= Key.Key9)
+        if (code is >= Key.Key0 and <= Key.Key9)
         {
-            int group = (int)(code - Key.Key0);
+            int group = code == Key.Key0 ? QuickSelector.SlotsPerPage : (int)(code - Key.Key0);
             if (control) _selection.StoreGroup(group);
+            else if (_baseMatch is not null) _quick.UseControlGroup(group, key.ShiftPressed, doubleClick: false, create: false);
             else
             {
                 _selection.RecallGroup(group, key.ShiftPressed, OwnsActor);
@@ -259,6 +281,9 @@ public partial class Sandbox3D
             case Key.A when control:
                 ChangeSelection(_actors.Where(pair => pair.Value.Owner == _player && IsMobile(pair.Value)).Select(pair => pair.Key),
                     SelectionChange.Replace);
+                break;
+            case Key.F10 when _baseMatch is not null:
+                ToggleLayout();
                 break;
             case Key.F8 when _baseMatch is not null:
                 SwitchSide();
@@ -279,79 +304,34 @@ public partial class Sandbox3D
             case Key.Space:
                 CenterOnSelection();
                 break;
-            case Key.M:
-                ArmOrder(UnitActionKind.Move);
-                break;
-            case Key.A when _baseMatch is not null:
-                ArmOrder(UnitActionKind.AttackMove);
-                break;
-            case Key.G when _baseMatch is not null:
-                ArmOrder(UnitActionKind.Patrol);
-                break;
-            case Key.D when _baseMatch is not null && !control:
-                ArmOrder(UnitActionKind.Defend);
-                break;
-            case Key.F when _ridgeCombat || _baseMatch is not null:
-                ArmOrder(UnitActionKind.ForceFire);
-                break;
-            case Key.S:
-            case Key.H:
-                ArmOrder(code == Key.S ? UnitActionKind.Stop : UnitActionKind.HoldPosition);
-                break;
             default:
+                if (!control && !key.AltPressed && OrderActions.Shortcut(code) is { } order &&
+                    (_baseMatch is not null || order is UnitActionKind.Move or UnitActionKind.Stop or UnitActionKind.HoldPosition ||
+                        _ridgeCombat && order == UnitActionKind.ForceFire))
+                {
+                    ArmOrder(order, key.ShiftPressed);
+                    return true;
+                }
                 return _baseMatch is not null && !control && !key.AltPressed && HandleAbilityKey(code);
         }
         return true;
     }
 
-    private bool SupportsOrder(ActorView actor, UnitActionKind order)
-    {
-        if (actor.Owner != _player || actor.Pose.Construction.Active) return false;
-        if (_baseMatch is null) return true;
-        var type = _baseCatalog.Units[actor.Type];
-        bool IsCombatMount(WeaponMountDefinition mount) => mount.Weapon.Effect == WeaponEffect.Damage &&
-            !type.Abilities.Any(ability => ability.Kind == AbilityKind.Weapon && ability.Mount == mount.Id && !ability.AutoCast);
-        return order switch
-        {
-            UnitActionKind.Attack or UnitActionKind.AttackMove or UnitActionKind.ForceFire => type.Weapons.Any(IsCombatMount),
-            UnitActionKind.Defend => IsMobile(actor) || type.Weapons.Any(IsCombatMount),
-            _ => IsMobile(actor)
-        };
-    }
+    private bool SetSelectedStance(UnitStance stance) => _session is not null && Orders.SetStance(stance);
+    private bool CanIssueOrder(UnitActionKind order) => Orders.CanIssue(order);
 
-    private IEnumerable<EntityPose> StanceRecipients()
-    {
-        foreach (var id in _selection.Snapshot())
-            if (_actors.TryGetValue(id, out var actor) && SupportsOrder(actor, UnitActionKind.Defend))
-                yield return actor.Pose;
-    }
-
-    private bool SetSelectedStance(UnitStance stance)
-    {
-        if (_session is null || !StancePanel.TryCommand(stance, StanceRecipients(), out var command)) return false;
-        SubmitCommand(command);
-        return true;
-    }
-
-    private bool CanIssueOrder(UnitActionKind order)
-    {
-        if (order == UnitActionKind.Move && HasRallyProducer()) return true;
-        foreach (var id in _selection.Ids)
-            if (SupportsOrder(_actors[id], order)) return true;
-        return false;
-    }
-
-    private void ArmOrder(UnitActionKind order)
+    private void ArmOrder(UnitActionKind order, bool queued = false)
     {
         CancelPlacement();
         CancelAbility();
         CancelDrag();
         _groundAction = null;
+        _queueArmed = queued;
         if (CanIssueOrder(order))
         {
-            if (order is UnitActionKind.Stop or UnitActionKind.HoldPosition)
+            if (!Orders.RequiresTarget(order))
             {
-                SubmitOrder(order, default, default, false);
+                if (Orders.Submit(new(order, default), queued)) _overlay.Orders.Reveal();
             }
             else _groundAction = order;
         }
@@ -368,47 +348,27 @@ public partial class Sandbox3D
         return true;
     }
 
-    private void ConfirmOrder(EntityId target, WorldPosition? point, bool queued, bool contextual)
+    private void ConfirmOrder(EntityId target, WorldPosition? point, bool queued, bool contextual, bool forceMove = false)
     {
         bool rally = (contextual || _groundAction == UnitActionKind.Move) && point is { } location && SubmitRally(location);
-        if (!(contextual && TryContextOrder(target, point, queued)) &&
-            (ResolveOrder(target, point, contextual) is not { } order ||
-                !SubmitOrder(order.Action, order.Position, order.Target, queued)) && !rally) return;
+        _alongsideRally = rally;
+        try
+        {
+            if (!(contextual && !forceMove && TryContextOrder(target, point, queued)))
+            {
+                var aim = ResolveOrder(target, point, forceMove);
+                if (aim is { } order && Orders.Submit(order, queued || !contextual && _queueArmed))
+                    _overlay.Orders.Reveal();
+                else if (!rally) return;
+            }
+        }
+        finally { _alongsideRally = false; }
         if (contextual || !queued) _groundAction = null;
         UpdateStatus();
     }
 
-    private TargetedOrder? ResolveOrder(EntityId picked, WorldPosition? point, bool contextual)
-    {
-        var action = _groundAction ?? UnitActionKind.Move;
-        if (_actors.TryGetValue(picked, out var target) && target.Owner != 0)
-        {
-            if ((contextual || action == UnitActionKind.AttackMove) &&
-                target.Owner != _player && CanIssueOrder(UnitActionKind.Attack))
-                return new(UnitActionKind.Attack, default, picked);
-            if (action == UnitActionKind.Defend)
-                return OrderRecipients(action, picked).Any() ? new(action, default, picked) : null;
-        }
-        return point is { } destination && CanIssueOrder(action) ? new(action, destination) : null;
-    }
-
-    private IEnumerable<EntityId> OrderRecipients(UnitActionKind action, EntityId target) =>
-        _selection.Snapshot().Where(id => _actors.TryGetValue(id, out var actor) && SupportsOrder(actor, action) &&
-            (action != UnitActionKind.Defend || target == default || id != target && IsMobile(actor)));
-
-    private bool SubmitOrder(UnitActionKind action, WorldPosition destination, EntityId target, bool queued)
-    {
-        var ids = OrderRecipients(action, target).ToArray();
-        if (ids.Length == 0) return false;
-        if (action == UnitActionKind.Stop && _baseMatch is not null)
-            foreach (var id in ids)
-                if (_actors[id] is { Pose.Supply.Automatic: true } actor &&
-                    _baseCatalog.Units[actor.Type].Abilities.FirstOrDefault(ability => ability.Kind == AbilityKind.Harvest) is { } harvest)
-                    SubmitCommand(CommandKind.SetAutoCast, entity: id, action: harvest.Id, enabled: false);
-        SubmitCommand(SimulationSession.ToCommand(new UnitAction(action, new EntitySet(ids), destination, target, queued)));
-        _overlay.Orders.Reveal();
-        return true;
-    }
+    private OrderAim? ResolveOrder(EntityId target, WorldPosition? point, bool forceMove) =>
+        Orders.Resolve(_groundAction, point, _actors.TryGetValue(target, out var actor) ? actor.Pose : null, _player, forceMove);
 
     private void MinimapOrder(Vector2 point, InputEventMouseButton input)
     {
@@ -417,7 +377,7 @@ public partial class Sandbox3D
         world = world with { Elevation = _baseMatch!.Grid.SurfaceElevationAt(world) };
         var target = _minimap.Pick(point, _actors.ContainsKey).Entity;
         if (_armedAbility is { } ability) ConfirmAbility(ability, target, world);
-        else ConfirmOrder(target, world, input.ShiftPressed, contextual: _groundAction is null);
+        else ConfirmOrder(target, world, input.ShiftPressed, contextual: _groundAction is null, forceMove: input.CtrlPressed);
     }
 
     private float PickElevation(Vector2 pixel) => _terrain.Pick(_camera, pixel) is { } point

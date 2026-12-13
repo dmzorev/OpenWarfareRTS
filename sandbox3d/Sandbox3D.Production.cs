@@ -6,40 +6,40 @@ using OpenWarfareRTS.Godot.Controls;
 public partial class Sandbox3D
 {
     private readonly Dictionary<ProductionCard, Button> _productButtons = [];
-    private readonly Dictionary<long, (VBoxContainer Row, Label Status, ProgressBar Progress, Button Cancel)> _taskRows = [];
-    private VBoxContainer _recipeList = null!, _buildingList = null!, _taskList = null!;
-    private ScrollContainer _taskScroll = null!;
+    private TerminalQueue _queue = null!;
     private TaskPose[] _selectedTasks = [];
     private long _productionTick = -1, _productionSelectionRevision = -1, _productionCredits;
     private BuildingOrder? _displayedPlacement;
 
-    private void CreateProductionPanel(VBoxContainer panel, VBoxContainer construction)
+    private void CreateProductionPanel()
     {
-        construction.AddChild(TerminalStyle.Heading("СТРОИТЕЛЬСТВО"));
-        _buildingList = new VBoxContainer { Name = "BuildingRecipes" };
-        construction.AddChild(_buildingList);
-        _productionTitle = TerminalStyle.Heading("ПРОИЗВОДСТВО");
-        panel.AddChild(_productionTitle);
-        _recipeList = new VBoxContainer { Name = "Recipes" };
-        panel.AddChild(_recipeList);
-        _upgradeList = new VBoxContainer { Name = "Upgrades", Visible = false };
-        panel.AddChild(_upgradeList);
-        _rally = new Button { Text = "Точка сбора · M", FocusMode = Control.FocusModeEnum.None };
+        _rally = HudTiles.CatalogueTile("Точка сбора", _tiles.Glyph("action-rally"));
+        _rally.TooltipText = "Точка сбора · M";
         _rally.Pressed += () => ArmOrder(UnitActionKind.Move);
-        panel.AddChild(_rally);
-        _queueText = new Label();
-        panel.AddChild(_queueText);
-        _taskScroll = new ScrollContainer
-        {
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-            CustomMinimumSize = new(0, 112)
-        };
-        _taskList = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _taskScroll.AddChild(_taskList);
-        panel.AddChild(_taskScroll);
+        _hud.BuildCards.AddChild(_rally);
+        _queue = new TerminalQueue(_hud, type => _baseCatalog.Presentations[type].Name, ProductIcon,
+            type => _baseCatalog.Units[type].Footprint is not null, id => _actors[id].Pose.Upgrade.Active,
+            tasks => { foreach (var task in tasks) CancelProductionTask(task.Id); });
     }
 
-    private IEnumerable<ActorView> SelectedProductionActors() => _selection.Snapshot()
+    // One static preview per requested product type, shared by the catalogue and queue.
+    private readonly Dictionary<int, Texture2D> _productIcons = [];
+
+    private Texture2D ProductIcon(int type)
+    {
+        if (_productIcons.TryGetValue(type, out var texture)) return texture;
+        var portrait = new UnitPortrait();
+        _hud.Root.AddChild(portrait.View);
+        portrait.Show(_models[type].Scene);
+        portrait.View.Hide();
+        return _productIcons[type] = portrait.View.Texture;
+    }
+
+    private bool BrowsingProducer(EntityId id) =>
+        _quick.Producers.Length == 0 ? _selection.Contains(id) : _quick.Producers.Contains(id);
+
+    private IEnumerable<ActorView> SelectedProductionActors(bool useCatalogue = true) =>
+        (useCatalogue && _quick.Producers.Length > 0 ? _quick.Producers : _selection.Snapshot())
         .Where(OwnsActor).Select(id => _actors[id])
         .Where(actor => !actor.Pose.Construction.Active && actor.Pose.Carrier == default);
 
@@ -60,7 +60,7 @@ public partial class Sandbox3D
     private bool SubmitRally(WorldPosition point)
     {
         if (!HasRallyProducer()) return false;
-        var ids = SelectedProductionActors().Where(IsRallyProducer).Select(actor => actor.Pose.Id).ToArray();
+        var ids = SelectedProductionActors(useCatalogue: false).Where(IsRallyProducer).Select(actor => actor.Pose.Id).ToArray();
         if (ids.Length == 0) return false;
         SubmitCommand(CommandKind.SetRally, point, recipients: new(ids));
         _overlay.Orders.Reveal();
@@ -88,8 +88,8 @@ public partial class Sandbox3D
             if (ids.Count != 0)
                 foreach (var task in frame.Tasks)
                     if (ids.Contains(task.Producer)) tasks.Add(task);
-            _selectedTasks = tasks.ToArray();
-            UpdateTaskRows();
+            _selectedTasks = tasks.OrderBy(task => task.Id).ToArray();
+            _queue.Update(_selectedTasks);
         }
         if (_placement?.Task is { } selectedTask && !_selectedTasks.Any(task => task.Id == selectedTask.Id && task.Ready))
         {
@@ -108,25 +108,22 @@ public partial class Sandbox3D
             string? required = recipients.Length == 0 ? RequiredUpgrade(recipe) : null;
             string price = costs.Length == 0 ? RecipeBuild(recipe).Cost.ToString() :
                 costs.Length == 1 ? costs[0].ToString() : $"{costs[0]}–{costs[^1]}";
-            button.Text = ready ? $"{card.Binding.Label} · разместить" :
-                required is not null ? $"{card.Binding.Label} · закрыто" : $"{card.Binding.Label} · {price}";
+            string label = recipe.OnSite ? _baseCatalog.Presentations[FindType(recipe.Unit)].Name : card.Binding.Label;
+            button.Text = $"{label}\n{(ready ? "✓" : required is not null ? "закрыто" : price)}";
+            button.Modulate = armed ? TerminalHud.ActiveColor : Colors.White;
             button.TooltipText = required is not null ? $"Требуется {required}" : ready
                 ? "ЛКМ — разместить готовое здание. [ / ] — поворот."
                 : recipe.OnSite
                 ? "Выбрать площадку. [ / ] — поворот. Shift — поставить проект в очередь."
                 : "ЛКМ — один заказ. Shift — до пяти. ПКМ — заказ с повтором.";
+            button.TooltipText = card.Binding.Label + "\n" + button.TooltipText;
             button.Disabled = armed || !(ready || recipients.Any(actor => CanOrderProduct(actor, recipe)));
         }
 
-        bool rally = HasRallyProducer();
-        _constructionPanel.Visible = _buildingList.GetChildCount() != 0;
-        _production.Visible = _recipeList.GetChildCount() != 0 || _upgradeCards.Count != 0 || _selectedTasks.Length != 0 || rally;
-        _productionTitle.Text = _recipeList.GetChildCount() != 0 ? "ПРОИЗВОДСТВО" :
-            _upgradeCards.Count != 0 ? "ОЧЕРЕДЬ И УЛУЧШЕНИЯ" : "ОЧЕРЕДЬ";
-        _rally.Visible = rally;
-        _queueText.Visible = rally || _selectedTasks.Length != 0;
-        _queueText.Text = _selectedTasks.Length == 0 ? "Очередь пуста" : $"В очереди {_selectedTasks.Length}";
-        _taskScroll.Visible = _selectedTasks.Length != 0;
+        _rally.Visible = HasRallyProducer();
+        _hud.BuildTitle.Text = _quick.Title ?? (_productButtons.Keys.Any(card => RecipeBuild(card.Recipe).Kind == ProductionKind.PlaceBuilding)
+            ? "СТРОИТЕЛЬСТВО И УЛУЧШЕНИЯ" : "ПРОИЗВОДСТВО И УЛУЧШЕНИЯ");
+        _hud.FitProduction();
     }
 
     private void RebuildProductButtons(ProductionCard[] cards)
@@ -139,65 +136,18 @@ public partial class Sandbox3D
         _productButtons.Clear();
         foreach (var card in cards)
         {
-            var button = new Button { FocusMode = Control.FocusModeEnum.None, Alignment = HorizontalAlignment.Left };
-            if (card.Binding.Icon is { } icon) button.Icon = GD.Load<Texture2D>(icon);
-            button.GuiInput += input =>
-            {
-                if (button.Disabled || input is not InputEventMouseButton { Pressed: true } click ||
-                    click.ButtonIndex is not (MouseButton.Left or MouseButton.Right)) return;
-                ActivateProduct(card.Recipe, click);
-                button.AcceptEvent();
-            };
-            var list = RecipeBuild(card.Recipe).Kind == ProductionKind.PlaceBuilding ? _buildingList : _recipeList;
-            list.AddChild(button);
+            var icon = card.Binding.Icon is { } path ? GD.Load<Texture2D>(path) : ProductIcon(FindType(card.Recipe.Unit));
+            var button = HudTiles.CatalogueTile(card.Binding.Label, icon);
+            HudTiles.BindProduct(button, (repeat, batch) => ActivateProduct(card.Recipe, repeat, batch));
+            _hud.BuildCards.AddChild(button);
             _productButtons.Add(card, button);
-        }
-    }
-
-    private void UpdateTaskRows()
-    {
-        var active = _selectedTasks.Select(task => task.Id).ToHashSet();
-        foreach (var id in _taskRows.Keys.Where(id => !active.Contains(id)).ToArray())
-        {
-            var row = _taskRows[id].Row;
-            _taskList.RemoveChild(row);
-            row.QueueFree();
-            _taskRows.Remove(id);
-        }
-
-        for (int i = 0; i < _selectedTasks.Length; i++)
-        {
-            var task = _selectedTasks[i];
-            if (!_taskRows.TryGetValue(task.Id, out var item))
-            {
-                var row = new VBoxContainer();
-                var line = new HBoxContainer();
-                var status = new Label { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-                var cancel = new Button { Text = "×", FocusMode = Control.FocusModeEnum.None, TooltipText = "Отменить заказ" };
-                cancel.Pressed += () => CancelProductionTask(task.Id);
-                line.AddChild(status);
-                line.AddChild(cancel);
-                row.AddChild(line);
-                var progress = new ProgressBar { ShowPercentage = false, CustomMinimumSize = new(0, 4) };
-                row.AddChild(progress);
-                _taskList.AddChild(row);
-                _taskRows.Add(task.Id, item = (row, status, progress, cancel));
-            }
-            if (item.Row.GetIndex() != i) _taskList.MoveChild(item.Row, i);
-            string name = _baseCatalog.Presentations[task.UnitType].Name;
-            bool building = _baseCatalog.Units[task.UnitType].Build?.Kind == ProductionKind.PlaceBuilding;
-            double progressPercent = 100.0 * task.Progress / task.Duration;
-            string state = task.Ready ? building ? "к размещению" : "ожидает выхода" : $"{progressPercent:0}%";
-            if (_actors[task.Producer].Pose.Upgrade.Active) state += " · пауза";
-            item.Status.Text = $"{name} · {state}" + (task.Repeat ? " · ∞" : "");
-            item.Progress.Value = progressPercent;
         }
     }
 
     private void CancelProductionTask(long id)
     {
         var task = _selectedTasks.FirstOrDefault(task => task.Id == id);
-        if (task.Id == 0 || !OwnsActor(task.Producer) || !_selection.Contains(task.Producer)) return;
+        if (task.Id == 0 || !OwnsActor(task.Producer) || !BrowsingProducer(task.Producer)) return;
         SubmitCommand(ProductionCard.CancelTask(_baseCatalog.Units[_actors[task.Producer].Type], task, new([task.Producer])));
         if (_placement?.Task?.Id == id) CancelPlacement();
         UpdateStatus();
@@ -225,16 +175,15 @@ public partial class Sandbox3D
     {
         if (recipe.OnSite || RecipeBuild(recipe).Kind != ProductionKind.PlaceBuilding) return null;
         foreach (var task in _selectedTasks)
-            if (task.Ready && _selection.Contains(task.Producer) && OwnsActor(task.Producer) &&
+            if (task.Ready && BrowsingProducer(task.Producer) && OwnsActor(task.Producer) &&
                 _actors[task.Producer] is { Pose.Upgrade.Active: false } producer &&
                 ProductionCard.Key(_baseCatalog.Units[producer.Type].Products[task.Product]) == ProductionCard.Key(recipe))
                 return task;
         return null;
     }
 
-    private void ActivateProduct(ProductionDefinition recipe, InputEventMouseButton click)
+    private void ActivateProduct(ProductionDefinition recipe, bool repeat, bool batch)
     {
-        bool repeat = click.ButtonIndex == MouseButton.Right;
         if (recipe.OnSite && repeat) return;
         var task = repeat ? null : ReadyProduct(recipe);
         var ids = ProductRecipients(recipe).Where(actor => CanOrderProduct(actor, recipe)).Select(actor => actor.Pose.Id).ToArray();
@@ -244,6 +193,6 @@ public partial class Sandbox3D
             return;
         }
         if (ids.Length == 0) return;
-        SubmitCommand(CommandKind.EnqueueTask, recipients: new(ids), action: recipe.Id, amount: click.ShiftPressed ? 5 : 1, repeat: repeat);
+        SubmitCommand(CommandKind.EnqueueTask, recipients: new(ids), action: recipe.Id, amount: batch ? 5 : 1, repeat: repeat);
     }
 }

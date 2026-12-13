@@ -1,3 +1,4 @@
+using static OpenWarfareRTS.Godot.Controls.HudTiles;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -13,16 +14,16 @@ public partial class Sandbox
     private BoxContainer? _tasksRow;
     private Container? _customRow;
     private ScrollContainer? _typeScroll, _taskScroll;
-    private readonly Dictionary<string, Texture2D> _hudGlyphs = new();
-    private readonly Dictionary<long, (Button Button, ProgressBar Progress, Label Badge)> _terminalQueueButtons = new();
+    private readonly HudTiles _tiles = new();
+    private TerminalQueue? _queue;
     private readonly Dictionary<string, Button> _customButtons = new();
     private readonly Dictionary<string, (Button Button, ProgressBar Progress)> _taskButtons = new();
     private readonly Dictionary<string, ProgressBar> _cooldowns = new();
     private readonly Dictionary<string, Label> _abilityBadges = new();
     private readonly Dictionary<int, Texture2D?> _icons = new();
     private int[] _panelTypes = []; private int _activeType = -1;
-    private long _panelRevision = -1, _panelInputRevision = -1, _displayTick; private int _displayRate = 25;
-    private WeaponPose[] _displayWeapons = []; private int _displayWeaponCount;
+    private long _panelRevision = -1, _panelInputRevision = -1;
+    private readonly ActionAvailability _availability = new();
     private TaskPose[] _displayTasks = []; private int _displayTaskCount;
     private string? _armedCustom;
     private TaskPose? _productionPlacement;
@@ -91,51 +92,7 @@ public partial class Sandbox
         if (_terminal is not null) button.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         button.AddThemeConstantOverride("icon_max_width", 30); button.AddThemeFontSizeOverride("font_size", 12); return button;
     }
-    private Texture2D HudGlyph(string name)
-    {
-        if (!_hudGlyphs.TryGetValue(name, out var glyph))
-            _hudGlyphs.Add(name, glyph = GD.Load<Texture2D>($"res://resources/ui/hud/{name}.svg"));
-        return glyph;
-    }
-
-    private static Button HudTile(Texture2D? icon, string name, string badge = "", int size = 44, int iconWidth = 22)
-    {
-        var button = new Button { Icon = icon, ExpandIcon = true, IconAlignment = HorizontalAlignment.Center,
-            AccessibilityName = name, CustomMinimumSize = new(size, size), FocusMode = Control.FocusModeEnum.None };
-        button.AddThemeConstantOverride("icon_max_width", iconWidth);
-        if (badge.Length > 0) AddHudBadge(button).Text = badge;
-        return button;
-    }
-
-    private static Label AddHudBadge(Button button)
-    {
-        var label = new Label { HorizontalAlignment = HorizontalAlignment.Right, MouseFilter = Control.MouseFilterEnum.Ignore };
-        label.AddThemeFontSizeOverride("font_size", 10);
-        button.AddChild(label);
-        label.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopWide);
-        label.OffsetRight = -4;
-        label.OffsetTop = 1;
-        return label;
-    }
-
-    private Button CatalogueTile(string text, Texture2D? icon)
-    {
-        var button = IconButton(text, icon, 76);
-        button.CustomMinimumSize = new(76, 64);
-        button.IconAlignment = HorizontalAlignment.Center;
-        button.VerticalIconAlignment = VerticalAlignment.Top;
-        button.AddThemeConstantOverride("icon_max_width", 32);
-        button.AddThemeFontSizeOverride("font_size", 11);
-        return button;
-    }
-
-    private static ProgressBar AddHudProgress(Button button)
-    {
-        var bar = new ProgressBar { ShowPercentage = false, MouseFilter = Control.MouseFilterEnum.Ignore,
-            AnchorTop = 1, AnchorBottom = 1, AnchorRight = 1, OffsetTop = -5, OffsetBottom = -2, OffsetLeft = 3, OffsetRight = -3 };
-        button.AddChild(bar);
-        return bar;
-    }
+    private Texture2D HudGlyph(string name) => _tiles.Glyph(name);
 
     private void RefreshCommandSelection()
     {
@@ -190,14 +147,7 @@ public partial class Sandbox
             foreach (var card in ActionCard.ForType(_catalog!, _activeType))
             {
                 var action = card.Binding;
-                var icon = action.Icon is not null ? GD.Load<Texture2D>(action.Icon) : HudGlyph(action.Id switch
-                {
-                    "repair" => "action-repair",
-                    "capture" => "action-capture",
-                    "build" => "action-deploy",
-                    "harvest" => "action-rally",
-                    _ => "action-scan"
-                });
+                var icon = _tiles.ActionIcon(action);
                 var button = _terminal is null ? IconButton(action.Label, action.Icon is null ? UnitIcon(_activeType) : icon, 120)
                     : HudTile(icon, action.Label);
                 if (_terminal is not null)
@@ -288,7 +238,7 @@ public partial class Sandbox
     {
         var type = _catalog!.Units[pose.UnitType];
         var skill = type.Abilities.First(a => a.Id == action);
-        return ActionCard.MountedPose(type, pose, skill, _displayWeapons.AsSpan(0, _displayWeaponCount));
+        return _availability.Mounted(type, pose, skill);
     }
     private IEnumerable<EntityId> ActionRecipients(AbilityDefinition action) =>
         Controlled().Where(id => ActionCard.Supports(_catalog!, _activeType, action, _selectionPoses[id]));
@@ -406,14 +356,13 @@ public partial class Sandbox
     }
     private void UpdateCommandPanel(FrameExchange.FrameLease frame)
     {
+        if (_availability.Tick != frame.Tick || _availability.Viewer != frame.Viewer)
+            _availability.Update(frame);
         if (_panelTick == frame.Tick && !_panelDirty) return;
         UpdateQuickSelector(frame);
         _panelTick = frame.Tick; _panelDirty = false;
         RefreshStoredPanel();
         RefreshQuickOrders();
-        _displayTick = frame.Tick; _displayRate = frame.TickRate;
-        if (_displayWeapons.Length < frame.Weapons.Length) Array.Resize(ref _displayWeapons, frame.Weapons.Length);
-        frame.Weapons.CopyTo(_displayWeapons); _displayWeaponCount = frame.Weapons.Length;
         UpdateGlobalActions(frame);
         if (_displayTasks.Length < frame.Tasks.Length) Array.Resize(ref _displayTasks, frame.Tasks.Length);
         frame.Tasks.CopyTo(_displayTasks); _displayTaskCount = frame.Tasks.Length;
@@ -546,79 +495,22 @@ public partial class Sandbox
         _taskScroll!.Visible = tasks.Length > 0;
     }
 
-    private void UpdateTerminalQueue(TaskPose[] tasks)
-    {
-        string signature = string.Join(';', tasks.Select(task => task.Id));
-        if (signature != _taskSignature)
-        {
-            _taskSignature = signature;
-            ClearChildren(_tasksRow!);
-            _terminalQueueButtons.Clear();
-            var tiles = new List<(TaskPose[] Orders, bool Active)>();
-            foreach (var queue in tasks.GroupBy(task => (task.Producer, task.Queue)))
-            {
-                var orders = queue.ToArray();
-                tiles.Add(([orders[0]], true));
-                for (int first = 1, end; first < orders.Length; first = end)
-                {
-                    var order = orders[first];
-                    end = first + 1;
-                    while (end < orders.Length && orders[end].Product == order.Product && orders[end].Repeat == order.Repeat)
-                        end++;
-                    tiles.Add((orders[first..end], false));
-                }
-            }
-            foreach (var (orders, active) in tiles.OrderBy(tile => tile.Orders[0].Id))
-                AddTerminalQueueTile(orders, active);
-        }
-        foreach (var task in tasks)
-        {
-            if (!_terminalQueueButtons.TryGetValue(task.Id, out var tile) || !tile.Progress.Visible) continue;
-            tile.Badge.Text = (task.Repeat ? "∞" : "") + (task.Ready ? "✓" : "");
-            tile.Button.TooltipText = $"{tile.Button.AccessibilityName} · {(task.Ready ? "Готово" : $"{100.0 * task.Progress / task.Duration:0}%")}";
-            tile.Progress.Value = 100.0 * task.Progress / task.Duration;
-        }
-        _taskScroll!.Visible = tasks.Length > 0;
-    }
-    private void AddTerminalQueueTile(TaskPose[] orders, bool active)
-    {
-        var task = orders[0];
-        var type = _catalog!.Units[_selectionPoses[task.Producer].UnitType];
-        string name = _catalog.Presentations[task.UnitType].Name;
-        var button = HudTile(UnitIcon(task.UnitType), $"Отменить заказ «{name}»", size: QueueTileSize, iconWidth: 36);
-        button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
-        var bar = AddHudProgress(button);
-        bar.Visible = active;
-        var badge = AddHudBadge(button);
-        if (active)
-            button.AddThemeStyleboxOverride("normal", TerminalBox(new("#16343c"), HudCyan, 4));
-        else
-        {
-            badge.Text = $"×{orders.Length}" + (task.Repeat ? " ∞" : "");
-            button.TooltipText = $"{name} · {orders.Length} в очереди\nЛКМ отменяет последний заказ в стопке, Shift — до пяти, ПКМ — всю стопку";
-            button.AccessibilityName = $"{name} · {orders.Length} в очереди";
-        }
-        button.GuiInput += input =>
-        {
-            if (input is not InputEventMouseButton { Pressed: true } click ||
-                click.ButtonIndex is not (MouseButton.Left or MouseButton.Right) ||
-                !ProductionRecipients().Contains(task.Producer)) return;
+    private void UpdateTerminalQueue(TaskPose[] tasks) => _queue!.Update(tasks);
 
-            int amount = click.ButtonIndex == MouseButton.Right ? orders.Length : click.ShiftPressed ? 5 : 1;
-            try
+    private void CancelStack(IEnumerable<TaskPose> tasks)
+    {
+        try
+        {
+            foreach (var task in tasks)
             {
-                var recipient = new EntitySet([task.Producer]);
-                foreach (var order in orders.Reverse().Take(amount))
-                    _session!.Submit(ProductionCard.CancelTask(type, order, recipient));
+                if (!ProductionRecipients().Contains(task.Producer)) return;
+                var type = _catalog!.Units[_selectionPoses[task.Producer].UnitType];
+                _session!.Submit(ProductionCard.CancelTask(type, task, new([task.Producer])));
             }
-            catch (InvalidOperationException) when (_session?.Network is not null)
-            {
-                _notice = "Не все заказы удалось отменить. Проверьте очередь после следующего тика.";
-            }
-            button.AcceptEvent();
-        };
-        _tasksRow!.AddChild(button);
-        _terminalQueueButtons.Add(task.Id, (button, bar, badge));
+        }
+        catch (InvalidOperationException) when (_session?.Network is not null)
+        {
+            _notice = "Не все заказы удалось отменить. Проверьте очередь после следующего тика.";
+        }
     }
-
 }

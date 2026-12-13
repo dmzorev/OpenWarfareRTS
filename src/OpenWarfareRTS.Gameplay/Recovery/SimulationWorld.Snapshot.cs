@@ -142,6 +142,8 @@ public sealed partial class SimulationWorld
                 entity = _entityHandles[_indices[identity.Id]];
             }
             a.Component<SpatialState>(entity); a.Component<HealthState>(entity); a.Component<OrderState>(entity);
+            if (a.Reading && !_stances.Contains(entity.Get<OrderState>().Stance))
+                throw new InvalidDataException("Unknown combat stance.");
             a.Component<MotionState>(entity); GroundMovement.SnapshotAgent(a, entity, version >= 8); a.Component<CombatState>(entity);
             if (a.Reading && orderVersion >= 27)
             {

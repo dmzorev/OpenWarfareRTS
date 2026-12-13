@@ -1,3 +1,4 @@
+using static OpenWarfareRTS.Godot.Controls.HudTiles;
 using System;
 using System.IO;
 using Godot;
@@ -157,33 +158,22 @@ public partial class Sandbox
     {
         if (_terminal is not null)
         {
-            Add(UnitActionKind.AttackMove, "A", "A → атаковать цель или двигаться с боем", "order-attack-move");
-            Add(UnitActionKind.Stop, "S", "S → остановить и очистить очередь", "order-stop");
-            Add(UnitActionKind.Defend, "D", "D → охранять точку или сопровождать объект", "order-defend");
-            Add(UnitActionKind.ForceFire, "F", "F → непрерывный огонь по точке или объекту", "order-force-fire");
-            Add(UnitActionKind.Patrol, "G", "G → патрулировать · Shift+ЛКМ добавляет точки", "order-patrol");
+            _tiles.AddOrders(row, _actionButtons, (kind, queued) => ActivateAction(kind, queued));
+            return;
         }
-        else
-        {
-            Add(UnitActionKind.Move, "M · Идти", "M → указать место");
-            Add(UnitActionKind.AttackMove, "A · Атаковать / идти", "A → атаковать цель или двигаться с боем");
-            Add(UnitActionKind.Stop, "S · Стоп", "S → остановить и очистить очередь");
-            Add(UnitActionKind.Defend, "D · Охранять", "D → охранять точку или сопровождать объект");
-            Add(UnitActionKind.ForceFire, "F · Принудительный огонь", "F → непрерывный огонь по точке или объекту");
-            Add(UnitActionKind.Patrol, "G · Патруль", "G → патрулировать · Shift+ЛКМ добавляет точки");
-            Add(UnitActionKind.HoldPosition, "H · Удерживать", "H → удерживать позицию");
-        }
+        Add(UnitActionKind.Move, "M · Идти", "M → указать место");
+        Add(UnitActionKind.AttackMove, "A · Атаковать / идти", "A → атаковать цель или двигаться с боем");
+        Add(UnitActionKind.Stop, "S · Стоп", "S → остановить и очистить очередь");
+        Add(UnitActionKind.Defend, "D · Охранять", "D → охранять точку или сопровождать объект");
+        Add(UnitActionKind.ForceFire, "F · Принудительный огонь", "F → непрерывный огонь по точке или объекту");
+        Add(UnitActionKind.Patrol, "G · Патруль", "G → патрулировать · Shift+ЛКМ добавляет точки");
+        Add(UnitActionKind.HoldPosition, "H · Удерживать", "H → удерживать позицию");
 
-        void Add(UnitActionKind kind, string text, string tooltip, string? icon = null)
+        void Add(UnitActionKind kind, string text, string tooltip)
         {
             void Activate() => ActivateAction(kind, Input.IsPhysicalKeyPressed(Key.Shift));
-            var button = icon is null ? TerminalButton(text, tooltip, Activate) : HudTile(HudGlyph(icon), tooltip, text);
-            if (icon is null) button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            else
-            {
-                button.TooltipText = tooltip;
-                button.Pressed += Activate;
-            }
+            var button = TerminalButton(text, tooltip, Activate);
+            button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             _actionButtons.Add(kind, button);
             row.AddChild(button);
         }

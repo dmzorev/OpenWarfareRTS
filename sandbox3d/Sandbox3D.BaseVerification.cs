@@ -1,4 +1,5 @@
 using Godot;
+using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Geometry;
 using OpenWarfareRTS.Core.Orders;
@@ -109,7 +110,7 @@ public partial class Sandbox3D
                 _cargoSeen |= truck.Supply.Amount > 0;
                 if (credits < buildCost + squadCost) break;
                 Check(_cargoSeen && mine.Supply.Amount < mine.Supply.Capacity, "Credits did not come from the active player's delivery.");
-                ClickButton(_quickSelect["match-engineer"]);
+                SelectBuilder();
                 Check(_selection.Count == 1 && _selection.Contains(engineer.Id), "The engineer shortcut did not select the builder.");
                 Advance(BaseStage.Place);
                 break;
@@ -168,7 +169,7 @@ public partial class Sandbox3D
             case BaseStage.CancelBlueprint:
                 Check(_projects.Count == 0 && !_projectView.Visible && spent == 0, "Cancellation did not remove the project and refund its cost.");
                 _cancelledBlueprint = true;
-                ClickButton(_quickSelect["match-engineer"]);
+                SelectBuilder();
                 Advance(BaseStage.Place);
                 break;
             case BaseStage.Construct:
@@ -199,12 +200,13 @@ public partial class Sandbox3D
                 Advance(_player == 1 ? BaseStage.CancelTask : BaseStage.Deploy);
                 break;
             case BaseStage.CancelTask:
-                Check(_selectedTasks.Length == BaseMatchScenario.SquadSize && _taskRows.Count == _selectedTasks.Length &&
+                Check(_selectedTasks.Length == BaseMatchScenario.SquadSize && _queue.Buttons.Count == 2 &&
+                    _queue.Buttons[_selectedTasks[1].Id].Badge.Text == $"×{_selectedTasks.Length - 1}" &&
                     _selectedTasks[0].Progress > 0, $"The queue did not show every order and active progress at {frame.Tick}. " +
-                    $"Tasks {string.Join(", ", _selectedTasks.Select(task => $"{task.Id}:{task.Progress}"))}, rows {_taskRows.Count}, " +
+                    $"Tasks {string.Join(", ", _selectedTasks.Select(task => $"{task.Id}:{task.Progress}"))}, rows {_queue.Buttons.Count}, " +
                     $"recent commands {string.Join(", ", _session!.GetCommandLog().TakeLast(6).Select(command => command.Kind))}.");
-                if (!ButtonLaidOut(_taskRows[_selectedTasks[^1].Id].Cancel)) break;
-                ClickButton(_taskRows[_selectedTasks[^1].Id].Cancel);
+                if (!ButtonLaidOut(_queue.Buttons[_selectedTasks[1].Id].Button)) break;
+                ClickButton(_queue.Buttons[_selectedTasks[1].Id].Button);
                 Advance(BaseStage.Requeue);
                 break;
             case BaseStage.Requeue:
@@ -246,7 +248,7 @@ public partial class Sandbox3D
                 break;
             case BaseStage.PrepareWorkshop:
                 if (_selectedTasks.Length == 0 || !_selectedTasks[0].Ready) break;
-                Check(_taskRows.Values.Single().Status.Text.Contains("к размещению", StringComparison.Ordinal) &&
+                Check(_queue.Buttons.Values.Single().Button.TooltipText.Contains("к размещению", StringComparison.Ordinal) &&
                     workshop.Id == default, "The workshop did not wait for placement after production.");
                 ClickButton(ProductButton("workshop"));
                 Check(_placement?.Task?.Id == _selectedTasks[0].Id, "The workshop card did not arm its ready task.");
@@ -318,7 +320,7 @@ public partial class Sandbox3D
                     Math.Abs(running.Progress.Value - UpgradeCard.Progress(barracks.Upgrade)) < 0.01,
                     "The paid upgrade, progress and cancellation did not appear in the HUD.");
                 Check(_selectedTasks.Single().Progress == _pausedWork &&
-                    _taskRows[_pausedTask].Status.Text.Contains("пауза", StringComparison.Ordinal),
+                    _queue.Buttons[_pausedTask].Button.TooltipText.Contains("пауза", StringComparison.Ordinal),
                     "Production did not pause while the barracks were upgrading.");
                 if (!ButtonLaidOut(running.Cancel)) break;
                 ClickButton(running.Cancel);
@@ -426,7 +428,7 @@ public partial class Sandbox3D
                 var toggle = _session!.GetCommandLog()[^1];
                 Check(toggle.Kind == CommandKind.SetAutoCast && toggle.Enabled && toggle.Action == "repair" &&
                     toggle.Recipients!.Ids.SequenceEqual(new[] { engineer.Id }) &&
-                    ActionButton("repair").Text.Contains("авто", StringComparison.Ordinal),
+                    ActionButton("repair").Modulate != Colors.White && ActionButton("repair").TooltipText.Contains(" · авто", StringComparison.Ordinal),
                     "The repair card did not toggle autocast and reflect it from the frame.");
                 ChangeSelection([Find("rifleman", 2).Id], SelectionChange.Replace);
                 Press(Key.G, alt: true);
@@ -484,8 +486,8 @@ public partial class Sandbox3D
             case BaseStage.BuildHeadquarters:
                 ChangeSelection([engineer.Id], SelectionChange.Replace);
                 UpdateBaseHud(frame);
-                Check(_unitPortrait.View.Visible && _unitVitals.Text.Contains("Здоровье", StringComparison.Ordinal) &&
-                    _constructionPanel.Visible && !_production.Visible && !_superweaponPanel.Visible,
+                Check(_unitPortrait.View.Visible && _hud.Selection.Text.Contains("Здоровье", StringComparison.Ordinal) &&
+                    _hud.BuildPanel.Visible && _hud.BuildTitle.Text.StartsWith("СТРОИТЕЛЬСТВО", StringComparison.Ordinal) && !_superweaponPanel.Visible,
                     "The engineer did not show a unit card and a separate construction catalogue.");
                 if (!PlaceFromCatalogue("site-headquarters", _baseMatch.Point(1, 16.5f, 8))) break;
                 Advance(BaseStage.BuildPowerPlant);
@@ -543,7 +545,7 @@ public partial class Sandbox3D
                 break;
             case BaseStage.TrainVehicles:
                 if (credits < 108 || !ButtonLaidOut(ProductButton("tank"))) break;
-                Check(_production.Visible && !_constructionPanel.Visible &&
+                Check(_hud.BuildPanel.Visible && _hud.BuildTitle.Text.StartsWith("ПРОИЗВОДСТВО", StringComparison.Ordinal) &&
                     !ProductButton("apc").Disabled && !ProductButton("tank").Disabled,
                     "The workshop did not expose the new vehicle recipes.");
                 ClickButton(ProductButton("apc"));
@@ -587,6 +589,21 @@ public partial class Sandbox3D
             foreach (var p in frame.Players)
                 if (p.Id == player) return p.Credits;
             throw new InvalidOperationException($"Local match is missing player {player}.");
+        }
+
+        void SelectBuilder()
+        {
+            var selection = _selection.Snapshot();
+            ClickButton(_quick.Tabs[QuickSelectorType.Builders]);
+            UpdateBaseHud(frame);
+            Check(_selection.Ids.SequenceEqual(selection) && _quick.Producers.SequenceEqual(new[] { engineer.Id }) &&
+                _productButtons.Keys.Any(card => card.Recipe.Id == "site-barracks"),
+                "Opening the builders catalogue changed selection or used the wrong player's producers.");
+            _quick.Numbers[1].EmitSignal(Control.SignalName.GuiInput, new InputEventMouseButton
+            {
+                Pressed = true, ButtonIndex = MouseButton.Left, DoubleClick = true
+            });
+            CenterOnSelection();
         }
 
         void Select(EntityPose pose)
@@ -683,10 +700,10 @@ public partial class Sandbox3D
                 "Alt+G did not set Hold Fire on just the selected infantry.");
             ChangeSelection([.. squad, barracks.Id], SelectionChange.Replace);
             UpdateBaseHud(frame);
-            Check(_mixedStances.Visible && _stancePanel.Buttons.Values.All(button => !button.Disabled && button.Modulate == Colors.White),
+            Check(_hud.MixedStances.Visible && _hud.Stances.Buttons.Values.All(button => !button.Disabled && button.Modulate == Colors.White),
                 "The mixed selection highlighted a single stance.");
             ClickButton(_orderButtons[UnitActionKind.Defend]);
-            ClickButton(_stancePanel.Buttons[UnitStance.MaintainFormation]);
+            ClickButton(_hud.Stances.Buttons[UnitStance.MaintainFormation]);
             Check(_groundAction == UnitActionKind.Defend, "A stance click leaked through the HUD into the armed order.");
 
             var center = Display(barracks.Current);
@@ -724,7 +741,7 @@ public partial class Sandbox3D
             Check(journal[^1] is { Kind: CommandKind.Defend, Queued: false } guard &&
                 guard.TargetEntity == barracks.Id && guard.Recipients!.Ids.SequenceEqual(squad),
                 "Defend did not submit the building to the chosen infantry.");
-            Check(!_mixedStances.Visible && _stancePanel.Buttons[UnitStance.MaintainFormation].Modulate != Colors.White,
+            Check(!_hud.MixedStances.Visible && _hud.Stances.Buttons[UnitStance.MaintainFormation].Modulate != Colors.White,
                 "The HUD did not show the common stance from the frame.");
             foreach (var id in squad)
             {
@@ -782,6 +799,24 @@ public partial class Sandbox3D
             Check(!_selection.Contains(barracks.Id) && _selection.Count == 6, "Select all should group only mobile actors.");
             Press(Key.A);
             Check(_groundAction == UnitActionKind.AttackMove, "A did not arm attack move for the produced troops.");
+            Check(_hud.Shortcuts.GetGlobalRect().End.X <= _hud.Root.Size.X, "Production controls extend past the viewport.");
+            const UnitStance sentry = (UnitStance)16;
+            var local = new OrderActions(this, CombatStances.Standard.With(sentry, new(Pursuit.None, AutomaticFire.Engage)),
+                [.. StancePanel.Standard, new(sentry, Key.H, "Часовой", "stance-defensive")]);
+            Check(local.StanceForKey(Key.H) == sentry && Orders.StanceForKey(Key.H) is null,
+                "A custom stance binding leaked into the standard HUD.");
+            bool originalLayout = _rightHud;
+            Press(Key.F10);
+            Check(_rightHud != originalLayout && _groundAction == UnitActionKind.AttackMove && _selection.Count == 6,
+                "Switching the HUD layout lost selection or targeting.");
+            Press(Key.F10);
+            Check(_rightHud == originalLayout, "F10 did not restore the original layout.");
+            Check(Orders.Resolve(UnitActionKind.Move, barracks.Current, barracks, _player) is
+                { Kind: UnitActionKind.Follow } follow && follow.Target == barracks.Id && Orders.Cursor(follow) == RtsCursor.Follow,
+                "Move on a building did not delegate to Follow.");
+            Check(Orders.Resolve(UnitActionKind.ForceFire, barracks.Current, barracks, _player) is
+                { Kind: UnitActionKind.ForceFire } fire && fire.Target == barracks.Id && Orders.Cursor(fire) == RtsCursor.ForceFire,
+                "Force fire dropped the picked actor.");
             var field = _baseMatch.Point(_player, 21, 12);
             var previousFocus = _cameraFocus;
             CenterBaseCamera(new Vector2(field.X, field.Y) / CellSize);

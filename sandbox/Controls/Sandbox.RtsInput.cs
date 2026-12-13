@@ -9,8 +9,23 @@ using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Visibility;
 using OpenWarfareRTS.Godot.Controls;
 
-public partial class Sandbox
+public partial class Sandbox : IOrderView
 {
+    private OrderActions? _orders;
+    private OrderActions Orders => _orders ??= new(this);
+    UnitCatalog IOrderView.Catalog => _catalog!;
+    SelectionState IOrderView.Selection => _selection;
+    bool IOrderView.TryPose(EntityId id, out EntityPose pose) => _selectionPoses.TryGetValue(id, out pose);
+    bool IOrderView.Controlled(EntityPose actor) => CanControlPose(actor) && IsContextRecipient(actor.Id);
+    bool IOrderView.Allied(uint left, uint right) => SetupAllied(left, right);
+    NavigationGrid? IOrderView.Ground => CommandGrid(WaterRouteSelected());
+    NavigationGrid? IOrderView.Surface(EntityPose actor) => actor.UnderBridge ? _mapMatch?.Map.WaterBridgeFloor : _displayGrid;
+    bool IOrderView.Bridge(EntityPose actor) => IsBridgeTarget(actor);
+    bool IOrderView.OpenBridge(EntityId id) => IsBridgeOpen(id);
+    IReadOnlyList<EntityPose> IOrderView.Cargo => _storedPoses;
+    WeaponPose? IOrderView.Mounted(EntityPose actor, AbilityDefinition ability) => _availability.Mounted(_catalog!.Units[actor.UnitType], actor, ability);
+    void IOrderView.Submit(WorldCommand command) => _session!.Submit(command);
+
     private UnitActionKind? _armedAction;
     private bool _queueArmed, _pointerDown, _dragAdd;
     private Vector2 _pointer, _dragStart;
@@ -21,13 +36,7 @@ public partial class Sandbox
     private readonly Dictionary<UnitActionKind, Button> _actionButtons = new();
     private bool _patrolPointPlaced;
     private bool _issuingOrdersAlongsideRally;
-    private StancePanel? _stancePanel;
-    private readonly Dictionary<Locomotor, DestinationResolver> _cursorResolvers = new();
-    private NavigationGrid? _cursorGrid;
     private float[] _ringBuffer = [];
-    private long _availabilityRevision = -1;
-    private bool _canMove, _canAttack, _canAttackMove, _canRepair, _canControl;
-    private readonly HashSet<(Locomotor Profile, int Component)> _cursorProfiles = [];
     private readonly List<Control> _rtsPanels = [];
     private static readonly TargetCategories MunitionCategory = new(["munition"]);
     private static readonly TargetCategories AircraftCategory = new(["air"]);
@@ -192,31 +201,12 @@ public partial class Sandbox
                 _recallableDroneOperators.Add(pose.DroneController);
         }
         _selection.Prune(_selectionPoses.ContainsKey);
-        _availabilityRevision = -1;
         RefreshCommandSelection();
-        foreach (var (kind, button) in _actionButtons)
-        {
-            button.Disabled = !CanIssue(kind);
-            button.Modulate = _armedAction == kind ? ActiveButtonColor : Colors.White;
-        }
-        _stancePanel?.Refresh(StancePoses());
+        Orders.Refresh(_actionButtons, _armedAction, _hud, CanIssue);
     }
 
-    private IEnumerable<EntityId> StanceRecipients() => Controlled().Where(id =>
-    {
-        var pose = _selectionPoses[id];
-        var type = _catalog!.Units[pose.UnitType];
-        return type.Movable || type.Weapons.Count > 0;
-    });
+    private bool SetSelectedStance(UnitStance stance) => _session is not null && Orders.SetStance(stance);
 
-    private IEnumerable<EntityPose> StancePoses() => StanceRecipients().Select(id => _selectionPoses[id]);
-
-    private bool SetSelectedStance(UnitStance stance)
-    {
-        if (_session is null || !StancePanel.TryCommand(stance, StancePoses(), out var command)) return false;
-        _session.Submit(command);
-        return true;
-    }
     private EntityPose? Selected()
     {
         if (_selection.Preferred is { Value: > 0 } id && _selectionPoses.TryGetValue(id, out var primary) &&
@@ -270,104 +260,13 @@ public partial class Sandbox
     private bool SetupAllied(uint a, uint b) => a != 0 && b != 0 && (a == b || _configuredOptions is { } options &&
         a <= options.Seats.Length && b <= options.Seats.Length && options.Seats[a - 1].Team != 0 && options.Seats[a - 1].Team == options.Seats[b - 1].Team);
     private bool Ally(EntityPose pose) => pose.Presentation.Owner != 0 && pose.Presentation.Owner == CommandOwner;
-    private bool Enemy(EntityPose pose) => pose.Presentation.Owner != 0 && !SetupAllied(pose.Presentation.Owner, CommandOwner) && _catalog!.Units[pose.UnitType].Destruction != DestructionPolicy.Invulnerable;
-    private bool ExplicitAttackTarget(EntityPose pose) => Enemy(pose) || IsBridgeTarget(pose) && IsBridgeOpen(pose.Id);
-    private bool RepairTarget(EntityPose pose)
-    {
-        var target = _catalog!.Units[pose.UnitType];
-        if (!(Ally(pose) || IsBridgeTarget(pose)) || pose.Health >= target.MaxHealth) return false;
-        foreach (var id in _selection.Ids)
-            if (_selectionPoses.TryGetValue(id, out var source) && _catalog.Units[source.UnitType].Weapons.Any(m =>
-                m.Weapon.Effect == WeaponEffect.Repair && m.Weapon.Modifier(target.Armor) > 0)) return true;
-        return false;
-    }
-    private bool CanDamageSelected(EntityPose victim)
-    {
-        var target = _catalog!.Units[victim.UnitType];
-        var categories = PoseTargetCategories(victim);
-        foreach (var id in _selection.Ids)
-        {
-            if (!_selectionPoses.TryGetValue(id, out var source) || source.Construction.Active ||
-                !CanControlPose(source) || !InEscortCommandRange(source, victim.Current)) continue;
-            var type = _catalog.Units[source.UnitType];
-            if (type.Movable && source.Upgrade.Active) continue;
-            if (CanHit(source, fromTransport: false)) return true;
-            if (source.EscortArmed && type.EscortFor(source.Upgrade.Completed) is { } escort &&
-                MovementMath.DistanceSquared(source.Current, victim.Current) <= (long)escort.Radius * escort.Radius &&
-                _catalog.Units.First(unit => unit.Id == escort.Unit).Weapon is { } droneWeapon &&
-                droneWeapon.CanTarget(categories) && WeaponTerrainMatches(droneWeapon, victim) &&
-                droneWeapon.Modifier(target.Armor) > 0) return true;
-            if (type.TransportFor(source.Upgrade.Completed) is { FireFromInside: true } &&
-                _storedPoses.Any(cargo => cargo.Carrier == id && CanHit(cargo, fromTransport: true))) return true;
-        }
-        return false;
-
-        bool CanHit(EntityPose source, bool fromTransport)
-        {
-            var type = _catalog.Units[source.UnitType];
-            for (int i = 0; i < type.Weapons.Count; i++)
-            {
-                var mount = type.Weapons[i];
-                if (fromTransport && !mount.FireFromTransport || !type.MountEnabled(i, source.Upgrade, source.Submergence.Depth >= 0.75f)) continue;
-                var weapon = mount.Weapon;
-                if (weapon.Effect == WeaponEffect.Designate && source.EscortArmed && type.EscortFor(source.Upgrade.Completed) is { } escort)
-                    weapon = _catalog.Units.First(unit => unit.Id == escort.Unit).Weapon!;
-                if (weapon.Effect == WeaponEffect.Damage && weapon.CanTarget(categories) &&
-                    WeaponTerrainMatches(weapon, victim) && weapon.Modifier(target.Armor) > 0) return true;
-            }
-            return false;
-        }
-    }
-
-    private bool SubmergedPose(EntityPose pose)
-    {
-        var type = _catalog!.Units[pose.UnitType];
-        return type.States.Contains("submerged") && (pose.Presentation.States & type.StateMask("submerged")) != 0;
-    }
-
-    private TargetCategories PoseTargetCategories(EntityPose pose)
-    {
-        var type = _catalog!.Units[pose.UnitType];
-        return SubmergedPose(pose) ? TargetCategories.Submerged :
-            pose.Flight.Airborne && type.Flight is { } flight ? flight.Categories : type.TargetCategories;
-    }
-
-    private bool WeaponTerrainMatches(WeaponDefinition weapon, EntityPose target) => weapon.RequiredTerrain is not byte terrain ||
-        !target.Flight.Airborne && (target.UnderBridge ? _mapMatch?.Map.WaterBridgeFloor : _displayGrid)?.TerrainAt(target.Current) == terrain;
-
     private bool CapturableTarget(EntityPose pose) => !SetupAllied(pose.Presentation.Owner, CommandOwner) && _catalog!.Units[pose.UnitType].Capturable is not null;
-    private bool AbilityTarget(AbilityDefinition ability, UnitDefinition type, EntityPose target, uint? owner = null)
-    {
-        uint commander = owner ?? CommandOwner;
-        uint targetOwner = target.Presentation.Owner;
-        bool own = targetOwner != 0 && targetOwner == commander;
-        if (ability.Kind is AbilityKind.Recon or AbilityKind.Submerge or AbilityKind.ActiveSonar or AbilityKind.Deploy) return false;
-        if (ability.Kind == AbilityKind.Capture)
-            return !SetupAllied(targetOwner, commander) && _catalog!.Units[target.UnitType].Capturable is not null;
-        if (ability.Kind == AbilityKind.Build) return own && target.Construction.Active;
-        if (ability.Kind == AbilityKind.Harvest) return HarvestTarget(target, commander, type.DroneEscort?.Role == DroneEscortRole.Supply);
-        var targetType = _catalog!.Units[target.UnitType];
-        var weapon = type.Weapons.First(m => m.Id == ability.Mount).Weapon;
-        if (weapon.Modifier(targetType.Armor) <= 0 || !WeaponTerrainMatches(weapon, target)) return false;
-        return weapon.Effect == WeaponEffect.Repair
-            ? (own || IsBridgeTarget(target)) && target.Health < targetType.MaxHealth
-            : targetOwner != 0 && !SetupAllied(targetOwner, commander) && targetType.Destruction != DestructionPolicy.Invulnerable;
-    }
+    private bool AbilityTarget(AbilityDefinition ability, UnitDefinition type, EntityPose target, uint? owner = null) =>
+        Orders.Targets.AbilityTarget(ability, type, target, owner ?? CommandOwner);
+
     private bool CanControlPose(EntityPose pose) => Controls(pose.Presentation.Owner) &&
         _catalog!.Units[pose.UnitType].TerrainSeeker is null &&
         (pose.DroneController == default || !pose.EscortReturning && (pose.Flight.Capacity == 0 || pose.Flight.Ammo > 0));
-
-    private bool InEscortCommandRange(EntityPose pose, WorldPosition point)
-    {
-        if (pose.DroneController == default) return true;
-        if (!_selectionPoses.TryGetValue(pose.DroneController, out var controller))
-            controller = _storedPoses.FirstOrDefault(cargo => cargo.Id == pose.DroneController);
-        if (controller.Id == default || controller.Carrier != default && !controller.EscortArmed ||
-            _catalog!.Units[controller.UnitType].EscortFor(controller.Upgrade.Completed) is not { } escort) return false;
-        long squared = (long)escort.Radius * escort.Radius;
-        return MovementMath.DistanceSquared(controller.Current, point) <= squared &&
-            MovementMath.DistanceSquared(controller.Current, pose.Current) <= squared;
-    }
 
     private EntityId[] Controlled() => _selection.Snapshot().Where(id => _selectionPoses.TryGetValue(id, out var pose) &&
         CanControlPose(pose) && IsContextRecipient(id)).ToArray();
@@ -381,31 +280,11 @@ public partial class Sandbox
 
     private bool IsContextRecipient(EntityId id) => !_issuingOrdersAlongsideRally || !IsRallyProducer(id);
 
-    private bool CanMoveSelectionTo(WorldPosition point)
-    {
-        if (!CanIssue(UnitActionKind.Move)) return false;
-        foreach (var id in _selection.Ids)
-            if (_selectionPoses.TryGetValue(id, out var pose) && CanControlPose(pose) && InEscortCommandRange(pose, point)) return true;
-        return false;
-    }
-
     private string SelectionType(EntityPose pose)
     {
         var binding = _catalog!.Presentations[pose.UnitType];
         return binding.SelectionType ?? binding.UnitId;
     }
-    private bool HasAttackMount(EntityPose pose, UnitDefinition type) =>
-        !(type.Movable && pose.Upgrade.Active) &&
-        (type.Weapons.Where((m, i) => type.MountEnabled(i, pose.Upgrade, pose.Submergence.Depth >= 0.75f)).Any(m => m.Weapon.Effect == WeaponEffect.Damage ||
-            pose.EscortArmed && m.Weapon.Effect == WeaponEffect.Designate) ||
-        type.TransportFor(pose.Upgrade.Completed) is { FireFromInside: true } && _loadedTransports.Contains(pose.Id) &&
-        _storedPoses.Any(cargo => cargo.Carrier == pose.Id && _catalog!.Units[cargo.UnitType].Weapons.Any(m =>
-            m.FireFromTransport && (m.Weapon.Effect == WeaponEffect.Damage || cargo.EscortArmed && m.Weapon.Effect == WeaponEffect.Designate))));
-
-    private bool CanAttackMove(EntityPose pose, UnitDefinition type) =>
-        type.Movable && !pose.Upgrade.Active &&
-        (HasAttackMount(pose, type) || type.DroneEscort is { Role: DroneEscortRole.Engineering });
-
     private bool CanIssue(UnitActionKind kind)
     {
         if (_catalog is null) return false;
@@ -413,40 +292,22 @@ public partial class Sandbox
             return Controlled().Any(id => SupportsDronePatrol(_selectionPoses[id]));
         if (kind == UnitActionKind.ReloadDrone)
             return Controlled().Any(_recallableDroneOperators.Contains);
-        if (_availabilityRevision != _selection.Revision)
-        {
-            _canMove = _canAttack = _canAttackMove = _canRepair = _canControl = false;
-            foreach (var id in _selection.Ids)
-            {
-                if (!_selectionPoses.TryGetValue(id, out var pose) || !CanControlPose(pose)) { _canControl = false; break; }
-                _canControl = true;
-                if (pose.Construction.Active) continue;
-                var type = _catalog.Units[pose.UnitType];
-                _canMove |= type.Movable && !pose.Upgrade.Active || type.TaskQueues.Count > 0;
-                bool damage = HasAttackMount(pose, type);
-                _canAttack |= damage || pose.EscortArmed && !(type.Movable && pose.Upgrade.Active);
-                _canAttackMove |= CanAttackMove(pose, type);
-                _canRepair |= type.Weapons.Any(m => m.Weapon.Effect == WeaponEffect.Repair);
-            }
-            _availabilityRevision = _selection.Revision;
-        }
+        if (Orders.Handles(kind)) return Orders.CanIssue(kind);
         if (kind is UnitActionKind.Land or UnitActionKind.ReturnToBase)
             return Controlled().Any(id => SupportsAirOrder(_selectionPoses[id], kind));
         if (kind == UnitActionKind.Enter) return Controlled().Any(id => _catalog.Units[_selectionPoses[id].UnitType].Passenger is not null);
         if (kind == UnitActionKind.Pickup) return CanPickupWithSelection();
         if (kind is UnitActionKind.Unload or UnitActionKind.UnloadAt) return SelectedTransports().Length > 0;
-        return _canControl && kind switch { UnitActionKind.Attack => _canAttack, UnitActionKind.AttackMove => _canAttackMove,
-            UnitActionKind.ForceFire => Controlled().Any(id => CanForceFire(id)),
-            UnitActionKind.Repair => _canRepair, UnitActionKind.Move => _canMove,
-            UnitActionKind.Follow or UnitActionKind.Patrol => Controlled().Any(id => CanFollow(id, default)),
-            UnitActionKind.Defend => StanceRecipients().Any(), _ => true };
+        return Controlled().Length > 0;
     }
+
     public bool ActivateAction(UnitActionKind kind, bool queued = false)
     {
         ResetPlacementRotation();
         _armedCustom = null; _armedGlobal = null; _panelDirty = true; _placing = false; _productionPlacement = null; _sitePlacement = null;
         if (!CanIssue(kind)) { _notice = "Действие недоступно текущему выбору."; return false; }
-        if (kind is UnitActionKind.Move or UnitActionKind.Defend or UnitActionKind.Follow or UnitActionKind.Patrol or UnitActionKind.AttackMove or UnitActionKind.Attack or UnitActionKind.ForceFire or UnitActionKind.Repair or UnitActionKind.Enter or UnitActionKind.Pickup or UnitActionKind.UnloadAt or UnitActionKind.Land)
+        if (Orders.Handles(kind) ? Orders.RequiresTarget(kind) :
+            kind is UnitActionKind.Enter or UnitActionKind.Pickup or UnitActionKind.UnloadAt or UnitActionKind.Land)
         { _armedAction = kind; _queueArmed = queued; _patrolPointPlaced = false; _pointerDown = false; if (_rtsOverlay is not null) _rtsOverlay.Marquee = null; }
         else
         {
@@ -458,7 +319,22 @@ public partial class Sandbox
     private bool IssueAction(UnitActionKind kind, WorldPosition point, EntityId target, bool queued)
     {
         if (_session is null) return false;
-        if (kind == UnitActionKind.Follow && target == default) return false;
+        if (Orders.Handles(kind))
+        {
+            if (!Orders.Submit(new(kind, point, target), queued))
+            {
+                _notice = kind switch
+                {
+                    UnitActionKind.Attack or UnitActionKind.ForceFire => "Выбранное оружие не поражает эту цель.",
+                    UnitActionKind.Repair => "Выберите повреждённую союзную технику, здание или мост для ремонта.",
+                    _ => "Нельзя отдать этот приказ выбранным юнитам."
+                };
+                return false;
+            }
+            _rtsOverlay?.Orders.Reveal();
+            _notice = "";
+            return true;
+        }
         if (kind == UnitActionKind.Pickup)
         {
             if (!_selectionPoses.TryGetValue(target, out var vehicle) || PickupCarrier(vehicle) is not { Value: > 0 } pickup) return false;
@@ -495,96 +371,17 @@ public partial class Sandbox
         if (!CanIssue(kind)) { _notice = "Нельзя отдать этот приказ выбранным юнитам."; return false; }
         var ids = Controlled().Where(id =>
         {
-            var type = _catalog!.Units[_selectionPoses[id].UnitType];
             return kind switch {
-                UnitActionKind.Move => InEscortCommandRange(_selectionPoses[id], point) && (type.Movable && !_selectionPoses[id].Upgrade.Active || type.TaskQueues.Count > 0),
-                UnitActionKind.Follow => CanFollow(id, target),
-                UnitActionKind.Patrol => CanFollow(id, default) && InEscortCommandRange(_selectionPoses[id], point),
-                UnitActionKind.Defend => CanDefend(id, target, point),
-                UnitActionKind.AttackMove => CanAttackMove(_selectionPoses[id], type) && InEscortCommandRange(_selectionPoses[id], point),
-                UnitActionKind.Attack => HasAttackMount(_selectionPoses[id], type) || _selectionPoses[id].EscortArmed && !(type.Movable && _selectionPoses[id].Upgrade.Active),
-                UnitActionKind.ForceFire => CanForceFire(id, target, target == default ? point : null),
-                UnitActionKind.Land => SupportsAirOrder(_selectionPoses[id], kind) && InEscortCommandRange(_selectionPoses[id], point),
+                UnitActionKind.Land => SupportsAirOrder(_selectionPoses[id], kind) && Orders.Targets.InRange(_selectionPoses[id], point),
                 UnitActionKind.ReturnToBase => SupportsAirOrder(_selectionPoses[id], kind),
                 UnitActionKind.ReloadDrone => _recallableDroneOperators.Contains(id),
                 UnitActionKind.LaunchDrones or UnitActionKind.RecallDrones => SupportsDronePatrol(_selectionPoses[id]),
-                UnitActionKind.Repair => type.Weapons.Any(m => m.Weapon.Effect == WeaponEffect.Repair), _ => true };
+                _ => true };
         });
-        if (kind == UnitActionKind.Attack)
-        {
-            if (!_selectionPoses.TryGetValue(target, out var victim) || !ExplicitAttackTarget(victim))
-            { _notice = "Выберите вражеский юнит или открытый мост для атаки."; return false; }
-            if (!CanDamageSelected(victim))
-            { _notice = "Выбранное оружие не поражает эту цель."; return false; }
-        }
-        if (kind == UnitActionKind.Repair && (!_selectionPoses.TryGetValue(target, out var repaired) || !RepairTarget(repaired)))
-        { _notice = "Выберите повреждённую союзную технику, здание или мост для ремонта."; return false; }
-        var recipients = ids.Where(id => target.Value == 0 || !_selectionPoses.TryGetValue(target, out var victim) ||
-            (kind == UnitActionKind.Repair ? IsBridgeTarget(victim) || _selectionPoses[id].Presentation.Owner == victim.Presentation.Owner :
-                kind != UnitActionKind.Attack || _selectionPoses[id].Presentation.Owner != victim.Presentation.Owner && InEscortCommandRange(_selectionPoses[id], victim.Current))).ToArray();
-        if (recipients.Length == 0)
-        {
-            if (kind == UnitActionKind.ForceFire) _notice = "Выбранное оружие не поражает эту цель.";
-            return false;
-        }
+        var recipients = ids.ToArray();
+        if (recipients.Length == 0) return false;
         _rtsOverlay?.Orders.Reveal();
         _session.Issue(new(kind, new EntitySet(recipients), point, target, queued)); _notice = ""; return true;
-    }
-
-    private bool CanForceFire(EntityId id, EntityId target = default, WorldPosition? ground = null)
-    {
-        var source = _selectionPoses[id];
-        if (source.Construction.Active || source.Upgrade.Active || source.DroneController != default || target == id) return false;
-        var type = _catalog!.Units[source.UnitType];
-        var categories = ground.HasValue ? TargetCategories.Ground : null;
-        UnitDefinition? targetType = null;
-        EntityPose? targetPose = null;
-        if (target != default)
-        {
-            if (!_selectionPoses.TryGetValue(target, out var victim) || IsBridgeTarget(victim) && !IsBridgeOpen(target)) return false;
-            targetType = _catalog.Units[victim.UnitType];
-            if (targetType.Destruction == DestructionPolicy.Invulnerable) return false;
-            categories = PoseTargetCategories(victim);
-            targetPose = victim;
-        }
-        return HasMount(source, fromTransport: false) ||
-            type.TransportFor(source.Upgrade.Completed) is { FireFromInside: true } &&
-            _storedPoses.Any(pose => pose.Carrier == id && HasMount(pose, fromTransport: true));
-
-        bool HasMount(EntityPose pose, bool fromTransport)
-        {
-            var unit = _catalog.Units[pose.UnitType];
-            for (int i = 0; i < unit.Weapons.Count; i++)
-            {
-                var mount = unit.Weapons[i];
-                var weapon = mount.Weapon;
-                if (!unit.MountEnabled(i, pose.Upgrade, pose.Submergence.Depth >= 0.75f) || weapon.Effect != WeaponEffect.Damage ||
-                    fromTransport && (!mount.FireFromTransport || weapon.ConsumesSource) ||
-                    categories is not null && !weapon.CanTarget(categories) || ground.HasValue && weapon.Damage == 0 ||
-                    ground is { } point && weapon.RequiredTerrain is byte terrain &&
-                    CommandGrid(WaterRouteSelected())?.TerrainAt(point) != terrain ||
-                    targetPose is { } victim && !WeaponTerrainMatches(weapon, victim) ||
-                    targetType is not null && weapon.Modifier(targetType.Armor) == 0) continue;
-                var ability = unit.Abilities.FirstOrDefault(a => a.Kind == AbilityKind.Weapon && a.Mount == mount.Id);
-                if (ability is null || MountedAbilityPose(pose, ability.Id)?.AutoCast == true) return true;
-            }
-            return false;
-        }
-    }
-
-    private bool CanFollow(EntityId id, EntityId target)
-    {
-        var pose = _selectionPoses[id];
-        return id != target && _catalog!.Units[pose.UnitType].Movable && !pose.Upgrade.Active &&
-            (target == default || _selectionPoses.TryGetValue(target, out var anchor) && InEscortCommandRange(pose, anchor.Current));
-    }
-
-    private bool CanDefend(EntityId id, EntityId target, WorldPosition point)
-    {
-        if (target != default) return CanFollow(id, target);
-        var pose = _selectionPoses[id];
-        var type = _catalog!.Units[pose.UnitType];
-        return !pose.Upgrade.Active && (type.Movable || HasAttackMount(pose, type)) && InEscortCommandRange(pose, point);
     }
 
     private bool WaterRouteSelected()
@@ -696,14 +493,11 @@ public partial class Sandbox
                 UpdateRtsCursor();
                 return true;
             }
-            bool actorAnchor = picked is { Presentation.Owner: > 0 };
-            var kind = armed == UnitActionKind.AttackMove && CanIssue(UnitActionKind.Attack) && picked is { } armedTarget && ExplicitAttackTarget(armedTarget) ? UnitActionKind.Attack :
-                armed == UnitActionKind.Move && actorAnchor ? UnitActionKind.Follow : armed;
-            bool actorTarget = kind is UnitActionKind.Attack or UnitActionKind.ForceFire or UnitActionKind.Repair or UnitActionKind.Enter or UnitActionKind.Pickup ||
-                kind is UnitActionKind.Defend or UnitActionKind.Follow && actorAnchor;
-            if (IssueAction(kind, point, actorTarget ? picked?.Id ?? default : default, click.ShiftPressed || _queueArmed))
+            var aim = Orders.Handles(armed) ? Orders.Resolve(armed, point, picked, CommandOwner) :
+                new OrderAim(armed, point, armed is UnitActionKind.Enter or UnitActionKind.Pickup ? picked?.Id ?? default : default);
+            if (aim is { } order && IssueAction(order.Kind, point, order.Target, click.ShiftPressed || _queueArmed))
             {
-                if (kind == UnitActionKind.Patrol) _patrolPointPlaced = true;
+                if (order.Kind == UnitActionKind.Patrol) _patrolPointPlaced = true;
                 else if (!click.ShiftPressed) _armedAction = null;
             }
             UpdateRtsCursor();
@@ -758,12 +552,11 @@ public partial class Sandbox
         { IssueAction(UnitActionKind.ReturnToBase, point, airbase.Id, click.ShiftPressed); return; }
         if (!click.CtrlPressed && picked is { } supply && (TryContextUpgrade(supply, click.ShiftPressed) || ContextSupply(supply))) return;
         if (picked is { } capturable && CapturableTarget(capturable) && ContextCapture(capturable, click.ShiftPressed)) return;
-        bool enemy = picked is { } enemyPose && Enemy(enemyPose);
-        bool repair = !enemy && picked is { } ally && RepairTarget(ally) && CanIssue(UnitActionKind.Repair) && !click.CtrlPressed;
-        if (repair && !IsBridgeTarget(picked!.Value) && ContextRepair(picked.Value)) return;
-        var context = repair ? UnitActionKind.Repair : enemy && !click.CtrlPressed ? UnitActionKind.Attack : UnitActionKind.Move;
-        IssueAction(context, point, context == UnitActionKind.Move ? default : picked!.Value.Id, click.ShiftPressed);
+        if (Orders.Resolve(null, point, picked, CommandOwner, click.CtrlPressed) is not { } aim) return;
+        if (aim.Kind == UnitActionKind.Repair && picked is { } ally && !IsBridgeTarget(ally) && ContextRepair(ally)) return;
+        IssueAction(aim.Kind, point, aim.Target, click.ShiftPressed);
     }
+
     public override void _Input(InputEvent input)
     {
         if (!_showcase || _matchSetup is not null) return;
@@ -832,14 +625,10 @@ public partial class Sandbox
         if (code == Key.Escape && _sitePlacement is not null) { ResetPlacementRotation(); _sitePlacement = null; _panelDirty = true; return true; }
         if (code == Key.Escape && _placing) { ResetPlacementRotation(); _placing = false; _productionPlacement = null; _panelDirty = true; return true; }
         if (code == Key.Escape && _selectedProject.Value != 0) { _selectedProject = default; RefreshProjectButton(); return true; }
-        if ((key.AltPressed || key.MetaPressed) && StancePanel.ForKey(code) is { } stance)
+        if ((key.AltPressed || key.MetaPressed) && Orders.StanceForKey(code) is { } stance)
             return SetSelectedStance(stance);
-        if (code == Key.D && !key.CtrlPressed && !key.AltPressed && !key.MetaPressed && CanIssue(UnitActionKind.Defend))
-            return ActivateAction(UnitActionKind.Defend, key.ShiftPressed);
-        if (code == Key.F && !key.CtrlPressed && !key.AltPressed && !key.MetaPressed && CanIssue(UnitActionKind.ForceFire))
-            return ActivateAction(UnitActionKind.ForceFire, key.ShiftPressed);
-        if (code == Key.G && !key.CtrlPressed && !key.AltPressed && !key.MetaPressed && CanIssue(UnitActionKind.Patrol))
-            return ActivateAction(UnitActionKind.Patrol, key.ShiftPressed);
+        if (!key.CtrlPressed && !key.AltPressed && !key.MetaPressed && code is Key.D or Key.F or Key.G &&
+            OrderActions.Shortcut(code) is { } shortcut && CanIssue(shortcut)) return ActivateAction(shortcut, key.ShiftPressed);
         if (HandleCustomKey(key, code) || HandleGlobalKey(key, code)) return true;
         if (code == Key.Tab) return CycleCommandType(key.ShiftPressed);
         if (HandleBuildingKey(code)) return true;
@@ -848,14 +637,14 @@ public partial class Sandbox
             if (_rtsOverlay is not null) _rtsOverlay.Marquee = null; RefreshSelection(); UpdateRtsCursor(); return true; }
         if (code >= Key.Key0 && code <= Key.Key9)
         {
-            int group = code == Key.Key0 ? QuickSlotsPerPage : (int)(code - Key.Key0);
+            int group = code == Key.Key0 ? QuickSelector.SlotsPerPage : (int)(code - Key.Key0);
             if (key.CtrlPressed || key.MetaPressed)
             {
                 if (CanIssue(UnitActionKind.Stop)) _selection.StoreGroup(group);
                 else _notice = "Контрольные группы доступны для своих юнитов.";
             }
-            else UseControlGroup(group, key.ShiftPressed && CanIssue(UnitActionKind.Stop), doubleClick: false, create: false);
-            RefreshQuickSelectorButtons();
+            else _quick?.UseControlGroup(group, key.ShiftPressed && CanIssue(UnitActionKind.Stop), doubleClick: false, create: false);
+            _quick?.Refresh();
             return true;
         }
         if (code == Key.A && key.CtrlPressed)
@@ -867,7 +656,12 @@ public partial class Sandbox
                 CenterCamera(new((float)poses.Average(p => p.Current.X) / 1024, (float)poses.Average(p => p.Current.Y) / 1024));
             return true;
         }
-        var action = code switch { Key.A => CanIssue(UnitActionKind.AttackMove) ? UnitActionKind.AttackMove : UnitActionKind.Attack, Key.M => UnitActionKind.Move, Key.Enter => DefaultBoardingAction(), Key.S => UnitActionKind.Stop, Key.H when _terminal is null => UnitActionKind.HoldPosition, _ => (UnitActionKind?)null };
+        var action = code switch
+        {
+            Key.Enter => DefaultBoardingAction(),
+            Key.A when !CanIssue(UnitActionKind.AttackMove) => UnitActionKind.Attack,
+            _ => OrderActions.Shortcut(code)
+        };
         return action is { } kind && ActivateAction(kind, key.ShiftPressed);
     }
     private void UpdateRtsCursor()
@@ -881,22 +675,14 @@ public partial class Sandbox
         if (pointerPoint is { } point)
         {
             if (_armedAction is not null && !CanIssue(_armedAction.Value)) cursor = RtsCursor.Unavailable;
-            else if (_armedAction == UnitActionKind.ForceFire)
-                cursor = Controlled().Any(id => CanForceFire(id, hovered?.Id ?? default, hovered is null ? point : null))
-                    ? RtsCursor.ForceFire : RtsCursor.Unavailable;
-            else if (_armedAction == UnitActionKind.Defend)
-                cursor = Controlled().Any(id => CanDefend(id, hovered is { Presentation.Owner: > 0 } anchor ? anchor.Id : default, point))
-                    ? RtsCursor.Defend : RtsCursor.Unavailable;
-            else if (_armedAction == UnitActionKind.Follow || _armedAction == UnitActionKind.Move && hovered is { Presentation.Owner: > 0 })
-                cursor = hovered is { Presentation.Owner: > 0 } ward && Controlled().Any(id => CanFollow(id, ward.Id))
-                    ? RtsCursor.Follow : RtsCursor.Unavailable;
-            else if (_armedAction == UnitActionKind.Patrol)
-                cursor = Controlled().Any(id => CanFollow(id, default) && InEscortCommandRange(_selectionPoses[id], point))
-                    ? RtsCursor.Patrol : RtsCursor.Unavailable;
+            else if (_armedAction is { } armed && Orders.Handles(armed) &&
+                armed is not (UnitActionKind.Attack or UnitActionKind.AttackMove))
+                cursor = Orders.Resolve(armed, point, hovered, CommandOwner) is { } explicitAim
+                    ? Orders.Cursor(explicitAim) : RtsCursor.Unavailable;
             else if (_armedAction == UnitActionKind.UnloadAt) cursor = RtsCursor.UnloadAt;
             else if (_armedAction == UnitActionKind.Land)
                 cursor = Controlled().Any(id => SupportsAirOrder(_selectionPoses[id], UnitActionKind.Land) &&
-                    InEscortCommandRange(_selectionPoses[id], point)) ? RtsCursor.Land : RtsCursor.Unavailable;
+                    Orders.Targets.InRange(_selectionPoses[id], point)) ? RtsCursor.Land : RtsCursor.Unavailable;
             else if (_armedAction == UnitActionKind.Enter)
                 cursor = hovered is { } entry && CanBoardSelected(entry) ? RtsCursor.Enter : RtsCursor.Unavailable;
             else if (_armedAction == UnitActionKind.Pickup)
@@ -914,45 +700,11 @@ public partial class Sandbox
             else if (_armedAction is null && _armedCustom is null && !Input.IsPhysicalKeyPressed(Key.Alt) &&
                 hovered is { } station && Ally(station) && Controlled().Any(id => CanServiceAt(_selectionPoses[id], station)))
                 cursor = RtsCursor.AirService;
-            else if (_armedAction == UnitActionKind.Repair || _armedAction is null && CanIssue(UnitActionKind.Repair) &&
-                hovered is { } candidate && RepairTarget(candidate) && !Input.IsPhysicalKeyPressed(Key.Ctrl))
-            { cursor = hovered is { } ally && RepairTarget(ally) ? RtsCursor.Repair : RtsCursor.Unavailable; }
             else if (CanIssue(UnitActionKind.Stop))
             {
-                bool directAttack = _armedAction == UnitActionKind.Attack ||
-                    _armedAction == UnitActionKind.AttackMove && CanIssue(UnitActionKind.Attack) &&
-                        hovered is { } target && ExplicitAttackTarget(target) ||
-                    _armedAction is null && hovered is { } enemy && Enemy(enemy) && !Input.IsPhysicalKeyPressed(Key.Ctrl);
-                if (directAttack)
-                    cursor = CanIssue(UnitActionKind.Attack) && hovered is { } victim &&
-                        ExplicitAttackTarget(victim) && CanDamageSelected(victim) ? RtsCursor.Attack : RtsCursor.Unavailable;
-                else if (_armedAction == UnitActionKind.AttackMove)
-                    cursor = Controlled().Any(id => InEscortCommandRange(_selectionPoses[id], point) &&
-                        CanAttackMove(_selectionPoses[id], _catalog!.Units[_selectionPoses[id].UnitType]))
-                        ? RtsCursor.AttackMove : RtsCursor.Unavailable;
-                else if (_armedAction is null && hovered is { } allyHover && Ally(allyHover)) cursor = RtsCursor.Select;
-                else cursor = CanMoveSelectionTo(point) ? RtsCursor.Move : RtsCursor.BlockedMove;
-                if (cursor is RtsCursor.Move or RtsCursor.AttackMove && CommandGrid(preferWater) is { } grid && Selected() is not null)
-                {
-                    bool attackMove = cursor == RtsCursor.AttackMove;
-                    if (!ReferenceEquals(grid, _cursorGrid)) { _cursorResolvers.Clear(); _cursorGrid = grid; }
-                    _cursorProfiles.Clear();
-                    foreach (var id in _selection.Ids)
-                    {
-                        var pose = _selectionPoses[id]; var type = _catalog!.Units[pose.UnitType];
-                        if (!type.Movable || type.Flight is not null) continue;
-                        var profile = type.Locomotor;
-                        if (!_cursorResolvers.TryGetValue(profile, out var resolver)) { resolver = new(grid, profile, grid.HasGeometry || grid.CellSize < 514 || profile.Body != BodyShape.Default || profile.MaximumDepth != int.MaxValue); _cursorResolvers.Add(profile, resolver); }
-                        if (!_cursorProfiles.Add((profile, resolver.ComponentAt(pose.Current)))) continue;
-                        if (!resolver.HasStoppingTerrain(pose.Current))
-                        {
-                            cursor = attackMove ? RtsCursor.Unavailable : RtsCursor.BlockedMove;
-                            break;
-                        }
-                        if (!resolver.CanStop(point) || !resolver.CanReach(pose.Current, point))
-                            cursor = attackMove ? RtsCursor.AdjustedAttackMove : RtsCursor.AdjustedMove;
-                    }
-                }
+                var aim = Orders.Resolve(_armedAction, point, hovered, CommandOwner, Input.IsPhysicalKeyPressed(Key.Ctrl));
+                cursor = _armedAction is null && aim is { Kind: UnitActionKind.Move } && hovered is { } ally && Ally(ally)
+                    ? RtsCursor.Select : aim is { } order ? Orders.Cursor(order) : RtsCursor.Unavailable;
             }
             else if (hovered is { } pose) cursor = Controls(pose.Presentation.Owner) ? RtsCursor.Select : RtsCursor.Inspect;
         }

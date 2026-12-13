@@ -16,6 +16,9 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
 {
     private readonly UnitDefinition[] _types;
     private readonly GameplayMechanics _mechanics;
+    private readonly CombatStances _stances;
+    private readonly ICombatTargetRule?[]? _stanceTargeting;
+    private readonly OrderHandlers _handlers;
     private readonly EconomySystem _economy;
     private readonly BuildRecipes _buildRecipes;
     private readonly ProductionSystem _production;
@@ -77,6 +80,9 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             throw new ArgumentException("Unit definitions must be nonempty, nonnull and uniquely named.", nameof(unitTypes));
         CompileEscortTypes();
         _mechanics = mechanics;
+        _handlers = mechanics.Orders.Count == 0 ? OrderHandlers.Standard : new(mechanics.Orders);
+        _stances = mechanics.Stances ?? throw new ArgumentNullException(nameof(mechanics.Stances));
+        _stanceTargeting = _stances.CreateTargeting();
         _transformationRecipes = CompileTransformations(mechanics.Transformations);
         bool usesCapture = _types.Any(type => type.Capturable is not null || type.Abilities.Any(a => a.Kind == AbilityKind.Capture));
         if (usesCapture && mechanics.Capture is null)
@@ -257,7 +263,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             throw new ArgumentException("Commands must have a known kind.", batchArgument);
         if (command.Kind == CommandKind.AttackContact && (command.ContactId <= 0 || command.TargetEntity != default))
             throw new ArgumentException("AttackContact requires a contact ID without an entity target.", batchArgument);
-        if (command.Kind == CommandKind.SetStance && (!Enum.IsDefined((UnitStance)command.Amount) ||
+        if (command.Kind == CommandKind.SetStance && (!_stances.Contains((UnitStance)command.Amount) ||
             command.Queued || command.TargetEntity != default || command.Position != default))
             throw new ArgumentException("SetStance requires a known stance without a target or queue flag.", batchArgument);
         if (command.Kind == CommandKind.Follow && command.TargetEntity == default)

@@ -10,7 +10,7 @@ public partial class Sandbox
     private ReconLine? _reconLine;
 
     private void RememberReconLine(EntityId[] sources, string action, WorldPosition position) =>
-        _reconLine = new(sources, action, position, _selection.InputRevision, _displayTick, (long)Time.GetTicksMsec() + OrderLines.LifetimeMs);
+        _reconLine = new(sources, action, position, _selection.InputRevision, _availability.Tick, (long)Time.GetTicksMsec() + OrderLines.LifetimeMs);
 
     private Vector2 OrderScreen(WorldPosition point) =>
         _camera!.UnprojectPosition(new Vector3(point.X, point.Elevation, point.Y) / WorldPosition.UnitsPerCell);

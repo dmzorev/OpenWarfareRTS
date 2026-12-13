@@ -1,3 +1,4 @@
+using static OpenWarfareRTS.Godot.Controls.HudTiles;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -43,7 +44,7 @@ public partial class Sandbox
     {
         if (_followProductionSelection && _quickProductionType != QuickSelectorType.None &&
             SelectionProductionType() is >= 0 and var type && HasProductionMenu(type))
-            ShowQuickProduction(QuickSelectorType.None, 0, default, rebuild: false);
+            _quick!.ClearProduction(rebuild: false);
     }
 
     private bool OffersProduct(EntityId id, ProductionDefinition recipe)
@@ -68,7 +69,7 @@ public partial class Sandbox
         if (_tasksRow is not null) ClearChildren(_tasksRow);
         if (_taskScroll is not null) _taskScroll.Visible = false;
         _taskButtons.Clear();
-        _terminalQueueButtons.Clear();
+        _queue?.Update([]);
         _taskSignature = "";
 
         foreach (var (binding, recipe) in ProductionCard.ForTypes(_catalog, ProductionTypes()))
@@ -76,13 +77,7 @@ public partial class Sandbox
             int target = _catalog.Units.ToList().FindIndex(type => type.Id == recipe.Unit);
             var icon = binding.Icon is null ? UnitIcon(target) : GD.Load<Texture2D>(binding.Icon);
             var button = _terminal is null ? IconButton(binding.Label, icon, 120) : CatalogueTile(binding.Label, icon);
-            button.GuiInput += input =>
-            {
-                if (button.Disabled || input is not InputEventMouseButton { Pressed: true } click ||
-                    click.ButtonIndex is not (MouseButton.Left or MouseButton.Right)) return;
-                ActivateProduction(recipe, click.ButtonIndex == MouseButton.Right, click.ShiftPressed);
-                button.AcceptEvent();
-            };
+            BindProduct(button, (repeat, batch) => ActivateProduction(recipe, repeat, batch));
             _productCards.Add(new(binding, recipe, button));
             row.AddChild(button);
         }

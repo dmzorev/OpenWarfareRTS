@@ -45,7 +45,7 @@ public sealed partial class SimulationWorld
             position = target.Get<SpatialState>().Position;
             if (repair && orders.SuspendedOrder is { } route &&
                 (AutomaticRepairWeapon(index, order.Target) is null || route.Kind != UnitActionKind.Defend &&
-                    (orders.Stance == UnitStance.HoldFire ||
+                    (!_stances[orders.Stance].Automatic ||
                      !WithinDroneWorkRange(host.Get<SpatialState>().Position, position, escort.Radius))))
             {
                 FinishDroneWork(index, ref orders);
@@ -60,7 +60,7 @@ public sealed partial class SimulationWorld
     {
         var host = _entityHandles[index];
         ref var orders = ref host.Get<OrderState>();
-        if (orders.Stance == UnitStance.HoldFire ||
+        if (!_stances[orders.Stance].Automatic ||
             orders.HasOrder && orders.ActiveOrder.Kind is not (UnitActionKind.AttackMove or UnitActionKind.HoldPosition) ||
             (Tick + host.Get<EntityIdentity>().Id.Value) % 4 != 0 ||
             AutomaticRepairWeapon(index) is not { } weapon) return false;

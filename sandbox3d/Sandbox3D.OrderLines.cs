@@ -17,7 +17,8 @@ public partial class Sandbox3D
         lines.Style = OrderLines.ReadStyle((int)config.GetValue("view", "style", (int)lines.Style));
         var panel = new PanelContainer { Name = "OrderLineSettings" };
         var controls = new HBoxContainer();
-        controls.AddChild(new Label { Text = "Линии приказов" });
+        controls.AddChild(new Label { Text = _baseMatch is null ? "Линии приказов" : "Линии",
+            TooltipText = "Стиль линий приказов" });
         var choice = new OptionButton { FocusMode = Control.FocusModeEnum.None, MouseDefaultCursorShape = Control.CursorShape.Arrow };
         foreach (string label in OrderLines.Labels) choice.AddItem(label);
         choice.Selected = Array.IndexOf(OrderLines.Styles, lines.Style);
@@ -30,6 +31,14 @@ public partial class Sandbox3D
         };
         controls.AddChild(choice);
         panel.AddChild(controls);
+        if (_baseMatch is not null)
+        {
+            panel.CustomMinimumSize = new(TerminalHud.BuildWidth, 0);
+            choice.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            _hud.Shortcuts.AddChild(panel);
+            _hudPanels.Add(panel);
+            return;
+        }
         layer.AddChild(panel);
         panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomRight, Control.LayoutPresetMode.Minsize, 16);
         _hudPanels.Add(panel);

@@ -1,3 +1,4 @@
+using static OpenWarfareRTS.Godot.Controls.HudTiles;
 using System;
 using Godot;
 using OpenWarfareRTS.Content;

@@ -178,7 +178,7 @@ public sealed partial class SimulationWorld
             {
                 var candidate = _entityHandles[index];
                 var orders = candidate.Get<OrderState>();
-                if (!orders.AutoBuild || orders.Stance == UnitStance.HoldFire || orders.HasOrder || orders.PendingOrders is { Count: > 0 } ||
+                if (!orders.AutoBuild || !_stances[orders.Stance].Automatic || orders.HasOrder || orders.PendingOrders is { Count: > 0 } ||
                     orders.SuspendedOrder.HasValue || orders.CombatTarget != default || candidate.Get<MotionState>().Moving ||
                     candidate.Get<OwnershipState>().Owner != state.Payer || !IsOnMap(candidate) || !CanSupportUpgrade(candidate, target)) continue;
                 long d = ActorDistanceSquared(candidate, target);

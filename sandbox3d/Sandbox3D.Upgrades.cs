@@ -5,9 +5,8 @@ using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox3D
 {
-    private readonly record struct UpgradeTile(VBoxContainer Column, Button Start, ProgressBar Progress, Button Cancel);
+    private readonly record struct UpgradeTile(Button Start, ProgressBar Progress, Button Cancel);
     private readonly Dictionary<UpgradeCard, UpgradeTile> _upgradeCards = [];
-    private VBoxContainer _upgradeList = null!;
 
     private void UpdateUpgradeHud(ActorView[] actors)
     {
@@ -18,13 +17,14 @@ public partial class Sandbox3D
         {
             foreach (var tile in _upgradeCards.Values)
             {
-                _upgradeList.RemoveChild(tile.Column);
-                tile.Column.QueueFree();
+                _hud.BuildCards.RemoveChild(tile.Start);
+                _hud.BuildCards.RemoveChild(tile.Cancel);
+                tile.Start.QueueFree();
+                tile.Cancel.QueueFree();
             }
             _upgradeCards.Clear();
             foreach (var card in cards) _upgradeCards.Add(card, CreateUpgradeTile(card));
         }
-        _upgradeList.Visible = _upgradeCards.Count > 0;
 
         foreach (var (card, tile) in _upgradeCards)
         {
@@ -37,7 +37,8 @@ public partial class Sandbox3D
             int maximum = targets.Max(target => target.Recipe.Cost);
             string price = minimum == maximum ? minimum.ToString() : $"{minimum}–{maximum}";
             double progress = UpgradeCard.Progress(running.Upgrade);
-            tile.Start.Text = pending ? $"{label} · {(int)progress}%" : installed ? $"{label} · готово" : $"{label} · {price}";
+            tile.Start.Text = $"{label}\n{(pending ? $"{(int)progress}%" : installed ? "готово" : price)}";
+            tile.Start.TooltipText = tile.Start.Text;
             tile.Start.Disabled = pending || !targets.Any(CanStartUpgrade);
             tile.Progress.Visible = pending;
             tile.Progress.Value = progress;
@@ -47,21 +48,17 @@ public partial class Sandbox3D
 
     private UpgradeTile CreateUpgradeTile(UpgradeCard card)
     {
-        var column = new VBoxContainer();
-        var row = new HBoxContainer();
-        var start = new Button { FocusMode = Control.FocusModeEnum.None, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        if (card.Binding?.Icon is { } icon) start.Icon = GD.Load<Texture2D>(icon);
-        var cancel = new Button { Text = "×", FocusMode = Control.FocusModeEnum.None, TooltipText = "Отменить улучшение" };
-        var progress = new ProgressBar { ShowPercentage = false, CustomMinimumSize = new(0, 4) };
+        var icon = card.Binding?.Icon is { } path ? GD.Load<Texture2D>(path) : _tiles.Glyph("action-upgrade");
+        var start = HudTiles.CatalogueTile(UpgradeName(card), icon);
+        var cancel = HudTiles.CatalogueTile("Отменить", _tiles.Glyph("action-cancel"));
+        cancel.TooltipText = "Отменить улучшение";
+        var progress = HudTiles.AddHudProgress(start);
         string id = card.Definition.Id;
         start.Pressed += () => StartUpgrade(id);
         cancel.Pressed += () => CancelUpgrade(id);
-        row.AddChild(start);
-        row.AddChild(cancel);
-        column.AddChild(row);
-        column.AddChild(progress);
-        _upgradeList.AddChild(column);
-        return new(column, start, progress, cancel);
+        _hud.BuildCards.AddChild(start);
+        _hud.BuildCards.AddChild(cancel);
+        return new(start, progress, cancel);
     }
 
     private static string UpgradeName(UpgradeCard card) =>

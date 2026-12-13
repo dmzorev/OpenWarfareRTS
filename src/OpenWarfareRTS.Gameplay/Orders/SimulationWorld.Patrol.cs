@@ -77,41 +77,37 @@ public sealed partial class SimulationWorld
             return;
         }
         if (!fighting && !motion.Moving && orders.OrderPhase == OrderPhase.Waiting) return;
-        if (orders.Stance == UnitStance.HoldFire) return;
+        var policy = _stances[orders.Stance];
+        if (!policy.Automatic) return;
 
         var weapon = OrderWeapon(index, target: orders.CombatTarget);
         int target = -1;
-        bool pursue = CanPursue(orders.Stance);
+        bool pursue = policy.CanPursue;
         if (weapon is not null)
         {
             var type = TypeOf(actor);
             int guard = RouteGuardRadius(index, weapon);
-            int range = orders.Stance switch
-            {
-                UnitStance.Aggressive => Math.Max(guard, type.VisionRadius),
-                UnitStance.Defensive => guard,
-                _ => Math.Max(weapon.Range, CombatRange(index))
-            };
+            int range = pursue ? policy.PatrolPursuitRange(guard, type.VisionRadius) : Math.Max(weapon.Range, CombatRange(index));
             if (!ValidTarget(index, orders.CombatTarget, weapon, out target) ||
                 !AllowsAutomaticTarget(index, target, weapon) || !(pursue
-                    ? orders.Stance == UnitStance.Defensive
+                    ? policy.Anchored
                         ? WithinAnchor(target, orders.DefenseOrigin ?? position, 2L * guard)
                         : WithinAnchor(target, position, range)
                     : InWeaponRange(index, target, weapon.Range, weapon)))
                 target = -1;
 
-            if (target < 0 && (!fighting || orders.Stance == UnitStance.Aggressive) &&
+            if (target < 0 && (!fighting || policy.FreePursuit) &&
                 (fighting || orders.OrderStarted == Tick || (Tick + id.Id.Value) % 4 == 0))
             {
                 WeaponDefinition selected = weapon;
                 target = AcquireRouteTarget(index, null, range, pursue, ref selected);
                 weapon = selected;
-                if (target >= 0 && orders.Stance == UnitStance.Defensive) orders.DefenseOrigin = position;
+                if (target >= 0 && policy.Anchored) orders.DefenseOrigin = position;
             }
         }
         if (target < 0)
         {
-            if (fighting) ResumePatrolAfterCombat(index, rejoin: orders.Stance == UnitStance.Defensive);
+            if (fighting) ResumePatrolAfterCombat(index, rejoin: policy.Anchored);
             return;
         }
         var targetId = _entityHandles[target].Get<EntityIdentity>().Id;

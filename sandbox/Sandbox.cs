@@ -527,6 +527,8 @@ public partial class Sandbox : Node3D
             if (_showcase)
             {
                 _displayAlpha = alpha;
+                if (_availability.Viewer != frame.Viewer) _panelDirty = true;
+                if (_panelTick != frame.Tick || _panelDirty) _availability.Update(frame);
                 _sprites!.SetFlightSurface(frame.Grid, reliefProjection: _rampTerrain is not null);
                 if (_displayPoses.Length < frame.Poses.Length) Array.Resize(ref _displayPoses, frame.Poses.Length);
                 _displayCount = 0;

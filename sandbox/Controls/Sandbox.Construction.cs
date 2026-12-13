@@ -160,12 +160,8 @@ public partial class Sandbox
         return false;
     }
 
-    private bool HarvestTarget(EntityPose pose, uint? owner = null, bool mineOnly = false) => _catalog!.Units[pose.UnitType].Supply?.Role switch
-    {
-        SupplyRole.Mine => pose.Presentation.Owner == 0 || pose.Presentation.Owner == (owner ?? CommandOwner),
-        SupplyRole.Depot => !mineOnly && pose.Presentation.Owner != 0 && pose.Presentation.Owner == (owner ?? CommandOwner) && !pose.Construction.Active,
-        _ => false
-    };
+    private bool HarvestTarget(EntityPose pose, uint? owner = null, bool mineOnly = false) =>
+        Orders.Targets.HarvestTarget(pose, owner ?? CommandOwner, mineOnly);
 
     private AbilityDefinition? ContextSupplyAction(EntityPose pose)
     {

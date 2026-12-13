@@ -70,7 +70,7 @@ public partial class Sandbox3D
 
         if (site.Task is { } task)
         {
-            if (!_selection.Contains(task.Producer) || !OwnsActor(task.Producer) ||
+            if (!BrowsingProducer(task.Producer) || !OwnsActor(task.Producer) ||
                 !_selectedTasks.Any(entry => entry.Id == task.Id && entry.Ready)) return "Готовый заказ недоступен";
             var producer = _actors[task.Producer].Pose;
             var from = _baseCatalog.Units[producer.UnitType].WithRotation(producer.QuarterTurns);
@@ -257,6 +257,6 @@ public partial class Sandbox3D
             position = project.Position;
         }
         else return [];
-        return SelectedProductionActors().Where(builder => CanBuildAt(builder, position)).Select(builder => builder.Pose.Id).ToArray();
+        return SelectedProductionActors(useCatalogue: false).Where(builder => CanBuildAt(builder, position)).Select(builder => builder.Pose.Id).ToArray();
     }
 }

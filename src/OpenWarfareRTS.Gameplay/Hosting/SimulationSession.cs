@@ -48,10 +48,14 @@ public sealed class SimulationSession : SimulationSession<SimulationWorld, World
 
     public long Issue(UnitAction action) => Submit(ToCommand(action));
 
-    public static WorldCommand StanceCommand(EntitySet recipients, UnitStance stance)
+    public static WorldCommand StanceCommand(EntitySet recipients, UnitStance stance) =>
+        StanceCommand(recipients, stance, CombatStances.Standard);
+
+    public static WorldCommand StanceCommand(EntitySet recipients, UnitStance stance, CombatStances stances)
     {
         ArgumentNullException.ThrowIfNull(recipients);
-        if (!Enum.IsDefined(stance)) throw new ArgumentOutOfRangeException(nameof(stance));
+        ArgumentNullException.ThrowIfNull(stances);
+        if (!stances.Contains(stance)) throw new ArgumentOutOfRangeException(nameof(stance));
         return new(0, 0, 0, CommandKind.SetStance, recipients.Ids[0], Recipients: recipients, Amount: (int)stance);
     }
 

@@ -86,10 +86,10 @@ public partial class Sandbox
             var empty = _sprites!.Node.GetNode<MultiMeshInstance3D>(emptyTruck).Multimesh;
             CheckSkirmish(empty.VisibleInstanceCount == 2, "Starting trucks did not use the empty sprite");
             CheckSkirmish(_rtsOverlay!.HealthBars.Count == 1, "Selected base has no world health bar");
-            int panelLayer = _terminalRadar!.GetCanvasLayerNode().Layer;
+            int panelLayer = _hud!.Radar.GetCanvasLayerNode().Layer;
             CheckSkirmish(_rtsOverlay.WorldAnnotations.GetCanvasLayerNode().Layer < panelLayer &&
                 _rtsOverlay.GetCanvasLayerNode().Layer > panelLayer &&
-                _terminalRadar.GetThemeStylebox("panel") is StyleBoxFlat { BgColor.A: 1 },
+                _hud!.Radar.GetThemeStylebox("panel") is StyleBoxFlat { BgColor.A: 1 },
                 "The HUD must cover world annotations and keep the cursor visible");
             var window = new Rect2(-1200, 100, 960, 600);
             CheckSkirmish(PlanarCamera.EdgeDirection(new(-241, 400), window) == Vector2I.Right &&
@@ -116,12 +116,12 @@ public partial class Sandbox
             _selection.Change([], SelectionChange.Replace);
             RefreshSelection();
             UpdateTerminal(frame, 1);
-            CheckSkirmish(!_terminalUnit!.Visible && !_terminalBuildPanel!.Visible && !_taskScroll!.Visible &&
+            CheckSkirmish(!_hud!.Unit.Visible && !_hud!.BuildPanel.Visible && !_taskScroll!.Visible &&
                 !OverRtsPanel(GetViewport().GetVisibleRect().End - new Vector2(20, 20)), "Empty HUD blocks still occupy the playfield");
             _selection.Change([new(1)], SelectionChange.Replace);
             RefreshSelection();
             CheckSkirmish(ProductionButton("truck").GetParent() == _terminalBuildCards && _actionButtons[UnitActionKind.Defend] is { Text: "", Icon: not null } &&
-                _stancePanel!.Buttons.Count == 5 && _stancePanel.Buttons.Values.All(button => button is { Text: "", Icon: not null }),
+                _hud!.Stances.Buttons.Count == 5 && _hud.Stances.Buttons.Values.All(button => button is { Text: "", Icon: not null }),
                 "Production and icon-only orders are missing from their own HUD blocks");
             for (int i = 0; i < 3; i++) ActivateCustom("truck", false, false);
             _selection.Change([new(5)], SelectionChange.Replace); RefreshSelection();
@@ -129,7 +129,7 @@ public partial class Sandbox
             CheckSkirmish(HandleRtsKey(new InputEventKey(), Key.M) && _armedAction == UnitActionKind.Move &&
                 !_actionButtons.ContainsKey(UnitActionKind.Move), "The M shortcut did not arm hidden movement");
             _actionButtons[UnitActionKind.Defend].EmitSignal(BaseButton.SignalName.Pressed);
-            _stancePanel!.Buttons[UnitStance.HoldFire].EmitSignal(BaseButton.SignalName.Pressed);
+            _hud!.Stances.Buttons[UnitStance.HoldFire].EmitSignal(BaseButton.SignalName.Pressed);
             CheckSkirmish(HandleRtsKey(new InputEventKey { AltPressed = true }, Key.F), "Alt+F did not request Return Fire");
             CheckSkirmish(_armedAction == UnitActionKind.Defend && _customButtons["capture"].GetParent() == _terminalActions,
                 "The unit HUD did not arm Defend or separate abilities from production");
@@ -142,9 +142,9 @@ public partial class Sandbox
             CheckSkirmish(!_rightHud && _armedCustom == "capture" && Controlled().Single().Value == 5 &&
                 ReferenceEquals(panel, _customButtons["capture"]), "Layout switch reset selection, targeting or actions");
             CheckSkirmish(GroundPoint(Playfield().GetCenter())!.Value.DistanceTo(before) < 0.001f, "Layout switch moved the world focus");
-            CheckSkirmish(_terminalProduction!.Vertical && !_tasksRow!.Vertical &&
-                _terminalResources!.GetParent() == _bottomResources &&
-                CommandPoint(_terminalRadar!.GetGlobalRect().GetCenter()) is null, "Bottom HUD has the wrong layout or accepts world targeting");
+            CheckSkirmish(_hud!.Production.Vertical && !_tasksRow!.Vertical &&
+                _hud!.Resources.GetParent() == _hud!.BottomResources &&
+                CommandPoint(_hud!.Radar.GetGlobalRect().GetCenter()) is null, "Bottom HUD has the wrong layout or accepts world targeting");
             ToggleTerminalLayout();
             CheckSkirmish(_rightHud && !DiagnosticsVisible, "Sidebar or hidden diagnostics did not restore");
             _pointer = Screen(target); UpdateRtsCursor();
@@ -178,22 +178,22 @@ public partial class Sandbox
             RefreshSelection();
             var tenOrders = Enumerable.Range(0, 10).Select(index => queue[0] with { Id = 10000 + index }).ToArray();
             UpdateTerminalQueue(tenOrders);
-            CheckSkirmish(_terminalQueueButtons.Count == 2 && _terminalQueueButtons[10001].Badge.Text == "×9",
+            CheckSkirmish(_queue!.Buttons.Count == 2 && _queue!.Buttons[10001].Badge.Text == "×9",
                 "Ten equal jobs must display one current job and nine waiting jobs");
             var recipeCount = _catalog!.Units[_activeType].Products.Count;
             tenOrders[5] = tenOrders[5] with { Product = (tenOrders[5].Product + 1) % recipeCount };
             UpdateTerminalQueue([]);
             UpdateTerminalQueue(tenOrders);
-            CheckSkirmish(_terminalQueueButtons.Count == 4 && _terminalQueueButtons[10001].Badge.Text == "×4" &&
-                _terminalQueueButtons[10006].Badge.Text == "×4", "A different recipe must separate waiting stacks");
+            CheckSkirmish(_queue!.Buttons.Count == 4 && _queue!.Buttons[10001].Badge.Text == "×4" &&
+                _queue!.Buttons[10006].Badge.Text == "×4", "A different recipe must separate waiting stacks");
             UpdateCommandPanel(frame);
-            var current = _terminalQueueButtons[queue[0].Id];
-            var pending = _terminalQueueButtons[queue[1].Id];
+            var current = _queue!.Buttons[queue[0].Id];
+            var pending = _queue!.Buttons[queue[1].Id];
             CheckSkirmish(_taskScroll!.Visible && _tasksRow!.Vertical && _tasksRow.GetChildren().SequenceEqual([current.Button, pending.Button]) &&
                 current.Progress.Visible && !pending.Progress.Visible && pending.Badge.Text == "×2",
                 "The active order and waiting stack must have different tiles");
             ToggleTerminalLayout();
-            CheckSkirmish(!_tasksRow!.Vertical && ReferenceEquals(_terminalQueueButtons[queue[1].Id].Button, pending.Button),
+            CheckSkirmish(!_tasksRow!.Vertical && ReferenceEquals(_queue!.Buttons[queue[1].Id].Button, pending.Button),
                 "Changing the HUD must turn the same queue into a horizontal row");
             ToggleTerminalLayout();
             pending.Button.EmitSignal(Control.SignalName.GuiInput,
@@ -418,9 +418,9 @@ public partial class Sandbox
             Directory.CreateDirectory(directory);
             _verificationDone = false;
             _skirmishCheck = 7;
-            for (int i = 0; i < 60 && _terminalQueueButtons.Count == 0; i++)
+            for (int i = 0; i < 60 && _queue!.Buttons.Count == 0; i++)
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            CheckSkirmish(_terminalQueueButtons.Count > 0, "The production queue could not be captured");
+            CheckSkirmish(_queue!.Buttons.Count > 0, "The production queue could not be captured");
             foreach (var name in new[] { "terminal-right.png", "terminal-bottom.png" })
             {
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);

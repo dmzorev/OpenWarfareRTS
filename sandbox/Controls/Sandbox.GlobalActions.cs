@@ -1,13 +1,14 @@
+using static OpenWarfareRTS.Godot.Controls.HudTiles;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using OpenWarfareRTS.Godot.Controls;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 
 public partial class Sandbox
 {
-    private readonly Dictionary<(EntityId Actor, int Ability), long> _abilityCooldowns = new();
     private readonly Dictionary<string, List<EntityPose>> _globalSources = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ActionButtonBinding> _globalBindings = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (Button Button, Label Badge, ActionButtonBinding Binding)> _globalTiles = new(StringComparer.Ordinal);
@@ -16,18 +17,12 @@ public partial class Sandbox
 
     private void AddGlobalActionPanel(Node parent)
     {
-        _globalPanel = new VBoxContainer { Name = "GlobalActionPanel", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
-        if (parent is CanvasLayer) _globalPanel.Theme = TerminalTheme();
-        parent.AddChild(_globalPanel);
-        _globalPanel.AnchorTop = _globalPanel.AnchorBottom = 0.28f;
-        _globalPanel.OffsetLeft = HudMargin;
+        _globalPanel = HudTiles.GlobalPanel(parent);
         _rtsPanels.Add(_globalPanel);
     }
 
     private void UpdateGlobalActions(FrameExchange.FrameLease frame)
     {
-        _abilityCooldowns.Clear();
-        foreach (var cooldown in frame.AbilityCooldowns) _abilityCooldowns.Add((cooldown.Actor, cooldown.Ability), cooldown.ReadyTick);
         if (_globalPanel is null || _catalog is null) return;
 
         foreach (var sources in _globalSources.Values) sources.Clear();
@@ -134,7 +129,7 @@ public partial class Sandbox
         {
             var type = _catalog!.Units[actor.UnitType];
             var ability = type.Abilities.First(a => a.Id == id);
-            if (!TryAbilityReady(actor, id, out long ready, out bool busy, out _) || busy || ready > _displayTick) continue;
+            if (_availability.Recipient(type, actor, id) is not { } caster || !caster.Ready(_availability.Tick)) continue;
             var actorTarget = picked is { } p && AbilityTarget(ability, type, p, actor.Presentation.Owner) ? p.Id : default;
             if (ability.Kind == AbilityKind.Build && PickProject(point) is { } project && project.Owner == actor.Presentation.Owner)
                 actorTarget = project.Id;
@@ -161,54 +156,16 @@ public partial class Sandbox
         return true;
     }
 
-    private bool TryAbilityReady(EntityPose actor, string id, out long ready, out bool busy, out int duration)
-    {
-        var type = _catalog!.Units[actor.UnitType];
-        int index = 0;
-        while (index < type.Abilities.Count && type.Abilities[index].Id != id) index++;
-        ready = 0;
-        duration = 0;
-        busy = false;
-        if (index == type.Abilities.Count || actor.Construction.Active || actor.Upgrade.Active && type.Movable || actor.Carrier != default) return false;
-        var ability = type.Abilities[index];
-        if (ability.Kind == AbilityKind.Recon)
-        {
-            ready = _abilityCooldowns.GetValueOrDefault((actor.Id, index));
-            duration = ability.CooldownTicks;
-        }
-        if (ability.Kind == AbilityKind.Weapon)
-        {
-            if (actor.TerrainStranded || MountedAbilityPose(actor, id) is not { } mount ||
-                !type.MountEnabled(mount.Mount, actor.Upgrade, actor.Submergence.Depth >= 0.75f)) return false;
-            ready = mount.ReadyTick;
-            busy = mount.Busy || actor.Order.Kind == UnitActionKind.Ability;
-            duration = type.Weapons[mount.Mount].Weapon.CooldownTicks;
-        }
-        return true;
-    }
+    private (int Ready, long Remaining, int Duration) AbilityStatus(IEnumerable<EntityPose> actors, string id) =>
+        _availability.Status(AvailableRecipients(actors, id));
 
-    private (int Ready, long Remaining, int Duration) AbilityStatus(IEnumerable<EntityPose> actors, string id)
+    private IEnumerable<ActionRecipient> AvailableRecipients(IEnumerable<EntityPose> actors, string id)
     {
-        int count = 0, duration = 0;
-        long remaining = 0;
         foreach (var actor in actors)
-        {
-            if (!TryAbilityReady(actor, id, out long ready, out bool busy, out int cooldown)) continue;
-            long time = ready - _displayTick;
-            if (time <= 0)
-            {
-                if (!busy) count++;
-            }
-            else if (remaining == 0 || time < remaining)
-            {
-                remaining = time;
-                duration = cooldown;
-            }
-        }
-        return count == 0 ? (count, remaining, duration) : (count, 0, 0);
+            if (_availability.Recipient(_catalog!.Units[actor.UnitType], actor, id) is { } recipient) yield return recipient;
     }
 
     private string AbilityBadge((int Ready, long Remaining, int Duration) status) =>
         status.Ready > 0 ? $"×{status.Ready}" :
-        status.Remaining > 0 ? $"{status.Remaining / (double)_displayRate:0.0}с" : "Занято";
+        status.Remaining > 0 ? $"{status.Remaining / (double)_availability.TickRate:0.0}с" : "Занято";
 }

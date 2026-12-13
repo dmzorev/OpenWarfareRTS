@@ -22,20 +22,20 @@ public partial class Sandbox
 
         void Number(int slot, bool shift = false, bool twice = false)
         {
-            var button = _quickNumbers[slot];
-            CheckSkirmish(!button.Disabled, $"Quick Selector {_quickTab} slot {slot} is disabled");
+            var button = _quick!.Numbers[slot];
+            CheckSkirmish(!button.Disabled, $"Quick Selector {_quick!.Tab} slot {slot} is disabled");
             button.EmitSignal(Control.SignalName.GuiInput, new InputEventMouseButton
             {
                 ButtonIndex = MouseButton.Left, Pressed = true, ShiftPressed = shift, DoubleClick = twice
             });
         }
-        void Category(QuickSelectorType type) => _quickTabs[type].EmitSignal(BaseButton.SignalName.Pressed);
+        void Category(QuickSelectorType type) => _quick!.Tabs[type].EmitSignal(BaseButton.SignalName.Pressed);
 
-        var barracks = _quickSlots[QuickSelectorType.Barracks];
+        var barracks = _quick!.Slots[QuickSelectorType.Barracks];
         if (_skirmishCheck == 11)
         {
-            CheckSkirmish(barracks.Count == 2 && _quickSlots[QuickSelectorType.Supply].Count == 1 &&
-                _quickSlots[QuickSelectorType.Factory].Count == 1 && _quickSlots[QuickSelectorType.Airfields].Count == 2,
+            CheckSkirmish(barracks.Count == 2 && _quick!.Slots[QuickSelectorType.Supply].Count == 1 &&
+                _quick!.Slots[QuickSelectorType.Factory].Count == 1 && _quick!.Slots[QuickSelectorType.Airfields].Count == 2,
                 "Quick Selector did not register the four local production categories");
             _selectorFirstBarracks = barracks[0];
             _selectorSecondBarracks = barracks[1];
@@ -61,7 +61,7 @@ public partial class Sandbox
             _selection.Change([MinimapTruck], SelectionChange.Replace);
             RefreshSelection();
             Category(QuickSelectorType.Builders);
-            int builder = _quickSlots[QuickSelectorType.Builders].IndexOf(engineer) + 1;
+            int builder = _quick!.Slots[QuickSelectorType.Builders].IndexOf(engineer) + 1;
             Number(builder);
             CheckSkirmish(Selected()?.Id == MinimapTruck && ProductionRecipients().SequenceEqual([engineer]),
                 "Builder category and slot must show production without selecting the builder");
@@ -76,10 +76,10 @@ public partial class Sandbox
             Category(QuickSelectorType.Barracks);
             _selection.Change([MinimapTruck], SelectionChange.Replace);
             RefreshSelection();
-            CheckSkirmish(_quickProductionType == QuickSelectorType.Barracks, "Selecting a truck without production lost the viewed catalogue");
+            CheckSkirmish(_quick!.ProductionType == QuickSelectorType.Barracks, "Selecting a truck without production lost the viewed catalogue");
             _selection.Change([new(1)], SelectionChange.Replace);
             RefreshSelection();
-            CheckSkirmish(_followProductionSelection && _quickProductionType == QuickSelectorType.None &&
+            CheckSkirmish(_followProductionSelection && _quick!.ProductionType == QuickSelectorType.None &&
                 _productCards.Any(card => card.Recipe.Id == "truck"), "Default preference did not follow a newly selected producer");
             _followProductionSelection = false;
             Category(QuickSelectorType.Barracks);
@@ -89,20 +89,20 @@ public partial class Sandbox
                 "Keeping the Quick Selector catalogue did not survive a new builder selection");
             _followProductionSelection = true;
             Category(QuickSelectorType.Airfields);
-            CheckSkirmish(ProductionRecipients().SequenceEqual([_quickSlots[QuickSelectorType.Airfields][0]]) &&
+            CheckSkirmish(ProductionRecipients().SequenceEqual([_quick!.Slots[QuickSelectorType.Airfields][0]]) &&
                 _selection.Ids.SequenceEqual([engineer]), "Airfields did not open the first producer without changing selection");
             Number(0);
             CheckSkirmish(_productCards.Any(card => card.Recipe.Unit == "fighter") &&
                 _productCards.Any(card => card.Recipe.Unit == "tiltrotor"), "All airfields did not combine plane and rotorcraft recipes");
 
             Category(QuickSelectorType.Builders);
-            CheckSkirmish(_quickProductionType == QuickSelectorType.Builders && _selection.Ids.SequenceEqual([engineer]),
+            CheckSkirmish(_quick!.ProductionType == QuickSelectorType.Builders && _selection.Ids.SequenceEqual([engineer]),
                 "Opening the builders category did not retain selection");
             Category(QuickSelectorType.None);
-            CheckSkirmish(_quickProductionType == QuickSelectorType.None && _selection.Ids.SequenceEqual([engineer]),
+            CheckSkirmish(_quick!.ProductionType == QuickSelectorType.None && _selection.Ids.SequenceEqual([engineer]),
                 "Group category did not return to the current selection's production");
             Category(QuickSelectorType.Barracks);
-            CheckSkirmish(_selection.Ids.SequenceEqual([engineer]) && _quickNumbers.Count == 11 && _quickNumbers[3].Disabled &&
+            CheckSkirmish(_selection.Ids.SequenceEqual([engineer]) && _quick!.Numbers.Count == 11 && _quick!.Numbers[3].Disabled &&
                 ProductionRecipients().SequenceEqual([_selectorFirstBarracks]) && _customButtons.ContainsKey("capture"),
                 "Opening the barracks changed unit selection or registered unexpected slots");
             ProductionButton("rifleman").EmitSignal(Control.SignalName.GuiInput,
@@ -112,7 +112,7 @@ public partial class Sandbox
                 new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, ShiftPressed = true });
             Number(2, shift: true);
             CheckSkirmish(_selection.Contains(engineer) && Selected()?.Id == _selectorSecondBarracks &&
-                _quickProductionType == QuickSelectorType.None, "Shift did not add and prioritize the barracks");
+                _quick!.ProductionType == QuickSelectorType.None, "Shift did not add and prioritize the barracks");
             Number(1, twice: true);
             CheckSkirmish(_selection.Ids.SequenceEqual([_selectorFirstBarracks]), "Double click did not replace the selection with the barracks");
             CenterCamera(new(65, 45));
@@ -121,7 +121,7 @@ public partial class Sandbox
             CheckSkirmish(before != _camera.Position, "Repeating the selected barracks did not center the camera");
             Category(QuickSelectorType.None);
             Number(4);
-            CheckSkirmish(_quickProductionType == QuickSelectorType.None &&
+            CheckSkirmish(_quick!.ProductionType == QuickSelectorType.None &&
                 _productCards.Any(card => card.Recipe.Id == "site-power"), "Group did not restore the engineer's build panel");
         }
         else if (_skirmishCheck == 12)
@@ -142,10 +142,10 @@ public partial class Sandbox
         else if (_skirmishCheck == 13)
         {
             CheckSkirmish(barracks.Count == 2 && barracks[0] == default && barracks[1] == _selectorSecondBarracks &&
-                _quickNumbers[1].Disabled && _quickProductionType == QuickSelectorType.None,
+                _quick!.Numbers[1].Disabled && _quick!.ProductionType == QuickSelectorType.None,
                 "Removing a producer shifted the surviving slot or kept the lost producer open");
             Category(QuickSelectorType.Barracks);
-            CheckSkirmish(_quickProductionSlot == 2 && ProductionRecipients().SequenceEqual([_selectorSecondBarracks]) &&
+            CheckSkirmish(_quick!.ProductionSlot == 2 && ProductionRecipients().SequenceEqual([_selectorSecondBarracks]) &&
                 _selection.Ids.SequenceEqual([new EntityId(2)]), "Barracks did not skip the empty first slot");
             SpawnSelectorBuilding("barracks", 14, 8);
         }

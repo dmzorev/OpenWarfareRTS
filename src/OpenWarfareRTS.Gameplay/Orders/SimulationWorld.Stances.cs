@@ -19,28 +19,28 @@ public sealed partial class SimulationWorld
             ref var orders = ref actor.Get<OrderState>();
             var stance = (UnitStance)command.Amount;
             if (orders.Stance == stance) continue;
-            bool wasPursuing = CanPursue(orders.Stance);
+            bool wasPursuing = _stances[orders.Stance].CanPursue;
             orders.Stance = stance;
             if (_escortSorties.TryGetValue(actor.Get<EntityIdentity>().Id, out var sortie) && sortie.Phase != SortiePhase.Ready)
                 continue;
             if (orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.Patrol)
             {
-                if (orders.CombatTarget != default && (stance == UnitStance.HoldFire || wasPursuing && !CanPursue(stance)))
+                if (orders.CombatTarget != default && (!_stances[stance].Automatic || wasPursuing && !_stances[stance].CanPursue))
                     ResumePatrolAfterCombat(index);
-                else orders.DefenseOrigin = stance == UnitStance.Defensive && orders.CombatTarget != default
+                else orders.DefenseOrigin = _stances[stance].Anchored && orders.CombatTarget != default
                     ? actor.Get<SpatialState>().Position : null;
                 ClearAutomaticAim(index);
                 continue;
             }
             if (orders.HasOrder && orders.ActiveOrder.Kind is not (UnitActionKind.AttackMove or UnitActionKind.Defend))
                 continue;
-            if (orders.DefenseOrigin is { } anchor && !orders.HasOrder && stance != UnitStance.Aggressive)
+            if (orders.DefenseOrigin is { } anchor && !orders.HasOrder && !_stances[stance].FreePursuit)
                 SetTarget(index, anchor);
             else if (!orders.HasOrder && (orders.CombatTarget != default || orders.DefenseOrigin.HasValue))
                 Halt(index);
             orders.DefenseOrigin = null;
             if (!orders.HasOrder) orders.CombatTarget = default;
-            else if (wasPursuing && !CanPursue(stance) && orders.CombatTarget != default)
+            else if (wasPursuing && !_stances[stance].CanPursue && orders.CombatTarget != default)
             {
                 if (orders.ActiveOrder.Kind == UnitActionKind.Defend)
                     UpdateAnchorOrder(index, weapon: null);
@@ -100,15 +100,13 @@ public sealed partial class SimulationWorld
         if (memory.Count == 0) memory = null;
     }
 
-    private static bool CanPursue(UnitStance stance) => stance is UnitStance.Aggressive or UnitStance.Defensive;
-
     private bool AllowsAutomaticTarget(int index, int candidate, WeaponDefinition weapon)
     {
         ref var orders = ref _entityHandles[index].Get<OrderState>();
-        if (weapon.Effect != WeaponEffect.Damage) return orders.Stance != UnitStance.HoldFire;
+        if (weapon.Effect != WeaponEffect.Damage) return _stances[orders.Stance].Automatic;
         var enemy = _entityHandles[candidate];
         var id = enemy.Get<EntityIdentity>().Id;
-        if (orders.Stance == UnitStance.HoldFire) return false;
+        if (!_stances[orders.Stance].Automatic) return false;
         if (weapon.BowLaunch)
         {
             var departure = CaptureDeparture(index, default);
@@ -116,10 +114,10 @@ public sealed partial class SimulationWorld
             if (!WithinBowArc(departure.BodyFacing, new(aim.X - departure.Origin.X, aim.Y - departure.Origin.Y)))
                 return false;
         }
-        if (orders.Stance == UnitStance.ReturnFire)
+        if (_stances[orders.Stance].Fire == AutomaticFire.Retaliate)
             return orders.Attackers?.ContainsKey(id) == true || orders.ProtectedAttackers?.ContainsKey(id) == true;
         if (orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.AttackMove &&
-            orders.Stance is UnitStance.Defensive or UnitStance.MaintainFormation)
+            _stances[orders.Stance].SkipUnarmedBuildings)
             return TypeOf(enemy).Footprint is null || TypeOf(enemy).Weapons.Any(m => m.Weapon.Effect == WeaponEffect.Damage);
         return true;
     }
@@ -174,7 +172,7 @@ public sealed partial class SimulationWorld
         long gap = orders.OrderPhase == OrderPhase.Holding ? FollowGap + 256 : FollowGap;
         bool near = anchor >= 0 ? ActorDistanceSquared(actor, _entityHandles[anchor]) <= gap * gap
             : !movable || !motion.Moving && DistanceSquared(position, center) <= 64 * 64;
-        bool pursue = defend && movable && CanPursue(orders.Stance);
+        bool pursue = defend && movable && _stances[orders.Stance].CanPursue;
         bool refresh = (Tick + actor.Get<EntityIdentity>().Id.Value) % 4 == 0;
         bool protectsAlly = defend && anchor >= 0 && AreAllied(actor.Get<OwnershipState>().Owner,
             _entityHandles[anchor].Get<OwnershipState>().Owner);
@@ -190,7 +188,7 @@ public sealed partial class SimulationWorld
         int target = -1;
         bool finishedCombat = orders.CombatTarget != default;
         if (finishedCombat) weapon = OrderWeapon(index, target: orders.CombatTarget);
-        if (defend && weapon is not null && orders.Stance != UnitStance.HoldFire)
+        if (defend && weapon is not null && _stances[orders.Stance].Automatic)
         {
             int range = RouteGuardRadius(index, weapon);
             if (!ValidTarget(index, orders.CombatTarget, weapon, out target) || !AllowsAutomaticTarget(index, target, weapon) ||

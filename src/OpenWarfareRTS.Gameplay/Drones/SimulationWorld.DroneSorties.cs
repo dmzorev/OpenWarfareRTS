@@ -117,7 +117,7 @@ public sealed partial class SimulationWorld
         EntityId attack = default;
         if (!manual) attack = EscortAttackTarget(controller, index, payload, out victim);
         else if (route && ValidTarget(index, routeTarget, payload, out victim) && AllowsAutomaticTarget(index, victim, payload) &&
-            (CanPursue(droneOrders.Stance) || InWeaponRange(index, victim, payload.Range, payload)))
+            (_stances[droneOrders.Stance].CanPursue || InWeaponRange(index, victim, payload.Range, payload)))
             attack = routeTarget;
         else if (droneOrders.ActiveOrder.Kind == UnitActionKind.Attack &&
             _indices.TryGetValue(droneOrders.ActiveOrder.Target, out victim))

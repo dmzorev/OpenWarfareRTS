@@ -8,35 +8,13 @@ using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox3D
 {
-    private readonly record struct ActionRecipient(EntityPose Pose, WeaponPose? Mount, WeaponDefinition? Weapon,
-        long CooldownUntil = 0, int CooldownTicks = 0)
-    {
-        public bool Automatic => Mount?.AutoCast ?? Pose.Supply.Automatic;
-        public long ReadyTick => Mount?.ReadyTick ?? CooldownUntil;
-        public int Recovery => Weapon?.CooldownTicks ?? CooldownTicks;
-        public bool Ready(long tick) => ReadyTick <= tick && (Mount is not { } mount ||
-            !mount.Busy && !Pose.TerrainStranded && Pose.Guide?.Kind != UnitActionKind.Ability);
-    }
-
     private readonly Dictionary<ActionCard, (Button Button, ProgressBar Cooldown)> _actionButtons = [];
-    private HBoxContainer _actionRow = null!;
-    private VBoxContainer _superweaponRow = null!;
+    private GridContainer _actionRow = null!;
+    private readonly Dictionary<ActionCard, Label> _actionBadges = [];
     private ActionCard? _armedAbility;
-    private WeaponPose[] _actionWeapons = [];
-    private int _actionWeaponCount, _actionTickRate;
-    private long _actionTick = -1;
-    private uint _actionViewer;
-    private bool _actionLowPower;
-    private readonly Dictionary<(EntityId, int), long> _abilityCooldowns = [];
+    private readonly ActionAvailability _availability = new();
     private long _actionSelectionRevision = -1;
     private ActionCard? _lastArmedAbility;
-
-    private void CreateSuperweaponPanel(VBoxContainer panel)
-    {
-        panel.AddChild(TerminalStyle.Heading("СУПЕРОРУЖИЕ"));
-        _superweaponRow = new VBoxContainer { Name = "GlobalActions" };
-        panel.AddChild(_superweaponRow);
-    }
 
     private IEnumerable<ActionCard> SelectedActions() => AvailableActions(_selection.Snapshot(), global: false);
 
@@ -61,53 +39,27 @@ public partial class Sandbox3D
             if (!_actors.TryGetValue(id, out var actor) || actor.Owner != _player) continue;
             var pose = actor.Pose;
             var type = _baseCatalog.Units[pose.UnitType];
-            if (pose.Carrier != default || pose.Upgrade.Active && type.Movable ||
-                !ActionCard.Supports(_baseCatalog, card.UnitType, card.Ability, pose, card.Global)) continue;
-            if (card.Ability.Kind == AbilityKind.Weapon && type.Economy?.DisableWeapons == true && _actionLowPower) continue;
-            int index = 0;
-            while (type.Abilities[index].Id != card.Ability.Id) index++;
-            var action = type.Abilities[index];
-            if (action.Kind != AbilityKind.Weapon)
-            {
-                yield return new(pose, null, null, _abilityCooldowns.GetValueOrDefault((pose.Id, index)), action.CooldownTicks);
-                continue;
-            }
-            if (ActionCard.MountedPose(type, pose, action, _actionWeapons.AsSpan(0, _actionWeaponCount)) is { } mount &&
-                type.MountEnabled(mount.Mount, pose.Upgrade, pose.Submergence.Depth >= 0.75f))
-                yield return new(pose, mount, type.Weapons[mount.Mount].Weapon);
+            if (ActionCard.Supports(_baseCatalog, card.UnitType, card.Ability, pose, card.Global) &&
+                _availability.Recipient(type, pose, card.Ability.Id) is { } recipient) yield return recipient;
         }
     }
 
     private void UpdateActionHud(FrameExchange.FrameLease frame)
     {
-        if (_actionTick == frame.Tick && _actionViewer == frame.Viewer && _actionSelectionRevision == _selection.Revision &&
+        if (_availability.Tick == frame.Tick && _availability.Viewer == frame.Viewer && _actionSelectionRevision == _selection.Revision &&
             _lastArmedAbility == _armedAbility) return;
         _actionSelectionRevision = _selection.Revision;
-        if (_actionTick != frame.Tick || _actionViewer != frame.Viewer)
-        {
-            _actionTick = frame.Tick;
-            _actionViewer = frame.Viewer;
-            _actionLowPower = false;
-            foreach (var player in frame.Players)
-                if (player.Id == _player) _actionLowPower = player.LowPower;
-            _actionTickRate = frame.TickRate;
-            _actionWeaponCount = frame.Weapons.Length;
-            if (_actionWeapons.Length < _actionWeaponCount) Array.Resize(ref _actionWeapons, _actionWeaponCount);
-            frame.Weapons.CopyTo(_actionWeapons);
-            _abilityCooldowns.Clear();
-            foreach (var cooldown in frame.AbilityCooldowns)
-                _abilityCooldowns.Add((cooldown.Actor, cooldown.Ability), cooldown.ReadyTick);
-        }
+        if (_availability.Tick != frame.Tick || _availability.Viewer != frame.Viewer) _availability.Update(frame);
         var cards = SelectedActions().Concat(AvailableActions(_actors.Keys, global: true)).ToArray();
         if (!cards.SequenceEqual(_actionButtons.Keys))
         {
             foreach (var (button, _) in _actionButtons.Values)
             {
-                var column = button.GetParent();
-                column.GetParent().RemoveChild(column);
-                column.QueueFree();
+                button.GetParent().RemoveChild(button);
+                button.QueueFree();
             }
             _actionButtons.Clear();
+            _actionBadges.Clear();
             foreach (var card in cards) AddActionButton(card);
         }
         _actionRow.Visible = cards.Any(card => !card.Global);
@@ -122,29 +74,28 @@ public partial class Sandbox3D
         foreach (var (card, controls) in _actionButtons)
         {
             var recipients = ActionRecipients(card).ToArray();
-            bool ready = recipients.Any(ReadyForAction);
+            var status = _availability.Status(recipients);
+            bool ready = status.Ready > 0;
             int automatic = CanToggle(card) ? recipients.Count(entry => entry.Automatic) : 0;
-            var cooldown = ready ? default : recipients.Where(entry => entry.ReadyTick > _actionTick)
-                .OrderBy(entry => entry.ReadyTick).FirstOrDefault();
-            long remaining = Math.Max(0, cooldown.ReadyTick - _actionTick);
+            long remaining = status.Remaining;
             string key = ActionKey(card) == Key.None ? "" : $" · {card.Binding.Hotkey}";
             string auto = automatic == 0 ? "" : automatic == recipients.Length ? " · авто" : " · частично авто";
-            controls.Button.Text = card.Binding.Label + key + auto +
-                (card.Global && remaining > 0 ? $" · {remaining / (double)_actionTickRate:0.0} с" : "");
+            _actionBadges[card].Text = remaining > 0 ? $"{remaining / (double)_availability.TickRate:0.0}с" :
+                (automatic > 0 ? "↻ " : "") + (ActionKey(card) == Key.None ? "" : card.Binding.Hotkey);
             controls.Button.Disabled = recipients.Length == 0 || !ready && !CanToggle(card);
             controls.Button.Modulate = _armedAbility == card ? new Color("#72e5f4") :
                 automatic > 0 ? new Color("#a6efa2") : Colors.White;
-            controls.Button.TooltipText = ActionHint(card);
-            if (!ready && _actionLowPower && _baseCatalog.Units[card.UnitType].Economy?.DisableWeapons == true &&
+            controls.Button.TooltipText = card.Binding.Label + key + auto + "\n" + ActionHint(card);
+            if (!ready && _availability.LowPower(_player) && _baseCatalog.Units[card.UnitType].Economy?.DisableWeapons == true &&
                 card.Ability.Kind == AbilityKind.Weapon) controls.Button.TooltipText += "\nТребуется энергия";
             if (CanToggle(card)) controls.Button.TooltipText += "\nПКМ — переключить автоматическое действие";
             if (remaining > 0)
-                controls.Button.TooltipText += $"\nГотовность через {remaining / (double)_actionTickRate:0.0} с";
+                controls.Button.TooltipText += $"\nГотовность через {remaining / (double)_availability.TickRate:0.0} с";
             else if (!ready && recipients.Length > 0)
                 controls.Button.TooltipText += "\nЗанято";
             controls.Cooldown.Visible = remaining > 0;
-            controls.Cooldown.Value = cooldown.Recovery > 0
-                ? Math.Clamp(100.0 - 100.0 * remaining / cooldown.Recovery, 0, 100) : 0;
+            controls.Cooldown.Value = status.Duration > 0
+                ? Math.Clamp(100.0 - 100.0 * remaining / status.Duration, 0, 100) : 0;
         }
     }
 
@@ -163,10 +114,10 @@ public partial class Sandbox3D
 
     private void AddActionButton(ActionCard card)
     {
-        var column = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        var button = new Button { FocusMode = Control.FocusModeEnum.None, AccessibilityName = card.Binding.Label };
-        if (card.Binding.Icon is { } icon) button.Icon = GD.Load<Texture2D>(icon);
-        var cooldown = new ProgressBar { ShowPercentage = false, CustomMinimumSize = new(0, 4) };
+        var button = HudTiles.HudTile(_tiles.ActionIcon(card.Binding), card.Binding.Label,
+            size: card.Global ? 52 : 44, iconWidth: card.Global ? 26 : 22);
+        _actionBadges.Add(card, HudTiles.AddHudBadge(button));
+        var cooldown = HudTiles.AddHudProgress(button);
         button.Pressed += () => ArmAbility(card);
         button.GuiInput += input =>
         {
@@ -174,10 +125,8 @@ public partial class Sandbox3D
             ToggleAbility(card);
             button.AcceptEvent();
         };
-        column.AddChild(button);
-        column.AddChild(cooldown);
-        Container row = card.Global ? _superweaponRow : _actionRow;
-        row.AddChild(column);
+        Container row = card.Global ? _superweaponPanel : _actionRow;
+        row.AddChild(button);
         _actionButtons.Add(card, (button, cooldown));
     }
 
@@ -206,7 +155,7 @@ public partial class Sandbox3D
         return false;
     }
 
-    private bool ReadyForAction(ActionRecipient recipient) => recipient.Ready(_actionTick);
+    private bool ReadyForAction(ActionRecipient recipient) => recipient.Ready(_availability.Tick);
 
     private bool CancelAbility()
     {
@@ -238,25 +187,10 @@ public partial class Sandbox3D
     private bool ValidAbilityTarget(ActionCard card, ActionRecipient recipient, ActorView target)
     {
         if (target.Pose.Id == recipient.Pose.Id || target.Pose.Carrier != default) return false;
-        var type = _baseCatalog.Units[target.Type];
-        uint owner = recipient.Pose.Presentation.Owner;
-        if (card.Ability.Kind == AbilityKind.Harvest)
-        {
-            if (target.Pose.Construction.Active) return false;
-            return type.Supply?.Role switch
-            {
-                SupplyRole.Mine => (target.Owner == 0 || target.Owner == owner) && target.Pose.Supply.Amount > 0,
-                SupplyRole.Depot => target.Owner == owner &&
-                    _baseCatalog.Units[recipient.Pose.UnitType].DroneEscort?.Role != DroneEscortRole.Supply,
-                _ => false
-            };
-        }
-        if (card.Ability.Kind == AbilityKind.Build)
-            return target.Owner == owner && target.Pose.Construction.Active;
-        if (recipient.Weapon is not { } weapon || type.Destruction == DestructionPolicy.Invulnerable ||
-            !weapon.CanTarget(type.TargetCategories) || weapon.Modifier(type.Armor) <= 0) return false;
-        return card.Effect == WeaponEffect.Repair ? target.Owner == owner && target.Pose.Health < type.MaxHealth :
-            target.Owner != owner;
+        var type = _baseCatalog.Units[recipient.Pose.UnitType];
+        var ability = recipient.Pose.UnitType == card.UnitType ? card.Ability :
+            type.Abilities.First(candidate => candidate.Id == card.Ability.Id);
+        return Orders.Targets.AbilityTarget(ability, type, target.Pose, recipient.Pose.Presentation.Owner);
     }
 
     private EntityId AbilityTarget(ActionCard card, EntityId target, WorldPosition? point) =>

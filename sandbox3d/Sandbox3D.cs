@@ -222,10 +222,12 @@ public partial class Sandbox3D : Node3D
                     "\nСКМ — сдвиг    Shift+СКМ — вращение    Колесо — масштаб";
             hints.AddThemeConstantOverride("outline_size", 5);
             hints.AddThemeColorOverride("font_outline_color", new Color("#141c1d"));
+            hints.Visible = !baseMatch;
             layer.AddChild(hints);
             _status = new Label { Position = new Vector2(16, baseMatch ? 37 : 80), MouseFilter = Control.MouseFilterEnum.Ignore };
             _status.AddThemeConstantOverride("outline_size", 5);
             _status.AddThemeColorOverride("font_outline_color", new Color("#141c1d"));
+            _status.Visible = !baseMatch;
             layer.AddChild(_status);
 
             if (_baseMatch is not null)

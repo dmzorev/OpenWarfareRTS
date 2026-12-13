@@ -12,7 +12,7 @@ internal sealed class StancePanel
 {
     internal readonly record struct Binding(UnitStance Stance, Key Key, string Label, string Icon);
 
-    private static readonly Binding[] Bindings =
+    internal static IReadOnlyList<Binding> Standard { get; } =
     [
         new(UnitStance.Aggressive, Key.A, "Преследовать", "stance-aggressive"),
         new(UnitStance.Defensive, Key.S, "Охранять зону", "stance-defensive"),
@@ -26,15 +26,15 @@ internal sealed class StancePanel
     private readonly Color _activeColor;
     internal IReadOnlyDictionary<UnitStance, Button> Buttons => _buttons;
 
-    internal StancePanel(Container row, Func<Binding, Button> createButton, Action<UnitStance> issue, Color activeColor)
+    internal StancePanel(Container row, Func<Binding, Button> createButton, OrderActions actions, Color activeColor)
     {
         _row = row;
         _activeColor = activeColor;
-        foreach (var binding in Bindings)
+        foreach (var binding in actions.Bindings)
         {
             var button = createButton(binding);
             button.Disabled = true;
-            button.Pressed += () => issue(binding.Stance);
+            button.Pressed += () => actions.SetStance(binding.Stance);
             _buttons.Add(binding.Stance, button);
             row.AddChild(button);
         }
@@ -60,19 +60,5 @@ internal sealed class StancePanel
             button.Modulate = !mixed && common == stance ? _activeColor : Colors.White;
         }
         return mixed;
-    }
-
-    internal static UnitStance? ForKey(Key key)
-    {
-        foreach (var binding in Bindings)
-            if (binding.Key == key) return binding.Stance;
-        return null;
-    }
-
-    internal static bool TryCommand(UnitStance stance, IEnumerable<EntityPose> recipients, out WorldCommand command)
-    {
-        var ids = recipients.Select(pose => pose.Id).ToArray();
-        command = ids.Length == 0 ? default : SimulationSession.StanceCommand(new EntitySet(ids), stance);
-        return ids.Length != 0;
     }
 }

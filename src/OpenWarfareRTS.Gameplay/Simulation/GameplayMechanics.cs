@@ -40,6 +40,9 @@ public sealed class GameplayMechanics
     public bool UseCoarseCorridors { get; init; }
     /// <summary>Use the two-level follower for player ground Move and MoveGroup commands.</summary>
     public bool UseGlobalRoutes { get; init; }
+    public IReadOnlyDictionary<UnitActionKind, GameplayRegistration<OrderHandler>> Orders { get; init; } =
+        new Dictionary<UnitActionKind, GameplayRegistration<OrderHandler>>();
+    public CombatStances Stances { get; init; } = CombatStances.Standard;
     public ConstructionPaymentPolicy ConstructionPayment { get; init; } = ConstructionPaymentPolicy.Blueprint;
     /// <summary>Null disables fog; positive size defines the independent vision grid.</summary>
     public int? FogCellSize { get; init; }
@@ -100,6 +103,8 @@ public sealed partial class SimulationWorld
 {
     private void WriteMechanics(BinaryWriter writer)
     {
+        _stances.WriteConfiguration(writer, _stanceTargeting);
+        _handlers.WriteConfiguration(writer);
         if (_mechanics.TerrainOccludesFog && _fog is not null) writer.Write(43);
         if (_mechanics.TerrainOccludesVision && _fog is not null) writer.Write(42);
         if (UsesGlobalMoveRoutes) writer.Write(41);
