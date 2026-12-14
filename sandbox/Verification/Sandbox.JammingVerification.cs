@@ -23,28 +23,28 @@ public partial class Sandbox
             _selected = frame.Poses.ToArray().Single(p => _catalog!.Units[p.UnitType].Id == "headquarters").Id;
             UpdateRangeOverlays(frame);
             if (_rtsOverlay.FieldRingCount != 1) throw new InvalidOperationException("HQ must show one primary radar ring, without secondary detection rings.");
-            var radarStyle = _rangeStyles[2];
+            var radarStyle = _ranges.Styles[2];
             var restricted = GameSettings.Load([new("range-test.yaml", "SensorRanges: {Radar: {Owners: []}}")]);
-            _rangeStyles[2] = new("radar", "Радар", radarStyle.Color, restricted.SensorRanges.Radar);
+            _ranges.Styles[2] = new("radar", "Радар", radarStyle.Color, restricted.SensorRanges.Radar);
             UpdateRangeOverlays(frame);
             if (_rtsOverlay.FieldRingCount != 0) throw new InvalidOperationException("Range owner filter failed.");
-            _rangeStyles[2] = radarStyle;
+            _ranges.Styles[2] = radarStyle;
             var preferences = new ConfigFile();
             preferences.SetValue("range_radar", "owners", 15); // Legacy local masks must not override game rules.
-            preferences.SetValue("range_radar", "mode", (int)RangeMode.Always);
+            preferences.SetValue("range_radar", "mode", (int)SensorRangeMode.Always);
             preferences.SetValue("range_radar", "color", Colors.Magenta);
-            LoadRangeSettings(preferences);
-            if (_rangeStyles[2].Shows(true, RangeOwners.Enemies) || _rangeStyles[2].Color != Colors.Magenta)
+            _ranges.Load(preferences);
+            if (_ranges.Styles[2].Shows(true, SensorRangeOwner.Enemies) || _ranges.Styles[2].Color != Colors.Magenta)
                 throw new InvalidOperationException("Local preferences may change color and mode, never owner policy.");
             var savedPreferences = new ConfigFile();
-            SaveRangeSettings(savedPreferences);
+            _ranges.Save(savedPreferences);
             if (savedPreferences.HasSectionKey("range_radar", "owners"))
                 throw new InvalidOperationException("Owner policy must not be saved as a local preference.");
             _selection.Reset();
             UpdateRangeOverlays(frame);
             if (_rtsOverlay.FieldRingCount != 3) throw new InvalidOperationException("Always mode must show three blue primary radars.");
-            _rangeStyles[2].Mode = RangeMode.Selected;
-            _rangeStyles[2].Color = _rangeStyles[2].DefaultColor;
+            _ranges.Styles[2].Mode = SensorRangeMode.Selected;
+            _ranges.Styles[2].Color = _ranges.Styles[2].DefaultColor;
             _fogViewer = 2;
             _selected = red.Poses.ToArray().First(p => p.Emitter.HasStealthRotor).Id;
             UpdateRangeOverlays(red);

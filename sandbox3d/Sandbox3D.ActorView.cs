@@ -1,3 +1,4 @@
+using OpenWarfareRTS.Godot.Controls;
 using Godot;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
@@ -26,54 +27,72 @@ public partial class Sandbox3D
         public bool Rotorcraft { get; init; }
         public IReadOnlyDictionary<string, ModelBreakaway> BreakawayParts { get; init; } =
             System.Collections.ObjectModel.ReadOnlyDictionary<string, ModelBreakaway>.Empty;
+
+        private ModelGeometry? _geometry;
+        public ModelGeometry Geometry(Node3D visual) => _geometry ??= new(visual);
+
+        public Node3D CreateVisual()
+        {
+            var visual = Scene.Instantiate<Node3D>();
+            if (Building is not null) return visual;
+            if (WaterDraft is { } draft)
+            {
+                const float scale = 0.42f;
+                visual.Scale = Vector3.One * scale;
+                visual.Position = Vector3.Down * draft * scale;
+            }
+            else if (ModularVehicle || Aircraft)
+                visual.Rotation = new(0, Mathf.Pi, 0);
+            else
+            {
+                visual.Scale = Vector3.One * (Infantry ? 0.72f : 0.12f);
+                if (!Infantry) visual.RotationDegrees = new(0, 90, 0);
+            }
+            return visual;
+        }
+
         public string Idle => Launcher is null ? "MixIdle" : "RpgIdle";
         public string Run => Launcher is null ? "MixRunLowReady" : "RpgRun";
     }
 
-    private static ActorModel LoadModel(UnitDefinition type, string name, EffectCatalog effects)
+    private static ActorModel LoadModel(UnitDefinition type, UnitPresentationBinding presentation, EffectCatalog effects)
     {
-        string id = type.Id switch
-        {
-            "lab-fighter" => "fighter",
-            "destruction-lab-tank" => "tank",
-            "destruction-lab-rocketeer" => "rocketeer",
-            "match-rifleman" => "rifleman",
-            "match-sniper" => "sniper",
-            "match-apc" => "apc",
-            "match-tank" => "tank",
-            _ => type.Id
-        };
+        // Match variants and lab fixtures inherit the same rig through Presentation.Model.
+        string id = presentation.Model ?? type.Id;
         string? infantryScene = id switch
         {
-            "scout" or "rifleman" => "Infantry.tscn", "sniper" => "Sniper.tscn", "rocketeer" or "match-infantry" => "Rocketeer.tscn",
+            "scout" or "rifleman" => "Infantry.tscn", "sniper" => "Sniper.tscn", "rocketeer" => "Rocketeer.tscn",
             "uav-operator" => "uav-operator.glb", _ => null
         };
         string? modularScene = id switch
         {
-            "tank" or "target-tank" or "ridge-cannon" => "MediumTank", "ridge-howitzer" => "WheeledArtillery",
-            "apc" or "amphibious-apc" => "TrackedAPC", "radar-buggy" => "RadarBuggy", "tank-mixed" => "MixedTank", "engineer" or "match-engineer" => "EngineeringTruck",
-            "match-truck" => "SupplyTruckEmpty", "mlrs" or "lab-air-defense" => "SalvoTruck", "tomahawk" => "CruiseTruck", "scud" => "ScudTruck",
+            "tank" or "ridge-cannon" => "MediumTank", "ridge-howitzer" => "WheeledArtillery",
+            "apc" => "TrackedAPC", "radar-buggy" => "RadarBuggy", "tank-mixed" => "MixedTank", "engineer" => "EngineeringTruck",
+            "supply-truck" => "SupplyTruckEmpty", "stealth-truck" => "StealthTruck",
+            "mlrs" => "SalvoTruck", "tomahawk" => "CruiseTruck", "scud" => "ScudTruck",
             _ => null
         };
-        string? building = type.Id switch
+        string? building = id switch
         {
-            "match-depot" => "supply-center/supply-center",
-            "match-mine" => "infrastructure/mine",
-            "match-barracks" => "production-buildings/barracks",
-            "match-workshop" => "production-buildings/factory",
-            "match-headquarters" => "infrastructure/radar",
-            "match-power-plant" => "infrastructure/power-plant",
+            "supply-center" => "supply-center/supply-center",
+            "mine" => "infrastructure/mine",
+            "oil-derrick" => "infrastructure/oil-derrick",
+            "barracks" => "production-buildings/barracks",
+            "factory" => "production-buildings/factory",
+            "headquarters" => "infrastructure/radar",
+            "power-plant" => "infrastructure/power-plant",
+            "stealth-generator" => "infrastructure/stealth-generator",
             _ => null
         };
-        float? waterDraft = type.Id switch { "escort-corvette" => 0.32f, "faceted-destroyer" => 0.365f, _ => null };
+        float? waterDraft = id switch { "escort-corvette" => 0.32f, "faceted-destroyer" => 0.365f, _ => null };
         bool aircraft = type.Flight is not null;
-        bool rotorcraft = type.Id is "tiltrotor" or "missile-tiltrotor";
-        string file = infantryScene ?? type.Id + ".glb";
+        bool rotorcraft = id is "tiltrotor" or "missile-tiltrotor";
+        string file = infantryScene ?? id + ".glb";
         string aircraftFile = id switch
         {
             "tiltrotor" => "Tiltrotor.tscn",
             "fighter" => "Fighter.tscn",
-            "grenade-drone" => "QuadDroneGrenade.tscn",
+            "quad-drone-grenade" => "QuadDroneGrenade.tscn",
             "bomber" => "Bomber.tscn",
             _ => file
         };
@@ -87,7 +106,7 @@ public partial class Sandbox3D
         {
             "rifleman" => new(-0.04719f, 1.06304f, 0.46010f),
             "sniper" => new(-0.01858f, 1.10146f, 0.70348f),
-            "rocketeer" or "match-infantry" => new(-0.20615f, 1.00997f, 0.22648f),
+            "rocketeer" => new(-0.20615f, 1.00997f, 0.22648f),
             _ => null
         };
         bool articulated = modularScene is "MediumTank" or "WheeledArtillery" or "TrackedAPC" or "RadarBuggy" or "MixedTank";
@@ -99,10 +118,10 @@ public partial class Sandbox3D
             var payloadTransform = Transform3D.Identity;
             for (var part = payload; part is not null && part != sample; part = part.GetParent<Node3D>())
                 payloadTransform = part.Transform * payloadTransform;
-            return new ActorModel(scene, infantryScene is not null, modularScene is not null, type.Id == "engineer",
+            return new ActorModel(scene, infantryScene is not null, modularScene is not null, id == "engineer",
                 Math.Max(type.Body.HalfWidth, type.Body.HalfHeight) / (float)CellSize,
-                id is "rocketeer" or "match-infantry" ? type.Weapons[0].Weapon : null,
-                id is "rifleman" or "sniper", shoulder, building is null ? null : name, waterDraft)
+                id is "rocketeer" ? type.Weapons[0].Weapon : null,
+                id is "rifleman" or "sniper", shoulder, building is null ? null : presentation.Name, waterDraft)
             {
                 LoadedScene = modularScene == "SupplyTruckEmpty" ? GD.Load<PackedScene>("res://assets/vehicles/SupplyTruckLoaded.tscn") : null,
                 LoadedCargo = modularScene == "SupplyTruckEmpty" ? GD.Load<PackedScene>("res://assets/vehicles/military-truck-cargo-loaded.glb") : null,
@@ -189,6 +208,53 @@ public partial class Sandbox3D
 
     private static Vector3 Display(WorldPosition point) => new Vector3(point.X, point.Elevation, point.Y) / CellSize;
 
+    // Buildings and contact silhouettes have a rigid mesh hierarchy. Cache its local
+    // geometry per model, keeping position, rotation and construction scale per instance.
+    private sealed class ModelGeometry
+    {
+        private readonly List<(Transform3D Local, TriangleMesh Mesh)> _meshes = [];
+        private Aabb _bounds;
+        public float Roof { get; }
+
+        public ModelGeometry(Node3D visual)
+        {
+            AddMeshes(visual, Transform3D.Identity);
+            Roof = (visual.Transform * _bounds).End.Y;
+        }
+
+        private void AddMeshes(Node3D node, Transform3D local)
+        {
+            if (node is MeshInstance3D { Mesh: { } mesh } && mesh.GenerateTriangleMesh() is { } triangles)
+            {
+                var bounds = local * mesh.GetAabb();
+                _bounds = _meshes.Count == 0 ? bounds : _bounds.Merge(bounds);
+                _meshes.Add((local, triangles));
+            }
+            foreach (var child in node.GetChildren())
+                if (child is Node3D spatial) AddMeshes(spatial, local * spatial.Transform);
+        }
+
+        public Vector3? Hit(Transform3D transform, Vector3 origin, Vector3 direction)
+        {
+            if (!TerrainSurface.IntersectsRay(transform * _bounds, origin, direction)) return null;
+            Vector3? nearest = null;
+            float distance = float.PositiveInfinity;
+            foreach (var (part, mesh) in _meshes)
+            {
+                var world = transform * part;
+                var local = world.AffineInverse();
+                using var hit = mesh.IntersectRay(local * origin, (local.Basis * direction).Normalized());
+                if (hit.Count == 0) continue;
+                var point = world * hit["position"].AsVector3();
+                float candidate = origin.DistanceSquaredTo(point);
+                if (candidate >= distance) continue;
+                nearest = point;
+                distance = candidate;
+            }
+            return nearest;
+        }
+    }
+
     private sealed class ActorView
     {
         private readonly MeshInstance3D _ring;
@@ -208,10 +274,11 @@ public partial class Sandbox3D
         private float _pitch;
         private readonly Node3D _visual;
         private readonly Vector3 _visualRestPosition, _visualRestRotation;
-        private readonly List<(MeshInstance3D Node, TriangleMesh Mesh)> _buildingMeshes = [];
         private readonly Label3D? _buildingLabel;
         private readonly float _labelHalfWidth;
-        private Mesh? _marker;
+        public Node3D Visual => _visual;
+        public bool Marked => _ring.Visible;
+        private (uint Owner, bool Selected)? _marker;
         private readonly ActorModel _model;
         private bool? _moving;
 
@@ -222,6 +289,10 @@ public partial class Sandbox3D
         public bool IsBuilding => _buildingLabel is not null;
         public Vector3 LabelCenter => _buildingLabel!.GlobalPosition;
         public Vector3 PickCenter => Node.Position + Node.Basis.Y * (_model.Building is not null ? 0.55f : _model.Infantry ? 0.65f : 0.28f);
+
+        public Vector3 BarAnchor(Vector3 cameraUp) => IsBuilding
+            ? LabelCenter + cameraUp * 0.30f
+            : PickCenter + cameraUp * (_model.Infantry ? 0.64f : Math.Max(1.32f, _model.Radius + 0.25f));
 
         public void ApplyHit(float pulse)
         {
@@ -246,11 +317,11 @@ public partial class Sandbox3D
         {
             _model = model;
             Type = type;
-            _visual = model.Scene.Instantiate<Node3D>();
+            _visual = model.CreateVisual();
             Node.AddChild(_visual);
             if (model.Building is { } building)
             {
-                float roof = AddBuildingMeshes(_visual, _visual.Transform);
+                float roof = model.Geometry(_visual).Roof;
                 _buildingLabel = new Label3D
                 {
                     Text = building, Position = new(0, roof + 0.3f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
@@ -260,15 +331,8 @@ public partial class Sandbox3D
                 _labelHalfWidth = (ThemeDB.FallbackFont.GetStringSize(building, fontSize: _buildingLabel.FontSize).X / 2 +
                     _buildingLabel.OutlineSize) * _buildingLabel.PixelSize;
             }
-            else if (model.WaterDraft is { } draft)
-            {
-                const float scale = 0.42f;
-                _visual.Scale = Vector3.One * scale;
-                _visual.Position = Vector3.Down * draft * scale;
-            }
             else if (model.ModularVehicle)
             {
-                _visual.Rotation = new(0, Mathf.Pi, 0);
                 _turret = _visual.FindChild("TurretSocket", recursive: true, owned: false) as Node3D
                     ?? throw new InvalidOperationException("The modular vehicle is missing its turret socket.");
                 if (model.LoadedCargo is { } cargo)
@@ -288,7 +352,6 @@ public partial class Sandbox3D
             }
             else if (model.Aircraft)
             {
-                _visual.Rotation = new(0, Mathf.Pi, 0);
                 if (model.WingStores &&
                     _visual.FindChild("LandingGear", recursive: true, owned: false) is Node3D gear) gear.Visible = false;
                 if (model.PayloadPath is { } payloadPath)
@@ -301,11 +364,6 @@ public partial class Sandbox3D
                     _leftRotor = (Node3D)_visual.FindChild("RotorLeft", recursive: true, owned: false);
                     _rightRotor = (Node3D)_visual.FindChild("RotorRight", recursive: true, owned: false);
                 }
-            }
-            else
-            {
-                _visual.Scale = Vector3.One * (model.Infantry ? 0.72f : 0.12f);
-                if (!model.Infantry) _visual.RotationDegrees = new(0, 90, 0);
             }
             _visualRestPosition = _visual.Position;
             _visualRestRotation = _visual.Rotation;
@@ -330,37 +388,8 @@ public partial class Sandbox3D
             Node.AddChild(_ring);
         }
 
-        private float AddBuildingMeshes(Node3D node, Transform3D toActor)
-        {
-            float roof = 0;
-            if (node is MeshInstance3D { Mesh: { } mesh } instance && mesh.GenerateTriangleMesh() is { } triangles)
-            {
-                _buildingMeshes.Add((instance, triangles));
-                roof = (toActor * mesh.GetAabb()).End.Y;
-            }
-            foreach (var child in node.GetChildren())
-                if (child is Node3D spatial) roof = Math.Max(roof, AddBuildingMeshes(spatial, toActor * spatial.Transform));
-            return roof;
-        }
-
-        public Vector3? HitBuilding(Vector3 origin, Vector3 direction)
-        {
-            Vector3? nearest = null;
-            float distance = float.PositiveInfinity;
-            foreach (var (node, mesh) in _buildingMeshes)
-            {
-                var world = node.GlobalTransform;
-                var local = world.AffineInverse();
-                using var hit = mesh.IntersectRay(local * origin, (local.Basis * direction).Normalized());
-                if (hit.Count == 0) continue;
-                var point = world * hit["position"].AsVector3();
-                float candidate = origin.DistanceSquaredTo(point);
-                if (candidate >= distance) continue;
-                nearest = point;
-                distance = candidate;
-            }
-            return nearest;
-        }
+        public Vector3? HitBuilding(Vector3 origin, Vector3 direction) =>
+            _model.Geometry(_visual).Hit(_visual.GlobalTransform, origin, direction);
 
         public bool HitsBuildingLabel(Camera3D camera, Vector2 pixel)
         {
@@ -372,13 +401,14 @@ public partial class Sandbox3D
             return new Rect2(screen - new Vector2(width, height), new Vector2(2 * width, 2 * height)).HasPoint(pixel);
         }
 
-        public void SetMarker(Mesh? marker, bool selected)
+        public void SetMarker(Mesh marker, bool selected)
         {
-            if (_marker == marker) return;
-            _marker = marker;
-            if (marker is not null) _ring.Mesh = marker;
-            _ring.Visible = marker is not null;
-            if (_buildingLabel is not null) _buildingLabel.Modulate = selected ? new Color("#84efb9") : Colors.White;
+            if (_marker == (Owner, selected)) return;
+            _marker = (Owner, selected);
+            if (selected) _ring.Mesh = marker;
+            _ring.Visible = selected;
+            if (_buildingLabel is not null)
+                _buildingLabel.Modulate = selected ? new Color("#84efb9") : TerminalStyle.TeamColor(Owner).Lightened(0.35f);
         }
 
         public float PickRadius(Camera3D camera, Vector2 screenCenter)

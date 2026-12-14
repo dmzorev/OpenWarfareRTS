@@ -47,11 +47,13 @@ public sealed partial class SimulationWorld
         _fog.Update(CollectionsMarshal.AsSpan(_visionSources), cancellationToken);
     }
 
-    private static Func<VisionSource, int, int, bool> TerrainSight(NavigationGrid grid) => (source, x, y) =>
+    private static Func<VisionSource, int, int, bool> TerrainSight(NavigationGrid grid, bool downhill) => (source, x, y) =>
     {
         if (source.SightElevation is not { } elevation) return true;
         var target = new WorldPosition(x, y);
         target = target with { Elevation = grid.SurfaceElevationAt(target) + GroundSightHeight };
+        // Equal-height observers in separate valleys still need a clear line across the ridge.
+        if (downhill && target.Elevation < elevation) return true;
         var from = new WorldPosition(Math.Min(source.X, grid.Width * grid.CellSize - 1),
             Math.Min(source.Y, grid.Height * grid.CellSize - 1), elevation);
         return TraceTerrain(grid, from, target, relief: true, anyHit: true) == 65537;
@@ -107,9 +109,12 @@ public sealed partial class SimulationWorld
             if (source.Owner == viewer && TryGetEntity(source.Id, out var actor))
             {
                 var from = actor.Get<SpatialState>().Position;
-                if (DistanceSquared(from, target) <= (long)source.Radius * source.Radius && !BridgeOccludes(from, target) &&
-                    (!_mechanics.TerrainOccludesVision || SpatialTerrainHit(SightPoint(actor, from), SightPoint(entity, target), profile: true) == 65537))
-                    return true;
+                if (DistanceSquared(from, target) > (long)source.Radius * source.Radius || BridgeOccludes(from, target)) continue;
+                if (!_mechanics.TerrainOccludesVision) return true;
+                var eye = SightPoint(actor, from);
+                var point = SightPoint(entity, target);
+                if (_mechanics.DownhillVision && point.Elevation < eye.Elevation) return true;
+                if (SpatialTerrainHit(eye, point, profile: true) == 65537) return true;
             }
         return false;
     }
@@ -157,16 +162,14 @@ public sealed partial class SimulationWorld
         {
             var e = _entityHandles[i]; uint owner = e.Get<OwnershipState>().Owner;
             ref var orders = ref e.Get<OrderState>(); ref var visual = ref e.Get<PresentationState>();
-            if (orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.AttackContact &&
-                !TryGetContact(owner, orders.ActiveOrder.ContactId, out _)) _orders.Targets.EndContactOrder(i);
-            if (orders.HasOrder && orders.ActiveOrder.Target.Value != 0 &&
+            if (orders.HasOrder && (orders.ActiveOrder.ContactId != 0 || orders.ActiveOrder.Target != default &&
                 orders.ActiveOrder.Kind is not (UnitActionKind.Defend or UnitActionKind.Follow or UnitActionKind.ForceFire) &&
-                !IsVisible(owner, orders.ActiveOrder.Target))
-            { orders.HasOrder = false; orders.CombatTarget = default; orders.OrderPhase = OrderPhase.Idle; Halt(i); CancelWindups(i); }
+                !IsVisible(owner, orders.ActiveOrder.Target)))
+                _orders.Observations.Refresh(i, ref orders);
             if (orders.CombatTarget.Value != 0 && TypeOf(e).TerrainSeeker is null && !IsVisible(owner, orders.CombatTarget))
             {
-                // The attack-move order consumes the lost target when it restores its route.
-                // The order update releases lost targets and resumes movement or returns to the defensive anchor.
+                if (orders.HasOrder && orders.ActiveOrder.Kind is UnitActionKind.AttackMove or UnitActionKind.Patrol)
+                    _orders.Observations.FollowLostRouteTarget(i, ref orders);
                 CancelWindups(i);
             }
             if (visual.AimEntity.Value != 0 && !IsVisible(owner, visual.AimEntity)) { visual.HasAim = false; visual.AimEntity = default; }

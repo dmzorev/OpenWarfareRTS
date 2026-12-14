@@ -37,13 +37,16 @@ internal static class Sandbox3DMap
     {
         if (root is Sandbox3DMapRoot { Appearance: { } appearance })
         {
-            var rocks = new TerrainRocks(map.Grid, appearance.RockSeed);
+            var contact = new TerrainRockContact(map.Grid);
+            var rocks = new TerrainRocks(map.Grid, appearance, contact);
             var terrain = new TerrainSurface(map.Grid, closeHeightGaps: root.DrawCompiledTerrain,
                 buildCliff: root.DrawCompiledTerrain && appearance.RockyCliffs ? rocks.BuildCliff : null);
             var material = appearance.Bind(map);
+            if (root.DrawCompiledTerrain && appearance.RockyCliffs) rocks.BindRelief(material);
             for (int i = 0; i < terrain.Mesh.GetSurfaceCount(); i++)
                 terrain.Mesh.SurfaceSetMaterial(i, material);
-            if (root.DrawCompiledTerrain) rocks.AddScree(map, appearance, material, ground);
+            if (root.DrawCompiledTerrain) rocks.AddScree(map, material, ground);
+            contact.Bind(material);
             return terrain;
         }
 

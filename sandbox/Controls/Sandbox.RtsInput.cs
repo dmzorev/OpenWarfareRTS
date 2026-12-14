@@ -24,7 +24,7 @@ public partial class Sandbox : IOrderView
     bool IOrderView.OpenBridge(EntityId id) => IsBridgeOpen(id);
     IReadOnlyList<EntityPose> IOrderView.Cargo => _storedPoses;
     WeaponPose? IOrderView.Mounted(EntityPose actor, AbilityDefinition ability) => _availability.Mounted(_catalog!.Units[actor.UnitType], actor, ability);
-    void IOrderView.Submit(WorldCommand command) => _session!.Submit(command);
+    void IOrderView.Submit(WorldCommand command) => _session!.Submit(command, command.ContactId != 0 ? CommandOwner : 1);
 
     private UnitActionKind? _armedAction;
     private bool _queueArmed, _pointerDown, _dragAdd;
@@ -38,10 +38,6 @@ public partial class Sandbox : IOrderView
     private bool _issuingOrdersAlongsideRally;
     private float[] _ringBuffer = [];
     private readonly List<Control> _rtsPanels = [];
-    private static readonly TargetCategories MunitionCategory = new(["munition"]);
-    private static readonly TargetCategories AircraftCategory = new(["air"]);
-    private readonly Dictionary<EntityId, (SensorDisplay Area, SensorDisplay Aircraft, SensorDisplay Munition, SensorDisplay DroneGround)> _radarWeapons = [];
-
     private void CreateSelectionRing()
     {
         var material = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/selection.gdshader") };
@@ -50,7 +46,7 @@ public partial class Sandbox : IOrderView
         _selectionRing = new() { Name = "Selection", Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
             UseColors = true, Mesh = new PlaneMesh { Size = new(2, 2), Material = material } } };
         AddChild(_selectionRing);
-        _rtsOverlay = new();
+        _rtsOverlay = new() { TeamColor = TeamMarkerColor };
         _rtsOverlay.Orders.Style = _orderLineStyle;
         var annotations = new CanvasLayer { Layer = 1 };
         AddChild(annotations);
@@ -60,7 +56,7 @@ public partial class Sandbox : IOrderView
         AddChild(cursor);
         cursor.AddChild(_rtsOverlay);
         if (_sensorVisibility)
-            _rtsOverlay.RadarAtlas = GD.Load<Texture2D>("res://resources/ui/radar-contacts.png");
+            _rtsOverlay.RadarAtlas = HudTiles.RadarAtlas();
         _rtsOverlay.RegisterCursor("ability", new Color(1, 0.7f, 0.2f));
         _rtsOverlay.RegisterCursor("grenade", RtsOverlay.CursorColor(RtsCursor.Grenade), symbol: RtsCursor.Grenade);
         _rtsOverlay.RegisterCursor("harvest", RtsOverlay.CursorColor(RtsCursor.Harvest), symbol: RtsCursor.Harvest);
@@ -84,112 +80,39 @@ public partial class Sandbox : IOrderView
         if (Input.MouseMode != mode) Input.MouseMode = mode;
     }
 
+    private readonly List<ContactPose> _knownModels = [];
+
     private void UpdateRadarContacts(FrameExchange.FrameLease frame)
     {
-        var overlay = _rtsOverlay!;
-        overlay.RadarContacts.Clear();
-        _radarWeapons.Clear();
-        if (frame.Contacts.IsEmpty) return;
-        var field = Playfield();
-        foreach (var pose in frame.Contacts)
-        {
-            var contact = pose.Knowledge;
-            var p = contact.Position;
-            var point = _camera!.UnprojectPosition(new Vector3(p.X, p.Elevation, p.Y) / WorldPosition.UnitsPerCell);
-            if (field.HasPoint(point)) overlay.RadarContacts.Add((contact, point));
-        }
-        foreach (var id in _selection.Ids)
-        {
-            if (!_selectionPoses.TryGetValue(id, out var pose) || !Controls(pose.Presentation.Owner) ||
-                pose.DroneController != default || pose.Construction.Active || pose.Upgrade.Active) continue;
-            var type = _catalog!.Units[pose.UnitType];
-            var area = SensorDisplay.Model;
-            var aircraft = SensorDisplay.Model;
-            var munition = SensorDisplay.Model;
-            var droneGround = SensorDisplay.Model;
-            for (int m = 0; m < type.Weapons.Count; m++)
-            {
-                var mount = type.Weapons[m];
-                if (mount.Weapon.MinimumContact == SensorDisplay.Model || !type.MountEnabled(m, pose.Upgrade, pose.Submergence.Depth >= 0.75f) ||
-                    mount.Weapon.Effect == WeaponEffect.Designate) continue;
-                bool autoCast = m < pose.WeaponCount && frame.Weapons[pose.WeaponOffset + m].AutoCast;
-                if (!autoCast && type.Abilities.Any(a => a.Kind == AbilityKind.Weapon && a.Mount == mount.Id)) continue;
-                var threshold = mount.Weapon.MinimumContact;
-                if (!mount.Weapon.TrackRadar && threshold < area) area = threshold;
-                if (mount.Weapon.TrackRadar && threshold < aircraft) aircraft = threshold;
-                if (mount.Weapon.TrackRadar && mount.Weapon.CanTarget(MunitionCategory) && threshold < munition) munition = threshold;
-            }
-            IncludeDesignator(pose);
-            if (type.TransportFor(pose.Upgrade.Completed) is { FireFromInside: true })
-                foreach (var passenger in _storedPoses)
-                    if (passenger.Carrier == id) IncludeDesignator(passenger);
-            if (area < SensorDisplay.Model || aircraft < SensorDisplay.Model || munition < SensorDisplay.Model || droneGround < SensorDisplay.Model)
-                _radarWeapons.Add(id, (area, aircraft, munition, droneGround));
+        _knownModels.Clear();
+        _rtsOverlay!.UpdateRadarContacts(frame.Contacts, _camera!, Playfield(), _knownModels);
+    }
 
-            void IncludeDesignator(EntityPose operatorPose)
+    private ContactKnowledge? PickObservation(Vector2 pixel, WorldPosition point)
+    {
+        if (_rtsOverlay?.PickRadarContact(pixel) is { } icon) return icon;
+        foreach (var pose in _knownModels)
+        {
+            var mark = pose.Knowledge;
+            if (mark.UnitType is not int type || mark.Class != ContactClass.Building ||
+                _catalog!.Units[type].WithRotation(pose.QuarterTurns).Footprint is not { } footprint) continue;
+            foreach (var bounds in footprint.TargetBounds)
             {
-                var (level, attacksAircraft) = DesignationContactLevel(operatorPose);
-                if (level < droneGround) droneGround = level;
-                if (attacksAircraft && level < aircraft) aircraft = level;
+                var box = bounds.Translate(mark.Position);
+                if (point.X >= box.MinX && point.X < box.MaxX && point.Y >= box.MinY && point.Y < box.MaxY)
+                    return mark;
             }
         }
+        return null;
     }
 
-    private (SensorDisplay Level, bool AttacksAircraft) DesignationContactLevel(EntityPose pose)
+    private bool IssueObservedOrder(ContactKnowledge contact, bool queued)
     {
-        var type = _catalog!.Units[pose.UnitType];
-        if (!pose.EscortArmed || type.EscortFor(pose.Upgrade.Completed) is not { } escort ||
-            _catalog.Units.First(unit => unit.Id == escort.Unit).Weapon is not { } payload)
-            return (SensorDisplay.Model, false);
-        var level = SensorDisplay.Model;
-        foreach (var mount in type.Weapons)
-            if (mount.Weapon.Effect == WeaponEffect.Designate && (pose.Carrier == default || mount.FireFromTransport))
-                level = (SensorDisplay)Math.Max((int)mount.Weapon.MinimumContact, (int)payload.MinimumContact);
-        return (level, payload.CanTarget(AircraftCategory));
-    }
-
-    private ContactKnowledge? PickRadarContact(Vector2 pixel)
-    {
-        if (_rtsOverlay is null) return null;
-        ContactKnowledge? picked = null;
-        float best = 22 * 22;
-        foreach (var (contact, position) in _rtsOverlay.RadarContacts)
-        {
-            if (contact.Id == 0) continue;
-            float distance = pixel.DistanceSquaredTo(position);
-            if (contact.Class == ContactClass.Munition && distance > 12 * 12) continue;
-            if (distance >= best) continue;
-            best = distance;
-            picked = contact;
-        }
-        return picked;
-    }
-
-    private bool CanAttackRadarContact(EntityId id, ContactKnowledge contact) => _selection.Contains(id) &&
-        _radarWeapons.TryGetValue(id, out var thresholds) && (contact.Class switch
-        {
-            ContactClass.Munition => thresholds.Munition,
-            ContactClass.Aircraft => (SensorDisplay)Math.Min((int)thresholds.Aircraft, (int)thresholds.Area),
-            ContactClass.Unknown => (SensorDisplay)Math.Min((int)thresholds.Aircraft, Math.Min((int)thresholds.DroneGround, (int)thresholds.Area)),
-            _ => (SensorDisplay)Math.Min((int)thresholds.DroneGround, (int)thresholds.Area)
-        }) <= contact.Level;
-
-    private bool TakesRadarClick(ContactKnowledge contact, EntityPose? picked) => picked is null ||
-        contact.Class == ContactClass.Munition && _radarWeapons.Keys.Any(id => CanAttackRadarContact(id, contact));
-
-    private bool IssueRadarAttack(ContactKnowledge contact, bool queued)
-    {
-        var ids = _radarWeapons.Keys.Where(id => IsContextRecipient(id) && CanAttackRadarContact(id, contact)).ToArray();
-        if (ids.Length == 0)
-        {
-            _notice = "Оружию выбранных юнитов нужно точнее опознать цель.";
-            return false;
-        }
-        _session!.AttackContact(new EntitySet(ids), CommandOwner, contact.Id, queued);
+        if (!Orders.Contacts.Submit(contact, CommandOwner, queued, out _notice, _armedAction)) return false;
         _rtsOverlay?.Orders.Reveal();
-        _notice = "";
         return true;
     }
+
     private void RefreshSelection()
     {
         _selectionPoses.Clear(); _selectionPoses.EnsureCapacity(_displayCount);
@@ -431,7 +354,7 @@ public partial class Sandbox : IOrderView
             return;
         }
         var picked = Pick(point);
-        var radar = PickRadarContact(click.Position);
+        var radar = PickObservation(click.Position, point);
         if (HandleTargetClick(click, point, picked, radar)) return;
         if (click.ButtonIndex == MouseButton.Left)
         {
@@ -483,13 +406,12 @@ public partial class Sandbox : IOrderView
         if (click.ButtonIndex == MouseButton.Right && !click.AltPressed && IssueRallyClick(click, point, picked, radar))
             return true;
         if (HandleConstructionClick(click, point, picked)) return true;
-        if (HandleCustomTarget(click, point, picked)) return true;
+        if (HandleCustomTarget(click, point, picked, radar)) return true;
         if (click.ButtonIndex == MouseButton.Left && _armedAction is { } armed)
         {
-            if (armed is UnitActionKind.Attack or UnitActionKind.AttackMove && CanIssue(UnitActionKind.Attack) &&
-                radar is { } contact && TakesRadarClick(contact, picked))
+            if (Orders.Contacts.Resolve(armed, radar, picked.HasValue) is { } contact)
             {
-                if (IssueRadarAttack(contact, click.ShiftPressed || _queueArmed) && !click.ShiftPressed) _armedAction = null;
+                if (IssueObservedOrder(contact, click.ShiftPressed || _queueArmed) && !click.ShiftPressed) _armedAction = null;
                 UpdateRtsCursor();
                 return true;
             }
@@ -545,8 +467,8 @@ public partial class Sandbox : IOrderView
         if (!CanIssue(UnitActionKind.Stop)) { _notice = "Выберите свои юниты."; return; }
         if (click.AltPressed && Selected() is { } unit)
         { _session!.Submit(CommandKind.Aim, point, unit.Id, targetEntity: picked?.Id ?? default); return; }
-        if (!click.CtrlPressed && radar is { } contact && TakesRadarClick(contact, picked))
-        { IssueRadarAttack(contact, click.ShiftPressed); return; }
+        if (Orders.Contacts.Resolve(null, radar, picked.HasValue, click.CtrlPressed) is { } contact)
+        { IssueObservedOrder(contact, click.ShiftPressed); return; }
         if (picked is { } airbase && Ally(airbase) &&
             Controlled().Any(id => CanServiceAt(_selectionPoses[id], airbase)))
         { IssueAction(UnitActionKind.ReturnToBase, point, airbase.Id, click.ShiftPressed); return; }
@@ -671,6 +593,7 @@ public partial class Sandbox : IOrderView
         bool preferWater = WaterRouteSelected();
         var pointerPoint = CommandPoint(_pointer, preferWater);
         var hovered = pointerPoint is { } groundPoint ? Pick(groundPoint) : null;
+        var observation = pointerPoint is { } at ? PickObservation(_pointer, at) : null;
         if (pointerPoint is { } point)
         {
             if (_armedAction is not null && !CanIssue(_armedAction.Value)) cursor = RtsCursor.Unavailable;
@@ -683,14 +606,15 @@ public partial class Sandbox : IOrderView
                 cursor = Controlled().Any(id => SupportsAirOrder(_selectionPoses[id], UnitActionKind.Land) &&
                     Orders.Targets.InRange(_selectionPoses[id], point)) ? RtsCursor.Land : RtsCursor.Unavailable;
             else if (_armedAction == UnitActionKind.Enter)
-                cursor = hovered is { } entry && CanBoardSelected(entry) ? RtsCursor.Enter : RtsCursor.Unavailable;
+                cursor = hovered is null && observation is { } entryMark
+                    ? Orders.Contacts.Cursor(entryMark, _armedAction)
+                    : hovered is { } entry && CanBoardSelected(entry) ? RtsCursor.Enter : RtsCursor.Unavailable;
             else if (_armedAction == UnitActionKind.Pickup)
                 cursor = hovered is { } pickup && PickupCarrier(pickup) != default ? RtsCursor.Enter : RtsCursor.Unavailable;
-            else if (_armedCustom is null && (_armedAction is null or UnitActionKind.Attack or UnitActionKind.AttackMove) &&
-                !Input.IsPhysicalKeyPressed(Key.Ctrl) && !Input.IsPhysicalKeyPressed(Key.Alt) &&
-                PickRadarContact(_pointer) is { } contact && TakesRadarClick(contact, hovered))
-                cursor = !CanIssue(UnitActionKind.Stop) ? RtsCursor.Inspect :
-                    _radarWeapons.Keys.Any(id => CanAttackRadarContact(id, contact)) ? RtsCursor.Attack : RtsCursor.Unavailable;
+            else if (_armedCustom is null && !Input.IsPhysicalKeyPressed(Key.Alt) &&
+                Orders.Contacts.Resolve(_armedAction, observation, hovered.HasValue,
+                    Input.IsPhysicalKeyPressed(Key.Ctrl)) is { } contact)
+                cursor = !CanIssue(UnitActionKind.Stop) ? RtsCursor.Inspect : Orders.Contacts.Cursor(contact, _armedAction);
             else if (_armedAction is null && _armedCustom is null && !Input.IsPhysicalKeyPressed(Key.Ctrl) && !Input.IsPhysicalKeyPressed(Key.Alt) && hovered is { } host && CanUnload(host))
                 cursor = RtsCursor.Unload;
             else if (_armedAction is null && _armedCustom is null && !Input.IsPhysicalKeyPressed(Key.Ctrl) && !Input.IsPhysicalKeyPressed(Key.Alt) && hovered is { } transport &&
@@ -715,7 +639,9 @@ public partial class Sandbox : IOrderView
             var binding = _catalog!.Presentations[_activeType].Actions!.First(a => a.Id == custom);
             var ability = _catalog.Units[_activeType].Abilities.First(a => a.Id == custom);
             var project = ability.Kind == AbilityKind.Build && pointerPoint is { } ground ? PickProject(ground) : null;
+            var mark = hovered is null ? observation : null;
             bool valid = pointerPoint.HasValue && ActionRecipients(ability).Any(id =>
+                mark is { } known && Orders.Contacts.CanUse(id, known, ability) ||
                 CustomTarget(ability, id, hovered) != default || CanCastAtGround(ability, id) ||
                 project?.Owner == _selectionPoses[id].Presentation.Owner);
             if (valid) _rtsOverlay.CustomCursor = binding.Cursor; else cursor = RtsCursor.Unavailable;

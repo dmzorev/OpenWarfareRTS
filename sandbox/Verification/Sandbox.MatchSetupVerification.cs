@@ -20,6 +20,9 @@ public partial class Sandbox
         CheckSkirmish(fog.ItemCount == 3 && fog.Selected == 0 && FindOption("FogStyle").ItemCount == 3, "Fog settings missing.");
         CheckSkirmish(FindOption("RadarStyle").ItemCount == 3 && FindOption("RadarStyle").Selected == 1,
             "Radar display preferences or their default are missing.");
+        Choose(FindOption("RadarStyle"), 2);
+        CheckSkirmish(_matchSetup!.Options.RadarStyle == OpenWarfareRTS.Core.Visibility.ContactDisplayStyle.IdentifiedModels,
+            "Radar presentation did not enter the match settings.");
         Choose(fog, 1); CheckSkirmish(!FindOption("FogStyle").Disabled, "Explored mode lost style choice.");
         Choose(fog, 2); CheckSkirmish(FindOption("FogStyle").Disabled, "Visible mode must disable fog styling.");
         if (_verifyFogMatch) Choose(fog, 0);

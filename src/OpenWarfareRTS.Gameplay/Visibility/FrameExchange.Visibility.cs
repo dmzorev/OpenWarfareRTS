@@ -83,7 +83,7 @@ public sealed partial class FrameExchange
         var ownProjects = new HashSet<EntityId>();
         for (int i = 0; i < source.ProjectCount; i++) if (source.Projects[i].Owner == viewer) ownProjects.Add(source.Projects[i].Id);
         var contactIds = result.Contacts is { Count: > 0 } contacts ?
-            contacts.Select(contact => contact.Knowledge.Id).ToHashSet() : null;
+            contacts.Select(contact => contact.Knowledge.OrderId).ToHashSet() : null;
         bool VisibleGoal(OrderGuide guide) =>
             (guide.Target == default || visible.Contains(guide.Target) || ownProjects.Contains(guide.Target)) &&
             (guide.ContactId == 0 || contactIds?.Contains(guide.ContactId) == true);

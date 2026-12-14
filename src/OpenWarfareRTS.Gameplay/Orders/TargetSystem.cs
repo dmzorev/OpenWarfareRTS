@@ -152,6 +152,11 @@ internal sealed class TargetSystem(IOrderActors actors, IOrderMovement movement,
         ref var orders = ref actor.Get<OrderState>();
         var order = orders.ActiveOrder;
         var action = type.Abilities[order.Ability];
+        if (action.Kind == AbilityKind.Harvest)
+        {
+            if (!activities.AssignHarvest(index, order.Target)) EndContactOrder(index);
+            return;
+        }
         if (action.Kind == AbilityKind.Deploy)
         {
             activities.UpdateDeployment(index, order, action);

@@ -59,7 +59,7 @@ public sealed partial class SimulationWorld
         if (!orders.HasOrder || orders.ActiveOrder.Kind != UnitActionKind.AttackContact ||
             DesignationMount(controller) is not { } designator ||
             !TryGetContact(controller.Get<OwnershipState>().Owner, orders.ActiveOrder.ContactId, out var contact) ||
-            !designator.CanAttackContact(contact.Level) || !CanDesignateContact(payload, contact)) return false;
+            !designator.CanAttackContact(contact) || !payload.CanDesignateContact(contact)) return false;
         long range = DesignationRange(controller, designator.Range);
         if (DistanceSquared(EscortPosition(controller), contact.Position) > range * range) return false;
         point = contact.Position;

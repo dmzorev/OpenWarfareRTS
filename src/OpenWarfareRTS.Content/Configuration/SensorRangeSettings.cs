@@ -22,7 +22,7 @@ public sealed class SensorRangeSettings
     public Dictionary<string, SensorRangeStyleSettings> Types { get; init; } = new(StringComparer.Ordinal);
 }
 
-public enum RangeOverlaySource { Fixed, Radar, Detector, Jam, Stealth, DroneEscort, Attack, Guard }
+public enum RangeOverlaySource { Fixed, Radar, Detector, Jam, Stealth, DroneEscort, Attack, Guard, Vision, Construction, Repair }
 
 public sealed class RangeOverlaySettings
 {

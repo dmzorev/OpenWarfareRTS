@@ -21,7 +21,6 @@ public partial class Sandbox : Node3D
     private bool _sensorScenario;
     private bool _jammingScenario;
     private bool _sensorVisibility;
-    private ContactDisplayStyle _radarStyle = ContactDisplayStyle.BuildingModels;
     private bool _verifySensors;
     private int _fogHoldTicks;
     private OpenWarfareRTS.Core.Visibility.FogMode _matchFogMode = OpenWarfareRTS.Core.Visibility.FogMode.Visible;
@@ -118,7 +117,7 @@ public partial class Sandbox : Node3D
                 {
                     _sensorScenario = _fogScenario = _showcase = true;
                     _fogStyle = FogDisplayStyle.Compare;
-                    if (arg == "--verify-sensors") { _verifySensors = _verifySimulation = true; _ticks = 6; }
+                    if (arg == "--verify-sensors") { _verifySensors = _verifySimulation = true; _ticks = 12; }
                     continue;
                 }
                 if (arg == "--naval") { _naval = true; mapPath = NavalScenario.MapPath; continue; }
@@ -229,7 +228,8 @@ public partial class Sandbox : Node3D
             _manifest = LoadManifest(_activeManifestPath);
             _assetShowcase = _showcase && !_naval && !_buildings && !_fogScenario && !_bridges && !_ramps &&
                 !_verifyPresentation && !_verifyControls && _manifest.Settings.Presentation.Camera == GameCamera.Isometric;
-            LoadRangeDefaults(_manifest.Settings.SensorRanges);
+            _ranges = new(pose => _sprites!.DisplayPosition(pose, _displayAlpha));
+            _ranges.LoadDefaults(_manifest.Settings.SensorRanges);
             if (_showcase) LoadTerminalSettings(loadView: showSetup || !_verifySimulation);
             var unitSources = _manifest.Rules.Select(source =>
             {
@@ -457,18 +457,7 @@ public partial class Sandbox : Node3D
     private string DisplayPlayerName(uint owner, string fallback) =>
         ConfiguredColor(owner) is int color and > 0 ? $"Игрок {owner} · {PlayerPalette.Name(color)}" : fallback;
 
-    private Color TeamColor(uint owner) => ConfiguredColor(owner) is int color and > 0 ? PlayerPalette.Paint(color) : owner switch
-    {
-        1 => new(0.14f, 0.52f, 1),
-        2 => new(1, 0.20f, 0.16f),
-        3 => new("#66bf53"),
-        4 => new("#ffc149"),
-        5 => new("#39d4c5"),
-        6 => new("#a688f4"),
-        7 => new("#fa872d"),
-        8 => new("#ee8cb9"),
-        _ => new(0.72f, 0.78f, 0.80f)
-    };
+    private Color TeamColor(uint owner) => ConfiguredColor(owner) is int color and > 0 ? PlayerPalette.Paint(color) : TerminalStyle.TeamColor(owner);
 
     private Color TeamMarkerColor(uint owner) => ConfiguredColor(owner) is int color and > 0 ? PlayerPalette.Marker(color) : owner switch
     {
@@ -589,12 +578,11 @@ public partial class Sandbox : Node3D
                 };
             }
             _combatAudio?.FinishFrame(frame.Projectiles);
-            if (_rtsOverlay is not null) _rtsOverlay.RadarStyle = _radarStyle;
             uint silhouetteOwner = _manifest.Settings.Presentation.Camera != GameCamera.Isometric ? 0 :
                 PlayerFog || _networkMode != 0 ? _fogViewer : _session.Replay is null ? 1u : 0;
             _combatEffects?.Damage.Apply(frame, alpha, _camera?.Basis.Z ?? new Vector3(0, 0.7f, 0.7f));
             _sprites?.Apply(frame.Poses, alpha, frame.Tick, frame.TickRate, frame.Weapons, _visibleProjects,
-                BuildingPreview() ?? UpgradePreview(), frame.Contacts, _radarStyle, silhouetteOwner);
+                BuildingPreview() ?? UpgradePreview(), frame.Contacts, silhouetteOwner);
             _combatEffects?.Apply(frame.Projectiles, alpha, frame.Tick, _sprites?.FlightSurface ?? 0, PlayerFog ? frame : null,
                 reliefProjection: _rampTerrain is not null, actors: frame.Poses, weapons: frame.Weapons, cameraBack: _camera?.Basis.Z,
                 tickRate: frame.TickRate, ground: frame.Grid, traceGround: frame.BaseGrid);
@@ -741,7 +729,6 @@ public partial class Sandbox : Node3D
                 if (_networkMode != 0 && code is Key.R or Key.P or Key.N or Key.Period or Key.Comma or Key.Bracketleft or Key.Bracketright or Key.Equal or Key.Plus or Key.KpAdd or Key.Minus or Key.KpSubtract) return;
                 if (PlayerFog && code == Key.F8 && _opponentProfile is null && _networkMode == 0) SwitchFogViewer();
                 else if (PlayerFog && code == Key.F9) _fogStyle = (FogDisplayStyle)(((int)_fogStyle + 1) % 3);
-                else if (PlayerFog && code == Key.F7) _radarStyle = (ContactDisplayStyle)(((int)_radarStyle + 1) % 3);
                 else if (_terminal is not null && code == Key.F10) ToggleTerminalLayout();
                 else if (_terminal is not null && code == Key.F11) SetTerminalFullscreen(!_exclusiveFullscreen);
                 else if (_matchMenu?.Visible == true) { if (code == Key.Escape) ToggleMatchMenu(); }

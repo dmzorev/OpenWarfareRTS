@@ -19,7 +19,7 @@ public partial class Sandbox3D
         }
         var pose = primary.Pose;
         var model = _models[primary.Type];
-        _unitPortrait.Show(pose.Supply.Amount > 0 ? model.LoadedScene ?? model.Scene : model.Scene);
+        _unitPortrait.Show(pose.Supply.Amount > 0 ? model.LoadedScene ?? model.Scene : model.Scene, TerminalStyle.TeamColor(pose.Presentation.Owner));
         var type = _baseCatalog.Units[primary.Type];
         string vitals = $"Здоровье {pose.Health}/{type.MaxHealth}" +
             (pose.Flight.Capacity > 0 ? $" · Боезапас {pose.Flight.Ammo}/{pose.Flight.Capacity}" : "");

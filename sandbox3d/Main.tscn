@@ -6,7 +6,7 @@
 code = "shader_type spatial;
 render_mode cull_disabled;
 
-uniform sampler2D fog_mask : filter_nearest, repeat_disable;
+uniform sampler2D fog_mask : filter_linear, repeat_disable;
 uniform vec2 map_size;
 uniform bool fog_enabled = false;
 varying vec3 ground;
@@ -20,9 +20,10 @@ void fragment() {
     vec2 pixels = cell_edge / max(fwidth(ground.xz), vec2(0.001));
     float line = 1.0 - smoothstep(0.0, 1.0, min(pixels.x, pixels.y));
     vec3 surface = mix(COLOR.rgb, vec3(0.22, 0.35, 0.23), smoothstep(0.0, 1.5, -ground.y));
-    float fog = fog_enabled ? texture(fog_mask, ground.xz / map_size).a : 0.0;
-    ALBEDO = (surface + vec3(0.035) * line) * (1.0 - fog);
-    SPECULAR = 0.5 * (1.0 - fog);
+    vec4 fog = fog_enabled ? texture(fog_mask, ground.xz / map_size) : vec4(0.0);
+    ALBEDO = (surface + vec3(0.035) * line) * (1.0 - fog.a);
+    EMISSION = OUTPUT_IS_SRGB ? fog.rgb : fog.rgb * fog.rgb;
+    SPECULAR = 0.5 * (1.0 - fog.a);
     ROUGHNESS = 1.0;
 }"
 

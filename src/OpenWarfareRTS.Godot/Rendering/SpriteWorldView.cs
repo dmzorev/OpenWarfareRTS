@@ -332,8 +332,7 @@ public sealed class SpriteWorldView
     private readonly HashSet<EntityId> _ghostIds = new();
 
     public void Apply(ReadOnlySpan<EntityPose> poses, float alpha, long tick, int tickRate, ReadOnlySpan<WeaponPose> weapons = default, ReadOnlySpan<ConstructionProjectPose> projects = default, ConstructionProjectPose? preview = null,
-        ReadOnlySpan<ContactPose> contacts = default, ContactDisplayStyle contactStyle = ContactDisplayStyle.BuildingModels,
-        uint silhouetteOwner = 0)
+        ReadOnlySpan<ContactPose> contacts = default, uint silhouetteOwner = 0)
     {
         alpha = Math.Clamp(alpha, 0, 1); double time = tick == 0 ? 0 : tick + alpha; SpriteCount = 0;
         _workTime = time;
@@ -344,7 +343,7 @@ public sealed class SpriteWorldView
         Span<float> angles = stackalloc float[MaximumParts];
         Span<bool> detachedParts = stackalloc bool[MaximumParts];
         int count = poses.Length + _wrecks.Count + (Damage?.Wrecks.Count ?? 0) + projects.Length + (preview.HasValue ? 1 : 0);
-        foreach (var contact in contacts) if (ContactDisplay.ShowsModel(contact.Knowledge, contactStyle)) count++;
+        foreach (var contact in contacts) if (contact.Knowledge.ShowsModel) count++;
         if (_ordered.Length < count) Array.Resize(ref _ordered, Math.Max(count, _ordered.Length * 2));
         int at = 0;
         _cargoCarriers.Clear();
@@ -391,8 +390,8 @@ public sealed class SpriteWorldView
             foreach (var project in projects) AppendProject(project);
             if (preview is { } hovered) AppendProject(hovered);
             foreach (var contact in contacts)
-                if (ContactDisplay.ShowsModel(contact.Knowledge, contactStyle) && contact.Knowledge.UnitType is int type)
-                    AppendProject(new(default, 0, type, contact.Knowledge.Position, false) { QuarterTurns = contact.QuarterTurns });
+                if (contact.Knowledge.ShowsModel && contact.Knowledge.UnitType is int type)
+                    AppendProject(new(default, contact.Knowledge.Team ?? 0, type, contact.Knowledge.Position, false) { QuarterTurns = contact.QuarterTurns });
         }
         void AppendProject(ConstructionProjectPose project)
         {

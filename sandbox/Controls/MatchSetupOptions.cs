@@ -28,7 +28,9 @@ public sealed record MatchSeat(SlotController Controller, int Start, uint Team =
 public sealed record MatchSetupOptions(string Map, string Mode, int Fog, int Delay, int TickRate, MatchSeat[] Seats,
     int SpeedPerTick = 128, int FogHoldTicks = 0, string? MapFingerprint = null, string? StartingSetFingerprint = null,
     string? EffectiveContentFingerprint = null, bool Local = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ulong ColorSeed = 0)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ulong ColorSeed = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ColoredRadar = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ContactDisplayStyle? RadarStyle = null)
 {
     public const string Rules = "openrts-lobby-v5";
     private const string MapIdentityRules = "openrts-lobby-v4";
@@ -98,6 +100,7 @@ public sealed record MatchSetupOptions(string Map, string Mode, int Fog, int Del
         var fog = (FogMode)Fog;
         var world = map.CreateWorld(new GameplayMechanics
         {
+            ColoredRadar = ColoredRadar, RadarStyle = RadarStyle ?? ContactDisplayStyle.BuildingModels,
             FogCellSize = fog == FogMode.Visible ? null : 1024, FogMode = fog, FogVisibilityHoldTicks = FogHoldTicks
         }, speedPerTick: SpeedPerTick, workers: workers, restrictPlayerCommands: restrict, tickRate: TickRate);
         try
@@ -142,7 +145,8 @@ public sealed record MatchSetupOptions(string Map, string Mode, int Fog, int Del
     public static MatchSetupOptions Parse(string data)
     {
         var options = JsonSerializer.Deserialize<MatchSetupOptions>(data) ?? throw new ArgumentException("Нет настроек матча.");
-        if (string.IsNullOrWhiteSpace(options.Map) || options.Mode is null ||
+        if (options.RadarStyle is { } style && !Enum.IsDefined(style) ||
+            string.IsNullOrWhiteSpace(options.Map) || options.Mode is null ||
             (options.Mode.Length != 0 ? string.IsNullOrWhiteSpace(options.Mode) : !options.Local) || options.Fog is < 0 or > 2 ||
             options.Delay is < 1 or > 16 || (options.Local ? options.TickRate is < 1 or > 1000 : options.TickRate is not (15 or 25 or 40)) ||
             options.Seats is null || !SupportsSeatCount(options.Seats.Length) ||

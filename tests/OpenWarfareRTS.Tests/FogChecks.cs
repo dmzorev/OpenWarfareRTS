@@ -14,6 +14,41 @@ internal static class FogChecks
 
     internal static void Run(Action<string, Action> test)
     {
+        test("Fog: downhill sight skips the ridge only for lower points and survives restore", () =>
+        {
+            const int size = 1024, width = 14;
+            var grid = new NavigationGrid(width, 3, surface: Enumerable.Range(0, width * 3)
+                .Select(i => new SurfaceSample((i % width) switch { 5 => 3 * size, 2 or 9 => size, _ => 0 })));
+            WorldPosition At(int x) => grid.Center(width + x, grid.SurfaceElevationAt(grid.Center(width + x)));
+            SimulationWorld Create(bool downhill)
+            {
+                var world = SimulationWorld.CreateWithMechanics(new()
+                    {
+                        FogCellSize = size, TerrainOccludesFog = true, TerrainOccludesVision = true,
+                        DownhillVision = downhill
+                    }, [new("scout", 100, body: BodyShape.None, visionRadius: 8 * size)],
+                    width * size, 3 * size, navigationGrid: grid, players: [new(1, "Blue"), new(2, "Red")]);
+                world.AddInitialUnit(0, At(2), 1);
+                foreach (int x in new[] { 8, 9, 12 }) world.AddInitialUnit(0, At(x), 2);
+                world.SynchronizeVisibility();
+                return world;
+            }
+            using var standard = Create(true);
+            using var realistic = Create(false);
+            Check(standard.Fog!.At(1, At(8)) == CellVisibility.Visible && standard.IsVisible(1, new(2)) &&
+                realistic.Fog!.At(1, At(8)) == CellVisibility.Unknown && !realistic.IsVisible(1, new(2)),
+                "Ground and live observations disagreed on the descent.");
+            Check(!standard.IsVisible(2, new(1)) && !standard.IsVisible(1, new(3)) && !standard.IsVisible(1, new(4)) &&
+                standard.Fog.At(1, At(9)) == CellVisibility.Unknown && standard.Fog.At(1, At(12)) == CellVisibility.Unknown,
+                "Downhill vision ignored range or revealed a target at the same or higher elevation.");
+            using var restored = SimulationWorld.RestoreSnapshot(standard.CaptureSnapshot(), () => Create(true));
+            WorldCommand[] leave = [new(1, 0, 1, CommandKind.Remove, new(1))];
+            standard.Step(leave);
+            restored.Step(leave);
+            Check(restored.Report() == standard.Report() && restored.Fog!.At(1, At(8)) == CellVisibility.Explored,
+                "Restored downhill coverage was not subtracted correctly.");
+        });
+
         test("Fog: terrain blocks cells and live models, and restored coverage preserves exploration", () =>
         {
             const int size = WorldPosition.UnitsPerCell, columns = 12, rows = 4;

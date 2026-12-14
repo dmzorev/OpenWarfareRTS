@@ -21,6 +21,7 @@ internal sealed class OrderSystem : IOrderActivation
     internal readonly Construction.ConstructionSystem? Construction;
     internal readonly OrderHandlers Handlers;
     internal readonly StanceSystem Stances;
+    internal readonly ObservedOrders Observations;
     internal readonly OrderCombat Combat;
     internal readonly OrderRoutes Routes;
     internal readonly PatrolSystem Patrol;
@@ -34,6 +35,7 @@ internal sealed class OrderSystem : IOrderActivation
         Construction.ConstructionSystem? construction = null)
     {
         Actors = actors;
+        Observations = new(this);
         Movement = movement;
         Weapons = weapons;
         Activities = activities;
@@ -90,7 +92,7 @@ internal sealed class OrderSystem : IOrderActivation
             Actors.Emit(new(Actors.Tick, WorldEventKind.ActionUnavailable, id));
             return;
         }
-        if (!TargetVisible(entity, order.Target)) return;
+        if (!Observations.Resolve(index, ref order)) return;
         if (Activities.IsTransformationLocked(entity))
         {
             Actors.Emit(new(Actors.Tick, WorldEventKind.ActionUnavailable, id));
@@ -118,9 +120,6 @@ internal sealed class OrderSystem : IOrderActivation
         if (StartOrder(index, order) && !queued) orders.PendingOrders?.Clear();
     }
 
-    private bool TargetVisible(Entity actor, EntityId target) =>
-        !Actors.HasFog || target == default || Actors.IsVisible(actor.Get<OwnershipState>().Owner, target);
-
     // A validated work assignment replaces the route, but leaves the order slot free for automatic work.
     internal void ReplaceWithAutomaticWork(int index)
     {
@@ -145,12 +144,13 @@ internal sealed class OrderSystem : IOrderActivation
     public bool StartOrder(int index, UnitOrder order, bool resumed = false, WorldPosition[]? groupContinuation = null)
     {
         var entity = Actors[index];
-        if (!Escorts.EscortOrderAllowed(index, order) || !TargetVisible(entity, order.Target)) return false;
+        if (!Observations.Resolve(index, ref order) || !Escorts.EscortOrderAllowed(index, order)) return false;
         if (Activities.UpgradeImmobilizes(entity) && order.Kind is not (UnitActionKind.UnloadAt or UnitActionKind.Stop)) return false;
         bool waiting = false;
         var execution = new OrderExecution(this, index, ref order, ref waiting, resumed, groupContinuation);
         if (Activities.IsConstructing(entity)) return execution.Reject();
-        if (!Handlers[order.Kind].Start(execution)) return false;
+        if (Observations.ApproachingContact(index, order)) execution.Halt();
+        else if (!Handlers[order.Kind].Start(execution)) return false;
 
         ref var orders = ref entity.Get<OrderState>();
         // Landing and returning already own the aircraft's route and work state.
@@ -227,6 +227,11 @@ internal sealed class OrderSystem : IOrderActivation
     internal void AdvanceOrder(int index, ref UnitOrder order, bool interruptedAttackMove = false,
         bool escortRoute = false, WeaponDefinition? escortWeapon = null)
     {
+        if (Observations.ApproachingContact(index, order))
+        {
+            Observations.Approach(index, order.Position);
+            return;
+        }
         bool waiting = false;
         var execution = new OrderExecution(this, index, ref order, ref waiting, interrupted: interruptedAttackMove,
             escortRoute: escortRoute, escortWeapon: escortWeapon);
@@ -249,7 +254,9 @@ internal sealed class OrderSystem : IOrderActivation
 
             bool waiting = false;
             var actor = new OrderExecution(this, index, ref orders.ActiveOrder, ref waiting);
-            if (orders.HasOrder) Handlers.NotifyStanceChanged(actor, previous);
+            if (orders.SuspendedOrder is { Kind: UnitActionKind.AttackMove or UnitActionKind.Patrol } route)
+                StartOrder(index, route, resumed: true);
+            else if (orders.HasOrder) Handlers.NotifyStanceChanged(actor, previous);
             else StanceSystem.ChangeIdle(ref orders, actor);
         }
     }

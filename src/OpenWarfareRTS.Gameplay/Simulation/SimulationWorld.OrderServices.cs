@@ -14,7 +14,8 @@ public sealed partial class SimulationWorld : IOrderActors, IOrderMovement, IOrd
     void IOrderGroups.SetGroupTarget(WorldPosition goal, int[] members, UnitActionKind kind, bool queued) =>
         SetGroupTarget(goal, members, kind, queued);
 
-    bool IOrderActors.HasFog => _fog is not null;
+    bool IOrderActors.HasObservers => _fog is not null || _sensors is not null;
+    bool IOrderActors.HasRadarTracks => _sensors is { Knowledge.Count: > 0 };
     Entity IOrderActors.this[int index] => _entityHandles[index];
     bool IOrderActors.TryIndex(EntityId id, out int index) => _indices.TryGetValue(id, out index);
     bool IOrderActors.TryGetEntity(EntityId id, out Entity entity) => TryGetEntity(id, out entity);
@@ -71,6 +72,8 @@ public sealed partial class SimulationWorld : IOrderActors, IOrderMovement, IOrd
         AbilityInRange(index, order, weapon, out tooClose);
     int IOrderWeapons.AbilityMount(int type, int ability) => AbilityMount(type, ability);
 
+    bool IOrderActivities.AssignHarvest(int index, EntityId target) =>
+        ApplyHarvest(index, new(Tick, 0, 0, CommandKind.UseAbility, TargetEntity: target));
     bool IOrderActivities.UpgradeImmobilizes(Entity actor) => UpgradeImmobilizes(actor);
     bool IOrderActivities.IsTransformationLocked(Entity actor) => IsTransformationLocked(actor);
     bool IOrderActivities.IsConstructing(Entity actor) => IsConstructing(actor);

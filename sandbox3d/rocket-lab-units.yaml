@@ -10,7 +10,7 @@ mlrs:
         Outlets:
           - { Offset: [-167, 327, 574] }
           - { Offset: [167, 327, 574] }
-  Presentation: { Name: РСЗО }
+  Presentation: { Model: mlrs, Name: РСЗО }
 
 tomahawk:
   Inherits: mlrs
@@ -21,14 +21,14 @@ tomahawk:
         Weapon: cruise-missile
         -OutletPivot:
         -Outlets:
-  Presentation: { Name: Пусковая крылатой ракеты }
+  Presentation: { Model: tomahawk, Name: Пусковая крылатой ракеты }
 
 scud:
   Inherits: tomahawk
   Armaments:
     Mounts:
       main: { Weapon: ballistic-missile }
-  Presentation: { Name: Пусковая баллистической ракеты }
+  Presentation: { Model: scud, Name: Пусковая баллистической ракеты }
 
 lab-air-defense:
   Inherits: mlrs

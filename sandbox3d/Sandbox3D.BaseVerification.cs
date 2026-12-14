@@ -4,11 +4,258 @@ using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Geometry;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Presentation;
+using OpenWarfareRTS.Core.Visibility;
 using OpenWarfareRTS.Godot.Controls;
 using OpenWarfareRTS.Godot.Rendering;
 
 public partial class Sandbox3D
 {
+    private void VerifyMatchVisibility()
+    {
+        var match = _baseMatch!;
+        Check(_fogView is not null && match.Visibility == FogMode.Hidden, "The match must start with unexplored terrain.");
+        foreach (var mode in Enum.GetValues<FogMode>())
+        {
+            var setup = ShowMatchSetup(match, () => { });
+            var choices = (OptionButton)setup.FindChild("Fog", owned: false);
+            Check(choices.ItemCount == 3 && choices.Selected == (int)FogMode.Hidden, "Missing match visibility settings.");
+            choices.Select((int)mode);
+            choices.EmitSignal(OptionButton.SignalName.ItemSelected, choices.Selected);
+            var rules = (OptionButton)setup.FindChild("FogRules", owned: false);
+            Check(rules.ItemCount == 2 && rules.Selected == 0 && rules.Disabled == (mode == FogMode.Visible),
+                "The fog rule should default to standard and be disabled with full visibility.");
+            if (mode == FogMode.Explored) rules.Select(1);
+            setup.FindChild("StartLocalMatch", owned: false).EmitSignal(Button.SignalName.Pressed);
+            Check(match.DownhillVision == (mode != FogMode.Explored), "Fog rules did not reach the match.");
+            using var world = match.CreateWorld();
+            world.Step();
+            var frames = new FrameExchange();
+            Check(frames.TryPublish(world), "Could not publish initial visibility.");
+            bool full = mode == FogMode.Visible;
+            using var frame = frames.AcquireLatest(ObservationViewer)!;
+            Check(match.Visibility == mode && (world.Fog is null) == full && (frame.FogCellSize == 0) == full &&
+                frame.Poses.ToArray().Any(p => p.Presentation.Owner == 2) == full, $"Wrong observation for {mode}.");
+            if (!full)
+            {
+                var distant = mode == FogMode.Hidden ? CellVisibility.Unknown : CellVisibility.Explored;
+                Check(world.Fog!.At(1, match.Base(1)) == CellVisibility.Visible && world.Fog.At(1, match.Base(2)) == distant &&
+                    world.Fog.At(2, match.Base(1)) == distant, $"Incorrect base visibility for {mode}.");
+            }
+            _fogView!.ResetTimeline();
+            _fogView.Apply(frame, FogDisplayStyle.Exact);
+            _fogView.Apply(frame, FogDisplayStyle.Soft);
+            Check(_fogView.Node.Visible == !full, $"Wrong fog display for {mode}.");
+            match.Visibility = FogMode.Hidden;
+            match.DownhillVision = true;
+        }
+        GD.Print($"Sandbox3D visibility verified: {match.MapName}, hidden, explored, visible.");
+    }
+
+    private void VerifyMatchCatalogue()
+    {
+        const int size = 48;
+        static WorldPosition At(float x, float y) => new((int)(x * CellSize), (int)(y * CellSize));
+        using var world = new SimulationWorld(_baseCatalog.Units, size * CellSize, size * CellSize,
+            navigationGrid: new(size, size), players: [new(1, "Blue", 1000), new(2, "Red")]);
+        var factory = world.AddInitialUnit(FindType("match-workshop"), At(10, 8.5f), 1);
+        var depot = world.AddInitialUnit(FindType("match-depot"), At(30.5f, 8), 1);
+        var rifle = world.AddInitialUnit(FindType("match-rifleman"), At(10, 34), 1);
+        var frames = new FrameExchange();
+        world.Step([
+            new(1, 1, 1, CommandKind.SetRally, factory, At(10, 22)),
+            new(1, 1, 2, CommandKind.SetRally, depot, At(30, 22)),
+            new(1, 1, 3, CommandKind.EnqueueTask, depot, Action: "truck"),
+            new(1, 1, 4, CommandKind.EnqueueTask, depot, Action: "engineer"),
+            new(1, 1, 5, CommandKind.EnqueueTask, factory, Action: "howitzer"),
+            new(1, 1, 6, CommandKind.UseAbility, rifle, At(13, 34), Action: "grenade")
+        ]);
+        Check(frames.TryPublish(world), "Could not publish initial production.");
+        using (var initial = frames.AcquireLatest()!)
+            Check(initial.Tasks.Length == 2 && initial.Tasks.ToArray().All(t => t.Producer == depot),
+                "The depot queue or the factory upgrade gate was incorrect.");
+        world.Step([new(2, 1, 7, CommandKind.StartUpgrade, factory, TargetEntity: factory, Action: "heavy")]);
+        bool thrown = false;
+        while (world.Tick < 90)
+        {
+            world.Step();
+            foreach (var e in world.Events)
+                if (e.Kind == WorldEventKind.WeaponFired && e.Entity == rifle && e.Position == At(13, 34))
+                    thrown = true;
+        }
+        Check(thrown, "The rifleman's ground action did not fire at the selected point.");
+        world.Step([
+            new(91, 1, 8, CommandKind.EnqueueTask, factory, Action: "radar-buggy"),
+            new(91, 1, 9, CommandKind.EnqueueTask, factory, Action: "mixed-tank"),
+            new(91, 1, 10, CommandKind.EnqueueTask, factory, Action: "howitzer"),
+            new(91, 1, 11, CommandKind.EnqueueTask, factory, Action: "stealth-truck")
+        ]);
+        while (world.Tick < 380) world.Step();
+        Check(frames.TryPublish(world), "Could not publish factory production.");
+        using var result = frames.AcquireLatest()!;
+        var units = result.Poses.ToArray().ToDictionary(p => _baseCatalog.Units[p.UnitType].Id);
+        foreach (string id in new[] { "match-truck", "match-engineer", "match-radar-buggy", "match-tank-mixed", "howitzer", "stealth-truck" })
+            Check(units.ContainsKey(id), $"The upgraded production chain did not release {id}.");
+        Check(units["match-radar-buggy"].Emitter.JamRange > 0 && units["stealth-truck"].Emitter.StealthRange > 0 &&
+            !units["stealth-truck"].Supply.Automatic && result.Tasks.Length == 0,
+            "The released vehicles did not expose their specialized roles.");
+        GD.Print("Sandbox3D catalogue verified: depot logistics, grenade, factory upgrade and specialized vehicles.");
+    }
+
+    private void VerifySpecializedUnits()
+    {
+        const int size = 48;
+        static WorldPosition At(float x, float y) => new((int)(x * CellSize), (int)(y * CellSize));
+        using var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = CellSize, ColoredRadar = true },
+            _baseCatalog.Units, size * CellSize, size * CellSize, navigationGrid: new(size, size),
+            players: [new(1, "Blue"), new(2, "Red")]);
+        world.AddInitialUnit(FindType("match-tank-mixed"), At(11, 12), 1);
+        var gun = world.AddInitialUnit(FindType("howitzer"), At(10, 9), 1);
+        var site = At(24, 10.5f);
+        var target = world.AddInitialUnit(FindType("match-workshop"), site, 2);
+        world.AddInitialUnit(FindType("match-engineer"), At(31, 34), 1);
+        var generator = world.AddInitialUnit(FindType("stealth-generator"), At(37.5f, 33.5f), 2);
+        world.Step([new(1, 1, 1, CommandKind.AttackMove, gun, At(30, 9))]);
+        Check(world.IsVisible(1, generator), "A generator skipped deployment.");
+        var frames = new FrameExchange();
+        Check(frames.TryPublish(world), "Could not publish mobile radar.");
+        using (var blue = frames.AcquireLatest(1)!)
+            Check(!world.IsVisible(1, target) && blue.Contacts.ToArray().Any(c =>
+                c.Knowledge.Position == site && c.Knowledge.Level == SensorDisplay.Affiliated),
+                "Mobile radar failed to classify the building outside vision.");
+        bool fired = false;
+        while (world.Tick < 65)
+        {
+            world.Step();
+            foreach (var e in world.Events)
+                if (e.Kind == WorldEventKind.WeaponFired && e.Entity == gun)
+                    fired |= e.TargetEntity == default && !world.IsVisible(1, target);
+        }
+        Check(fired, "The howitzer ignored a classified radar target on AttackMove.");
+        Check(!world.IsVisible(1, generator), "The stationary generator failed to conceal itself.");
+        world.Step([new(66, 0, 1, CommandKind.Spawn, Position: At(32, 36), UnitType: FindType("match-sniper"), Owner: 1)]);
+        Check(world.IsVisible(1, generator), "The sniper detector did not reveal the concealed generator.");
+        GD.Print("Sandbox3D specialist roles verified: mobile radar, howitzer AttackMove, concealment and detection.");
+    }
+
+    private void VerifyBaseRadar()
+    {
+        var match = _baseMatch!;
+        using var world = match.CreateWorld();
+        var frames = new FrameExchange();
+        var near = match.Point(1, 29.5f, 33);
+        var far = match.Point(1, 47.5f, 30);
+        var edge = match.Point(1, 48.5f, 33);
+        var hq = world.AddInitialMapUnit(FindType("match-headquarters"), match.Point(1, 16.5f, 33), 1, false);
+        world.AddInitialMapUnit(FindType("match-power-plant"), match.Point(1, 12, 33), 1, false);
+        world.AddInitialUnit(FindType("match-tank"), near, 2);
+        var enemyHq = world.AddInitialMapUnit(FindType("match-headquarters"), far, 2, false, quarterTurns: 2);
+        var engineer = world.AddInitialUnit(FindType("match-engineer"), edge, 2);
+
+        CenterBaseCamera(new(47.5f, 30));
+        world.Step();
+        Check(frames.TryPublish(world), "Could not publish radar coverage.");
+        using (var blue = frames.AcquireLatest(1)!)
+        {
+            UpdateBaseMap(blue);
+            var contacts = blue.Contacts.ToArray();
+            Check(_overlay.RadarAtlas is not null && contacts.Length == 3 &&
+                contacts.All(c => c.Health is null && c.States is null && c.Knowledge.Id > 0) &&
+                contacts.Single(c => c.Knowledge.Position == near).Knowledge is { Class: ContactClass.Vehicle, UnitType: null } &&
+                contacts.Single(c => c.Knowledge.Position == far).Knowledge.Level == SensorDisplay.Contact &&
+                contacts.Single(c => c.Knowledge.Position == edge).Knowledge.Level == SensorDisplay.Contact,
+                "HQ coverage did not distinguish classified and anonymous contacts at the radar boundary.");
+            Check(_radarModels.Count == 0 && _overlay.RadarContacts.Any(c => c.Contact.Position == far && c.Contact == MapContact()) &&
+                !blue.Poses.ToArray().Any(p => p.Id == enemyHq || p.Id == engineer),
+                "Unknown contacts differed between map and minimap or disclosed an actor.");
+        }
+
+        world.Step([new(world.Tick + 1, 1, 1, CommandKind.UseAbility, hq, far, Recipients: new([hq]), Action: "satellite-recon")]);
+        Check(frames.TryPublish(world), "Could not publish reconnaissance.");
+        using (var visible = frames.AcquireLatest(1)!)
+        {
+            UpdateBaseMap(visible);
+            Check(visible.Poses.ToArray().Any(p => p.Id == enemyHq) && MapContact() is null &&
+                !_overlay.RadarContacts.Any(c => c.Contact.Position == far), "Optical vision did not replace radar.");
+        }
+        for (int tick = 0; tick < 141; tick++) world.Step();
+        Check(frames.TryPublish(world), "Could not publish post-recon radar.");
+        using (var blue = frames.AcquireLatest(1)!)
+        {
+            UpdateBaseMap(blue);
+            Check(_radarModels.Count == 1 && _radarModels.Values.Single().Basis.Z.IsEqualApprox(Vector3.Forward) &&
+                MapContact() is { Level: SensorDisplay.Identified, Class: ContactClass.Building },
+                "The known building lost its type or orientation after recon.");
+            var roof = _camera.UnprojectPosition(Display(far) + Vector3.Up * 1.5f);
+            Check(roof.DistanceTo(_camera.UnprojectPosition(Display(far))) > 22 && PickContact(roof) == MapContact(),
+                "The model roof and minimap did not pick the same radar contact.");
+            Check(_overlay.RadarContacts.Any(c => c.Contact.Position == edge &&
+                c.Contact is { Team: 2, Level: SensorDisplay.Affiliated, UnitType: not null, ShowsModel: false }),
+                "Default radar should retain the mobile target as an affiliated marker.");
+        }
+        using (var red = frames.AcquireLatest(2)!)
+        {
+            UpdateBaseMap(red);
+            Check(_radarModels.Count == 0 && _overlay.RadarContacts.Count == 0 && MapContact() is null &&
+                red.Contacts.Length == 1 && red.Contacts[0].Knowledge.Position == match.Point(1, 16.5f, 33) &&
+                _minimap.Pick(new(16.5f, 33), _ => false).Contact == red.Contacts[0].Knowledge,
+                "Switching observers on the same tick did not replace blue contacts with red contacts.");
+        }
+        world.Step([new(world.Tick + 1, 0, 1, CommandKind.Remove, hq)]);
+        Check(frames.TryPublish(world), "Could not publish loss of radar.");
+        using (var blue = frames.AcquireLatest(1)!)
+        {
+            UpdateBaseMap(blue);
+            Check(_radarModels.Count == 1 && MapContact() is { Id: 0, OrderId: > 0 } &&
+                PickContact(_camera.UnprojectPosition(Display(far))) == MapContact() &&
+                _overlay.RadarContacts.Any(c => c.Contact.Id == 0 && c.Contact.Position == far) &&
+                blue.Contacts.ToArray().All(c => c.Knowledge.Id == 0), "Lost radar kept live contacts or forgot the building.");
+        }
+        var coloredMatch = new BaseMatchScenario(_baseCatalog, verification: true);
+        var setup = ShowMatchSetup(coloredMatch, () => { });
+        var option = (CheckButton)setup.FindChild("ColoredRadar", owned: false);
+        Check(!option.ButtonPressed && _menu.Root.FindChild("ColoredRadar", owned: false) is null, "Colored radar should be opt-in before start.");
+        var style = (OptionButton)setup.FindChild("RadarStyle", owned: false);
+        Check(style.ItemCount == 3 && style.Selected == (int)ContactDisplayStyle.BuildingModels, "Missing pre-match radar styles.");
+        style.Select((int)ContactDisplayStyle.IdentifiedModels);
+        style.EmitSignal(OptionButton.SignalName.ItemSelected, style.Selected);
+        option.ButtonPressed = true;
+        setup.FindChild("StartLocalMatch", owned: false).EmitSignal(Button.SignalName.Pressed);
+        using var colored = coloredMatch.CreateWorld();
+        var coloredHq = colored.AddInitialMapUnit(FindType("match-headquarters"), match.Point(1, 16.5f, 33), 1, false);
+        colored.AddInitialMapUnit(FindType("match-power-plant"), match.Point(1, 12, 33), 1, false);
+        colored.AddInitialMapUnit(FindType("match-headquarters"), far, 2, false);
+        colored.AddInitialUnit(FindType("match-tank"), near, 2);
+        colored.AddInitialUnit(FindType("match-engineer"), edge, 2);
+        colored.Step();
+        var coloredFrames = new FrameExchange();
+        Check(coloredFrames.TryPublish(colored), "Could not publish colored radar.");
+        using (var blue = coloredFrames.AcquireLatest(1)!)
+        {
+            UpdateBaseMap(blue);
+            Check(coloredMatch.RadarStyle == ContactDisplayStyle.IdentifiedModels && _radarModels.Count == 0 &&
+                _minimap.Pick(new(29.5f, 33), _ => false).Contact is { Team: 2, Level: SensorDisplay.Affiliated } &&
+                MapContact() is { Team: 2, UnitType: null, Level: SensorDisplay.Contact } mark && PickContact(_camera.UnprojectPosition(Display(far))) == mark,
+                "Pre-match radar option did not reach both displays.");
+        }
+        colored.Step([new(colored.Tick + 1, 1, 1, CommandKind.UseAbility, coloredHq, far,
+            Recipients: new([coloredHq]), Action: "satellite-recon")]);
+        for (int tick = 0; tick < 141; tick++) colored.Step();
+        Check(coloredFrames.TryPublish(colored), "Could not publish post-recon models.");
+        using (var blue = coloredFrames.AcquireLatest(1)!)
+        {
+            UpdateBaseMap(blue);
+            Check(_radarModels.Count == 2 &&
+                _minimap.Pick(new(48.5f, 33), _ => false).Contact is
+                    { Team: 2, Level: SensorDisplay.Identified, ShowsModel: true } mobile &&
+                PickContact(_camera.UnprojectPosition(Display(edge))) == mobile,
+                "All-model mode did not identify the previously seen mobile target on both displays.");
+        }
+        FocusBase();
+        GD.Print("Sandbox3D radar verified: coverage, classification, minimap, recon, models, observer switch, memory and pre-match colors.");
+
+        ContactKnowledge? MapContact() => _minimap.Pick(new(47.5f, 30), _ => false).Contact;
+    }
+
     private enum BaseStage
     {
         Harvest, AutoHaul, PauseHaul, ResumeHaul, ManualMove, StartHaul, Deliver, Place, Blueprint, ResumeBlueprint, CancelBlueprint, Construct, Train, CancelTask, Requeue, Deploy,
@@ -16,7 +263,7 @@ public partial class Sandbox3D
         CompleteUpgrade, ReleaseSniper, Orders, Patrol, Stop,
         MixedStance, DefendActor, DefendPoint, Repair, RepeatRepair, ContextRepair, ToggleAutoRepair,
         RidgeApproach, RidgeReveal, AttackRevealed, BuildHeadquarters, BuildPowerPlant, VerifySatellite,
-        FireSupport, VerifyBarrage, TrainVehicles, ScoutArea, VerifyScoutCooldown, Follow, AttackMove, ForceFire, Hold
+        FireSupport, VerifyBarrage, TrainVehicles, RadarClick, ScoutArea, VerifyScoutCooldown, IdentifiedContact, VerifyCapture, VerifyContact, Follow, AttackMove, ForceFire, Hold
     }
     private BaseStage _baseStage;
     private long _baseCheckTick = -1;
@@ -26,7 +273,8 @@ public partial class Sandbox3D
     private long _beforeHaul;
     private bool _cancelledBlueprint;
     private long _upgradeSpendBefore, _pausedTask;
-    private int _pausedWork;
+    private int _pausedWork, _beforeContact;
+    private long _testContact;
     private bool _sniperQueued;
 
     private void VerifyBaseMatch(FrameExchange.FrameLease frame)
@@ -59,6 +307,7 @@ public partial class Sandbox3D
         var approach = _baseMatch.Point(1, 37.5f, 9.5f);
         var tankGoal = _baseMatch.Point(1, 21, 17);
         var crest = _baseMatch.Point(1, 30.5f, 9.5f);
+        var radarSite = _baseMatch.RadarTestSite;
         Check(frame.Viewer == _player, "The HUD rendered a frame for the previous side.");
         if (frame.Tick - _baseStageTick >= 300)
         {
@@ -77,8 +326,25 @@ public partial class Sandbox3D
                     "The first player must start at zero and the other side must haul independently before F8.");
                 Check(Find("match-truck", other).Id == default &&
                     !FiringEffectsView.Visible(frame, _baseMatch.Base(other)), "The other base appeared through fog.");
-                if (_player == 1) VerifySameTickSwitch();
+                if (_player == 1)
+                {
+                    VerifyMatchCatalogue();
+                    VerifySpecializedUnits();
+                    VerifyBaseRadar();
+                    UpdateBaseMap(frame);
+                    VerifySameTickSwitch();
+                    UpdateWorldAnnotations(frame);
+                    Check(_overlay.HealthBars.Count == 1 && _overlay.HealthBars[0].Fraction == 0.5f &&
+                        _overlay.FieldRingCount == 0, "Only the damaged truck should have a bar before selection.");
+                }
                 Select(mine);
+                if (_player == 1)
+                {
+                    UpdateWorldAnnotations(frame);
+                    Check(_overlay.HealthBars.Count == 2 && _overlay.HealthBars.Any(bar => bar.Fraction == 1 &&
+                        bar.Bounds.Size.X == 44 && bar.Bounds.End.Y < _camera.UnprojectPosition(_actors[mine.Id].LabelCenter).Y),
+                        "Selecting the mine did not add its health bar above the label.");
+                }
                 Check(_productButtons.Count == 0 && _actionButtons.Count == 0, "Selecting the mine offered a truck or builder action.");
                 // An active hauler can be behind the mine when switching sides.
                 if (_player == 2)
@@ -87,6 +353,13 @@ public partial class Sandbox3D
                     Focus(truck.Current);
                 }
                 Select(truck);
+                VerifyPaint(truck.Id);
+                VerifyPaint(engineer.Id);
+                VerifyPaint(depotPose.Id);
+                VerifyPaint(mine.Id);
+                Check(_actors.All(pair => pair.Value.Marked == (pair.Key == truck.Id)),
+                    "Only the selected truck should have a ring.");
+                if (_player == 1) VerifyPauseMenu();
                 _beforeHaul = credits;
                 Advance(BaseStage.AutoHaul);
                 break;
@@ -181,6 +454,11 @@ public partial class Sandbox3D
                 Advance(BaseStage.Place);
                 break;
             case BaseStage.Place:
+                Check(_overlay.FieldRingCount == 2 && HasRing("build") && HasRing("repair"),
+                    "The engineer must show separate construction and repair ranges.");
+                Check(ProductButton("site-factory") != null && ProductButton("site-stealth") != null &&
+                    engineer.AutoBuild && ActionButton("build").TooltipText.Contains(" · авто", StringComparison.Ordinal),
+                    "The engineer did not expose advanced sites and automatic assistance.");
                 var buildBarracks = ProductButton("site-barracks");
                 if (!ButtonLaidOut(buildBarracks)) break;
                 Check(!buildBarracks.Disabled, "The funded engineer HUD did not offer construction.");
@@ -296,6 +574,8 @@ public partial class Sandbox3D
                 if (deployed < BaseMatchScenario.SquadSize) break;
                 Check(_queueSeen && spent == buildCost + squadCost,
                     "The HUD did not deploy the squad from the barracks at the player's rally point.");
+                VerifyPaint(barracks.Id);
+                VerifyPaint(Squad()[0]);
                 GD.Print($"Sandbox3D local match: player {_player} delivered resource, built barracks, and rallied {deployed} infantry at tick {frame.Tick}.");
                 if (_player == 2)
                 {
@@ -325,12 +605,18 @@ public partial class Sandbox3D
                 Check(_overlay.Cursor == RtsCursor.Unavailable, "The building preview accepted a slope across its footprint.");
                 Click(MouseButton.Left, Pixel(slope));
                 Check(IsPlacing, "The invalid slope consumed ready placement.");
+                Press(Key.Bracketleft);
                 var workshopPoint = _baseMatch.Point(_player, 12.5f, 6);
                 Focus(workshopPoint);
-                UpdateCursorAt(Pixel(workshopPoint));
-                Check(_overlay.Cursor == RtsCursor.Place && SiteAt(Pixel(workshopPoint)) == workshopPoint,
-                    "The rotated workshop could not be placed at the selected point.");
-                Click(MouseButton.Left, Pixel(workshopPoint));
+                var anchor = Pixel(workshopPoint);
+                var west = _camera.UnprojectPosition(Display(workshopPoint) + Vector3.Left * 2);
+                Mouse(MouseButton.Left, anchor, true);
+                Motion(west, west - anchor, MouseButtonMask.Left);
+                Check(_overlay.Cursor == RtsCursor.Place && _placementTurns == 1 && SiteAt(west) == workshopPoint &&
+                    _siteGhost is { } ghost && ghost.IsVisibleInTree() && ghost.Position == Display(workshopPoint) &&
+                    Mathf.IsEqualApprox(ghost.Rotation.Y, -Mathf.Pi / 2),
+                    "Dragging west should rotate the preview while retaining the original site.");
+                Mouse(MouseButton.Left, west, false);
                 Advance(BaseStage.PlaceWorkshop);
                 break;
             case BaseStage.PlaceWorkshop:
@@ -381,6 +667,10 @@ public partial class Sandbox3D
                 break;
             case BaseStage.CancelUpgrade:
                 var running = TrainingTile();
+                Focus(barracks.Current);
+                UpdateWorldAnnotations(frame);
+                Check(_overlay.UpgradeBars.Count == 1 && Mathf.IsEqualApprox(_overlay.UpgradeBars[0].Fraction,
+                    barracks.Upgrade.Work / (float)barracks.Upgrade.Required), "Barracks upgrade bar diverged from the frame.");
                 Check(barracks.Upgrade is { Project: training, Payer: 1, Work: > 0 } &&
                     spent == _upgradeSpendBefore + trainingCost && ProductButton("snipers").Disabled &&
                     running.Start.Disabled && running.Progress.Visible && running.Cancel.Visible &&
@@ -425,6 +715,11 @@ public partial class Sandbox3D
                     MovementMath.DistanceSquared(guide.Position, sniperRally) <= 2,
                     "The unlocked recipe did not use the ordinary queue, payment and rally.");
                 ChangeSelection([Find("rifleman", 1).Id], SelectionChange.Replace);
+                UpdateBaseHud(frame);
+                Press(Key.Q);
+                Check(_armedAbility?.Ability.Id == "grenade" && !ActionButton("grenade").Disabled,
+                    "The starting rifleman has no usable ground ability.");
+                Press(Key.Escape);
                 Press(Key.G, alt: true);
                 Focus(lookout);
                 Click(MouseButton.Right, Pixel(lookout));
@@ -586,12 +881,19 @@ public partial class Sandbox3D
                 UpdateBaseHud(frame);
                 Check(!_unitPortrait.View.Visible && !_actionRow.Visible && _superweaponPanel.Visible,
                     "The global panel depended on the selected unit.");
+                ChangeSelection([headquarters.Id], SelectionChange.Replace);
+                UpdateWorldAnnotations(frame);
+                Check(HasRing("radar") && HasRing("support"), "Selecting the headquarters lost its coverage.");
+                ChangeSelection([], SelectionChange.Replace);
                 Press(Key.F6);
                 Check(_armedAbility is { Global: true, Ability.Id: "satellite-recon" }, "F6 did not arm global reconnaissance.");
+                VerifyArea(_baseMatch.Point(1, 21, 12), "recon", _armedAbility!.Value.Ability.Range);
+                Style("recon").Mode = SensorRangeMode.Always;
                 Click(MouseButton.Right, MinimapPixel(_baseMatch.Point(2, 10.5f, 13)));
                 Advance(BaseStage.VerifySatellite);
                 break;
             case BaseStage.VerifySatellite:
+                Check(HasRing("recon"), "Always mode lost the active reconnaissance field.");
                 var reconDepot = Find("match-depot", 2);
                 Check(reconDepot.Id != default && MarkerAt(reconDepot) == reconDepot.Id &&
                     ActionButton("satellite-recon").Disabled && Cooldown("satellite-recon").Visible,
@@ -599,7 +901,9 @@ public partial class Sandbox3D
                 Check(_session!.GetCommandLog()[^1] is { Kind: CommandKind.UseAbility, Issuer: 1, Action: "satellite-recon" },
                     "The minimap did not submit the global ability for the active side.");
                 Press(Key.F8);
-                Check(!_superweaponPanel.Visible && _armedAbility is null, "F8 kept the old side's superweapons.");
+                Check(!_superweaponPanel.Visible && _armedAbility is null && !HasRing("recon"),
+                    "F8 kept the old side's superweapons or active reconnaissance.");
+                Style("recon").Mode = SensorRangeMode.Selected;
                 Press(Key.F8);
                 Check(_superweaponPanel.Visible && ActionButton("satellite-recon").Disabled,
                     "The same-tick side switch lost the original cooldown.");
@@ -614,6 +918,9 @@ public partial class Sandbox3D
                 UpdateCursorAt(Pixel(aim));
                 Check(_armedAbility is { Global: true, Ability.Id: "artillery-support" } && _overlay.Cursor == RtsCursor.Ability,
                     "The powered support weapon did not allow ground targeting.");
+                VerifyArea(aim, "impact", ActionCard.WeaponFor(_baseCatalog.Units[_armedAbility!.Value.UnitType],
+                    _armedAbility.Value.Ability)!.SplashRadius);
+                Check(HasRing("support"), "Aiming without selecting the headquarters lost the cast range.");
                 Click(MouseButton.Left, Pixel(aim));
                 Advance(BaseStage.VerifyBarrage);
                 break;
@@ -632,26 +939,111 @@ public partial class Sandbox3D
                 Check(_hud.BuildPanel.Visible && _hud.BuildTitle.Text.StartsWith("ПРОИЗВОДСТВО", StringComparison.Ordinal) &&
                     !ProductButton("apc").Disabled && !ProductButton("tank").Disabled,
                     "The workshop did not expose the new vehicle recipes.");
+                Check(!ProductButton("radar-buggy").Disabled && ProductButton("mixed-tank").Disabled &&
+                    ProductButton("howitzer").Disabled && ProductButton("stealth-truck").Disabled &&
+                    _upgradeCards.Any(pair => pair.Key.Definition.Id == "heavy" && !pair.Value.Start.Disabled),
+                    "The workshop did not gate the specialized vehicles behind its upgrade.");
                 ClickButton(ProductButton("apc"));
                 ClickButton(ProductButton("tank"));
+                Advance(BaseStage.RadarClick);
+                break;
+            case BaseStage.RadarClick:
+                var tank = Find("match-tank", 1);
+                var carrier = Find("match-apc", 1);
+                if (carrier.Id == default || tank.Id == default) break;
+                Focus(radarSite);
+                UpdateBaseMap(frame);
+                var marker = Pixel(radarSite);
+                var anonymous = PickContact(marker) ?? throw new InvalidOperationException("Missing radar target.");
+                Check(anonymous is { Id: > 0, Level: SensorDisplay.Contact }, "Expected an anonymous radar target.");
+                _testContact = anonymous.Id;
+                _beforeContact = _session!.GetCommandLog().Length;
+                ChangeSelection([carrier.Id], SelectionChange.Replace);
+                UpdateCursorAt(marker);
+                Check(_overlay.Cursor == RtsCursor.Unavailable &&
+                    Orders.Contacts.Cursor(anonymous with { Class = ContactClass.Building }) == RtsCursor.Attack,
+                    "The APC did not enforce the Classified threshold.");
+                UpdateCursorAt(MinimapPixel(radarSite));
+                Check(_overlay.Cursor == RtsCursor.Unavailable, "The minimap ignored MinimumContact.");
+                Click(MouseButton.Right, marker);
+                Check(_baseNotice.Length > 0, "A rejected radar click did not explain why.");
+                Press(Key.A);
+                Click(MouseButton.Left, marker);
+                Check(_groundAction == UnitActionKind.AttackMove, "A rejected contact consumed targeting mode.");
+                ChangeSelection([carrier.Id, tank.Id, engineer.Id], SelectionChange.Replace);
+                UpdateCursorAt(marker);
+                Check(_overlay.Cursor == RtsCursor.Attack, "A mixed selection did not offer a contact attack.");
+                Click(MouseButton.Right, marker);
+                UpdateCursorAt(MinimapPixel(radarSite));
+                Check(_overlay.Cursor == RtsCursor.Attack, "The minimap did not offer an eligible contact attack.");
+                Click(MouseButton.Right, MinimapPixel(radarSite), shift: true);
                 Advance(BaseStage.ScoutArea);
                 break;
             case BaseStage.ScoutArea:
+                var contactOrders = _session!.GetCommandLog()[_beforeContact..];
+                var attacking = Find("match-tank", 1);
+                Check(contactOrders.Length == 2 && !contactOrders[0].Queued && contactOrders[1].Queued &&
+                    contactOrders.All(c => c is { Kind: CommandKind.AttackContact, Issuer: 1, Owner: 1, TargetEntity.Value: 0 }
+                        && c.ContactId == _testContact && c.Recipients!.Ids.SequenceEqual([attacking.Id])) &&
+                    attacking.Order is { Kind: UnitActionKind.AttackContact, QueuedCount: 1 },
+                    "Radar clicks moved an ineligible unit, lost Shift or submitted an entity target.");
+                ChangeSelection([attacking.Id], SelectionChange.Replace);
+                Press(Key.S);
                 var apc = Find("match-apc", 1);
-                if (apc.Id == default || Find("match-tank", 1).Id == default) break;
                 ChangeSelection([apc.Id], SelectionChange.Replace);
                 UpdateBaseHud(frame);
                 Check(_actionRow.Visible && !ActionButton("scout-area").Disabled && _unitPortrait.View.Visible,
                     "The produced APC did not show its local action and 3D portrait.");
                 Press(Key.T);
                 Check(_armedAbility is { Global: false, Ability.Id: "scout-area" }, "The APC action hotkey did not arm targeting.");
-                Click(MouseButton.Right, MinimapPixel(_baseMatch.Point(1, 30.5f, 22.5f)));
+                VerifyArea(radarSite, "recon", _armedAbility!.Value.Ability.Range);
+                Check(HasRing("attack"), "The APC lost its attack radius while targeting.");
+                Click(MouseButton.Right, MinimapPixel(radarSite));
                 Advance(BaseStage.VerifyScoutCooldown);
                 break;
             case BaseStage.VerifyScoutCooldown:
                 Check(_armedAbility is null && Cooldown("scout-area").Visible &&
                     _session!.GetCommandLog()[^1] is { Kind: CommandKind.UseAbility, Issuer: 1, Action: "scout-area" },
                     "The selected APC did not use its reconnaissance action and enter recharge.");
+                Check(PickContact(Pixel(radarSite)) is null && Find("match-power-plant", 2).Current == radarSite,
+                    "The scouting ability did not replace the contact with a visible building.");
+                Advance(BaseStage.IdentifiedContact);
+                break;
+            case BaseStage.IdentifiedContact:
+                if (PickContact(Pixel(radarSite)) is not { Level: SensorDisplay.Identified } known) break;
+                Check(known.Id == _testContact, "Recon changed the live contact ID.");
+                _testContact = known.OrderId;
+                ChangeSelection([engineer.Id], SelectionChange.Replace);
+                UpdateBaseHud(frame);
+                UpdateCursorAt(Pixel(radarSite));
+                Check(_overlay.Cursor == RtsCursor.Capture, "Engineer did not offer to capture the identified site.");
+                Click(MouseButton.Right, Pixel(radarSite));
+                Press(Key.C);
+                Check(_armedAbility?.Ability.Kind == AbilityKind.Capture, "The engineer did not arm capture.");
+                Click(MouseButton.Right, MinimapPixel(radarSite), shift: true);
+                Advance(BaseStage.VerifyCapture);
+                break;
+            case BaseStage.VerifyCapture:
+                var captureLog = _session!.GetCommandLog();
+                Check(captureLog[^2] is { Kind: CommandKind.CaptureTarget, Issuer: 1, TargetEntity.Value: 0 } &&
+                    captureLog[^1] is { Kind: CommandKind.UseAbility, Action: "capture", Queued: true, TargetEntity.Value: 0 } &&
+                    captureLog[^1].ContactId == _testContact && captureLog[^2].ContactId == _testContact &&
+                    engineer.Order is { Kind: UnitActionKind.Capture, QueuedCount: 1 }, "Map and minimap capture orders diverged.");
+                Press(Key.S);
+                ChangeSelection([Find("match-apc", 1).Id, engineer.Id], SelectionChange.Replace);
+                Press(Key.A);
+                UpdateCursorAt(Pixel(radarSite));
+                Check(_overlay.Cursor == RtsCursor.Attack, "The APC could not attack an identified radar model.");
+                Click(MouseButton.Left, MinimapPixel(radarSite));
+                Check(_groundAction is null, "An armed minimap click moved the camera instead of ordering an attack.");
+                Advance(BaseStage.VerifyContact);
+                break;
+            case BaseStage.VerifyContact:
+                var apcOrder = _session!.GetCommandLog()[^1];
+                Check(apcOrder is { Kind: CommandKind.AttackContact, Owner: 1, Issuer: 1, Queued: false, TargetEntity.Value: 0 }
+                    && apcOrder.ContactId == _testContact && apcOrder.Recipients!.Ids.SequenceEqual([Find("match-apc", 1).Id]) &&
+                    Find("match-apc", 1).Order.Kind == UnitActionKind.AttackContact, "The identified contact did not reach the APC.");
+                Press(Key.S);
                 ChangeSelection([Find("match-tank", 1).Id], SelectionChange.Replace);
                 Focus(barracks.Current);
                 Press(Key.M);
@@ -681,7 +1073,12 @@ public partial class Sandbox3D
             case BaseStage.Hold:
                 Check(Find("match-tank", 1).Order is { Kind: UnitActionKind.HoldPosition, Phase: OrderPhase.Holding },
                     "Holding position did not end force fire.");
-                GD.Print("Sandbox3D base match verified: automatic hauling, route replacement, repair, construction, production, upgrade, fog and F8, headquarters actions, APC and tank orders.");
+                _session!.SetPlayback(1, false);
+                Press(Key.Escape);
+                Check(MenuOpen && _session.IsPaused && !_actors[truck.Id].Node.CanProcess(), "A running match did not pause.");
+                Press(Key.Escape);
+                Check(!MenuOpen && !_session.IsPaused && _actors[truck.Id].Node.CanProcess(), "The match did not resume.");
+                GD.Print("Sandbox3D base match verified: health bars, ranges, targeting, team paint, selection, menu, placement rotation, automatic hauling, route replacement, repair, construction, production, upgrade, fog and F8, headquarters actions, radar attack and capture on map and minimap, APC and tank orders.");
                 GetTree().Quit();
                 return;
         }
@@ -751,6 +1148,81 @@ public partial class Sandbox3D
             return true;
         }
 
+        void VerifyPaint(EntityId id)
+        {
+            var actor = _actors[id];
+            var meshes = actor.Visual.FindChildren("*", "MeshInstance3D", recursive: true, owned: false).Cast<MeshInstance3D>();
+            Check(meshes.Any(mesh => Enumerable.Range(0, mesh.GetSurfaceOverrideMaterialCount()).Any(index =>
+                    mesh.GetSurfaceOverrideMaterial(index) is BaseMaterial3D painted &&
+                    painted.AlbedoColor.IsEqualApprox(TerminalStyle.TeamColor(_player)) &&
+                    mesh.Mesh.SurfaceGetMaterial(index) != painted)),
+                $"Player {_player} has no team paint on {_baseCatalog.Units[actor.Type].Id}.");
+        }
+
+        RangeOverlays.RangeStyle Style(string id) => _ranges.Styles.Single(style => style.Id == id);
+        bool HasRing(string id) => _overlay.FieldRings.Take(_overlay.FieldRingCount).Any(ring => ring.Color == Style(id).Color);
+
+        void VerifyArea(WorldPosition aim, string style, int radius)
+        {
+            Focus(aim);
+            UpdateCursorAt(Pixel(aim));
+            UpdateWorldAnnotations(frame);
+            AddTargetArea();
+            Check(HasRing(style), $"Missing {style} area at the cursor.");
+            var edge = aim with { X = aim.X + radius };
+            edge = edge with { Elevation = SiteGrid.SurfaceElevationAt(edge) };
+            var points = _overlay.FieldRings[_overlay.FieldRingCount - 1].Points;
+            Check(points[0].DistanceTo(Pixel(edge)) < 1, $"{style} area does not follow terrain at its eastern edge.");
+        }
+
+        void VerifyPauseMenu()
+        {
+            ClickButton(_menuButton);
+            Check(MenuOpen && _session!.IsPaused && !_menu.SettingsPage.Visible, "The HUD did not open the pause menu.");
+            Press(Key.F8);
+            Click(MouseButton.Left, _camera.UnprojectPosition(_actors[mine.Id].PickCenter));
+            Check(_player == 1 && _selection.Contains(truck.Id), "Input leaked through the pause menu.");
+            ((Button)_menu.Menu.FindChild("MatchSettings", owned: false)).EmitSignal(Button.SignalName.Pressed);
+            Check(_menu.SettingsPage.FindChild("RadarStyle", owned: false) is null,
+                "Radar presentation must be fixed before the match.");
+            var health = (CheckButton)_menu.SettingsPage.FindChild("AllHealth", owned: false);
+            health.ButtonPressed = true;
+            UpdateWorldAnnotations(frame);
+            Check(_overlay.HealthBars.Count == _actors.Count, "All health bars did not match the visible start units.");
+            health.ButtonPressed = false;
+            ((Button)_menu.SettingsPage.FindChild("ToggleRanges", owned: false)).EmitSignal(Button.SignalName.Pressed);
+            var mode = (OptionButton)_menu.SettingsPage.FindChild("Mode_repair", owned: false);
+            var tint = (ColorPickerButton)_menu.SettingsPage.FindChild("Color_repair", owned: false);
+            Check(mode.Visible && mode.Selected == (int)SensorRangeMode.Selected, "Missing default repair range setting.");
+            mode.EmitSignal(OptionButton.SignalName.ItemSelected, (int)SensorRangeMode.Always);
+            tint.EmitSignal(ColorPickerButton.SignalName.ColorChanged, Colors.Magenta);
+            UpdateWorldAnnotations(frame);
+            Check(_overlay.HealthBars.Count == 1 && _overlay.FieldRingCount == 1 && _overlay.FieldRings[0].Color == Colors.Magenta,
+                "The unselected engineer did not apply the range color and mode.");
+            using var config = new ConfigFile();
+            _ranges.Save(config);
+            mode.EmitSignal(OptionButton.SignalName.ItemSelected, (int)SensorRangeMode.Hidden);
+            UpdateWorldAnnotations(frame);
+            Check(_overlay.FieldRingCount == 0, "The hidden range was still rendered.");
+            _ranges.Load(config);
+            Check(Style("repair").Mode == SensorRangeMode.Always && Style("repair").Color == Colors.Magenta,
+                "Range preferences did not round-trip.");
+            Style("repair").ModeOverride = null;
+            Style("repair").ColorOverride = null;
+            var style = (OptionButton)_menu.SettingsPage.FindChild("OrderLineStyle", owned: false);
+            Check(_menu.SettingsPage.Visible && !_menu.MenuPage.Visible && style.ItemCount == OrderLines.Styles.Length &&
+                _hud.Root.FindChild("OrderLineSettings", owned: false) is null, "Order lines must be configured in settings.");
+            foreach (var value in new[] { OrderLineStyle.Off, OrderLineStyle.Flat, OrderLineStyle.Dashed })
+            {
+                style.EmitSignal(OptionButton.SignalName.ItemSelected, Array.IndexOf(OrderLines.Styles, value));
+                Check(_overlay.Orders.Style == value, "The selected order line style was ignored.");
+            }
+            Press(Key.Escape);
+            Check(MenuOpen && _menu.MenuPage.Visible && _session!.IsPaused, "Esc in settings resumed play.");
+            Press(Key.Escape);
+            Check(!MenuOpen && _session!.IsPaused && _selection.Contains(truck.Id), "Closing the menu lost prior state.");
+        }
+
         void VerifySameTickSwitch()
         {
             using var redFrame = _session!.Frames.AcquireLatest(2)!;
@@ -777,8 +1249,8 @@ public partial class Sandbox3D
         {
             ChangeSelection([engineer.Id, truck.Id], SelectionChange.Replace);
             UpdateBaseHud(frame);
-            Check(_actionButtons.Count == 2 && !ActionButton("repair").Disabled && !ActionButton("harvest").Disabled &&
-                _orderButtons[UnitActionKind.AttackMove].Disabled, "The mixed group should offer both cards, with no attack order.");
+            Check(_actionButtons.Count == 4 && !ActionButton("build").Disabled && !ActionButton("capture").Disabled && !ActionButton("repair").Disabled && !ActionButton("harvest").Disabled &&
+                _orderButtons[UnitActionKind.AttackMove].Disabled, "The mixed group should offer construction assistance, capture, repair and harvest, with no attack order.");
             Press(Key.R);
             Check(_armedAbility?.Ability.Id == "repair", "The repair hotkey did not arm repair.");
             Check(_armedAbility is { } ability && !CanTargetWithAbility(ability, engineer.Id),

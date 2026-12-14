@@ -48,6 +48,7 @@ internal sealed class OrderActions
             throw new ArgumentException("Expected unique shortcuts for registered stances.", nameof(bindings));
         _view = view;
         _targets = new(view);
+        Contacts = new(view, _targets);
         Register(new MoveAction());
         Register(new FollowAction());
         Register(new PatrolAction());
@@ -64,6 +65,7 @@ internal sealed class OrderActions
     internal bool Handles(UnitActionKind kind) => _actions.ContainsKey(kind);
     internal bool RequiresTarget(UnitActionKind kind) => _actions[kind].RequiresTarget;
     internal OrderTargets Targets => _targets;
+    internal ContactOrders Contacts { get; }
     internal bool CanIssue(UnitActionKind kind)
     {
         var action = _actions[kind];

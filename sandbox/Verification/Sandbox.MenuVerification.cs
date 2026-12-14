@@ -84,7 +84,14 @@ public partial class Sandbox
             CheckSkirmish(((OptionButton)screen.FindChild("Start2", owned: false)).Selected == 0, "Occupied starts did not swap.");
             CheckSkirmish(screen.Options.Seats[0].ColorFor(0) == PlayerPalette.Black && screen.Options.Seats[1].ColorFor(1) == 2,
                 "Exchanging starts exchanged colors.");
-            await CaptureMenu("lobby"); Click("AdvancedOptions"); await CaptureMenu("advanced"); Back("advanced"); Back("lobby");
+            await CaptureMenu("lobby"); Click("AdvancedOptions");
+            var radar = (CheckButton)screen.FindChild("ColoredRadar", owned: false);
+            var standard = screen.Options;
+            radar.ButtonPressed = true;
+            CheckSkirmish(!standard.ColoredRadar && MatchSetupOptions.Parse(screen.Options.Serialize()).ColoredRadar &&
+                standard.Describe("test", 1) != screen.Options.Describe("test", 1), "Radar rules are missing from match identity.");
+            radar.ButtonPressed = false;
+            await CaptureMenu("advanced"); Back("advanced"); Back("lobby");
             Click("MainSettings");
             var productionOption = (OptionButton)screen.FindChild("ProductionSelection", owned: false);
             CheckSkirmish(productionOption.Selected == 1 && ReadFollowProductionSelection(new ConfigFile()),

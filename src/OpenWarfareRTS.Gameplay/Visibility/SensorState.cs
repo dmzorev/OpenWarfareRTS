@@ -22,7 +22,7 @@ internal sealed partial class SensorState
     internal readonly List<EntityId> Candidates = [], Targets = [];
     internal Dictionary<Key, Observation> Current = [], Pending = [];
     internal readonly Dictionary<Key, ContactKnowledge> Knowledge = [];
-    internal readonly record struct BuildingMemory(WorldPosition Position, int UnitType, int QuarterTurns, long SeenTick);
+    internal readonly record struct BuildingMemory(WorldPosition Position, int UnitType, int QuarterTurns, long SeenTick, uint Team);
     internal readonly Dictionary<Key, BuildingMemory> Buildings = [];
     internal readonly Dictionary<(int Player, long Id), Key> ContactKeys = [];
     internal readonly List<Key> Keys = [];
@@ -81,7 +81,7 @@ internal sealed partial class SensorState
 
     internal void WriteState(BinaryWriter writer)
     {
-        writer.Write(31);
+        writer.Write(32); // Five contact levels and remembered affiliation.
         writer.Write(NextGrant);
         writer.Write(Grants.Count);
         foreach (var (entity, grants) in Grants.OrderBy(p => p.Key.Value))
@@ -117,6 +117,7 @@ internal sealed partial class SensorState
             writer.Write(value.ObservedTick);
             writer.Write(value.IdentifiedTick);
             writer.Write((byte)value.Class);
+            if (value.Team is uint team) { writer.Write(-80); writer.Write(team); }
         }
         if (Buildings.Count > 0)
         {
@@ -127,6 +128,7 @@ internal sealed partial class SensorState
                 writer.Write(key.Player); writer.Write(key.Entity.Value);
                 writer.Write(value.Position.X); writer.Write(value.Position.Y); writer.Write(value.Position.Elevation);
                 writer.Write(value.UnitType); writer.Write(value.QuarterTurns); writer.Write(value.SeenTick);
+                if (value.Team != 0) { writer.Write(-79); writer.Write(value.Team); }
             }
         }
     }

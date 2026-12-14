@@ -18,7 +18,7 @@ public sealed partial class SimulationWorld
         RequireCompletedBoundary(); CheckSnapshotMechanics();
         string hash = Report().StateHash;
         _snapshotOrigin ??= hash;
-        int extensionVersion = HasAnchoredGroupState() ? 28 : _types.Any(type => type.Weapons.Any(mount => mount.Outlets is { Count: > 0 })) ? 27 :
+        int extensionVersion = _sensors is not null ? 30 : HasAnchoredGroupState() ? 28 : _types.Any(type => type.Weapons.Any(mount => mount.Outlets is { Count: > 0 })) ? 27 :
             _types.Any(type => type.Locomotor.Drive.HasValue) ? DriveSnapshotVersion() :
             _projectiles.Any(shot => shot.LaunchSubmergence != 0) ? 24 :
             _types.Any(type => type.Abilities.Any(ability => ability.Kind == AbilityKind.ActiveSonar)) ? 23 :
@@ -59,7 +59,7 @@ public sealed partial class SimulationWorld
         if (!reader.ReadBytes(13).AsSpan().SequenceEqual(new byte[] { 12, (byte)'O', (byte)'R', (byte)'T', (byte)'S', (byte)'-', (byte)'R', (byte)'U', (byte)'N', (byte)'T', (byte)'I', (byte)'M', (byte)'E' }))
             throw new InvalidDataException("Unknown runtime snapshot format.");
         int version = reader.ReadInt32();
-        if (version is < 1 or > 28) throw new InvalidDataException("Unknown runtime snapshot format.");
+        if (version is < 1 or > 30) throw new InvalidDataException("Unknown runtime snapshot format.");
         int length = reader.ReadInt32(); byte[] digest = reader.ReadBytes(32);
         if (length < 130 || length > MaximumSnapshotBytes || length != stream.Length - stream.Position ||
             !CryptographicOperations.FixedTimeEquals(digest, SHA256.HashData(snapshot[^length..])))
@@ -222,7 +222,7 @@ public sealed partial class SimulationWorld
         }
         bool grants = a.Value(_conditionGrants is not null);
         if (grants) { _conditionGrants ??= new(); _conditionGrants.Snapshot(a); } else if (a.Reading) _conditionGrants = null;
-        _navigation?.Snapshot(a); _fog?.Snapshot(a); _sensors?.Snapshot(a);
+        _navigation?.Snapshot(a); _fog?.Snapshot(a); _sensors?.Snapshot(a, orderVersion);
         if (version >= 5) SnapshotBridges(a, orderVersion >= 19);
         if (version == 6 || version >= 7 && _underpassNavigation is not null) SnapshotUnderpass(a);
         if (version >= 7) SnapshotTransit(a);

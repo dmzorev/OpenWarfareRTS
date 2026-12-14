@@ -24,6 +24,7 @@ public partial class TerminalMinimap : Control
     private Texture2D? _fog;
     private uint _fogViewer;
 
+    internal Func<bool>? TargetingOrder { get; set; }
     public event Action<Vector2>? Navigate;
     public event Action<Vector2, InputEventMouseButton>? Order;
     public required Func<uint, Color> TeamColor { get; init; }
@@ -161,10 +162,11 @@ public partial class TerminalMinimap : Control
             if (neutral) DrawRect(marker, color, false);
             else DrawRect(marker, color);
         }
-        var radar = new Color("#ffcc6e");
         foreach (var (world, knowledge) in _contacts)
         {
             var point = map * world;
+            var radar = knowledge.Team is uint team ? TeamColor(team) : new Color("#ffcc6e");
+            if (RtsOverlay.DrawRadarSymbol(this, point, knowledge.Class, radar, 4)) continue;
             if (knowledge.Level >= SensorDisplay.Classified) DrawRect(new Rect2(point - Vector2.One * 3, Vector2.One * 6), radar, false, 1.5f);
             else DrawCircle(point, 2.5f, radar);
         }
@@ -193,7 +195,7 @@ public partial class TerminalMinimap : Control
         foreach (var mark in _contacts)
         {
             float distance = map.BasisXform(mark.Position - world).LengthSquared();
-            if (distance >= contactDistance || mark.Knowledge.Id == 0) continue;
+            if (distance >= contactDistance || mark.Knowledge.OrderId == 0) continue;
             contactDistance = distance;
             contact = mark.Knowledge;
         }
@@ -214,7 +216,7 @@ public partial class TerminalMinimap : Control
             var world = WorldPoint(click.Position);
             var clamped = world.Clamp(Vector2.Zero, MapSize);
             if (world.DistanceSquaredTo(clamped) > 0.000001f) return;
-            if (click.ButtonIndex == MouseButton.Left && click.GetModifiersMask() == 0)
+            if (click.ButtonIndex == MouseButton.Left && click.GetModifiersMask() == 0 && TargetingOrder?.Invoke() != true)
             {
                 _dragging = true;
                 Navigate?.Invoke(clamped);
@@ -227,6 +229,13 @@ public partial class TerminalMinimap : Control
             if (_dragging) Navigate?.Invoke(WorldPoint(move.Position).Clamp(Vector2.Zero, MapSize));
             AcceptEvent();
         }
+    }
+
+    internal Vector2? ContactHoverPoint(Vector2 screen)
+    {
+        if (_contacts.Count == 0 || _grid is null || _dragging || !IsVisibleInTree() || !GetGlobalRect().HasPoint(screen)) return null;
+        var point = WorldPoint(GetGlobalTransform().AffineInverse() * screen);
+        return new Rect2(Vector2.Zero, MapSize).HasPoint(point) ? point : null;
     }
 
     private Vector2 WorldPoint(Vector2 pixel) => Layout().Map.AffineInverse() * pixel;

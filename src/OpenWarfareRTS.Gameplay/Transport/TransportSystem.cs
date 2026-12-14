@@ -114,7 +114,9 @@ internal sealed partial class TransportSystem(ITransportWorld world, ITransportM
             _ => UnitActionKind.UnloadAt
         };
         foreach (var actor in recipients)
-            world.IssueOrder(actor.Get<EntityIdentity>().Id, new(action, command.Position, command.TargetEntity), command.Queued);
+            if (command.ContactId == 0 || command.Issuer == 0 || command.Issuer == actor.Get<OwnershipState>().Owner)
+                world.IssueOrder(actor.Get<EntityIdentity>().Id, new(action, command.Position, command.TargetEntity)
+                    { ContactId = command.ContactId }, command.Queued);
     }
 
     internal bool CanStartOrder(Entity actor, UnitOrder order) => order.Kind switch

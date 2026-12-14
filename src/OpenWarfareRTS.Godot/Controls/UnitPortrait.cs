@@ -19,8 +19,12 @@ internal sealed class UnitPortrait
         StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, MouseFilter = Control.MouseFilterEnum.Ignore
     };
 
-    internal UnitPortrait()
+    private readonly Action<Node3D, Color> _paint;
+    private Color _color;
+
+    internal UnitPortrait(Action<Node3D, Color> paint)
     {
+        _paint = paint;
         View.AddChild(_viewport);
         _viewport.AddChild(_camera);
         _viewport.AddChild(new DirectionalLight3D { RotationDegrees = new(-40, -30, 0), LightEnergy = 1.1f });
@@ -32,10 +36,17 @@ internal sealed class UnitPortrait
         View.Texture = _viewport.GetTexture();
     }
 
-    internal void Show(PackedScene? scene)
+    internal void Show(PackedScene? scene, Color color = default)
     {
         View.Visible = scene is not null;
-        if (_scene == scene) return;
+        if (_scene == scene && _color == color) return;
+        _color = color;
+        if (_scene == scene && _model is not null)
+        {
+            _paint(_model, color);
+            _viewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+            return;
+        }
         _scene = scene;
         if (_model is not null)
         {
@@ -45,6 +56,7 @@ internal sealed class UnitPortrait
         }
         if (scene is null) return;
         _model = scene.Instantiate<Node3D>();
+        _paint(_model, color);
         _model.ProcessMode = Node.ProcessModeEnum.Disabled;
         _viewport.AddChild(_model);
 

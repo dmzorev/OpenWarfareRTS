@@ -43,7 +43,7 @@ internal sealed class TerminalHud
     internal GridContainer BuildCards { get; }
 
     internal TerminalHud(CanvasLayer layer, List<Control> panels, HudTiles tiles, Func<uint, Color> team,
-        Button navigation, Action toggleLayout, Dictionary<UnitActionKind, Button> buttons,
+        Control navigation, Action toggleLayout, Dictionary<UnitActionKind, Button> buttons,
         Action<UnitActionKind, bool> activate, OrderActions actions,
         TextureRect? portrait = null, bool northUp = false, Func<int, int>? fitCargo = null)
     {

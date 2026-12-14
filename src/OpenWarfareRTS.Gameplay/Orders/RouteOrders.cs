@@ -18,7 +18,11 @@ internal sealed class AttackMoveOrder : MoveOrder
     public override void Advance(in OrderExecution actor)
     {
         if (actor.EscortRoute) actor.Systems.Combat.AdvanceEscortAttackMove(actor.Index, actor.EscortWeapon);
-        else actor.Systems.Combat.AdvanceCombatOrder(actor.Index, actor.Interrupted);
+        else
+        {
+            actor.Systems.Combat.AdvanceCombatOrder(actor.Index, actor.Interrupted);
+            actor.Systems.Observations.AcquireOnRoute(actor);
+        }
     }
 
     public override void OnStanceChanged(in OrderExecution actor, UnitStance previous)
@@ -36,7 +40,11 @@ internal sealed class AttackMoveOrder : MoveOrder
 internal sealed class PatrolOrder : OrderHandler
 {
     public override bool StartAt(in OrderExecution actor, WorldPosition point) => actor.StartPatrol();
-    public override void Advance(in OrderExecution actor) => actor.Systems.Patrol.UpdatePatrolOrder(actor.Index);
+    public override void Advance(in OrderExecution actor)
+    {
+        actor.Systems.Patrol.UpdatePatrolOrder(actor.Index);
+        if (!actor.EscortRoute) actor.Systems.Observations.AcquireOnRoute(actor);
+    }
 
     public override void OnStanceChanged(in OrderExecution actor, UnitStance previous)
     {

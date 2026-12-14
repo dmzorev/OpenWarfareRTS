@@ -48,6 +48,8 @@ rocketeer-missile:
 operator-pistol:
   Inherits: rifleman
   Weapon:
+    # Keep the operator at the designation point while the escort is absent.
+    MinimumContact: Visible
     Range: 2048
     AcquireRange: 2048
     Damage: 4

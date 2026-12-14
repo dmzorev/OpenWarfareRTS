@@ -99,6 +99,9 @@ public sealed partial class MatchSetupScreen
         footer.AddChild(_readyNetwork); footer.AddChild(_startNetwork); footer.AddChild(_launch);
         _launch.AddThemeStyleboxOverride("normal", Sandbox.TerminalBox(new("#423b24"), new("#bdac73"), 9));
         _advanced = Page("advanced", "Параметры матча");
+        _advanced.AddChild(_coloredRadar);
+        _radarStyle = OpenWarfareRTS.Godot.Controls.MatchMenu.AddRadarStyle(_advanced,
+            OpenWarfareRTS.Core.Visibility.ContactDisplayStyle.BuildingModels, _ => Changed());
         Field(_advanced, "Буфер сетевого ввода · тики", _delay);
         _advanced.AddChild(new Label { Text = "Больше буфер — устойчивее соединение, дольше отклик команд.", Modulate = new("#9ba98e") });
         _advanced.AddChild(Button("Вернуться в лобби", () => ShowPage("lobby")));

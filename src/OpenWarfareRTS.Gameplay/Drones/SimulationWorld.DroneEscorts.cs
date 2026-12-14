@@ -246,15 +246,9 @@ public sealed partial class SimulationWorld
     {
         if (EscortDesignationWeapon(controller) is not { } payload || DesignationMount(controller) != designator ||
             target != default && !ValidTarget(index, target, payload, out _, explicitOrder: explicitOrder) ||
-            contact is { } mark && !CanDesignateContact(payload, mark)) return 0;
+            contact is { } mark && !payload.CanDesignateContact(mark)) return 0;
         return DesignationRange(controller, designator.Range);
     }
-
-    private static readonly TargetCategories DroneAirTarget = new(["air"]);
-
-    private static bool CanDesignateContact(WeaponDefinition payload, ContactKnowledge mark) =>
-        mark.Class != ContactClass.Munition && payload.CanAttackContact(mark.Level) &&
-        (mark.Class != ContactClass.Aircraft || payload.CanTarget(DroneAirTarget));
 
     private WeaponDefinition? EscortDesignationWeapon(Entity controller, bool requireDeployed = false)
     {

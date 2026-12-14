@@ -4,8 +4,13 @@ using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Navigation;
 
 /// <summary>Static relief in display coordinates. Only the small loose chips are instanced.</summary>
-internal sealed class TerrainRocks(NavigationGrid grid, int seed)
+internal sealed class TerrainRocks(NavigationGrid grid, TerrainAppearance style, TerrainRockContact? contact = null)
 {
+    private readonly int _seed = style.RockSeed;
+    private readonly string[] _scree = style.Scree;
+    private readonly int _density = Math.Clamp(style.ScreeDensity, 0, 32);
+    private readonly float _screeScale = Math.Clamp(style.ScreeScale, .5f, 1.5f);
+    private readonly float _weathering = Math.Clamp(style.Weathering, 0, 1);
     private const float Unit = 1f / WorldPosition.UnitsPerCell;
     private readonly float _size = grid.CellSize * Unit;
     private static readonly Vector2I[] Corners = [new(0, 0), new(1, 0), new(1, 1), new(0, 1)];
@@ -15,7 +20,7 @@ internal sealed class TerrainRocks(NavigationGrid grid, int seed)
     {
         var cell = new Vector2I(x, y);
         float crest = Crest(cell);
-        var random = new Variation(x, y, seed);
+        var random = new Variation(x, y, _seed);
         var center = new Vector3((x + random.Range(.43f, .57f)) * _size, crest, (y + random.Range(.43f, .57f)) * _size);
         Span<Vector3> first = stackalloc Vector3[4];
         Span<Vector3> last = stackalloc Vector3[4];
@@ -88,7 +93,7 @@ internal sealed class TerrainRocks(NavigationGrid grid, int seed)
             var vertex = cell + Corners[corner];
             if (!Inside(before) || !Inside(after) || IsRock(before) || IsRock(after) ||
                 Height(before, vertex) != Height(after, vertex)) return point;
-            var erosion = new Variation(vertex.X, vertex.Y, seed);
+            var erosion = new Variation(vertex.X, vertex.Y, _seed);
             return point.Lerp(center, erosion.Range(.33f, .61f)) with { Y = point.Y };
         }
 
@@ -102,7 +107,7 @@ internal sealed class TerrainRocks(NavigationGrid grid, int seed)
             Slab(origin, across, normal, .62f * _size, .52f * _size, relief + Math.Min(_size, relief) * .12f,
                 ref random, triangle, bounds);
         // Broken spurs interrupt the ledges in clusters, especially on tall faces.
-        float exposure = MathF.Sin(.97f * x - .61f * y + (seed & 255));
+        float exposure = MathF.Sin(.97f * x - .61f * y + (_seed & 255));
         if (links == 2 && exposure + random.Range(-.65f, .65f) > .25f)
         {
             float reach = random.Range(.05f, .32f);
@@ -151,8 +156,7 @@ internal sealed class TerrainRocks(NavigationGrid grid, int seed)
         var center = (Vector2)cell + Vector2.One * .5f;
         float crest = Crest(cell);
         // Include the diagonally exposed foot, even at the tip of a tall spur.
-        float foot = crest;
-        foreach (var corner in Corners) foot = Math.Min(foot, CornerHeight(cell + corner));
+        float foot = Foot(cell, crest);
         if (links.Length == 2)
         {
             var other = links[0] == towards ? links[1] : links[0];
@@ -181,7 +185,7 @@ internal sealed class TerrainRocks(NavigationGrid grid, int seed)
             var a = CrossSection(cell, step, steps[..count]);
             var b = CrossSection(end, -step, next[..endCount]);
             b = b with { Normal = -b.Normal };
-            var joint = new Variation(cell.X + end.X, cell.Y + end.Y, seed);
+            var joint = new Variation(cell.X + end.X, cell.Y + end.Y, _seed);
             bool diagonal = step.X != 0 && step.Y != 0;
             float t = diagonal ? .5f : joint.Range(.32f, .68f);
             var m = new Section(a.Center.Lerp(b.Center, t), (a.Normal + b.Normal).Normalized(),
@@ -194,12 +198,67 @@ internal sealed class TerrainRocks(NavigationGrid grid, int seed)
             Profile(a, ca - radius, ca + radius, first);
             Profile(b, cb - radius, cb + radius, last);
             Profile(m, ca.Max(cb) - radius, ca.Min(cb) + radius, middle);
-            Stitch(first, middle, triangle);
-            Stitch(middle, last, triangle);
+            // Carve inside one half of a span. The untouched ends still match
+            // the adjacent sections exactly, even on a diagonal bend.
+            float relief = (m.Top - m.Bottom) / _size;
+            bool fracture = joint.Range(0, 1) < _weathering * .54f * Mathf.SmoothStep(.35f, 1.5f, relief);
+            bool left = fracture && joint.Range(0, 1) < .5f;
+            if (left) Fracture(first, middle, ref joint, triangle);
+            else Stitch(first, middle, triangle);
+            if (fracture && !left) Fracture(middle, last, ref joint, triangle);
+            else Stitch(middle, last, triangle);
             if (count != 2) Cap(first, triangle, false);
             if (endCount != 2) Cap(last, triangle, true);
         }
         return count;
+    }
+
+    // Narrow V-shaped fracture. The offset changes at bedding planes where
+    // softer layers crumble away. Each new vertex stays inside the original span.
+    private void Fracture(ReadOnlySpan<Vector3> a, ReadOnlySpan<Vector3> b, ref Variation random,
+        Action<Vector3, Vector3, Vector3, Color> triangle)
+    {
+        Span<Vector3> left = stackalloc Vector3[2 * Levels];
+        Span<Vector3> root = stackalloc Vector3[2 * Levels];
+        Span<Vector3> right = stackalloc Vector3[2 * Levels];
+        float lean = random.Range(-.78f, .78f);
+        float opening = random.Range(.065f, .18f);
+        float depth = random.Range(.48f, .86f) * _weathering;
+        float start = random.Range(-.22f, .42f);
+        float end = random.Range(.72f, 1.24f);
+        float notch = Math.Min(_size, Math.Abs(a[Levels - 1].Y - a[0].Y)) * depth * .16f;
+        for (int k = 0; k < Levels; k++)
+        {
+            float h = k / (Levels - 1f);
+            float taper = Mathf.SmoothStep(start, start + .23f, h) * (1 - Mathf.SmoothStep(end - .23f, end, h));
+            float width = opening * taper * random.Range(.45f, 1.1f);
+            float t = Math.Clamp(.5f + lean * (h - .5f) + random.Range(-.13f, .13f), width, 1 - width);
+            float recess = taper * depth * random.Range(.68f, 1);
+            for (int j = k; j < 2 * Levels; j += Levels)
+            {
+                left[j] = a[j].Lerp(b[j], t - width);
+                right[j] = a[j].Lerp(b[j], t + width);
+                var lip = a[j].Lerp(b[j], t);
+                int opposite = j == k ? k + Levels : k;
+                var back = a[opposite].Lerp(b[opposite], t);
+                root[j] = lip.Lerp(back, recess * .5f);
+                root[j].Y -= notch * h * taper;
+            }
+        }
+        Stitch(a, left, triangle);
+        Stitch(left, root, triangle, .34f);
+        Stitch(root, right, triangle, .50f);
+        Stitch(right, b, triangle);
+    }
+
+    private (float Dip, float Fold, float Erosion, float Wear) Exposure(Vector2 c)
+    {
+        float phase = (_seed & 1023) * .17f;
+        float dip = MathF.Sin(.54f * c.X + .37f * c.Y + phase);
+        float fold = MathF.Cos(.32f * c.X - .65f * c.Y + phase);
+        float erosion = MathF.Sin(1.47f * c.X + 1.05f * c.Y + phase);
+        float wear = _weathering * Mathf.SmoothStep(-.6f, .85f, .65f * fold - .5f * erosion + .3f * dip);
+        return (dip, fold, erosion, wear);
     }
 
     // Follow slowly dipping seams through the whole exposure. Recesses under
@@ -207,15 +266,12 @@ internal sealed class TerrainRocks(NavigationGrid grid, int seed)
     private void Profile(Section cut, Vector2 min, Vector2 max, Span<Vector3> vertices)
     {
         var c = cut.Center;
-        var random = new Variation(Mathf.RoundToInt(c.X * 32), Mathf.RoundToInt(c.Y * 32), seed);
-        float phase = (seed & 1023) * .17f;
-        float dip = MathF.Sin(.54f * c.X + .37f * c.Y + phase);
-        float fold = MathF.Cos(.32f * c.X - .65f * c.Y + phase);
-        float erosion = MathF.Sin(1.47f * c.X + 1.05f * c.Y + phase);
+        var random = new Variation(Mathf.RoundToInt(c.X * 32), Mathf.RoundToInt(c.Y * 32), _seed);
+        var (dip, fold, erosion, wear) = Exposure(c);
         float low = .31f + .115f * dip + random.Range(-.035f, .035f);
         float high = .68f + .10f * fold + random.Range(-.035f, .035f);
         float scale = Math.Min(_size, cut.Top - cut.Bottom);
-        float top = cut.Top + scale * (-.025f + .135f * erosion + random.Range(-.095f, .12f));
+        float top = cut.Top + scale * (-.025f + .135f * erosion + random.Range(-.095f, .12f) - .16f * wear);
         float bottom = cut.Bottom - .09f * _size;
         float width = .49f + .09f * fold + random.Range(-.09f, .08f);
         float lowerLip = .84f + .18f * dip;
@@ -224,12 +280,12 @@ internal sealed class TerrainRocks(NavigationGrid grid, int seed)
         var tilt = new Vector2(erosion, dip) * (.13f * scale);
         ReadOnlySpan<float> heights = [0, low - .06f, low, low + .025f, high - .06f, high,
             high + .035f, .86f, .945f, 1];
-        ReadOnlySpan<float> widths = [1.24f, lowerLip, lowerLip - .29f, lowerLip + .16f,
-            upperLip, upperLip - .23f, upperLip + .18f, .86f, .70f, .40f];
+        ReadOnlySpan<float> widths = [1.24f, lowerLip, lowerLip - .29f - .22f * wear, lowerLip + .16f,
+            upperLip, upperLip - .23f - .18f * wear, upperLip + .18f, .86f, .70f, .40f];
         for (int i = 0; i < Levels; i++)
         {
             var axis = c + lean * heights[i];
-            float extent = width * widths[i] + random.Range(-.05f, .05f);
+            float extent = Math.Max(.07f, width * widths[i] + random.Range(-.05f, .05f) * (1 + wear));
             float y = Mathf.Lerp(bottom, top, heights[i]);
             for (int side = 0; side < 2; side++)
             {
@@ -240,23 +296,25 @@ internal sealed class TerrainRocks(NavigationGrid grid, int seed)
         }
     }
 
-    private static void Stitch(ReadOnlySpan<Vector3> a, ReadOnlySpan<Vector3> b,
-        Action<Vector3, Vector3, Vector3, Color> triangle)
+    private void Stitch(ReadOnlySpan<Vector3> a, ReadOnlySpan<Vector3> b,
+        Action<Vector3, Vector3, Vector3, Color> triangle, float light = 1)
     {
         ReadOnlySpan<float> shade = [.60f, .78f, .36f, .92f, .66f, .35f, .77f, .9f, 1];
         for (int k = 0; k < Levels - 1; k++)
         {
-            var tint = Tint(shade[k]);
+            var tint = Tint(shade[k] * light);
             int j = k + Levels;
             triangle(a[k], a[k + 1], b[k], tint);
             triangle(b[k], a[k + 1], b[k + 1], tint);
             triangle(b[j], b[j + 1], a[j], tint);
             triangle(a[j], b[j + 1], a[j + 1], tint);
         }
-        triangle(a[Levels - 1], a[^1], b[Levels - 1], Tint(.98f));
-        triangle(b[Levels - 1], a[^1], b[^1], Tint(.98f));
+        triangle(a[Levels - 1], a[^1], b[Levels - 1], Tint(.98f * light));
+        triangle(b[Levels - 1], a[^1], b[^1], Tint(.98f * light));
         triangle(a[Levels], a[0], b[Levels], Tint(.42f));
         triangle(b[Levels], a[0], b[0], Tint(.42f));
+        contact?.Edge(a[0], b[0]);
+        contact?.Edge(a[Levels], b[Levels]);
     }
 
     private static void Cap(ReadOnlySpan<Vector3> cut, Action<Vector3, Vector3, Vector3, Color> triangle, bool reverse)
@@ -290,10 +348,34 @@ internal sealed class TerrainRocks(NavigationGrid grid, int seed)
         return floor < float.MaxValue ? floor : crest;
     }
 
-    // Vertex alpha marks solid rock independently of the blended ground paint.
-    private static Color Tint(float value) => new(value, value, value, 0);
+    private float Foot(Vector2I cell, float crest)
+    {
+        float foot = crest;
+        foreach (var corner in Corners) foot = Math.Min(foot, CornerHeight(cell + corner));
+        return foot;
+    }
 
-    private static void Slab(Vector3 origin, Vector3 across, Vector3 outward, float width, float depth, float height,
+    // Keep floor and rim separate so a plateau at any elevation has a clean
+    // upper edge, even when the same XZ projection also contains a valley floor.
+    public void BindRelief(ShaderMaterial material)
+    {
+        var data = new byte[grid.CellCount * 4];
+        var heights = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(data.AsSpan());
+        for (int i = 0; i < grid.CellCount; i++)
+        {
+            var cell = new Vector2I(i % grid.Width, i / grid.Width);
+            float crest = Crest(cell);
+            heights[2 * i] = (Half)(grid.IsCliff(i) ? Foot(cell, crest) : crest);
+            heights[2 * i + 1] = (Half)crest;
+        }
+        using var image = Image.CreateFromData(grid.Width, grid.Height, false, Image.Format.Rgh, data);
+        material.SetShaderParameter("rock_heights", ImageTexture.CreateFromImage(image));
+    }
+
+    // Vertex alpha marks solid rock independently of the blended ground paint.
+    private static Color Tint(float value) => new(value, value, 1, 0);
+
+    private void Slab(Vector3 origin, Vector3 across, Vector3 outward, float width, float depth, float height,
         ref Variation random, Action<Vector3, Vector3, Vector3, Color> triangle, Rect2 bounds)
     {
         const int count = 8;
@@ -330,6 +412,7 @@ internal sealed class TerrainRocks(NavigationGrid grid, int seed)
                 for (int i = 0; i < count; i++)
                 {
                     int j = (i + 1) % count;
+                    if (ring == 1) contact?.Edge(lower[i], lower[j]);
                     triangle(lower[i], lower[j], upper[i], shade);
                     triangle(lower[j], upper[j], upper[i], shade);
                 }
@@ -339,50 +422,9 @@ internal sealed class TerrainRocks(NavigationGrid grid, int seed)
         for (int i = 1; i < count - 1; i++) triangle(upper[0], upper[i], upper[i + 1], Tint(brightness));
     }
 
-    public void AddScree(GameMap map, TerrainAppearance style, ShaderMaterial material, Node parent)
+    public void AddScree(GameMap map, ShaderMaterial material, Node parent)
     {
-        const int chunkSize = 16;
-        int density = Math.Clamp(style.ScreeDensity, 0, 32);
-        if (density == 0 || style.Scree.Length == 0) return;
-        var chunks = new Dictionary<Vector2I, List<Transform3D>>();
-        for (int y = 0; y < grid.Height; y++)
-            for (int x = 0; x < grid.Width; x++)
-            {
-                int cell = y * grid.Width + x;
-                if (grid.IsCliff(cell) || !style.Scree.Contains(map.VisualAt(x, y))) continue;
-                var rise = grid.SurfaceRiseAt(cell);
-                var slope = new Vector2(rise.X, rise.Y) / grid.CellSize;
-                if (slope.LengthSquared() > .25f * .25f) continue;
-                var align = new Basis(new Quaternion(Vector3.Up, new Vector3(-slope.X, 1, -slope.Y).Normalized()));
-                var chunk = new Vector2I(x / chunkSize, y / chunkSize);
-                if (!chunks.TryGetValue(chunk, out var instances)) chunks.Add(chunk, instances = []);
-                var random = new Variation(x, y, seed);
-                float level = grid.SurfaceAt(cell).Elevation * Unit;
-                var bias = Vector2.Zero;
-                foreach (var side in Sides)
-                {
-                    var p = new Vector2I(x, y) + side;
-                    if (Inside(p) && grid.IsCliff(Index(p))) bias += side;
-                }
-                for (int i = 0; i < density; i++)
-                {
-                    float scale = random.Range(0, 1);
-                    float radius = .024f + scale * scale * (bias == default ? .067f : .204f);
-                    var p = new Vector2(random.Range(-1, 1), random.Range(-1, 1));
-                    p *= .5f - radius;
-                    if (bias != default)
-                    {
-                        // Bury part of the fan in the foot of the wall.
-                        if (bias.X != 0) p.X = Mathf.Lerp(p.X, bias.X * .57f, scale);
-                        else p.Y = Mathf.Lerp(p.Y, bias.Y * .57f, scale);
-                    }
-                    var position = new Vector3((x + .5f + p.X) * _size, level + slope.Dot(p) * _size, (y + .5f + p.Y) * _size);
-                    var size = new Vector3(1, random.Range(.28f, .61f), random.Range(.46f, .94f)) * (radius * _size);
-                    var basis = new Basis(Vector3.Up, random.Range(0, Mathf.Tau)) * Basis.FromScale(size);
-                    instances.Add(new(align * basis, position));
-                }
-            }
-
+        var chunks = BuildScree(map);
         if (chunks.Count == 0) return;
         var mesh = ChipMesh(material);
         foreach (var (chunk, instances) in chunks)
@@ -391,12 +433,83 @@ internal sealed class TerrainRocks(NavigationGrid grid, int seed)
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = instances.Count
             };
-            for (int i = 0; i < instances.Count; i++) batch.SetInstanceTransform(i, instances[i]);
+            for (int i = 0; i < instances.Count; i++)
+            {
+                batch.SetInstanceTransform(i, instances[i]);
+                contact?.Stone(instances[i]);
+            }
             parent.AddChild(new MultiMeshInstance3D
             {
                 Name = $"Scree_{chunk.X}_{chunk.Y}", Multimesh = batch,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
             });
+        }
+    }
+
+    internal Dictionary<Vector2I, List<Transform3D>> BuildScree(GameMap map)
+    {
+        const int chunkSize = 16;
+        var chunks = new Dictionary<Vector2I, List<Transform3D>>();
+        if (_density == 0 || _scree.Length == 0) return chunks;
+        for (int y = 0; y < grid.Height; y++)
+            for (int x = 0; x < grid.Width; x++)
+            {
+                int cell = y * grid.Width + x;
+                if (grid.IsCliff(cell) || !_scree.Contains(map.VisualAt(x, y))) continue;
+                var rise = grid.SurfaceRiseAt(cell);
+                var slope = new Vector2(rise.X, rise.Y) / grid.CellSize;
+                if (slope.LengthSquared() > .25f * .25f) continue;
+                var chunk = new Vector2I(x / chunkSize, y / chunkSize);
+                if (!chunks.TryGetValue(chunk, out var instances)) chunks.Add(chunk, instances = []);
+                Scatter(new(x, y), slope, instances);
+            }
+        return chunks;
+    }
+
+    private void Scatter(Vector2I cell, Vector2 slope, List<Transform3D> instances)
+    {
+        float level = Crest(cell);
+        float drop = 0;
+        var wall = Vector2.Zero;
+        // A high plateau can have the same paint as the foot of the wall.
+        // Only a higher neighbour can feed a fan.
+        foreach (var side in Sides)
+        {
+            if (!IsRock(cell + side)) continue;
+            float height = (Crest(cell + side) - level) / _size - .5f * slope.Dot(side);
+            if (height <= drop) continue;
+            drop = height;
+            wall = side;
+        }
+        var center = (Vector2)cell + Vector2.One * .5f;
+        var tangent = new Vector2(-wall.Y, wall.X);
+        var random = new Variation(cell.X, cell.Y, _seed);
+        float wear = Exposure(center + wall).Wear;
+        float strength = Mathf.SmoothStep(.1f, 1.8f, drop) * (.48f + .52f * wear);
+        float offset = random.Range(-.32f, .32f);
+        int count = Math.Max(1, Mathf.RoundToInt(_density * (random.Range(.46f, .94f) + .72f * strength)));
+        var align = new Basis(new Quaternion(Vector3.Up, new Vector3(-slope.X, 1, -slope.Y).Normalized()));
+        bool boulder = random.Range(0, 1) < .75f * strength;
+        for (int i = 0; i < count; i++)
+        {
+            float distance = i == 0 && boulder ? random.Range(.1f, .61f) : random.Range(0, 1);
+            float roll = random.Range(0, 1);
+            float radius = i == 0 && boulder ? .115f + (.075f + .14f * roll) * strength
+                : .022f + roll * roll * (.064f + .17f * strength * (1 - distance));
+            radius = Math.Min(.33f, radius * _screeScale);
+            float limit = .5f - radius;
+            Vector2 p;
+            if (strength > 0)
+            {
+                float spread = .16f + .34f * distance;
+                float across = (offset * (1 - distance) + random.Range(-spread, spread)) * (2 * limit);
+                p = wall * Math.Clamp(.32f - .72f * distance, -limit, limit) + tangent * across;
+            }
+            else p = new(random.Range(-limit, limit), random.Range(-limit, limit));
+            var position = new Vector3(center.X + p.X, slope.Dot(p), center.Y + p.Y) * _size + Vector3.Up * level;
+            var size = new Vector3(1, random.Range(.31f, .84f), random.Range(.4f, .94f)) * (radius * _size);
+            var basis = new Basis(Vector3.Up, random.Range(0, Mathf.Tau)) * Basis.FromScale(size);
+            instances.Add(new(align * basis, position));
         }
     }
 
@@ -412,16 +525,24 @@ internal sealed class TerrainRocks(NavigationGrid grid, int seed)
         {
             var a = baseRing[i];
             var b = baseRing[(i + 1) % baseRing.Length];
-            var c = a * .57f + Vector3.Up * .74f;
-            var d = b * .57f + Vector3.Up * .74f;
-            tool.SetColor(Tint(.56f));
-            tool.AddVertex(a); tool.AddVertex(b); tool.AddVertex(c);
-            tool.AddVertex(b); tool.AddVertex(d); tool.AddVertex(c);
-            tool.SetColor(Tint(.98f));
+            var c = a * .63f + Vector3.Up * (.70f + .22f * a.X);
+            var d = b * .63f + Vector3.Up * (.70f + .22f * b.X);
+            tool.SetColor(ChipTint(.24f));
+            tool.AddVertex(a); tool.AddVertex(b);
+            tool.SetColor(ChipTint(.74f));
+            tool.AddVertex(c);
+            tool.SetColor(ChipTint(.24f));
+            tool.AddVertex(b);
+            tool.SetColor(ChipTint(.74f));
+            tool.AddVertex(d); tool.AddVertex(c);
+            tool.SetColor(ChipTint(.98f));
             tool.AddVertex(c); tool.AddVertex(d); tool.AddVertex(new(.2f, 1, -.15f));
         }
         tool.GenerateNormals();
         return tool.Commit();
+
+        // Blue distinguishes loose pieces from the rock face in the same shader.
+        static Color ChipTint(float shade) => new(shade, shade, 0, 0);
     }
 
     // Each cell has its own stream, so a brush stroke doesn't reshuffle distant rocks.

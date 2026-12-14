@@ -55,7 +55,7 @@ public sealed class WeaponCatalog
         public bool? Homing { get; set; }
         public int ScatterRadius { get; set; }
         public int LaunchFan { get; set; }
-        public SensorDisplay MinimumContact { get; set; } = SensorDisplay.Model;
+        public SensorDisplay? MinimumContact { get; set; }
         public bool TrackRadar { get; set; }
         public string? RequiredTerrain { get; set; }
         public InterceptableOptions? Interceptable { get; set; }

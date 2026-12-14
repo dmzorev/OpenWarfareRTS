@@ -29,7 +29,7 @@ internal static class OrderHash
             writer.Write((int)order.Kind); writer.Write(order.Position.X); writer.Write(order.Position.Y); writer.Write(order.Position.Elevation); writer.Write(order.Target.Value); writer.Write(order.Group); writer.Write(order.Cohort); writer.Write(order.Ability);
             if (order.GroupAnchor is { } anchor)
             { writer.Write(-42); writer.Write(anchor.X); writer.Write(anchor.Y); writer.Write(anchor.Elevation); }
-            if (order.Kind == UnitActionKind.AttackContact) writer.Write(order.ContactId);
+            if (order.Kind == UnitActionKind.AttackContact || order.ContactId != 0) writer.Write(order.ContactId);
             if (order.Kind == UnitActionKind.Enter) writer.Write(order.BoardingRevision);
             if (order.GlobalRoute) writer.Write(-41);
             if (order.Kind != UnitActionKind.Patrol) return;

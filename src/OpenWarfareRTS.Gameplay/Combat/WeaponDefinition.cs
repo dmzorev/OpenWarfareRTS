@@ -60,7 +60,7 @@ public sealed record WeaponDefinition
         int projectileSpeed = 256, int? travelLimit = null, int splashRadius = 0,
         int burst = 1, int burstIntervalTicks = 2, int animationTicks = 4,
         bool friendlyFire = false, int passengerDamage = 0, bool passengerDamageSpill = false, TargetCategories? targets = null, bool spatialTrajectory = false, TargetCategories? excludedTargets = null,
-        SensorDisplay minimumContact = SensorDisplay.Model, ProjectileTrajectory? trajectory = null,
+        SensorDisplay? minimumContact = null, ProjectileTrajectory? trajectory = null,
         int? trajectoryHeight = null, bool? homing = null, int scatterRadius = 0, int launchFan = 0,
         int minRange = 0, bool consumesSource = false, IReadOnlyDictionary<string, int>? modifiers = null,
         InterceptableProjectile? interceptable = null, bool trackRadar = false, byte? requiredTerrain = null,
@@ -86,7 +86,7 @@ public sealed record WeaponDefinition
             throw new ArgumentException("VerticalLaunchTicks requires a spatial projectile that can leave the surface.");
         VerticalLaunchTicks = verticalLaunchTicks;
         ScatterRadius = scatterRadius; LaunchFan = launchFan;
-        MinimumContact = minimumContact;
+        MinimumContact = minimumContact ?? DefaultContact(effect);
         if (range is < 512 or > MaximumRange) throw new ArgumentOutOfRangeException(nameof(range), $"Weapon range must be in 512..{MaximumRange}.");
         if (minRange < 0 || minRange > range)
             throw new ArgumentOutOfRangeException(nameof(minRange), $"Minimum range must be in 0..{range}.");
@@ -103,9 +103,9 @@ public sealed record WeaponDefinition
             !Enum.IsDefined(projectile) || !Enum.IsDefined(Trajectory) || spatialTrajectory && Trajectory != ProjectileTrajectory.Direct ||
             Homing && projectile != ProjectileKind.Missile ||
             (HasFlightProfile ? projectile == ProjectileKind.Hitscan || TrajectoryHeight is < 1 or > 16384 : trajectoryHeight.HasValue) ||
-            !Enum.IsDefined(effect) || !Enum.IsDefined(minimumContact) ||
+            !Enum.IsDefined(effect) || !Enum.IsDefined(MinimumContact) ||
             effect == WeaponEffect.Designate && (damage != 0 || passengerDamage != 0 || minRange != 0 || projectile != ProjectileKind.Hitscan) ||
-            effect == WeaponEffect.Repair && (projectile != ProjectileKind.Hitscan || splashRadius != 0 || friendlyFire || passengerDamage != 0 || minimumContact != SensorDisplay.Model))
+            effect == WeaponEffect.Repair && (projectile != ProjectileKind.Hitscan || splashRadius != 0 || friendlyFire || passengerDamage != 0 || MinimumContact != SensorDisplay.Visible))
             throw new ArgumentException("Invalid weapon range, timing, projectile or effect parameters.");
         Id = id; Range = range; MinRange = minRange; AcquireRange = acquireRange; Damage = damage; CooldownTicks = cooldownTicks; WindupTicks = windupTicks;
         Projectile = projectile; Effect = effect; ProjectileSpeed = projectileSpeed; TravelLimit = travel; SplashRadius = splashRadius;
@@ -118,7 +118,7 @@ public sealed record WeaponDefinition
             interceptable.Radius is <= 0 or > 4096 || string.IsNullOrWhiteSpace(interceptable.Armor) || string.IsNullOrWhiteSpace(interceptable.RadarSignature)))
             throw new ArgumentException("Interceptable projectiles need health, armor, a collision radius and a radar signature.", nameof(interceptable));
         if (trackRadar && (Effect != WeaponEffect.Damage || projectile != ProjectileKind.Missile || !Homing || !SpatialTrajectory ||
-            MinimumContact == SensorDisplay.Model || HasFlightProfile || interceptable is not null))
+            HasFlightProfile || interceptable is not null))
             throw new ArgumentException("Radar tracking requires a guided spatial missile capable of attacking contacts.", nameof(trackRadar));
         Interceptable = interceptable;
         TrackRadar = trackRadar;
@@ -143,7 +143,43 @@ public sealed record WeaponDefinition
     public int Modifier(string? armor) => armor is not null && _modifiers.TryGetValue(armor, out int percent) ? percent : 100;
     internal bool BelowMinimum(long distanceSquared) => distanceSquared < (long)MinRange * MinRange;
     public bool CanTarget(TargetCategories categories) => Targets.Intersects(categories) && ExcludedTargets?.Intersects(categories) != true;
+    private static SensorDisplay DefaultContact(WeaponEffect effect) =>
+        effect == WeaponEffect.Repair ? SensorDisplay.Visible : SensorDisplay.Affiliated;
+
     public bool CanAttackContact(SensorDisplay level) => Effect != WeaponEffect.Repair && level >= MinimumContact;
+
+    public bool MatchesContactType(UnitDefinition? type) => type is null ||
+        type.Destruction != DestructionPolicy.Invulnerable && CanTarget(type.Flight?.Categories ?? type.TargetCategories) &&
+        Modifier(type.Armor) > 0;
+
+    private static readonly TargetCategories Air = new(["air"]);
+    private static readonly TargetCategories Ship = new(["ground", "ship"]);
+    private static readonly TargetCategories AirDrone = new(["air", "drone"]);
+    private static readonly TargetCategories Helicopter = new(["air", "helicopter"]);
+    private static readonly TargetCategories Plane = new(["air", "plane", "airplane"]);
+    private static readonly TargetCategories Munition = new(["munition"]);
+
+    public bool CanAttackContact(ContactKnowledge contact)
+    {
+        if (!CanAttackContact(contact.Level)) return false;
+        if (contact.Class == ContactClass.Munition) return TrackRadar && CanTarget(Munition);
+        if (TrackRadar && !contact.Airborne) return false;
+        // Exact types are checked against the catalog by MatchesContactType.
+        if (contact.UnitType.HasValue) return true;
+        return CanTarget(contact.Class switch
+        {
+            ContactClass.UnknownAir or ContactClass.Aircraft => Air,
+            ContactClass.AirDrone => AirDrone,
+            ContactClass.Helicopter => Helicopter,
+            ContactClass.Plane => Plane,
+            ContactClass.Ship => Ship,
+            _ => TargetCategories.Ground
+        });
+    }
+
+    public bool CanDesignateContact(ContactKnowledge mark) =>
+        mark.Class != ContactClass.Munition && CanAttackContact(mark) && (!mark.Airborne || CanTarget(Air));
+
     public void WriteState(BinaryWriter writer)
     {
         if (RequiredTerrain is byte terrain) { writer.Write(-39); writer.Write(terrain); }
@@ -156,7 +192,7 @@ public sealed record WeaponDefinition
         if (ConsumesSource) writer.Write(-35);
         if (MinRange != 0) { writer.Write(-34); writer.Write(MinRange); }
         if (ScatterRadius != 0 || LaunchFan != 0) { writer.Write(-33); writer.Write(ScatterRadius); writer.Write(LaunchFan); }
-        if (MinimumContact != SensorDisplay.Model) { writer.Write(-31); writer.Write((byte)MinimumContact); }
+        if (MinimumContact != DefaultContact(Effect)) { writer.Write(-31); writer.Write((byte)MinimumContact); }
         if (HasFlightProfile || Homing != (Projectile == ProjectileKind.Missile))
         { writer.Write(-32); writer.Write((byte)Trajectory); writer.Write(TrajectoryHeight); writer.Write(Homing); }
         if (VerticalLaunchTicks != 0) { writer.Write(-50); writer.Write(VerticalLaunchTicks); }

@@ -8,6 +8,7 @@ using DeclarativeContent;
 using OpenWarfareRTS.AI;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Visibility;
 using OpenWarfareRTS.Core.Combat;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Presentation;
@@ -31,7 +32,10 @@ public partial class Sandbox3D : Node3D
     private CombatAudio? _combatAudio;
     private RtsOverlay _overlay = null!;
     private Label _status = null!;
-    private Mesh _selectionMesh = null!, _targetMesh = null!, _blueMesh = null!;
+    private Mesh _selectionMesh = null!;
+    private readonly TeamPaint _paint = new();
+    private readonly Node3D _animatedScene = new() { Name = "Actors" };
+
     private Vector3 _cameraFocus;
     private float _cameraDistance, _baseCameraDistance;
     private bool _verify, _ridgeCombat, _failed;
@@ -52,6 +56,14 @@ public partial class Sandbox3D : Node3D
             var args = OS.GetCmdlineUserArgs();
             string? mapPath = args.SingleOrDefault(arg => arg.StartsWith("--map=", StringComparison.Ordinal))?[6..];
             bool reportMap = args.Contains("--verify-map");
+            FogMode? requestedFog = args.SingleOrDefault(a => a.StartsWith("--fog=", StringComparison.Ordinal)) switch
+            {
+                null => null,
+                "--fog=hidden" => FogMode.Hidden,
+                "--fog=explored" => FogMode.Explored,
+                "--fog=visible" => FogMode.Visible,
+                _ => throw new ArgumentException("Expected --fog=hidden, --fog=explored or --fog=visible.")
+            };
             if (reportMap && mapPath is null) throw new ArgumentException("--verify-map requires --map=...scenemap.json.");
             bool verifyDrive = args.Contains("--verify-drive");
             bool driveLab = verifyDrive || args.Contains("--drive-lab");
@@ -75,8 +87,8 @@ public partial class Sandbox3D : Node3D
                 throw new ArgumentException("--map cannot be combined with a built-in scenario.");
             bool baseMatch = !driveLab && (_verifyBase || !_verify && !_ridgeCombat && !damageLab && !wreckLab && !destructionLab && !firingLab && !rocketLab &&
                 !args.Contains("--terrain-lab"));
-            if (aiMatch && (!baseMatch || mapPath is not null || _verifyBase))
-                throw new ArgumentException("Skirmish AI requires the built-in local base match.");
+            if (aiMatch && (!baseMatch || reportMap || _verifyBase))
+                throw new ArgumentException("Skirmish AI requires a base match.");
             var bundle = mapPath is null ? null : SceneMapBundle.Read(Sandbox3DMap.Read(mapPath));
             var manifest = bundle is null ? null : Sandbox3DMap.LoadManifest(bundle.Mod);
             var catalog = _orderCatalog = manifest?.LoadUnits() ?? LoadScenarioCatalog();
@@ -96,34 +108,68 @@ public partial class Sandbox3D : Node3D
                     GetNode<DirectionalLight3D>("Sun").Visible = false;
                 AddChild(mapScene);
                 _terrain = Sandbox3DMap.CreateTerrain(map, mapScene, ground);
+                // Map reports compare with the unfiltered headless simulation.
+                if (reportMap || mapScene is not Sandbox3DMapRoot { ShowMatchSetup: true })
+                    _baseMatch.Visibility = FogMode.Visible;
             }
             else if (baseMatch)
             {
-                _baseMatch = new(catalog, verifyRepair: _verifyBase);
-                if (aiMatch)
-                    _opponent = _baseMatch.CreateOpponent(SkirmishAiCatalog.Load(ReadContent("res://base-match-ai.yaml"),
-                        catalog, BaseMatchScenario.AiProfileId));
+                _baseMatch = new(catalog, verification: _verifyBase);
             }
             else if (drive is null) _scenario = new(catalog);
+            bool? downhill = args.SingleOrDefault(a => a.StartsWith("--fog-rules=", StringComparison.Ordinal)) switch
+            {
+                null => null,
+                "--fog-rules=standard" => true,
+                "--fog-rules=realistic" => false,
+                _ => throw new ArgumentException("Expected --fog-rules=standard or --fog-rules=realistic.")
+            };
+            if (requestedFog.HasValue || downhill.HasValue)
+            {
+                if (_baseMatch is null || reportMap || _verifyBase || _verifyAi)
+                    throw new ArgumentException("Fog options require a playable match.");
+                _baseMatch.Visibility = requestedFog ?? FogMode.Hidden;
+                _baseMatch.DownhillVision = downhill ?? true;
+            }
+            if (aiMatch)
+            {
+                WorldPosition? rally = null;
+                if (mapScene is not null)
+                {
+                    if (mapScene is not Sandbox3DMapRoot { OpponentRally: { } marker })
+                        throw new ArgumentException("Set OpponentRally in the map scene to play against the skirmish AI.");
+                    var point = marker.GlobalPosition;
+                    rally = new WorldPosition(Mathf.RoundToInt(point.X * CellSize), Mathf.RoundToInt(point.Z * CellSize));
+                }
+                _opponent = _baseMatch!.CreateOpponent(SkirmishAiCatalog.Load(ReadContent("res://base-match-ai.yaml"),
+                    catalog, BaseMatchScenario.AiProfileId), rally);
+            }
             var grid = drive?.Grid ?? _baseMatch?.Grid ?? (wreckLab ? wreckGrid! : destructionLab ? _scenario.DestructionGrid :
                 firingLab ? _scenario.FiringGrid : rocketLab ? _scenario.RocketGrid : _ridgeCombat ? _scenario.RidgeGrid : _scenario.Grid);
             _mapSize = new(grid.Width, grid.Height);
+            _rangeGrid = grid;
+            _ranges = new(pose => _actors[pose.Id].Node.Position);
+            _ranges.LoadDefaults((manifest?.Settings ?? GameSettings.Load([ReadContent("res://content/map-settings.yaml")])).SensorRanges);
             if (mapScene is null) _terrain = new(grid);
             else ground.MaterialOverride = null;
             if (mapScene?.DrawCompiledTerrain != false) ground.Mesh = _terrain.Mesh;
             if (_baseMatch?.HasLocalFog == true)
             {
-                var material = ground.MaterialOverride as ShaderMaterial ??
-                    throw new InvalidOperationException("The local match terrain needs a fog shader.");
-                _fogView = new(drawPlane: false);
-                _fogView.UseSurfaceFog(material);
-                material.SetShaderParameter("map_size", _mapSize);
+                // Authored terrain shares its material across the ground, rock faces and scree.
+                if (ground.Mesh is null) throw new InvalidOperationException("Match visibility requires compiled terrain.");
+                _fogView = new(drawPlane: false, clipCircles: true);
+                if (ground.GetActiveMaterial(0) is ShaderMaterial material)
+                {
+                    _fogView.UseSurfaceFog(material);
+                    material.SetShaderParameter("map_size", _mapSize);
+                }
+                else _fogView.UseTerrainSurface(_terrain);
                 AddChild(_fogView.Node);
             }
             if (driveLab || wreckLab) AddDriveWater();
             if (_ridgeCombat) AddWaterPlane(new(TerrainScenario.PondWidth, TerrainScenario.PondDepth), Display(_scenario.RidgePondCenter));
             var effects = EffectCatalog.Load(manifest?.Effects ?? [ReadContent("res://effects.yaml")]);
-            _models = catalog.Units.Select((type, index) => LoadModel(type, catalog.Presentations[index].Name, effects)).ToArray();
+            _models = catalog.Units.Select((type, index) => LoadModel(type, catalog.Presentations[index], effects)).ToArray();
 
             _camera = GetNode<Camera3D>("Camera");
             if ((_verify || _verifyBase || _verifyAi) && DisplayServer.GetName() == "headless")
@@ -175,13 +221,12 @@ public partial class Sandbox3D : Node3D
                 PositionCamera();
             }
             _selectionMesh = RingMesh(new Color("#84efb9"));
-            _targetMesh = RingMesh(new Color("#f28b77"));
-            _blueMesh = RingMesh(new Color("#80bbff"));
+            AddChild(_animatedScene);
             CreateCombatEffects(catalog, effects);
             if (DisplayServer.GetName() != "headless")
             {
                 _combatAudio = new(catalog, (unit, mount) => _weaponEffects[unit][mount].Style);
-                AddChild(_combatAudio.Node);
+                _animatedScene.AddChild(_combatAudio.Node);
             }
             if (_ridgeCombat)
                 AddChild(new MeshInstance3D
@@ -194,7 +239,9 @@ public partial class Sandbox3D : Node3D
 
             var layer = new CanvasLayer();
             AddChild(layer);
-            _overlay = new RtsOverlay { Name = "CommandCursor", ShowCursor = false };
+            _overlay = new RtsOverlay { Name = "CommandCursor", ShowCursor = false, TeamColor = TerminalStyle.TeamColor };
+            if (_baseMatch?.HasLocalFog == true)
+                _overlay.RadarAtlas = HudTiles.RadarAtlas();
             layer.AddChild(_overlay.WorldAnnotations);
             _overlay.WorldAnnotations.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
             var cursorLayer = new CanvasLayer { Layer = 20 };
@@ -230,12 +277,27 @@ public partial class Sandbox3D : Node3D
             _status.Visible = !baseMatch;
             layer.AddChild(_status);
 
+            LoadSettings();
+            CreateMatchMenu(layer);
             if (_baseMatch is not null)
             {
                 CreateBaseHud(layer, catalog);
                 FocusBase((mapScene as Sandbox3DMapRoot)?.OpeningFocus?.GlobalPosition);
             }
-            CreateOrderLineSettings(layer);
+            if (_verifyBase)
+            {
+                VerifyMatchVisibility();
+                // The HUD test approaches a lower lookout from behind the ridge.
+                _baseMatch!.DownhillVision = false;
+            }
+            if (_verifyAi && mapScene is not null)
+            {
+                if (_baseMatch!.MapName != "stone-gates") throw new ArgumentException("No AI verification for this map.");
+                VerifyMatchVisibility();
+                VerifyStoneGates();
+                GetTree().Quit();
+                return;
+            }
             if (reportMap)
             {
                 using var world = _baseMatch!.CreateWorld();
@@ -284,10 +346,22 @@ public partial class Sandbox3D : Node3D
                 airStrikeLab ? TerrainScenario.AirStrikeCommands :
                 interceptionLab ? TerrainScenario.InterceptionCommands : dropLab ? TerrainScenario.DropCommands :
                 rocketLab ? TerrainScenario.RocketCommands : null;
-            _session = new SimulationSession(createWorld, scriptedCommands: scripted, startPaused: _verify || _verifyBase || _verifyAi,
-                collectCommands: _opponent is null ? null : _opponent.Plan,
-                projectLaunchAim: _models.Any(model => model.Barrel is not null));
-            UpdateStatus();
+            if (_fogView is not null && requestedFog is null && downhill is null && !_verifyBase && !_verifyAi && DisplayServer.GetName() != "headless" &&
+                !args.Contains("--colored-radar") && !args.Contains("--standard-radar"))
+                ShowMatchSetup(_baseMatch!, StartSession);
+            else
+            {
+                if (_baseMatch is not null) _baseMatch.ColoredRadar = args.Contains("--colored-radar");
+                StartSession();
+            }
+
+            void StartSession()
+            {
+                _session = new SimulationSession(createWorld, scriptedCommands: scripted, startPaused: _verify || _verifyBase || _verifyAi,
+                    collectCommands: _opponent is null ? null : _opponent.Plan,
+                    projectLaunchAim: _models.Any(model => model.Barrel is not null));
+                UpdateStatus();
+            }
 
             UnitCatalog LoadScenarioCatalog()
             {
@@ -327,6 +401,7 @@ public partial class Sandbox3D : Node3D
         try
         {
             if (_session.Completion.IsCompleted) _session.Completion.GetAwaiter().GetResult();
+            if (MenuOpen) return;
             bool verifying = _verify || _verifyBase || _verifyAi;
             if (!verifying) PanCamera(delta);
             using var frame = _session.Frames.AcquireLatest(ObservationViewer);
@@ -348,7 +423,11 @@ public partial class Sandbox3D : Node3D
             }
             _combatAudio?.FinishFrame(frame.Projectiles);
             PresentObservation(frame, alpha);
-            if (!verifying) UpdateCommandCursor(delta);
+            if (!verifying)
+            {
+                UpdateCommandCursor(delta);
+                if (_overlay.ShowCursor) AddTargetArea();
+            }
             if (_verify) VerifyControls(frame);
             if (_verifyBase) VerifyBaseMatch(frame);
             if (_verifyAi) VerifyAiMatch(frame);
@@ -358,7 +437,7 @@ public partial class Sandbox3D : Node3D
 
     private void PresentObservation(FrameExchange.FrameLease frame, float alpha)
     {
-        _fogView?.Apply(frame, FogDisplayStyle.Exact);
+        _fogView?.Apply(frame, _fogStyle);
         _battleDamage.Apply(frame, alpha, _camera.Basis.Z);
         UpdateActors(frame.Poses, frame.Weapons, alpha, frame.Tick, frame.TickRate);
         UpdateWreckModels();
@@ -367,6 +446,7 @@ public partial class Sandbox3D : Node3D
         UpdateFiringEffects(frame, alpha);
         if (_baseMatch is not null) UpdateBaseHud(frame);
         UpdateOrderLines(frame);
+        UpdateWorldAnnotations(frame);
     }
 
     private static float RenderAlpha(FrameExchange.FrameLease frame, long now) =>
@@ -381,6 +461,10 @@ public partial class Sandbox3D : Node3D
             Recipients: recipients, Queued: queued, Action: action, Amount: amount, Repeat: repeat, Enabled: enabled, TaskId: taskId)
             { QuarterTurns = quarterTurns });
 
+    // Only the mine uses orange trim in place of a dedicated team surface.
+    private void PaintModel(Node3D model, Color color) =>
+        _paint.Apply(model, color, model.SceneFilePath == "res://assets/infrastructure/mine.glb" ? "Recovery orange" : null);
+
     private void UpdateActors(ReadOnlySpan<EntityPose> poses, ReadOnlySpan<WeaponPose> weapons, float alpha, long tick, int tickRate)
     {
         _displayed.Clear();
@@ -394,7 +478,7 @@ public partial class Sandbox3D : Node3D
             if (actor is null)
             {
                 actor = new ActorView(model, pose.UnitType);
-                AddChild(actor.Node);
+                _animatedScene.AddChild(actor.Node);
                 _actors.Add(pose.Id, actor);
             }
             var weapon = pose.WeaponCount == 0 ? default : weapons[pose.WeaponOffset];
@@ -402,7 +486,11 @@ public partial class Sandbox3D : Node3D
             WorldEvent? barrelShot = usesReleasePose && _barrelShots.TryGetValue(pose.Id, out var shot) ? shot : null;
             actor.Apply(pose, alpha, _terrain, tick, weapon, tickRate, barrelShot);
             if (_battleDamage.Supports(pose.UnitType)) actor.ApplyHit(_battleDamage.HitPulse(pose.Id));
-            if (previousOwner != actor.Owner) UpdateMarker(pose.Id, actor);
+            if (previousOwner != actor.Owner)
+            {
+                PaintModel(actor.Visual, TerminalStyle.TeamColor(actor.Owner));
+                UpdateMarker(pose.Id, actor);
+            }
         }
         _barrelShots.Clear();
         _removed.Clear();
@@ -427,7 +515,7 @@ public partial class Sandbox3D : Node3D
         foreach (var (id, view) in _actors) UpdateMarker(id, view);
         _status.Text = _groundAction switch
         {
-            _ when _placement is { } site => $"{_baseCatalog.Presentations[site.UnitType].Name} · ЛКМ — разместить · [ / ] — поворот",
+            _ when _placement is { } site => $"{_baseCatalog.Presentations[site.UnitType].Name} · ЛКМ — разместить · тяните ЛКМ или [ / ] — поворот",
             _ when _armedAbility is { } ability => $"{ActionHint(ability)} · ЛКМ · Esc отмена",
             UnitActionKind.Move => HasRallyProducer() ? "Укажите точку сбора (ЛКМ)" : "Укажите цель движения (ЛКМ)",
             UnitActionKind.AttackMove => "ЛКМ по врагу — атаковать, по земле — движение с боем",
@@ -440,11 +528,7 @@ public partial class Sandbox3D : Node3D
 
     private void UpdateMarker(EntityId id, ActorView view)
     {
-        bool selected = _selection.Contains(id);
-        var marker = _baseMatch is null
-            ? view.Owner != _player ? _targetMesh : selected ? _selectionMesh : null
-            : selected ? _selectionMesh : view.Owner == 1 ? _blueMesh : view.Owner == 2 ? _targetMesh : null;
-        view.SetMarker(marker, selected);
+        view.SetMarker(_selectionMesh, _selection.Contains(id));
     }
 
     public override void _ExitTree()

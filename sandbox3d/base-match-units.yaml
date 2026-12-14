@@ -1,5 +1,30 @@
+# The playable variants keep the short economy and slope profiles of the ridge map.
+^match-vehicle:
+  Sensors: { Signatures: [visual, radar.ground] }
+  Targetable: { Categories: [ground, mechanical] }
+  Health: { Armor: Mechanical }
+
+^structure-recipes:
+  Production@sites:
+    Products:
+      site-barracks: { Unit: match-barracks, OnSite: true, Label: Построить казармы }
+      site-power-plant: { Unit: match-power-plant, OnSite: true, Label: Электростанция, Order: 1 }
+      site-headquarters: { Unit: match-headquarters, OnSite: true, Label: Штаб, Order: 2 }
+      site-depot: { Unit: match-depot, OnSite: true, Label: Центр снабжения, Order: 3 }
+      site-factory: { Unit: match-workshop, OnSite: true, Label: Мастерская, Order: 4 }
+      site-stealth: { Unit: stealth-generator, OnSite: true, Label: Стелс-генератор, Order: 5 }
+
+^logistics:
+  Production@vehicles:
+    Queue: { Capacity: 5, Payment: Upfront, Exit: [0, 2048] }
+    Products:
+      truck: { Unit: match-truck, Label: Грузовик снабжения }
+      engineer: { Unit: match-engineer, Label: Инженер, Order: 1 }
+
 ^match-building:
-  Health: { HP: 450 }
+  Capturable: {}
+  Sensors: { Signatures: [visual, radar.ground] }
+  Health: { HP: 450, Armor: Building }
   Vision: { Radius: 9216 }
   Movement: { Enabled: false, Locomotor: building-site }
   Footprint:
@@ -8,9 +33,11 @@
       "=": { Traverse: true, CanStop: true, Targetable: false }
 
 match-depot:
-  QuickSelector: { Type: Supply }
   Inherits: ^match-building
+  Inherits@vehicles: ^logistics
+  QuickSelector: { Type: Supply }
   Supply: { Role: Depot }
+  Buildable: { Ticks: 45, Cost: 60, Kind: PlaceBuilding }
   Footprint: { Rows: ["###", "==="] }
   Production@buildings:
     Queue: { Capacity: 2, Payment: Upfront }
@@ -20,17 +47,28 @@ match-depot:
 
 match-mine:
   Inherits: ^match-building
+  -Capturable:
   Health: { Destruction: Neutralize }
   Supply: { Role: Mine, Capacity: 1536 }
   Footprint: { Rows: ["###", "###", "==="] }
   Presentation: { Model: mine, Name: Шахта }
 
-match-truck:
-  Health: { HP: 180 }
+match-oil-derrick:
+  Inherits: ^match-building
+  Health: { Destruction: Neutralize }
+  Economy: { Income: 50, Interval: 100 }
+  Footprint: { Rows: ["###", "###", "###"] }
+  Presentation: { Model: oil-derrick, Name: Нефтяная вышка, States: [lowpower] }
+
+^truck:
+  Inherits: ^match-vehicle
+  Health: { HP: 180, Armor: Light }
   Vision: { Radius: 6144 }
   Movement: { Locomotor: vehicle }
   Body: { Radius: 470 }
-  Targetable: { Categories: [ground, mechanical] }
+
+match-truck:
+  Inherits: ^truck
   Supply: { Role: Truck, Capacity: 96 }
   Buildable: { Ticks: 35, Cost: 32 }
   Actions:
@@ -42,10 +80,14 @@ match-truck:
   Presentation: { Model: supply-truck, Name: Грузовик снабжения }
 
 match-engineer:
-  QuickSelector: { Type: Builders }
   Inherits: engineer
+  Inherits@vehicle: ^match-vehicle
+  Inherits@recipes: ^structure-recipes
+  QuickSelector: { Type: Builders }
   Vision: { Radius: 7168 }
-  Targetable: { Categories: [ground, mechanical] }
+  Sensors:
+    Detectors:
+      - { Channel: optical, Signature: visual, Range: 3072, Display: Visible, Counters: [stealth] }
   Builder: { Range: 2560 }
   Buildable: { Ticks: 45, Cost: 40 }
   Armaments:
@@ -54,15 +96,15 @@ match-engineer:
   Actions:
     Definitions:
       repair: { Mount: repair }
+      capture: { Capture: true, Range: 1024 }
+      build: { Build: true, AutoCast: true }
   ActionPanel:
     Buttons:
       repair: { Label: Ремонт, Hotkey: R, Order: 3 }
-  Production@sites:
-    Products:
-      site-barracks: { Unit: match-barracks, OnSite: true, Label: Построить казармы }
-      site-power-plant: { Unit: match-power-plant, OnSite: true, Label: Электростанция, Order: 1 }
-      site-headquarters: { Unit: match-headquarters, OnSite: true, Label: Штаб, Order: 2 }
-  Presentation: { Model: engineer, Name: Инженер }
+      capture: { Label: Захват, Hotkey: C, Order: 4 }
+      build: { Label: Помочь строить, Hotkey: P, Cursor: build, Order: 5 }
+  Presentation:
+    Ranges: [{ Type: repair, Source: Repair }, { Type: build, Source: Construction }]
 
 match-barracks:
   QuickSelector: { Type: Barracks }
@@ -94,21 +136,28 @@ match-sniper:
   Buildable: { Ticks: 30, Cost: 24 }
 
 match-workshop:
-  QuickSelector: { Type: Factory }
   Inherits: ^match-building
+  Inherits@vehicles: ^logistics
+  QuickSelector: { Type: Factory }
   Buildable: { Ticks: 36, Cost: 32, Kind: PlaceBuilding, PlacementRadius: 14336 }
   Footprint: { Rows: ["####", "####", "===="] }
   Production@vehicles:
-    Queue: { Capacity: 4, Payment: Upfront, Exit: [0, 2048] }
+    Queue: { Capacity: 12 }
     Products:
-      truck: { Unit: match-truck, Label: Грузовик снабжения }
-      engineer: { Unit: match-engineer, Label: Инженер }
-      apc: { Unit: match-apc, Label: Гусеничный БТР, Order: 2 }
-      tank: { Unit: match-tank, Label: Танк, Order: 3 }
-  Presentation: { Model: factory, Name: Мастерская }
+      radar-buggy: { Unit: match-radar-buggy, Label: Разведчик, Order: 2 }
+      apc: { Unit: match-apc, Label: Гусеничный БТР, Order: 3 }
+      tank: { Unit: match-tank, Label: Танк, Order: 4 }
+      mixed-tank: { Unit: match-tank-mixed, Label: Мобильный радар, Order: 5 }
+      howitzer: { Unit: howitzer, Label: Самоходная гаубица, Order: 6 }
+      stealth-truck: { Unit: stealth-truck, Label: Стелс-генератор, Order: 10 }
+  Production@upgrades:
+    Upgrades:
+      heavy: { Label: Тяжёлая техника, Cost: 48, Ticks: 80, Products: [mixed-tank, howitzer, stealth-truck] }
+  Presentation: { Model: factory, Name: Мастерская, States: [heavy] }
 
 match-apc:
   Inherits: apc
+  Inherits@vehicle: ^match-vehicle
   Vision: { Radius: 13312 }
   Buildable: { Ticks: 48, Cost: 44 }
   Actions:
@@ -120,8 +169,53 @@ match-apc:
 
 match-tank:
   Inherits: tank
+  Inherits@vehicle: ^match-vehicle
   Vision: { Radius: 10240 }
   Buildable: { Ticks: 62, Cost: 64 }
+
+match-radar-buggy:
+  Inherits: radar-buggy
+  Inherits@vehicle: ^match-vehicle
+  Health: { Armor: Light }
+  Vision: { Radius: 11264 }
+  Sensors: { JamRange: 4096 }
+  Buildable: { Ticks: 30, Cost: 28 }
+
+match-tank-mixed:
+  Inherits: tank-mixed
+  Inherits@vehicle: ^match-vehicle
+  Vision: { Radius: 8192 }
+  Sensors:
+    Detectors:
+      - { Channel: radar, Signature: radar.air, Range: 16384, Display: Classified }
+      - { Channel: radar, Signature: radar.ground, Range: 16384, Display: Classified }
+      - { Channel: optical, Signature: visual, Range: 5120, Display: Visible, Counters: [stealth] }
+  Buildable: { Ticks: 62, Cost: 72 }
+  Presentation: { Name: Мобильный радар }
+
+howitzer:
+  Inherits: ridge-howitzer
+  Inherits@vehicle: ^match-vehicle
+  Health: { HP: 160, Armor: Light }
+  Vision: { Radius: 6144 }
+  Buildable: { Ticks: 52, Cost: 96 }
+  Armaments:
+    Mounts:
+      main: { Weapon: howitzer }
+  Presentation: { Name: Самоходная гаубица }
+
+stealth-truck:
+  Inherits: ^truck
+  Sensors: { JamRange: 8192, StealthRange: 6144, DeployTicks: 75 }
+  Buildable: { Ticks: 80, Cost: 120 }
+  Presentation: { Model: stealth-truck, Name: Мобильный стелс-генератор }
+
+stealth-generator:
+  Inherits: ^match-building
+  Sensors: { JamRange: 12288, StealthRange: 8192, DeployTicks: 50 }
+  Buildable: { Ticks: 80, Cost: 144, Kind: PlaceBuilding }
+  Footprint: { Rows: ["###", "###", "###"] }
+  Presentation: { Model: stealth-generator, Name: Стелс-генератор }
 
 match-power-plant:
   Inherits: ^match-building
@@ -132,6 +226,12 @@ match-power-plant:
 
 match-headquarters:
   Inherits: ^match-building
+  Sensors:
+    Detectors:
+      - { Channel: optical, Signature: visual, Range: 4096, Display: Visible, Counters: [stealth] }
+      - { Channel: radar, Signature: radar.ground, Range: 32768 }
+      - { Channel: radar, Signature: radar.ground, Range: 16384, Display: Classified }
+      - { Channel: radar, Signature: radar.air, Range: 32768, Display: Classified }
   Economy: { Energy: -20 }
   Buildable: { Ticks: 48, Cost: 72, Kind: PlaceBuilding }
   Footprint: { Rows: ["###", "#=#"] }
@@ -146,4 +246,8 @@ match-headquarters:
     Buttons:
       satellite-recon: { Label: Спутниковая разведка, Hotkey: F6 }
       artillery-support: { Label: Артиллерийский удар, Hotkey: F7, Order: 1 }
-  Presentation: { Model: headquarters, Name: Штаб, States: [lowpower] }
+  Presentation:
+    Model: headquarters
+    Name: Штаб
+    States: [lowpower]
+    Ranges: [{ Type: support, Source: Attack }]

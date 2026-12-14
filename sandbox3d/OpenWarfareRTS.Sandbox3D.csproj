@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../src/OpenWarfareRTS.Content/OpenWarfareRTS.Content.csproj" />
     <Compile Include="../src/OpenWarfareRTS.Godot/Audio/*.cs" Link="Audio/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../sandbox/resources/ui/radar-contacts.png" LogicalName="hud/radar-contacts.png" />
     <EmbeddedResource Include="../sandbox/resources/ui/hud/*.svg" LogicalName="hud/%(Filename)%(Extension)" />
     <Compile Include="../sandbox/Scenarios/DriveScenario.cs" Link="Scenarios/DriveScenario.cs" />
     <Compile Include="../sandbox/Scenarios/DiagnosticScenario.cs" Link="Scenarios/DiagnosticScenario.cs" />
@@ -14,7 +15,8 @@
     <SharedMapScript Include="../sandbox/addons/openrts_editor/OpenRtsMap.cs;../sandbox/addons/openrts_editor/OpenRtsMapStart.cs;../sandbox/addons/openrts_editor/OpenRtsMapGroup.cs;../sandbox/addons/openrts_editor/OpenRtsMapObject.cs;../sandbox/addons/openrts_editor/OpenRtsHealthVariant.cs;../sandbox/addons/openrts_editor/OpenRtsTerrainData.cs;../sandbox/addons/openrts_editor/OpenRtsTerrainStroke.cs;../sandbox/addons/openrts_editor/OpenRtsTerrainBrush.cs;../sandbox/addons/openrts_editor/MapSceneExtractor.cs;../sandbox/addons/openrts_editor/MapTerrain.cs;../sandbox/addons/openrts_editor/SceneMapFiles.cs;../sandbox/addons/openrts_editor/OpenRtsMapGizmos.cs;../sandbox/addons/openrts_editor/MapPreviewGeometry.cs" />
     <Compile Remove="addons/map_authoring/Shared/*.cs" />
     <Compile Include="@(SharedMapScript->'addons/map_authoring/Shared/%(Filename)%(Extension)')" />
-    <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/ContactDisplayStyle.cs;../src/OpenWarfareRTS.Godot/Rendering/TerrainSurface.cs;../src/OpenWarfareRTS.Godot/Rendering/ColoredMeshBatch.cs;../src/OpenWarfareRTS.Godot/Rendering/FiringEffectsView*.cs;../src/OpenWarfareRTS.Godot/Rendering/RocketSmokeView.cs;../src/OpenWarfareRTS.Godot/Rendering/BattleDamageView.cs" Link="Rendering/%(Filename)%(Extension)" />
+    <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/TerrainSurface.cs;../src/OpenWarfareRTS.Godot/Rendering/ColoredMeshBatch.cs;../src/OpenWarfareRTS.Godot/Rendering/FiringEffectsView*.cs;../src/OpenWarfareRTS.Godot/Rendering/RocketSmokeView.cs;../src/OpenWarfareRTS.Godot/Rendering/BattleDamageView.cs" Link="Rendering/%(Filename)%(Extension)" />
+    <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/TeamPaint.cs" Link="Rendering/TeamPaint.cs" />
     <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/ProjectileMesh.cs" Link="Rendering/ProjectileMesh.cs" />
     <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/BattleTracesView.cs" Link="Rendering/BattleTracesView.cs" />
     <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/FogWorldView.cs;../src/OpenWarfareRTS.Godot/Rendering/TemporalSight.cs" Link="Rendering/%(Filename)%(Extension)" />

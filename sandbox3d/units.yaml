@@ -1,32 +1,50 @@
-scout:
-  Health: { HP: 100 }
+^infantry:
+  Sensors:
+    Signatures: [visual, radar.ground]
+    Detectors:
+      - { Channel: optical, Signature: visual, Range: 3072, Display: Visible, Counters: [stealth] }
+  Health: { HP: 100, Armor: Living }
   Movement: { Locomotor: infantry }
   Body: { Radius: 300 }
   Vision: { Radius: 18432 }
+scout:
+  Inherits: ^infantry
+  Presentation: { Model: scout, Name: Разведчик }
+
 rifleman:
-  Inherits: scout
+  Inherits: ^infantry
   Guard: { Radius: 0 }
   Armaments:
     Mounts:
       main: { Weapon: rifleman }
-  Presentation: { Model: rifleman, Animations: [idle, move, fire], Name: Автоматчик }
+      throw: { Weapon: rifleman-grenade, Animation: fire }
+  Actions:
+    Definitions:
+      grenade: { Mount: throw, GroundTarget: true }
+  ActionPanel:
+    Buttons:
+      grenade: { Label: Граната, Hotkey: Q, Cursor: grenade }
+  Presentation: { Ranges: [{ Type: attack, Source: Attack }], Model: rifleman, Animations: [idle, move, fire], Name: Автоматчик }
 sniper:
-  Inherits: scout
+  Inherits: ^infantry
+  Sensors:
+    Detectors:
+      - { Channel: optical, Signature: visual, Range: 8144, Display: Visible, Counters: [stealth] }
   Guard: { Radius: 0 }
   Armaments:
     Mounts:
       main: { Weapon: sniper-rifle }
-  Presentation: { Model: sniper, Animations: [idle, move, fire], Name: Снайпер }
+  Presentation: { Ranges: [{ Type: attack, Source: Attack }], Model: sniper, Animations: [idle, move, fire], Name: Снайпер }
 uav-operator:
-  Inherits: scout
+  Inherits: ^infantry
   Presentation: { Model: uav-operator, Animations: [idle, move] }
 rocketeer:
-  Inherits: scout
+  Inherits: ^infantry
   Guard: { Radius: 0 }
   Armaments:
     Mounts:
       main: { Weapon: rocketeer-missile }
-  Presentation: { Model: rocketeer, Animations: [idle, move, fire] }
+  Presentation: { Ranges: [{ Type: attack, Source: Attack }], Model: rocketeer, Animations: [idle, move, fire] }
 tank:
   Health: { HP: 200 }
   Movement: { Locomotor: tracked-tank }
@@ -35,7 +53,7 @@ tank:
   Armaments:
     Mounts:
       main: { Weapon: tank-cannon, FireWhileMoving: true, TurnRate: 22 }
-  Presentation: { Model: tank, Animations: [idle, move, fire], Name: Танк }
+  Presentation: { Ranges: [{ Type: attack, Source: Attack }], Model: tank, Animations: [idle, move, fire], Name: Танк }
 target-tank:
   Inherits: tank
   -Armaments:
@@ -44,7 +62,7 @@ apc:
   Movement: { Locomotor: vehicle }
   Body: { Radius: 800 }
   Guard: { Radius: 0 }
-  Presentation: { Model: apc, Animations: [idle, move, fire], Name: Гусеничный БТР }
+  Presentation: { Ranges: [{ Type: attack, Source: Attack }], Model: apc, Animations: [idle, move, fire], Name: Гусеничный БТР }
   Armaments:
     Mounts:
       main: { Weapon: light-turret, FireWhileMoving: true, TurnRate: 31 }
@@ -84,6 +102,7 @@ fighter:
   Aircraft: { Mode: ForwardFlight, Speed: 155, MinimumSpeed: 115, CruiseAltitude: 3700, Categories: [air, plane] }
   Presentation: { Model: fighter, Animations: [idle, move], Name: Истребитель }
 engineer:
+  Presentation: { Model: engineer, Name: Инженер }
   Health: { HP: 150 }
   Movement: { Locomotor: vehicle }
   Body: { Radius: 850 }

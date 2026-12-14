@@ -18,11 +18,11 @@ internal sealed class SandboxSession : IDisposable
     public System.Threading.Tasks.Task<SimulationReport> Completion => Replay?.Completion ?? Network?.Completion ?? _offline!.Completion;
     public double PlaybackSpeed => Replay?.PlaybackSpeed ?? _offline?.PlaybackSpeed ?? 1;
     public bool IsPaused => Replay is { } r ? r.IsPaused : Network is { } n ? n.State.Phase == MatchPhase.Paused : _offline!.IsPaused;
-    public long Submit(WorldCommand command)
+    public long Submit(WorldCommand command, uint localPlayer = 1)
     {
         if (Replay is not null) throw new InvalidOperationException("Повтор доступен только для просмотра.");
         if (Recorder is not null) LocalReplayRecorder.ValidateInput(command);
-        return Network?.Submit(command) ?? _offline!.Submit(command);
+        return Network?.Submit(command) ?? _offline!.SubmitForPlayer(localPlayer, command);
     }
     public long Submit(CommandKind kind, WorldPosition position = default, EntityId entity = default, int unitType = 0,
         uint owner = 0, int animation = 0, int durationTicks = 1, AnimationTrack track = AnimationTrack.Weapon,
@@ -31,8 +31,6 @@ internal sealed class SandboxSession : IDisposable
         long taskId = 0, int quarterTurns = 0) => Submit(new WorldCommand(0,0,0,kind,entity,position,unitType,owner,
             animation,durationTicks,track,states,targetEntity,recipients,queued,action,queue,amount,repeat,enabled,taskId) { QuarterTurns = quarterTurns });
     public long Issue(UnitAction action) => Submit(SimulationSession.ToCommand(action));
-    public long AttackContact(EntitySet recipients, uint viewer, long contactId, bool queued = false) =>
-        Submit(new WorldCommand(0,0,0,CommandKind.AttackContact,recipients.Ids[0],Owner:viewer,Recipients:recipients,Queued:queued) { ContactId=contactId });
     public float GetInterpolationAlpha(long tick) => Replay?.GetInterpolationAlpha(tick) ?? Network?.GetInterpolationAlpha(tick) ?? _offline!.GetInterpolationAlpha(tick);
     public bool TryReadEvent(out WorldEvent e) { if (Replay is { } replay) return replay.TryReadEvent(out e); if (Network is { } n) return n.TryReadEvent(out e); return _offline!.TryReadEvent(out e); }
     public void SetPlayback(double speed, bool paused) { if (Replay is not null) Replay.SetPlayback(speed, paused); else if (_offline is not null) _offline.SetPlayback(speed,paused); }

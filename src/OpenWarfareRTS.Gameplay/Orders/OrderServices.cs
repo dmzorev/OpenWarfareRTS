@@ -10,13 +10,16 @@ internal interface IOrderActors
     long Tick { get; }
     int TickRate { get; }
     int Count { get; }
-    bool HasFog { get; }
+    bool HasObservers { get; }
+    bool HasRadarTracks { get; }
     Entity this[int index] { get; }
     bool TryIndex(EntityId id, out int index);
     bool TryGetEntity(EntityId id, out Entity entity);
     UnitDefinition TypeOf(Entity actor);
     bool IsOnMap(Entity entity);
     bool IsVisible(uint viewer, EntityId id);
+    bool Locate(uint viewer, EntityId target, long reference, out ContactKnowledge contact, out EntityId visible);
+    UnitDefinition TypeAt(int index);
     bool AreAllied(uint first, uint second);
     long ActorDistanceSquared(Entity actor, Entity target);
     void Emit(WorldEvent value);
@@ -55,6 +58,7 @@ internal interface IOrderWeapons
     WorldPosition AimPoint(int source, int target);
     WorldPosition DisplayAimPoint(int target, WorldPosition source);
     void CancelWindups(int index);
+    bool AcquireContact(int index, int range, out ContactKnowledge contact);
     bool TryGetContact(uint viewer, long id, out ContactKnowledge knowledge);
     bool HasContactWeapon(int index, ContactKnowledge contact, bool inRange = false, bool outsideMinimum = false);
     bool ContactInRange(int index, WorldPosition point, WeaponDefinition weapon, out bool tooClose);
@@ -72,6 +76,7 @@ internal interface IOrderActivities
     bool InUpgradeRange(Entity actor, Entity target);
     IEnumerable<WorldPosition> UpgradeApproaches(Entity actor, Entity target);
     void SupportUpgrade(Entity target, Entity actor);
+    bool AssignHarvest(int index, EntityId target);
     void UpdateDeployment(int index, UnitOrder order, AbilityDefinition action);
     bool PrepareAirWork(Entity actor, WorldPosition target);
     bool StartFlightOrder(Entity actor, UnitOrder order);

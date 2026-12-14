@@ -69,6 +69,8 @@ internal static class Wire
                 if (c.Owner != 0 && (c.Owner != player || c.Kind is not (CommandKind.CancelConstruction or
                     CommandKind.CancelUpgrade or CommandKind.StartUpgrade or CommandKind.AttackContact)))
                     throw new InvalidDataException("Invalid player field.");
+                if (!c.HasValidContactTarget())
+                    throw new InvalidDataException("Invalid observation target.");
                 if (c.Kind == CommandKind.SetStance && (!Enum.IsDefined((UnitStance)c.Amount) ||
                     c.Queued || c.TargetEntity != default || c.Position != default))
                     throw new InvalidDataException("Invalid stance intent.");

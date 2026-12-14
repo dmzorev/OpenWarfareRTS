@@ -3,6 +3,7 @@ using OpenWarfareRTS.Core.Construction;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Production;
 using OpenWarfareRTS.Core.Transport;
+using OpenWarfareRTS.Core.Visibility;
 
 namespace OpenWarfareRTS.Core;
 
@@ -48,11 +49,15 @@ public sealed class GameplayMechanics
     public int? FogCellSize { get; init; }
     /// <summary>Experimental gameplay visibility retention; zero keeps instantaneous visibility.</summary>
     public int FogVisibilityHoldTicks { get; init; }
-    public OpenWarfareRTS.Core.Visibility.FogMode FogMode { get; init; }
+    public bool ColoredRadar { get; init; }
+    public ContactDisplayStyle RadarStyle { get; init; } = ContactDisplayStyle.BuildingModels;
+    public FogMode FogMode { get; init; }
     /// <summary>Check terrain occlusion for live models inside the fog coverage.</summary>
     public bool TerrainOccludesVision { get; init; }
     /// <summary>Clip unit vision to the static map terrain when revealing fog cells.</summary>
     public bool TerrainOccludesFog { get; init; }
+    /// <summary>Skip terrain occlusion for strictly lower sight points within optical range.</summary>
+    public bool DownhillVision { get; init; }
     /// <summary>Derived coverage implementation; does not change gameplay or fingerprints.</summary>
     public bool OptimizeFogGroups { get; init; } = true;
     public static GameplayRegistration<ICaptureMechanic> BuiltInCapture { get; } = new("openrts.capture", 2, static () => new TimedCapture());
@@ -103,8 +108,16 @@ public sealed partial class SimulationWorld
 {
     private void WriteMechanics(BinaryWriter writer)
     {
+        if (_mechanics.ColoredRadar) writer.Write(-79);
+        if (_mechanics.RadarStyle != ContactDisplayStyle.BuildingModels)
+        {
+            writer.Write(-81);
+            writer.Write((byte)_mechanics.RadarStyle);
+        }
         _stances.WriteConfiguration(writer);
         _orders.Handlers.WriteConfiguration(writer);
+        if (_fog is not null && _mechanics.DownhillVision && (_mechanics.TerrainOccludesFog || _mechanics.TerrainOccludesVision))
+            writer.Write(-82);
         if (_mechanics.TerrainOccludesFog && _fog is not null) writer.Write(43);
         if (_mechanics.TerrainOccludesVision && _fog is not null) writer.Write(42);
         if (UsesGlobalMoveRoutes) writer.Write(41);

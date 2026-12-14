@@ -135,11 +135,14 @@ MainTest("canonical codec, large selection, all supported intents, unsupported f
         if (kind == CommandKind.SetStance)
             c = SimulationSession.StanceCommand(c.Recipients!, UnitStance.ReturnFire).WithStamp(2, 1, 1);
         if (kind == CommandKind.Patrol) c = c with { TargetEntity = default };
+        if (kind == CommandKind.AttackContact) c = c with { TargetEntity = default, ContactId = 123 };
         var b = Wire.Batch(id, 1, 2, [c]); var decoded = Wire.ReadBatch(b);
         Check(decoded.Commands[0].Recipients!.Count == 10000 && Wire.Batch(id, 1, 2, decoded.Commands).SequenceEqual(b));
     }
     Reject(() => Wire.Batch(id, 1, 2, [new(2, 1, 1, CommandKind.Spawn)]));
     Reject(() => Wire.Batch(id, 1, 2, [new(2, 1, 1, CommandKind.Stop, Owner: 2)]));
+    Reject(() => Wire.Batch(id, 1, 2, [new WorldCommand(2, 1, 1, CommandKind.Move) { ContactId = 123 }]));
+    Reject(() => Wire.Batch(id, 1, 2, [new WorldCommand(2, 1, 1, CommandKind.CaptureTarget, TargetEntity: new(2)) { ContactId = 123 }]));
     Reject(() => Wire.ReadBatch([3]));
     var valid = Batch(2).Item2; Reject(() => Wire.ReadBatch(valid.Concat(new byte[] { 0 }).ToArray()));
 });
@@ -385,6 +388,8 @@ MainTest("extended wire fields survive production, ability and transform intents
         new(2,1,1,CommandKind.EnqueueTask,new(1),Action:"rifleman",Queue:"infantry",Amount:5,Repeat:true),
         new WorldCommand(2,1,1,CommandKind.Transform,new(1),Action:"deploy") { TransformHere=true,QuarterTurns=3 },
         new WorldCommand(2,1,1,CommandKind.AttackContact,new(1),Owner:1) {ContactId=123},
+        new WorldCommand(2,1,1,CommandKind.UseAbility,new(1),Action:"capture",Queued:true) {ContactId=(1L<<61)+42},
+        new WorldCommand(2,1,1,CommandKind.CaptureTarget,new(1)) {ContactId=123},
         new(2,1,1,CommandKind.CancelConstruction,Owner:1,TargetEntity:new(2)),
         new(2,1,1,CommandKind.PlaceProduced,new(1),new(1000,1000),Action:"building",TaskId:55)
     })

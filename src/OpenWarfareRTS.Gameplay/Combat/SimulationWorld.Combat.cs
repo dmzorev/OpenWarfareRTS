@@ -215,11 +215,11 @@ public sealed partial class SimulationWorld
     }
 
     private int AcquireWeaponTarget(int index, WeaponDefinition weapon, int range = -1, bool guard = false, EntityId escort = default,
-        bool radarOnly = false, WorldPosition? guardCenter = null, bool automatic = false)
+        WorldPosition? guardCenter = null, bool automatic = false)
     {
         var origin = _entityHandles[index];
         uint owner = origin.Get<OwnershipState>().Owner;
-        if (owner == 0 || radarOnly && (_sensors is null || _sensors.Current.Count == 0)) return -1;
+        if (owner == 0) return -1;
         if (range < 0) range = weapon.Range;
         if (range == 0) return -1;
         var position = origin.Get<SpatialState>().Position;
@@ -246,8 +246,7 @@ public sealed partial class SimulationWorld
         long bestScore = 0, bestDistance = 0;
         foreach (var candidateId in _combatCandidates)
         {
-            if (!ValidTarget(index, candidateId, weapon, out int candidate, allowRadar: radarOnly) || radarOnly &&
-                (!Airborne(_entityHandles[candidate]) || IsVisible(owner, candidateId))) continue;
+            if (!ValidTarget(index, candidateId, weapon, out int candidate)) continue;
             if (automatic && !_stances.AllowsAutomaticTarget(index, candidate, weapon)) continue;
             long distance;
             if (escort != default)
@@ -327,6 +326,7 @@ public sealed partial class SimulationWorld
             for (int mountIndex = 0; mountIndex < type.Weapons.Count; mountIndex++)
             {
                 var mount = type.Weapons[mountIndex]; var weapon = mount.Weapon; ref var state = ref entityCombat.Weapons[mountIndex];
+                bool wasAiming = state.Aiming;
                 state.Aiming = false;
                 if (weapon.Effect == WeaponEffect.Designate) continue;
                 if (IsAircraft(entity) && sourceType.Flight!.Ammo > 0 && carrier.Get<FlightState>().Ammo == 0)
@@ -347,7 +347,9 @@ public sealed partial class SimulationWorld
                 bool forceFire = entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.ForceFire;
                 bool automaticRadar = !forceFire && !defendOrder && _stances[entityOrders.Stance].Fire == AutomaticFire.Engage;
                 int ability = MountAbility(entityIdentity.Type, mountIndex);
-                bool manual = !stored && ability >= 0 && entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Ability && entityOrders.ActiveOrder.Ability == ability;
+                bool manual = !stored && ability >= 0 && entityOrders.HasOrder &&
+                    entityOrders.ActiveOrder.Kind == UnitActionKind.Ability && entityOrders.ActiveOrder.Ability == ability &&
+                    !_orders.Observations.ApproachingContact(i, entityOrders.ActiveOrder);
                 bool allowed = manual || ability < 0 || state.AutoCast || repairOrder && weapon.Effect == WeaponEffect.Repair;
                 int target = -1; bool ground = false; WorldPosition point = default;
                 long intercept = 0;
@@ -427,18 +429,28 @@ public sealed partial class SimulationWorld
                                     entityOrders.CombatTarget == default && mount.FireWhileMoving;
                                 WorldPosition? center = defendOrder && !incidentallyMoving ? entityOrders.LastAnchor : null;
                                 int guardRange = center.HasValue ? sourceType.GuardRadius ?? Math.Max(weapon.Range, _stances.CombatRange(origin)) : range;
+                                bool scan = (Tick + entityIdentity.Id.Value + mountIndex) % 4 == 0 || entityOrders.OrderStarted == Tick;
                                 if (ValidTarget(origin, state.Target, weapon, out int previous) &&
                                     _stances.AllowsAutomaticTarget(origin, previous, weapon) && InWeaponRange(origin, previous, range, weapon) &&
                                     (center is null || _orders.Combat.WithinAnchor(previous, center.Value, guardRange))) target = previous;
-                                else if ((Tick + entityIdentity.Id.Value + mountIndex) % 4 == 0 || entityOrders.OrderStarted == Tick)
+                                else if (scan)
                                     target = AcquireWeaponTarget(origin, weapon, guardRange, guardCenter: center, automatic: true);
+
+                                // Coordinate fire has no entity lock. Re-evaluate the measured point during aiming and windup.
+                                if (target < 0 && (scan || wasAiming || weapon.TrackRadar) && weapon.Effect == WeaponEffect.Damage && !stored &&
+                                    _stances[entityOrders.Stance].Fire == AutomaticFire.Engage && _stances.Targeting(carrier) is null &&
+                                    (!entityOrders.HasOrder || entityOrders.ActiveOrder.Kind is UnitActionKind.HoldPosition or
+                                        UnitActionKind.Stop or UnitActionKind.Defend or UnitActionKind.Follow or
+                                        UnitActionKind.AttackMove or UnitActionKind.Patrol || weapon.TrackRadar) &&
+                                    AcquireContact(origin, range, weapon, out var mark, center, guardRange))
+                                {
+                                    ground = contactOrder = true;
+                                    if (TryRadarAircraft(origin, mark.Id, weapon, out int tracked)) radarAircraft = tracked;
+                                    point = radarAircraft >= 0 ? mark.Position : ContactWeaponPoint(mark.Position, weapon);
+                                }
                             }
                         }
                     }
-                    if (target < 0 && !ground && weapon.TrackRadar && automaticRadar && !stored && !contactOrder && !manual &&
-                        (!entityOrders.HasOrder || entityOrders.ActiveOrder.Kind != UnitActionKind.Attack) &&
-                        (radarAircraft = AcquireWeaponTarget(origin, weapon, weapon.Range, radarOnly: true, automatic: true)) >= 0)
-                    { ground = true; point = _entityHandles[radarAircraft].Get<SpatialState>().Position; }
                 }
                 if (droneController != default)
                 {

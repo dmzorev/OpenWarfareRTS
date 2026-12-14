@@ -70,7 +70,7 @@ public partial class Sandbox
         if (guide.ContactId != 0)
         {
             foreach (var contact in frame.Contacts)
-                if (contact.Knowledge.Id == guide.ContactId) return OrderScreen(contact.Knowledge.Position);
+                if (contact.Knowledge.OrderId == guide.ContactId) return OrderScreen(contact.Knowledge.Position);
             return null;
         }
         if (guide.Target == default) return OrderScreen(guide.Position);

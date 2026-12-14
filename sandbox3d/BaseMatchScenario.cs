@@ -2,15 +2,22 @@ using OpenWarfareRTS.AI;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Navigation;
+using OpenWarfareRTS.Core.Visibility;
 
-internal sealed class BaseMatchScenario(UnitCatalog catalog, bool verifyRepair = false, MapMatch? authored = null,
+internal sealed class BaseMatchScenario(UnitCatalog catalog, bool verification = false, MapMatch? authored = null,
     SimulationSettings? simulation = null)
 {
     public const string Name = "Каменный водораздел";
     public const string AiProfileId = "ridge-skirmish";
     public const uint BotPlayer = 2;
     public string MapName => authored?.Map.Id ?? Name;
-    public bool HasLocalFog => authored is null;
+    public bool ColoredRadar { get; set; }
+    public ContactDisplayStyle RadarStyle { get; set; } = ContactDisplayStyle.BuildingModels;
+    public FogMode Visibility { get; set; } = FogMode.Hidden;
+    public bool DownhillVision { get; set; } = true;
+    public bool HasLocalFog => Visibility != FogMode.Visible;
+    // Face the open side of the starting depot so the engineer is visible on both starts.
+    public float? OpeningYaw => authored is null ? 22 : null;
     public const int SquadSize = 3;
     private const int Cell = WorldPosition.UnitsPerCell;
     private const int Width = 64;
@@ -39,17 +46,26 @@ internal sealed class BaseMatchScenario(UnitCatalog catalog, bool verifyRepair =
         return point with { Elevation = Grid.SurfaceElevationAt(point) };
     }
 
-    public SkirmishAi CreateOpponent(SkirmishAiProfile profile) =>
-        new(BotPlayer, profile, catalog.Units, Base(BotPlayer), Point(BotPlayer, 20, 12), Base(1));
+    public SkirmishAi CreateOpponent(SkirmishAiProfile profile, WorldPosition? rally = null)
+    {
+        if (authored is not null && (!authored.Map.IsSkirmish || authored.Map.Slots.Count != 2 || rally is null))
+            throw new ArgumentException("The skirmish AI requires two starts and a rally point.");
+        var point = rally ?? Point(BotPlayer, 20, 12);
+        return new(BotPlayer, profile, catalog.Units, Base(BotPlayer),
+            point with { Elevation = Grid.SurfaceElevationAt(point) }, Base(1));
+    }
 
     public SimulationWorld CreateWorld()
     {
+        var mechanics = new GameplayMechanics
+        {
+            ColoredRadar = ColoredRadar, RadarStyle = RadarStyle, FogMode = Visibility,
+            FogCellSize = HasLocalFog ? Cell : null, TerrainOccludesFog = HasLocalFog, TerrainOccludesVision = HasLocalFog,
+            DownhillVision = HasLocalFog && DownhillVision
+        };
         if (authored is not null)
-            return authored.CreateWorld(new(), speedPerTick: simulation!.SpeedPerTick, tickRate: simulation.TickRate);
-        var world = SimulationWorld.CreateWithMechanics(new()
-            {
-                FogCellSize = Cell, TerrainOccludesFog = true, TerrainOccludesVision = true
-            }, catalog.Units, Width * Cell, Depth * Cell, navigationGrid: Grid,
+            return authored.CreateWorld(mechanics, speedPerTick: simulation!.SpeedPerTick, tickRate: simulation.TickRate);
+        var world = SimulationWorld.CreateWithMechanics(mechanics, catalog.Units, Width * Cell, Depth * Cell, navigationGrid: Grid,
             players: [new(1, "Синие"), new(2, "Красные")]);
         try
         {
@@ -61,12 +77,16 @@ internal sealed class BaseMatchScenario(UnitCatalog catalog, bool verifyRepair =
                     int index = types[type];
                     world.AddInitialMapUnit(index, Point(player, x, y), player, isStart: true,
                         quarterTurns: catalog.Units[index].Footprint is null ? 0 : BuildingTurns(player),
-                        initialHealth: verifyRepair && type == "match-truck" ? catalog.Units[index].MaxHealth / 2 : null);
+                        initialHealth: verification && type == "match-truck" ? catalog.Units[index].MaxHealth / 2 : null);
                 }
+            if (verification)
+                world.AddInitialMapUnit(types["match-power-plant"], RadarTestSite, 2, isStart: false);
             return world;
         }
         catch { world.Dispose(); throw; }
     }
+
+    public WorldPosition RadarTestSite => Point(1, 47, 8);
 
     public static int BuildingTurns(uint player) => player == 1 ? 0 : 2;
 

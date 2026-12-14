@@ -71,7 +71,7 @@ supply-truck:
   Inherits: ^unit
   Supply: { Role: Truck, Capacity: 600 }
   Buildable: { Ticks: 250, Cost: 450 }
-  # Movement: { Locomotor: wheeled }
+  Movement: { Locomotor: wheeled }
   Health: { HP: 280, Armor: Light }
   Body: { Kind: Box, HalfSize: [320, 384] }
   Actions:
@@ -102,7 +102,7 @@ stealth-truck:
 radar-buggy:
   Passenger: { Type: vehicle, Slots: 6 }
   Inherits: ^unit
-  # Movement: { Locomotor: wheeled }
+  Movement: { Locomotor: wheeled }
   Armaments: { Mounts: { main: { Weapon: autocanon, FireWhileMoving: true } } }
   Health: { HP: 180, Armor: Light }
   DroneEscort: { Unit: scout-drone, Radius: 13312, RespawnTicks: 150 }

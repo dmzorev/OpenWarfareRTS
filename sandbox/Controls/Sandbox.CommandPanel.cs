@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using OpenWarfareRTS.Core.Visibility;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Godot.Controls;
@@ -295,7 +296,7 @@ public partial class Sandbox
         _notice = "";
         UpdateRtsCursor();
     }
-    private bool HandleCustomTarget(InputEventMouseButton click, WorldPosition point, EntityPose? picked)
+    private bool HandleCustomTarget(InputEventMouseButton click, WorldPosition point, EntityPose? picked, ContactKnowledge? radar = null)
     {
         if (_armedCustom is not { } action) return false;
         _panelDirty = true;
@@ -303,6 +304,12 @@ public partial class Sandbox
         if (click.ButtonIndex != MouseButton.Left) return true;
         var type = _catalog!.Units[_activeType]; var ability = type.Abilities.First(a => a.Id == action);
         var ids = ActionRecipients(ability).ToArray();
+        if (picked is null && radar is { } mark && Orders.Contacts.SubmitAbility(mark, ability, ids, click.ShiftPressed))
+        {
+            _rtsOverlay?.Orders.Reveal();
+            _armedCustom = null;
+            return true;
+        }
         if (picked is { } bridge && IsBridgeTarget(bridge) && ability.Kind == AbilityKind.Weapon &&
             type.Weapons.Any(m => m.Id == ability.Mount && m.Weapon.Effect == WeaponEffect.Repair))
         {

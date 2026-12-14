@@ -26,6 +26,10 @@ public readonly record struct WorldCommand(long Tick, uint Issuer, long Sequence
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public long ContactId { get; init; }
 
+    public bool HasValidContactTarget() => ContactId == 0 ? Kind != CommandKind.AttackContact :
+        ContactId > 0 && TargetEntity == default && Kind is CommandKind.AttackContact or CommandKind.AttackTarget or
+            CommandKind.CaptureTarget or CommandKind.UseAbility or CommandKind.RepairTarget or CommandKind.Enter;
+
     public WorldCommand WithStamp(long tick, uint issuer, long sequence) => this with { Tick = tick, Issuer = issuer, Sequence = sequence };
 }
 

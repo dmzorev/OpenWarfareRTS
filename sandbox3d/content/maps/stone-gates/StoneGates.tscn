@@ -13,16 +13,17 @@ ambient_light_color = Color(0.8, 0.87, 1, 1)
 ambient_light_energy = 0.52
 reflected_light_source = 2
 
-[node name="StoneGates" type="Node3D" node_paths=PackedStringArray("Sun", "OpeningFocus")]
+[node name="StoneGates" type="Node3D" node_paths=PackedStringArray("Sun", "OpponentRally")]
 script = ExtResource("map")
 MapId = "stone-gates"
-Size = Vector2i(80, 56)
+Size = Vector2i(96, 56)
 TerrainId = "ground"
 VisualId = "ground"
 TerrainData = ExtResource("terrain")
 Appearance = ExtResource("appearance")
+ShowMatchSetup = true
 Sun = NodePath("ValleySun")
-OpeningFocus = NodePath("GorgeView")
+OpponentRally = NodePath("WestRally")
 ShadowsInCompatibility = false
 ContentManifest = "res://game.yaml"
 CompiledPath = "res://artifacts/maps/stone-gates.ortmap.json"
@@ -40,28 +41,77 @@ shadow_normal_bias = 0.22
 directional_shadow_max_distance = 100
 
 [node name="GorgeView" type="Marker3D" parent="."]
-position = Vector3(36, 1.7, 20)
+position = Vector3(44, 1.7, 20)
+
+[node name="WestRally" type="Marker3D" parent="."]
+position = Vector3(16.5, 0, 17.5)
 
 [node name="West" type="Node3D" parent="."]
-position = Vector3(10.5, 0, 25)
+position = Vector3(10.5, 0, 9)
 script = ExtResource("start")
 StartId = "west"
 
 [node name="East" type="Node3D" parent="."]
-position = Vector3(69.5, 0, 30)
+position = Vector3(85.5, 0, 47)
 script = ExtResource("start")
 StartId = "east"
 Reverse = true
 
 [node name="WestMine" type="Node3D" parent="."]
-position = Vector3(9.5, 0, 18.5)
+position = Vector3(5.5, 0, 5.5)
 script = ExtResource("object")
 ObjectId = "west-mine"
 TypeId = "match-mine"
 
 [node name="EastMine" type="Node3D" parent="."]
-position = Vector3(70.5, 0, 36.5)
+position = Vector3(90.5, 0, 50.5)
 script = ExtResource("object")
 ObjectId = "east-mine"
 TypeId = "match-mine"
 Order = 1
+QuarterTurns = 2
+
+[node name="SouthWestMine" type="Node3D" parent="."]
+position = Vector3(5.5, 0, 50.5)
+script = ExtResource("object")
+ObjectId = "south-west-mine"
+TypeId = "match-mine"
+Order = 2
+QuarterTurns = 2
+
+[node name="NorthEastMine" type="Node3D" parent="."]
+position = Vector3(90.5, 0, 5.5)
+script = ExtResource("object")
+ObjectId = "north-east-mine"
+TypeId = "match-mine"
+Order = 3
+
+[node name="NorthWestOil" type="Node3D" parent="."]
+position = Vector3(34.5, 0, 3.5)
+script = ExtResource("object")
+ObjectId = "north-west-oil"
+TypeId = "match-oil-derrick"
+Order = 4
+
+[node name="NorthEastOil" type="Node3D" parent="."]
+position = Vector3(57.5, 0, 2.5)
+script = ExtResource("object")
+ObjectId = "north-east-oil"
+TypeId = "match-oil-derrick"
+Order = 5
+
+[node name="SouthWestOil" type="Node3D" parent="."]
+position = Vector3(39.5, 0, 51.5)
+script = ExtResource("object")
+ObjectId = "south-west-oil"
+TypeId = "match-oil-derrick"
+Order = 6
+QuarterTurns = 2
+
+[node name="SouthEastOil" type="Node3D" parent="."]
+position = Vector3(59.5, 0, 49.5)
+script = ExtResource("object")
+ObjectId = "south-east-oil"
+TypeId = "match-oil-derrick"
+Order = 7
+QuarterTurns = 2

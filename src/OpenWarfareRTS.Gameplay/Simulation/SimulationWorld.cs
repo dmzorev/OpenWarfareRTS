@@ -73,6 +73,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         ArgumentNullException.ThrowIfNull(mechanics);
         if (!Enum.IsDefined(mechanics.ConstructionPayment)) throw new ArgumentException("Invalid construction payment policy.", nameof(mechanics));
         if (mechanics.FogVisibilityHoldTicks is < 0 or > 250) throw new ArgumentOutOfRangeException(nameof(mechanics.FogVisibilityHoldTicks));
+        if (!Enum.IsDefined(mechanics.RadarStyle)) throw new ArgumentException("Invalid radar style.", nameof(mechanics));
         if (!Enum.IsDefined(mechanics.FogMode)) throw new ArgumentException("Invalid fog mode.", nameof(mechanics));
         if (speedPerTick < 1 || speedPerTick > 1 << 20) throw new ArgumentOutOfRangeException(nameof(speedPerTick));
         _types = unitTypes.ToArray();
@@ -109,7 +110,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 if (mechanics.TerrainOccludesFog && navigationGrid is null)
                     throw new ArgumentException("Terrain fog requires a navigation grid.", nameof(navigationGrid));
                 _fog = new(width, depth, viewers, mechanics.FogCellSize!.Value, mechanics.OptimizeFogGroups, mechanics.FogMode,
-                    mechanics.FogVisibilityHoldTicks, mechanics.TerrainOccludesFog ? TerrainSight(navigationGrid!) : null);
+                    mechanics.FogVisibilityHoldTicks, mechanics.TerrainOccludesFog ? TerrainSight(navigationGrid!, mechanics.DownhillVision) : null);
             }
             // Trusted diagnostic worlds without observers do not maintain player knowledge.
             if (hasSensors && viewers.Length > 0) _sensors = new(_types, viewers);
@@ -263,8 +264,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         const string batchArgument = "commands";
         if (!Enum.IsDefined(command.Kind))
             throw new ArgumentException("Commands must have a known kind.", batchArgument);
-        if (command.Kind == CommandKind.AttackContact && (command.ContactId <= 0 || command.TargetEntity != default))
-            throw new ArgumentException("AttackContact requires a contact ID without an entity target.", batchArgument);
+        if (!command.HasValidContactTarget())
+            throw new ArgumentException("Invalid observation target.", batchArgument);
         if (command.Kind == CommandKind.SetStance && (!_stances.Contains((UnitStance)command.Amount) ||
             command.Queued || command.TargetEntity != default || command.Position != default))
             throw new ArgumentException("SetStance requires a known stance without a target or queue flag.", batchArgument);

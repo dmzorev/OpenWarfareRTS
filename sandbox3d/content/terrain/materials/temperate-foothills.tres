@@ -18,8 +18,14 @@ shader_parameter/gravel = ExtResource("scree")
 shader_parameter/ground_cover = ExtResource("grass")
 shader_parameter/cover_pattern = ExtResource("patches")
 shader_parameter/cover_density = 0.81
+shader_parameter/meadow_variation = 0.88
+shader_parameter/soil_variation = 0.55
+shader_parameter/slope_wash = 0.92
 shader_parameter/edge_warp = 0.36
 shader_parameter/relief_strength = 0.026
+shader_parameter/mineral_strength = 0.78
+shader_parameter/mineral_tint = Color(0.87, 0.77, 0.63, 1)
+shader_parameter/sediment = 0.76
 
 [resource]
 script = ExtResource("appearance")
@@ -30,4 +36,6 @@ CompactedGround = PackedStringArray("path")
 WornGround = PackedStringArray("worn")
 RockyCliffs = true
 RockSeed = 127
+Weathering = 0.88
 ScreeDensity = 14
+ScreeScale = 1.15

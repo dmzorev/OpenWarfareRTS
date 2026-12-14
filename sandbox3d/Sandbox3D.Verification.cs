@@ -1084,7 +1084,10 @@ public partial class Sandbox3D
         Check(_overlay.Marquee is null && _selection.Ids.SequenceEqual([_scout, _secondScout]),
             $"Marquee expected {_scout.Value}, {_secondScout.Value}, selected {string.Join(", ", _selection.Snapshot().Select(id => id.Value))}; rectangle {_overlay.Marquee}.");
         Press(Key.Escape);
-        Check(_selection.Count == 0, "Escape did not clear the selection.");
+        Check(MenuOpen && _session!.IsPaused, "Escape did not open the pause menu.");
+        Press(Key.Escape);
+        Check(!MenuOpen && _selection.Count == 2, "Closing the menu lost the selection.");
+        ChangeSelection([], SelectionChange.Replace);
         Press(Key.Key1);
         Check(_selection.Ids.SequenceEqual([_scout, _secondScout]), "Control group recall failed.");
         Press(Key.A, control: true);
@@ -1194,7 +1197,7 @@ public partial class Sandbox3D
         Press(Key.Key1);
         _cameraDistance = _baseCameraDistance;
         Press(Key.Space);
-        Press(Key.Escape);
+        ChangeSelection([], SelectionChange.Replace);
         var center = ViewRect.GetCenter();
         var rotation = _camera.RotationDegrees;
         var originalSide = _camera.Basis.Z with { Y = 0 };

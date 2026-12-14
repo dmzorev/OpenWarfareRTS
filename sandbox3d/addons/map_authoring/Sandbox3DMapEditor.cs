@@ -460,18 +460,24 @@ public partial class Sandbox3DMapEditor : EditorPlugin
                 throw new InvalidDataException("Профиль карты не назначил материал.");
             bool foothills = map.Id == "stone-gates" || root.SceneFilePath.EndsWith("/RidgeFoothills.tscn", StringComparison.Ordinal);
             bool hasCover = material.GetShaderParameter("cover_density").AsSingle() > 0;
-            if (hasCover != foothills || hasCover &&
-                (material.GetShaderParameter("ground_cover").AsGodotObject() is not Texture2D ||
-                 material.GetShaderParameter("cover_pattern").AsGodotObject() is not Texture2D))
-                throw new InvalidDataException("Проверьте профиль карты и текстуры травяного покрова.");
+            if (hasCover != foothills || material.GetShaderParameter("cover_pattern").AsGodotObject() is not Texture2D ||
+                hasCover && material.GetShaderParameter("ground_cover").AsGodotObject() is not Texture2D)
+                throw new InvalidDataException("Проверьте профиль карты, текстуры выветривания и травяного покрова.");
+            if (material.GetShaderParameter("rock_heights").AsGodotObject() is not ImageTexture heights ||
+                heights.GetWidth() != map.Grid.Width || heights.GetHeight() != map.Grid.Height ||
+                material.GetShaderParameter("rock_contact").AsGodotObject() is not ImageTexture contact ||
+                contact.GetWidth() is <= 0 or > 2048 || contact.GetHeight() is <= 0 or > 2048 ||
+                contact.GetWidth() * map.Grid.Height != contact.GetHeight() * map.Grid.Width)
+                throw new InvalidDataException("Проверьте карты высот и контактного затемнения скал.");
             var batches = ground.GetChildren().OfType<MultiMeshInstance3D>().ToArray();
             int chips = batches.Sum(node => node.Multimesh.InstanceCount);
             if (chips == 0 || batches.Length >= chips || batches.Any(node => node.Owner != null))
                 throw new InvalidDataException("Осыпь должна собираться временными группами MultiMesh.");
 
             var grid = map.Grid;
-            VerifyBeds(grid, profile.RockSeed);
-            if (map.Id == "stone-gates") VerifyValley(grid);
+            VerifyScree(map, profile, chips);
+            VerifyBeds(grid, profile);
+            if (map.Id == "stone-gates") VerifyValley(map);
             else VerifyPass(surface, grid);
 
             float sky = surface.Mesh.GetAabb().End.Y + 1;
@@ -510,28 +516,74 @@ public partial class Sandbox3DMapEditor : EditorPlugin
         finally { ground.Free(); }
     }
 
-    private static void VerifyBeds(NavigationGrid grid, int seed)
+    private static void VerifyScree(GameMap map, TerrainAppearance profile, int chips)
+    {
+        var grid = map.Grid;
+        var rocks = new TerrainRocks(grid, profile);
+        var scatter = rocks.BuildScree(map);
+        var repeat = rocks.BuildScree(map);
+        float size = grid.CellSize / (float)WorldPosition.UnitsPerCell;
+        float min = size, max = 0;
+        foreach (var (chunk, instances) in scatter)
+        {
+            if (!repeat.TryGetValue(chunk, out var other) || !instances.SequenceEqual(other))
+                throw new InvalidDataException("Положение обломков изменилось при повторной сборке.");
+            chips -= instances.Count;
+            foreach (var instance in instances)
+            {
+                var p = instance.Origin / size;
+                int x = (int)p.X, y = (int)p.Z;
+                int cell = grid.Index(new(x, y));
+                var rise = grid.SurfaceRiseAt(cell);
+                var slope = new Vector2(rise.X, rise.Y) / grid.CellSize;
+                float height = grid.SurfaceAt(cell).Elevation / (float)grid.CellSize + slope.Dot(new(p.X - x - .5f, p.Z - y - .5f));
+                if (!profile.Scree.Contains(map.VisualAt(x, y)) || grid.IsCliff(cell) ||
+                    slope.LengthSquared() > .25f * .25f || Math.Abs(height - p.Y) > .0001f)
+                    throw new InvalidDataException($"Обломок вне поверхности осыпи в ({x}, {y}).");
+                float radius = instance.Basis.X.Length();
+                min = Math.Min(min, radius);
+                max = Math.Max(max, radius);
+            }
+        }
+        if (chips != 0 || min <= 0 || max < 4 * min)
+            throw new InvalidDataException("Проверьте число и разброс размеров обломков в осыпи.");
+    }
+
+    private static void VerifyBeds(NavigationGrid grid, TerrainAppearance profile)
     {
         // Interior edges cancel in opposite directions, including at a join
         // emitted by separate cells. A changed profile on one side leaves a seam.
-        var rocks = new TerrainRocks(grid, seed);
+        var rocks = new TerrainRocks(grid, profile);
+        using var intact = new TerrainAppearance { RockSeed = profile.RockSeed };
+        var reference = new TerrainRocks(grid, intact);
         var edges = new Dictionary<(Vector3, Vector3), int>();
-        int connections = 0;
+        int connections = 0, faces = 0, intactFaces = 0;
         bool spansCells = false;
         for (int i = 0; i < grid.CellCount; i++)
         {
             if (!grid.IsCliff(i)) continue;
-            connections += rocks.BuildBeds(new(i % grid.Width, i / grid.Width), Face);
+            var cell = new Vector2I(i % grid.Width, i / grid.Width);
+            connections += rocks.BuildBeds(cell, Face);
+            reference.BuildBeds(cell, CountIntact);
             spansCells |= edges.Count > 0;
         }
         if (!spansCells) throw new InvalidDataException("Скальные пласты не продолжаются между клетками.");
         if (edges.Count != 0)
             throw new InvalidDataException($"В скальных пластах осталось незамкнутых рёбер {edges.Count}. Первый стык {edges.First().Key}.");
-        GD.Print($"OPENRTS_BEDS: spans={connections / 2}");
+        // A lightly weathered short ridge can have no fissures for some seeds.
+        if (profile.Weathering >= .5f && faces <= intactFaces)
+            throw new InvalidDataException("Выветривание не сформировало трещин в скальных пластах.");
+        GD.Print($"OPENRTS_BEDS: spans={connections / 2} faces={faces} intact={intactFaces}");
+
+        void CountIntact(Vector3 a, Vector3 b, Vector3 c, Color tint)
+        {
+            if (a != b && b != c && c != a) intactFaces++;
+        }
 
         void Face(Vector3 a, Vector3 b, Vector3 c, Color tint)
         {
             if (a == b || b == c || c == a) return;
+            faces++;
             Edge(a, b);
             Edge(b, c);
             Edge(c, a);
@@ -567,11 +619,21 @@ public partial class Sandbox3DMapEditor : EditorPlugin
         }
     }
 
-    private static void VerifyValley(NavigationGrid grid)
+    private static void VerifyValley(GameMap map)
     {
-        int start = grid.Index(new(10, 25));
+        var grid = map.Grid;
+        int start = grid.CellAt(map.StartPosition("west")), end = grid.CellAt(map.StartPosition("east"));
         var navigator = new GridNavigator(grid);
-        navigator.Prepare([start]);
+        navigator.Prepare([start, end]);
+        // A shortest route between bases must cross the floor of the central canyon.
+        if (!navigator.TryDistance(start, end, out int shortest) || shortest < 0 ||
+            !Enumerable.Range(22, 7).Any(y =>
+            {
+                int cell = grid.Index(new(grid.Width / 2, y));
+                return navigator.TryDistance(start, cell, out int west) && west >= 0 &&
+                    navigator.TryDistance(end, cell, out int east) && east >= 0 && west + east == shortest;
+            }))
+            throw new InvalidDataException("Кратчайший путь между базами должен идти по дну каньона.");
         int size = grid.CellSize, reachable = 0;
         for (int i = 0; i < grid.CellCount; i++)
         {
@@ -583,7 +645,7 @@ public partial class Sandbox3DMapEditor : EditorPlugin
             if (x + 1 < grid.Width) CheckEdge(i, i + 1, (x + 1) * size, y * size, 0, size);
             if (y + 1 < grid.Height) CheckEdge(i, i + grid.Width, x * size, (y + 1) * size, size, 0);
         }
-        GD.Print($"OPENRTS_STONE_GATES: reachable={reachable} cliffs={grid.CellCount - reachable}");
+        GD.Print($"OPENRTS_STONE_GATES: reachable={reachable} cliffs={grid.CellCount - reachable} shortest={shortest}");
 
         void CheckEdge(int a, int b, int x, int y, int dx, int dy)
         {

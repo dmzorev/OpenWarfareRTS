@@ -6,9 +6,9 @@ using OpenWarfareRTS.Core.Presentation;
 namespace OpenWarfareRTS.Godot.Controls;
 
 internal readonly record struct ActionRecipient(EntityPose Pose, WeaponPose? Mount, WeaponDefinition? Weapon,
-    long CooldownUntil = 0, int CooldownTicks = 0)
+    long CooldownUntil = 0, int CooldownTicks = 0, bool AutoAction = false)
 {
-    public bool Automatic => Mount?.AutoCast ?? Pose.Supply.Automatic;
+    public bool Automatic => Mount?.AutoCast ?? AutoAction;
     public long ReadyTick => Mount?.ReadyTick ?? CooldownUntil;
     public int Recovery => Weapon?.CooldownTicks ?? CooldownTicks;
     // Order.Kind can retain a finished ability. Only an active guide with an ability slot blocks another cast.
@@ -56,7 +56,13 @@ internal sealed class ActionAvailability
             var ability = type.Abilities[i];
             if (ability.Id != id) continue;
             if (ability.Kind != AbilityKind.Weapon)
-                return new(actor, null, null, _cooldowns.GetValueOrDefault((actor.Id, i)), ability.CooldownTicks);
+                return new(actor, null, null, _cooldowns.GetValueOrDefault((actor.Id, i)), ability.CooldownTicks,
+                    ability.Kind switch
+                    {
+                        AbilityKind.Build => actor.AutoBuild,
+                        AbilityKind.Harvest => actor.Supply.Automatic,
+                        _ => false
+                    });
             if (actor.TerrainStranded || type.Economy?.DisableWeapons == true && LowPower(actor.Presentation.Owner) ||
                 Mounted(type, actor, ability) is not { } mount ||
                 !type.MountEnabled(mount.Mount, actor.Upgrade, actor.Submergence.Depth >= 0.75f)) return null;

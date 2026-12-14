@@ -1,4 +1,6 @@
 using Godot;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Presentation;
 using OpenWarfareRTS.Core.Visibility;
 using OpenWarfareRTS.Godot.Rendering;
 
@@ -28,8 +30,8 @@ public partial class RtsOverlay : Control
     public List<(Rect2 Bounds, float Fraction)> HealthBars { get; } = [];
     public List<(Rect2 Bounds, float Fraction)> UpgradeBars { get; } = [];
     public List<(Rect2 Bounds, float Fraction, Color Color)> CaptureBars { get; } = [];
+    public Func<uint, Color> TeamColor { get; init; } = TerminalStyle.TeamColor;
     public Texture2D? RadarAtlas { get; set; }
-    public ContactDisplayStyle RadarStyle { get; set; } = ContactDisplayStyle.BuildingModels;
     public List<(ContactKnowledge Contact, Vector2 Position)> RadarContacts { get; } = [];
     private sealed record CursorStyle(Color Color, float Radius, SpriteFrames? Frames, string Sequence, Vector2 Hotspot, RtsCursor Symbol);
     private readonly System.Collections.Generic.Dictionary<string, CursorStyle> _custom = new(StringComparer.Ordinal);
@@ -73,6 +75,110 @@ public partial class RtsOverlay : Control
         QueueRedraw();
     }
 
+    internal void UpdateRadarContacts(ReadOnlySpan<ContactPose> contacts, Camera3D camera, Rect2 field,
+        List<ContactPose>? identifiedInView = null)
+    {
+        RadarContacts.Clear();
+        identifiedInView?.Clear();
+        foreach (var pose in contacts)
+        {
+            var contact = pose.Knowledge;
+            var p = contact.Position;
+            var center = new Vector3(p.X, p.Elevation, p.Y) / WorldPosition.UnitsPerCell;
+            if (camera.IsPositionBehind(center)) continue;
+            var point = camera.UnprojectPosition(center);
+            if (!field.HasPoint(point)) continue;
+            RadarContacts.Add((contact, point));
+            if (contact.ShowsModel) identifiedInView?.Add(pose);
+        }
+    }
+
+    // The original atlas has five slots. These silhouettes also work at minimap scale.
+    internal static bool DrawRadarSymbol(CanvasItem canvas, Vector2 center, ContactClass kind, Color color, float r)
+    {
+        if (kind < ContactClass.Ship) return false;
+        Vector2 At(float x, float y) => center + new Vector2(x, y) * r;
+        float width = Mathf.Max(1.3f, r * 0.18f);
+        canvas.DrawCircle(center, r + 1, new Color("#0a121ada"));
+        switch (kind)
+        {
+            case ContactClass.UnknownAir:
+                canvas.DrawPolyline([At(-0.75f, 0.4f), At(0, -0.5f), At(0.75f, 0.4f)], color, width, true);
+                break;
+            case ContactClass.Ship:
+                canvas.DrawColoredPolygon([At(-1, 0), At(1, 0), At(0.55f, 0.55f), At(-0.55f, 0.55f)], color);
+                canvas.DrawLine(At(-0.4f, -0.24f), At(0.4f, -0.24f), color, width, true);
+                canvas.DrawLine(center, At(0, -0.75f), color, width, true);
+                break;
+            case ContactClass.AirDrone:
+                for (int x = -1; x <= 1; x += 2)
+                for (int y = -1; y <= 1; y += 2)
+                {
+                    var rotor = At(x * 0.52f, y * 0.52f);
+                    canvas.DrawLine(center, rotor, color, width, true);
+                    canvas.DrawCircle(rotor, r * 0.24f, color);
+                }
+                break;
+            case ContactClass.Helicopter:
+                canvas.DrawLine(At(-0.84f, -0.45f), At(0.84f, -0.45f), color, width, true);
+                canvas.DrawLine(At(0, -0.45f), At(0, 0.85f), color, width, true);
+                canvas.DrawLine(At(-0.32f, 0.75f), At(0.32f, 0.75f), color, width, true);
+                canvas.DrawCircle(center, r * 0.31f, color);
+                break;
+            case ContactClass.Plane:
+                canvas.DrawColoredPolygon([At(0, -1), At(0.95f, 0.6f), At(0, 0.22f), At(-0.95f, 0.6f)], color);
+                canvas.DrawLine(center, At(0, 0.88f), color, width, true);
+                break;
+        }
+        return true;
+    }
+
+    internal ContactKnowledge? PickRadarContact(Vector2 pixel)
+    {
+        ContactKnowledge? picked = null;
+        float best = 22 * 22;
+        foreach (var (contact, position) in RadarContacts)
+        {
+            if (contact.OrderId <= 0) continue;
+            float distance = pixel.DistanceSquaredTo(position);
+            if (distance >= best || contact.Class == ContactClass.Munition && distance > 12 * 12) continue;
+            best = distance;
+            picked = contact;
+        }
+        return picked;
+    }
+
+    internal void ClearBars()
+    {
+        HealthBars.Clear();
+        UpgradeBars.Clear();
+        CaptureBars.Clear();
+    }
+
+    internal static bool ShowHealth(in EntityPose pose, UnitDefinition type, bool selected, bool showAll) =>
+        pose.Health > 0 && (selected || showAll || pose.Health < type.MaxHealth);
+
+    internal static bool HasProgress(in EntityPose pose) =>
+        pose.Upgrade.Active || pose.Capture is { Progress: > 0, Duration: > 0 };
+
+    internal void AddBars(in EntityPose pose, UnitDefinition type, Vector2 point, Rect2 field, bool health, Color captureColor)
+    {
+        float width = type.Footprint is null ? 26 : 44;
+        var rect = new Rect2(point.X - width / 2, point.Y - 10, width, 5);
+        if (health)
+        {
+            if (field.Encloses(rect)) HealthBars.Add((rect, Mathf.Clamp(pose.Health / (float)type.MaxHealth, 0, 1)));
+            rect.Position += new Vector2(0, -6);
+        }
+        if (pose.Upgrade.Active)
+        {
+            if (field.Encloses(rect)) UpgradeBars.Add((rect, pose.Upgrade.Work / (float)pose.Upgrade.Required));
+            rect.Position += new Vector2(0, -6);
+        }
+        if (pose.Capture is { Progress: > 0, Duration: > 0 } && field.Encloses(rect))
+            CaptureBars.Add((rect, Mathf.Clamp(pose.Capture.Progress / (float)pose.Capture.Duration, 0, 1), captureColor));
+    }
+
     private void DrawProgressBar(Rect2 bounds, float fraction, Color color)
     {
         WorldAnnotations.DrawRect(bounds, new Color("#101710"));
@@ -86,9 +192,16 @@ public partial class RtsOverlay : Control
         var world = WorldAnnotations;
         Orders.Draw(world);
         for (int i = 0; i < FieldRingCount; i++)
-            for (int segment = 1; segment < FieldRings[i].Points.Length; segment++)
-                if (FieldBounds.HasPoint(FieldRings[i].Points[segment - 1]) && FieldBounds.HasPoint(FieldRings[i].Points[segment]))
-                    world.DrawLine(FieldRings[i].Points[segment - 1], FieldRings[i].Points[segment], FieldRings[i].Color, 1.5f, true);
+        {
+            var (points, color) = FieldRings[i];
+            int start = 0;
+            for (int end = 0; end <= points.Length; end++)
+            {
+                if (end < points.Length && FieldBounds.HasPoint(points[end])) continue;
+                if (end - start >= 2) world.DrawPolyline(points.AsSpan(start, end - start), color, 1.5f, true);
+                start = end + 1;
+            }
+        }
         if (RadarAtlas is { } atlas)
         {
             float tile = atlas.GetWidth() / 5f;
@@ -96,7 +209,7 @@ public partial class RtsOverlay : Control
             {
                 if (contact.Class == ContactClass.Munition)
                 {
-                    var tint = new Color("#9de2ff");
+                    var tint = contact.Team is uint owner ? TeamColor(owner) : new Color("#9de2ff");
                     world.DrawArc(position, 11, 0, Mathf.Tau, 24, tint, 1, true);
                     world.DrawColoredPolygon([position + new Vector2(-3, -6), position + new Vector2(3, -6),
                         position + new Vector2(6, -4), position + new Vector2(3, 0), position + new Vector2(2, 4),
@@ -106,7 +219,19 @@ public partial class RtsOverlay : Control
                         world.DrawLine(position + axis * 8, position + axis * 13, tint, 1, true);
                     continue;
                 }
-                if (ContactDisplay.ShowsModel(contact, RadarStyle)) continue;
+                bool model = contact.ShowsModel;
+                var color = contact.Team is uint team ? TeamColor(team) : new Color("#ffcc6e");
+                if (model || contact.Class < ContactClass.Ship)
+                {
+                    if (contact.Team.HasValue)
+                        world.DrawArc(position, 19, 0, Mathf.Tau, 32, color, 3, true);
+                    if (model) continue;
+                }
+                else
+                {
+                    DrawRadarSymbol(world, position, contact.Class, color, 16);
+                    continue;
+                }
                 const float size = 44;
                 var center = position;
                 var region = new Rect2((int)contact.Class * tile, (atlas.GetHeight() - tile) / 2, tile, tile);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using OpenWarfareRTS.Core.Visibility;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Network;
@@ -19,6 +20,8 @@ public sealed partial class MatchSetupScreen : CanvasLayer
     private readonly SpinBox _delay = new() { Name = "NetworkDelay", MinValue = 1, MaxValue = 16, Value = 6 };
     private readonly OptionButton _maps = new() { Name = "Maps" }, _modes = new() { Name = "Modes" }, _count = new() { Name = "PlayerCount" };
     private readonly OptionButton _fog = new() { Name = "Fog" };
+    private OptionButton _radarStyle = null!;
+    private readonly CheckButton _coloredRadar = OpenWarfareRTS.Godot.Controls.MatchMenu.RadarOption();
     private OptionButton? _fogStyle;
     private readonly OptionButton _speed = new() { Name = "GameSpeed" };
     private readonly CheckButton _opponent = new() { Name = "AiOpponent", Text = "Играть против ИИ" };
@@ -61,7 +64,8 @@ public sealed partial class MatchSetupScreen : CanvasLayer
     public SlotController[] Controllers => _seats.Select(s => s.Controller).ToArray();
     public OpenWarfareRTS.Core.Visibility.FogMode SelectedFog => (OpenWarfareRTS.Core.Visibility.FogMode)_fog.Selected;
     public MatchSetupOptions Options => new MatchSetupOptions(CurrentMap.Id, _modeChoices[_modes.Selected].Set.Id, _fog.Selected, (int)_delay.Value,
-        new[] { 15, 25, 40 }[_speed.Selected], _seats.Take(RecipeSeatCount).ToArray(), _simulationSpeed, _retentionTicks, ColorSeed: _colorSeed)
+        new[] { 15, 25, 40 }[_speed.Selected], _seats.Take(RecipeSeatCount).ToArray(), _simulationSpeed, _retentionTicks, ColorSeed: _colorSeed, ColoredRadar: _coloredRadar.ButtonPressed,
+        RadarStyle: (ContactDisplayStyle)_radarStyle.Selected)
         .Bind(CurrentMap, _modeChoices[_modes.Selected].Set);
     private GameMap CurrentMap => _mapChoices[_maps.Selected].Map;
     private int Capacity => Math.Min(NetworkMode == 0 ? MapScenario.MaximumPlayers : NetworkCapacity, CurrentMap.Slots.Count);
@@ -130,6 +134,7 @@ public sealed partial class MatchSetupScreen : CanvasLayer
         };
         _network.ItemSelected += _ => { ShowPage("lobby"); RefreshControls(); };
         _modes.ItemSelected += _ => { if (_modeChoices[_modes.Selected].Set.Id != "supply") for (int i = 1; i < _seats.Length; i++) if (_seats[i].Controller == SlotController.Ai) SetSeatController(i, SlotController.Human); RebuildPlayers(); Changed(); };
+        _coloredRadar.Toggled += _ => Changed();
         _fog.ItemSelected += _ => { RefreshControls(); Changed(); }; _speed.ItemSelected += _ => Changed(); _delay.ValueChanged += _ => Changed();
         _networkAi.ValueChanged += value => { for (int i = 1; i < Capacity; i++) SetSeatController(i, i >= Capacity - (int)value ? SlotController.Ai : SlotController.Human); RebuildPlayers(); Changed(); };
         _opponent.Toggled += enabled => { SetSeatController(1, enabled ? SlotController.Ai : SlotController.Human); RebuildPlayers(); };
@@ -248,7 +253,7 @@ public sealed partial class MatchSetupScreen : CanvasLayer
         _opponent.Disabled = NetworkMode != 0 || _modeChoices[_modes.Selected].Set.Id != "supply";
         _opponent.SetPressedNoSignal(_seats[1].Controller == SlotController.Ai);
         _title.Text = NetworkMode == 0 ? "Skirmish" : NetworkMode == 1 ? "Лобби · Host" : NetworkPlayer == 0 ? "Лобби · Зритель" : "Лобби · Игрок " + NetworkPlayer;
-        _maps.Disabled = _modes.Disabled = _count.Disabled = _fog.Disabled = _speed.Disabled = _mapButton.Disabled = !Editable;
+        _maps.Disabled = _modes.Disabled = _count.Disabled = _fog.Disabled = _coloredRadar.Disabled = _radarStyle.Disabled = _speed.Disabled = _mapButton.Disabled = !Editable;
         _delay.Editable = Editable;
         if (_fogStyle is not null) _fogStyle.Disabled = _fog.Selected == 2;
         for (int i = 0; i < _roles.Count; i++)
@@ -279,6 +284,8 @@ public sealed partial class MatchSetupScreen : CanvasLayer
             if (map < 0 || mode < 0) throw new ArgumentException("Карта или стартовый набор не установлены.");
             bool changedMap = _maps.Selected != map; _maps.Select(map); _modes.Select(mode);
             if (changedMap) SelectMap();
+            _coloredRadar.SetPressedNoSignal(options.ColoredRadar);
+            _radarStyle.Select((int)(options.RadarStyle ?? ContactDisplayStyle.BuildingModels));
             _fog.Select(options.Fog); _delay.Value = options.Delay; _speed.Select(Array.IndexOf(new[] { 15, 25, 40 }, options.TickRate));
             Array.Copy(options.Seats, _seats, options.Seats.Length);
             for (int i = options.Seats.Length; i < _seats.Length; i++)

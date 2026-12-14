@@ -335,7 +335,7 @@ internal sealed class TerrainSurface
         return new(bounds.Grow(1f / WorldPosition.UnitsPerCell), start, end);
     }
 
-    private static bool IntersectsRay(Aabb bounds, Vector3 origin, Vector3 direction)
+    internal static bool IntersectsRay(Aabb bounds, Vector3 origin, Vector3 direction)
     {
         double enter = 0, exit = double.PositiveInfinity;
         var min = bounds.Position;

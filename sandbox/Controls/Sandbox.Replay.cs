@@ -143,7 +143,7 @@ public partial class Sandbox
         else if (key == Key.N) replay.StepOnce();
         else if (key is Key.Equal or Key.Plus or Key.KpAdd or Key.Minus or Key.KpSubtract)
             replay.SetPlayback(Math.Clamp(replay.PlaybackSpeed * (key is Key.Minus or Key.KpSubtract ? .5 : 2), .125, 8), replay.IsPaused);
-        else if (key is Key.Escape or Key.F10 or Key.F11 or Key.F12 or Key.F8 or Key.F9 or Key.F7) return false;
+        else if (key is Key.Escape or Key.F10 or Key.F11 or Key.F12 or Key.F8 or Key.F9) return false;
         return true;
     }
 }

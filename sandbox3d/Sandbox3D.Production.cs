@@ -23,16 +23,19 @@ public partial class Sandbox3D
     }
 
     // One static preview per requested product type, shared by the catalogue and queue.
-    private readonly Dictionary<int, Texture2D> _productIcons = [];
+    private readonly Dictionary<int, UnitPortrait> _productIcons = [];
 
     private Texture2D ProductIcon(int type)
     {
-        if (_productIcons.TryGetValue(type, out var texture)) return texture;
-        var portrait = new UnitPortrait();
-        _hud.Root.AddChild(portrait.View);
-        portrait.Show(_models[type].Scene);
+        if (!_productIcons.TryGetValue(type, out var portrait))
+        {
+            portrait = new UnitPortrait(PaintModel);
+            _hud.Root.AddChild(portrait.View);
+            _productIcons.Add(type, portrait);
+        }
+        portrait.Show(_models[type].Scene, TerminalStyle.TeamColor(_player));
         portrait.View.Hide();
-        return _productIcons[type] = portrait.View.Texture;
+        return portrait.View.Texture;
     }
 
     private bool BrowsingProducer(EntityId id) =>
@@ -112,9 +115,9 @@ public partial class Sandbox3D
             button.Text = $"{label}\n{(ready ? "✓" : required is not null ? "закрыто" : price)}";
             button.Modulate = armed ? TerminalHud.ActiveColor : Colors.White;
             button.TooltipText = required is not null ? $"Требуется {required}" : ready
-                ? "ЛКМ — разместить готовое здание. [ / ] — поворот."
+                ? "ЛКМ — разместить. Потяните ЛКМ или нажмите [ / ] для поворота."
                 : recipe.OnSite
-                ? "Выбрать площадку. [ / ] — поворот. Shift — поставить проект в очередь."
+                ? "Выбрать площадку. Потяните ЛКМ или нажмите [ / ] для поворота. Shift — в очередь."
                 : "ЛКМ — один заказ. Shift — до пяти. ПКМ — заказ с повтором.";
             button.TooltipText = card.Binding.Label + "\n" + button.TooltipText;
             button.Disabled = armed || !(ready || recipients.Any(actor => CanOrderProduct(actor, recipe)));

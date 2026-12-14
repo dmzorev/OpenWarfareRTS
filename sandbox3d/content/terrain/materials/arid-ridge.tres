@@ -6,6 +6,7 @@
 [ext_resource type="Texture2D" path="res://content/terrain/materials/layered-rock.png" id="rock"]
 [ext_resource type="Texture2D" path="res://content/terrain/materials/rock-cap.png" id="cap"]
 [ext_resource type="Texture2D" path="res://content/terrain/materials/scree.png" id="scree"]
+[ext_resource type="Texture2D" path="res://content/terrain/materials/pasture.png" id="patches"]
 
 [sub_resource type="ShaderMaterial" id="material"]
 shader = ExtResource("shader")
@@ -13,6 +14,12 @@ shader_parameter/soil = ExtResource("soil")
 shader_parameter/stone = ExtResource("rock")
 shader_parameter/rock_cap = ExtResource("cap")
 shader_parameter/gravel = ExtResource("scree")
+shader_parameter/cover_pattern = ExtResource("patches")
+shader_parameter/soil_variation = 0.92
+shader_parameter/slope_wash = 0.67
+shader_parameter/mineral_strength = 0.56
+shader_parameter/mineral_tint = Color(0.88, 0.76, 0.66, 1)
+shader_parameter/sediment = 0.84
 
 [resource]
 script = ExtResource("appearance")
@@ -22,4 +29,6 @@ Scree = PackedStringArray("scree")
 CompactedGround = PackedStringArray("path")
 RockyCliffs = true
 RockSeed = 127
+Weathering = 0.68
 ScreeDensity = 14
+ScreeScale = 0.95

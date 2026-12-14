@@ -2,11 +2,13 @@
 
 import argparse
 from itertools import accumulate
-from math import cos, sin
+from math import cos, hypot, sin
 from pathlib import Path
 
-W, H = 80, 56
-CELLS = [(x, y) for y in range(H) for x in range(W)]
+# Keep the original canyon coordinates for contours, paint and all eleven passes.
+# Translate to positive map coordinates only when writing the strokes.
+W, H, MARGIN = 80, 56, 8
+CELLS = [(x, y) for y in range(H) for x in range(-MARGIN, W + MARGIN)]
 SIDE = [(1, 0), (0, 1), (-1, 0), (0, -1)]
 
 
@@ -27,21 +29,33 @@ def region(x, y):
     d = valley(u) - v
     north = d > 0
     mouth = 3.65 + .61 * cos(.37 * u) + 5.6 * ease((abs(u - 39) - 16) / 10)
-    if abs(d) < mouth or (v > 22 and 39 < u < 49 and north):
+    # Round off the spur opposite the ramp so vehicles can turn on the canyon floor.
+    if abs(d) < mouth or (v > 22 and 39 < u < 49 and north) or (51 < x < 54 and 26 < y < 28):
         return 0
     if north:
         gully = u - 38 - 3.3 * sin(.31 * v + .7) - 1.4 * cos(.69 * v)
         bend = 1.3 * ease((5 - abs(v - 13)) / 4) if gully > 0 else 1.45 * ease((5 - abs(v - 17)) / 3)
         if abs(gully) < 3.27 + bend + .92 * ease((v - 12) / 10):
             return 6
+        # Leave room to turn east at the head of the canyon ramp and pass
+        # under the north-eastern summit without descending into the basin.
+        if (60 < x < 66 and y < 12) or (49 < x < 60 and 13 < y < 17):
+            return 1
         if u < 10 + 2.35 * sin(v * .43) + .40 * v or u > 69 + 3 * cos(v * .41) - .24 * v:
             return 0
         if gully < 0 and v < 12 + 2.8 * cos(u * .4) and u > 20 + 1.8 * sin(.36 * v):
             return 2
-        if gully > 0 and v < 10 + .42 * (u - 46) + 2.8 * cos(.58 * u) and u < 62 - .3 * v:
+        if gully > 0 and v < 10 + .42 * (u - 46) + 2.8 * cos(.58 * u) and u < 58 - .12 * v:
             return 3
         return 1
     gully = u - 48 - 3.9 * sin(.235 * v - .65)
+    # Round the western ramp landing into the south-west shelf, cutting
+    # back the toe of the summit just enough for the turn between cliffs.
+    if 39 < y < 46 and 60 < x + y < 69:
+        return 1
+    # Keep both intermediate landings clear of the southern gorge.
+    if (27 < x < 38 and 34 < y < 38) or (55 < x < 60 and 35 < y < 40):
+        return 1
     if abs(gully) < 3.5 + .65 * sin(v * .37) + 1.3 * ease((42 - v) / 8):
         return 7
     if u < 11 + 4 * sin(v * .34) + .26 * (H - v) or u > 70 + 3.4 * sin(v * .45) - .32 * (H - v):
@@ -59,11 +73,30 @@ def floor_at(x, y):
             + .58 * ease((16 - y) / 9) + .65 * ease((y - 43) / 10))
 
 
+# Flat 3x3 summit sites. The transverse coordinates at the ramp exits
+# must stay intact, or the shared edges at the upper landings would split.
+SUMMITS = {2: (26, 3), 3: (49, 2), 4: (31, 51), 5: (51, 49)}
+
+
+def terrace(t, center, right):
+    offset = t - center - .5
+    shoulder = 3 if offset < 0 else right
+    return t - offset * ease(1 - (abs(offset) - 1.5) / shoulder)
+
+
 def level_at(region, x, y):
     # Separable height profiles give every walkable cell an exact plane.
-    h = floor_at(x, y)
     if not region:
-        return h
+        # Both ends of the canyon open into level, buildable basins.
+        return floor_at(x, 27)
+    if region == 1:
+        # Follow the same crossfall on both sides of the northern passes.
+        y = max(y, 16)
+    if region in SUMMITS:
+        cx, cy = SUMMITS[region]
+        x = terrace(x, cx, right=1 if region in (2, 5) else 2)
+        y = terrace(y, cy, right=1 if region == 3 else 3)
+    h = floor_at(x, y)
     if region == 6:
         return h + 2.42 * ease((17 - y) / 17)
     if region == 7:
@@ -178,20 +211,19 @@ ramp(10, 6, 1, 0, 0, 1,
      [(1, 5), (1, 4), (0, 4), (-1, 4), (-2, 4), (-2, 3), (-2, 4), (-2, 5)],
      [1, 2, 3, 4, 3, 2, 2, 1])
 ramp(15, 15, 1, 0, 0, 1,
-     [(0, 5), (0, 4), (1, 4), (2, 4), (2, 4), (1, 4), (0, 4), (-1, 5)],
+     [(0, 5), (0, 4), (1, 4), (1, 5), (1, 5), (0, 5), (0, 5), (-1, 6)],
      [1, 2, 2, 3, 4, 4, 3, 1])
-ramp(29, 16, 0, -1, 1, 2,
-     [(-1, 5), (-1, 4), (-2, 4), (-3, 4), (-3, 4), (-3, 5),
-      (-2, 5), (-1, 5), (0, 4), (0, 4), (0, 4)],
-     [2, 3, 5, 6, 5, 3, 3, 5, 6, 4, 2])
+ramp(29, 15, 0, -1, 1, 2,
+     [(-1, 4), (-2, 5), (-3, 6), (-3, 6), (-3, 5), (-2, 5), (-2, 6), (-1, 5), (0, 4), (0, 4)],
+     [2, 3, 5, 6, 5, 3, 5, 6, 4, 2])
 ramp(71, 12, -1, 0, 0, 1,
-     [(-1, 5), (0, 5), (1, 5), (2, 4), (2, 4), (1, 4), (0, 4), (-1, 5), (-2, 5)],
+     [(-1, 5), (0, 5), (0, 6), (0, 6), (1, 5), (1, 4), (0, 5), (-1, 5), (-2, 6)],
      [1, 2, 3, 3, 2, 2, 2, 2, 1])
 ramp(45, 23, 0, -1, 0, 1,
-     [(2, 5), (2, 4), (2, 3), (1, 4), (0, 4), (-1, 4), (-1, 3)],
+     [(1, 5), (1, 5), (1, 5), (0, 6), (-1, 6), (-1, 5), (-1, 5)],
      [1, 3, 4, 3, 2, 2, 1])
 ramp(61, 1, -1, 0, 1, 3,
-     [(-1, 4), (-1, 5), (0, 4), (1, 4), (1, 4), (0, 4), (-1, 4), (-1, 4), (-1, 4)],
+     [(-1, 5), (-1, 5), (0, 4), (0, 5), (0, 5), (0, 4), (-1, 5), (-1, 4), (-1, 4)],
      [2, 3, 5, 6, 4, 4, 5, 4, 2])
 
 # Southern passes, including two flights around the central shoulder.
@@ -199,16 +231,16 @@ ramp(13, 34, 1, 0, 0, 1,
      [(-2, 6), (-2, 6), (-1, 6), (0, 6), (1, 5), (1, 5), (1, 5), (0, 6), (0, 6), (-1, 6)],
      [1, 2, 3, 4, 4, 3, 2, 2, 2, 1])
 ramp(30, 28, 0, 1, 0, 1,
-     [(2, 5), (1, 5), (0, 5), (-1, 5), (-1, 4), (0, 4), (1, 4)],
-     [1, 2, 3, 2, 3, 4, 2])
-ramp(35, 36, 0, 1, 1, 4,
-     [(-2, 5), (-2, 4), (-1, 4), (0, 4), (1, 4), (2, 4), (2, 4), (1, 5), (0, 5)],
-     [1, 2, 4, 5, 4, 3, 3, 2, 1])
+     [(2, 5), (1, 4), (0, 5), (-1, 5), (-1, 4), (0, 5)],
+     [1, 2, 3, 3, 4, 2])
+ramp(35, 37, 0, 1, 1, 4,
+     [(-2, 5), (-1, 5), (-1, 6), (0, 5), (1, 5), (2, 4), (1, 5), (0, 5)],
+     [1, 3, 5, 4, 3, 3, 2, 1])
 ramp(69, 39, -1, 0, 0, 1,
-     [(1, 5), (1, 4), (0, 4), (-1, 4), (-2, 4), (-3, 4), (-4, 5)],
+     [(1, 5), (0, 5), (-1, 5), (-1, 5), (-2, 5), (-3, 5), (-4, 6)],
      [2, 4, 5, 4, 4, 3, 1])
 ramp(56, 39, 0, 1, 1, 5,
-     [(0, 4), (0, 3), (-1, 4), (-2, 4), (-2, 3), (-2, 4), (-1, 4), (-1, 4)],
+     [(0, 4), (-1, 4), (-2, 5), (-2, 5), (-2, 4), (-2, 4), (-2, 5), (-2, 5)],
      [1, 2, 3, 3, 3, 2, 2, 1])
 
 
@@ -235,29 +267,79 @@ cliffs.update(pockets)
 
 
 def validate():
+    occupied = set()
+    for r, (x, y) in SUMMITS.items():
+        pad = {(x + i, y + j) for i in (-1, 0, 1) for j in (-1, 0, 1)}
+        if not pad <= walk or any(regions[p] != r or planes[p][1:] != (0, 0) for p in pad):
+            raise ValueError(f'No level oil site on summit {r}')
+        occupied.update(pad)
+    for x in (-MARGIN, W + MARGIN - 16):
+        for y in (0, H - 16):
+            corner = {(x + i, y + j) for i in range(16) for j in range(16)}
+            if not corner <= walk or any(planes[p] != (0, 0, 0) for p in corner):
+                raise ValueError(f'No level construction area at {(x, y)}')
     for p in walk:
         for q in neighbors(p):
             if q in walk and edge(p, q) != edge(q, p):
                 raise ValueError(f'Height discontinuity at {p} / {q}')
-    def clearance(size):
-        clear = {(x, y) for x, y in walk if all(
-            (x + dx, y + dy) in walk for dx in range(size) for dy in range(size))}
+
+    def clearance(size, allowed):
+        clear = {(x, y) for x, y in allowed if all(
+            (x + dx, y + dy) in allowed for dx in range(size) for dy in range(size))}
         return flood(clear, (9, 24))
 
     # Check the whole ascent including the narrowest turn with a 2x2 footprint.
-    reachable = clearance(2)
+    reachable = clearance(2, walk)
     covered = {(x + dx, y + dy) for x, y in reachable for dx in range(2) for dy in range(2)}
     if not ramps <= covered:
         raise ValueError(f'Unreachable ramp cells: {sorted(ramps - covered)}')
-    # A 3x3 footprint must fit from the western plain to all three exits.
-    reachable = clearance(3)
-    for target in ((68, 29), (39, 0), (46, H - 3)):
+    # A 3x3 footprint must fit from the western plain to the exits and south-west shelf.
+    reachable = clearance(3, walk - occupied)
+    # Exclude the open eastern lowland as a bypass of the upper shelf.
+    crossing = flood({p for p in reachable if p[0] < 51 or p[1] < 17}, (44, 24))
+    if (80, 7) not in crossing:
+        raise ValueError('Narrow turn on the high route to the north-east mine')
+    for target in ((68, 29), (39, 0), (46, H - 3), (15, 49)):
         if target not in reachable:
             raise ValueError(f'Narrow passage towards {target}')
+    # A large engineer needs a clear 3x3 neighbourhood beside the occupied site.
+    for x, y in SUMMITS.values():
+        if not any((x - 1 + dx * 3, y - 1 + dy * 3) in reachable for dx, dy in SIDE):
+            raise ValueError(f'No approach to oil site at {(x, y)}')
 
 
 def exposure(x, y):
     return sin(x * .69 + y * .48) + .57 * sin(x * .35 - y * .92) + .35 * cos(1.7 * x - y * .81)
+
+
+# A worn fork runs from each canyon mouth to the loading sides of both mines.
+# Trail coordinates are measured from the expanded map's north-west corner.
+FORK = [
+    [(13, 24), (10, 21), (9, 15), (6, 12), (5, 7)],
+    [(13, 24), (10, 29), (11, 34), (8, 39), (8, 44), (5, 48)],
+]
+TRAILS = FORK + [[(W + 2 * MARGIN - 1 - x, H - 1 - y) for x, y in branch] for branch in FORK]
+TRAILS.append([(13, 24), (17, 24), (22, 26), (27, 26), (32, 23), (38, 24), (44, 26), (48, 26),
+               (52, 25), (64, 25), (68, 26), (72, 29), (78, 31), (82, 31)])
+SHELF_TRAIL = [
+    [(54, 17), (55, 14), (58, 13), (62, 15), (67, 14), (71, 13)],
+    [(29, 37), (32, 38), (32, 40), (29, 43), (26, 45), (25, 48)],
+]
+
+
+def mine_trail(x, y, variation, routes):
+    # Less traffic in the canyon than on the haul roads near the mines.
+    fade = ease(min(x - 15, W - 16 - x) / 8)
+    x += MARGIN
+    distance = float('inf')
+    for branch in routes:
+        for (a, b), (c, d) in zip(branch, branch[1:]):
+            dx, dy = c - a, d - b
+            t = max(0, min(1, ((x - a) * dx + (y - b) * dy) / (dx * dx + dy * dy)))
+            distance = min(distance, hypot(x - a - t * dx, y - b - t * dy))
+    if distance < .72 - .27 * fade + .17 * variation:
+        return 'path'
+    return 'worn' if distance < 1.54 - .26 * fade + .32 * variation else None
 
 
 def paint(p):
@@ -285,6 +367,8 @@ def paint(p):
         visual = 'worn'
     elif p in ramps:
         visual = 'scree' if foot and variation < .5 else 'ground'
+    elif regions[p] in (0, 1) and (trail := mine_trail(x, y, variation, TRAILS if regions[p] == 0 else SHELF_TRAIL)):
+        visual = trail
     elif foot and variation < 1.43:
         visual = 'scree'
     elif (lip and variation > -.21) or (2 <= regions[p] <= 5 and variation > .49):
@@ -307,11 +391,11 @@ def bake(path):
         lines.append(f'[ext_resource type="Script" path="res://addons/map_authoring/Shared/OpenRtsTerrain{kind}.cs" id="{kind}"]')
     strokes = []
     for y in range(0, H, 14):
-        for x in range(0, W, 40):
-            name = f'shelf_{x}_{y}'
+        for x, width in ((-MARGIN, MARGIN), (0, 40), (40, 40), (W, MARGIN)):
+            name = f'shelf_{x + MARGIN}_{y}'
             lines += ['', f'[sub_resource type="Resource" id="brush_{name}"]', 'script = ExtResource("Brush")',
-                      'Size = Vector2i(40, 14)']
-            rows = [[paint((i, j)) for i in range(x, x + 40)] for j in range(y, y + 14)]
+                      f'Size = Vector2i({width}, 14)']
+            rows = [[paint((i, j)) for i in range(x, x + width)] for j in range(y, y + 14)]
             for k, field in enumerate(('Terrain', 'Visual', 'Surface')):
                 def fmt(value):
                     return f'Vector3i{value}' if k == 2 else f'"{value}"'
@@ -320,7 +404,7 @@ def bake(path):
                 lines.append(f'{field} = {array}')
             lines += ['', f'[sub_resource type="Resource" id="{name}"]', 'script = ExtResource("Stroke")',
                       f'StrokeId = "{name}"', f'Brush = SubResource("brush_{name}")',
-                      f'Cells = Array[Vector2i]([Vector2i({x}, {y})])']
+                      f'Cells = Array[Vector2i]([Vector2i({x + MARGIN}, {y})])']
             strokes.append(f'SubResource("{name}")')
     lines += ['', '[resource]', 'script = ExtResource("Data")', 'Strokes = Array[ExtResource("Stroke")]([' + ', '.join(strokes) + '])']
     with path.open('x', encoding='utf-8', newline='\n') as output:

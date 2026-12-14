@@ -17,5 +17,6 @@ ridge-skirmish:
   Sergeants:
     red-assault: { Min: 1, Max: 1 }
   Supply: { Truck: match-truck, Target: 1, HarvestAction: harvest }
+  Capture: { Unit: match-engineer, Action: capture }
   MacroIntervalTicks: 10
   BlockedGoalTicks: 150

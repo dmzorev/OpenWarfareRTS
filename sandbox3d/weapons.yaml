@@ -8,9 +8,24 @@ rifleman:
     ReloadTicks: 24
     WindupTicks: 1
     AnimationTicks: 7
+rifleman-grenade:
+  Weapon:
+    Projectile: Grenade
+    Trajectory: Arc
+    TrajectoryHeight: 1280
+    Range: 3296
+    AcquireRange: 6144
+    Speed: 224
+    SplashRadius: 1800
+    Damage: 35
+    ReloadTicks: 65
+    WindupTicks: 18
+    AnimationTicks: 18
+    Versus: { Living: 140, Light: 80, Mechanical: 20, Building: 160 }
 light-turret:
   Inherits: rifleman
   Weapon:
+    MinimumContact: Classified
     Trajectory: Direct
     Targets: [ground, air]
     Range: 8192
@@ -61,6 +76,7 @@ ridge-direct:
 tank-cannon:
   Inherits: ridge-direct
   Weapon:
+    MinimumContact: Contact
     -SpatialTrajectory:
     Trajectory: Arc
     TrajectoryHeight: 128
@@ -78,6 +94,19 @@ ridge-arc:
     Damage: 60
     ReloadTicks: 100
     WindupTicks: 24
+howitzer:
+  Inherits: ridge-arc
+  Weapon:
+    MinimumContact: Contact
+    MinRange: 2048
+    Range: 16168
+    AcquireRange: 16168
+    TravelLimit: 18384
+    ScatterRadius: 580
+    SplashRadius: 768
+    Damage: 85
+    ReloadTicks: 72
+    WindupTicks: 3
 headquarters-barrage:
   Inherits: ridge-arc
   Weapon:

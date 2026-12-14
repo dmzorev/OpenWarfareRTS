@@ -5,6 +5,7 @@ using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Combat;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Presentation;
+using OpenWarfareRTS.Core.Visibility;
 using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox3D : IOrderView
@@ -35,6 +36,18 @@ public partial class Sandbox3D : IOrderView
 
     public override void _Input(InputEvent input)
     {
+        if (_session is null) return;
+        if (MenuOpen)
+        {
+            if (input is InputEventKey { Pressed: true, Echo: false } key &&
+                (key.PhysicalKeycode == Key.None ? key.Keycode : key.PhysicalKeycode) == Key.Escape)
+            {
+                if (_menu.SettingsPage.Visible) _menu.ShowSettings(false);
+                else ToggleMatchMenu();
+                GetViewport().SetInputAsHandled();
+            }
+            return;
+        }
         if (input is InputEventMouseButton { ButtonIndex: MouseButton.Middle } middle)
         {
             _cameraDrag = middle.Pressed && !OverBaseHud(middle.Position);
@@ -48,13 +61,17 @@ public partial class Sandbox3D : IOrderView
             return;
         }
         if (input is not InputEventMouse mouse || !OverBaseHud(mouse.Position)) return;
-        if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false }) CancelDrag();
+        if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
+        {
+            _placementDrag = null;
+            CancelDrag();
+        }
         if (IsPlacing) _sitePreview.Visible = false;
     }
 
     public override void _UnhandledInput(InputEvent input)
     {
-        if (_session is null || _failed || (_verify || _verifyBase) && input.Device != VerificationInputDevice) return;
+        if (_session is null || MenuOpen || _failed || (_verify || _verifyBase) && input.Device != VerificationInputDevice) return;
         try
         {
             switch (input)
@@ -64,6 +81,7 @@ public partial class Sandbox3D : IOrderView
                     {
                         if (_cameraDrag || _verify || _verifyBase) DragCamera(motion);
                     }
+                    else if (_placementDrag.HasValue) UpdatePlacementDrag(motion.Position);
                     else
                         UpdateDrag(motion.Position);
                     if ((_verify || _verifyBase) && IsPlacing) UpdateCursorAt(motion.Position);
@@ -115,13 +133,13 @@ public partial class Sandbox3D : IOrderView
                 return true;
             }
             var target = Pick(pixel, out var point);
-            ConfirmOrder(target, point, button.ShiftPressed, contextual: true, forceMove: button.CtrlPressed);
+            ConfirmOrder(target, point, PickContact(pixel), button.ShiftPressed, contextual: true, forceMove: button.CtrlPressed);
             return true;
         }
         if (button.ButtonIndex != MouseButton.Left) return false;
         if (IsPlacing)
         {
-            if (button.Pressed) PlaceBuilding(pixel, button.ShiftPressed);
+            HandlePlacement(button);
             return true;
         }
         if (_armedAbility is { } ability)
@@ -129,14 +147,14 @@ public partial class Sandbox3D : IOrderView
             if (button.Pressed)
             {
                 var target = Pick(pixel, out var point);
-                ConfirmAbility(ability, target, point);
+                ConfirmAbility(ability, target, point, PickContact(pixel), button.ShiftPressed);
             }
             return true;
         }
         if (button.Pressed && _groundAction.HasValue)
         {
             var target = Pick(pixel, out var point);
-            ConfirmOrder(target, point, button.ShiftPressed, contextual: false);
+            ConfirmOrder(target, point, PickContact(pixel), button.ShiftPressed, contextual: false);
             return true;
         }
 
@@ -282,6 +300,9 @@ public partial class Sandbox3D : IOrderView
                 ChangeSelection(_actors.Where(pair => pair.Value.Owner == _player && IsMobile(pair.Value)).Select(pair => pair.Key),
                     SelectionChange.Replace);
                 break;
+            case Key.F11:
+                SetFullscreen(!_fullscreen.Enabled);
+                break;
             case Key.F10 when _baseMatch is not null:
                 ToggleLayout();
                 break;
@@ -299,7 +320,7 @@ public partial class Sandbox3D : IOrderView
                     CancelPlacement();
                     UpdateStatus();
                 }
-                else ChangeSelection([], SelectionChange.Replace);
+                else ToggleMatchMenu();
                 break;
             case Key.Space:
                 CenterOnSelection();
@@ -340,6 +361,7 @@ public partial class Sandbox3D : IOrderView
 
     private bool TryContextOrder(EntityId target, WorldPosition? point, bool queued)
     {
+        if (ContextCapture(target) is { } capture && SubmitAbility(capture, target, queued: queued)) return true;
         if (ContextHarvest(target) is { } harvest && SubmitAbility(harvest, target)) return true;
         var builders = Assistants(target, point, out var site);
         if (builders.Length == 0) return false;
@@ -348,16 +370,23 @@ public partial class Sandbox3D : IOrderView
         return true;
     }
 
-    private void ConfirmOrder(EntityId target, WorldPosition? point, bool queued, bool contextual, bool forceMove = false)
+    private void ConfirmOrder(EntityId target, WorldPosition? point, ContactKnowledge? radar, bool queued, bool contextual, bool forceMove = false)
     {
         bool rally = (contextual || _groundAction == UnitActionKind.Move) && point is { } location && SubmitRally(location);
         _alongsideRally = rally;
         try
         {
-            if (!(contextual && !forceMove && TryContextOrder(target, point, queued)))
+            bool append = queued || !contextual && _queueArmed;
+            if (Orders.Contacts.Resolve(_groundAction, radar, target != default, forceMove) is { } contact)
+            {
+                if (!CanIssueOrder(UnitActionKind.Stop)) return;
+                if (!Orders.Contacts.Submit(contact, _player, append, out _baseNotice, contextual ? null : _groundAction)) return;
+                _overlay.Orders.Reveal();
+            }
+            else if (!(contextual && !forceMove && TryContextOrder(target, point, queued)))
             {
                 var aim = ResolveOrder(target, point, forceMove);
-                if (aim is { } order && Orders.Submit(order, queued || !contextual && _queueArmed))
+                if (aim is { } order && Orders.Submit(order, append))
                     _overlay.Orders.Reveal();
                 else if (!rally) return;
             }
@@ -375,9 +404,9 @@ public partial class Sandbox3D : IOrderView
         if (IsPlacing || _selection.Count == 0 && _armedAbility is null) return;
         var world = new WorldPosition((int)(point.X * CellSize), (int)(point.Y * CellSize));
         world = world with { Elevation = _baseMatch!.Grid.SurfaceElevationAt(world) };
-        var target = _minimap.Pick(point, _actors.ContainsKey).Entity;
-        if (_armedAbility is { } ability) ConfirmAbility(ability, target, world);
-        else ConfirmOrder(target, world, input.ShiftPressed, contextual: _groundAction is null, forceMove: input.CtrlPressed);
+        var (target, radar) = _minimap.Pick(point, _actors.ContainsKey);
+        if (_armedAbility is { } ability) ConfirmAbility(ability, target, world, radar, input.ShiftPressed);
+        else ConfirmOrder(target, world, radar, input.ShiftPressed, contextual: _groundAction is null, forceMove: input.CtrlPressed);
     }
 
     private float PickElevation(Vector2 pixel) => _terrain.Pick(_camera, pixel) is { } point
@@ -422,7 +451,7 @@ public partial class Sandbox3D : IOrderView
         (Input.IsPhysicalKeyPressed(Key.Right) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.Left) ? 1 : 0),
         (Input.IsPhysicalKeyPressed(Key.Down) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.Up) ? 1 : 0));
 
-    private Vector2I EdgePanDirection(Vector2 pixel) => _dragStart.HasValue || _cameraDrag
+    private Vector2I EdgePanDirection(Vector2 pixel) => !_edgeScroll || _dragStart.HasValue || _placementDrag.HasValue || _cameraDrag
         ? Vector2I.Zero : PlanarCamera.EdgeDirection(pixel, ViewRect);
 
     private Vector3 PanDirection(Vector2I direction) =>
@@ -432,13 +461,15 @@ public partial class Sandbox3D : IOrderView
     {
         if (!GetWindow().HasFocus()) return;
         var direction = KeyboardPanDirection();
+        float speed = direction == Vector2I.Zero ? _edgeSpeed : 0.5f;
         if (direction == Vector2I.Zero) direction = EdgePanDirection(GetViewport().GetMousePosition());
-        if (direction != Vector2I.Zero) PanCamera(PanDirection(direction) * _cameraDistance * (float)delta * 0.5f);
+        if (direction != Vector2I.Zero) PanCamera(PanDirection(direction) * _cameraDistance * (float)delta * speed);
     }
 
     private void CancelCameraInput()
     {
         _cameraDrag = false;
+        _placementDrag = null;
         CancelDrag();
     }
 }

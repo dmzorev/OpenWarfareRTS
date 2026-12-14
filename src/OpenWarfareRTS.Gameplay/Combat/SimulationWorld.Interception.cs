@@ -75,7 +75,8 @@ public sealed partial class SimulationWorld
         if (id < MunitionContactBase || !_interceptableShots.TryGetValue(id - MunitionContactBase, out int index)) return false;
         var shot = _projectiles[index];
         if (AreAllied(owner, shot.Owner) || !ObservesMunition(owner, shot)) return false;
-        contact = new(id, shot.Position, null, Tick, -1, ContactClass.Munition);
+        contact = new(id, shot.Position, null, Tick, -1, ContactClass.Munition)
+            { Team = _mechanics.ColoredRadar ? shot.Owner : null };
         return true;
     }
 
@@ -97,7 +98,8 @@ public sealed partial class SimulationWorld
             var shot = _projectiles[(int)token.Value - 1];
             long squared = ProjectileDistanceSquared(at, shot.Position, spatial: true);
             if (squared > distance || squared == distance && shot.Id > best || AreAllied(owner, shot.Owner) ||
-                !MunitionWeapon(weapon, shot.Id) || !ObservesMunition(owner, shot) ||
+                !MunitionWeapon(weapon, shot.Id) || !MunitionContact(owner, MunitionContactBase + shot.Id, out var mark) ||
+                !weapon.CanAttackContact(mark) ||
                 !ContactInRange(index, shot.Position, weapon, out _)) continue;
             best = shot.Id; distance = squared; point = shot.Position;
         }
@@ -105,7 +107,8 @@ public sealed partial class SimulationWorld
     }
 
     private bool RadarTracksAircraft(uint owner, EntityId id, SensorDisplay minimum) => _sensors is { } sensors &&
-        sensors.Current.TryGetValue(new(sensors.PlayerSlot(owner), id), out var observed) && observed.Display >= minimum;
+        sensors.Knowledge.ContainsKey(new(sensors.PlayerSlot(owner), id)) &&
+        ObservedContact(sensors, new(sensors.PlayerSlot(owner), id)).Level >= minimum;
 
     private bool TryRadarAircraft(int origin, long contactId, WeaponDefinition weapon, out int aircraft)
     {

@@ -63,6 +63,20 @@ ridge-arc:
     Recoil: { Travel: 0.36, KickSeconds: 0.034, ReturnSeconds: 0.50 }
     ProjectileEffects: { FlashSize: 0.98, FlashSeconds: 0.13, MuzzleSmokeSize: 0.83, MuzzleSmokeSeconds: 0.86, MuzzleSmokeTravel: 0.48, GroundDustSize: 0.85, GroundDustSeconds: 0.95, ImpactSmokeSize: 1.28, LightEnergy: 1.8 }
 
+howitzer:
+  Inherits: ridge-arc
+
+rifleman-grenade:
+  Inherits: ridge-arc
+  Effect:
+    ShotSound: Throw
+    Size: 0.1
+    ImpactSize: 0.67
+    DurationTicks: 9
+    -Recoil:
+    ImpactAftermath: { Size: 0.72, ScorchSeconds: 4, DustSeconds: 1.2 }
+    -ProjectileEffects:
+
 headquarters-barrage:
   Inherits: ridge-arc
 

@@ -92,6 +92,7 @@ public readonly ref struct OrderExecution
     internal bool StartRoute() => Systems.Routes.StartRoute(Index, ref _order, _continuation, out _waiting);
     internal bool StartPatrol()
     {
+        if (_resumed) return Systems.Patrol.SetPatrolLeg(Index, ref _order, Order.PatrolPoint, out _waiting);
         _order = Order with { PatrolRoute = [Position, .. Order.PatrolRoute!] };
         if (Systems.Patrol.SetPatrolLeg(Index, ref _order, 1, out _waiting)) return true;
         Systems.Actors.Emit(new(Tick, WorldEventKind.InvalidOrder, Id, Order.Position));

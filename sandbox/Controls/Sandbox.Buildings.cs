@@ -37,14 +37,10 @@ public partial class Sandbox
     private void UpdatePlacementDrag(Vector2 end)
     {
         if (_placementDrag is not { } drag) return;
-        _placementTurns = drag.OriginalTurns;
-        if (drag.Pixel.DistanceTo(end) >= 8 && GroundPoint(end) is { } world)
-        {
-            float x = world.X - drag.Anchor.X / 1024f;
-            float y = world.Z - drag.Anchor.Y / 1024f;
-            // Drag points toward the exit side, which starts on the south edge.
-            _placementTurns = Math.Abs(x) > Math.Abs(y) ? (x > 0 ? 3 : 1) : (y > 0 ? 0 : 2);
-        }
+        _placementTurns = GroundPoint(end) is { } world
+            ? BuildingPlacement.DragTurns(drag.OriginalTurns, drag.Pixel.DistanceTo(end),
+                world.X - drag.Anchor.X / 1024f, world.Z - drag.Anchor.Y / 1024f)
+            : drag.OriginalTurns;
         UpdateFootprintPreview();
     }
 

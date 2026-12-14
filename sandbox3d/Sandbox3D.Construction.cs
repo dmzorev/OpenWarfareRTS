@@ -10,6 +10,13 @@ public partial class Sandbox3D
     private readonly record struct BuildingOrder(ProductionDefinition Recipe, int UnitType, TaskPose? Task);
     private BuildingOrder? _placement;
     private int _placementTurns;
+    private (WorldPosition Anchor, Vector2 Pixel, int OriginalTurns)? _placementDrag;
+    private Node3D? _siteGhost;
+    private readonly StandardMaterial3D _ghostMaterial = new()
+    {
+        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+    };
     private long _placeRequestTick = -1;
     private MeshInstance3D _sitePreview = null!, _projectView = null!;
     private (WorldPosition Position, int Type, int Turns, bool Valid)? _previewStamp;
@@ -47,13 +54,46 @@ public partial class Sandbox3D
         _groundAction = null;
         _placement = new(recipe, task?.UnitType ?? FindType(recipe.Unit), task);
         _placementTurns = BaseMatchScenario.BuildingTurns(_player);
+        _siteGhost = _models[_placement.Value.UnitType].Scene.Instantiate<Node3D>();
+        _siteGhost.ProcessMode = ProcessModeEnum.Disabled;
+        foreach (MeshInstance3D mesh in _siteGhost.FindChildren("*", "MeshInstance3D", recursive: true, owned: false))
+        {
+            mesh.MaterialOverride = _ghostMaterial;
+            mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        }
+        _sitePreview.AddChild(_siteGhost);
         _baseNotice = "";
         UpdateStatus();
     }
 
+    private void UpdatePlacementDrag(Vector2 pixel)
+    {
+        if (_placementDrag is not { } drag) return;
+        var anchor = Display(drag.Anchor);
+        _placementTurns = PlanarCamera.GroundPoint(_camera, pixel, anchor.Y) is { } end
+            ? BuildingPlacement.DragTurns(drag.OriginalTurns, drag.Pixel.DistanceTo(pixel), end.X - anchor.X, end.Z - anchor.Z)
+            : drag.OriginalTurns;
+        _cursorRefresh = 0;
+    }
+
+    private void HandlePlacement(InputEventMouseButton button)
+    {
+        if (button.Pressed)
+        {
+            if (_terrain.Pick(_camera, button.Position) is { } anchor)
+                _placementDrag = (anchor, button.Position, _placementTurns);
+        }
+        else if (_placementDrag.HasValue)
+        {
+            UpdatePlacementDrag(button.Position);
+            PlaceBuilding(button.Position, button.ShiftPressed);
+            _placementDrag = null;
+        }
+    }
+
     private WorldPosition? SiteAt(Vector2 pixel)
     {
-        if (_placement is not { } site || _terrain.Pick(_camera, pixel) is not { } picked) return null;
+        if (_placement is not { } site || (_placementDrag?.Anchor ?? _terrain.Pick(_camera, pixel)) is not { } picked) return null;
         var footprint = _baseCatalog.Units[site.UnitType].WithRotation(_placementTurns).Footprint!;
         var point = BuildingPlacement.Snap(picked, footprint, SiteGrid.CellSize);
         return point with { Elevation = SiteGrid.SurfaceElevationAt(point) };
@@ -104,10 +144,23 @@ public partial class Sandbox3D
         if (_previewStamp != stamp)
         {
             _previewStamp = stamp;
+            _siteGhost!.Position = Display(site);
+            _siteGhost.Rotation = new(0, -_placementTurns * Mathf.Pi / 2, 0);
+            _ghostMaterial.AlbedoColor = valid ? new("#80efb960") : new("#ff8c7760");
             var mesh = (ImmediateMesh)_sitePreview.Mesh;
             mesh.ClearSurfaces();
             mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
-            AddFootprint(mesh, type.Footprint!, site, valid ? new("#80efb970") : new("#ff8c7770"), 0.045f);
+            var footprint = type.Footprint!;
+            AddFootprint(mesh, footprint, site, valid ? new("#80efb970") : new("#ff8c7770"), 0.045f);
+            // The front of the unrotated model faces +Z. Keep this marker outside the footprint.
+            var forward = _siteGhost.Basis.Z.Normalized();
+            var side = _siteGhost.Basis.X.Normalized() * 0.42f;
+            float depth = (_placementTurns % 2 == 0 ? footprint.HalfHeight : footprint.HalfWidth) / (float)CellSize;
+            var edge = Display(site) + Vector3.Up * 0.09f + forward * (depth + 0.06f);
+            mesh.SurfaceSetColor(valid ? new Color("#c4ffde") : new Color("#ffb198"));
+            mesh.SurfaceAddVertex(edge - side);
+            mesh.SurfaceAddVertex(edge + side);
+            mesh.SurfaceAddVertex(edge + forward * 0.65f);
             mesh.SurfaceEnd();
         }
         return valid;
@@ -144,7 +197,7 @@ public partial class Sandbox3D
 
     private bool RotatePlacement(Key key)
     {
-        if (!IsPlacing || key is not (Key.Bracketleft or Key.Bracketright)) return false;
+        if (!IsPlacing || _placementDrag.HasValue || key is not (Key.Bracketleft or Key.Bracketright)) return false;
         _placementTurns = (_placementTurns + (key == Key.Bracketright ? 1 : 3)) % 4;
         _cursorRefresh = 0;
         return true;
@@ -154,6 +207,9 @@ public partial class Sandbox3D
     {
         if (!IsPlacing) return;
         _placement = null;
+        _placementDrag = null;
+        _siteGhost?.QueueFree();
+        _siteGhost = null;
         _placeRequestTick = -1;
         _sitePreview.Visible = false;
         _previewStamp = null;
@@ -179,7 +235,7 @@ public partial class Sandbox3D
         {
             var footprint = _baseCatalog.Units[project.UnitType].WithRotation(project.QuarterTurns).Footprint!;
             var color = project.Id == _selectedProject ? new Color("#a5dfe6a8") :
-                project.Clearing ? new Color("#f9e58b60") : new Color("#80bbff60");
+                project.Clearing ? new Color("#f9e58b60") : new Color(TerminalStyle.TeamColor(project.Owner), 0.38f);
             AddFootprint(mesh, footprint, project.Position, color, 0.025f);
         }
         mesh.SurfaceEnd();

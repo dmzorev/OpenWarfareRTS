@@ -93,6 +93,11 @@ internal static class ReplayChecks
                 using var originalWorld = options.CreateWorld(options.Prepare(map, set), 1, restrict: true);
                 using var coloredWorld = restored.CreateWorld(restored.Prepare(map, set), 1, restrict: true);
                 Check(originalWorld.Report() == coloredWorld.Report(), "Paint changed the simulation.");
+                var models = options with { RadarStyle = OpenWarfareRTS.Core.Visibility.ContactDisplayStyle.IdentifiedModels };
+                var parsed = MatchSetupOptions.Parse(models.Serialize());
+                Check(parsed.RadarStyle == models.RadarStyle);
+                using var modelWorld = parsed.CreateWorld(parsed.Prepare(map, set), 1, restrict: true);
+                Check(originalWorld.Report() != modelWorld.Report(), "Radar identification rule missing from world hash.");
             }
         });
         test("Lobby random colors are drawn without replacement and restored from the recipe", () =>

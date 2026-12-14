@@ -29,7 +29,7 @@ internal sealed class OrderTargets(IOrderView view)
         return false;
     }
 
-    private bool Enabled(EntityPose actor, WeaponMountDefinition mount)
+    internal bool Enabled(EntityPose actor, WeaponMountDefinition mount)
     {
         var abilities = Type(actor).Abilities;
         for (int i = 0; i < abilities.Count; i++)

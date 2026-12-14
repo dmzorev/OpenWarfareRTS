@@ -139,6 +139,9 @@ public sealed partial class SimulationWorld
 
     private LiveObservationFields? OrdinaryObservation(uint viewer, Frent.Entity entity)
     {
+        // Direct recon identifies a tracked target just like vision from an observer.
+        if (ReconDetects(viewer, entity) && TypeOf(entity).TerrainSeeker is null && !IsSubmerged(entity))
+            return LiveObservationFields.All;
         if (!InOpticalCoverage(viewer, entity)) return null;
         if (_sensors is { } sensors && !IsBridge(entity.Get<EntityIdentity>().Id) &&
             !SignatureDetected(sensors, entity, sensors.Visual, sensors.Optical, [])) return null;
@@ -156,9 +159,8 @@ public sealed partial class SimulationWorld
             if (player < 0) return null;
             if (entity.Get<OwnershipState>().Owner == viewer || OwnsUpgradeProject(entity, viewer)) return LiveObservationFields.All;
             if (!IsOnMap(entity)) return null;
-            if (TypeOf(entity).TerrainSeeker is null && !IsSubmerged(entity) && ReconDetects(viewer, entity)) return LiveObservationFields.All;
             var ordinary = OrdinaryObservation(viewer, entity);
-            if (sensors.Current.TryGetValue(new(player, id), out var observation) && observation.Display == SensorDisplay.Model)
+            if (sensors.Current.TryGetValue(new(player, id), out var observation) && observation.Display == SensorDisplay.Visible)
                 return (ordinary ?? LiveObservationFields.None) | observation.Fields;
             return ordinary;
         }
@@ -247,7 +249,8 @@ public sealed partial class SimulationWorld
                 if (entity.Get<OwnershipState>().Owner == viewer)
                 { sensors.Buildings.Remove(new(p, identity.Id)); continue; }
                 if (ModelObservation(viewer, identity.Id).HasValue)
-                    sensors.Buildings[new(p, identity.Id)] = new(entity.Get<SpatialState>().Position, identity.Type, RotationOf(entity), Tick);
+                    sensors.Buildings[new(p, identity.Id)] = new(entity.Get<SpatialState>().Position, identity.Type, RotationOf(entity), Tick,
+                        entity.Get<OwnershipState>().Owner);
             }
         }
         foreach (var (key, memory) in sensors.Buildings)
@@ -291,38 +294,110 @@ public sealed partial class SimulationWorld
                 knowledge = new(checked(sensors.NextContact[key.Player]++), default, null, Tick, -1);
             int type = entity.Get<EntityIdentity>().Type;
             var classification = identified || observation.Display == SensorDisplay.Classified
-                ? ClassifyContact(_types[type]) : knowledge.Class;
+                ? ClassifyContact(_types[type]) : knowledge.Anonymous
+                    ? Airborne(entity) ? ContactClass.UnknownAir : ContactClass.Unknown
+                    : knowledge.Class;
             int? knownType = identified ? type : classification == knowledge.Class ? knowledge.UnitType : null;
             sensors.Knowledge[key] = knowledge with
             {
                 Position = entity.Get<SpatialState>().Position,
                 ObservedTick = Tick,
                 Class = classification,
+                Team = optical || _mechanics.ColoredRadar ? entity.Get<OwnershipState>().Owner : knowledge.Team,
                 UnitType = knownType,
                 IdentifiedTick = identified ? Tick : knownType.HasValue ? knowledge.IdentifiedTick : -1
             };
             if (!knownType.HasValue && sensors.Buildings.TryGetValue(key, out var memory) &&
                 memory.Position == sensors.Knowledge[key].Position)
                 sensors.Knowledge[key] = sensors.Knowledge[key] with
-                { UnitType = memory.UnitType, Class = ContactClass.Building, IdentifiedTick = memory.SeenTick };
+                { UnitType = memory.UnitType, Class = ContactClass.Building, IdentifiedTick = memory.SeenTick,
+                    Team = sensors.Knowledge[key].Team ?? memory.Team };
             sensors.ContactKeys.Add((key.Player, knowledge.Id), key);
         }
     }
 
     private static ContactClass ClassifyContact(UnitDefinition type)
     {
-        if (type.Flight is not null) return ContactClass.Aircraft;
+        if (type.Flight is { } flight)
+        {
+            if (flight.Categories.Names.Contains("drone")) return ContactClass.AirDrone;
+            if (flight.Categories.Names.Contains("helicopter") || flight.ServiceType == "rotorcraft") return ContactClass.Helicopter;
+            if (flight.Categories.Names.Contains("plane") || flight.Categories.Names.Contains("airplane") || flight.Mode == FlightMode.ForwardFlight) return ContactClass.Plane;
+            return ContactClass.Aircraft;
+        }
         if (type.Footprint is not null || type.Armor == "Building" || !type.Movable) return ContactClass.Building;
+        if (type.TargetCategories.Names.Contains("ship")) return ContactClass.Ship;
         return type.Armor is null or "Living" ? ContactClass.Infantry : ContactClass.Vehicle;
     }
 
-    private bool TryGetContact(uint viewer, long id, out ContactKnowledge knowledge)
+    private ContactKnowledge ObservedContact(SensorState sensors, SensorState.Key key)
     {
-        if (id >= MunitionContactBase) return MunitionContact(viewer, id, out knowledge);
-        if (_sensors is { } sensors && sensors.ContactKeys.TryGetValue((sensors.PlayerSlot(viewer), id), out var key))
-            return sensors.Knowledge.TryGetValue(key, out knowledge);
+        var known = sensors.Knowledge[key];
+        bool remembered = sensors.Buildings.TryGetValue(key, out var building) && known.Position == building.Position;
+        return known with
+        {
+            RadarStyle = _mechanics.RadarStyle,
+            IdentifiedBySensor = sensors.Current[key].Display >= SensorDisplay.Identified,
+            MemoryId = remembered ? ContactKnowledge.MemoryBase + key.Entity.Value : 0,
+            Team = known.Team ?? (remembered ? building.Team : null)
+        };
+    }
+
+    private ContactKnowledge RememberedContact(SensorState.Key key, SensorState.BuildingMemory memory) =>
+        new(0, memory.Position, memory.UnitType, memory.SeenTick, memory.SeenTick, ContactClass.Building)
+        {
+            RadarStyle = _mechanics.RadarStyle,
+            MemoryId = ContactKnowledge.MemoryBase + key.Entity.Value,
+            Team = memory.Team
+        };
+
+    private bool TryGetContact(uint viewer, long id, out ContactKnowledge knowledge) =>
+        ResolveContact(viewer, id, out knowledge, out _);
+
+    private bool ResolveContact(uint viewer, long id, out ContactKnowledge knowledge, out EntityId observed)
+    {
+        observed = default;
         knowledge = default;
-        return false;
+        if (id >= MunitionContactBase) return MunitionContact(viewer, id, out knowledge);
+        if (_sensors is not { } sensors) return false;
+        int player = sensors.PlayerSlot(viewer);
+        if (player < 0) return false;
+        if (id >= ContactKnowledge.MemoryBase)
+        {
+            long value = id - ContactKnowledge.MemoryBase;
+            if (value is <= 0 or > uint.MaxValue) return false;
+            var key = new SensorState.Key(player, new((uint)value));
+            if (!sensors.Buildings.TryGetValue(key, out var building)) return false;
+            observed = key.Entity;
+            knowledge = sensors.Knowledge.TryGetValue(key, out var live) && live.Position == building.Position
+                ? ObservedContact(sensors, key) : RememberedContact(key, building);
+            return true;
+        }
+        if (!sensors.ContactKeys.TryGetValue((player, id), out var track)) return false;
+        observed = track.Entity;
+        knowledge = ObservedContact(sensors, track);
+        return true;
+    }
+
+    UnitDefinition IOrderActors.TypeAt(int index) => _types[index];
+
+    bool IOrderActors.Locate(uint viewer, EntityId target, long reference, out ContactKnowledge contact, out EntityId visible)
+    {
+        visible = default;
+        contact = default;
+        if (_sensors is not { } sensors) return false;
+        if (reference != 0)
+        {
+            if (!ResolveContact(viewer, reference, out contact, out target)) return false;
+            if (target != default && IsVisible(viewer, target)) visible = target;
+            return true;
+        }
+        var key = new SensorState.Key(sensors.PlayerSlot(viewer), target);
+        if (sensors.Buildings.TryGetValue(key, out var building)) contact = RememberedContact(key, building);
+        else if (sensors.Knowledge.TryGetValue(key, out var track) && track.UnitType.HasValue)
+            contact = ObservedContact(sensors, key);
+        else return false;
+        return true;
     }
 
     internal void CopyContactPoses(int player, ReadOnlySpan<EntityPose> poses, List<ContactPose> destination)
@@ -336,7 +411,7 @@ public sealed partial class SimulationWorld
             if (key.Player != player || ModelObservation(sensors.Players[player], key.Entity).HasValue) continue;
             var pose = poses[_indices[key.Entity]];
             var fields = sensors.Current[key].Fields;
-            destination.Add(new(sensors.Knowledge[key],
+            destination.Add(new(ObservedContact(sensors, key),
                 fields.HasFlag(LiveObservationFields.Health) ? pose.Health : null,
                 fields.HasFlag(LiveObservationFields.States) ? pose.Presentation.States : null)
                 { QuarterTurns = sensors.Buildings.TryGetValue(key, out var remembered) ? remembered.QuarterTurns : 0 });
@@ -345,7 +420,7 @@ public sealed partial class SimulationWorld
         {
             if (key.Player != player || ModelObservation(sensors.Players[player], key.Entity).HasValue ||
                 sensors.Current.ContainsKey(key) && sensors.Knowledge[key].Position == memory.Position) continue;
-            destination.Add(new(new(0, memory.Position, memory.UnitType, memory.SeenTick, memory.SeenTick, ContactClass.Building), null, null)
+            destination.Add(new(RememberedContact(key, memory), null, null)
                 { QuarterTurns = memory.QuarterTurns });
         }
     }

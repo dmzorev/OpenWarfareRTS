@@ -16,6 +16,19 @@ public static class TerminalStyle
         ContentMarginLeft = padding, ContentMarginRight = padding, ContentMarginTop = padding, ContentMarginBottom = padding
     };
 
+    public static Color TeamColor(uint owner) => owner switch
+    {
+        1 => new(0.14f, 0.52f, 1),
+        2 => new(1, 0.20f, 0.16f),
+        3 => new("#66bf53"),
+        4 => new("#ffc149"),
+        5 => new("#39d4c5"),
+        6 => new("#a688f4"),
+        7 => new("#fa872d"),
+        8 => new("#ee8cb9"),
+        _ => new(0.72f, 0.78f, 0.80f)
+    };
+
     public static Theme CreateTheme()
     {
         var theme = new Theme { DefaultFontSize = 13 };

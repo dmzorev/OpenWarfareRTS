@@ -14,9 +14,10 @@ public partial class Sandbox
     private GridContainer? _terminalActions => _hud?.Actions;
     private GridContainer? _terminalBuildCards => _hud?.BuildCards;
     private Label? _terminalBuildTitle => _hud?.BuildTitle;
-    private Control? _matchMenu;
-    private bool _exclusiveFullscreen, _windowedBorderless;
-    private Window.ModeEnum _windowedMode = Window.ModeEnum.Windowed;
+    private MatchMenu? _menu;
+    private Control? _matchMenu => _menu?.Root;
+    private readonly FullscreenMode _fullscreen = new();
+    private bool _exclusiveFullscreen => _fullscreen.Enabled;
     private bool _rightHud = true, _edgeScroll = true, _allHealth, _pauseBeforeMenu, _focusStartingBase;
     private float _edgeSpeed = 0.7f;
 
@@ -58,6 +59,7 @@ public partial class Sandbox
             TerminalButton("Меню", "Меню матча (Esc)", ToggleMatchMenu), ToggleTerminalLayout, _actionButtons,
             (kind, queued) => ActivateAction(kind, queued), Orders, fitCargo: FitCargoPanel);
         _hud.Minimap.Navigate += CenterCamera;
+        _hud.Minimap.TargetingOrder = () => _armedAction is UnitActionKind.Attack or UnitActionKind.AttackMove;
         _hud.Minimap.Order += HandleMinimapOrder;
         _typeScroll = _hud.Types;
         _typeRow = _hud.TypeRow;
@@ -74,16 +76,6 @@ public partial class Sandbox
         ConfigureTerminalLayout();
         AddMatchMenu();
         if (_buildings) AddFootprintView();
-    }
-
-    private static VBoxContainer AddSection(Container parent, string heading)
-    {
-        var panel = new PanelContainer();
-        parent.AddChild(panel);
-        var column = new VBoxContainer();
-        panel.AddChild(column);
-        column.AddChild(TerminalHeading(heading));
-        return column;
     }
 
     private void ConfigureTerminalLayout() => _hud!.Layout(_rightHud);
@@ -104,44 +96,16 @@ public partial class Sandbox
 
     private void SetTerminalFullscreen(bool enabled, bool save = true)
     {
-        if (_exclusiveFullscreen == enabled || DisplayServer.GetName() == "headless") return;
-        var window = GetWindow();
-        if (enabled)
-        {
-            _windowedMode = window.Mode == Window.ModeEnum.Maximized ? Window.ModeEnum.Maximized : Window.ModeEnum.Windowed;
-            _windowedBorderless = window.Mode == Window.ModeEnum.Windowed && window.Borderless;
-            window.Mode = Window.ModeEnum.ExclusiveFullscreen;
-        }
-        else
-        {
-            window.Mode = _windowedMode;
-            window.Borderless = _windowedBorderless;
-        }
-        _exclusiveFullscreen = enabled;
+        if (!_fullscreen.Set(GetWindow(), enabled)) return;
         if (GodotObject.IsInstanceValid(_fullscreenButton)) _fullscreenButton!.SetPressedNoSignal(enabled);
         if (save) SaveTerminalSettings();
     }
 
     private void AddMatchMenu()
     {
-        var layer = new CanvasLayer { Layer = 30 };
-        AddChild(layer);
-        var modal = new ColorRect { Color = new(0, 0, 0, 0.65f), Visible = false, Theme = _terminal!.Theme };
-        layer.AddChild(modal);
-        modal.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        _matchMenu = modal;
-        _rtsPanels.Add(modal);
-
-        var menu = AddPage("MatchMenuPage", "МЕНЮ МАТЧА", 280, out _matchMenuPage);
-        var settings = AddPage("MatchSettingsPage", "НАСТРОЙКИ", 460, out _matchSettingsPage);
-        _matchSettingsPage.Hide();
-        settings.AddChild(TerminalButton("‹ Назад", "Esc", () => ShowMatchSettings(false)));
-        _matchSettingsControls = new VBoxContainer();
-        settings.AddChild(_matchSettingsControls);
-        menu.AddChild(TerminalButton("Продолжить", "Esc", ToggleMatchMenu));
-        var settingsButton = TerminalButton("Настройки", "Управление и отображение", () => ShowMatchSettings(true));
-        settingsButton.Name = "MatchSettings";
-        menu.AddChild(settingsButton);
+        _menu = new MatchMenu(this, _terminal!.Theme, ToggleMatchMenu, AddSettingsControls);
+        _rtsPanels.Add(_menu.Root);
+        var menu = _menu.Menu;
         menu.AddChild(TerminalButton("Консоль разработчика", "F12", () => { ToggleMatchMenu(); _diagnostics!.Visible = !_diagnostics.Visible; }));
         if (_networkMode == 0 && _session?.Replay is null) menu.AddChild(TerminalButton("Перезапустить матч", "Сбросить текущий матч", () => { ToggleMatchMenu(); StartSession(); }));
         if (_recordPlaytest) menu.AddChild(TerminalButton("Сохранить повтор и выйти", "Записать завершённые игровые тики", () =>
@@ -179,22 +143,6 @@ public partial class Sandbox
             menu.AddChild(TerminalButton("Покинуть матч", "Хост завершает матч; выход гостя ставит оставшихся на общую паузу", () => { if (!network.Completion.IsCompleted) network.Leave(); }));
         }
         menu.AddChild(TerminalButton("Выйти", "Закрыть OpenWarfare RTS", () => GetTree().Quit()));
-
-        VBoxContainer AddPage(string name, string title, int width, out ScrollContainer page)
-        {
-            page = new ScrollContainer { Name = name, FollowFocus = true };
-            modal.AddChild(page);
-            page.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect, margin: 16);
-            var center = new CenterContainer
-            {
-                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-                SizeFlagsVertical = Control.SizeFlags.ExpandFill
-            };
-            page.AddChild(center);
-            var column = AddSection(center, title);
-            column.CustomMinimumSize = new(width, 0);
-            return column;
-        }
     }
 
     private void ToggleMatchMenu()
@@ -266,35 +214,20 @@ public partial class Sandbox
 
     private void UpdateHealthBars(float alpha, Rect2 field)
     {
-        var bars = _rtsOverlay!.HealthBars;
-        bars.Clear();
-        var upgrades = _rtsOverlay.UpgradeBars;
-        upgrades.Clear();
-        var captures = _rtsOverlay.CaptureBars;
-        captures.Clear();
+        _rtsOverlay!.ClearBars();
         for (int i = 0; i < _displayCount; i++)
         {
             var pose = _displayPoses[i];
             var type = _catalog!.Units[pose.UnitType].WithRotation(pose.QuarterTurns);
             bool selected = _selection.Contains(pose.Id);
-            bool showHealth = pose.Health > 0 && (selected || _allHealth || pose.Health < type.MaxHealth);
-            bool showCapture = pose.Capture is { Progress: > 0, Duration: > 0 };
-            if (!showHealth && !pose.Upgrade.Active && !showCapture) continue;
+            bool showHealth = RtsOverlay.ShowHealth(pose, type, selected, _allHealth);
+            if (!showHealth && !RtsOverlay.HasProgress(pose)) continue;
             var position = _sprites!.DisplayPosition(pose, alpha);
             float depth = (type.Footprint?.HalfHeight ?? type.Body.HalfHeight) / 1024f;
             position.Z -= depth;
             var point = _camera!.UnprojectPosition(position);
-            float width = type.Footprint is null ? 26 : 44;
-            var rect = new Rect2(point.X - width / 2, point.Y - 10, width, 5);
-            if (showHealth && field.Encloses(rect)) bars.Add((rect, Mathf.Clamp(pose.Health / (float)type.MaxHealth, 0, 1)));
-            if (showHealth) rect.Position += new Vector2(0, -6);
-            if (pose.Upgrade.Active)
-            {
-                if (field.Encloses(rect)) upgrades.Add((rect, pose.Upgrade.Work / (float)pose.Upgrade.Required));
-                rect.Position += new Vector2(0, -6);
-            }
-            if (showCapture && field.Encloses(rect))
-                captures.Add((rect, Mathf.Clamp(pose.Capture.Progress / (float)pose.Capture.Duration, 0, 1), TeamMarkerColor(pose.Capture.Owner)));
+            _rtsOverlay.AddBars(pose, type, point, field, showHealth,
+                pose.Capture.Progress > 0 ? TeamMarkerColor(pose.Capture.Owner) : default);
         }
     }
 }

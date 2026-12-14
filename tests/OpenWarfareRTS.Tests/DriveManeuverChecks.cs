@@ -48,9 +48,10 @@ internal static class DriveManeuverChecks
                     if (backing && restored is null)
                     {
                         var snapshot = world.CaptureSnapshot();
-                        // The runtime envelope uses v26 when it actually contains a selected maneuver.
-                        if (BinaryPrimitives.ReadInt32LittleEndian(snapshot.AsSpan(13)) == 26)
-                            restored = SimulationWorld.RestoreSnapshot(snapshot, () => Create(4, true));
+                        // v26 introduced maneuver state. Other catalog features can require a newer envelope.
+                        NavigationChecks.Check(BinaryPrimitives.ReadInt32LittleEndian(snapshot.AsSpan(13)) >= 26,
+                            $"{name}: snapshot cannot store a reverse maneuver.");
+                        restored = SimulationWorld.RestoreSnapshot(snapshot, () => Create(4, true));
                     }
                     if (restored is not null)
                         NavigationChecks.Check(restored.Report() == world.Report() && Pose(restored, id) == pose,

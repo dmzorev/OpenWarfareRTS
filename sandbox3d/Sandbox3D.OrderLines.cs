@@ -8,42 +8,6 @@ public partial class Sandbox3D
 {
     private UnitCatalog _orderCatalog = null!;
 
-    private void CreateOrderLineSettings(CanvasLayer layer)
-    {
-        const string path = "user://order-lines.cfg";
-        var config = new ConfigFile();
-        config.Load(path);
-        var lines = _overlay.Orders;
-        lines.Style = OrderLines.ReadStyle((int)config.GetValue("view", "style", (int)lines.Style));
-        var panel = new PanelContainer { Name = "OrderLineSettings" };
-        var controls = new HBoxContainer();
-        controls.AddChild(new Label { Text = _baseMatch is null ? "Линии приказов" : "Линии",
-            TooltipText = "Стиль линий приказов" });
-        var choice = new OptionButton { FocusMode = Control.FocusModeEnum.None, MouseDefaultCursorShape = Control.CursorShape.Arrow };
-        foreach (string label in OrderLines.Labels) choice.AddItem(label);
-        choice.Selected = Array.IndexOf(OrderLines.Styles, lines.Style);
-        choice.ItemSelected += index =>
-        {
-            lines.Style = OrderLines.Styles[(int)index];
-            lines.Reveal();
-            config.SetValue("view", "style", (int)lines.Style);
-            if (config.Save(path) != Error.Ok) GD.PushWarning("Не удалось сохранить стиль линий приказов.");
-        };
-        controls.AddChild(choice);
-        panel.AddChild(controls);
-        if (_baseMatch is not null)
-        {
-            panel.CustomMinimumSize = new(TerminalHud.BuildWidth, 0);
-            choice.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            _hud.Shortcuts.AddChild(panel);
-            _hudPanels.Add(panel);
-            return;
-        }
-        layer.AddChild(panel);
-        panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomRight, Control.LayoutPresetMode.Minsize, 16);
-        _hudPanels.Add(panel);
-    }
-
     private void UpdateOrderLines(FrameExchange.FrameLease frame)
     {
         var lines = _overlay.Orders;
@@ -86,7 +50,7 @@ public partial class Sandbox3D
     private static Vector3? OrderContactPoint(FrameExchange.FrameLease frame, long id)
     {
         foreach (var contact in frame.Contacts)
-            if (contact.Knowledge.Id == id) return Display(contact.Knowledge.Position);
+            if (contact.Knowledge.OrderId == id) return Display(contact.Knowledge.Position);
         return null;
     }
 }

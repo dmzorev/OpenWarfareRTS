@@ -105,6 +105,327 @@ internal static class SensorChecks
                 "inspection did not retire the old snapshot or changed an old lease");
         });
 
+        foreach (var command in new[] { CommandKind.CaptureTarget, CommandKind.UseAbility })
+        test($"Sensors: {command} approaches building memory and rebinds on inspection", () =>
+        {
+            SimulationWorld Create()
+            {
+                var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024, ColoredRadar = true },
+                    [
+                        new("engineer", 100, body: BodyShape.None, visionRadius: 3072,
+                            abilities: [new("capture", "", Kind: AbilityKind.Capture, Range: 1536)]),
+                        new("building", 100, movable: false, capturable: new(3),
+                            footprint: new(1, 1, [new(0, 0, new(false))])),
+                        new("scout", 100, body: BodyShape.None, visionRadius: 4096, sensors: new())
+                    ], 16384, 8192, navigationGrid: new(16, 8), players: Players);
+                world.AddInitialUnit(0, new(1536, 3584), 1);
+                world.AddInitialUnit(1, new(10752, 3584), 2);
+                world.AddInitialUnit(2, new(9728, 3584), 1);
+                world.RestrictCommandsToPlayers();
+                return world;
+            }
+            using var world = Create();
+            var frames = new FrameExchange();
+            frames.TryPublish(world);
+            var order = new WorldCommand(1, 1, 1, command, new(1), TargetEntity: new(2), Action: "capture");
+            if (command == CommandKind.CaptureTarget) world.Step([order]);
+            else world.Step();
+            world.Step([new(2, 0, 1, CommandKind.Remove, new(3))]);
+            frames.TryPublish(world);
+            using var memory = frames.AcquireLatest(1)!;
+            var mark = memory.Contacts[0].Knowledge;
+            Check(mark is { Id: 0, Team: 2, OrderId: > 0 }, "invalid building reference");
+            if (command == CommandKind.UseAbility)
+                world.Step([order with { Tick = 3, TargetEntity = default, ContactId = mark.OrderId }]);
+            for (int i = 0; i < 10; i++) world.Step();
+            frames.TryPublish(world);
+            using var hidden = frames.AcquireLatest(1)!;
+            var engineer = hidden.Poses[0];
+            Check(engineer.Current.X > 1536 && engineer.Guide is { Kind: UnitActionKind.Capture } guide &&
+                guide.ContactId == mark.OrderId && guide.Target == default, $"lost capture: {engineer.Guide} {engineer.Current}");
+            using var copy = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
+            for (int i = 0; i < 120; i++) { world.Step(); copy.Step(); }
+            frames.TryPublish(world);
+            using var seen = frames.AcquireLatest(1)!;
+            Check(seen.Poses.ToArray().Any(p => p.Id == new EntityId(2) && p.Presentation.Owner == 1) &&
+                copy.Report() == world.Report(), "capture did not resume deterministically");
+        });
+
+        foreach (bool mine in new[] { false, true })
+        test($"Sensors: remembered neutral site supports {(mine ? "harvesting" : "garrisoning")}", () =>
+        {
+            using var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024 },
+                [
+                    mine ? new("truck", 100, body: BodyShape.None, visionRadius: 3072, supply: new(SupplyRole.Truck, 10),
+                        abilities: [new("harvest", "", Kind: AbilityKind.Harvest)]) :
+                        new("infantry", 100, body: BodyShape.None, visionRadius: 3072, passenger: new("infantry")),
+                    new("building", 100, movable: false, footprint: new(1, 1, [new(0, 0, new(false))]),
+                        destruction: mine ? DestructionPolicy.Neutralize : DestructionPolicy.Destroy,
+                        supply: mine ? new(SupplyRole.Mine, 100) : null, transport: mine ? null : new(["infantry"], 4)),
+                    new("scout", 100, body: BodyShape.None, visionRadius: 4096, sensors: new())
+                ], 16384, 8192, navigationGrid: new(16, 8), players: Players);
+            var unit = world.AddInitialUnit(0, new(1536, 3584), 1);
+            var site = world.AddInitialUnit(1, new(10752, 3584));
+            var scout = world.AddInitialUnit(2, new(9728, 3584), 1);
+            var frames = new FrameExchange();
+            frames.TryPublish(world);
+            world.Step([new(1, 0, 1, CommandKind.Remove, scout)]);
+            frames.TryPublish(world);
+            using var memory = frames.AcquireLatest(1)!;
+            var mark = memory.Contacts[0].Knowledge;
+            world.Step([new WorldCommand(2, 1, 1, mine ? CommandKind.UseAbility : CommandKind.Enter, unit,
+                Action: mine ? "harvest" : null) { ContactId = mark.OrderId }]);
+            for (int i = 0; i < 110; i++) world.Step();
+            frames.TryPublish(world);
+            using var seen = frames.AcquireLatest()!;
+            var actor = seen.Poses.ToArray().Single(p => p.Id == unit);
+            Check(mine ? actor.Supply.Automatic && actor.Supply.Mine == site : actor.Carrier == site, "site action did not resume");
+        });
+
+        test("Sensors: AttackMove keeps firing on memory until inspection, then resumes", () =>
+        {
+            var weapon = new WeaponDefinition(8192, 8192, 1, 1, windupTicks: 0);
+            using var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024 },
+                [
+                    new("gun", 100, ["idle", "move", "fire"], weapon: weapon, body: BodyShape.None,
+                        sensors: new(detectors: [new("radar", Radar, 8192)])),
+                    new("building", 100, movable: false, sensors: new(signatures: ["visual", Radar]),
+                        footprint: new(1, 1, [new(0, 0, new(false))])),
+                    new("scout", 100, body: BodyShape.None, visionRadius: 4096)
+                ], 16384, 8192, navigationGrid: new(16, 8), players: Players);
+            WorldPosition site = new(7680, 3584);
+            var gun = world.AddInitialUnit(0, new(1536, 3584), 1);
+            var building = world.AddInitialUnit(1, site, 2);
+            var scout = world.AddInitialUnit(2, new(7680, 4608), 1);
+            var frames = new FrameExchange();
+            frames.TryPublish(world);
+            world.Step([new(1, 1, 1, CommandKind.SetStance, gun, Amount: (int)UnitStance.Aggressive),
+                new(1, 1, 2, CommandKind.AttackMove, gun, new(13824, 3584))]);
+            world.Step([new(2, 0, 1, CommandKind.Remove, scout)]);
+            world.Step([new(3, 0, 1, CommandKind.Destroy, building)]);
+            frames.TryPublish(world);
+            using var memory = frames.AcquireLatest(1)!;
+            var mark = memory.Contacts[0].Knowledge;
+            Check(mark.Team == 2 && memory.Poses[0].Guide?.ContactId == mark.OrderId &&
+                world.Events.ToArray().Any(e => e.Kind == WorldEventKind.WeaponFired && e.Position == site && e.TargetEntity == default),
+                $"AttackMove dropped hidden target: {memory.Poses[0].Guide}");
+            world.Step([new WorldCommand(4, 1, 3, CommandKind.CaptureTarget, gun) { ContactId = mark.OrderId }]);
+            Check(world.Events.ToArray().Any(e => e.Kind == WorldEventKind.WeaponFired),
+                "invalid replacement interrupted fire on memory");
+            world.Step([new(5, 0, 1, CommandKind.Spawn, Position: new(7680, 4608), UnitType: 2, Owner: 1)]);
+            frames.TryPublish(world);
+            using var inspected = frames.AcquireLatest(1)!;
+            Check(inspected.Poses[0].Guide?.Kind == UnitActionKind.AttackMove &&
+                !world.Events.ToArray().Any(e => e.Kind == WorldEventKind.WeaponFired), "inspection failed to resume route");
+        });
+
+        test("Sensors: explicit attacks and abilities can start after hidden destruction", () =>
+        {
+            var weapon = new WeaponDefinition(8192, 8192, 1, 1, windupTicks: 0);
+            using var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024 },
+                [
+                    new("gun", 100, ["idle", "move", "fire"], weapon: weapon, body: BodyShape.None),
+                    new("building", 100, movable: false, footprint: new(1, 1, [new(0, 0, new(false))])),
+                    new("scout", 100, body: BodyShape.None, visionRadius: 4096, sensors: new()),
+                    new("caster", 100, ["idle", "move", "fire"], weapon: weapon, body: BodyShape.None,
+                        abilities: [new("strike", "main")])
+                ], 16384, 8192, navigationGrid: new(16, 8), players: Players);
+            WorldPosition site = new(7680, 3584);
+            var gun = world.AddInitialUnit(0, new(1536, 3584), 1);
+            var caster = world.AddInitialUnit(3, new(1536, 4608), 1);
+            var building = world.AddInitialUnit(1, site, 2);
+            var scout = world.AddInitialUnit(2, new(7680, 4608), 1);
+            var frames = new FrameExchange();
+            frames.TryPublish(world);
+            world.Step([new(1, 0, 1, CommandKind.Remove, scout)]);
+            world.Step([new(2, 0, 1, CommandKind.Destroy, building)]);
+            frames.TryPublish(world);
+            using var memory = frames.AcquireLatest(1)!;
+            long mark = memory.Contacts[0].Knowledge.OrderId;
+            world.Step([new WorldCommand(3, 1, 1, CommandKind.AttackContact, gun) { ContactId = mark },
+                new WorldCommand(3, 1, 2, CommandKind.UseAbility, caster, Action: "strike") { ContactId = mark }]);
+            Check(world.Events.ToArray().Count(e => e.Kind == WorldEventKind.WeaponFired &&
+                e.TargetEntity == default && e.Position == site) == 2, "could not issue orders to an empty remembered site");
+            world.Step([new(4, 0, 1, CommandKind.Spawn, Position: new(7680, 4608), UnitType: 2, Owner: 1)]);
+            world.Step([new WorldCommand(5, 1, 3, CommandKind.AttackContact, gun) { ContactId = mark }]);
+            Check(world.Events.ToArray().Any(e => e.Kind == WorldEventKind.CommandDenied) &&
+                !world.Events.ToArray().Any(e => e.Kind == WorldEventKind.WeaponFired), "expired memory still accepted orders");
+        });
+
+        test("Sensors: anonymous tracks require an explicit order, compatible layer and threshold", () =>
+        {
+            foreach (bool colored in new[] { false, true })
+            foreach (bool airborne in new[] { false, true })
+            foreach (var minimum in new SensorDisplay?[] { null, SensorDisplay.Contact })
+            {
+                var weapon = new WeaponDefinition(8192, 8192, 1, 1, windupTicks: 0, minimumContact: minimum);
+                using var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024, ColoredRadar = colored },
+                    [
+                        new("gun", 100, ["idle", "move", "fire"], weapon: weapon, body: BodyShape.None,
+                            sensors: new(detectors: [new("radar", Radar, 8192)])),
+                        new("target", 100, sensors: new(signatures: ["visual", Radar]),
+                            flight: airborne ? new(categories: new(["air", "helicopter"])) : null)
+                    ], 16384, 8192, players: Players);
+                var gun = world.AddInitialUnit(0, new(1024, 2048), 1);
+                world.AddInitialUnit(1, new(4096, 2048, airborne ? 2048 : 0), 2);
+                var frames = new FrameExchange();
+                frames.TryPublish(world);
+                using var frame = frames.AcquireLatest(1)!;
+                var mark = frame.Contacts[0].Knowledge;
+                Check(mark.Team == (colored ? 2u : null) && mark is { UnitType: null, Level: SensorDisplay.Contact } &&
+                    mark.Class == (airborne ? ContactClass.UnknownAir : ContactClass.Unknown), $"wrong anonymous marker {mark}");
+                for (int tick = 1; tick <= 6; tick++)
+                {
+                    if (tick == 1) world.Step([new(1, 1, 1, CommandKind.AttackMove, gun, new(12288, 2048))]);
+                    else world.Step();
+                    Check(!world.Events.ToArray().Any(e => e.Kind == WorldEventKind.WeaponFired), "anonymous auto fire");
+                }
+                world.Step([new WorldCommand(7, 1, 2, CommandKind.AttackContact, gun) { ContactId = mark.OrderId }]);
+                Check(world.Events.ToArray().Any(e => e.Kind == WorldEventKind.WeaponFired) ==
+                    (!airborne && minimum == SensorDisplay.Contact), $"wrong direct attack for {mark}/{minimum}");
+            }
+        });
+
+        test("Sensors: radar rules determine automatic and direct fire after restoring a track", () =>
+        {
+            foreach (var mode in new CommandKind?[] { CommandKind.AttackMove, CommandKind.Patrol, CommandKind.HoldPosition, null })
+            foreach (var style in Enum.GetValues<ContactDisplayStyle>())
+            foreach (var (colored, seen, minimum, fires) in new (bool, bool, SensorDisplay?, bool)[]
+                {
+                    (false, false, null, false), (true, false, null, true), (false, true, null, true),
+                    (true, false, SensorDisplay.Identified, false), (true, true, SensorDisplay.Visible, false),
+                    (false, true, SensorDisplay.Identified, style == ContactDisplayStyle.IdentifiedModels),
+                    (true, true, SensorDisplay.Identified, style == ContactDisplayStyle.IdentifiedModels)
+                })
+            {
+                var weapon = new WeaponDefinition(8192, 8192, 1, 1, windupTicks: 0, minimumContact: minimum);
+                Check(weapon.MinimumContact == (minimum ?? SensorDisplay.Affiliated), "wrong default threshold");
+                SimulationWorld Create()
+                {
+                    var w = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024, ColoredRadar = colored, RadarStyle = style },
+                        [
+                            new("gun", 100, ["idle", "move", "fire"], weapon: weapon, body: BodyShape.None,
+                                sensors: new(detectors: [new("radar", Radar, 8192, SensorDisplay.Classified)])),
+                            new("target", 100, sensors: new(signatures: ["visual", Radar])),
+                            new("observer", 100, body: BodyShape.None, visionRadius: 2048)
+                        ], 16384, 8192, players: Players);
+                    w.AddInitialUnit(0, new(1024, 2048), 1);
+                    w.AddInitialUnit(1, new(4096, 2048), 2);
+                    if (seen) w.AddInitialUnit(2, new(4096, 3072), 1);
+                    return w;
+                }
+                using var original = Create();
+                var frames = new FrameExchange();
+                frames.TryPublish(original);
+                if (seen) original.Step([new(1, 0, 1, CommandKind.Remove, new(3))]);
+                using var world = SimulationWorld.RestoreSnapshot(original.CaptureSnapshot(), Create);
+                frames.TryPublish(world);
+                using var frame = frames.AcquireLatest(1)!;
+                var mark = frame.Contacts[0].Knowledge;
+                bool model = seen && style == ContactDisplayStyle.IdentifiedModels;
+                var level = model ? SensorDisplay.Identified : seen || colored ? SensorDisplay.Affiliated : SensorDisplay.Classified;
+                Check(mark.Level == level && mark.ShowsModel == model && !world.IsVisible(1, new(2)) &&
+                    mark.UnitType.HasValue == seen && mark.Team == (seen || colored ? 2u : null), $"wrong track {mark}");
+                bool fired = false;
+                for (int i = 0; i < 6; i++)
+                {
+                    if (i == 0 && mode.HasValue) world.Step([new(world.Tick + 1, 1, 1, mode.Value, new(1), new(12288, 2048))]);
+                    else world.Step();
+                    var events = world.Events.ToArray();
+                    Check(!events.Any(e => e.Kind == WorldEventKind.CommandDenied), $"denied {mode}");
+                    fired |= events.Any(e => e.Kind == WorldEventKind.WeaponFired && e.TargetEntity == default && e.Position == mark.Position);
+                }
+                Check(fired == fires, $"automatic fire for {mode}/{mark}/{minimum} was {fired}");
+                if (mode is null)
+                {
+                    world.Step([new WorldCommand(world.Tick + 1, 1, 2, CommandKind.AttackContact, new(1)) { ContactId = mark.OrderId }]);
+                    var events = world.Events.ToArray();
+                    Check(events.Any(e => e.Kind == WorldEventKind.InvalidOrder) != fires &&
+                        events.Any(e => e.Kind == WorldEventKind.WeaponFired) == fires, $"direct fire for {mark}/{minimum}");
+                }
+            }
+        });
+
+        test("Sensors: classified ship, drone, helicopter and airplane stay anonymous", () =>
+        {
+            var signature = new SensorDefinition(signatures: ["visual", Radar]);
+            using var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024 },
+                [
+                    new("radar", 100, sensors: new(detectors: [new("radar", Radar, 16384, SensorDisplay.Classified)])),
+                    new("ship", 100, sensors: signature, targetCategories: new(["ground", "ship"])),
+                    new("drone", 100, sensors: signature, flight: new(categories: new(["air", "plane", "drone"]))),
+                    new("helicopter", 100, sensors: signature, flight: new(categories: new(["air", "helicopter"]))),
+                    new("plane", 100, sensors: signature, flight: new(FlightMode.ForwardFlight, categories: new(["air", "airplane"])))
+                ], 16384, 8192, players: Players);
+            world.AddInitialUnit(0, new(1024, 2048), 1);
+            for (int i = 1; i <= 4; i++) world.AddInitialUnit(i, new(2048 + 2048 * i, 2048), 2);
+            var frames = new FrameExchange();
+            frames.TryPublish(world);
+            using var frame = frames.AcquireLatest(1)!;
+            var contacts = frame.Contacts.ToArray();
+            Check(contacts.All(c => c.Knowledge is { Team: null, UnitType: null }) &&
+                contacts.Select(c => c.Knowledge.Class).SequenceEqual(
+                    [ContactClass.Ship, ContactClass.AirDrone, ContactClass.Helicopter, ContactClass.Plane]), "wrong radar classes");
+        });
+
+        test("Sensors: sandbox howitzer stops on a classified enemy building and ignores closer anonymous marks", () =>
+        {
+            var howitzer = LiveContent.Manifest("isometric/game.yaml").LoadUnits().Units.Single(u => u.Id == "howitzer");
+            Check(howitzer.Weapon!.MinimumContact == SensorDisplay.Contact, "howitzer lost direct fire on unknown contacts");
+            using var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024, ColoredRadar = true },
+                [
+                    howitzer,
+                    new("radar", 100, body: BodyShape.None, sensors: new(detectors: [
+                        new("radar", Radar, 18432, SensorDisplay.Classified), new("radar", "unknown", 18432)])),
+                    new("building", 500, movable: false, sensors: new(signatures: ["visual", Radar])),
+                    new("unknown", 100, sensors: new(signatures: ["visual", "unknown"]))
+                ], 24576, 8192, navigationGrid: new(24, 8), players: Players);
+            var gun = world.AddInitialUnit(0, new(1536, 3584), 1);
+            world.AddInitialUnit(1, new(1536, 1536), 1);
+            WorldPosition site = new(15872, 3584);
+            var building = world.AddInitialUnit(2, site, 2);
+            world.AddInitialUnit(3, new(12800, 3584), 2);
+            world.Step([new(1, 1, 1, CommandKind.AttackMove, gun, new(22016, 3584))]);
+            var frames = new FrameExchange();
+            for (int tick = 0; tick < 50; tick++)
+            {
+                if (world.Events.ToArray().Any(e => e.Kind == WorldEventKind.WeaponFired && e.Entity == gun))
+                {
+                    frames.TryPublish(world);
+                    using var frame = frames.AcquireLatest(1)!;
+                    var mark = frame.Contacts.ToArray().Single(c => c.Knowledge.Position == site).Knowledge;
+                    Check(!world.IsVisible(1, building) && mark is { Level: SensorDisplay.Affiliated, Class: ContactClass.Building } &&
+                        frame.Poses[0].Guide?.ContactId == mark.OrderId, "howitzer did not lock onto the classified marker");
+                    return;
+                }
+                world.Step();
+            }
+            throw new Exception("AttackMove failed to fire the sandbox howitzer");
+        });
+
+        test("Sensors: AttackMove acquires identified radar targets and obeys stance changes", () =>
+        {
+            var weapon = new WeaponDefinition(8192, 8192, 1, 1, windupTicks: 0, minimumContact: SensorDisplay.Identified);
+            using var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024 },
+                [
+                    new("gun", 100, ["idle", "move", "fire"], weapon: weapon, body: BodyShape.None,
+                        sensors: new(detectors: [new("radar", Radar, 8192, SensorDisplay.Identified)])),
+                    new("target", 100, sensors: new(signatures: ["visual", Radar]))
+                ], 16384, 8192, players: Players);
+            var gun = world.AddInitialUnit(0, new(1024, 2048), 1);
+            world.AddInitialUnit(1, new(4096, 2048), 2);
+            world.Step([new(1, 1, 1, CommandKind.AttackMove, gun, new(12288, 2048))]);
+            for (int i = 0; i < 4; i++) world.Step();
+            Check(world.Events.ToArray().Any(e => e.Kind == WorldEventKind.WeaponFired && e.TargetEntity == default),
+                "AttackMove bypassed an identified radar target");
+            world.Step([new(6, 1, 2, CommandKind.SetStance, gun, Amount: (int)UnitStance.HoldFire)]);
+            var frames = new FrameExchange();
+            frames.TryPublish(world);
+            using var frame = frames.AcquireLatest(1)!;
+            Check(frame.Poses[0].Guide?.Kind == UnitActionKind.AttackMove &&
+                !world.Events.ToArray().Any(e => e.Kind == WorldEventKind.WeaponFired), "HoldFire did not resume the route");
+        });
+
         test("Sensors: satellite recon stacks per radar, reveals stealth and survives snapshots", () =>
         {
             WorldPosition first = new(15872, 4608), second = new(15872, 10752);
@@ -114,9 +435,10 @@ internal static class SensorChecks
                 var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024 },
                     [
                         new("radar", 100, movable: false, body: BodyShape.None,
+                            sensors: new(detectors: [new("radar", Radar, 20480)]),
                             abilities: [new("sweep", "", GroundTarget: true, Kind: AbilityKind.Recon, Range: 2048, DurationTicks: 3, CooldownTicks: 6)]),
                         new("stealth", 100, movable: false, body: BodyShape.None, sensors: new(stealthRange: 3072)),
-                        new("scout", 100, movable: false, body: BodyShape.None)
+                        new("scout", 100, movable: false, body: BodyShape.None, sensors: new(signatures: ["visual", Radar]))
                     ], 24576, 16384, players: Players);
                 world.AddInitialUnit(0, new(1536, 1536), 1);
                 world.AddInitialUnit(0, new(2560, 1536), 1);
@@ -162,6 +484,11 @@ internal static class SensorChecks
             for (int tick = 5; tick < 8; tick++) { world.Step(); copy.Step(); }
             Check(!world.IsVisible(1, concealed) && !world.IsVisible(1, spectatorUnit) &&
                 world.Fog!.At(1, first) == CellVisibility.Explored, "Expired reveal did not restore fog and stealth");
+            frames.TryPublish(world);
+            using (var blue = frames.AcquireLatest(1)!)
+                Check(blue.Contacts is [{ Knowledge: { UnitType: 2, Id: > 0 }, Health: null, States: null }] &&
+                    blue.Contacts[0].Knowledge.Position == second && copy.Report().StateHash == world.Report().StateHash,
+                    "Continuous radar lost the type seen during recon, disclosed live fields or diverged after restore");
             world.Step([Cast(8, first)]); copy.Step([Cast(8, first)]);
             Check(world.IsVisible(1, concealed) && copy.Report().StateHash == world.Report().StateHash,
                 "The earliest radar did not become ready at the same tick after recovery");
@@ -250,7 +577,7 @@ internal static class SensorChecks
             using (var scanned = frames.AcquireLatest(1)!)
             {
                 var contact = scanned.Contacts[0];
-                Check(contact.Knowledge.Id == first.Knowledge.Id && contact.Knowledge.UnitType == 2 &&
+                Check(contact.Knowledge.Id == first.Knowledge.Id && contact.Knowledge is { UnitType: 2, Team: 2, Level: SensorDisplay.Affiliated } &&
                     contact.Knowledge.ObservedTick > contact.Knowledge.IdentifiedTick && contact.Health == 100 && contact.States == 1,
                     "continuous scan failed to retain type or read live data");
             }
@@ -264,7 +591,7 @@ internal static class SensorChecks
             Check(world.RevokeSensorGrant(target, silence), "radar signature grant was not revoked");
             frames.TryPublish(world);
             using var reacquired = frames.AcquireLatest(1)!;
-            Check(reacquired.Contacts[0].Knowledge.Id != first.Knowledge.Id && reacquired.Contacts[0].Knowledge.UnitType is null &&
+            Check(reacquired.Contacts[0].Knowledge.Id != first.Knowledge.Id && reacquired.Contacts[0].Knowledge is { UnitType: null, Team: null } &&
                 old.Contacts[0] == first, "track relinked after loss or an old lease changed");
         });
 
@@ -373,7 +700,7 @@ internal static class SensorChecks
                 (SensorDisplay.Classified, SensorDisplay.Classified, 0, true),
                 (SensorDisplay.Identified, SensorDisplay.Classified, 0, false),
                 (SensorDisplay.Identified, SensorDisplay.Identified, 0, true),
-                (SensorDisplay.Model, SensorDisplay.Identified, 0, false),
+                (SensorDisplay.Visible, SensorDisplay.Identified, 0, false),
                 (SensorDisplay.Identified, SensorDisplay.Identified, 4096, false)
             ];
             foreach (var (minimum, observed, minRange, fires) in cases)

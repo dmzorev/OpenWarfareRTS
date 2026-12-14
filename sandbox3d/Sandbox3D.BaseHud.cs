@@ -25,19 +25,24 @@ public partial class Sandbox3D
     {
         _baseCatalog = catalog;
         _baseCameraRotation = _camera.RotationDegrees;
+        if (_baseMatch!.OpeningYaw is { } yaw) _baseCameraRotation.Y = yaw;
         _baseTypes = catalog.Units.Select((type, index) => (type.Id, index)).ToDictionary(entry => entry.Id, entry => entry.index);
 
-        _unitPortrait = new();
-        _switchSide = HudTiles.TerminalButton(_opponent is null ? "Сменить сторону · F8" : "Красные · ИИ",
-            _baseMatch!.MapName, SwitchSide);
+        _unitPortrait = new(PaintModel);
+        _switchSide = HudTiles.TerminalButton(_opponent is null ? "Сторона · F8" : "Красные · ИИ",
+            _baseMatch.MapName, SwitchSide);
         _switchSide.Disabled = _opponent is not null;
+        var navigation = new HBoxContainer();
+        navigation.AddChild(_menuButton);
+        navigation.AddChild(_switchSide);
         _hud = new TerminalHud(layer, _hudPanels, _tiles,
-            owner => owner == 1 ? new("#80bbff") : owner == 2 ? new("#f28b77") : new("#f3e5b5"),
-            _switchSide, ToggleLayout, _orderButtons, ArmOrder, Orders,
+            TerminalStyle.TeamColor,
+            navigation, ToggleLayout, _orderButtons, ArmOrder, Orders,
             portrait: _unitPortrait.View, northUp: true);
         _minimap = _hud.Minimap;
         _minimap.TextureFilter = CanvasItem.TextureFilterEnum.Nearest;
         _minimap.Navigate += CenterBaseCamera;
+        _minimap.TargetingOrder = () => _groundAction is UnitActionKind.Attack or UnitActionKind.AttackMove;
         _minimap.Order += MinimapOrder;
         _actionRow = _hud.Actions;
         _superweaponPanel = HudTiles.GlobalPanel(_hud.Root);
@@ -61,6 +66,7 @@ public partial class Sandbox3D
     private void ToggleLayout()
     {
         _rightHud = !_rightHud;
+        SaveSettings();
         _hud.Layout(_rightHud);
     }
 
@@ -91,6 +97,12 @@ public partial class Sandbox3D
             var cargo = selected!.Pose.Supply;
             info += $"   ·   Груз {cargo.Amount}/{cargo.Capacity}" + (cargo.Automatic ? "   ·   Добыча включена" : "");
         }
+        if (selected?.Pose.Emitter is { StealthRange: > 0 } emitter)
+        {
+            long remaining = emitter.DeployStartTick + emitter.DeployTicks - frame.Tick;
+            info += emitter.Moving ? " · Для маскировки остановитесь" : remaining > 0
+                ? $" · Маскировка через {remaining / (double)frame.TickRate:0.0} с" : " · Маскировка активна";
+        }
         if (selected is { Pose.Construction: { Active: true } site })
             info += $"   ·   Стройка {site.Work * 100 / site.Required}%";
         else if (type?.Supply?.Role == SupplyRole.Mine)
@@ -103,14 +115,21 @@ public partial class Sandbox3D
         _cancelProject.Visible = _selectedProject != default;
         UpdateUnitCard(info, selected);
         _hud.Notice.Text = _baseNotice.Length > 0 ? _baseNotice : _status.Text;
-        _minimap.UpdateFog(frame, _fogView?.Texture);
-        _minimap.UpdateMap(_baseMatch!.Grid, _baseCatalog.Locomotion!, frame.Poses, frame.Tick, _camera, frame.Contacts);
+        UpdateBaseMap(frame);
         _overlay.Rally = _overlay.RallyExit = null;
         if (selected is { Pose.HasRally: true } && !_camera.IsPositionBehind(Display(selected.Pose.Rally)))
         {
             _overlay.Rally = _camera.UnprojectPosition(Display(selected.Pose.Rally));
             _overlay.RallyExit = _camera.UnprojectPosition(selected.Node.Position);
         }
+    }
+
+    private void UpdateBaseMap(FrameExchange.FrameLease frame)
+    {
+        _minimap.UpdateFog(frame, _fogView?.Texture);
+        _minimap.UpdateMap(_baseMatch!.Grid, _baseCatalog.Locomotion!, frame.Poses, frame.Tick, _camera, frame.Contacts);
+        _overlay.UpdateRadarContacts(frame.Contacts, _camera, ViewRect, _identifiedInView);
+        UpdateRadarModels();
     }
 
     private bool OverBaseHud(Vector2 pixel) => _hudPanels.Exists(panel => panel.IsVisibleInTree() && panel.GetGlobalRect().HasPoint(pixel));

@@ -2,6 +2,7 @@ using Godot;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Presentation;
+using OpenWarfareRTS.Core.Visibility;
 using OpenWarfareRTS.Godot.Controls;
 using OpenWarfareRTS.Samples;
 
@@ -77,5 +78,135 @@ public partial class Sandbox3D
             "The journal did not reproduce the bot's world projection.");
         GD.Print($"Sandbox3D AI match verified: red delivered {delivered}, built barracks and workshop, and fielded {riflemen} riflemen and {rocketeers} rocketeers at tick {frame.Tick}.");
         GetTree().Quit();
+    }
+
+    private void VerifyStoneGatesPass()
+    {
+        var match = _baseMatch!;
+        WorldPosition At(int x, int y)
+        {
+            var center = match.Grid.Center(match.Grid.Index(new(x, y)));
+            return center with { Elevation = match.Grid.SurfaceElevationAt(center) };
+        }
+
+        var behind = At(61, 21);
+        using (var standard = match.CreateWorld())
+        {
+            standard.AddInitialUnit(FindType("match-engineer"), At(56, 22), 1);
+            var downhill = standard.AddInitialUnit(FindType("match-engineer"), behind, 2);
+            standard.SynchronizeVisibility();
+            Check(standard.Fog!.At(1, behind) == CellVisibility.Visible && standard.IsVisible(1, downhill),
+                "Standard fog should allow looking down over the lip of the canyon.");
+        }
+        match.DownhillVision = false;
+        using var world = match.CreateWorld();
+        match.DownhillVision = true;
+        var engineer = world.AddInitialUnit(FindType("match-engineer"), At(56, 22), 1);
+        var western = world.AddInitialUnit(FindType("match-engineer"), At(17, 34), 1);
+        var target = world.AddInitialUnit(FindType("match-engineer"), behind, 2);
+        var scout = world.AddInitialUnit(FindType("match-apc"), At(80, 46), 1);
+        world.SynchronizeVisibility();
+        var fog = world.Fog!;
+        Check(fog.At(1, At(56, 23)) == CellVisibility.Visible && fog.At(1, behind) == CellVisibility.Unknown &&
+            !world.IsVisible(1, target), "The cliff should screen both the ground and the vehicle behind it.");
+        world.Step([new(1, 1, 1, CommandKind.UseAbility, scout, behind, Action: "scout-area")]);
+        Check(fog.At(1, behind) == CellVisibility.Visible && world.IsVisible(1, target), "Recon failed across the cliff.");
+        while (world.Tick < 70) world.Step();
+        Check(fog.At(1, behind) == CellVisibility.Explored && !world.IsVisible(1, target), "Recon did not expire.");
+
+        var poses = new EntityPose[world.Count];
+        bool Drive(EntityId unit, WorldPosition goal)
+        {
+            bool climbed = false;
+            world.Step([new(world.Tick + 1, 1, 1, CommandKind.Move, unit, goal)]);
+            WorldPosition position = default;
+            for (int i = 0; i < 400; i++)
+            {
+                world.CopyPoses(poses);
+                position = Array.Find(poses, p => p.Id == unit).Current;
+                if (position.X < 59 * CellSize && position.Y < 18 * CellSize) climbed = true;
+                if (position == goal) break;
+                world.Step();
+            }
+            Check(position == goal, $"Engineer stopped at {position} on the way to {goal}.");
+            return climbed;
+        }
+        // Drive back to the canyon floor, cross the shelf and descend to the mine.
+        bool climbed = false;
+        foreach (var goal in new[] { At(49, 25), At(64, 14), At(88, 8) })
+            climbed |= Drive(engineer, goal);
+        Check(climbed, "Engineer bypassed the upper pass via the eastern lowland.");
+        Drive(western, At(34, 36));
+        Drive(western, At(24, 50));
+        GD.Print($"OPENRTS_STONE_GATES_PASS:PASS recon, north-east pass and south-west shelf at tick {world.Tick}");
+    }
+
+    private void VerifyStoneGates()
+    {
+        const uint bot = BaseMatchScenario.BotPlayer;
+        const int ticks = 1100;
+        VerifyStoneGatesPass();
+        // The resource tests deliberately issue orders to distant targets on the first tick.
+        _baseMatch!.Visibility = FogMode.Visible;
+        using var world = _baseMatch.CreateWorld();
+        var start = new EntityPose[world.Count];
+        world.CopyPoses(start);
+        var mines = start.Where(p => p.UnitType == FindType("match-mine")).ToArray();
+        var oil = start.Where(p => p.UnitType == FindType("match-oil-derrick")).ToArray();
+        Check(mines.Length == 4 && oil.Length == 4 && mines.Concat(oil).All(p => p.Presentation.Owner == 0),
+            "Stone Gates needs four neutral mines and four neutral derricks.");
+        EntityPose Unit(uint player, string type) => start.Single(p =>
+            p.UnitType == FindType(type) && p.Presentation.Owner == player);
+        uint Basin(EntityPose site) => site.Current.X < world.Width / 2 ? bot : 1;
+
+        // Work each row of sites from both bases, with all footprints in place.
+        foreach (bool north in new[] { true, false })
+        {
+            using var match = _baseMatch.CreateWorld();
+            var orders = new List<WorldCommand>();
+            foreach (uint player in new[] { 1u, bot })
+            {
+                bool InCorner(EntityPose site) => Basin(site) == player && (site.Current.Y < world.Depth / 2) == north;
+                orders.Add(new(1, player, 1, CommandKind.UseAbility, Unit(player, "match-engineer").Id,
+                    TargetEntity: oil.Single(InCorner).Id, Action: "capture"));
+                orders.Add(new(1, player, 2, CommandKind.UseAbility, Unit(player, "match-truck").Id,
+                    TargetEntity: mines.Single(InCorner).Id, Action: "harvest"));
+            }
+            match.Step(orders.ToArray());
+            while (match.Tick < ticks) match.Step();
+            var result = new EntityPose[match.Count];
+            match.CopyPoses(result);
+            foreach (var order in orders)
+            {
+                var target = result.Single(p => p.Id == order.TargetEntity);
+                if (order.Action == "capture")
+                    Check(target.Presentation.Owner == order.Issuer, $"Could not capture oil site at {target.Current}.");
+                else
+                {
+                    var truck = result.Single(p => p.Id == order.Entity);
+                    Check(target.Supply.Capacity - target.Supply.Amount > truck.Supply.Amount,
+                        $"No delivery from the mine at {target.Current}.");
+                }
+            }
+        }
+
+        // While the bot opens in the west, build a second supply centre at the eastern expansion.
+        var site = _baseMatch.Base(1) with { Y = _baseMatch.Base(bot).Y };
+        var expand = new WorldCommand(1, 1, 1, CommandKind.PlanConstruction, Unit(1, "match-engineer").Id, site, Action: "site-depot");
+        world.Step([expand, .. _opponent!.Plan(world)]);
+        while (world.Tick < ticks) world.Step(_opponent.Plan(world));
+        var poses = new EntityPose[world.Count];
+        world.CopyPoses(poses);
+        int Completed(uint player, string type) => poses.Count(p => p.Presentation.Owner == player &&
+            p.UnitType == FindType(type) && !p.Construction.Active);
+        Check(Completed(1, "match-depot") == 2, "The eastern expansion did not accept a second supply centre.");
+        Check(Completed(bot, "match-barracks") == 1 && Completed(bot, "match-workshop") == 1 &&
+            Completed(bot, "match-oil-derrick") == 1, $"The bot failed to develop its base. {_opponent.Diagnostics}");
+        int capacity = Unit(1, "match-truck").Supply.Capacity;
+        var worked = poses.Where(p => p.UnitType == FindType("match-mine") &&
+            p.Supply.Amount < p.Supply.Capacity - capacity).ToArray();
+        Check(worked.Any(p => Basin(p) == bot) && worked.Any(p => Basin(p) == 1),
+            "Trucks must haul more than one load in each basin.");
+        GD.Print($"OPENRTS_STONE_GATES_AI:PASS tick={ticks} summits={oil.Length} mines={mines.Length}");
     }
 }

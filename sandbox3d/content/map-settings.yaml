@@ -1,2 +1,11 @@
 Match:
   DefaultStartSet: start-sets/ridge-patrol.yaml
+SensorRanges:
+  Radar: { Label: Радар, Color: "#73ff66bd" }
+  Types:
+    attack: { Label: Дальность атаки, Color: "#ffab68ba" }
+    build: { Label: Строительство, Color: "#ffdc75bf" }
+    repair: { Label: Ремонт, Color: "#61efafbf" }
+    recon: { Label: Область разведки, Color: "#64dfffd8" }
+    support: { Label: Дальность поддержки, Color: "#ff986eaa" }
+    impact: { Label: Область удара, Color: "#ff795bdd" }

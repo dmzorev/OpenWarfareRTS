@@ -1,7 +1,12 @@
 namespace OpenWarfareRTS.Core.Visibility;
 
-public enum SensorDisplay : byte { Contact, Classified, Identified, Model }
-public enum ContactClass : byte { Unknown, Infantry, Vehicle, Aircraft, Building, Munition }
+public enum ContactDisplayStyle : byte { Icons, BuildingModels, IdentifiedModels }
+public enum SensorDisplay : byte
+{
+    Contact, Classified, Affiliated, Identified, Visible,
+    Model = Visible // Legacy detector definitions use Display: Model.
+}
+public enum ContactClass : byte { Unknown, Infantry, Vehicle, Aircraft, Building, Munition, Ship, AirDrone, Helicopter, Plane, UnknownAir }
 
 [Flags]
 public enum LiveObservationFields : byte
@@ -49,8 +54,8 @@ public sealed class DetectorDefinition
         ArgumentException.ThrowIfNullOrWhiteSpace(channel);
         ArgumentException.ThrowIfNullOrWhiteSpace(signature);
         if (range is <= 0 or > WorldPosition.MaximumExtent) throw new ArgumentOutOfRangeException(nameof(range));
-        if (!Enum.IsDefined(display)) throw new ArgumentOutOfRangeException(nameof(display));
-        if (display == SensorDisplay.Model && channel is not (SensorDefinition.Optical or SensorDefinition.Sonar))
+        if (!Enum.IsDefined(display) || display == SensorDisplay.Affiliated) throw new ArgumentOutOfRangeException(nameof(display));
+        if (display == SensorDisplay.Visible && channel is not (SensorDefinition.Optical or SensorDefinition.Sonar))
             throw new ArgumentException("Live models require the optical or sonar channel.", nameof(display));
         if ((fields & ~LiveObservationFields.All) != 0) throw new ArgumentOutOfRangeException(nameof(fields));
         Channel = channel;
@@ -153,8 +158,43 @@ public sealed class SensorDefinition
 public readonly record struct ContactKnowledge(long Id, WorldPosition Position, int? UnitType, long ObservedTick, long IdentifiedTick,
     ContactClass Class = ContactClass.Unknown)
 {
-    public SensorDisplay Level => UnitType.HasValue ? SensorDisplay.Identified :
-        Class != ContactClass.Unknown ? SensorDisplay.Classified : SensorDisplay.Contact;
+    // Memory references are scoped to this observer and validated against its own building records.
+    internal const long MemoryBase = 1L << 61;
+    public long MemoryId { get; init; }
+    public long OrderId => MemoryId != 0 ? MemoryId : Id;
+    public uint? Team { get; init; }
+    public bool AcceptsPassenger(UnitDefinition source, UnitDefinition target) =>
+        UnitType.HasValue && Team is null or 0 && !target.Movable &&
+        target.Transport is { UsesPickupOrder: false } carrier && source.Passenger is { } passenger &&
+        passenger.Slots <= carrier.Slots && carrier.Accepts.Contains(passenger.Type);
+
+    public bool AcceptsAbility(UnitDefinition source, AbilityDefinition ability, UnitDefinition target, uint owner, bool allied)
+    {
+        if (UnitType is null || OrderId <= 0) return false;
+        if (ability.Kind == AbilityKind.Harvest) return target.Supply?.Role == SupplyRole.Mine && Team is null or 0;
+        if (ability.Kind == AbilityKind.Capture) return !allied && target.Capturable is not null;
+        if (ability.Kind != AbilityKind.Weapon || ability.GroundTarget) return false;
+        foreach (var mount in source.Weapons)
+        {
+            if (mount.Id != ability.Mount) continue;
+            var weapon = mount.Weapon;
+            return (weapon.Effect == Combat.WeaponEffect.Repair ? Team == owner : !allied) &&
+                weapon.CanTarget(target.Flight?.Categories ?? target.TargetCategories) && weapon.Modifier(target.Armor) > 0;
+        }
+        return false;
+    }
+
+    // Projected for each observer from the match rules and the current sensor reading.
+    public ContactDisplayStyle RadarStyle { get; init; } = ContactDisplayStyle.BuildingModels;
+    public bool ShowsModel => UnitType.HasValue && (RadarStyle == ContactDisplayStyle.IdentifiedModels ||
+        RadarStyle == ContactDisplayStyle.BuildingModels && Class == ContactClass.Building);
+    public bool IdentifiedBySensor { get; init; }
+    public bool Airborne => Class is ContactClass.UnknownAir or ContactClass.Aircraft or ContactClass.AirDrone
+        or ContactClass.Helicopter or ContactClass.Plane;
+    public bool Anonymous => Class is ContactClass.Unknown or ContactClass.UnknownAir;
+    public SensorDisplay Level => Anonymous ? SensorDisplay.Contact :
+        ShowsModel || UnitType.HasValue && (Class == ContactClass.Building || IdentifiedBySensor) ? SensorDisplay.Identified :
+        Team.HasValue ? SensorDisplay.Affiliated : SensorDisplay.Classified;
 }
 
 /// <summary>Frame projection. Optional measurements are sampled from the live entity at publication.</summary>

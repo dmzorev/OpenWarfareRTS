@@ -21,6 +21,23 @@ public sealed partial class SimulationWorld
             int ability = AbilityIndex(eIdentity.Type, command.Action);
             if (ability < 0 || eOwnership.Owner == 0 || UpgradeImmobilizes(e) || (ReadLocalConditions(e) & GameplayConditions.Constructing) != 0) continue;
             var action = _types[eIdentity.Type].Abilities[ability];
+            if (command.ContactId != 0)
+            {
+                if (command.Issuer != 0 && command.Issuer != eOwnership.Owner) continue;
+                if (action.Kind == AbilityKind.Capture)
+                {
+                    _orders.IssueOrder(i, new(UnitActionKind.Capture, default) { ContactId = command.ContactId }, command.Queued);
+                    issuedOrder = true;
+                    continue;
+                }
+                if (action.Kind == AbilityKind.Harvest)
+                {
+                    _orders.IssueOrder(i, new(UnitActionKind.Ability, default, Ability: ability) { ContactId = command.ContactId }, command.Queued);
+                    issuedOrder = true;
+                    continue;
+                }
+                if (action.Kind != AbilityKind.Weapon || action.GroundTarget) continue;
+            }
             if (action.Kind == AbilityKind.Submerge)
             {
                 if (!toggling && command.TargetEntity == default && TryToggleSubmergence(e, action.SubmergeTerrain!.Value))
@@ -73,6 +90,11 @@ public sealed partial class SimulationWorld
             bool delegatedRepair = TypeOf(e).DroneEscort?.Role == DroneEscortRole.Engineering && weapon.Effect == WeaponEffect.Repair;
             if (state.ReadyTick > Tick || state.FireAtTick > 0 || !delegatedRepair && eOrders.HasOrder &&
                 eOrders.ActiveOrder.Kind == UnitActionKind.Ability || GroundMovement.IsStranded(e)) continue;
+            if (command.ContactId != 0)
+            {
+                _orders.IssueOrder(i, new(UnitActionKind.Ability, default, Ability: ability) { ContactId = command.ContactId }, command.Queued);
+                return;
+            }
             bool target = ValidTarget(i, command.TargetEntity, weapon, out _);
             if (!target && (!definition.GroundTarget || command.TargetEntity.Value != 0)) continue;
             _orders.IssueOrder(i, new(UnitActionKind.Ability, command.Position, command.TargetEntity, Ability: ability), command.Queued);

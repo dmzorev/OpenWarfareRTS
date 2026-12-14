@@ -1,3 +1,4 @@
+using OpenWarfareRTS.Content;
 using System;
 using System.IO;
 using System.Linq;
@@ -59,13 +60,13 @@ public partial class Sandbox
             Orders.CanTarget(new(UnitActionKind.Move, controller.Current with { X = controller.Current.X + radius + 1 })))
             throw new InvalidOperationException("Ring drone command availability must respect the controller's radius.");
 
-        var style = _rangeStyles.Single(entry => entry.Id == "drone-escort");
-        style.Mode = RangeMode.Selected;
+        var style = _ranges.Styles.Single(entry => entry.Id == "drone-escort");
+        style.Mode = SensorRangeMode.Selected;
         style.Color = Colors.Magenta;
         UpdateRangeOverlays(frame);
         if (_rtsOverlay!.FieldRingCount != 1 || _rtsOverlay.FieldRings[0].Color != Colors.Magenta)
             throw new InvalidOperationException("Selecting a ring drone must show the controller's range using the player's style.");
-        style.Mode = RangeMode.Hidden;
+        style.Mode = SensorRangeMode.Hidden;
         UpdateRangeOverlays(frame);
         if (_rtsOverlay.FieldRingCount != 0)
             throw new InvalidOperationException("The player must be able to hide the drone escort range.");
@@ -91,7 +92,7 @@ public partial class Sandbox
         if (_sensorScenario)
         {
             UpdateRadarContacts(frame);
-            if (!frame.Contacts.ToArray().Any(contact => CanAttackRadarContact(_selected, contact.Knowledge)))
+            if (!frame.Contacts.ToArray().Any(contact => Orders.Contacts.Cursor(contact.Knowledge) == RtsCursor.Attack))
                 throw new InvalidOperationException("The operator must be able to designate a ground radar contact.");
         }
         GD.Print("OPENRTS_DRONE_CONTROLS:PASS selectable drones, upgrade panel, controller circle, color and visibility");

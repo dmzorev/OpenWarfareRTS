@@ -44,13 +44,14 @@ public partial class Sandbox
             if (contact.Health.HasValue || contact.States.HasValue) throw new InvalidOperationException("Radar contacts disclosed live fields.");
             levels |= 1 << (int)contact.Knowledge.Level;
         }
-        if (levels != 7) throw new InvalidOperationException("Expected anonymous, classified and identified radar contacts.");
+        const int expected = (1 << (int)SensorDisplay.Contact) | (1 << (int)SensorDisplay.Classified) |
+            (1 << (int)SensorDisplay.Identified);
+        if (levels != expected) throw new InvalidOperationException("Expected anonymous, classified and identified radar contacts.");
         var building = new ContactKnowledge(1, default, 0, 0, 0, ContactClass.Building);
-        var vehicle = building with { Class = ContactClass.Vehicle };
-        if (!OpenWarfareRTS.Godot.Rendering.ContactDisplay.ShowsModel(building, OpenWarfareRTS.Godot.Rendering.ContactDisplayStyle.BuildingModels) ||
-            OpenWarfareRTS.Godot.Rendering.ContactDisplay.ShowsModel(vehicle, OpenWarfareRTS.Godot.Rendering.ContactDisplayStyle.BuildingModels) ||
-            OpenWarfareRTS.Godot.Rendering.ContactDisplay.ShowsModel(building, OpenWarfareRTS.Godot.Rendering.ContactDisplayStyle.Icons) ||
-            !OpenWarfareRTS.Godot.Rendering.ContactDisplay.ShowsModel(vehicle, OpenWarfareRTS.Godot.Rendering.ContactDisplayStyle.IdentifiedModels))
+        var vehicle = building with { Class = ContactClass.Vehicle, Team = 2 };
+        var recognized = vehicle with { RadarStyle = ContactDisplayStyle.IdentifiedModels };
+        if (!building.ShowsModel || vehicle.ShowsModel || (building with { RadarStyle = ContactDisplayStyle.Icons }).ShowsModel ||
+            !recognized.ShowsModel || recognized.Level != SensorDisplay.Identified || vehicle.Level != SensorDisplay.Affiliated)
             throw new InvalidOperationException("Contact display preferences chose an incorrect representation.");
         using var truth = _session!.Frames.AcquireLatest()!;
         if (truth.Projectiles.Length != 1) throw new InvalidOperationException("The cannon should fire at the radar contact.");
@@ -66,6 +67,7 @@ public partial class Sandbox
             if (player.Id > _fogViewer) { next = player.Id; break; }
         _fogViewer = _constructionViewer = next;
         _rtsOverlay?.RadarContacts.Clear();
+        _knownModels.Clear();
         _selection.Reset(); _focusStartingBase = true; _combatEffects?.Clear(); _sprites?.ClearWrecks();
     }
     private async void VerifyFog(FrameExchange.FrameLease frame)

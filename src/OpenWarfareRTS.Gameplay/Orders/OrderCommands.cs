@@ -62,6 +62,13 @@ internal sealed class OrderCommands(OrderSystem orders, IOrderGroups groups)
         if (action == UnitActionKind.Move)
             members = Array.FindAll(members, index => !groups.TryRally(orders.Actors[index], command.Position));
         if (members.Length == 0) return;
+        if (command.ContactId != 0)
+        {
+            foreach (int i in members)
+                if (command.Issuer == 0 || command.Issuer == orders.Actors[i].Get<OwnershipState>().Owner)
+                    orders.IssueOrder(i, new(action, default) { ContactId = command.ContactId }, command.Queued);
+            return;
+        }
         if (groups.HasAircraft)
         {
             var flying = members.Where(i => orders.Actors[i].Has<FlightState>()).ToArray();
@@ -105,7 +112,7 @@ internal sealed class OrderCommands(OrderSystem orders, IOrderGroups groups)
                 orders.Actors.Emit(new(orders.Actors.Tick, WorldEventKind.InvalidOrder, actor.Get<EntityIdentity>().Id));
                 continue;
             }
-            orders.IssueOrder(i, new(UnitActionKind.AttackContact, contact.Position) { ContactId = contact.Id }, command.Queued);
+            orders.IssueOrder(i, new(UnitActionKind.AttackContact, contact.Position) { ContactId = contact.OrderId }, command.Queued);
         }
     }
 }

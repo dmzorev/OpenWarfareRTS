@@ -8,6 +8,19 @@ internal sealed class HudTiles
 {
     private readonly Dictionary<string, Texture2D> _icons = [];
 
+    internal static Texture2D RadarAtlas()
+    {
+        const string path = "res://resources/ui/radar-contacts.png";
+        if (ResourceLoader.Exists(path)) return GD.Load<Texture2D>(path);
+        using var stream = typeof(HudTiles).Assembly.GetManifestResourceStream("hud/radar-contacts.png")
+            ?? throw new InvalidOperationException("Missing radar contact atlas.");
+        using var image = new Image();
+        var bytes = new byte[stream.Length];
+        stream.ReadExactly(bytes);
+        if (image.LoadPngFromBuffer(bytes) != Error.Ok) throw new InvalidDataException(path);
+        return ImageTexture.CreateFromImage(image);
+    }
+
     internal Texture2D Glyph(string name)
     {
         if (_icons.TryGetValue(name, out var glyph)) return glyph;
@@ -31,7 +44,8 @@ internal sealed class HudTiles
         {
             "repair" => "action-repair",
             "capture" => "action-capture",
-            "build" => "action-deploy",
+            "build" => "ability-build",
+            "grenade" => "ability-grenade",
             "harvest" => "ability-harvest",
             "satellite-recon" => "ability-satellite-recon",
             "artillery-support" => "order-force-fire",

@@ -6,6 +6,40 @@ namespace OpenWarfareRTS.Core;
 
 public sealed partial class SimulationWorld
 {
+    // AttackMove only acquires current observations. An existing order can outlive
+    // the track, but an empty remembered site must not attract new groups forever.
+    bool IOrderWeapons.AcquireContact(int index, int range, out ContactKnowledge contact) =>
+        AcquireContact(index, range, null, out contact);
+
+    private bool AcquireContact(int index, int range, WeaponDefinition? weapon, out ContactKnowledge contact,
+        WorldPosition? center = null, int guardRange = 0)
+    {
+        contact = default;
+        if (_sensors is not { Knowledge.Count: > 0 } sensors || range <= 0) return false;
+        var actor = _entityHandles[index];
+        uint owner = actor.Get<OwnershipState>().Owner;
+        int player = sensors.PlayerSlot(owner);
+        if (player < 0) return false;
+        var position = actor.Get<SpatialState>().Position;
+        sensors.Index.Query(position, position, range, sensors.Candidates);
+        long best = (long)range * range;
+        foreach (var id in sensors.Candidates)
+        {
+            var key = new SensorState.Key(player, id);
+            if (!sensors.Knowledge.TryGetValue(key, out var track) || track.Anonymous) continue;
+            long distance = DistanceSquared(position, track.Position);
+            if (distance > best || distance == best && contact.Id != 0 && track.Id >= contact.Id ||
+                center is { } anchor && DistanceSquared(anchor, track.Position) > (long)guardRange * guardRange) continue;
+            if (IsVisible(owner, id) || !TryGetGameplayOwner(id, out uint team) || team == 0 || AreAllied(owner, team)) continue;
+            var mark = ObservedContact(sensors, key);
+            if (weapon is null ? !HasContactWeapon(index, mark, inRange: true) :
+                !CanEngageContact(index, weapon, mark) || !ContactInRange(index, mark.Position, weapon, out _)) continue;
+            contact = mark;
+            best = distance;
+        }
+        return contact.Id != 0;
+    }
+
     private bool HasContactWeapon(int index, ContactKnowledge contact, bool inRange = false, bool outsideMinimum = false)
     {
         var actor = _entityHandles[index];
@@ -43,7 +77,8 @@ public sealed partial class SimulationWorld
         }
     }
 
-    private bool CanEngageContact(int index, WeaponDefinition weapon, ContactKnowledge contact) => weapon.CanAttackContact(contact.Level) &&
+    private bool CanEngageContact(int index, WeaponDefinition weapon, ContactKnowledge contact) =>
+        weapon.CanAttackContact(contact) && weapon.MatchesContactType(contact.UnitType is int type ? _types[type] : null) &&
         (contact.Class == ContactClass.Munition ? MunitionWeapon(weapon, contact.Id - MunitionContactBase) :
             !weapon.TrackRadar || TryRadarAircraft(index, contact.Id, weapon, out _));
 

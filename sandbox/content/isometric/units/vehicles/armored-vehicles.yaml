@@ -69,7 +69,7 @@ tank:
   Armaments:
     Mounts:
       main: { Weapon: cannon, TurnRate: 26 }
-  # Movement: { Locomotor: tracked-tank }
+  Movement: { Locomotor: tracked-tank }
   Health: { HP: 400 }
   Presentation: { Model: tank, Name: Танк }
 

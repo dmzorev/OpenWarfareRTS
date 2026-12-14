@@ -33,12 +33,15 @@ public sealed class SimulationSession : SimulationSession<SimulationWorld, World
         Submit(new WorldCommand(0, 0, 0, CommandKind.Transform, entity, position ?? default, Action: action)
             { TransformHere = !position.HasValue, QuarterTurns = quarterTurns });
 
-    public long AttackContact(EntitySet recipients, uint viewer, long contactId, bool queued = false)
+    public long AttackContact(EntitySet recipients, uint viewer, long contactId, bool queued = false) =>
+        Submit(ContactCommand(recipients, viewer, contactId, queued));
+
+    public static WorldCommand ContactCommand(EntitySet recipients, uint viewer, long contactId, bool queued = false)
     {
         ArgumentNullException.ThrowIfNull(recipients);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(contactId);
-        return Submit(new WorldCommand(0, 0, 0, CommandKind.AttackContact, recipients.Ids[0], Owner: viewer,
-            Recipients: recipients, Queued: queued) { ContactId = contactId });
+        return new WorldCommand(0, 0, 0, CommandKind.AttackContact, recipients.Ids[0], Owner: viewer,
+            Recipients: recipients, Queued: queued) { ContactId = contactId };
     }
 
     protected override void ValidateInput(WorldCommand command)

@@ -13,7 +13,9 @@ public partial class TerrainAppearance : Resource
 
     [Export] public bool RockyCliffs { get; set; }
     [Export] public int RockSeed { get; set; }
+    [Export(PropertyHint.Range, "0,1,0.01")] public float Weathering { get; set; }
     [Export(PropertyHint.Range, "0,32")] public int ScreeDensity { get; set; }
+    [Export(PropertyHint.Range, "0.5,1.5,0.05")] public float ScreeScale { get; set; } = 1;
 
     internal ShaderMaterial Bind(GameMap map)
     {

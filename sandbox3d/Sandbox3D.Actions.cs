@@ -1,4 +1,5 @@
 using Godot;
+using OpenWarfareRTS.Core.Visibility;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Combat;
 using OpenWarfareRTS.Core.Geometry;
@@ -25,7 +26,7 @@ public partial class Sandbox3D
         .Distinct()
         .Order()
         .SelectMany(type => ActionCard.ForType(_baseCatalog, type, global))
-        .Where(card => card.Ability.Kind is AbilityKind.Harvest or AbilityKind.Recon or AbilityKind.Build ||
+        .Where(card => card.Ability.Kind is AbilityKind.Harvest or AbilityKind.Recon or AbilityKind.Build or AbilityKind.Capture ||
             card.Ability.Kind == AbilityKind.Weapon)
         .DistinctBy(card => (card.Ability.Id, card.Ability.Kind, card.Ability.GroundTarget, card.Effect))
         .OrderBy(card => card.Binding.Order)
@@ -100,10 +101,11 @@ public partial class Sandbox3D
     }
 
     private static bool CanToggle(ActionCard card) => !card.Global &&
-        (card.Ability.Kind == AbilityKind.Harvest || card.Effect == WeaponEffect.Repair);
+        (card.Ability.Kind is AbilityKind.Harvest or AbilityKind.Build || card.Effect == WeaponEffect.Repair);
 
     private static string ActionHint(ActionCard card) => card.Ability.Kind switch
     {
+        AbilityKind.Capture => "Выберите чужое здание для захвата",
         AbilityKind.Harvest => "Выберите шахту или центр снабжения",
         AbilityKind.Build => "Выберите свой проект или фундамент",
         AbilityKind.Recon => "Укажите область разведки",
@@ -211,10 +213,21 @@ public partial class Sandbox3D
         return card.Ability.Kind == AbilityKind.Build && target != default && _projects.Any(project => project.Id == target);
     }
 
-    private bool CanTargetWithAbility(ActionCard card, EntityId target, WorldPosition? point = null)
+    private bool CanTargetWithAbility(ActionCard card, EntityId target, WorldPosition? point = null, ContactKnowledge? radar = null)
     {
+        if (target == default && radar is { } mark && !card.Ability.GroundTarget && card.Ability.Kind != AbilityKind.Build)
+            return ActionRecipients(card).Any(entry => ReadyForAction(entry) && Orders.Contacts.CanUse(entry.Pose.Id, mark, card.Ability));
         target = AbilityTarget(card, target, point);
         return ActionRecipients(card).Any(entry => ReadyForAction(entry) && ValidAbilityAim(card, entry, target, point));
+    }
+
+    private ActionCard? ContextCapture(EntityId target)
+    {
+        if (_baseMatch is null || !_actors.TryGetValue(target, out var actor) ||
+            _baseCatalog.Units[actor.Type].Capturable is null || actor.Owner == _player) return null;
+        foreach (var card in SelectedActions())
+            if (card.Ability.Kind == AbilityKind.Capture && CanTargetWithAbility(card, target)) return card;
+        return null;
     }
 
     private ActionCard? ContextHarvest(EntityId target)
@@ -227,7 +240,7 @@ public partial class Sandbox3D
         return null;
     }
 
-    private bool SubmitAbility(ActionCard card, EntityId target, WorldPosition? point = null)
+    private bool SubmitAbility(ActionCard card, EntityId target, WorldPosition? point = null, bool queued = false)
     {
         target = AbilityTarget(card, target, point);
         var available = ActionRecipients(card).Where(entry => ReadyForAction(entry) && ValidAbilityAim(card, entry, target, point))
@@ -235,15 +248,22 @@ public partial class Sandbox3D
         var ids = (card.Global ? available.Take(1) : available).ToArray();
         if (ids.Length == 0) return false;
         SubmitCommand(CommandKind.UseAbility, card.Ability.GroundTarget ? point!.Value : default,
-            recipients: new(ids), targetEntity: target, action: card.Ability.Id);
+            recipients: new(ids), targetEntity: target, action: card.Ability.Id, queued: queued);
         _overlay.Orders.Reveal();
         _baseNotice = "";
         return true;
     }
 
-    private void ConfirmAbility(ActionCard card, EntityId target, WorldPosition? point)
+    private void ConfirmAbility(ActionCard card, EntityId target, WorldPosition? point, ContactKnowledge? radar, bool queued)
     {
-        if (SubmitAbility(card, target, point)) _armedAbility = null;
+        if (target == default && radar is { } mark && Orders.Contacts.SubmitAbility(mark, card.Ability,
+            ActionRecipients(card).Where(ReadyForAction).Select(entry => entry.Pose.Id), queued))
+        {
+            _armedAbility = null;
+            _overlay.Orders.Reveal();
+            _baseNotice = "";
+        }
+        else if (SubmitAbility(card, target, point, queued && card.Ability.Kind is (AbilityKind.Capture or AbilityKind.Build))) _armedAbility = null;
         else _baseNotice = "Выберите допустимую цель действия";
         UpdateStatus();
     }

@@ -148,6 +148,7 @@ def verify_map3d(godot):
         raise RuntimeError('The two RidgePass profiles must share compiled map data and simulation results.')
     valley = 'artifacts/maps/stone-gates.scenemap.json'
     _, valley_report = verify_scene(STONE_GATES_3D, valley)
+    check_map_run(godot, ROOT, 'OPENRTS_STONE_GATES_AI:PASS', '--path', SANDBOX3D, '--', '--map=res://' + valley, '--verify-ai')
     headless = 'tools/OpenWarfareRTS.Headless/OpenWarfareRTS.Headless.csproj'
     build(headless)
     for path, report in ((bundle, actual), (valley, valley_report)):

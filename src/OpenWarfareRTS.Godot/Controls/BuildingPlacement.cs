@@ -7,6 +7,10 @@ namespace OpenWarfareRTS.Godot.Controls;
 
 internal static class BuildingPlacement
 {
+    // Drag points toward the exit side, which starts on the south edge.
+    internal static int DragTurns(int original, float pixels, float x, float y) =>
+        pixels < 8 ? original : Math.Abs(x) > Math.Abs(y) ? (x > 0 ? 3 : 1) : (y > 0 ? 0 : 2);
+
     internal static WorldPosition Snap(WorldPosition point, FootprintDefinition footprint, int step) =>
         new(SnapAxis(point.X, footprint.HalfWidth, step), SnapAxis(point.Y, footprint.HalfHeight, step), point.Elevation);
 
