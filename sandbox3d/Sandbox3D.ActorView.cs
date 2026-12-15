@@ -13,6 +13,13 @@ public partial class Sandbox3D
         WeaponDefinition? Launcher, bool Rifle, Vector3? ShoulderMuzzle,
         string? Building, float? WaterDraft)
     {
+        public ActorModel? Garrison { get; init; }
+        public ActorModel? Damaged { get; init; }
+        public uint GarrisonMask { get; init; }
+        public ActorModel ForPose(EntityPose pose, int maxHealth) =>
+            Garrison is not null && (pose.Presentation.States & GarrisonMask) != 0 ? Garrison :
+            Damaged is not null && pose.Health > 0 && pose.Health <= maxHealth / 2 ? Damaged : this;
+
         public PackedScene? LoadedScene { get; init; }
         public PackedScene? LoadedCargo { get; init; }
         public BarrelRig? Barrel { get; init; }
@@ -20,6 +27,9 @@ public partial class Sandbox3D
         public RocketRack? Rack { get; init; }
         public RecoilStyle? Recoil { get; init; }
         public bool Aircraft { get; init; }
+        public bool FixedWing { get; init; }
+        public float InfantryHalfHeight { get; init; }
+        public WeaponDefinition? Gunner { get; init; }
         public bool AttackDive { get; init; }
         public bool WingStores { get; init; }
         public NodePath? PayloadPath { get; init; }
@@ -61,8 +71,13 @@ public partial class Sandbox3D
         string id = presentation.Model ?? type.Id;
         string? infantryScene = id switch
         {
-            "scout" or "rifleman" => "Infantry.tscn", "sniper" => "Sniper.tscn", "rocketeer" => "Rocketeer.tscn",
-            "uav-operator" => "uav-operator.glb", _ => null
+            "scout" or "rifleman" => "quaternius/Infantry.tscn",
+            "sniper" => "quaternius/Sniper.tscn",
+            "rocketeer" => "quaternius/Rocketeer.tscn",
+            "uav-operator" => "quaternius/uav-operator.glb",
+            "power-armor" => "infantry/PowerArmor.tscn",
+            "heavy-gunner" => "infantry/heavy-gunner.glb",
+            _ => null
         };
         string? modularScene = id switch
         {
@@ -72,9 +87,12 @@ public partial class Sandbox3D
             "mlrs" => "SalvoTruck", "tomahawk" => "CruiseTruck", "scud" => "ScudTruck",
             _ => null
         };
+        bool civilian = id.StartsWith("civilian-", StringComparison.Ordinal);
         string? building = id switch
         {
             "supply-center" => "supply-center/supply-center",
+            "bunker" => "infrastructure/bunker",
+            _ when civilian => $"civilian/{id}-normal",
             "mine" => "infrastructure/mine",
             "oil-derrick" => "infrastructure/oil-derrick",
             "barracks" => "production-buildings/barracks",
@@ -87,7 +105,7 @@ public partial class Sandbox3D
         float? waterDraft = id switch { "escort-corvette" => 0.32f, "faceted-destroyer" => 0.365f, _ => null };
         bool aircraft = type.Flight is not null;
         bool rotorcraft = id is "tiltrotor" or "missile-tiltrotor";
-        string file = infantryScene ?? id + ".glb";
+        string file = id + ".glb";
         string aircraftFile = id switch
         {
             "tiltrotor" => "Tiltrotor.tscn",
@@ -96,7 +114,8 @@ public partial class Sandbox3D
             "bomber" => "Bomber.tscn",
             _ => file
         };
-        string path = aircraft ? "res://assets/vehicles/" + aircraftFile
+        string path = infantryScene is not null ? "res://assets/" + infantryScene
+            : aircraft ? "res://assets/vehicles/" + aircraftFile
             : waterDraft.HasValue ? $"res://assets/naval/{id}.tscn" : building is not null ? $"res://assets/{building}.glb" : modularScene is null
             ? "res://assets/quaternius/" + file : $"res://assets/vehicles/{modularScene}.tscn";
         var scene = GD.Load<PackedScene>(path)
@@ -118,11 +137,18 @@ public partial class Sandbox3D
             var payloadTransform = Transform3D.Identity;
             for (var part = payload; part is not null && part != sample; part = part.GetParent<Node3D>())
                 payloadTransform = part.Transform * payloadTransform;
-            return new ActorModel(scene, infantryScene is not null, modularScene is not null, id == "engineer",
+            var model = new ActorModel(scene, infantryScene is not null, modularScene is not null, id == "engineer",
                 Math.Max(type.Body.HalfWidth, type.Body.HalfHeight) / (float)CellSize,
                 id is "rocketeer" ? type.Weapons[0].Weapon : null,
                 id is "rifleman" or "sniper", shoulder, building is null ? null : presentation.Name, waterDraft)
             {
+                InfantryHalfHeight = id switch
+                {
+                    "power-armor" => 0.767f * sample.GetNode<Node3D>("Suit").Scale.Y,
+                    "heavy-gunner" => 0.767f,
+                    _ => 0.65f
+                },
+                Gunner = id == "heavy-gunner" ? type.Weapons[0].Weapon : null,
                 LoadedScene = modularScene == "SupplyTruckEmpty" ? GD.Load<PackedScene>("res://assets/vehicles/SupplyTruckLoaded.tscn") : null,
                 LoadedCargo = modularScene == "SupplyTruckEmpty" ? GD.Load<PackedScene>("res://assets/vehicles/military-truck-cargo-loaded.glb") : null,
                 Barrel = articulated ? BarrelRig.Read(sample) : null,
@@ -131,6 +157,7 @@ public partial class Sandbox3D
                 Rack = turret is not null && effects.Weapons.GetValueOrDefault(turret.Weapon.Id)?.MountedRocket is { } mounted
                     ? RocketRack.Read(sample, mounted) : null,
                 Aircraft = aircraft,
+                FixedWing = type.Flight?.Mode == FlightMode.ForwardFlight,
                 AttackDive = type.Flight?.AttackAltitude.HasValue == true,
                 WingStores = aircraft && type.Weapons.Any(m => effects.Weapons[m.Weapon.Id].AirLaunchDelayTicks.HasValue),
                 PayloadPath = payload is null ? null : sample.GetPathTo(payload),
@@ -138,6 +165,16 @@ public partial class Sandbox3D
                 Rotorcraft = rotorcraft,
                 BreakawayParts = ReadBreakawayParts(sample, path)
             };
+            if (!civilian) return model;
+            return model with
+            {
+                GarrisonMask = type.StateMask("garrisoned"),
+                Garrison = model with { Scene = Variant("garrison") },
+                Damaged = model with { Scene = Variant("damaged") }
+            };
+
+            PackedScene Variant(string state) => GD.Load<PackedScene>($"res://assets/civilian/{id}-{state}.glb")
+                ?? throw new InvalidOperationException($"Missing {id} model for {state}.");
         }
         finally { sample.Free(); }
     }
@@ -259,6 +296,8 @@ public partial class Sandbox3D
     {
         private readonly MeshInstance3D _ring;
         private readonly AnimationPlayer? _animation;
+        private long _motionStart;
+        public Vector3? GunnerFlash { get; private set; }
         private readonly Node3D? _turret;
         private readonly Node3D? _emptyCargo, _loadedCargo;
         public bool CarryingSupply => _loadedCargo?.Visible == true;
@@ -271,6 +310,7 @@ public partial class Sandbox3D
         private readonly Node3D? _leftRotor, _rightRotor;
         private WorldEvent? _barrelShot;
         private double? _turretTime, _pitchTime;
+        private AircraftBank _bank;
         private float _pitch;
         private readonly Node3D _visual;
         private readonly Vector3 _visualRestPosition, _visualRestRotation;
@@ -280,6 +320,7 @@ public partial class Sandbox3D
         public bool Marked => _ring.Visible;
         private (uint Owner, bool Selected)? _marker;
         private readonly ActorModel _model;
+        public ActorModel Model => _model;
         private bool? _moving;
 
         public Node3D Node { get; } = new();
@@ -288,11 +329,11 @@ public partial class Sandbox3D
         public uint Owner => Pose.Presentation.Owner;
         public bool IsBuilding => _buildingLabel is not null;
         public Vector3 LabelCenter => _buildingLabel!.GlobalPosition;
-        public Vector3 PickCenter => Node.Position + Node.Basis.Y * (_model.Building is not null ? 0.55f : _model.Infantry ? 0.65f : 0.28f);
+        public Vector3 PickCenter => Node.Position + Node.Basis.Y * (_model.Building is not null ? 0.55f : _model.Infantry ? _model.InfantryHalfHeight : 0.28f);
 
         public Vector3 BarAnchor(Vector3 cameraUp) => IsBuilding
             ? LabelCenter + cameraUp * 0.30f
-            : PickCenter + cameraUp * (_model.Infantry ? 0.64f : Math.Max(1.32f, _model.Radius + 0.25f));
+            : PickCenter + cameraUp * (_model.Infantry ? _model.InfantryHalfHeight - 0.01f : Math.Max(1.32f, _model.Radius + 0.25f));
 
         public void ApplyHit(float pulse)
         {
@@ -445,7 +486,7 @@ public partial class Sandbox3D
             {
                 if (Payload is { } payload)
                 {
-                    bool loaded = pose.Flight.Capacity == 0 || pose.Flight.Ammo > 0;
+                    bool loaded = pose.Ammo.Count == 0 || pose.Ammo[0].Remaining > 0;
                     double remaining = weapon.ReadyTick - tick - alpha;
                     bool feeding = weapon.Reloading && remaining is >= 0 and < 3 && weapon.Animation.StartTick != tick;
                     payload.Visible = loaded && (!weapon.Reloading || feeding);
@@ -456,13 +497,15 @@ public partial class Sandbox3D
                 if (_model.AttackDive)
                 {
                     var travel = Display(pose.Current) - Display(pose.Previous);
-                    float desired = Mathf.Clamp(Mathf.Atan2(-travel.Y, new Vector2(travel.X, travel.Z).Length()), -0.36f, 0.41f);
+                    float desired = Mathf.Clamp(Mathf.Atan2(-travel.Y, new Vector2(travel.X, travel.Z).Length()), -0.26f, 0.25f);
                     double now = tick + (double)alpha;
                     float elapsed = (float)Math.Max(0, now - (_pitchTime ?? now));
                     _pitchTime = now;
-                    _pitch = Mathf.MoveToward(_pitch, desired, elapsed * 0.09f);
+                    _pitch = Mathf.MoveToward(_pitch, desired, elapsed * 0.055f);
                     Node.Basis *= new Basis(Vector3.Right, _pitch);
                 }
+                if (_model.FixedWing)
+                    Node.Basis *= new Basis(Vector3.Back, _bank.Update(pose, tick + (double)alpha, tickRate));
                 float spin = (float)((tick + (double)alpha) % 500 / tickRate * 38);
                 if (_leftRotor is { } left) left.Rotation = new(0, spin, 0);
                 if (_rightRotor is { } right) right.Rotation = new(0, -spin, 0);
@@ -478,9 +521,10 @@ public partial class Sandbox3D
             bool firing = weapon.Animation.DurationTicks > 0 && weapon.Animation.IsActive(tick);
             bool rifleShot = _model.Rifle && !moving && firing;
             bool rifleAim = _model.Rifle && !moving && (weapon.WindupEndTick > tick || weapon.Target != default);
-            if ((rocketShot || rifleShot) && weapon.Facing != default)
+            bool gunnerShot = _model.Gunner is not null && !moving && (weapon.WindupEndTick > tick || firing);
+            if ((rocketShot || rifleShot || gunnerShot) && weapon.Facing != default)
                 before = after = weapon.Facing;
-            else if (rifleAim && weapon.Facing != default)
+            else if ((rifleAim || (_model.Gunner is not null && !moving && weapon.Target != default)) && weapon.Facing != default)
             {
                 before = weapon.PreviousFacing == default ? weapon.Facing : weapon.PreviousFacing;
                 after = weapon.Facing;
@@ -496,6 +540,11 @@ public partial class Sandbox3D
             _ring.Quaternion = new Quaternion(Vector3.Up, Node.Basis.Inverse() * normal);
             UpdateTurret(pose, weapon, normal, moving, firing, tick, alpha, tickRate, barrelShot);
 
+            if (_model.Gunner is { } gunner)
+            {
+                UpdateGunner(gunner, weapon, tick, alpha, tickRate, moving, gunnerShot, bodyHeading);
+                return;
+            }
             if (_animation is null) return;
             if (_model.Rifle)
             {
@@ -540,6 +589,47 @@ public partial class Sandbox3D
             else _animation.Stop(keepState: true);
         }
 
+
+        // HeavyFire starts in MixIdle. The 11 sampled positions span frames 12..72 at 30 Hz.
+        // PerBurst keeps a single start tick even if several shots arrive in one presentation frame.
+        private void UpdateGunner(WeaponDefinition gunner, WeaponPose weapon, long tick, float alpha, int tickRate,
+            bool moving, bool firing, float heading)
+        {
+            if (_moving != moving || firing || (!moving && weapon.Target != default))
+                _motionStart = tick;
+            _moving = moving;
+            double time = tick + (double)alpha;
+            string clip = moving ? _model.Run : _model.Idle;
+            double elapsed = (time - _motionStart) / tickRate;
+            double seconds = moving ? elapsed * 0.95 % 0.6 : elapsed % 3;
+            if (firing)
+            {
+                clip = "HeavyFire";
+                seconds = weapon.WindupEndTick > tick
+                    ? 0.4 * Math.Clamp(1 - (weapon.WindupEndTick - time) / gunner.WindupTicks, 0, 1)
+                    : 0.4 + 2.6 * Math.Clamp((time - weapon.Animation.StartTick) / weapon.Animation.DurationTicks, 0, 1);
+            }
+            else if (!moving && elapsed % 15 >= 12)
+                clip = "HeavyRest";
+            // Endpoints sampled from the exported Carry track at the flash cues, at display scale.
+            GunnerFlash = null;
+            if (firing && seconds >= 0.4)
+            {
+                ReadOnlySpan<Vector3> cues =
+                [
+                    new(-.490f,.894f,.929f), new(-.431f,.908f,.945f), new(-.442f,.903f,.943f),
+                    new(-.506f,.884f,.925f), new(-.546f,.876f,.910f), new(-.515f,.891f,.917f),
+                    new(-.458f,.914f,.929f), new(-.452f,.923f,.927f), new(-.510f,.910f,.910f),
+                    new(-.567f,.896f,.891f), new(-.555f,.897f,.895f)
+                ];
+                float phase = Math.Clamp((float)((seconds - 0.4) * 5), 0, cues.Length - 1);
+                int i = Math.Min((int)phase, cues.Length - 2);
+                GunnerFlash = cues[i].Lerp(cues[i + 1], phase - i).Rotated(Vector3.Up, heading);
+            }
+            if (_animation!.AssignedAnimation != clip || !_animation.IsPlaying())
+                _animation.Play(clip, 0, 0);
+            _animation.Seek(seconds, update: true);
+        }
 
         private void UpdateTurret(EntityPose pose, WeaponPose weapon, Vector3 normal, bool moving, bool firing,
             long tick, float alpha, int tickRate, WorldEvent? barrelShot)

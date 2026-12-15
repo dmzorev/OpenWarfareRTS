@@ -17,14 +17,27 @@ public partial class Sandbox
         }
 
         var fog = FindOption("Fog");
-        CheckSkirmish(fog.ItemCount == 3 && fog.Selected == 0 && FindOption("FogStyle").ItemCount == 3, "Fog settings missing.");
+        var style = FindOption("FogStyle");
+        CheckSkirmish(fog.ItemCount == 3 && fog.Selected == 0 && style.ItemCount == 4 &&
+            style.Selected == (int)FogDisplayStyle.Soft, "Missing fog settings or soft default.");
+        using var settings = new ConfigFile();
+        using var legacy = new ConfigFile();
+        foreach (var choice in Enum.GetValues<FogDisplayStyle>())
+        {
+            Choose(style, (int)choice);
+            WriteTerminalSettings(settings);
+            CycleFogStyle();
+            CheckSkirmish(_fogStyle != choice && style.Selected == (int)_fogStyle && ReadFogStyle(settings, legacy) == choice,
+                $"Fog style {choice} did not survive a local settings round trip.");
+        }
+        Choose(style, (int)FogDisplayStyle.Soft);
         CheckSkirmish(FindOption("RadarStyle").ItemCount == 3 && FindOption("RadarStyle").Selected == 1,
             "Radar display preferences or their default are missing.");
         Choose(FindOption("RadarStyle"), 2);
         CheckSkirmish(_matchSetup!.Options.RadarStyle == OpenWarfareRTS.Core.Visibility.ContactDisplayStyle.IdentifiedModels,
             "Radar presentation did not enter the match settings.");
-        Choose(fog, 1); CheckSkirmish(!FindOption("FogStyle").Disabled, "Explored mode lost style choice.");
-        Choose(fog, 2); CheckSkirmish(FindOption("FogStyle").Disabled, "Visible mode must disable fog styling.");
+        Choose(fog, 1); CheckSkirmish(!style.Disabled, "Explored mode lost style choice.");
+        Choose(fog, 2); CheckSkirmish(style.Disabled, "Visible mode must disable fog styling.");
         if (_verifyFogMatch) Choose(fog, 0);
         var maps = FindOption("Maps");
         var count = FindOption("PlayerCount");

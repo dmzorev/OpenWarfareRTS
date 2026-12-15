@@ -3,6 +3,7 @@ using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Combat;
 using OpenWarfareRTS.Core.Orders;
+using OpenWarfareRTS.Core.Presentation;
 using OpenWarfareRTS.Godot.Controls;
 using OpenWarfareRTS.Godot.Rendering;
 
@@ -14,7 +15,7 @@ internal sealed class CombatAudio
     private const int VoiceCount = 16;
     private const float GroupDistanceSquared = 3 * 3;
     private readonly record struct WeaponAudio(WeaponDefinition Weapon, CombatCue Shot);
-    private readonly record struct Request(CombatCue Cue, Vector3 Position, long Tick, long Seed, float Gain, float Score);
+    private readonly record struct Request(CombatCue Cue, Vector3 Position, long Tick, long Seed, float Gain, float Score, long TailTick);
 
     private sealed class Voice
     {
@@ -24,6 +25,7 @@ internal sealed class CombatAudio
 
     private readonly UnitCatalog _catalog;
     private readonly WeaponAudio[][] _weapons;
+    private readonly int[] _gunnerMount;
     private readonly CombatSoundSamples.Sample[] _samples = Enum.GetValues<CombatCue>().Select(CombatSoundSamples.Build).ToArray();
     private readonly Voice[] _voices = new Voice[VoiceCount];
     private readonly List<Request> _pending = new(VoiceCount);
@@ -41,6 +43,8 @@ internal sealed class CombatAudio
         _catalog = catalog;
         _weapons = catalog.Units.Select((unit, type) => unit.Weapons.Select((mount, index) =>
             new WeaponAudio(mount.Weapon, ShotCue(mount.Weapon, styleOf(type, index)))).ToArray()).ToArray();
+        _gunnerMount = _weapons.Select(mounts => Array.FindIndex(mounts, m => m.Shot == CombatCue.GunnerShot)).ToArray();
+        if (!_gunnerMount.Any(index => index >= 0)) _gunnerMount = [];
         for (int i = 0; i < _voices.Length; i++)
         {
             _voices[i] = new();
@@ -50,7 +54,11 @@ internal sealed class CombatAudio
 
     internal void Clear()
     {
-        foreach (var voice in _voices) voice.Player.Stop();
+        foreach (var voice in _voices)
+        {
+            voice.Player.Stop();
+            voice.Request = default;
+        }
         _pending.Clear();
         _passed.Clear();
         _visiblePasses.Clear();
@@ -95,7 +103,10 @@ internal sealed class CombatAudio
             return;
         }
         if (weapon.ConsumesSource) return;
-        Queue(shot, Position(value.SourcePosition), value.Tick, (long)value.Entity.Value + value.Outlet);
+        // Never replay a backlog of gunner shots after a skipped presentation frame.
+        long tailTick = shot == CombatCue.GunnerShot ? value.Tick + weapon.BurstIntervalTicks : 0;
+        if (tailTick == 0 || _tick < tailTick)
+            Queue(shot, Position(value.SourcePosition), value.Tick, (long)value.Entity.Value + value.Outlet, tailTick);
         if (weapon.Projectile == ProjectileKind.Hitscan && value.Impact is { } contact)
         {
             var cue = FiringEffectsView.SurfaceOf(_catalog, contact) switch
@@ -108,11 +119,48 @@ internal sealed class CombatAudio
         }
     }
 
-    internal void FinishFrame(ReadOnlySpan<ProjectilePose> projectiles)
+    // Only the motor follows the pose. HeavyFire can outlive the last WeaponFired event.
+    private void UpdateGunners(ReadOnlySpan<EntityPose> poses, ReadOnlySpan<WeaponPose> weapons)
+    {
+        foreach (ref readonly var pose in poses)
+        {
+            int index = _gunnerMount[pose.UnitType];
+            if (index < 0 || index >= pose.WeaponCount || pose.Carrier != default) continue;
+            ref readonly var channel = ref weapons[pose.WeaponOffset + index];
+            var definition = _weapons[pose.UnitType][index].Weapon;
+            if (channel.WindupEndTick > _tick)
+                Queue(CombatCue.GunnerSpin, Position(pose.Current), channel.WindupEndTick - definition.WindupTicks, pose.Id.Value);
+        }
+        foreach (var voice in _voices)
+        {
+            var last = voice.Request;
+            if (last.Cue == CombatCue.GunnerSpin && voice.Player.Playing && !Pending(last))
+                voice.Player.Stop();
+
+            // At the next shot slot, play just the room decay if this group went quiet.
+            // A short sample can already have finished on the audio thread.
+            if (last.TailTick == 0 || _tick < last.TailTick) continue;
+            voice.Request = last with { TailTick = 0 };
+            if (_tick - last.TailTick <= _tickRate / 3 && !Pending(last))
+                Queue(CombatCue.GunnerTail, last.Position, last.TailTick, last.Seed);
+        }
+    }
+
+    private bool Pending(in Request expected)
+    {
+        // After a frame skip the next audible shot may be several slots later.
+        foreach (var request in _pending)
+            if (SameGroup(expected, request, matchTick: expected.Cue == CombatCue.GunnerSpin)) return true;
+        return false;
+    }
+
+    internal void FinishFrame(ReadOnlySpan<ProjectilePose> projectiles, ReadOnlySpan<EntityPose> poses = default,
+        ReadOnlySpan<WeaponPose> weapons = default)
     {
         if (_lastPassTick != _tick)
         {
             _lastPassTick = _tick;
+            if (_gunnerMount.Length != 0) UpdateGunners(poses, weapons);
             _visiblePasses.Clear();
             foreach (var shot in projectiles)
                 if (_passed.Contains(shot.Id) || Pass(shot)) _visiblePasses.Add(shot.Id);
@@ -136,11 +184,11 @@ internal sealed class CombatAudio
             Queue(shell ? CombatCue.ShellPass : CombatCue.RocketPass, current, _tick, shot.Id);
     }
 
-    private bool Queue(CombatCue cue, Vector3 position, long tick, long seed)
+    private bool Queue(CombatCue cue, Vector3 position, long tick, long seed, long tailTick = 0)
     {
         float gain = Gain(cue, position);
         if (gain < 0.009f) return false;
-        var request = new Request(cue, position, tick, seed, gain, Score(cue, gain));
+        var request = new Request(cue, position, tick, seed, gain, Score(cue, gain), tailTick);
         int weakest = 0;
         for (int i = 0; i < _pending.Count; i++)
         {
@@ -173,15 +221,19 @@ internal sealed class CombatAudio
         if (selected is null) return;
         selected.Player.Stop();
         selected.Request = request;
-        selected.Player.Stream = _samples[(int)request.Cue].Clip;
-        selected.Player.PitchScale = 1 + (((request.Seed + request.Tick) & 15) - 7) * 0.008f;
+        var clips = _samples[(int)request.Cue].Clips;
+        selected.Player.Stream = clips[(int)((ulong)(request.Seed + request.Tick) % (uint)clips.Length)];
+        bool synced = request.Cue is CombatCue.GunnerSpin or CombatCue.GunnerShot;
+        selected.Player.PitchScale = synced ? _tickRate / 25f : 1 + (((request.Seed + request.Tick) & 15) - 7) * 0.008f;
         Place(selected, request.Gain);
-        selected.Player.Play();
+        selected.Player.Play(request.Cue == CombatCue.GunnerSpin ? Math.Max(0, _tick - request.Tick) / 25f : 0);
     }
 
-    private bool SameGroup(in Request left, in Request right) =>
-        left.Cue == right.Cue && Math.Abs(left.Tick - right.Tick) <= Math.Max(1, _tickRate / 25) &&
-        left.Position.DistanceSquaredTo(right.Position) <= GroupDistanceSquared;
+    private bool SameGroup(in Request left, in Request right, bool matchTick = true) =>
+        left.Cue == right.Cue && left.Position.DistanceSquaredTo(right.Position) <= GroupDistanceSquared &&
+        (!matchTick || (left.Cue == CombatCue.GunnerShot
+            ? left.Tick == right.Tick
+            : Math.Abs(left.Tick - right.Tick) <= Math.Max(1, _tickRate / 25)));
 
     private void Place(Voice voice, float gain)
     {
@@ -215,6 +267,8 @@ internal sealed class CombatAudio
     {
         WeaponShotSound.Rifle => CombatCue.Rifle,
         WeaponShotSound.MachineGun => CombatCue.MachineGun,
+        WeaponShotSound.HeavyGunner => CombatCue.GunnerShot,
+        WeaponShotSound.RotaryCannon => CombatCue.RotaryCannon,
         WeaponShotSound.Cannon => CombatCue.Cannon,
         WeaponShotSound.Artillery => CombatCue.Artillery,
         WeaponShotSound.Rocket => CombatCue.Rocket,

@@ -43,6 +43,8 @@ public readonly record struct EntityPose(EntityId Id, int UnitType, WorldPositio
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public TransformationPose Transformation { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public AmmoSnapshot Ammo { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public FlightSnapshot Flight { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ExternalCargo { get; init; }

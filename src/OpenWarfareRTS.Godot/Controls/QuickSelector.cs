@@ -128,7 +128,7 @@ internal sealed class QuickSelector
         _quickActors.Clear();
         foreach (var pose in frame.Poses)
         {
-            if (pose.Presentation.Owner != owner || pose.Construction.Active) continue;
+            if (pose.Carrier != default || pose.Presentation.Owner != owner || pose.Construction.Active) continue;
             var type = _view.Catalog.Presentations[pose.UnitType].QuickSelector;
             if (type != QuickSelectorType.None) _quickActors.Add(pose.Id, type);
         }

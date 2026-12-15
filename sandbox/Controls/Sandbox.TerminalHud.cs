@@ -59,7 +59,7 @@ public partial class Sandbox
             TerminalButton("Меню", "Меню матча (Esc)", ToggleMatchMenu), ToggleTerminalLayout, _actionButtons,
             (kind, queued) => ActivateAction(kind, queued), Orders, fitCargo: FitCargoPanel);
         _hud.Minimap.Navigate += CenterCamera;
-        _hud.Minimap.TargetingOrder = () => _armedAction is UnitActionKind.Attack or UnitActionKind.AttackMove;
+        _hud.Minimap.TargetingOrder = () => _armedAction is UnitActionKind.Attack or UnitActionKind.AttackMove or UnitActionKind.Enter or UnitActionKind.UnloadAt;
         _hud.Minimap.Order += HandleMinimapOrder;
         _typeScroll = _hud.Types;
         _typeRow = _hud.TypeRow;
@@ -205,8 +205,8 @@ public partial class Sandbox
             max = _catalog.Units[selected.UnitType].MaxHealth;
             text = $"{name}  ×{_selection.Count}\n{selected.Health}/{max} HP" + ConstructionStatus();
             if (_catalog.Units[selected.UnitType].Flight is not null)
-                text += $"\n{selected.Flight.Phase}" + (selected.Flight.Capacity > 0
-                    ? $" · боезапас {selected.Flight.Ammo}/{selected.Flight.Capacity}" : "");
+                text += $"\n{selected.Flight.Phase}";
+            text += TerminalStyle.AmmoStatus(selected.Ammo);
         }
         _hud.ShowSelection(pose.HasValue, _selectedProject != default, text, pose?.Health ?? 0, max);
         UpdateHealthBars(alpha, Playfield());

@@ -165,16 +165,16 @@ public sealed partial class GroundMovement
                     driveTerrain = TryDriveTerrain(type, entitySpatial.Position, driveStep, grid, out next) &&
                         (!maneuver.Active || maneuver.Current.Distance != driveStep.Speed || TerrainGeometry.CanStop(grid, next, type.Body, type.Locomotor));
                     // shortcut: a small slip along a free waypoint tangent avoids stalling against a wall before curvature-aware routing.
-                    if (!maneuver.Active && driveTerrain == false && FollowDriveTangent(settings, entitySpatial.Position, waypoint, facing, driveStep.Speed) is { } tangent &&
+                    if (settings.PivotTurnRate == 0 && !maneuver.Active && driveTerrain == false && FollowDriveTangent(settings, entitySpatial.Position, waypoint, facing, driveStep.Speed) is { } tangent &&
                         TryDriveTerrain(type, entitySpatial.Position, tangent, grid, out var tangentEnd))
                     {
                         next = tangentEnd; driveStep = tangent; driveTerrain = true;
                     }
-                    if (!maneuver.Active && driveTerrain == false && backoff == 0 && previousDriveSpeed == 0 && passageGate is null &&
+                    if (settings.PivotTurnRate == 0 && !maneuver.Active && driveTerrain == false && backoff == 0 && previousDriveSpeed == 0 && passageGate is null &&
                         entityNavigation.YieldFor == default && entityNavigation.WaitTicks >= 4 && settings.ReverseSpeed > 0)
                     {
                         var exit = ClearTerrain(type, entitySpatial.Position, entityMotion.Target, grid) ? entityMotion.Target : waypoint;
-                        bool turnAround = settings.PivotTurnRate == 0 && DriveExitBehind(entitySpatial.Position, exit, facing);
+                        bool turnAround = DriveExitBehind(entitySpatial.Position, exit, facing);
                         bool searched = turnAround && driveSearches < DriveManeuverSearchesPerTick && (Tick + entityIdentity.Id.Value) % 4 == 0;
                         if (searched)
                         {
@@ -323,7 +323,21 @@ public sealed partial class GroundMovement
                 else if (entityNavigation.WaitTicks >= 4 && (Tick + entityIdentity.Id.Value) % 8 == 0 && _state._localSearch.Attempts < LocalSearchBudget)
                 {
                     var horizon = MovementMath.StepTowards(entitySpatial.Position, waypoint, 2048);
-                    entityNavigation.PathLength = _state._localSearch.Find(grid, _motion, entityIdentity.Id, entitySpatial.Position, horizon, Path(index), locomotor: PhysicalProfile(index)); entityNavigation.PathCursor = 0;
+                    // A stationary body can occupy the exact endpoint required by every short detour.
+                    // Give yielding time first, then reuse the scheduled search to rejoin beyond the obstruction.
+                    const int reach = 12 * 1024;
+                    if (entityNavigation.WaitTicks >= 2 * ProgressWindowTicks && blocker >= 0 &&
+                        entityNavigation.YieldFor == default && passageGate is null && entityNavigation.Route is { Crossings: null } &&
+                        (!_entityHandles[blocker].Get<MotionState>().Moving ||
+                         drive is { PivotTurnRate: > 0 } && _entityHandles[blocker].Get<NavigationAgentState>().YieldFor == entityIdentity.Id) &&
+                        !_motion.ClearSegment(body, horizon, horizon))
+                    {
+                        horizon = DistanceSquared(entitySpatial.Position, entityMotion.Target) <= (long)reach * reach
+                            ? entityMotion.Target : MovementMath.StepTowards(entitySpatial.Position, waypoint, reach);
+                    }
+                    entityNavigation.PathLength = _state._localSearch.Find(grid, _motion, entityIdentity.Id, entitySpatial.Position,
+                        horizon, Path(index), locomotor: PhysicalProfile(index));
+                    entityNavigation.PathCursor = 0;
                     if (entityNavigation.PathLength == 0 && blocker >= 0 && _state._localSearch.Attempts < LocalSearchBudget) TryYield(index, blocker);
                 }
                 if (!terrain && entityNavigation.YieldFor.Value == 0)
@@ -524,7 +538,8 @@ public sealed partial class GroundMovement
             if (length == 0) return false;
             _state.ObserveLocalNavigation?.Invoke(new(LocalNavigationEventKind.YieldStarted, requesterIdentity.Id, blockerIdentity.Id, blockerMotion.Moving));
             blockerNavigation.YieldFor = requesterIdentity.Id; blockerNavigation.YieldDeadline = Tick + 128;
-            blockerNavigation.PathLength = length; blockerNavigation.PathCursor = 0; blockerNavigation.LocalTarget = Path(blockerIndex)[length - 1];
+            blockerNavigation.PathLength = length; blockerNavigation.PathCursor = 0;
+            blockerNavigation.LocalTarget = GroundPosition(Path(blockerIndex)[length - 1], blockerSpatial.Position.Elevation, RoutePlanner(blocker).Grid);
             blockerMotion.Moving = true; blockerNavigation.WaitTicks = 0;
             blockerNavigation.Route = null; _state.NavigationYields++;
             return true;

@@ -12,6 +12,7 @@
       site-headquarters: { Unit: match-headquarters, OnSite: true, Label: Штаб, Order: 2 }
       site-depot: { Unit: match-depot, OnSite: true, Label: Центр снабжения, Order: 3 }
       site-factory: { Unit: match-workshop, OnSite: true, Label: Мастерская, Order: 4 }
+      site-bunker: { Unit: bunker, OnSite: true, Label: Бункер, Order: 6 }
       site-stealth: { Unit: stealth-generator, OnSite: true, Label: Стелс-генератор, Order: 5 }
 
 ^logistics:
@@ -69,6 +70,7 @@ match-oil-derrick:
 
 match-truck:
   Inherits: ^truck
+  Movement: { Locomotor: wheeled }
   Supply: { Role: Truck, Capacity: 96 }
   Buildable: { Ticks: 35, Cost: 32 }
   Actions:
@@ -117,6 +119,7 @@ match-barracks:
       infantry: { Unit: match-infantry, Label: Гранатомётчик }
       riflemen: { Unit: match-rifleman, Label: Автоматчик }
       snipers: { Unit: match-sniper, Label: Снайпер }
+      gunners: { Unit: match-gunner, Label: Пулемётчик }
   Production@upgrades:
     Upgrades:
       marksman-training: { Label: Подготовка снайперов, Cost: 32, Ticks: 80, Products: [snipers] }
@@ -134,6 +137,10 @@ match-rifleman:
 match-sniper:
   Inherits: sniper
   Buildable: { Ticks: 30, Cost: 24 }
+
+match-gunner:
+  Inherits: heavy-gunner
+  Buildable: { Ticks: 36, Cost: 30 }
 
 match-workshop:
   Inherits: ^match-building
@@ -157,6 +164,7 @@ match-workshop:
 
 match-apc:
   Inherits: apc
+  Transport: { Accepts: [infantry], Slots: 6, UnloadDistance: 768 }
   Inherits@vehicle: ^match-vehicle
   Vision: { Radius: 13312 }
   Buildable: { Ticks: 48, Cost: 44 }
@@ -251,3 +259,58 @@ match-headquarters:
     Name: Штаб
     States: [lowpower]
     Ranges: [{ Type: support, Source: Attack }]
+
+^garrison:
+  Inherits: ^match-building
+  -Capturable:
+  Vision: { Radius: 7168 }
+  Sensors:
+    Detectors:
+      - { Channel: optical, Signature: visual, Range: 3072, Display: Visible, Counters: [stealth] }
+  Transport: { Accepts: [infantry], Slots: 6, FireFromInside: true }
+  Presentation: { States: [damaged, garrisoned] }
+
+bunker:
+  Inherits: ^garrison
+  Buildable: { Ticks: 50, Cost: 56, Kind: PlaceBuilding }
+  Transport: { Slots: 4 }
+  Footprint: { Rows: ["##", "##"] }
+  Production@upgrades:
+    Upgrades:
+      expanded: { Label: Расширить гарнизон до 8 мест, Ticks: 60, Cost: 40, Seats: 8 }
+  Presentation: { Model: bunker, Name: Бункер, States: [damaged, garrisoned, expanded] }
+
+civilian-house:
+  Inherits: ^garrison
+  Health: { HP: 1000 }
+  Footprint: { Rows: ["###", "###", "###"] }
+  Presentation: { Model: civilian-house, Name: Гражданский дом }
+
+civilian-apartments:
+  Inherits: civilian-house
+  Presentation: { Model: civilian-apartments, Name: Жилой комплекс }
+
+civilian-clinic:
+  Inherits: civilian-house
+  Footprint: { Rows: ["##", "##"] }
+  Presentation: { Model: civilian-clinic, Name: Клиника }
+
+civilian-market:
+  Inherits: civilian-house
+  Footprint: { Rows: ["####", "####"] }
+  Presentation: { Model: civilian-market, Name: Магазин }
+
+civilian-library:
+  Inherits: civilian-house
+  Footprint: { Rows: ["###", "###", "###"] }
+  Presentation: { Model: civilian-library, Name: Библиотека }
+
+civilian-station:
+  Inherits: civilian-house
+  Footprint: { Rows: ["#####", "#####"] }
+  Presentation: { Model: civilian-station, Name: Станция }
+
+civilian-community:
+  Inherits: civilian-house
+  Footprint: { Rows: ["####", "####", "####", "####"] }
+  Presentation: { Model: civilian-community, Name: Общественный центр }

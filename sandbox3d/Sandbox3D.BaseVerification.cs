@@ -60,6 +60,8 @@ public partial class Sandbox3D
         var factory = world.AddInitialUnit(FindType("match-workshop"), At(10, 8.5f), 1);
         var depot = world.AddInitialUnit(FindType("match-depot"), At(30.5f, 8), 1);
         var rifle = world.AddInitialUnit(FindType("match-rifleman"), At(10, 34), 1);
+        var barracks = world.AddInitialUnit(FindType("match-barracks"), At(32.5f, 30), 1);
+        var bunker = world.AddInitialUnit(FindType("bunker"), At(32, 38), 1);
         var frames = new FrameExchange();
         world.Step([
             new(1, 1, 1, CommandKind.SetRally, factory, At(10, 22)),
@@ -98,7 +100,48 @@ public partial class Sandbox3D
         Check(units["match-radar-buggy"].Emitter.JamRange > 0 && units["stealth-truck"].Emitter.StealthRange > 0 &&
             !units["stealth-truck"].Supply.Automatic && result.Tasks.Length == 0,
             "The released vehicles did not expose their specialized roles.");
-        GD.Print("Sandbox3D catalogue verified: depot logistics, grenade, factory upgrade and specialized vehicles.");
+        world.Step([new(381, 1, 12, CommandKind.StartUpgrade, bunker, TargetEntity: bunker, Action: "expanded")]);
+        while (world.Tick < 450) world.Step();
+        world.Step([
+            new(451, 1, 13, CommandKind.SetRally, barracks, At(32, 38), TargetEntity: bunker),
+            new(451, 1, 14, CommandKind.EnqueueTask, barracks, Action: "riflemen", Amount: 5)
+        ]);
+        while (world.Tick < 650) world.Step();
+        var roster = new EntityPose[world.Count];
+        world.CopyPoses(roster);
+        Check(ActorPose(roster, bunker).Upgrade.Completed == "expanded" &&
+            roster.Count(p => p.Carrier == bunker) == 5,
+            "The expanded bunker did not receive a fifth passenger from the barracks rally.");
+        GD.Print("Sandbox3D catalogue verified: depot logistics, grenade, factory upgrade, specialized vehicles and garrison rally.");
+    }
+
+    private void VerifyGarrisonFire()
+    {
+        foreach (var id in new[] { "bunker", "civilian-house" })
+        {
+            var match = _baseMatch!;
+            using var world = match.CreateTerrainWorld();
+            uint owner = id == "bunker" ? 1u : 0u;
+            float center = owner == 1 ? 10 : 10.5f;
+            var host = world.AddInitialMapUnit(FindType(id), match.Point(1, center, center), owner, false);
+            var infantry = world.AddInitialUnit(FindType("match-rifleman"), match.Point(1, 8.5f, center), 1);
+            var enemy = world.AddInitialUnit(FindType("match-truck"), match.Point(1, 14, center), 2);
+            world.Step([new(1, 1, 1, CommandKind.Enter, infantry, TargetEntity: host)]);
+            var poses = new EntityPose[world.Count];
+            world.CopyPoses(poses);
+            Check(ActorPose(poses, infantry).Carrier == host && ActorPose(poses, host).Presentation.Owner == 1,
+                $"The infantry did not occupy {id}.");
+            world.Step([new(2, 1, 2, CommandKind.AttackTarget, host, TargetEntity: enemy)]);
+            while (world.Tick < 24) world.Step();
+            world.CopyPoses(poses);
+            Check(ActorPose(poses, enemy).Health < _baseCatalog.Units[FindType("match-truck")].MaxHealth,
+                $"The garrison could not fire from {id}.");
+            world.Step([new(25, 1, 3, CommandKind.Unload, host)]);
+            world.CopyPoses(poses);
+            Check(ActorPose(poses, infantry).Carrier == default && ActorPose(poses, host).Presentation.Owner == owner,
+                $"Empty {id} did not retain its original ownership.");
+        }
+        GD.Print("Sandbox3D garrisons verified: infantry fire and ownership for bunkers and neutral buildings.");
     }
 
     private void VerifySpecializedUnits()
@@ -140,7 +183,7 @@ public partial class Sandbox3D
     private void VerifyBaseRadar()
     {
         var match = _baseMatch!;
-        using var world = match.CreateWorld();
+        using var world = match.CreateTerrainWorld();
         var frames = new FrameExchange();
         var near = match.Point(1, 29.5f, 33);
         var far = match.Point(1, 47.5f, 30);
@@ -220,7 +263,7 @@ public partial class Sandbox3D
         style.EmitSignal(OptionButton.SignalName.ItemSelected, style.Selected);
         option.ButtonPressed = true;
         setup.FindChild("StartLocalMatch", owned: false).EmitSignal(Button.SignalName.Pressed);
-        using var colored = coloredMatch.CreateWorld();
+        using var colored = coloredMatch.CreateTerrainWorld();
         var coloredHq = colored.AddInitialMapUnit(FindType("match-headquarters"), match.Point(1, 16.5f, 33), 1, false);
         colored.AddInitialMapUnit(FindType("match-power-plant"), match.Point(1, 12, 33), 1, false);
         colored.AddInitialMapUnit(FindType("match-headquarters"), far, 2, false);
@@ -263,7 +306,8 @@ public partial class Sandbox3D
         CompleteUpgrade, ReleaseSniper, Orders, Patrol, Stop,
         MixedStance, DefendActor, DefendPoint, Repair, RepeatRepair, ContextRepair, ToggleAutoRepair,
         RidgeApproach, RidgeReveal, AttackRevealed, BuildHeadquarters, BuildPowerPlant, VerifySatellite,
-        FireSupport, VerifyBarrage, TrainVehicles, RadarClick, ScoutArea, VerifyScoutCooldown, IdentifiedContact, VerifyCapture, VerifyContact, Follow, AttackMove, ForceFire, Hold
+        FireSupport, VerifyBarrage, TrainVehicles, RadarClick, ScoutArea, VerifyScoutCooldown, IdentifiedContact, VerifyCapture, VerifyContact, Follow, AttackMove, ForceFire, Hold,
+        Board, Cargo, Unload, SlopeExit, EnterHouse, LeaveHouse
     }
     private BaseStage _baseStage;
     private long _baseCheckTick = -1;
@@ -276,6 +320,7 @@ public partial class Sandbox3D
     private int _pausedWork, _beforeContact;
     private long _testContact;
     private bool _sniperQueued;
+    private EntityId _passenger, _house;
 
     private void VerifyBaseMatch(FrameExchange.FrameLease frame)
     {
@@ -309,7 +354,7 @@ public partial class Sandbox3D
         var crest = _baseMatch.Point(1, 30.5f, 9.5f);
         var radarSite = _baseMatch.RadarTestSite;
         Check(frame.Viewer == _player, "The HUD rendered a frame for the previous side.");
-        if (frame.Tick - _baseStageTick >= 300)
+        if (frame.Tick - _baseStageTick >= (_baseStage is BaseStage.Board or BaseStage.SlopeExit ? 450 : 300))
         {
             var infantry = frame.Poses.ToArray().Where(p => p.UnitType == infantryType && p.Presentation.Owner == _player)
                 .Select(p => $"{p.Current} ({p.Order.Phase} toward {p.Order.Destination})");
@@ -330,6 +375,7 @@ public partial class Sandbox3D
                 {
                     VerifyMatchCatalogue();
                     VerifySpecializedUnits();
+                    VerifyGarrisonFire();
                     VerifyBaseRadar();
                     UpdateBaseMap(frame);
                     VerifySameTickSwitch();
@@ -1073,6 +1119,86 @@ public partial class Sandbox3D
             case BaseStage.Hold:
                 Check(Find("match-tank", 1).Order is { Kind: UnitActionKind.HoldPosition, Phase: OrderPhase.Holding },
                     "Holding position did not end force fire.");
+                var pickup = Find("match-apc", 1);
+                Focus(pickup.Current);
+                var riders = _actors.Values.Where(a => a.Owner == 1 && a.Type == infantryType).Take(2).Select(a => a.Pose.Id).ToArray();
+                Check(riders.Length == 2, "Missing passengers for the APC.");
+                ChangeSelection([.. riders, engineer.Id], SelectionChange.Replace);
+                var hull = _camera.UnprojectPosition(_actors[pickup.Id].PickCenter);
+                UpdateCursorAt(hull);
+                Check(_overlay.Cursor == RtsCursor.Enter, "A mixed group did not offer boarding.");
+                Click(MouseButton.Right, hull);
+                Advance(BaseStage.Board);
+                break;
+            case BaseStage.Board:
+                var transport = Find("match-apc", 1);
+                if (_transport.Used(transport.Id) != 2) break;
+                Check(_selection.Ids.SequenceEqual([engineer.Id]) && _transport.Passengers.All(p => !_actors.ContainsKey(p.Id)),
+                    "Stored infantry stayed in the scene or the engineer was boarded.");
+                ChangeSelection([transport.Id], SelectionChange.Replace);
+                Advance(BaseStage.Cargo);
+                break;
+            case BaseStage.Cargo:
+                if (!_cargoPanel.Scroll.IsVisibleInTree() || !ButtonLaidOut(_unload)) break;
+                var tile = _cargoPanel.Row.GetChild(0).GetChild<Button>(0);
+                if (!ButtonLaidOut(tile)) break;
+                Check(tile.TooltipText.Contains("2/6") && _unload.Visible, "Wrong APC capacity or missing unload action.");
+                ClickButton(tile);
+                Advance(BaseStage.Unload);
+                break;
+            case BaseStage.Unload:
+                Check(_transport.Passengers.Count == 1, "The cargo tile did not release a single passenger.");
+                _passenger = _transport.Passengers[0].Id;
+                Press(Key.Q);
+                Check(_groundAction == UnitActionKind.UnloadAt, "Q did not arm unloading.");
+                Click(MouseButton.Left, MinimapPixel(_baseMatch.Point(1, 22, 18)), shift: true);
+                Check(_groundAction == UnitActionKind.UnloadAt, "Shift did not preserve targeting for unloading.");
+                Advance(BaseStage.SlopeExit);
+                break;
+            case BaseStage.SlopeExit:
+                if (!_actors.TryGetValue(_passenger, out var exited)) break;
+                var exit = exited.Pose.Current;
+                Check(!_unload.Visible && !_cargoPanel.Scroll.Visible && exit.Elevation != 0 &&
+                    exit.Elevation == _baseMatch.Grid.SurfaceElevationAt(exit), "The passenger did not disembark on the slope.");
+                var house = Find("civilian-house", 0);
+                _house = house.Id;
+                Focus(house.Current);
+                ChangeSelection([_passenger], SelectionChange.Replace);
+                Press(Key.Enter);
+                var roof = _camera.UnprojectPosition(_actors[_house].LabelCenter);
+                UpdateCursorAt(roof);
+                Check(_groundAction == UnitActionKind.Enter && _overlay.Cursor == RtsCursor.Enter, "Cannot target a neutral house.");
+                Click(MouseButton.Left, roof);
+                Advance(BaseStage.EnterHouse);
+                break;
+            case BaseStage.EnterHouse:
+                if (!_transport.Loaded(_house)) break;
+                var occupied = _actors[_house];
+                Check(occupied.Owner == 1 && occupied.Model == _models[occupied.Type].Garrison &&
+                    Orders.Targets.Armed(occupied.Pose), "The house did not expose a friendly armed garrison.");
+                ChangeSelection([_house], SelectionChange.Replace);
+                UpdateBaseHud(frame);
+                Check(_cargoPanel.Scroll.Visible && _unload.Visible && !_orderButtons[UnitActionKind.AttackMove].Disabled,
+                    "Missing garrison controls.");
+                Press(Key.A);
+                Check(_groundAction == UnitActionKind.Attack, "A stationary garrison needs an attack target.");
+                Press(Key.Escape);
+                Press(Key.F8);
+                Check(!_cargoPanel.Scroll.Visible && !_unload.Visible && !CanIssueOrder(UnitActionKind.Unload),
+                    "Switching observers leaked passenger controls.");
+                Press(Key.F8);
+                ChangeSelection([_house], SelectionChange.Replace);
+                Focus(occupied.Pose.Current);
+                var houseLabel = _camera.UnprojectPosition(_actors[_house].LabelCenter);
+                UpdateCursorAt(houseLabel);
+                Check(_overlay.Cursor == RtsCursor.Unload, "Clicking the selected house did not offer unloading.");
+                Click(MouseButton.Right, houseLabel);
+                Advance(BaseStage.LeaveHouse);
+                break;
+            case BaseStage.LeaveHouse:
+                Check(_actors[_house].Owner == 0 && _actors[_house].Model == _models[_actors[_house].Type] &&
+                    _actors.ContainsKey(_passenger) && !_selection.Contains(_house), "The empty house did not return to neutral.");
+                GD.Print("Sandbox3D transport verified: boarding, selective unloading, slope, garrison, F8 and neutral return.");
                 _session!.SetPlayback(1, false);
                 Press(Key.Escape);
                 Check(MenuOpen && _session.IsPaused && !_actors[truck.Id].Node.CanProcess(), "A running match did not pause.");
@@ -1083,7 +1209,7 @@ public partial class Sandbox3D
                 return;
         }
 
-        const int steps = 4;
+        int steps = _baseStage is BaseStage.Board or BaseStage.SlopeExit or BaseStage.EnterHouse ? 16 : 4;
         _baseNextTick = frame.Tick + steps;
         for (int i = 0; i < steps; i++) _session!.StepOnce();
         return;
@@ -1107,7 +1233,8 @@ public partial class Sandbox3D
             ClickButton(_quick.Tabs[QuickSelectorType.Builders]);
             UpdateBaseHud(frame);
             Check(_selection.Ids.SequenceEqual(selection) && _quick.Producers.SequenceEqual(new[] { engineer.Id }) &&
-                _productButtons.Keys.Any(card => card.Recipe.Id == "site-barracks"),
+                _productButtons.Keys.Any(card => card.Recipe.Id == "site-barracks") &&
+                _productButtons.Keys.Any(card => card.Recipe.Id == "site-bunker"),
                 "Opening the builders catalogue changed selection or used the wrong player's producers.");
             _quick.Numbers[1].EmitSignal(Control.SignalName.GuiInput, new InputEventMouseButton
             {

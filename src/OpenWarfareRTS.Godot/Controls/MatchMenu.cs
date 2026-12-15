@@ -108,6 +108,11 @@ internal sealed class MatchMenu
         return option;
     }
 
+    internal static OptionButton AddFogStyle(VBoxContainer controls, FogDisplayStyle current, Action<FogDisplayStyle> change) =>
+        AddChoice(controls, "Отображение тумана", "FogStyle",
+            ["Точная сетка", "Круги обзора", "Круги и сетка", "Мягкие границы"], (int)current,
+            value => change((FogDisplayStyle)value));
+
     internal static void AddOrderLines(VBoxContainer controls, OrderLineStyle current, Action<OrderLineStyle> change) =>
         AddChoice(controls, "Линии приказов", "OrderLineStyle", OrderLines.Labels,
             Array.IndexOf(OrderLines.Styles, current), value => change(OrderLines.Styles[value]));

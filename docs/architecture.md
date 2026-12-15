@@ -11,9 +11,10 @@ OpenWarfare RTS — C#-движок для desktop RTS с независимой
 | [Gameplay](../src/OpenWarfareRTS.Gameplay/) | `SimulationWorld`, конкретные приказы и правила, живые мосты и транзит, footprint, бой, видимость, экономика, производство и проекции состояния. Зависит от Core и Navigation, использует публичный API Navigation. Публичные пространства имён по-прежнему начинаются с `OpenWarfareRTS.Core`. |
 | [AI](../src/OpenWarfareRTS.AI/) | Планирование skirmish поверх Gameplay. ИИ выдаёт команды через игровой контракт. |
 | [Content](../src/OpenWarfareRTS.Content/) | Компиляция YAML в типизированные каталоги Gameplay, Navigation и AI. Компиляция карт через `MapCompiler`. Чтение YAML использует DeclarativeContent. |
+| [Game](../src/OpenWarfareRTS.Game/) | Сборка стандартной игры, проверка стартов и подготовка воспроизводимого матча поверх Content и Gameplay. [Контракт и этапы перехода](research/release-1.0/game-builder.md). |
 | [Network](../src/OpenWarfareRTS.Network/) | Прямой lockstep поверх Gameplay, лобби, повторы, восстановление и переподключение. Каталог матчей — отдельный сервис. |
 | [Godot](../src/OpenWarfareRTS.Godot/) и [sandbox](../sandbox/) | Ввод, отображение, UI, редактор карт и сценарии. Адаптер собирается проектом sandbox. [Полигон 3D](../sandbox3d/) — отдельный Godot-проект. |
-| [Headless](../tools/OpenWarfareRTS.Headless/) | Запуск и измерение симуляции без графики. Использует Content и общие сценарии из `sandbox/Scenarios`. |
+| [Headless](../tools/OpenWarfareRTS.Headless/) | Запуск и измерение симуляции без графики. Обычный запуск карты с манифестом использует Game. Для специальных сценариев сохранены фабрики из `sandbox/Scenarios`. |
 
 [Core и Gameplay](decisions/023-core-and-gameplay.md) · [Navigation](decisions/057-navigation-module.md) · [Конфигурация игры](decisions/035-game-manifest.md) · [Сеть и повторы](../src/OpenWarfareRTS.Network/README.md)
 
@@ -26,6 +27,8 @@ OpenWarfare RTS — C#-движок для desktop RTS с независимой
 ## Карта и навигация
 
 Террейн, проходимость и поверхность заданы в сетке с собственным размером клетки. Движение проверяет точные мировые координаты и форму тела вдоль траектории. Gameplay компонирует карту из живых объектов. Navigation планирует по эффективной карте и профилю движения, а локальное исполнение учитывает соседние тела. Штатные приказы используют прямой отрезок, поля и групповые деревья. Экспериментальный L2 для наземных приказов включается явно через `GameplayMechanics.UseGlobalRoutes` и предусматривает штатный fallback. [Тела и footprint](decisions/012-buildings-and-geometry.md) · [Мосты и транзит](decisions/056-tunnels-and-portals.md) · [Состояние и план навигации](research/navigation-layers/roadmap.md)
+
+[Боезапас и снабжение](ammunition.md) используют отдельные компоненты Gameplay. `AmmoState` хранит остатки по именам, `AmmoServiceState` — заявку, назначенного поставщика и ход обслуживания. Оружие и способности списывают стоимость в момент успешного действия. После боевой фазы выжившие юниты запрашивают пополнение. Полевые поставщики, аэродромы и ангары обслуживают запасы через один API.
 
 ## Хосты, кадры и восстановление
 

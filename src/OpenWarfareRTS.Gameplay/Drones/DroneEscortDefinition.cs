@@ -38,15 +38,17 @@ public sealed record DroneEscortDefinition
         drone.Capturable is null && drone.Flight is { NeedsRunway: false } flight &&
         (Deployment == DroneDeployment.Airborne || flight.Mode == FlightMode.Hover) && (Role switch
         {
-            DroneEscortRole.Engineering => flight is { Mode: FlightMode.Hover, Ammo: 0 } && drone.ConstructionRange > 0 &&
+            DroneEscortRole.Engineering => flight.Mode == FlightMode.Hover && drone.Ammo is null && drone.ConstructionRange > 0 &&
                 drone.Abilities.Any(a => a.Kind == AbilityKind.Capture) && drone.Weapons.Count == 1 &&
                 drone.Weapon is { Effect: WeaponEffect.Repair } &&
                 drone.Abilities.Any(a => a.Kind == AbilityKind.Weapon && a.Mount == drone.Weapons[0].Id),
-            DroneEscortRole.Supply => flight is { Mode: FlightMode.Hover, Ammo: 0 } &&
+            DroneEscortRole.Supply => flight.Mode == FlightMode.Hover && drone.Ammo is null &&
                 drone.Supply?.Role == SupplyRole.Truck && drone.Weapons.Count == 0,
             _ => drone.Abilities.Count == 0 && (flight.Mode == FlightMode.ForwardFlight ?
-            ReloadTicks == 0 && flight.Ammo == 0 && drone.Weapons.Count == 0 :
+            ReloadTicks == 0 && drone.Ammo is null && drone.Weapons.Count == 0 :
             drone.Weapons.Count == 1 && drone.Weapon is { Effect: WeaponEffect.Damage, MinRange: 0 } &&
-            (ReloadTicks == 0 ? flight.Ammo == 0 : !drone.Weapon.ConsumesSource && flight.Ammo == 2 && drone.Weapon.Burst == 1))
+            (ReloadTicks == 0 ? drone.Ammo is null : !drone.Weapon.ConsumesSource && drone.Ammo?.Pools is [var pool] &&
+                drone.Weapons[0].AmmoPool == pool.Id && drone.Weapons[0].AmmoCost == 1 &&
+                drone.OnAmmoDepleted == AmmoDepletion.None && drone.Weapon.Burst == 1))
         });
 }

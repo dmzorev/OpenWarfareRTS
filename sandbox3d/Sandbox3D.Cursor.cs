@@ -49,6 +49,10 @@ public partial class Sandbox3D
             return !CanTargetWithAbility(ability, actor, radar: marker) ? RtsCursor.Unavailable :
                 ability.Ability.Kind == AbilityKind.Capture ? RtsCursor.Capture : RtsCursor.Ability;
         }
+        if (_groundAction is null && TransportAim(actor) is { } transport) return Orders.Cursor(transport);
+        if (_groundAction == UnitActionKind.Enter && actor != default)
+            return Orders.Cursor(new(UnitActionKind.Enter, default, actor));
+        if (_groundAction == UnitActionKind.UnloadAt) return RtsCursor.UnloadAt;
         return Orders.Contacts.Resolve(_groundAction, marker, actor != default) is { } contact
             ? ContactCursor(contact) : null;
     }
@@ -103,6 +107,11 @@ public partial class Sandbox3D
         if (Orders.Contacts.Resolve(_groundAction, PickContact(pixel), target != default, forceMove) is { } contact)
         {
             _overlay.Cursor = ContactCursor(contact);
+            return;
+        }
+        if (contextual && !forceMove && !Input.IsPhysicalKeyPressed(Key.Alt) && TransportAim(target) is { } transport)
+        {
+            _overlay.Cursor = Orders.Cursor(transport);
             return;
         }
         if (contextual && !forceMove && ContextCapture(target) is not null)

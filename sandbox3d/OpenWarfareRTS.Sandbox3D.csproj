@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../src/OpenWarfareRTS.Content/OpenWarfareRTS.Content.csproj" />
+    <EmbeddedResource Include="../src/OpenWarfareRTS.Godot/Audio/gunner-*.wav" LogicalName="audio/%(Filename)%(Extension)" />
     <Compile Include="../src/OpenWarfareRTS.Godot/Audio/*.cs" Link="Audio/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../sandbox/resources/ui/radar-contacts.png" LogicalName="hud/radar-contacts.png" />
     <EmbeddedResource Include="../sandbox/resources/ui/hud/*.svg" LogicalName="hud/%(Filename)%(Extension)" />
@@ -17,9 +18,10 @@
     <Compile Include="@(SharedMapScript->'addons/map_authoring/Shared/%(Filename)%(Extension)')" />
     <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/TerrainSurface.cs;../src/OpenWarfareRTS.Godot/Rendering/ColoredMeshBatch.cs;../src/OpenWarfareRTS.Godot/Rendering/FiringEffectsView*.cs;../src/OpenWarfareRTS.Godot/Rendering/RocketSmokeView.cs;../src/OpenWarfareRTS.Godot/Rendering/BattleDamageView.cs" Link="Rendering/%(Filename)%(Extension)" />
     <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/TeamPaint.cs" Link="Rendering/TeamPaint.cs" />
+    <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/AircraftBank.cs" Link="Rendering/AircraftBank.cs" />
     <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/ProjectileMesh.cs" Link="Rendering/ProjectileMesh.cs" />
     <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/BattleTracesView.cs" Link="Rendering/BattleTracesView.cs" />
-    <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/FogWorldView.cs;../src/OpenWarfareRTS.Godot/Rendering/TemporalSight.cs" Link="Rendering/%(Filename)%(Extension)" />
+    <Compile Include="../src/OpenWarfareRTS.Godot/Rendering/FogWorldView.cs;../src/OpenWarfareRTS.Godot/Rendering/SoftFogMask.cs;../src/OpenWarfareRTS.Godot/Rendering/TemporalSight.cs" Link="Rendering/%(Filename)%(Extension)" />
     <SharedControl Include="../src/OpenWarfareRTS.Godot/Controls/RtsOverlay.cs;../src/OpenWarfareRTS.Godot/Controls/TerminalMinimap.cs" />
     <Compile Include="../src/OpenWarfareRTS.Godot/Controls/*.cs" Exclude="@(SharedControl)" Link="Controls/%(Filename)%(Extension)" />
     <Compile Remove="Controls/Shared/*.cs" />

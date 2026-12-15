@@ -22,8 +22,8 @@ public sealed partial class SimulationWorld
     {
         ThrowIfDisposed(); snapshot = default;
         if (!TryGetEntity(id, out var actor) || !actor.Has<FlightState>()) return false;
-        var f = actor.Get<FlightState>(); var definition = TypeOf(actor).Flight!;
-        snapshot = new(f.Phase, f.Ammo, definition.Ammo, f.Base, f.Slot, !IsDockedDrone(id) && Airborne(actor)); return true;
+        var f = actor.Get<FlightState>();
+        snapshot = f.Snapshot(!IsDockedDrone(id) && Airborne(actor)); return true;
     }
 
     private bool IsAircraft(Entity actor) => actor.Has<FlightState>();
@@ -75,9 +75,9 @@ public sealed partial class SimulationWorld
     private bool FlightCanFire(Entity actor)
     {
         if (!IsAircraft(actor)) return true;
-        var f = actor.Get<FlightState>(); var type = TypeOf(actor).Flight!;
+        var f = actor.Get<FlightState>();
         return f.Phase is FlightPhase.Flying or FlightPhase.Hovering or FlightPhase.Loitering &&
-            !f.ReturnRequested && (type.Ammo == 0 || f.Ammo > 0);
+            !f.ReturnRequested;
     }
 
     private bool FlightFiringArc(Entity actor, WorldPosition target)
@@ -96,7 +96,7 @@ public sealed partial class SimulationWorld
         if (type.Flight is { } definition)
         {
             var position = actor.Get<SpatialState>().Position;
-            actor.Add(new FlightState { Ammo = definition.Ammo,
+            actor.Add(new FlightState {
                 Phase = position.Elevation > GroundHeight(position) + 256 ? FlightPhase.Flying : FlightPhase.Landed });
             foreach (var baseId in _airbases)
             {
@@ -168,7 +168,8 @@ public sealed partial class SimulationWorld
         actor.Get<FlightState>().WorkTarget = default;
         var f = actor.Get<FlightState>();
         ReleaseAirAssignment(actor.Get<EntityIdentity>().Id, f);
-        f.ReturnRequested = f.LandRequested = false; f.ReloadWork = 0; f.ExitPoint = default;
+        f.ReturnRequested = f.LandRequested = false; f.ExitPoint = default;
+        if (actor.Has<AmmoServiceState>()) actor.Get<AmmoServiceState>().ReloadWork = 0;
         f.ServiceResume = null;
         if (f.Phase == FlightPhase.CargoTransfer) FinishCargoTransfer(actor);
         if (f.Phase is FlightPhase.Approaching or FlightPhase.Landing) f.Phase = FlightPhase.TakingOff;
@@ -203,14 +204,15 @@ public sealed partial class SimulationWorld
         return true;
     }
 
-    private void RequestAirService(Entity actor)
+    private void RequestAirService(Entity actor, bool resume)
     {
         var flight = actor.Get<FlightState>();
         if (flight.ReturnRequested) return;
+        if (!resume) _orders.ReplaceWithAutomaticWork(_indices[actor.Get<EntityIdentity>().Id]);
         var orders = actor.Get<OrderState>();
         var position = actor.Get<SpatialState>().Position;
         bool forward = TypeOf(actor).Flight!.Mode == FlightMode.ForwardFlight;
-        flight.ServiceResume = forward ? orders.ActiveOrder.Kind switch
+        flight.ServiceResume = !resume ? null : forward ? orders.ActiveOrder.Kind switch
         {
             UnitActionKind.AttackMove or UnitActionKind.Patrol or UnitActionKind.ForceFire => orders.ActiveOrder.Position,
             UnitActionKind.Move when actor.Get<MotionState>().Target != default => actor.Get<MotionState>().Target,
@@ -378,9 +380,6 @@ public sealed partial class SimulationWorld
                 orders.HasOrder = false;
                 Halt(_indices[id]);
             }
-            if (definition.Ammo > 0 && f.Ammo == 0 && !_escortSorties.ContainsKey(id) && !f.ReturnRequested && orders.HasOrder &&
-                orders.ActiveOrder.Kind is UnitActionKind.Attack or UnitActionKind.AttackMove or UnitActionKind.Patrol or UnitActionKind.AttackContact or UnitActionKind.ForceFire)
-                RequestAirService(actor);
             bool go = motion.Moving || definition.Mode == FlightMode.ForwardFlight && orders.HasOrder &&
                 orders.ActiveOrder.Kind is UnitActionKind.Attack or UnitActionKind.AttackMove or UnitActionKind.AttackContact or UnitActionKind.ForceFire;
             if (f.ReturnRequested)
@@ -666,18 +665,18 @@ public sealed partial class SimulationWorld
             if (f.Phase != FlightPhase.Servicing || InTransit(id) || !TryGetEntity(f.Base, out var provider) || !CompatibleAirbase(actor, provider)) continue;
             if ((ReadConditions(TypeOf(provider), provider.Get<OwnershipState>().Owner) & GameplayConditions.LowPower) != 0) continue;
             var definition = TypeOf(actor).Flight!; var service = TypeOf(provider).Airbase!;
-            if (f.Ammo < definition.Ammo && ++f.ReloadWork >= service.ReloadTicks) { f.Ammo++; f.ReloadWork = 0; }
+            bool ready = ReloadAtStation(actor, service.ReloadTicks);
             ref var health = ref actor.Get<HealthState>();
             int before = health.Current; health.Current = Math.Min(TypeOf(actor).MaxHealth, health.Current + service.RepairPerTick);
             if (health.Current != before) EmitEvent(new(Tick, WorldEventKind.Repaired, id, actor.Get<SpatialState>().Position, actor.Get<EntityIdentity>().Type, Amount: health.Current - before));
-            if (f.Ammo == definition.Ammo && (service.RepairPerTick == 0 || health.Current == TypeOf(actor).MaxHealth))
+            if (ready && (service.RepairPerTick == 0 || health.Current == TypeOf(actor).MaxHealth))
             {
                 f.ReturnRequested = false; f.Phase = FlightPhase.Landed; f.ExitPoint = default;
                 ref var orders = ref actor.Get<OrderState>();
                 bool explicitReturn = orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.ReturnToBase;
                 var destination = f.ServiceResume;
                 f.ServiceResume = null;
-                if (definition.Mode == FlightMode.Hover && destination is null)
+                if (explicitReturn && definition.Mode == FlightMode.Hover && destination is null)
                 {
                     var center = provider.Get<SpatialState>().Position;
                     int offset = (TypeOf(provider).Footprint?.HalfWidth ?? TypeOf(provider).Body.HalfWidth) + 768;

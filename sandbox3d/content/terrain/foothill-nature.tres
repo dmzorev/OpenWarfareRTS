@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="TerrainNature" format=3]
+
+[ext_resource type="Script" path="res://TerrainNature.cs" id="nature"]
+[ext_resource type="Shader" path="res://content/terrain/materials/tuft.gdshader" id="tuft"]
+
+[sub_resource type="ShaderMaterial" id="grass"]
+shader = ExtResource("tuft")
+shader_parameter/green = Color(0.39, 0.53, 0.19, 1)
+shader_parameter/straw = Color(0.69, 0.59, 0.31, 1)
+
+[resource]
+script = ExtResource("nature")
+Seed = 347
+GrassMaterial = SubResource("grass")
+Meadow = PackedStringArray("ground")
+GrassDensity = 1.35
+StoneDensity = 1.0
+OutcropDensity = 1.0

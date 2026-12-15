@@ -12,6 +12,7 @@ public partial class Sandbox
     private ScrollContainer? _matchMenuPage => _menu?.MenuPage;
     private ScrollContainer? _matchSettingsPage => _menu?.SettingsPage;
     private OptionButton? _layoutOption;
+    private OptionButton? _fogStyleOption;
     private CheckButton? _fullscreenButton;
 
     private bool IsSettingsCheck => _verifySkirmish || _verifyMatchSetup || _verifyMenu || _jammingScenario && _verifySimulation;
@@ -35,7 +36,17 @@ public partial class Sandbox
 
         var legacy = new ConfigFile();
         legacy.Load("user://menu.cfg");
-        _fogStyle = (FogDisplayStyle)Math.Clamp((int)settings.GetValue("view", "fog", legacy.GetValue("view", "fog", (int)_fogStyle)), 0, 2);
+        _fogStyle = ReadFogStyle(settings, legacy);
+    }
+
+    private FogDisplayStyle ReadFogStyle(ConfigFile settings, ConfigFile legacy) =>
+        (FogDisplayStyle)Math.Clamp((int)settings.GetValue("view", "fog", legacy.GetValue("view", "fog", (int)_fogStyle)),
+            0, (int)FogDisplayStyle.Soft);
+
+    private void CycleFogStyle()
+    {
+        _fogStyle = _fogStyle == FogDisplayStyle.Soft ? FogDisplayStyle.Exact : _fogStyle + 1;
+        if (IsInstanceValid(_fogStyleOption)) _fogStyleOption!.Select((int)_fogStyle);
     }
 
     private static bool ReadFollowProductionSelection(ConfigFile settings) =>
@@ -98,10 +109,8 @@ public partial class Sandbox
             }
             SaveTerminalSettings();
         });
-        var fog = MatchMenu.AddChoice(controls, "Отображение тумана", "FogStyle",
-            ["Точная сетка", "Круги обзора", "Круги и сетка"], (int)_fogStyle,
-            value => { _fogStyle = (FogDisplayStyle)value; SaveTerminalSettings(); });
-        fog.Disabled = _session is not null && _matchSetup is null && !PlayerFog;
+        _fogStyleOption = MatchMenu.AddFogStyle(controls, _fogStyle, style => { _fogStyle = style; SaveTerminalSettings(); });
+        _fogStyleOption.Disabled = _session is not null && _matchSetup is null && !PlayerFog;
         _ranges.AddSettings(controls, SaveTerminalSettings, _catalog!);
     }
 

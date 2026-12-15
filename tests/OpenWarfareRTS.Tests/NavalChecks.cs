@@ -856,8 +856,8 @@ internal static class NavalChecks
                 new(2, 1, 3, CommandKind.AttackTarget, aircraft, TargetEntity: enemy)
             ]);
             for (int i = 0; i < 118; i++) world.Step();
-            int remaining = At(world,aircraft).Flight.Ammo;
-            NavigationChecks.Check(remaining < rotor.Flight!.Ammo, "The tiltrotor did not expend ammunition before returning.");
+            int remaining = At(world,aircraft).Ammo[0].Remaining;
+            NavigationChecks.Check(remaining < rotor.Ammo!.Pools[0].Capacity, "The tiltrotor did not expend ammunition before returning.");
             world.Step([
                 new(world.Tick + 1, 1, 4, CommandKind.Move, ship, Cell(12,9)),
                 new(world.Tick + 1, 1, 5, CommandKind.ReturnToBase, aircraft, TargetEntity: ship)
@@ -868,7 +868,7 @@ internal static class NavalChecks
                 world.Step();
                 var pose = At(world,aircraft);
                 contacted |= pose.Flight.Airbase == ship && pose.Current.Elevation == 280;
-                reloaded |= contacted && pose.Flight.Ammo > remaining;
+                reloaded |= contacted && pose.Ammo[0].Remaining > remaining;
             }
             NavigationChecks.Check(contacted && reloaded, $"The upgraded carrier did not service the tiltrotor: {At(world, aircraft).Flight}, {At(world, aircraft).Current}.");
         });

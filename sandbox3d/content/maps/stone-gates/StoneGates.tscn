@@ -6,6 +6,7 @@
 [ext_resource type="Resource" path="res://content/maps/stone-gates/terrain.tres" id="terrain"]
 
 [ext_resource type="Resource" path="res://content/terrain/materials/temperate-foothills.tres" id="appearance"]
+[ext_resource type="Resource" path="res://content/terrain/foothill-nature.tres" id="nature"]
 
 [sub_resource type="Environment" id="valley_light"]
 ambient_light_source = 2
@@ -21,6 +22,7 @@ TerrainId = "ground"
 VisualId = "ground"
 TerrainData = ExtResource("terrain")
 Appearance = ExtResource("appearance")
+Nature = ExtResource("nature")
 ShowMatchSetup = true
 Sun = NodePath("ValleySun")
 OpponentRally = NodePath("WestRally")
@@ -114,4 +116,49 @@ script = ExtResource("object")
 ObjectId = "south-east-oil"
 TypeId = "match-oil-derrick"
 Order = 7
+QuarterTurns = 2
+
+[node name="NorthLibrary" type="Node3D" parent="."]
+position = Vector3(14.5, 0, 22.5)
+script = ExtResource("object")
+ObjectId = "north-library"
+TypeId = "civilian-library"
+Order = 8
+
+[node name="SouthLibrary" type="Node3D" parent="."]
+position = Vector3(81.5, 0, 33.5)
+script = ExtResource("object")
+ObjectId = "south-library"
+TypeId = "civilian-library"
+Order = 9
+QuarterTurns = 2
+
+[node name="NorthCommunity" type="Node3D" parent="."]
+position = Vector3(84, 0, 16)
+script = ExtResource("object")
+ObjectId = "north-community"
+TypeId = "civilian-community"
+Order = 10
+
+[node name="SouthCommunity" type="Node3D" parent="."]
+position = Vector3(12, 0, 40)
+script = ExtResource("object")
+ObjectId = "south-community"
+TypeId = "civilian-community"
+Order = 11
+QuarterTurns = 2
+
+[node name="NorthStation" type="Node3D" parent="."]
+position = Vector3(84.5, 0, 24)
+script = ExtResource("object")
+ObjectId = "north-station"
+TypeId = "civilian-station"
+Order = 12
+
+[node name="SouthStation" type="Node3D" parent="."]
+position = Vector3(11.5, 0, 32)
+script = ExtResource("object")
+ObjectId = "south-station"
+TypeId = "civilian-station"
+Order = 13
 QuarterTurns = 2

@@ -131,7 +131,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             _motion = new(maximumGroundStep);
             _motion.Clear(initialCapacity);
         }
-        if (_combatIndex is null && _motion is null && (_transformationRecipes.Count != 0 || _types.Any(t => t.Weapon is not null || t.Footprint is not null || t.TaskQueues.Count > 0 || t.Transport is not null))) _combatIndex = new(_types.Any(t => t.Flight is not null) ? Math.Max(1024, maximumGroundStep) : maximumGroundStep);
+        if (_combatIndex is null && _motion is null && (_transformationRecipes.Count != 0 || _types.Any(t => t.AmmoSupplier is not null || t.Weapon is not null || t.Footprint is not null || t.TaskQueues.Count > 0 || t.Transport is not null))) _combatIndex = new(_types.Any(t => t.Flight is not null) ? Math.Max(1024, maximumGroundStep) : maximumGroundStep);
         if (mechanics.Capture is { } capture && (usesCapture || !ReferenceEquals(capture, GameplayMechanics.BuiltInCapture)))
             _capture = new(this, capture.Create());
         if (mechanics.Transport is { } transport && (usesTransport || !ReferenceEquals(transport, GameplayMechanics.BuiltInTransport)))
@@ -236,6 +236,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             foreach (uint id in _lostEscortControllers) RemoveEscortLinks(new(id), wreck: false, removingController: false);
             _lostEscortControllers.Clear();
         }
+        UpdateAmmoRequests();
         AdvanceAirService();
         AdvanceTransformations();
         _construction?.Advance();
@@ -350,7 +351,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             }
             if (IsAircraft(entity) && type.States.Contains("airborne"))
                 states = Airborne(entity) ? states | type.StateMask("airborne") : states & ~type.StateMask("airborne");
-            if (IsAircraft(entity) && type.Flight!.Ammo > 0 && type.States.Contains("spent") && entity.Get<FlightState>().Ammo == 0)
+            if (type.Ammo is not null && type.States.Contains("spent") &&
+                AmmoService.Depleted(type, entity.Get<AmmoState>(), entity.Get<CombatState>().Weapons))
                 states |= type.StateMask("spent");
             var carrier = TransportSystem.Project(_transport, entity, type, ref states, out var spatial);
             bool docked = IsDockedDrone(entityIdentity.Id);
@@ -411,7 +413,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                         EscortDesignationWeapon(entity, requireDeployed: true) is not null,
                     EscortReturning = _escortSorties.Count != 0 && _escortSorties.TryGetValue(entityIdentity.Id, out var sortie) &&
                         sortie.Phase is SortiePhase.Returning or SortiePhase.Reloading,
-                    Flight = IsAircraft(entity) ? new(entity.Get<FlightState>().Phase, entity.Get<FlightState>().Ammo, type.Flight!.Ammo, entity.Get<FlightState>().Base, entity.Get<FlightState>().Slot, !docked && Airborne(entity)) : default };
+                    Ammo = type.Ammo is null ? default : ReadAmmo(entity),
+                    Flight = IsAircraft(entity) ? entity.Get<FlightState>().Snapshot(!docked && Airborne(entity)) : default };
             if (pendingGuides is not null && (entityOrders.PendingOrders is { Count: > 0 } ||
                 entityOrders.HasOrder && entityOrders.ActiveOrder.PatrolRoute is { Count: > 1 }))
                 CopyPendingOrderGuides(entityIdentity.Id, entityOrders, destination[i].Guide, pendingGuides);
@@ -491,6 +494,12 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 WriteSupply(writer, entity);
                 WriteUpgrade(writer, entity);
                 if (IsAircraft(entity)) entity.Get<FlightState>().Write(writer);
+                if (_types[entityIdentity.Type].Ammo is not null)
+                {
+                    entity.Get<AmmoState>().Write(writer);
+                    var service = entity.Get<AmmoServiceState>();
+                    writer.Write(service.ReloadWork); writer.Write(service.RequestedAt); writer.Write(service.Supplier.Value);
+                }
                 if (_navigation is not null) GroundMovement.WriteAgentState(writer, entity);
             }
             WriteProjectiles(writer);
@@ -643,6 +652,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         }
         _journeys.Remove(id.Value);
         _reconCooldowns.Remove(id);
+        RemoveAmmo(id);
         if (IsAircraft(actor)) ReleaseAirAssignment(id, actor.Get<FlightState>(), true);
         if (_airbases.Contains(id)) DetachAirbase(id);
         _aircraft.Remove(id); _flightOrder = null; _airbases.Remove(id);
@@ -798,6 +808,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 foreach (ref var mount in state.Get<CombatState>().Weapons.AsSpan())
                     mount.Facing = mount.PreviousFacing = facing;
             }
+            InitializeAmmo(state, type, id);
             InitializeFlight(state, type, id);
             if (type.Abilities.FirstOrDefault(ability => ability.Kind == AbilityKind.Submerge) is { } dive)
                 state.Add(new SubmergenceState(dive.DurationTicks));

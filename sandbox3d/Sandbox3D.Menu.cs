@@ -146,9 +146,7 @@ public partial class Sandbox3D
             SaveSettings();
         });
         if (_baseMatch?.HasLocalFog == true)
-            MatchMenu.AddChoice(controls, "Отображение тумана", "FogStyle",
-                ["Точная сетка", "Круги обзора", "Круги и сетка", "Мягкие границы"], (int)_fogStyle,
-                value => { _fogStyle = (FogDisplayStyle)value; SaveSettings(); });
+            MatchMenu.AddFogStyle(controls, _fogStyle, style => { _fogStyle = style; SaveSettings(); });
         _ranges.AddSettings(controls, SaveSettings, _orderCatalog);
     }
 

@@ -133,7 +133,7 @@ public partial class Sandbox3DMapEditor : EditorPlugin
         var map = MapCompiler.Compile(MapSceneExtractor.Extract(root), catalog).Map;
         ClearPreview();
         _preview = new MeshInstance3D { Name = "TerrainPreview", Visible = root.DrawCompiledTerrain };
-        _surface = Sandbox3DMap.CreateTerrain(map, root, _preview);
+        _surface = Sandbox3DMap.CreateTerrain(map, root, _preview, out _);
         _preview.Mesh = _surface.Mesh;
         _gizmos.Catalog = catalog;
         _grid = map.Grid;
@@ -454,7 +454,7 @@ public partial class Sandbox3DMapEditor : EditorPlugin
         var ground = new MeshInstance3D();
         try
         {
-            var surface = Sandbox3DMap.CreateTerrain(map, root, ground);
+            var surface = Sandbox3DMap.CreateTerrain(map, root, ground, out var grass);
             if (root is not Sandbox3DMapRoot { Appearance: { RockyCliffs: true } profile } ||
                 surface.Mesh.SurfaceGetMaterial(0) is not ShaderMaterial material)
                 throw new InvalidDataException("Профиль карты не назначил материал.");
@@ -469,7 +469,8 @@ public partial class Sandbox3DMapEditor : EditorPlugin
                 contact.GetWidth() is <= 0 or > 2048 || contact.GetHeight() is <= 0 or > 2048 ||
                 contact.GetWidth() * map.Grid.Height != contact.GetHeight() * map.Grid.Width)
                 throw new InvalidDataException("Проверьте карты высот и контактного затемнения скал.");
-            var batches = ground.GetChildren().OfType<MultiMeshInstance3D>().ToArray();
+            var batches = ground.GetChildren().OfType<MultiMeshInstance3D>()
+                .Where(node => node.Name.ToString().StartsWith("Scree_", StringComparison.Ordinal)).ToArray();
             int chips = batches.Sum(node => node.Multimesh.InstanceCount);
             if (chips == 0 || batches.Length >= chips || batches.Any(node => node.Owner != null))
                 throw new InvalidDataException("Осыпь должна собираться временными группами MultiMesh.");
@@ -477,7 +478,11 @@ public partial class Sandbox3DMapEditor : EditorPlugin
             var grid = map.Grid;
             VerifyScree(map, profile, chips);
             VerifyBeds(grid, profile);
-            if (map.Id == "stone-gates") VerifyValley(map);
+            if (map.Id == "stone-gates")
+            {
+                VerifyValley(map);
+                VerifyNature((Sandbox3DMapRoot)root, map, profile, ground, material, grass);
+            }
             else VerifyPass(surface, grid);
 
             float sky = surface.Mesh.GetAabb().End.Y + 1;
@@ -514,6 +519,57 @@ public partial class Sandbox3DMapEditor : EditorPlugin
             GD.Print($"OPENRTS_RIDGE: peaks={peaks} chips={chips} batches={batches.Length}");
         }
         finally { ground.Free(); }
+    }
+
+    private static void VerifyNature(Sandbox3DMapRoot scene, GameMap map, TerrainAppearance style,
+        Node ground, ShaderMaterial terrain, ShaderMaterial? grass)
+    {
+        if (scene.Nature is not { } recipe || grass is null || grass == recipe.GrassMaterial ||
+            grass.GetShaderParameter("map_size").AsVector2() != terrain.GetShaderParameter("map_size").AsVector2())
+            throw new InvalidDataException("Проверьте материал травы и размер карты для тумана войны.");
+
+        var grid = map.Grid;
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        var layout = recipe.Scatter(map, style, scene.NatureExclusions);
+        timer.Stop();
+        // The headless renderer returns identity for every MultiMesh transform.
+        var repeat = recipe.Scatter(map, style, scene.NatureExclusions);
+        var counts = new Dictionary<TerrainNature.Kind, int>();
+        foreach (var (key, items) in layout)
+        {
+            var node = ground.GetNode<MultiMeshInstance3D>($"{key.Kind}_{key.Chunk.X}_{key.Chunk.Y}");
+            var batch = node.Multimesh;
+            bool blades = key.Kind == TerrainNature.Kind.Grass;
+            if (!repeat.TryGetValue(key, out var copy) || !items.SequenceEqual(copy) ||
+                node.Owner != null || batch.InstanceCount != items.Count || batch.UseCustomData != blades ||
+                batch.Mesh.SurfaceGetMaterial(0) != (blades ? grass : terrain))
+                throw new InvalidDataException($"Неверная группа декораций {node.Name}.");
+            counts[key.Kind] = counts.GetValueOrDefault(key.Kind) + items.Count;
+            for (int i = 0; i < items.Count; i++)
+            {
+                var t = items[i].Transform;
+                int u = Mathf.RoundToInt(t.Origin.X * WorldPosition.UnitsPerCell);
+                int v = Mathf.RoundToInt(t.Origin.Z * WorldPosition.UnitsPerCell);
+                int x = u / grid.CellSize, y = v / grid.CellSize;
+                int cell = grid.Index(new(x, y));
+                if (!t.IsFinite() || grid.IsCliff(cell) ||
+                    map.VisualAt(x, y) is "path" or "worn" || map.TerrainAt(x, y) == "water" ||
+                    Math.Abs(grid.SurfaceElevationAt(cell, u, v) - t.Origin.Y * WorldPosition.UnitsPerCell) > 2)
+                    throw new InvalidDataException($"Неверное размещение {node.Name} в ({x}, {y}).");
+            }
+        }
+        foreach (var kind in Enum.GetValues<TerrainNature.Kind>())
+            if (counts.GetValueOrDefault(kind) == 0) throw new InvalidDataException($"Нет декораций {kind}.");
+        var area = new Rect2I(0, 0, 16, 16);
+        var cleared = recipe.Scatter(map, style, [.. scene.NatureExclusions, area]);
+        // A seam from an adjacent chunk may end earlier at the new boundary.
+        if (cleared.Count >= layout.Count || cleared.Values.SelectMany(items => items).Any(item =>
+                area.HasPoint(new((int)item.Transform.Origin.X, (int)item.Transform.Origin.Z))) ||
+            layout.Any(pair => (pair.Key.Chunk.X > 1 || pair.Key.Chunk.Y > 1) &&
+                (!cleared.TryGetValue(pair.Key, out var other) || !pair.Value.SequenceEqual(other))))
+            throw new InvalidDataException("Исключение изменило декорации за границами участка.");
+        GD.Print($"OPENRTS_NATURE: grass={counts[TerrainNature.Kind.Grass]} stones={counts[TerrainNature.Kind.Stone]} " +
+            $"slabs={counts[TerrainNature.Kind.Outcrop]} batches={layout.Count} scatter_ms={timer.Elapsed.TotalMilliseconds:F2}");
     }
 
     private static void VerifyScree(GameMap map, TerrainAppearance profile, int chips)

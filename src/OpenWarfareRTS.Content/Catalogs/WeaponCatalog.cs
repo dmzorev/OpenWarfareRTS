@@ -37,7 +37,7 @@ public sealed class WeaponCatalog
                 o.TrajectoryHeight, o.Homing, o.ScatterRadius, o.LaunchFan, o.MinRange, o.ConsumesSource, o.Versus,
                 o.Interceptable?.Compile(armor, node, id), o.TrackRadar,
                 o.RequiredTerrain is { } terrain ? (locomotion ?? throw new ArgumentException("RequiredTerrain needs a terrain catalog.")).TerrainIndex(terrain) : null,
-                o.VerticalLaunchTicks, o.SeeksOnTerrain, o.BowLaunch)); }
+                o.VerticalLaunchTicks, o.SeeksOnTerrain, o.BowLaunch, o.StrafeLength)); }
             catch (ArgumentException error) { throw node.Error(id + ".Weapon", error.Message); }
         }
         return new(weapons);
@@ -53,6 +53,7 @@ public sealed class WeaponCatalog
         public bool SeeksOnTerrain { get; set; }
         public bool BowLaunch { get; set; }
         public bool? Homing { get; set; }
+        public int StrafeLength { get; set; }
         public int ScatterRadius { get; set; }
         public int LaunchFan { get; set; }
         public SensorDisplay? MinimumContact { get; set; }

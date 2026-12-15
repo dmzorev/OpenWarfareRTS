@@ -70,12 +70,49 @@ public partial class Sandbox
         _knownModels.Clear();
         _selection.Reset(); _focusStartingBase = true; _combatEffects?.Clear(); _sprites?.ClearWrecks();
     }
+    private static void VerifySoftFogTransitions()
+    {
+        var mask = new SoftFogMask();
+        foreach (int fps in new[] { 30, 60, 120 })
+        {
+            mask.SetTargets([CellVisibility.Unknown, CellVisibility.Visible], [], reset: true);
+            if (mask.Animating || mask.Pixels[1] != 0 || mask.Pixels[3] != 255)
+                throw new InvalidOperationException("The viewer inherited an earlier fog transition.");
+
+            mask.SetTargets([CellVisibility.Visible, CellVisibility.Explored], [], reset: false);
+            for (int i = 0; i < fps / 10; i++)
+            {
+                int opening = mask.Pixels[1], closing = mask.Pixels[3];
+                if (!mask.Advance(1.0 / fps) || mask.Pixels[1] <= opening || mask.Pixels[3] >= closing)
+                    throw new InvalidOperationException("Fog stopped between simulation frames.");
+            }
+            if (mask.Pixels[0] != mask.Pixels[1] || mask.Pixels[2] != 255 ||
+                mask.Pixels[1] is < 158 or > 160 || mask.Pixels[3] is < 169 or > 171)
+                throw new InvalidOperationException($"Unexpected fog interpolation after 100 ms at {fps} FPS.");
+
+            // Reverse both edges before they settle. The ground remains explored.
+            int before = mask.Pixels[1];
+            mask.SetTargets([CellVisibility.Explored, CellVisibility.Visible], [], reset: false);
+            if (mask.Pixels[1] != before || !mask.Advance(0.01) || mask.Pixels[1] >= before || mask.Pixels[3] <= 171)
+                throw new InvalidOperationException("A change of direction snapped the fog edge.");
+            mask.Advance(0.3);
+            if (mask.Animating || mask.Advance(0.1) || mask.Pixels[0] != 255 || mask.Pixels[1] != 0 || mask.Pixels[3] != 255)
+                throw new InvalidOperationException("Settled fog should remain cached.");
+            mask.SetTargets([CellVisibility.Visible, CellVisibility.Visible], [128, 210], reset: false);
+            mask.Advance(0.04);
+        }
+        mask.Advance(0.3);
+        if (mask.Pixels[1] != 128 || mask.Pixels[3] != 210)
+            throw new InvalidOperationException("The visual transition ignored retained sight strength.");
+    }
+
     private async void VerifyFog(FrameExchange.FrameLease frame)
     {
         if (_fogCaptureStarted || !_session!.Completion.IsCompleted || frame.Tick != _ticks) return;
         _fogCaptureStarted = true;
         try
         {
+            VerifySoftFogTransitions();
             if (frame.Viewer != 1 || !frame.FogStates.Contains(CellVisibility.Unknown) || !frame.FogStates.Contains(CellVisibility.Visible) || !frame.FogStates.Contains(CellVisibility.Explored))
                 throw new Exception("Fog frame must contain all three states for player one.");
             using (var other = _session.Frames.AcquireLatest(2)!)
@@ -98,7 +135,7 @@ public partial class Sandbox
                     await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                     using var picture = GetViewport().GetTexture().GetImage();
                     string variant = Path.Combine(Path.GetDirectoryName(path)!, "fog-" + style.ToString().ToLowerInvariant() + ".png");
-                    if (picture.SavePng(variant) != Error.Ok || style == OpenWarfareRTS.Godot.Rendering.FogDisplayStyle.Compare && picture.SavePng(path) != Error.Ok)
+                    if (picture.SavePng(variant) != Error.Ok || style == FogDisplayStyle.Soft && picture.SavePng(path) != Error.Ok)
                         throw new IOException("Fog capture failed.");
                 }
             }

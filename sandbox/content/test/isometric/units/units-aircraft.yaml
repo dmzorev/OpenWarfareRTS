@@ -4,6 +4,8 @@ fighter:
   Health: { HP: 280, Armor: Light }
   Body: { Radius: 320 }
   Buildable: { Ticks: 450, Cost: 1200 }
+  Ammo: { Pools: { main: 6 } }
+  OnAmmoDepleted: { Action: ReturnAndResume }
   Aircraft:
     Mode: ForwardFlight
     Speed: 256
@@ -11,13 +13,12 @@ fighter:
     TurnRate: 12
     CruiseAltitude: 5120
     VerticalSpeed: 160
-    Ammo: 6
     ServiceType: fighter
     Categories: [air, airplane]
     NeedsRunway: true
   Armaments:
     Mounts:
-      main: { Weapon: fighter-missile, FireWhileMoving: true }
+      main: { Weapon: fighter-missile, AmmoPool: main, FireWhileMoving: true }
   Presentation:
     Model: fighter
     Name: Истребитель
@@ -34,7 +35,6 @@ tiltrotor:
     Speed: 192
     CruiseAltitude: 3584
     VerticalSpeed: 144
-    Ammo: 0
     ServiceType: rotorcraft
     Categories: [air, helicopter, tiltrotor]
   Armaments:
@@ -49,10 +49,11 @@ tiltrotor:
 missile-tiltrotor:
   Inherits: tiltrotor
   -Transport:
-  Aircraft: { Ammo: 8 }
+  Ammo: { Pools: { main: 8 } }
+  OnAmmoDepleted: { Action: ReturnAndResume }
   Armaments:
     Mounts:
-      main: { Weapon: tiltrotor-missile, FireWhileMoving: true }
+      main: { Weapon: tiltrotor-missile, AmmoPool: main, FireWhileMoving: true }
   Presentation: { Model: missile-tiltrotor, Name: Ракетный конвертоплан }
 
 engineering-tiltrotor:
@@ -100,7 +101,7 @@ heavy-air-transport:
   Body: { Radius: 480 }
   Health: { HP: 800 }
   Buildable: { Ticks: 375, Cost: 1800 }
-  Aircraft: { Ammo: 0, Speed: 144 }
+  Aircraft: { Speed: 144 }
   Transport: { Accepts: [infantry, vehicle], Slots: 12, UnloadDistance: 1024 }
   Presentation:
     Model: heavy-air-transport

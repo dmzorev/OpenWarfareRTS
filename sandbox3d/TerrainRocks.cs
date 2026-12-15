@@ -546,7 +546,7 @@ internal sealed class TerrainRocks(NavigationGrid grid, TerrainAppearance style,
     }
 
     // Each cell has its own stream, so a brush stroke doesn't reshuffle distant rocks.
-    private struct Variation(int x, int y, int seed)
+    internal struct Variation(int x, int y, int seed)
     {
         private uint _state = unchecked((uint)x * 0x9e3779b9u ^ (uint)y * 0x85ebca6bu ^ (uint)seed);
 

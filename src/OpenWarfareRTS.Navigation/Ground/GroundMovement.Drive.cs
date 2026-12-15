@@ -30,11 +30,10 @@ public sealed partial class GroundMovement
         bool backing = changingDirection ? previousSpeed < 0 : reverse;
         // Back out while bringing the nose toward the next forward leg.
         int error = backing && backoff == 0 ? reverseError : forwardError;
-        int pivotThreshold = previousSpeed == 0 ? 1 : 48;
-        bool align = drive.PivotTurnRate > 0 && !changingDirection && backoff == 0 && Math.Abs(error) > 1 &&
-            (Math.Abs(error) > pivotThreshold || !OutsideTurnCircle(drive, distance, error));
+        // A pivot-capable vehicle can stop on the new order instead of coasting off its route.
+        if (changingDirection && drive.PivotTurnRate > 0) return new(from, facing, 0);
         int limit = Math.Max(1, (backing ? drive.ReverseSpeed : drive.ForwardSpeed) * terrainSpeed / 1024);
-        int wanted = changingDirection || align ? 0 : limit;
+        int wanted = changingDirection ? 0 : limit;
         if (wanted > 0 && (Math.Abs(error) <= 64 || backoff > 0))
         {
             long braking = drive.Braking;
@@ -46,20 +45,18 @@ public sealed partial class GroundMovement
         int speed = Math.Abs(previousSpeed);
         speed = speed > wanted ? Math.Max(wanted, speed - drive.Braking) : Math.Min(wanted, speed + drive.Acceleration);
         if (backoff > 0) speed = Math.Min(speed, backoff);
-        if (speed == 0)
+        if (speed == 0) return new(from, facing, 0);
+        if (drive.PivotTurnRate > 0)
         {
-            if (align && previousSpeed == 0)
-                facing = FlightMath.Direction(heading + Math.Clamp(error, -drive.PivotTurnRate, drive.PivotTurnRate));
-            return new(from, facing, 0);
-        }
-        if (drive.PivotTurnRate > 0 && !changingDirection && backoff == 0 && Math.Abs(error) <= 1)
-        {
-            // Once aligned, follow the route segment without rounding the direction through the heading table again.
+            // Keep the body on the pathfinder's segment. Sharp turns cost time but need no lateral room.
+            if (Math.Abs(error) > Math.Max(1, TurnBudget(drive, speed)))
+                return new(from, FlightMath.Direction(heading + Math.Clamp(error, -drive.PivotTurnRate, drive.PivotTurnRate)), 0);
+            if (Math.Abs(error) > 1) facing = FlightMath.Direction(heading + error);
             var next = MovementMath.StepTowards(from, target, speed);
             return new(next, facing, next == target ? 0 : backing ? -speed : speed);
         }
 
-        if (!changingDirection && !align && backoff == 0 && distance <= speed &&
+        if (!changingDirection && backoff == 0 && distance <= speed &&
             (Math.Abs(error) <= 1 || Math.Abs(2 * error) <= TurnBudget(drive, (int)distance)))
         {
             var arrivalFacing = Math.Abs(error) <= 1 ? facing : FlightMath.Direction(heading + 2 * error);
@@ -68,7 +65,7 @@ public sealed partial class GroundMovement
 
         int turn = 0;
         // A target inside the turning circle would otherwise keep the vehicle circling it.
-        if (!changingDirection && !align && OutsideTurnCircle(drive, distance, error))
+        if (!changingDirection && OutsideTurnCircle(drive, distance, error))
         {
             int budget = TurnBudget(drive, speed);
             long requested = Math.Abs(error) >= 256 ? budget : (2L * Math.Abs(error) * speed + distance / 2) / distance;

@@ -55,7 +55,7 @@ internal sealed class BaseMatchScenario(UnitCatalog catalog, bool verification =
             point with { Elevation = Grid.SurfaceElevationAt(point) }, Base(1));
     }
 
-    public SimulationWorld CreateWorld()
+    public SimulationWorld CreateTerrainWorld()
     {
         var mechanics = new GameplayMechanics
         {
@@ -65,8 +65,14 @@ internal sealed class BaseMatchScenario(UnitCatalog catalog, bool verification =
         };
         if (authored is not null)
             return authored.CreateWorld(mechanics, speedPerTick: simulation!.SpeedPerTick, tickRate: simulation.TickRate);
-        var world = SimulationWorld.CreateWithMechanics(mechanics, catalog.Units, Width * Cell, Depth * Cell, navigationGrid: Grid,
+        return SimulationWorld.CreateWithMechanics(mechanics, catalog.Units, Width * Cell, Depth * Cell, navigationGrid: Grid,
             players: [new(1, "Синие"), new(2, "Красные")]);
+    }
+
+    public SimulationWorld CreateWorld()
+    {
+        var world = CreateTerrainWorld();
+        if (authored is not null) return world;
         try
         {
             world.RestrictCommandsToPlayers();
@@ -79,6 +85,12 @@ internal sealed class BaseMatchScenario(UnitCatalog catalog, bool verification =
                         quarterTurns: catalog.Units[index].Footprint is null ? 0 : BuildingTurns(player),
                         initialHealth: verification && type == "match-truck" ? catalog.Units[index].MaxHealth / 2 : null);
                 }
+            // Flat ground along both approaches to the ridge, outside the starting yards.
+            for (uint side = 1; side <= 2; side++)
+            {
+                world.AddInitialMapUnit(types["civilian-house"], Point(side, 15.5f, 20.5f), 0, false);
+                world.AddInitialMapUnit(types["civilian-clinic"], Point(side, 32, 13), 0, false);
+            }
             if (verification)
                 world.AddInitialMapUnit(types["match-power-plant"], RadarTestSite, 2, isStart: false);
             return world;

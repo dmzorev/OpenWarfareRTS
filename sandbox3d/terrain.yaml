@@ -34,10 +34,14 @@ amphibious:
     Terrain:
       water: { Traverse: true, Speed: 740 }
       mountains: { Traverse: false }
+wheeled:
+  Inherits: vehicle
+  Locomotor:
+    Drive: { ForwardSpeed: 128, ReverseSpeed: 48, Acceleration: 32, Braking: 48, TurnRate: 64, MinTurnRadius: 128, ReverseApproachDistance: 1536, PivotTurnRate: 128 }
 tracked-tank:
   Inherits: vehicle
   Locomotor:
-    Drive: { ForwardSpeed: 128, ReverseSpeed: 64, Acceleration: 24, Braking: 24, TurnRate: 48, MinTurnRadius: 384, ReverseApproachDistance: 3072, PivotTurnRate: 48 }
+    Drive: { ForwardSpeed: 128, ReverseSpeed: 64, Acceleration: 32, Braking: 48, TurnRate: 64, MinTurnRadius: 128, ReverseApproachDistance: 3072, PivotTurnRate: 96 }
 naval:
   Locomotor:
     Terrain:

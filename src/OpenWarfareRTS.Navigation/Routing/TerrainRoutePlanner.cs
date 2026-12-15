@@ -160,7 +160,7 @@ internal sealed partial class TerrainRoutePlanner
         if (!_weighted!.TryCost(request, start, out long cost)) return false;
         var observe = ObserveWeightedRoute;
         long started = observe is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
-        if (cost != long.MaxValue) points = WeightedRoute(_weighted.Path(request, start, token), target);
+        if (cost != long.MaxValue) points = WeightedRoute(request.Profile, _weighted.Path(request, start, token), target);
         if (observe is not null)
             observe(new(_weighted.Geometry(request.Profile), start, request.Goal, origin, target, cost,
                 System.Diagnostics.Stopwatch.GetTimestamp() - started));
@@ -200,7 +200,7 @@ internal sealed partial class TerrainRoutePlanner
             GroupVisitedCells += tree.VisitedCells;
         }
         var turns = tree.Route(start, goal, token);
-        return turns is null ? null : WeightedRoute(turns, target);
+        return turns is null ? null : WeightedRoute(profile, turns, target);
     }
 
     // A leg is rooted at its own formation destination on this grid revision.
@@ -221,7 +221,7 @@ internal sealed partial class TerrainRoutePlanner
             GroupVisitedCells += tree.VisitedCells;
         }
         var turns = tree.Route(start, goal, token);
-        if (turns is not null) points = UsesWeightedRoutes ? WeightedRoute(turns, target) : PointRoute(turns, target);
+        if (turns is not null) points = UsesWeightedRoutes ? WeightedRoute(profile, turns, target) : PointRoute(turns, target);
         return true;
     }
 
@@ -244,10 +244,11 @@ internal sealed partial class TerrainRoutePlanner
         return points;
     }
 
-    private WorldPosition[] WeightedRoute(int[] cells, WorldPosition target)
+    private WorldPosition[] WeightedRoute(int profile, int[] cells, WorldPosition target)
     {
+        var geometry = _weighted!.Geometry(profile);
         var points = new WorldPosition[Math.Max(1, cells.Length)];
-        for (int i = 0; i < points.Length - 1; i++) points[i] = _weighted!.Point(cells[i]) with { Elevation = target.Elevation };
+        for (int i = 0; i < points.Length - 1; i++) points[i] = geometry.Point(cells[i]) with { Elevation = target.Elevation };
         points[^1] = target;
         return points;
     }

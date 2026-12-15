@@ -6,6 +6,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../src/OpenWarfareRTS.Godot/Audio/gunner-*.wav" LogicalName="audio/%(Filename)%(Extension)" />
     <Compile Include="Sandbox*.cs" />
     <Compile Include="Controls/**/*.cs" Exclude="Controls/Shared/*.cs" />
     <Compile Include="Scenarios/**/*.cs" />

@@ -8,6 +8,21 @@ rifleman:
     ReloadTicks: 24
     WindupTicks: 1
     AnimationTicks: 7
+# HeavyFire at 25 ticks/s: 10 ticks of windup, 26 cues, 15 ticks of recovery.
+heavy-gunner:
+  Weapon:
+    Range: 4864
+    AcquireRange: 4864
+    Targets: [ground]
+    SpatialTrajectory: true
+    ScatterRadius: 1152
+    SplashRadius: 512
+    Damage: 5
+    Burst: 26
+    BurstIntervalTicks: 2
+    ReloadTicks: 28
+    WindupTicks: 10
+    AnimationTicks: 15
 rifleman-grenade:
   Weapon:
     Projectile: Grenade

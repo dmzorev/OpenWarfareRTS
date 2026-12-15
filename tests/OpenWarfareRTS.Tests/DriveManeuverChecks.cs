@@ -8,33 +8,41 @@ internal static class DriveManeuverChecks
 
     public static void Run(Action<string, Action> test)
     {
-        test("Drive maneuver: both wheeled vehicles turn out of a dead end", () => VerifyTurns(elbow: false));
-        test("Drive maneuver: both wheeled vehicles turn through an L-shaped passage", () => VerifyTurns(elbow: true));
+        test("Drive maneuver: wheeled vehicles and tank turn out of a one-cell dead end", () => VerifyTurns(elbow: false));
+        test("Drive maneuver: wheeled vehicles and tank turn through a one-cell L-shaped passage", () => VerifyTurns(elbow: true));
+        test("Drive maneuver: profiles without pivot retain the reverse phase across restore", () =>
+        {
+            VerifyTurns(elbow: false, strict: true);
+            VerifyTurns(elbow: true, strict: true);
+        });
         test("Drive maneuver: both wheeled vehicles wait while the bridge exit is occupied", VerifyBridge);
     }
 
-    private static void VerifyTurns(bool elbow)
+    private static void VerifyTurns(bool elbow, bool strict = false)
     {
         const int size = 14;
         var catalog = LiveContent.Manifest("isometric/game.yaml").LoadUnits();
-        bool Open(int x, int y) => y >= 3 && (elbow
+        bool Open(int x, int y) => y >= 3 && (!strict
+            ? x == 5 || elbow && y == 3 && x is >= 6 and <= 12
+            : elbow
             ? x is >= 4 and <= 6 || y <= 4 && x is >= 7 and <= 12
             : x is >= 4 and <= 7);
         var blocked = from y in Enumerable.Range(0, size) from x in Enumerable.Range(0, size) where !Open(x, y) select new GridCell(x, y);
         var grid = new NavigationGrid(size, size, blocked);
-        var destination = elbow ? Point(11, 4) : Point(5, 11);
+        var destination = elbow ? Point(11, strict ? 4 : 3) : Point(5, 11);
 
-        foreach (string name in Vehicles)
+        foreach (string name in strict ? Vehicles : [.. Vehicles, "tank"])
         {
             int type = catalog.Units.ToList().FindIndex(unit => unit.Id == name);
             var profile = catalog.Units[type].Locomotor;
-            var start = new WorldPosition(5 * Cell + Cell / 4, 3 * Cell + profile.Body.HalfHeight + 12);
+            if (strict) profile = profile.WithDrive(new(128, 48, 16, 20, 32, 768, 1536));
+            var start = new WorldPosition(5 * Cell + Cell / (strict ? 4 : 2), 3 * Cell + profile.Body.HalfHeight + 12);
             using var world = Create(1, false);
             world.CaptureSnapshot();
             var id = new EntityId(1);
             world.Step([new(1, 0, 1, CommandKind.Move, id, destination)]);
             SimulationWorld? restored = null;
-            bool reversed = false;
+            bool reversed = false, pivoted = false;
             try
             {
                 for (int tick = 0; tick < 240; tick++)
@@ -45,7 +53,10 @@ internal static class DriveManeuverChecks
                     bool backing = (long)(pose.Current.X - pose.Previous.X) * heading.X +
                         (long)(pose.Current.Y - pose.Previous.Y) * heading.Y < 0;
                     reversed |= backing;
-                    if (backing && restored is null)
+                    pivoted |= pose.Current == pose.Previous && heading != pose.Presentation.PreviousBodyFacing;
+                    if (!strict && tick == 6)
+                        NavigationChecks.Check(pose.Current != start, $"{name}: pivot took more than six ticks.");
+                    if ((strict ? backing : pivoted) && restored is null)
                     {
                         var snapshot = world.CaptureSnapshot();
                         // v26 introduced maneuver state. Other catalog features can require a newer envelope.
@@ -62,15 +73,16 @@ internal static class DriveManeuverChecks
                 }
                 var final = Pose(world, id);
                 NavigationChecks.Check(final.Current == destination, $"{name}: did not reach {destination}; stopped at {final.Current} with {final.Presentation.BodyFacing}.");
-                NavigationChecks.Check(reversed && restored is not null, $"{name}: the test did not restore a selected reverse phase.");
+                NavigationChecks.Check(restored is not null && (strict ? reversed && !pivoted : pivoted && !reversed),
+                    $"{name}: failed to restore the expected turn (strict={strict}).");
             }
             finally { restored?.Dispose(); }
 
             SimulationWorld Create(int workers, bool reverseJobs)
             {
-                var result = new SimulationWorld(catalog.Units, size * Cell, size * Cell, navigationGrid: grid,
-                    navigationWorkers: workers, reverseNavigationJobs: reverseJobs);
-                result.AddInitialUnit(type, start);
+                var result = new SimulationWorld(strict ? [new UnitDefinition(name, 100, locomotor: profile)] : catalog.Units,
+                    size * Cell, size * Cell, navigationGrid: grid, navigationWorkers: workers, reverseNavigationJobs: reverseJobs);
+                result.AddInitialUnit(strict ? 0 : type, start);
                 return result;
             }
         }
@@ -138,8 +150,6 @@ internal static class DriveManeuverChecks
     {
         NavigationChecks.Check(TerrainGeometry.Clear(grid, pose.Previous, pose.Current, profile.Body, profile),
             $"{name}: swept a wall during a maneuver.");
-        NavigationChecks.Check(pose.Current != pose.Previous || pose.Presentation.BodyFacing == pose.Presentation.PreviousBodyFacing,
-            $"{name}: turned without moving.");
     }
 
     private static EntityPose Pose(SimulationWorld world, EntityId id) => NavigationChecks.Poses(world).Single(p => p.Id == id);

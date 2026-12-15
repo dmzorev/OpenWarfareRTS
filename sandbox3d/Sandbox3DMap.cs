@@ -33,9 +33,11 @@ internal static class Sandbox3DMap
     public static MapMatch Prepare(GameMap map, GameManifest manifest) =>
         MapScenario.PrepareDefault(map, manifest.Files.Read, null, manifest.Settings.Match.DefaultStartSet);
 
-    public static TerrainSurface CreateTerrain(GameMap map, OpenRtsMap root, MeshInstance3D ground)
+    public static TerrainSurface CreateTerrain(GameMap map, OpenRtsMap root, MeshInstance3D ground,
+        out ShaderMaterial? grass)
     {
-        if (root is Sandbox3DMapRoot { Appearance: { } appearance })
+        grass = null;
+        if (root is Sandbox3DMapRoot { Appearance: { } appearance } scene)
         {
             var contact = new TerrainRockContact(map.Grid);
             var rocks = new TerrainRocks(map.Grid, appearance, contact);
@@ -46,6 +48,8 @@ internal static class Sandbox3DMap
             for (int i = 0; i < terrain.Mesh.GetSurfaceCount(); i++)
                 terrain.Mesh.SurfaceSetMaterial(i, material);
             if (root.DrawCompiledTerrain) rocks.AddScree(map, material, ground);
+            if (root.DrawCompiledTerrain && scene.Nature is { } nature)
+                grass = nature.Build(map, appearance, scene.NatureExclusions, ground, material, contact);
             contact.Bind(material);
             return terrain;
         }

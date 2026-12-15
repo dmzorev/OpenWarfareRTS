@@ -18,13 +18,16 @@ public partial class Sandbox3D
             return;
         }
         var pose = primary.Pose;
-        var model = _models[primary.Type];
+        var model = primary.Model;
         _unitPortrait.Show(pose.Supply.Amount > 0 ? model.LoadedScene ?? model.Scene : model.Scene, TerminalStyle.TeamColor(pose.Presentation.Owner));
         var type = _baseCatalog.Units[primary.Type];
-        string vitals = $"Здоровье {pose.Health}/{type.MaxHealth}" +
-            (pose.Flight.Capacity > 0 ? $" · Боезапас {pose.Flight.Ammo}/{pose.Flight.Capacity}" : "");
+        if (selected is not null && type.TransportFor(pose.Upgrade.Completed) is { } transport)
+            info += $" · {(type.Movable ? "Десант" : "Гарнизон")} {_transport.Used(pose.Id)}/{transport.Slots}";
+        string vitals = $"Здоровье {pose.Health}/{type.MaxHealth}" + TerminalStyle.AmmoStatus(pose.Ammo);
         var status = pose.Order.Phase == OrderPhase.Idle ? "" : pose.Order.Kind switch
         {
+            UnitActionKind.Enter => "Идёт на посадку",
+            UnitActionKind.UnloadAt => "Высаживает десант",
             UnitActionKind.Move => "Движется",
             UnitActionKind.Follow => "Следует за объектом",
             UnitActionKind.HoldPosition => "Удерживает позицию",

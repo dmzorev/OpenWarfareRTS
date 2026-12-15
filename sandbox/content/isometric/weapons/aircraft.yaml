@@ -14,11 +14,16 @@ attack-aircraft-autocannon:
   Inherits: autocanon
   Weapon:
     Range: 4864
+    AcquireRange: 8192
     Targets: [ground]
-    Damage: 10
-    Burst: 6
+    SpatialTrajectory: true
+    StrafeLength: 3584
+    ScatterRadius: 144
+    SplashRadius: 396
+    Damage: 12
+    Burst: 12
     BurstIntervalTicks: 1
-    ReloadTicks: 22
+    ReloadTicks: 28
     WindupTicks: 0
     Versus: { Living: 100, Light: 75, Mechanical: 60, Building: 15 }
 

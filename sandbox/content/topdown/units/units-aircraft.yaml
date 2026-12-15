@@ -4,6 +4,8 @@ fighter:
   Health: { HP: 280, Armor: Light }
   Body: { Radius: 320 }
   Buildable: { Ticks: 450, Cost: 1200 }
+  Ammo: { Pools: { main: 6 } }
+  OnAmmoDepleted: { Action: ReturnAndResume }
   Aircraft:
     Mode: ForwardFlight
     Speed: 256
@@ -11,7 +13,6 @@ fighter:
     TurnRate: 12
     CruiseAltitude: 5120
     VerticalSpeed: 160
-    Ammo: 6
     ServiceType: fighter
     Categories: [air, airplane]
     NeedsRunway: true
@@ -19,6 +20,7 @@ fighter:
     Mounts:
       main:
         Weapon: fighter-missile
+        AmmoPool: main
         FireWhileMoving: true
         Outlets:
           - { Offset: [-278, 0, 72], BodyRelative: true }
@@ -46,17 +48,20 @@ attack-aircraft:
   Inherits: fighter
   Health: { HP: 360 }
   Buildable: { Ticks: 475, Cost: 1350 }
-  Aircraft: { Speed: 224, MinimumSpeed: 152, Ammo: 20, AttackAltitude: 2304 }
+  Ammo: { Pools: { main: 8, cannon: 36 } }
+  Aircraft: { Speed: 224, MinimumSpeed: 152, AttackAltitude: 3584, VerticalSpeed: 80 }
   Armaments:
     Mounts:
       main:
         Weapon: attack-aircraft-rockets
+        AmmoPool: main
         FireWhileMoving: true
         Outlets:
           - { Offset: [-493, 55, 123], BodyRelative: true }
           - { Offset: [493, 55, 123], BodyRelative: true }
       cannon:
         Weapon: attack-aircraft-autocannon
+        AmmoPool: cannon
         FireWhileMoving: true
         Outlets: [{ Offset: [0, 750, 211], BodyRelative: true }]
   Presentation: { Model: attack-aircraft, Name: A-10 Thunderbolt II }
@@ -66,7 +71,9 @@ awacs:
   -Armaments:
   Health: { HP: 330 }
   Buildable: { Ticks: 500, Cost: 1500 }
-  Aircraft: { Speed: 208, MinimumSpeed: 144, Ammo: 0 }
+  -Ammo:
+  -OnAmmoDepleted:
+  Aircraft: { Speed: 208, MinimumSpeed: 144 }
   Vision: { Radius: 8192 }
   Sensors:
     Detectors:
@@ -89,10 +96,11 @@ bomber:
   Inherits: fighter
   Health: { HP: 450 }
   Buildable: { Ticks: 625, Cost: 1950 }
-  Aircraft: { Speed: 200, MinimumSpeed: 144, Ammo: 4 }
+  Ammo: { Pools: { main: 4 } }
+  Aircraft: { Speed: 200, MinimumSpeed: 144 }
   Armaments:
     Mounts:
-      main: { Weapon: bomber-bomb, FireWhileMoving: true, -Outlets: }
+      main: { Weapon: bomber-bomb, AmmoPool: main, FireWhileMoving: true, -Outlets: }
   Presentation: { Model: bomber, Name: Бомбардировщик }
 
 transport-aircraft:
@@ -101,7 +109,9 @@ transport-aircraft:
   -Armaments:
   Health: { HP: 600 }
   Body: { Radius: 480 }
-  Aircraft: { Speed: 200, MinimumSpeed: 144, TurnRate: 10, Ammo: 0 }
+  -Ammo:
+  -OnAmmoDepleted:
+  Aircraft: { Speed: 200, MinimumSpeed: 144, TurnRate: 10 }
   Transport:
     Accepts: [infantry, vehicle]
     Slots: 16
@@ -125,7 +135,6 @@ tiltrotor:
     Speed: 192
     CruiseAltitude: 3584
     VerticalSpeed: 144
-    Ammo: 0
     ServiceType: rotorcraft
     Categories: [air, helicopter, tiltrotor]
   Armaments:
@@ -140,11 +149,13 @@ tiltrotor:
 missile-tiltrotor:
   Inherits: tiltrotor
   -Transport:
-  Aircraft: { Ammo: 8 }
+  Ammo: { Pools: { main: 8 } }
+  OnAmmoDepleted: { Action: ReturnAndResume }
   Armaments:
     Mounts:
       main:
         Weapon: tiltrotor-missile
+        AmmoPool: main
         FireWhileMoving: true
         Outlets:
           - { Offset: [-420, 293, 282], BodyRelative: true }
@@ -196,7 +207,7 @@ heavy-air-transport:
   Body: { Radius: 480 }
   Health: { HP: 800 }
   Buildable: { Ticks: 375, Cost: 1800 }
-  Aircraft: { Ammo: 0, Speed: 144 }
+  Aircraft: { Speed: 144 }
   Transport: { Accepts: [infantry, vehicle], Slots: 12, UnloadDistance: 1024 }
   Presentation:
     Model: heavy-air-transport

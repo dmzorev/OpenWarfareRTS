@@ -45,6 +45,18 @@ public static class MapCompiler
     public const double MinimumVisualScale = 0.25, MaximumVisualScale = 4;
     internal static bool ValidVisualScale(double scale) => scale is >= MinimumVisualScale and <= MaximumVisualScale;
 
+    /// <summary>Read a compiled artifact or compile an M1 or MapSource document, retaining content identity.</summary>
+    public static CompiledMap Load(ContentSource input, UnitCatalog catalog, IEnumerable<ContentSource>? brushSources = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (input.Name.EndsWith(".ortmap.json", StringComparison.OrdinalIgnoreCase))
+            return Read(input, catalog, cancellationToken);
+        var source = input.Name.EndsWith(".mapsource.json", StringComparison.OrdinalIgnoreCase)
+            ? MapSource.Read(input) : MapSource.FromM1(input, catalog, brushSources);
+        return Compile(source, catalog, cancellationToken);
+    }
+
     /// <summary>Checks static data; physical placement and chosen starting sets are validated by Map.Prepare(...).CreateWorld(...).</summary>
     public static CompiledMap Compile(MapSource source, UnitCatalog catalog, CancellationToken cancellationToken = default)
     {

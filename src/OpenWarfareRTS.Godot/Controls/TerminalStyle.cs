@@ -8,6 +8,23 @@ public static class TerminalStyle
     private static readonly Color TerminalCyan = new("#72e5f4");
     private static readonly Color TerminalBorder = new("#426970");
 
+    public static string AmmoStatus(Core.AmmoSnapshot ammo)
+    {
+        string result = "";
+        for (int i = 0; i < ammo.Count; i++)
+        {
+            var pool = ammo[i];
+            string label = pool.Id switch
+            {
+                "main" => ammo.Count == 1 ? "Боезапас" : "Ракеты",
+                "cannon" => "Пушка",
+                _ => pool.Id
+            };
+            result += $" · {label} {pool.Remaining}/{pool.Capacity}";
+        }
+        return ammo.SupplyRequested ? result + " · Ждёт снабжения" : result;
+    }
+
     public static StyleBoxFlat Box(Color background, Color border, int padding = 6) => new()
     {
         BgColor = background, BorderColor = border,

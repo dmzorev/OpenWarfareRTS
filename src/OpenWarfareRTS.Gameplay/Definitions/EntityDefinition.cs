@@ -10,6 +10,9 @@ public sealed record EntityDefinition
     public SensorDefinition? Sensors { get; }
     public TerrainConditionDefinition? TerrainConditions { get; }
     public TargetCategories TargetCategories { get; }
+    public AmmoDefinition? Ammo { get; }
+    public AmmoDepletion OnAmmoDepleted { get; }
+    public AmmoSupplierDefinition? AmmoSupplier { get; }
     public FlightDefinition? Flight { get; }
     public AirbaseDefinition? Airbase { get; }
     public DroneEscortDefinition? DroneEscort { get; }
@@ -34,12 +37,13 @@ public sealed record EntityDefinition
         var health = Health ?? throw new InvalidOperationException("A health variant requires a Health capability.");
         return new(id, new(maxHealth, health.Armor, health.Destruction), Spatial, Presentation, Armament,
             Production, Build, Economy, Capturable, Passenger, Transport, ConstructionRange, Supply, Upgrades,
-            TargetCategories, Flight, Airbase, VisionRadius, Sensors, WorkInterval, Transit, TerrainConditions, DroneEscort, GuardRadius);
+            TargetCategories, Flight, Airbase, VisionRadius, Sensors, WorkInterval, Transit, TerrainConditions, DroneEscort, GuardRadius, Ammo, OnAmmoDepleted, AmmoSupplier);
     }
 
     public EntityDefinition(string id, HealthDefinition? health = null, SpatialDefinition? spatial = null,
         PresentationDefinition? presentation = null, ArmamentDefinition? armament = null,
-        ProducerDefinition? production = null, BuildDefinition? build = null, EconomyDefinition? economy = null, CapturableDefinition? capturable = null, PassengerDefinition? passenger = null, TransportDefinition? transport = null, int constructionRange = 0, SupplyDefinition? supply = null, IEnumerable<UpgradeDefinition>? upgrades = null, TargetCategories? targetCategories = null, FlightDefinition? flight = null, AirbaseDefinition? airbase = null, int visionRadius = 0, SensorDefinition? sensors = null, int workInterval = 1, TransitDefinition? transit = null, TerrainConditionDefinition? terrainConditions = null, DroneEscortDefinition? droneEscort = null, int? guardRadius = null)
+        ProducerDefinition? production = null, BuildDefinition? build = null, EconomyDefinition? economy = null, CapturableDefinition? capturable = null, PassengerDefinition? passenger = null, TransportDefinition? transport = null, int constructionRange = 0, SupplyDefinition? supply = null, IEnumerable<UpgradeDefinition>? upgrades = null, TargetCategories? targetCategories = null, FlightDefinition? flight = null, AirbaseDefinition? airbase = null, int visionRadius = 0, SensorDefinition? sensors = null, int workInterval = 1, TransitDefinition? transit = null, TerrainConditionDefinition? terrainConditions = null, DroneEscortDefinition? droneEscort = null, int? guardRadius = null,
+        AmmoDefinition? ammo = null, AmmoDepletion onAmmoDepleted = AmmoDepletion.None, AmmoSupplierDefinition? ammoSupplier = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         if (visionRadius < 0 || visionRadius > WorldPosition.MaximumExtent || visionRadius > 0 && spatial is null) throw new ArgumentOutOfRangeException(nameof(visionRadius));
@@ -56,6 +60,8 @@ public sealed record EntityDefinition
         if (guardRadius is < 0 or > WorldPosition.MaximumExtent) throw new ArgumentOutOfRangeException(nameof(guardRadius));
         GuardRadius = guardRadius;
         TargetCategories = targetCategories ?? TargetCategories.Ground; Flight = flight; Airbase = airbase;
+        AmmoDefinition.Validate(ammo, onAmmoDepleted, ammoSupplier, armament, spatial?.Movable == true);
+        Ammo = ammo; OnAmmoDepleted = onAmmoDepleted; AmmoSupplier = ammoSupplier;
         if (flight is not null && (spatial?.Movable != true || spatial.Footprint is not null || spatial.Locomotor.Drive.HasValue || health is null || passenger is not null || airbase is not null ||
             supply is not null && supply.Role != SupplyRole.Truck || flight.Mode != FlightMode.Hover &&
             (supply is not null || constructionRange != 0 || armament?.Abilities.Any(a => a.Kind == AbilityKind.Capture) == true)))

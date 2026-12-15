@@ -222,16 +222,17 @@ escort-frigate-legacy:
 
 naval-asw-tiltrotor:
   Inherits: missile-tiltrotor
+  -OnAmmoDepleted:
   -Buildable:
   Health: { HP: 160 }
-  Aircraft: { Ammo: 2 }
   Sensors:
     Signatures: [visual, radar.air]
     Detectors:
       - { Channel: sonar, Signature: sonar.submerged, Range: 6144, Display: Model, States: true }
+  Ammo: { Pools: { main: 2 } }
   Armaments:
     Mounts:
-      main: { Weapon: naval-depth-charge, FireWhileMoving: true, -Outlets: }
+      main: { Weapon: naval-depth-charge, AmmoPool: main, FireWhileMoving: true, -Outlets: }
   Presentation: { Model: naval-asw-tiltrotor, Name: Противолодочный конвертоплан }
 
 faceted-frigate:

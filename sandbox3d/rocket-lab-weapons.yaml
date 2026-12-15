@@ -119,4 +119,16 @@ attack-aircraft-rockets:
   Weapon: { Range: 6168, Targets: [ground], Burst: 4, BurstIntervalTicks: 2, Damage: 60, SplashRadius: 120, ReloadTicks: 28 }
 
 attack-aircraft-autocannon:
-  Weapon: { Range: 4864, AcquireRange: 8192, Targets: [ground], Burst: 6, BurstIntervalTicks: 1, ReloadTicks: 22, WindupTicks: 0, Damage: 10 }
+  Weapon:
+    Range: 4864
+    AcquireRange: 8192
+    Targets: [ground]
+    SpatialTrajectory: true
+    StrafeLength: 3584
+    ScatterRadius: 144
+    SplashRadius: 396
+    Damage: 12
+    Burst: 12
+    BurstIntervalTicks: 1
+    ReloadTicks: 28
+    WindupTicks: 0

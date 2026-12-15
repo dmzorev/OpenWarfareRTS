@@ -99,6 +99,9 @@ public partial class Sandbox3D
                 ? LaunchDirection(weapon, value.SourcePosition, value.Position) : Vector3.Zero;
             var rack = RackLaunch(value.UnitType, value.Departure);
             var source = rack?.Tail ?? VisualMuzzle(value.UnitType, value.SourcePosition, value.Departure, launch, value.Outlet);
+            if (_models[value.UnitType].Gunner is not null && _actors.TryGetValue(value.Entity, out var gunner)
+                && gunner.GunnerFlash is { } flash)
+                source = Display(value.Departure.Origin) + flash;
             if (_models[value.UnitType].Aircraft && _actors.TryGetValue(value.Entity, out var carrier) &&
                 _combatCatalog.Units[value.UnitType].Weapons[value.Mount].Outlets is { } sockets)
             {
@@ -144,7 +147,7 @@ public partial class Sandbox3D
                 var carrier = actor.Node.Transform;
                 carrier.Basis *= new Basis(Vector3.Up, Mathf.Pi);
                 ProjectileMesh.AirStores(_missileModels[style.ProjectileModel!], (float)style.Size,
-                    carrier, pose.Flight, channel, _combatCatalog.Units[pose.UnitType].Weapons[channel.Mount]);
+                    carrier, pose.Flight, pose.Ammo, channel, _combatCatalog.Units[pose.UnitType].Weapons[channel.Mount]);
             }
         }
         if (frame.Tick < _lastExhaustTick) _rocketSmoke.Clear();

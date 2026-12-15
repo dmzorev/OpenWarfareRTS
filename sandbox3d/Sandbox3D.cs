@@ -38,7 +38,8 @@ public partial class Sandbox3D : Node3D
 
     private Vector3 _cameraFocus;
     private float _cameraDistance, _baseCameraDistance;
-    private bool _verify, _ridgeCombat, _failed;
+    private float _minimumCameraDistance = 9;
+    private bool _verify, _ridgeCombat, _gunnerLab, _failed;
     private bool _verifyBase;
     private bool _verifyAi;
     private SkirmishAi? _opponent;
@@ -82,11 +83,13 @@ public partial class Sandbox3D : Node3D
             bool interceptionLab = rocketLab && args.Contains("--interception-lab");
             bool dropLab = rocketLab && !interceptionLab && args.Contains("--drop-lab");
             bool airStrikeLab = rocketLab && !interceptionLab && !dropLab && args.Contains("--air-strike-lab");
+            _gunnerLab = !driveLab && !_verify && !_verifyBase && !_ridgeCombat && !damageLab && !wreckLab &&
+                !destructionLab && !firingLab && !rocketLab && args.Contains("--gunner-lab");
             if (mapPath is not null && (driveLab || _verify || _verifyBase || _ridgeCombat || damageLab || wreckLab ||
-                destructionLab || firingLab || rocketLab || args.Contains("--terrain-lab")))
+                destructionLab || firingLab || rocketLab || _gunnerLab || args.Contains("--terrain-lab")))
                 throw new ArgumentException("--map cannot be combined with a built-in scenario.");
             bool baseMatch = !driveLab && (_verifyBase || !_verify && !_ridgeCombat && !damageLab && !wreckLab && !destructionLab && !firingLab && !rocketLab &&
-                !args.Contains("--terrain-lab"));
+                !_gunnerLab && !args.Contains("--terrain-lab"));
             if (aiMatch && (!baseMatch || reportMap || _verifyBase))
                 throw new ArgumentException("Skirmish AI requires a base match.");
             var bundle = mapPath is null ? null : SceneMapBundle.Read(Sandbox3DMap.Read(mapPath));
@@ -96,6 +99,7 @@ public partial class Sandbox3D : Node3D
             var wreckGrid = wreckLab || _verify ? new DriveScenario(catalog).Grid : null;
             var ground = GetNode<MeshInstance3D>("Ground");
             OpenRtsMap? mapScene = null;
+            ShaderMaterial? grass = null;
             if (bundle is not null)
             {
                 var map = bundle.LoadMap(mapPath!, Sandbox3DMap.Read, catalog).Map;
@@ -107,7 +111,7 @@ public partial class Sandbox3D : Node3D
                 if (mapScene.FindChildren("*", "DirectionalLight3D", owned: false).Count > 0)
                     GetNode<DirectionalLight3D>("Sun").Visible = false;
                 AddChild(mapScene);
-                _terrain = Sandbox3DMap.CreateTerrain(map, mapScene, ground);
+                _terrain = Sandbox3DMap.CreateTerrain(map, mapScene, ground, out grass);
                 // Map reports compare with the unfiltered headless simulation.
                 if (reportMap || mapScene is not Sandbox3DMapRoot { ShowMatchSetup: true })
                     _baseMatch.Visibility = FogMode.Visible;
@@ -145,7 +149,7 @@ public partial class Sandbox3D : Node3D
                     catalog, BaseMatchScenario.AiProfileId), rally);
             }
             var grid = drive?.Grid ?? _baseMatch?.Grid ?? (wreckLab ? wreckGrid! : destructionLab ? _scenario.DestructionGrid :
-                firingLab ? _scenario.FiringGrid : rocketLab ? _scenario.RocketGrid : _ridgeCombat ? _scenario.RidgeGrid : _scenario.Grid);
+                firingLab || _gunnerLab ? _scenario.FiringGrid : rocketLab ? _scenario.RocketGrid : _ridgeCombat ? _scenario.RidgeGrid : _scenario.Grid);
             _mapSize = new(grid.Width, grid.Height);
             _rangeGrid = grid;
             _ranges = new(pose => _actors[pose.Id].Node.Position);
@@ -161,6 +165,7 @@ public partial class Sandbox3D : Node3D
                 if (ground.GetActiveMaterial(0) is ShaderMaterial material)
                 {
                     _fogView.UseSurfaceFog(material);
+                    if (grass is not null) _fogView.UseSurfaceFog(grass);
                     material.SetShaderParameter("map_size", _mapSize);
                 }
                 else _fogView.UseTerrainSurface(_terrain);
@@ -206,6 +211,14 @@ public partial class Sandbox3D : Node3D
                 _cameraDistance *= 0.72f;
                 PositionCamera();
             }
+            if (_gunnerLab)
+            {
+                _cameraFocus = new(10, 0.6f, 9.2f);
+                _minimumCameraDistance = 4;
+                _cameraDistance = 9;
+                _camera.RotationDegrees = new(-56.31f, 180, 0);
+                PositionCamera();
+            }
             if (firingLab)
             {
                 _cameraFocus = new(8.7f, 0.6f, 8.0f);
@@ -214,9 +227,9 @@ public partial class Sandbox3D : Node3D
             }
             if (rocketLab)
             {
-                _cameraFocus = airStrikeLab ? new(13, 3.2f, 11) : dropLab ? new(13, 1.9f, 12) : new(12.5f, 1.4f, 9.5f);
-                _cameraDistance *= airStrikeLab ? 0.52f : dropLab ? 0.40f : 0.84f;
-                if (airStrikeLab) _camera.RotationDegrees = new(-23, 126, 0);
+                _cameraFocus = airStrikeLab ? new(13, 2.6f, 9) : dropLab ? new(13, 1.9f, 12) : new(12.5f, 1.4f, 9.5f);
+                _cameraDistance *= airStrikeLab ? 0.58f : dropLab ? 0.40f : 0.84f;
+                if (airStrikeLab) _camera.RotationDegrees = new(-31, 115, 0);
                 if (dropLab) _camera.RotationDegrees = new(-35, 65, 0);
                 PositionCamera();
             }
@@ -262,6 +275,9 @@ public partial class Sandbox3D : Node3D
                 hints.Text = "Техника уничтожается автоматически\nСКМ — сдвиг    Shift+СКМ — вращение    Колесо — масштаб";
             if (firingLab)
                 hints.Text = "БТР, танк и САУ стреляют по очереди\nСКМ — сдвиг    Shift+СКМ — вращение    Колесо — масштаб";
+            if (_gunnerLab)
+                hints.Text = "Пулемётчик в силовой броне    Бег и стрельба\n" +
+                    "Shift+СКМ — вращение    F + ЛКМ — огонь по точке    S — стоп";
             if (rocketLab)
                 hints.Text = (airStrikeLab ? "Подвески авиации и атака штурмовика A-10" : dropLab ? "Сброс бомб с самолёта и гранат с дрона" :
                     interceptionLab ? "ПВО перехватывает крылатую и баллистическую ракеты" :
@@ -319,6 +335,7 @@ public partial class Sandbox3D : Node3D
                 VerifyModelBreakaways(catalog, wreckGrid!);
                 VerifySmallArms(catalog, "rifleman", 3);
                 VerifySmallArms(catalog, "sniper", 1);
+                VerifyGunners();
                 VerifyFiringCharacters();
                 VerifyRocketCharacters();
                 VerifyInterceptions();
@@ -339,9 +356,9 @@ public partial class Sandbox3D : Node3D
             Func<SimulationWorld> createWorld = drive is not null ? () => drive.CreateWorld() : _baseMatch is not null ? _baseMatch.CreateWorld :
                 _ridgeCombat ? _scenario.CreateRidgeWorld : damageLab ? _scenario.CreateDamageWorld :
                 wreckLab ? () => _scenario.CreateWreckWorld(wreckGrid!) : destructionLab ? _scenario.CreateDestructionWorld :
-                firingLab ? _scenario.CreateFiringWorld : interceptionLab ? _scenario.CreateInterceptionWorld :
+                _gunnerLab ? _scenario.CreateGunnerWorld : firingLab ? _scenario.CreateFiringWorld : interceptionLab ? _scenario.CreateInterceptionWorld :
                 airStrikeLab ? _scenario.CreateAirStrikeWorld : dropLab ? _scenario.CreateDropWorld : rocketLab ? _scenario.CreateRocketWorld : _scenario.CreateWorld;
-            var scripted = damageLab ? _scenario.DamagePatrol : wreckLab ? TerrainScenario.WreckCommands :
+            var scripted = _gunnerLab ? TerrainScenario.GunnerCommands : damageLab ? _scenario.DamagePatrol : wreckLab ? TerrainScenario.WreckCommands :
                 destructionLab ? TerrainScenario.DestructionCommands : firingLab ? TerrainScenario.FiringCommands :
                 airStrikeLab ? TerrainScenario.AirStrikeCommands :
                 interceptionLab ? TerrainScenario.InterceptionCommands : dropLab ? TerrainScenario.DropCommands :
@@ -421,8 +438,8 @@ public partial class Sandbox3D : Node3D
                 _battleDamage.Accept(e);
                 if (_baseMatch is not null) _baseNoticeEvents.Add(e);
             }
-            _combatAudio?.FinishFrame(frame.Projectiles);
-            PresentObservation(frame, alpha);
+            _combatAudio?.FinishFrame(frame.Projectiles, frame.Poses, frame.Weapons);
+            PresentObservation(frame, alpha, delta);
             if (!verifying)
             {
                 UpdateCommandCursor(delta);
@@ -435,9 +452,9 @@ public partial class Sandbox3D : Node3D
         catch (Exception error) { Fail(error); }
     }
 
-    private void PresentObservation(FrameExchange.FrameLease frame, float alpha)
+    private void PresentObservation(FrameExchange.FrameLease frame, float alpha, double delta = 0)
     {
-        _fogView?.Apply(frame, _fogStyle);
+        _fogView?.Apply(frame, _fogStyle, delta);
         _battleDamage.Apply(frame, alpha, _camera.Basis.Z);
         UpdateActors(frame.Poses, frame.Weapons, alpha, frame.Tick, frame.TickRate);
         UpdateWreckModels();
@@ -462,18 +479,34 @@ public partial class Sandbox3D : Node3D
             { QuarterTurns = quarterTurns });
 
     // Only the mine uses orange trim in place of a dedicated team surface.
-    private void PaintModel(Node3D model, Color color) =>
+    private void PaintModel(Node3D model, Color color)
+    {
         _paint.Apply(model, color, model.SceneFilePath == "res://assets/infrastructure/mine.glb" ? "Recovery orange" : null);
+    }
 
     private void UpdateActors(ReadOnlySpan<EntityPose> poses, ReadOnlySpan<WeaponPose> weapons, float alpha, long tick, int tickRate)
     {
         _displayed.Clear();
+        _transport.Clear();
+        bool selectionChanged = false;
         foreach (var pose in poses)
         {
-            if (pose.Carrier.Value != 0) continue;
+            if (pose.Carrier != default)
+            {
+                _transport.Add(pose, _orderCatalog.Units[pose.UnitType]);
+                continue;
+            }
             _displayed.Add(pose.Id);
-            var model = _models[pose.UnitType];
+            if (pose.Presentation.Owner != _player && _selection.Contains(pose.Id)) selectionChanged = true;
+            var model = _models[pose.UnitType].ForPose(pose, _orderCatalog.Units[pose.UnitType].MaxHealth);
             _actors.TryGetValue(pose.Id, out var actor);
+            if (actor is not null && !ReferenceEquals(actor.Model, model))
+            {
+                actor.Node.Hide();
+                actor.Node.QueueFree();
+                _actors.Remove(pose.Id);
+                actor = null;
+            }
             uint? previousOwner = actor?.Owner;
             if (actor is null)
             {
@@ -503,10 +536,15 @@ public partial class Sandbox3D : Node3D
                 actor.Node.QueueFree();
                 _removed.Add(id);
             }
-        if (_removed.Count == 0) return;
         foreach (var id in _removed) _actors.Remove(id);
-        _selection.Prune(_actors.ContainsKey);
-        UpdateStatus();
+        var revision = _selection.Revision;
+        if (_removed.Count > 0 || selectionChanged) _selection.Prune(OwnsActor);
+        if (_groundAction is UnitActionKind.UnloadAt or UnitActionKind.Enter && !CanIssueOrder(_groundAction.Value))
+        {
+            _groundAction = null;
+            UpdateStatus();
+        }
+        else if (revision != _selection.Revision) UpdateStatus();
     }
 
     private void UpdateStatus()
@@ -517,6 +555,9 @@ public partial class Sandbox3D : Node3D
         {
             _ when _placement is { } site => $"{_baseCatalog.Presentations[site.UnitType].Name} · ЛКМ — разместить · тяните ЛКМ или [ / ] — поворот",
             _ when _armedAbility is { } ability => $"{ActionHint(ability)} · ЛКМ · Esc отмена",
+            UnitActionKind.Enter => "ЛКМ по БТР или зданию — занять свободные места",
+            UnitActionKind.UnloadAt => "ЛКМ — указать точку высадки · Shift — в очередь",
+            UnitActionKind.Attack => "Укажите цель атаки (ЛКМ)",
             UnitActionKind.Move => HasRallyProducer() ? "Укажите точку сбора (ЛКМ)" : "Укажите цель движения (ЛКМ)",
             UnitActionKind.AttackMove => "ЛКМ по врагу — атаковать, по земле — движение с боем",
             UnitActionKind.Patrol => "Укажите точку патруля (ЛКМ, Shift — очередь)",

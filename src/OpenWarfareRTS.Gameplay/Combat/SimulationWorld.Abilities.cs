@@ -21,6 +21,11 @@ public sealed partial class SimulationWorld
             int ability = AbilityIndex(eIdentity.Type, command.Action);
             if (ability < 0 || eOwnership.Owner == 0 || UpgradeImmobilizes(e) || (ReadLocalConditions(e) & GameplayConditions.Constructing) != 0) continue;
             var action = _types[eIdentity.Type].Abilities[ability];
+            if (action.Kind == AbilityKind.Weapon && !toggling)
+            {
+                var channel = TypeOf(e).Weapons[AbilityMount(eIdentity.Type, ability)];
+                if (channel.AmmoPool is { } pool && e.Get<AmmoState>().Remaining(pool) < channel.AmmoCost) continue;
+            }
             if (command.ContactId != 0)
             {
                 if (command.Issuer != 0 && command.Issuer != eOwnership.Owner) continue;
@@ -38,10 +43,15 @@ public sealed partial class SimulationWorld
                 }
                 if (action.Kind != AbilityKind.Weapon || action.GroundTarget) continue;
             }
+            var ammo = action.AmmoPool is null ? null : e.Get<AmmoState>();
+            if (ammo is not null && ammo.Remaining(action.AmmoPool!) < action.AmmoCost) continue;
             if (action.Kind == AbilityKind.Submerge)
             {
                 if (!toggling && command.TargetEntity == default && TryToggleSubmergence(e, action.SubmergeTerrain!.Value))
+                {
+                    ammo?.TrySpend(action.AmmoPool!, action.AmmoCost);
                     issuedOrder = true;
+                }
                 continue;
             }
             if (action.Kind == AbilityKind.ActiveSonar)
@@ -49,6 +59,7 @@ public sealed partial class SimulationWorld
                 if (!toggling && command.TargetEntity == default)
                 {
                     ref var dive = ref e.Get<SubmergenceState>();
+                    ammo?.TrySpend(action.AmmoPool!, action.AmmoCost);
                     dive.ActiveSonar = !dive.ActiveSonar;
                     issuedOrder = true;
                 }
@@ -61,7 +72,11 @@ public sealed partial class SimulationWorld
             }
             if (action.Kind == AbilityKind.Recon)
             {
-                if (!toggling && command.TargetEntity == default && TryRecon(eIdentity.Id, eOwnership.Owner, ability, action, command.Position)) return;
+                if (!toggling && command.TargetEntity == default && TryRecon(eIdentity.Id, eOwnership.Owner, ability, action, command.Position))
+                {
+                    ammo?.TrySpend(action.AmmoPool!, action.AmmoCost);
+                    return;
+                }
                 continue;
             }
             if (action.Kind == AbilityKind.Harvest)

@@ -32,6 +32,7 @@ barracks:
     Products:
       rifleman: {Unit: rifleman, Label: Автоматчик}
       sniper: {Unit: sniper, Label: Снайпер}
+      heavy-gunner: {Unit: heavy-gunner, Label: Пулемётчик}
       rocketeer: {Unit: rocketeer, Label: Ракетчик}
       uav-operator: {Unit: uav-operator, Label: Оператор БПЛА}
   Footprint: { Rows: ["###", "#+#"] }

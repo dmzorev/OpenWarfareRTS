@@ -1,7 +1,8 @@
 using Godot;
 using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Godot.Rendering;
 
-internal sealed class BridgeArtwork(Texture2D atlas)
+internal sealed class BridgeArtwork(Texture2D atlas, FogWorldView? fog)
 {
     // Source deck pixels from the repeatable module in each of the first two atlas rows.
     private static readonly Vector2[] RoadPixels = [new(658, 79), new(882, 196), new(834, 227), new(610, 110)];
@@ -13,9 +14,9 @@ internal sealed class BridgeArtwork(Texture2D atlas)
     ];
     private static readonly int[] Triangles = [0, 1, 2, 0, 2, 3];
 
-    private readonly StandardMaterial3D _concrete = Material();
-    private readonly StandardMaterial3D _road = Material(atlas);
-    private readonly StandardMaterial3D _rubble = Material(atlas, cutout: true);
+    private readonly Material _concrete = Material(fog);
+    private readonly Material _road = Material(fog, atlas);
+    private readonly Material _rubble = Material(fog, atlas, cutout: true);
     private readonly Vector2 _atlasSize = atlas.GetSize();
 
     public Node3D[] Build(MapBridgeDeck deck, float level, bool underpass = false)
@@ -179,16 +180,20 @@ internal sealed class BridgeArtwork(Texture2D atlas)
         }
     }
 
-    private static StandardMaterial3D Material(Texture2D? texture = null, bool cutout = false) => new()
+    private static Material Material(FogWorldView? fog, Texture2D? texture = null, bool cutout = false)
     {
-        AlbedoTexture = texture,
-        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-        VertexColorUseAsAlbedo = true,
-        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-        Transparency = cutout ? BaseMaterial3D.TransparencyEnum.AlphaScissor : BaseMaterial3D.TransparencyEnum.Disabled,
-        AlphaScissorThreshold = 0.35f,
-        TextureRepeat = false
-    };
+        if (fog is not null) return fog.CreateSurfaceMaterial(texture, cutout);
+        return new StandardMaterial3D
+        {
+            AlbedoTexture = texture,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            VertexColorUseAsAlbedo = true,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            Transparency = cutout ? BaseMaterial3D.TransparencyEnum.AlphaScissor : BaseMaterial3D.TransparencyEnum.Disabled,
+            AlphaScissorThreshold = 0.35f,
+            TextureRepeat = false
+        };
+    }
 
     private static SurfaceTool Begin(Material material)
     {

@@ -24,6 +24,8 @@ public partial class Sandbox
         int effectBatches = _combatEffects.Node.GetChildCount();
         try
         {
+            // The isometric tank needs to turn its main mount while stationary.
+            int moveTick = catalog.Units[Type("tank-mixed")].Weapons[0].FireWhileMoving ? 2 : 12;
             for (int tick = 1; tick <= 40; tick++)
             {
                 WorldCommand[] commands = tick switch {
@@ -34,7 +36,7 @@ public partial class Sandbox
                         new(1, 0, 3, CommandKind.UseAbility, new(6), TargetEntity: new(7), Action: "grenade"),
                         new(1, 0, 4, CommandKind.SetAutoCast, new(3), Action: "repair", Enabled: false)
                     ],
-                    2 => [new(2, 0, 1, CommandKind.Move, new(1), new(12 * 1024, 13 * 1024))],
+                    _ when tick == moveTick => [new(tick, 0, 1, CommandKind.Move, new(1), new(12 * 1024, 13 * 1024))],
                     35 => [new(35, 0, 1, CommandKind.RepairTarget, new(3), TargetEntity: new(4))], _ => [] };
                 world.Step(commands);
                 foreach (var value in world.Events)
@@ -83,13 +85,16 @@ public partial class Sandbox
                 {
                     _selection.Change([], OpenWarfareRTS.Godot.Controls.SelectionChange.Replace); UpdateSelection(1);
                     if (_label is not null) _label.Text = $"OpenWarfare RTS · оружие · тик {tick}\nПулемёт + ракета на ходу · граната · ремонт союзника";
-                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                     using var screenshot = GetViewport().GetTexture().GetImage();
                     string path = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_capturePath))!, $"combat-{tick}.png");
                     if (screenshot.SavePng(path) != Error.Ok) throw new IOException("Combat capture failed.");
                 }
             }
             if (!firedMain || !firedRocket || !repaired || !exploded) throw new InvalidOperationException($"Combat presentation scenario incomplete: {firedMain}/{firedRocket}/{repaired}/{exploded}.");
+            int gunner = Type("heavy-gunner");
+            if (gunner >= 0)
+                await VerifyGunnerSprites(gunner);
             GD.Print("OPENRTS_COMBAT_PRESENTATION:PASS independent weapons, batched projectile sprites, impacts and repair action/cursor");
         }
         finally
@@ -98,5 +103,57 @@ public partial class Sandbox
             _camera.Position = cameraPosition; _camera.Size = cameraSize;
             _displayPoses = saved; _displayCount = savedCount; RefreshSelection(); _selection.Change(selected, OpenWarfareRTS.Godot.Controls.SelectionChange.Replace); _armedAction = null;
         }
+    }
+
+    private async Task VerifyGunnerSprites(int gunner)
+    {
+        const int cell = WorldPosition.UnitsPerCell;
+        using var world = new SimulationWorld(_catalog!.Units, 32 * cell, 32 * cell);
+        var source = world.AddInitialUnit(gunner, new(16 * cell, 16 * cell), 1);
+        _combatEffects!.Clear();
+        var poses = new EntityPose[1];
+        var weapons = new WeaponPose[1];
+        int count = 0;
+        var frames = _sprites!.Node.GetChildren().OfType<MultiMeshInstance3D>()
+            .Where(n => n.Multimesh.Mesh is PlaneMesh { Material: ShaderMaterial m } &&
+                m.GetShaderParameter("sprite_texture").AsGodotObject() is Texture2D texture &&
+                texture.ResourcePath.EndsWith("/heavy-gunner.png", StringComparison.Ordinal)).ToArray();
+        for (int tick = 1; tick <= 80; tick++)
+        {
+            world.Step(tick == 1
+                ? [new WorldCommand(1, 0, 1, CommandKind.ForceFire, source, new(16 * cell, 20 * cell))]
+                : []);
+            world.CopyPoses(poses);
+            world.CopyWeaponPoses(weapons);
+            foreach (var e in world.Events)
+            {
+                _combatEffects.Accept(e);
+                if (e.Kind == WorldEventKind.WeaponFired) count++;
+            }
+            _sprites.Apply(poses, 0, tick, world.TickRate, weapons);
+            _combatEffects.Apply([], 0, tick);
+            var active = frames.Single(n => n.Multimesh.VisibleInstanceCount == 1);
+            var material = (ShaderMaterial)((PlaneMesh)active.Multimesh.Mesh).Material;
+            var uv = material.GetShaderParameter("uv_rect").AsVector4();
+            int sample = (Mathf.RoundToInt(uv.Y * 20) * 20 + Mathf.RoundToInt(uv.X * 20)) % 50;
+            var channel = weapons[0];
+            bool shooting = channel.Animation.DurationTicks > 0 && channel.Animation.IsActive(tick);
+            if (channel.WindupEndTick > tick ? sample is < 10 or > 13 :
+                shooting ? sample is < 14 or > 39 : sample != 0)
+                throw new InvalidOperationException($"Unexpected gunner sprite {sample} at tick {tick}.");
+            if (tick == 23 && _capturePath is not null && DisplayServer.GetName() != "headless")
+            {
+                _selectionRing!.Visible = false;
+                if (_label is not null) _label.Text = "Пулемётчик · изометрия";
+                _camera!.Size = 3;
+                _camera.Position = new Vector3(16, 0, 16) + _camera.Basis.Z * 32;
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                using var screenshot = GetViewport().GetTexture().GetImage();
+                string path = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_capturePath))!, "gunner.png");
+                if (screenshot.SavePng(path) != Error.Ok) throw new IOException("Gunner capture failed.");
+            }
+        }
+        if (count != 26) throw new InvalidOperationException($"Expected one gunner burst, got {count} shots.");
+        GD.Print("OPENRTS_GUNNER:PASS isometric windup, burst and return to idle");
     }
 }

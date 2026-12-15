@@ -24,7 +24,7 @@ public partial class Sandbox : Node3D
     private bool _verifySensors;
     private int _fogHoldTicks;
     private OpenWarfareRTS.Core.Visibility.FogMode _matchFogMode = OpenWarfareRTS.Core.Visibility.FogMode.Visible;
-    private FogDisplayStyle _fogStyle = FogDisplayStyle.Circles;
+    private FogDisplayStyle _fogStyle = FogDisplayStyle.Soft;
     private bool PlayerFog => _underpassScenario || _fogScenario || _mapMatch is not null &&
         (_sensorVisibility || _matchFogMode != OpenWarfareRTS.Core.Visibility.FogMode.Visible);
     private uint _fogViewer = 1;
@@ -111,8 +111,8 @@ public partial class Sandbox : Node3D
                 if (arg.StartsWith("--mod=", StringComparison.Ordinal) && arg.Length > 6) { modPath = arg[6..]; continue; }
                 if (arg.StartsWith("--fog-hold=", StringComparison.Ordinal) && int.TryParse(arg[11..], out int hold) && hold is >= 0 and <= 250) { _fogHoldTicks = hold; continue; }
                 if (arg == "--verify-fog-match") { _verifyFogMatch = _verifyMatchSetup = true; continue; }
-                if (arg == "--verify-fog") { _verifyFog = _fogScenario = _showcase = _verifySimulation = true; _fogStyle = FogDisplayStyle.Compare; _ticks = 160; continue; }
-                if (arg == "--fog") { _fogScenario = _showcase = true; _fogStyle = FogDisplayStyle.Compare; continue; }
+                if (arg == "--verify-fog") { _verifyFog = _fogScenario = _showcase = _verifySimulation = true; _ticks = 160; continue; }
+                if (arg == "--fog") { _fogScenario = _showcase = true; continue; }
                 if (arg is "--sensors" or "--verify-sensors")
                 {
                     _sensorScenario = _fogScenario = _showcase = true;
@@ -359,6 +359,7 @@ public partial class Sandbox : Node3D
                 AddChild(_coastalWater.Amphibious.Node);
             }
             var grid = _bridges ? _bridgeGrid : _rampScenario?.Grid ?? map?.Grid;
+            if (PlayerFog) _fogView = new();
             BuildBridgeArtwork(_bridges ? LabBridges() : _mapMatch?.Bridges ?? [], grid);
             if (grid?.HasSurface == true || _bridges && _manifest.Settings.Presentation.Camera == GameCamera.Isometric)
                 AddRampTerrain(_underpassFloor ?? grid!, map, TextureFor);
@@ -386,9 +387,9 @@ public partial class Sandbox : Node3D
                 }
             }
             AddChild(_sprites.Node);
-            if (PlayerFog)
+            if (_fogView is not null)
             {
-                _fogView = new() { SceneryMaterials = sceneryMaterials };
+                _fogView.SceneryMaterials = sceneryMaterials;
                 if (_rampTerrain is not null) _fogView.UseTerrainSurface(_rampTerrain);
                 if (_coastalWater is { } water)
                     _fogView.UseSurfaceFog(_rampTerrain is null ? water.Amphibious.Materials : [water.Material, .. water.Amphibious.Materials]);
@@ -428,6 +429,7 @@ public partial class Sandbox : Node3D
         _sitePlacement = null; _selectedProject = default; _visibleProjects = []; _visibleProjectsTick = -1; _constructionViewer = _networkMode != 0 ? _fogViewer : 1;
         var catalog = _mapMatch?.Map.Catalog ?? _catalog ?? throw new InvalidOperationException("Контент не загружен.");
         _combatEffects?.Clear(); _sprites?.ClearWrecks(); _coastalWater?.Amphibious.Reset(); ResetBridgeArtwork();
+        _fogView?.ResetTimeline();
         _combatAudio?.Clear();
         _rtsOverlay?.RadarContacts.Clear();
         _reconLine = null;
@@ -512,7 +514,7 @@ public partial class Sandbox : Node3D
             float alpha = completed ? 1 : _session.GetInterpolationAlpha(frame.Tick);
             _view?.Apply(frame.Poses, alpha);
             _displayGrid = frame.Grid;
-            _fogView?.Apply(frame, _fogStyle);
+            _fogView?.Apply(frame, _fogStyle, delta);
             if (_showcase)
             {
                 _displayAlpha = alpha;
@@ -521,13 +523,12 @@ public partial class Sandbox : Node3D
                 _sprites!.SetFlightSurface(frame.Grid, reliefProjection: _rampTerrain is not null);
                 if (_displayPoses.Length < frame.Poses.Length) Array.Resize(ref _displayPoses, frame.Poses.Length);
                 _displayCount = 0;
-                _storedPoses.Clear();
-                _loadedTransports.Clear();
+                _transport.Clear();
                 foreach (var pose in frame.Poses)
                 {
                     if (pose.Transit.Active) continue;
                     if (pose.Carrier.Value == 0) _displayPoses[_displayCount++] = pose;
-                    else if (pose.Carrier != pose.DroneController) { _storedPoses.Add(pose); _loadedTransports.Add(pose.Carrier); }
+                    else _transport.Add(pose, _catalog!.Units[pose.UnitType]);
                 }
                 if (_focusStartingBase && _selected.Value == 0)
                     for (int i = 0; i < _displayCount; i++)
@@ -577,7 +578,7 @@ public partial class Sandbox : Node3D
                     _ => _notice
                 };
             }
-            _combatAudio?.FinishFrame(frame.Projectiles);
+            _combatAudio?.FinishFrame(frame.Projectiles, frame.Poses, frame.Weapons);
             uint silhouetteOwner = _manifest.Settings.Presentation.Camera != GameCamera.Isometric ? 0 :
                 PlayerFog || _networkMode != 0 ? _fogViewer : _session.Replay is null ? 1u : 0;
             _combatEffects?.Damage.Apply(frame, alpha, _camera?.Basis.Z ?? new Vector3(0, 0.7f, 0.7f));
@@ -728,7 +729,7 @@ public partial class Sandbox : Node3D
                 if (HandleReplayKey(code)) return;
                 if (_networkMode != 0 && code is Key.R or Key.P or Key.N or Key.Period or Key.Comma or Key.Bracketleft or Key.Bracketright or Key.Equal or Key.Plus or Key.KpAdd or Key.Minus or Key.KpSubtract) return;
                 if (PlayerFog && code == Key.F8 && _opponentProfile is null && _networkMode == 0) SwitchFogViewer();
-                else if (PlayerFog && code == Key.F9) _fogStyle = (FogDisplayStyle)(((int)_fogStyle + 1) % 3);
+                else if (PlayerFog && code == Key.F9) CycleFogStyle();
                 else if (_terminal is not null && code == Key.F10) ToggleTerminalLayout();
                 else if (_terminal is not null && code == Key.F11) SetTerminalFullscreen(!_exclusiveFullscreen);
                 else if (_matchMenu?.Visible == true) { if (code == Key.Escape) ToggleMatchMenu(); }

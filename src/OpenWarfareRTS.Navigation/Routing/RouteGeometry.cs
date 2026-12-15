@@ -14,6 +14,7 @@ internal sealed class RouteGeometry
     internal int AddressedTileChecks => _addressed?.TileChecks ?? 0;
     private long _clearanceBuildTicks;
     private readonly bool _useAddressed;
+    private readonly int _offset;
     private AddressedClearance? _addressed;
     private byte[]? _clearance;
     internal RouteGeometry(NavigationGrid terrain, Locomotor profile, bool exact = false, bool addressed = false, bool useTerrainSamples = false)
@@ -21,13 +22,22 @@ internal sealed class RouteGeometry
         Terrain = terrain; Profile = profile; Exact = exact;
         _useAddressed = addressed;
         if (!exact || useTerrainSamples) { Nodes = terrain; return; }
+        // Quarter-cell samples both clip the walls of a one-cell lane for these bodies.
+        // Shift the same lattice onto cell centers and edges, keeping its size and stride.
+        if (terrain.CellSize == 2 * ExactStep && profile.CenterRouteSamples)
+            _offset = ExactStep / 2;
         int width = terrain.Width * terrain.CellSize, height = terrain.Height * terrain.CellSize;
         // A fixed lattice is a bounded planner, not a complete continuous visibility graph.
         Nodes = new((width + ExactStep - 1) / ExactStep, (height + ExactStep - 1) / ExactStep, cellSize: ExactStep);
     }
     internal int Neighbor(int cell, int direction) => GridNeighbors.Neighbor(Nodes, cell, direction);
-    internal WorldPosition Point(int cell) => Nodes.Center(cell);
-    internal int Cell(WorldPosition point) => Nodes.CellAt(point);
+    internal WorldPosition Point(int cell)
+    {
+        var p = Nodes.Center(cell);
+        return new(p.X + _offset, p.Y + _offset);
+    }
+    internal int Cell(WorldPosition point) => _offset == 0 ? Nodes.CellAt(point) :
+        Nodes.CellAt(new(Math.Max(0, point.X - _offset), Math.Max(0, point.Y - _offset)));
     internal bool Open(int cell, CancellationToken token = default)
     {
         if (!Exact) return !Terrain.IsBlocked(cell) && Profile.At(Terrain, cell).Traverse;
@@ -111,8 +121,8 @@ internal sealed class RouteGeometry
         if ((step & 1) != 0) return root;
         int x = root % Nodes.Width, y = root / Nodes.Width;
         // A point on a boundary between equally close samples prefers the lower row, then the lower column.
-        if (y > 0 && point.Y == y * step) root -= Nodes.Width;
-        if (x > 0 && point.X == x * step) root--;
+        if (y > 0 && point.Y == y * step + _offset) root -= Nodes.Width;
+        if (x > 0 && point.X == x * step + _offset) root--;
         return root;
     }
 }

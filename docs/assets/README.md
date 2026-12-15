@@ -12,7 +12,22 @@
 
 У [умеренного предгорья](../../sandbox3d/content/terrain/materials/temperate-foothills.tres) тот же генератор. Он создаёт траву `meadow` размером 512×512 и четыре материала 256×256 для земли, сланца, выветренной плиты и осыпи. В отдельной текстуре `pasture` размером 256×256 каналы RGB управляют плотностью покрова, оттенком и неровностью границ пятен. Шейдер читает эту текстуру как линейные данные.
 
-В [AssetShowcase.tscn](../../sandbox3d/AssetShowcase.tscn) собраны двенадцать типов зданий и четыре юнита. Для просмотра можно открыть сцену через `./tools/dev.sh editor3d res://AssetShowcase.tscn` и запустить её клавишей F6. Размеры и повороты экземпляров в витрине заданы для сравнения силуэтов.
+В [AssetShowcase.tscn](../../sandbox3d/AssetShowcase.tscn) собраны здания, техника и пехота. Для просмотра можно открыть сцену через `./tools/dev.sh editor3d res://AssetShowcase.tscn` и запустить её клавишей F6. Размеры и повороты экземпляров в витрине заданы для сравнения силуэтов.
+
+[Тяжёлая силовая броня](../../sandbox3d/assets/infantry/power-armor.glb) сделана в Blender 5.3 по концепту ImageGen `GameAssets/humanoids/characters/exosuits-v001/02-heavy.png`. Сцена Blender, скрипты, замеры и SHA-256 находятся в `GameAssets/humanoids/characters/power-armor-v001`. У модели 8 892 треугольника, 16 костей и шесть материалов. Панели `TEAM_PRIMARY` получают цвет игрока. Стойка `MixIdle` и бег `MixRunLowReady` используют имена клипов пехоты для совместимости. Все движения созданы процедурно, включая шаг `HeavyWalk` для витрины.
+
+[Пулемётчик 3D](../../sandbox3d/assets/infantry/heavy-gunner.glb) и [спрайты изометрического режима](../../sandbox/resources/units/isometric/heavy-gunner.tres) подготовлены из `GameAssets/humanoids/characters/power-armor-v007/heavy`. Процедурная модель Blender 5.3 использует концепты ImageGen и скелет из v001. Облегчённая модель содержит 12 850 треугольников, 63 кости и карту нормалей 1024 × 1024. Godot извлекает её в `heavy-gunner_normal.png`.
+
+Для обычного sandbox из детальной сетки с 69 024 треугольниками собран [атлас](../../sandbox/assets/units/isometric/heavy-gunner.png) 8160 × 8160. Ячейка 408 × 408, опора (204, 300), камера 35,2644°, восемь направлений от севера по часовой стрелке. В каждой группе из 50 кадров индекс 0 занимает стойка, 1–9 бег, 10–13 раскрутка, 14–39 очередь с возвратом в стойку, 40–49 отдых. Пурпурные участки перекрашивает `team_sprite.gdshader`. Команды выполняются из `GameAssets/humanoids` с Pillow для упаковки.
+
+```sh
+p=characters/power-armor-v007
+tools/blender.sh "$p/heavy/power-armor-v7.blend" -P "$p/iso.py"
+python3 "$p/pack_iso.py" ../../OpenWarfare/sandbox
+cp "$p/heavy/power-armor-baked.glb" ../../OpenWarfare/sandbox3d/assets/infantry/heavy-gunner.glb
+```
+
+[Раскрутка](../../src/OpenWarfareRTS.Godot/Audio/gunner-spin.wav), [пять вариантов выстрела](../../src/OpenWarfareRTS.Godot/Audio/gunner-shot-1.wav) и [затухание](../../src/OpenWarfareRTS.Godot/Audio/gunner-tail.wav) взяты из третьего фрагмента присланного `vulcan-machine-gun-series.mp3` (SHA-256 `c4aac5ac92d3dab1bb1aca262960e8c9c9867b1b1a897f6180036a788a9e06cc`). Раскрутка длится 400 мс, каждый выстрел 90 мс, затухание 340 мс. Обе сборки используют общие монофайлы PCM 16 бит, 32 кГц. Лицензия исходной записи не указана. Эти семь файлов не входят в перечень CC BY 4.0.
 
 Центр снабжения, бараки и завод изготовлены в Blender по приложенным концептам. Редактируемые сцены, предпросмотр и скрипты сборки находятся в соседнем репозитории в `Assets/buildings/supply-center` и `Assets/buildings/production-buildings`. [Центр снабжения](../../sandbox3d/assets/supply-center/supply-center.glb) · [Бараки](../../sandbox3d/assets/production-buildings/barracks.glb) · [Завод](../../sandbox3d/assets/production-buildings/factory.glb)
 

@@ -90,3 +90,19 @@ uav-operator:
       idle: { Sequence: stand, Parts: [body] }
       move: { Sequence: travel, Parts: [body] }
       fire: { Sequence: stand, Parts: [body], Facing: Weapon }
+
+infantry-heavy-gunner:
+  Inherits: infantry-rifle
+  Model:
+    Scale: 0.5
+    Parts:
+      body:
+        Facing: Body
+        Resource: res://resources/units/isometric/heavy-gunner.tres
+        Size: [2.448, 4.24006]
+        Pivot: [0.5, 0.73529412]
+        Facings: 8
+        SpriteRotation: -45
+        -Muzzle:
+    Animations:
+      fire: { Recoil: 0, Flash: 0, WindupSequence: prepare, Facing: Weapon, LaunchLocal: [0.50, 0.90, -0.92] }

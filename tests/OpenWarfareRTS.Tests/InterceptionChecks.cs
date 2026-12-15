@@ -231,7 +231,7 @@ internal static class InterceptionChecks
         {
             using var world = SimulationWorld.CreateWithMechanics(new() { FogCellSize = 1024, FogMode = FogMode.Hidden },
                 [new("interceptor", 280, ["idle", "move", "fire"], movable: true, flight: interceptor.Flight,
-                        weapons: interceptor.Weapons, visionRadius: 1024),
+                        weapons: interceptor.Weapons, ammo: interceptor.Ammo, onAmmoDepleted: interceptor.OnAmmoDepleted, visionRadius: 1024),
                     new("radar", 150, sensors: new(detectors: [new("radar", "radar.air", 27000, SensorDisplay.Classified)])),
                     new("air-target", 250, flight: new(cruiseAltitude: 4500)),
                     new("launcher", 200, ["idle", "move", "fire"], weapon: cruise, visionRadius: 22000),

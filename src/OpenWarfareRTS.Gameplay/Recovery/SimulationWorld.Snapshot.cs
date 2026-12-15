@@ -18,7 +18,8 @@ public sealed partial class SimulationWorld
         RequireCompletedBoundary(); CheckSnapshotMechanics();
         string hash = Report().StateHash;
         _snapshotOrigin ??= hash;
-        int extensionVersion = _sensors is not null ? 30 : HasAnchoredGroupState() ? 28 : _types.Any(type => type.Weapons.Any(mount => mount.Outlets is { Count: > 0 })) ? 27 :
+        int extensionVersion = _types.Any(type => type.Ammo is not null || type.Flight is not null) ? 32 :
+            _sensors is not null ? 30 : HasAnchoredGroupState() ? 28 : _types.Any(type => type.Weapons.Any(mount => mount.Outlets is { Count: > 0 })) ? 27 :
             _types.Any(type => type.Locomotor.Drive.HasValue) ? DriveSnapshotVersion() :
             _projectiles.Any(shot => shot.LaunchSubmergence != 0) ? 24 :
             _types.Any(type => type.Abilities.Any(ability => ability.Kind == AbilityKind.ActiveSonar)) ? 23 :
@@ -59,7 +60,7 @@ public sealed partial class SimulationWorld
         if (!reader.ReadBytes(13).AsSpan().SequenceEqual(new byte[] { 12, (byte)'O', (byte)'R', (byte)'T', (byte)'S', (byte)'-', (byte)'R', (byte)'U', (byte)'N', (byte)'T', (byte)'I', (byte)'M', (byte)'E' }))
             throw new InvalidDataException("Unknown runtime snapshot format.");
         int version = reader.ReadInt32();
-        if (version is < 1 or > 30) throw new InvalidDataException("Unknown runtime snapshot format.");
+        if (version is < 1 or > 32) throw new InvalidDataException("Unknown runtime snapshot format.");
         int length = reader.ReadInt32(); byte[] digest = reader.ReadBytes(32);
         if (length < 130 || length > MaximumSnapshotBytes || length != stream.Length - stream.Position ||
             !CryptographicOperations.FixedTimeEquals(digest, SHA256.HashData(snapshot[^length..])))
@@ -71,6 +72,8 @@ public sealed partial class SimulationWorld
         try
         {
             world = createWorld(); world.RequireCompletedBoundary(); world.CheckSnapshotMechanics();
+            if (version < 32 && world._types.Any(type => type.Ammo is not null || type.Flight is not null))
+                throw new InvalidDataException("This snapshot predates independent inventories and flight state.");
             if (world.Tick != 0 || world.Report().StateHash != origin) throw new InvalidDataException("Snapshot scenario, content or rules mismatch.");
             world.RestoreRuntimeCore(reader); world._snapshotOrigin = origin;
             int baseVersion = version >= 14 ? reader.ReadInt32() : version;
@@ -120,6 +123,7 @@ public sealed partial class SimulationWorld
             _motion?.Clear(0); _combatIndex?.Clear(0); _airIndex?.Clear(0);
             _capture?.BeginSnapshotRestore();
             _footprints.Clear(); _supplyMines.Clear(); _supplyDepots.Clear(); _upgradeProjects.Clear();
+            _ammoPolicies.Clear(); _ammoSuppliers.Clear(); _policyOrder = _supplierOrder = null;
             _aircraft.Clear(); _airbases.Clear(); _flightOrder = null;
             _escorts.Clear(); _droneControllers.Clear(); _escortsNeedDeployment = false;
             _escortSorties.Clear();
@@ -151,8 +155,9 @@ public sealed partial class SimulationWorld
                 var channels = entity.Get<CombatState>().Weapons;
                 if (channels.Length != mounts.Count) throw new InvalidDataException("Invalid weapon state count.");
                 for (int mount = 0; mount < channels.Length; mount++)
-                    if ((uint)channels[mount].NextOutlet >= Math.Max(1, mounts[mount].Outlets?.Count ?? 0))
-                        throw new InvalidDataException("Invalid next weapon outlet.");
+                    if ((uint)channels[mount].BurstRemaining >= mounts[mount].Weapon.Burst ||
+                        (uint)channels[mount].NextOutlet >= Math.Max(1, mounts[mount].Outlets?.Count ?? 0))
+                        throw new InvalidDataException("Invalid weapon burst or outlet.");
             }
             if (a.Reading && orderVersion >= 25)
             {
@@ -164,7 +169,20 @@ public sealed partial class SimulationWorld
                     throw new InvalidDataException("Invalid drive state.");
             }
             a.Component<PresentationState>(entity); a.Component<OwnershipState>(entity); a.Component<ProducerState>(entity);
-            a.Component<FlightState>(entity); a.Component<TruckState>(entity); a.Component<MineState>(entity); a.Component<UpgradeState>(entity);
+            a.Component<FlightState>(entity);
+            if (entity.Has<AmmoState>())
+            {
+                entity.Get<AmmoState>().Archive(a);
+                var service = entity.Get<AmmoServiceState>();
+                service.ReloadWork = a.Value(service.ReloadWork);
+                service.RequestedAt = a.Value(service.RequestedAt);
+                service.Supplier = new(a.Value(service.Supplier.Value));
+                if (service.ReloadWork < 0 || service.RequestedAt < 0 || service.RequestedAt > Tick ||
+                    service.Requested && _types[identity.Type].OnAmmoDepleted == AmmoDepletion.None ||
+                    !service.Requested && service.Supplier != default)
+                    throw new InvalidDataException("Invalid ammo service state.");
+            }
+            a.Component<TruckState>(entity); a.Component<MineState>(entity); a.Component<UpgradeState>(entity);
             if (orderVersion >= 21 && entity.Has<SubmergenceState>())
             {
                 ref var submergence = ref entity.Get<SubmergenceState>();
@@ -319,11 +337,11 @@ public sealed partial class SimulationWorld
         if (orderVersion >= 17) a.Layout<ProducerState>("Queues", "HasRally", "Rally", "RallyTarget");
         else a.LayoutOmitting<ProducerState>(["RallyTarget"], "Queues", "HasRally", "Rally");
         a.Layout<ProductionTask>("Id", "Product", "Progress", "Paid", "Remainder", "Payer", "Repeat", "Ready", "Blocked");
-        string[] flight = ["Phase", "Heading", "Speed", "Ammo", "ReloadWork", "Base", "Slot", "ReturnRequested", "LandRequested",
+        string[] flight = ["Phase", "Heading", "Speed", "Base", "Slot", "ReturnRequested", "LandRequested",
             "MovementRequested", "RunwayReserved", "TaxiToParking", "BoardingRevision", "WorkTarget", "WorkStart", "WorkAnchor",
             "WorkingTick", "LandingPoint", "ExitPoint", "RequestTick", "RetryTick"];
-        if (serviceResume) a.Layout<FlightState>([.. flight, "ServiceResume"]);
-        else a.LayoutOmitting<FlightState>(["ServiceResume"], flight);
+        if (serviceResume) flight = [.. flight, "ServiceResume"];
+        a.LayoutOmitting<FlightState>(new[] { "ServiceResume" }.Except(flight).ToArray(), flight);
         a.Layout<TruckState>("Automatic", "Returning", "Mine", "Depot", "Station", "Cargo", "Arrival"); a.Layout<MineState>("Remaining");
         a.Layout<UpgradeState>("Completed", "Project", "Work", "Support", "Payer");
         a.Layout<ProjectileDeparture>("Tick", "Source", "Origin", "BodyFacing", "MountFacing");

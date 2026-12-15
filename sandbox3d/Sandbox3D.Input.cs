@@ -13,6 +13,8 @@ public partial class Sandbox3D : IOrderView
     private OrderActions? _orders;
     private OrderActions Orders => _orders ??= new(this);
     private bool _alongsideRally, _queueArmed;
+    private readonly TransportRoster _transport = new();
+    TransportRoster IOrderView.Transport => _transport;
     UnitCatalog IOrderView.Catalog => _orderCatalog;
     SelectionState IOrderView.Selection => _selection;
     bool IOrderView.TryPose(EntityId id, out EntityPose pose)
@@ -111,7 +113,7 @@ public partial class Sandbox3D : IOrderView
             float factor = button.ButtonIndex == MouseButton.WheelUp ? 0.8f : 1.25f;
             float elevation = PickElevation(pixel);
             var before = PlanarCamera.GroundPoint(_camera, pixel, elevation);
-            _cameraDistance = Math.Clamp(_cameraDistance * factor, 9, _baseCameraDistance * 2);
+            _cameraDistance = Math.Clamp(_cameraDistance * factor, _minimumCameraDistance, _baseCameraDistance * 2);
             PositionCamera();
             if (before is { } anchor && PlanarCamera.GroundPoint(_camera, pixel, elevation) is { } after)
                 PanCamera(anchor - after);
@@ -183,6 +185,12 @@ public partial class Sandbox3D : IOrderView
             else
             {
                 var picked = Pick(pixel, out var point);
+                if (!button.CtrlPressed && !button.AltPressed && !button.MetaPressed && TryTransportOrder(picked, _dragAdd))
+                {
+                    CancelDrag();
+                    UpdateStatus();
+                    return true;
+                }
                 if (!_dragAdd && picked == default && PickProject(point) is { } project) SelectProject(project);
                 else ChangeSelection(OwnsActor(picked) ? [picked] : [],
                     _dragAdd ? SelectionChange.Toggle : SelectionChange.Replace);
@@ -300,6 +308,12 @@ public partial class Sandbox3D : IOrderView
                 ChangeSelection(_actors.Where(pair => pair.Value.Owner == _player && IsMobile(pair.Value)).Select(pair => pair.Key),
                     SelectionChange.Replace);
                 break;
+            case Key.Q when _baseMatch is not null && !control && !key.AltPressed && CanIssueOrder(UnitActionKind.Unload):
+                ArmOrder(UnitActionKind.UnloadAt, key.ShiftPressed);
+                break;
+            case Key.Enter when _baseMatch is not null:
+                ArmOrder(UnitActionKind.Enter, key.ShiftPressed);
+                break;
             case Key.F11:
                 SetFullscreen(!_fullscreen.Enabled);
                 break;
@@ -328,7 +342,7 @@ public partial class Sandbox3D : IOrderView
             default:
                 if (!control && !key.AltPressed && OrderActions.Shortcut(code) is { } order &&
                     (_baseMatch is not null || order is UnitActionKind.Move or UnitActionKind.Stop or UnitActionKind.HoldPosition ||
-                        _ridgeCombat && order == UnitActionKind.ForceFire))
+                        (_ridgeCombat || _gunnerLab) && order == UnitActionKind.ForceFire))
                 {
                     ArmOrder(order, key.ShiftPressed);
                     return true;
@@ -348,6 +362,7 @@ public partial class Sandbox3D : IOrderView
         CancelDrag();
         _groundAction = null;
         _queueArmed = queued;
+        order = Orders.ForSelection(order);
         if (CanIssueOrder(order))
         {
             if (!Orders.RequiresTarget(order))
@@ -359,8 +374,20 @@ public partial class Sandbox3D : IOrderView
         UpdateStatus();
     }
 
+    private OrderAim? TransportAim(EntityId target) =>
+        _actors.TryGetValue(target, out var host) ? Orders.TransportContext(host.Pose) : null;
+
+    private bool TryTransportOrder(EntityId target, bool queued)
+    {
+        if (TransportAim(target) is not { } aim || !Orders.Submit(aim, queued)) return false;
+        _overlay.Orders.Reveal();
+        _baseNotice = "";
+        return true;
+    }
+
     private bool TryContextOrder(EntityId target, WorldPosition? point, bool queued)
     {
+        if (TryTransportOrder(target, queued)) return true;
         if (ContextCapture(target) is { } capture && SubmitAbility(capture, target, queued: queued)) return true;
         if (ContextHarvest(target) is { } harvest && SubmitAbility(harvest, target)) return true;
         var builders = Assistants(target, point, out var site);
@@ -372,7 +399,7 @@ public partial class Sandbox3D : IOrderView
 
     private void ConfirmOrder(EntityId target, WorldPosition? point, ContactKnowledge? radar, bool queued, bool contextual, bool forceMove = false)
     {
-        bool rally = (contextual || _groundAction == UnitActionKind.Move) && point is { } location && SubmitRally(location);
+        bool rally = (contextual || _groundAction == UnitActionKind.Move) && point is { } location && SubmitRally(location, forceMove ? default : target);
         _alongsideRally = rally;
         try
         {

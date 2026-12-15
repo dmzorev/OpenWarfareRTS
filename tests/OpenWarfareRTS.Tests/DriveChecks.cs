@@ -15,6 +15,7 @@ internal static class DriveChecks
             VerifySurfaceEdge();
         });
         test("Drive: unit overrides inherit profile defaults and control movement", VerifyUnitOverrides);
+        test("Drive: a new order stops forward drift before a short reverse", VerifyMovingReverse);
         test("Drive: tank pivots and reverses while corvette and destroyer take different arcs", () =>
         {
             var scenario = new DriveScenario(LiveContent.Manifest("isometric/game.yaml").LoadUnits());
@@ -38,6 +39,34 @@ internal static class DriveChecks
             finally { restored?.Dispose(); }
         });
         DriveManeuverChecks.Run(test);
+    }
+
+    private static void VerifyMovingReverse()
+    {
+        var catalog = LiveContent.Manifest("isometric/game.yaml").LoadUnits();
+        foreach (var name in new[] { "supply-truck", "tank" })
+        {
+            using var world = new SimulationWorld(catalog.Units, 12288, 12288, navigationGrid: new(12, 12));
+            int type = catalog.Units.ToList().FindIndex(unit => unit.Id == name);
+            var actor = world.AddInitialUnit(type, new(6144, 10240));
+            world.Step([new(1, 0, 1, CommandKind.Move, actor, new(6144, 2048))]);
+            while (world.Tick < 10) world.Step();
+            var moving = NavigationChecks.Poses(world).Single();
+            NavigationChecks.Check(moving.Previous.Y - moving.Current.Y == catalog.Units[type].Locomotor.Drive!.Value.ForwardSpeed,
+                $"{name} did not reach cruising speed.");
+            var goal = moving.Current with { Y = moving.Current.Y + 1024 };
+            world.Step([new(world.Tick + 1, 0, 2, CommandKind.Move, actor, goal)]);
+            var pose = NavigationChecks.Poses(world).Single();
+            NavigationChecks.Check(pose.Current == moving.Current, $"{name} coasted past the turn.");
+            while (world.Tick < 50 && pose.Current != goal)
+            {
+                world.Step();
+                pose = NavigationChecks.Poses(world).Single();
+                NavigationChecks.Check(pose.Current.X == goal.X && pose.Current.Y > pose.Previous.Y &&
+                    pose.Presentation.BodyFacing == moving.Presentation.BodyFacing, $"{name} lost its reverse approach.");
+            }
+            NavigationChecks.Check(pose.Current == goal, $"{name} missed the new goal.");
+        }
     }
 
     private static void VerifyUnitOverrides()
@@ -173,7 +202,7 @@ internal static class DriveChecks
 
         var side = rear.Select(p => p with { X = p.X + 3200 }).ToArray();
         moves = Moves(serial, side);
-        bool[] curved = new bool[2];
+        bool[] pivoted = new bool[2];
         for (int tick = 0; tick < 128; tick++)
         {
             if (tick == 0) { serial.Step(moves); restored.Step(moves); }
@@ -183,14 +212,14 @@ internal static class DriveChecks
             for (int i = 0; i < poses.Length; i++)
             {
                 var pose = poses[i];
-                if (pose.Presentation.BodyFacing == pose.Presentation.PreviousBodyFacing) continue;
-                NavigationChecks.Check(pose.Current != pose.Previous, $"{names[i]} turned while stationary.");
-                curved[i] |= pose.Current.X != pose.Previous.X && pose.Current.Y != pose.Previous.Y;
+                NavigationChecks.Check(pose.Current.Y == rear[i].Y && pose.Current.X >= pose.Previous.X,
+                    $"{names[i]} left its route while turning.");
+                pivoted[i] |= pose.Current == pose.Previous && pose.Presentation.BodyFacing != pose.Presentation.PreviousBodyFacing;
             }
             if (poses.Select(p => p.Current).SequenceEqual(side)) break;
         }
         NavigationChecks.Check(Vehicles(serial).Select(p => p.Current).SequenceEqual(side), "Both vehicles must reach their side goals after turning.");
-        NavigationChecks.Check(curved.All(value => value), "Both vehicles must turn while advancing along a curve.");
+        NavigationChecks.Check(pivoted.All(value => value), "Both vehicles must pivot onto the new segment.");
         NavigationChecks.Check(serial.Report() == restored.Report(), "Drive state differs after restoring on four workers in reverse job order.");
     }
 }

@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
 uniform sampler2D coast : filter_linear, repeat_disable;
-uniform sampler2D fog_mask : filter_nearest, repeat_disable;
+uniform sampler2D fog_mask : filter_linear, repeat_disable;
 uniform bool fog_enabled = false;
 uniform vec2 map_size;
 uniform int pattern = 0;

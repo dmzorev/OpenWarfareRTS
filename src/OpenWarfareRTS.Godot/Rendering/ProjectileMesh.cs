@@ -8,10 +8,11 @@ internal static class ProjectileMesh
 {
     // The local axes match the authored models, with -Z pointing out of the nose.
     internal static void AirStores((ColoredMeshBatch Batch, float HalfLength) model, float size,
-        Transform3D carrier, FlightSnapshot flight, WeaponPose channel, WeaponMountDefinition mount)
+        Transform3D carrier, FlightSnapshot flight, AmmoSnapshot ammo, WeaponPose channel, WeaponMountDefinition mount)
     {
         if (!flight.Airborne || mount.Outlets is not { Count: > 0 } outlets) return;
-        int available = flight.Capacity == 0 ? outlets.Count : Math.Min(flight.Ammo, outlets.Count);
+        int available = mount.AmmoPool is { } pool && ammo.Count > 0
+            ? Math.Min(ammo.Remaining(pool) / mount.AmmoCost, outlets.Count) : outlets.Count;
         if (channel.Reloading) available = Math.Min(available, outlets.Count - 1);
         for (int i = 0; i < available; i++)
         {
@@ -41,7 +42,7 @@ internal static class ProjectileMesh
         {
             float fade = (1 - Mathf.SmoothStep(hold, hold + 4, elapsed)) * Mathf.SmoothStep(0, 0.6f, remaining);
             // During a diving pass the initial horizontal tracking samples should follow the pitched wing.
-            if (diving) return Vector3.Down * (Math.Min(elapsed, hold) * speed / 1024f * 0.36f * fade);
+            if (diving) return Vector3.Down * (Math.Min(elapsed, hold) * speed / 1024f * 0.25f * fade);
             float fall = Math.Min(1, (float)elapsed / delay);
             float lag = (speed - flight.Speed) * delay * fall / 1024f;
             return (Vector3.Down * (0.32f * fall * fall) - nose * lag) * fade;

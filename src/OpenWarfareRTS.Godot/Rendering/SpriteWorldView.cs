@@ -44,6 +44,7 @@ public sealed class SpriteWorldView
     public const float OverlayHeight = 2f;
     private readonly Model[] _models;
     private readonly WorkFlightVisual _workFlights;
+    private Dictionary<EntityId, AircraftBank> _banks = [], _previousBanks = [];
     private double _workTime;
     private readonly SortedDictionary<EntityId, EntityPose> _wrecks = new(Comparer<EntityId>.Create((a, b) => a.Value.CompareTo(b.Value)));
     private EntityPose[] _ordered = [];
@@ -337,6 +338,8 @@ public sealed class SpriteWorldView
         alpha = Math.Clamp(alpha, 0, 1); double time = tick == 0 ? 0 : tick + alpha; SpriteCount = 0;
         _workTime = time;
         _workFlights.Update(poses, tick);
+        (_previousBanks, _banks) = (_banks, _previousBanks);
+        _banks.Clear();
         _amphibiousWater?.BeginFrame(time / tickRate);
         foreach (var batch in _batches) batch.Clear();
         Span<Vector2> pivots = stackalloc Vector2[MaximumParts];
@@ -375,7 +378,7 @@ public sealed class SpriteWorldView
                         new(wreck.Owner, facing, facing, weaponFacing, weaponFacing, new(model.Unit.IdleAnimation, tick, 0), AnimationPlayback.None,
                             states))
                     {
-                        Flight = new(wreck.Falling ? FlightPhase.Flying : FlightPhase.Landed, 0, 0, default, -1, wreck.Falling),
+                        Flight = new(wreck.Falling ? FlightPhase.Flying : FlightPhase.Landed, default, -1, wreck.Falling),
                         UnderBridge = wreck.UnderBridge
                     };
                 }
@@ -478,6 +481,15 @@ public sealed class SpriteWorldView
             float body = _workFlights.Heading(anchor, time, Angle(anchor.Presentation.PreviousBodyFacing, anchor.Presentation.BodyFacing, alpha));
             var wreck = default(BattleDamageView.Wreck);
             bool combatWreck = Damage?.Wrecks.TryGetValue(pose.Id, out wreck) == true;
+            float roll = 0;
+            if (!ghost && !combatWreck && pose.Flight.Airborne && model.Unit.Flight?.Mode == FlightMode.ForwardFlight)
+            {
+                var bank = _previousBanks.GetValueOrDefault(pose.Id);
+                // Only the projected wing tilt is visible in an isometric frame.
+                float facing = new Vector2(Mathf.Sin(body), -Mathf.Cos(body)).Dot(_sortAxis);
+                roll = -bank.Update(pose, time, tickRate) * facing * _waterlineUp.Y * 0.42f;
+                _banks[pose.Id] = bank;
+            }
             float immersion = 0, submersion = 0;
             float? waterline = null;
             bool naval = model.Unit.Locomotor.Id is "naval" or "naval-drone";
@@ -694,6 +706,7 @@ public sealed class SpriteWorldView
                 mount += parentOffset;
                 angles[p] = angle;
                 float drawAngle = (part.Facings == 0 ? angle : 0) + Mathf.DegToRad((float)part.SpriteRotation);
+                drawAngle += roll;
                 if (combatWreck && !detached) drawAngle += wreck.Bank * 0.55f;
                 float progress = playback.DurationTicks > 0 ? (float)Math.Clamp((time - playback.StartTick) / playback.DurationTicks, 0, 1) : 0;
                 float pulse = playback.DurationTicks > 0 ? MathF.Sin(MathF.PI * Math.Clamp(progress * 3, 0, 1)) : 0;

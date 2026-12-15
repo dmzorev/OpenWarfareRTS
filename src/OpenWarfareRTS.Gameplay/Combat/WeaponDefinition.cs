@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using OpenWarfareRTS.Core.Navigation;
 using OpenWarfareRTS.Core.Visibility;
 
 namespace OpenWarfareRTS.Core.Combat;
@@ -33,6 +34,7 @@ public sealed record WeaponDefinition
     public bool SeeksOnTerrain { get; }
     public bool BowLaunch { get; }
     public bool Homing { get; }
+    public int StrafeLength { get; }
     public int ScatterRadius { get; }
     public int LaunchFan { get; }
     public SensorDisplay MinimumContact { get; }
@@ -64,7 +66,7 @@ public sealed record WeaponDefinition
         int? trajectoryHeight = null, bool? homing = null, int scatterRadius = 0, int launchFan = 0,
         int minRange = 0, bool consumesSource = false, IReadOnlyDictionary<string, int>? modifiers = null,
         InterceptableProjectile? interceptable = null, bool trackRadar = false, byte? requiredTerrain = null,
-        int verticalLaunchTicks = 0, bool seeksOnTerrain = false, bool bowLaunch = false)
+        int verticalLaunchTicks = 0, bool seeksOnTerrain = false, bool bowLaunch = false, int strafeLength = 0)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         Targets = targets ?? TargetCategories.Ground; ExcludedTargets = excludedTargets;
@@ -77,6 +79,10 @@ public sealed record WeaponDefinition
             _ => 0,
         });
         Homing = homing ?? projectile == ProjectileKind.Missile;
+        if (strafeLength is < 0 or > 16384 || strafeLength > 0 &&
+            (burst < 2 || projectile != ProjectileKind.Hitscan || effect != WeaponEffect.Damage || !SpatialTrajectory))
+            throw new ArgumentOutOfRangeException(nameof(strafeLength), "StrafeLength requires a spatial hitscan burst.");
+        StrafeLength = strafeLength;
         if (scatterRadius is < 0 or > 8192 || scatterRadius > 0 && effect != WeaponEffect.Damage)
             throw new ArgumentOutOfRangeException(nameof(scatterRadius), "ScatterRadius requires a damage weapon and a radius in 0..8192.");
         if (launchFan is < 0 or > 1000 || launchFan > 0 && (projectile == ProjectileKind.Hitscan || burst < 2 || bowLaunch))
@@ -191,6 +197,7 @@ public sealed record WeaponDefinition
         }
         if (ConsumesSource) writer.Write(-35);
         if (MinRange != 0) { writer.Write(-34); writer.Write(MinRange); }
+        if (StrafeLength != 0) { writer.Write(-57); writer.Write(StrafeLength); }
         if (ScatterRadius != 0 || LaunchFan != 0) { writer.Write(-33); writer.Write(ScatterRadius); writer.Write(LaunchFan); }
         if (MinimumContact != DefaultContact(Effect)) { writer.Write(-31); writer.Write((byte)MinimumContact); }
         if (HasFlightProfile || Homing != (Projectile == ProjectileKind.Missile))
@@ -212,8 +219,26 @@ public sealed record WeaponDefinition
 public readonly record struct WeaponOutlet(int Right, int Forward, int Height, string? Animation = null, bool BodyRelative = false);
 
 public sealed record WeaponMountDefinition(string Id, WeaponDefinition Weapon, string Animation = "fire", bool FireWhileMoving = false, bool FireFromTransport = false, int TurnRate = 0, bool SurfaceOnly = false,
-    IReadOnlyList<WeaponOutlet>? Outlets = null, OutletCycle OutletCycle = OutletCycle.PerShot, WorldPosition OutletPivot = default)
+    IReadOnlyList<WeaponOutlet>? Outlets = null, OutletCycle OutletCycle = OutletCycle.PerShot, WorldPosition OutletPivot = default,
+    string? AmmoPool = null, AmmoConsumption AmmoConsumption = AmmoConsumption.PerShoot, int AmmoCost = 1)
 {
+    public WorldPosition OutletPosition(WorldPosition position, FacingDirection body, FacingDirection facing, int index)
+    {
+        var outlet = Outlets?[index] ?? throw new InvalidOperationException($"Mount {Id} has no outlets.");
+        if (OutletPivot != default)
+            position = OffsetAtHeading(position, body, OutletPivot.X, OutletPivot.Y, OutletPivot.Elevation);
+        return OffsetAtHeading(position, outlet.BodyRelative ? body : facing, outlet.Right, outlet.Forward, outlet.Height);
+    }
+
+    private static WorldPosition OffsetAtHeading(WorldPosition position, FacingDirection facing, int right, int forward, int height)
+    {
+        var direction = AirMovement.Direction(AirMovement.Heading(facing.X, facing.Y));
+        return new(
+            position.X + (int)(((long)direction.X * forward - (long)direction.Y * right) / 65536),
+            position.Y + (int)(((long)direction.Y * forward + (long)direction.X * right) / 65536),
+            position.Elevation + height);
+    }
+
     public string OutletAnimation(int index) => Outlets is { Count: > 0 } ? Outlets[index].Animation ?? Animation : Animation;
 }
 public readonly record struct WeaponPose(EntityId Entity, int Mount, FacingDirection PreviousFacing, FacingDirection Facing,

@@ -104,3 +104,11 @@ operator-pistol:
     BeamWidth: 0.019
     ImpactSize: 0.15
     SmallArms: { FlashSize: 0.24, TracerLength: 0.43, TracerSpeed: 26, FallbackMuzzleHeight: 0.42 }
+
+heavy-gunner:
+  Inherits: rifleman
+  Effect:
+    ShotSound: HeavyGunner
+    BeamWidth: 0.026
+    ImpactSize: 0.28
+    SmallArms: { GroundBurstSeconds: 0.24, FlashSize: 0.40, FlashSeconds: 0.055, TracerLength: 0.85, TracerSpeed: 64, TracerEvery: 1 }

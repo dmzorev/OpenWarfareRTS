@@ -9,7 +9,6 @@ tiltrotor:
     Speed: 192
     CruiseAltitude: 3584
     VerticalSpeed: 144
-    Ammo: 0
     ServiceType: rotorcraft
     Categories: [air, helicopter, tiltrotor]
   Armaments:
@@ -24,11 +23,13 @@ tiltrotor:
 missile-tiltrotor:
   Inherits: tiltrotor
   -Transport:
-  Aircraft: { Ammo: 8 }
+  Ammo: { Pools: { main: 8 } }
+  OnAmmoDepleted: { Action: ReturnAndResume }
   Armaments:
     Mounts:
       main:
         Weapon: tiltrotor-missile
+        AmmoPool: main
         FireWhileMoving: true
         Outlets:
           - { Offset: [-420, 293, 282], BodyRelative: true }
@@ -80,7 +81,7 @@ heavy-air-transport:
   Body: { Radius: 480 }
   Health: { HP: 800 }
   Buildable: { Ticks: 375, Cost: 1800 }
-  Aircraft: { Ammo: 0, Speed: 144 }
+  Aircraft: { Speed: 144 }
   Transport: { Accepts: [infantry, vehicle], Slots: 12, UnloadDistance: 1024 }
   Presentation:
     Model: heavy-air-transport

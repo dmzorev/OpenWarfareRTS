@@ -56,6 +56,40 @@ internal static class LocalNavigationChecks
             for (int i = 0; i < 100; i++) { yields += world.NavigationYields; Separated(world); world.Step(); }
             NavigationChecks.Check(yields == 0 && Poses(world).Single(p => p.Id.Value == 2).Current.Y == grid.Center(grid.Index(new(4, 1))).Y && Poses(world).Single(p => p.Id.Value == 2).Current.X <= grid.Center(grid.Index(new(4, 1))).X + 512, "A rear unit displaced its queued leader");
         });
+        test("LOCAL A large mover bypasses an occupied detour endpoint after snapshot restore", () =>
+        {
+            var grid = new NavigationGrid(24, 16);
+            var mover = BodyShape.Circle(800);
+            var blocker = BodyShape.Circle(850);
+            var occupied = new WorldPosition(8 * 1024, 8 * 1024);
+            var destination = new WorldPosition(16 * 1024, occupied.Y);
+            using var world = Create(1, false);
+            world.Step([new(1, 0, 1, CommandKind.Move, new(1), destination)]);
+            while (world.Tick < 30) world.Step();
+            NavigationChecks.Check(world.NavigationWaitingCount == 1, "The mover did not encounter the stationary body.");
+            using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), () => Create(4, true));
+            while (world.Tick < 200 && world.MovingCount > 0)
+            {
+                world.Step();
+                restored.Step();
+                NavigationChecks.Check(world.Report() == restored.Report(), "Detour changed with snapshot restore or worker order.");
+                var pose = Poses(world).Single(p => p.Id.Value == 1);
+                NavigationChecks.Check(!BodyGeometry.Overlap(pose.Previous, pose.Current, mover, occupied, occupied, blocker),
+                    "The mover crossed the stationary body.");
+            }
+            NavigationChecks.Check(Poses(world).Single(p => p.Id.Value == 1).Current == destination && world.MovingCount == 0,
+                "The mover kept retrying the occupied endpoint.");
+
+            SimulationWorld Create(int workers, bool reverse)
+            {
+                var sim = new SimulationWorld([new("vehicle", 100, body: mover), new("blocker", 100, body: blocker)],
+                    grid.Width * grid.CellSize, grid.Height * grid.CellSize, navigationGrid: grid, speedPerTick: 128,
+                    navigationWorkers: workers, reverseNavigationJobs: reverse);
+                sim.AddInitialUnit(0, new(4 * 1024, occupied.Y), 1);
+                sim.AddInitialUnit(1, occupied, 2);
+                return sim;
+            }
+        });
         test("LOCAL An idle blocker leaves its own goal to yield and then returns", () =>
         {
             var free = Enumerable.Range(0, 7).Select(x => new GridCell(x, 1)).Append(new(3, 0)).ToHashSet();

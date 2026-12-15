@@ -45,6 +45,7 @@ public partial class TerminalMinimap : Control
             _markers.Clear();
             foreach (var pose in poses)
             {
+                if (pose.Carrier != default) continue;
                 var color = TeamColor(pose.Presentation.Owner);
                 _markers.Add((new Vector2(pose.Current.X, pose.Current.Y) / WorldPosition.UnitsPerCell, color,
                     pose.Presentation.Owner == 0, pose.Id));

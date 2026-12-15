@@ -63,7 +63,9 @@ public partial class Sandbox3D
             _actionBadges.Clear();
             foreach (var card in cards) AddActionButton(card);
         }
-        _actionRow.Visible = cards.Any(card => !card.Global);
+        if (_cargoPanel.Refresh(this, ProductIcon)) _hud.Layout(_rightHud);
+        _unload.Visible = CanIssueOrder(UnitActionKind.Unload);
+        _actionRow.Visible = _unload.Visible || cards.Any(card => !card.Global);
         _superweaponPanel.Visible = cards.Any(card => card.Global);
         if (_armedAbility is { } armed && (!cards.Contains(armed) || !ActionRecipients(armed).Any(ReadyForAction)))
         {
@@ -79,10 +81,11 @@ public partial class Sandbox3D
             bool ready = status.Ready > 0;
             int automatic = CanToggle(card) ? recipients.Count(entry => entry.Automatic) : 0;
             long remaining = status.Remaining;
-            string key = ActionKey(card) == Key.None ? "" : $" · {card.Binding.Hotkey}";
+            var shortcut = ActionKey(card);
+            string key = shortcut == Key.None ? "" : $" · {shortcut}";
             string auto = automatic == 0 ? "" : automatic == recipients.Length ? " · авто" : " · частично авто";
             _actionBadges[card].Text = remaining > 0 ? $"{remaining / (double)_availability.TickRate:0.0}с" :
-                (automatic > 0 ? "↻ " : "") + (ActionKey(card) == Key.None ? "" : card.Binding.Hotkey);
+                (automatic > 0 ? "↻ " : "") + (shortcut == Key.None ? "" : shortcut.ToString());
             controls.Button.Disabled = recipients.Length == 0 || !ready && !CanToggle(card);
             controls.Button.Modulate = _armedAbility == card ? new Color("#72e5f4") :
                 automatic > 0 ? new Color("#a6efa2") : Colors.White;
@@ -139,7 +142,11 @@ public partial class Sandbox3D
             key is >= Key.Key1 and <= Key.Key9) return Key.None;
         foreach (var candidate in _actionButtons.Keys)
         {
-            if (candidate == card) return key;
+            if (candidate == card)
+            {
+                if (key != Key.Q || !_unload.Visible) return key;
+                return _actionButtons.Keys.Any(c => ActionCard.Hotkey(c.Binding.Hotkey) == Key.W) ? Key.None : Key.W;
+            }
             if (ActionCard.Hotkey(candidate.Binding.Hotkey) == key) return Key.None;
         }
         return Key.None;

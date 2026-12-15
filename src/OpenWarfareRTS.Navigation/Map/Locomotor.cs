@@ -23,7 +23,10 @@ public sealed class Locomotor
     public int MaximumDepth { get; }
     public PathfindingStrategy Pathfinding { get; }
     public DriveSettings? Drive { get; }
-    internal string NavigationKey => $"{Id}:{(int)Body.Kind}:{Body.HalfWidth}:{Body.HalfHeight}:{Pathfinding}";
+    internal bool CenterRouteSamples => Drive is { PivotTurnRate: > 0 } &&
+        Body.HalfWidth is >= RouteGeometry.ExactStep / 2 and < RouteGeometry.ExactStep &&
+        Body.HalfHeight is >= RouteGeometry.ExactStep / 2 and < RouteGeometry.ExactStep;
+    internal string NavigationKey => $"{Id}:{(int)Body.Kind}:{Body.HalfWidth}:{Body.HalfHeight}:{Pathfinding}:{CenterRouteSamples}";
     public Locomotor(string id, IEnumerable<TerrainRule> rules, BodyShape? body = null, int maximumDepth = int.MaxValue,
         PathfindingStrategy pathfinding = PathfindingStrategy.Default, DriveSettings? drive = null)
     {

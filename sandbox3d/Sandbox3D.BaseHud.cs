@@ -8,6 +8,8 @@ public partial class Sandbox3D
 {
     private BaseMatchScenario? _baseMatch;
     private UnitCatalog _baseCatalog = null!;
+    private CargoPanel _cargoPanel = null!;
+    private Button _unload = null!;
     private TerminalHud _hud = null!;
     private readonly HudTiles _tiles = new();
     private bool _rightHud = true;
@@ -38,13 +40,18 @@ public partial class Sandbox3D
         _hud = new TerminalHud(layer, _hudPanels, _tiles,
             TerminalStyle.TeamColor,
             navigation, ToggleLayout, _orderButtons, ArmOrder, Orders,
-            portrait: _unitPortrait.View, northUp: true);
+            portrait: _unitPortrait.View, northUp: true, fitCargo: width => _cargoPanel?.Fit(width) ?? 0);
+        _cargoPanel = new(_hud.UnitDock, _hudPanels);
         _minimap = _hud.Minimap;
         _minimap.TextureFilter = CanvasItem.TextureFilterEnum.Nearest;
         _minimap.Navigate += CenterBaseCamera;
-        _minimap.TargetingOrder = () => _groundAction is UnitActionKind.Attack or UnitActionKind.AttackMove;
+        _minimap.TargetingOrder = () => _groundAction is UnitActionKind.Attack or UnitActionKind.AttackMove or UnitActionKind.Enter or UnitActionKind.UnloadAt;
         _minimap.Order += MinimapOrder;
         _actionRow = _hud.Actions;
+        _unload = HudTiles.HudTile(_tiles.Glyph("action-unload"), "Высадить всех", "Q");
+        _unload.TooltipText = CargoPanel.UnloadHint(Key.Q);
+        CargoPanel.BindUnload(_unload, ArmOrder);
+        _actionRow.AddChild(_unload);
         _superweaponPanel = HudTiles.GlobalPanel(_hud.Root);
         _hudPanels.Add(_superweaponPanel);
         _quick = new QuickSelector(_hud.Shortcuts, _hudPanels, _tiles, this, (ids, add, primary) =>
@@ -89,6 +96,7 @@ public partial class Sandbox3D
         UpdateConstructionView(frame);
         _hud.Orders.Visible = _selection.Count > 0 && (selected is null || !IsRallyProducer(selected));
         UpdateActionHud(frame);
+        _unload.Modulate = _groundAction == UnitActionKind.UnloadAt ? TerminalHud.ActiveColor : Colors.White;
         Orders.Refresh(_orderButtons, _groundAction, _hud);
         string info = selected is null ? (_selection.Count == 0 ? "Выберите юнита или здание" : $"Отряд · {_selection.Count}") :
             _baseCatalog.Presentations[selected.Type].Name;
@@ -196,6 +204,10 @@ public partial class Sandbox3D
             case WorldEventKind.ProductionBlocked: _baseNotice = "Освободите выход производителя"; break;
             case WorldEventKind.CommandDenied:
             case WorldEventKind.ActionUnavailable: _baseNotice = "Приказ отклонён. Проверьте площадку, ресурс или очередь"; break;
+            case WorldEventKind.TransportFull: _baseNotice = "Свободных мест нет"; break;
+            case WorldEventKind.UnloadBlocked: _baseNotice = "Для высадки нет свободного места"; break;
+            case WorldEventKind.EnteredTransport:
+            case WorldEventKind.Unloaded: _baseNotice = ""; break;
             case WorldEventKind.NoRoute: _baseNotice = "Маршрут недоступен"; break;
         }
     }

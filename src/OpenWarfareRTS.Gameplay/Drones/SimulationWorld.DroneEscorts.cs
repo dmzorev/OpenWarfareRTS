@@ -281,7 +281,7 @@ public sealed partial class SimulationWorld
                 TryGetEntity(order.Target, out var ship) && TypeOf(ship).Movable && CompatibleAirbase(drone, ship);
         if (!EscortActive(controller) || !InEscortRadius(controller, drone.Get<SpatialState>().Position)) return false;
         if (_escortSorties.TryGetValue(drone.Get<EntityIdentity>().Id, out var sortie) &&
-            (drone.Get<FlightState>().Ammo == 0 || sortie.Phase is SortiePhase.Returning or SortiePhase.Reloading)) return false;
+            (drone.Get<AmmoState>().Remaining(TypeOf(drone).Weapons[0].AmmoPool!) == 0 || sortie.Phase is SortiePhase.Returning or SortiePhase.Reloading)) return false;
         return EscortOrderInRange(index, controller, order);
     }
 

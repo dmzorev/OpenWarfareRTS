@@ -7,9 +7,11 @@ using static NavigationChecks;
 
 internal static class AviationChecks
 {
-    private static UnitDefinition Aircraft(FlightDefinition? flight = null, WeaponDefinition? weapon = null, string id = "aircraft") =>
+    private static UnitDefinition Aircraft(FlightDefinition? flight = null, WeaponDefinition? weapon = null, string id = "aircraft", int ammo = 0) =>
         new(id, 200, ["idle", "move", "fire"], armor: "Mechanical",
-            flight: flight ?? new(), weapons: weapon is null ? [] : [new("main", weapon, FireWhileMoving: true)]);
+            flight: flight ?? new(), weapons: weapon is null ? [] : [new("main", weapon, FireWhileMoving: true, AmmoPool: ammo > 0 ? "main" : null)],
+            ammo: ammo > 0 ? new(new AmmoPoolDefinition("main", ammo)) : null,
+            onAmmoDepleted: ammo > 0 ? AmmoDepletion.ReturnAndResume : AmmoDepletion.None);
     private static UnitDefinition Base(int slots = 1, bool runway = false) => new("base", 1000, movable: false,
         footprint: new(8, 8, from y in Enumerable.Range(0, 8) from x in Enumerable.Range(0, 8) select new FootprintCell(x, y, new(false, false), true)),
         airbase: new(Enumerable.Range(0, slots).Select(i => new WorldPosition((i % 2 == 0 ? -1 : 1) * 2048, i / 2 * 2048)), reloadTicks: 2,
@@ -30,7 +32,7 @@ internal static class AviationChecks
                 NavigationChecks.Check(catalog.Units.Single(u => u.Id == "bomber").Weapons[0].Outlets is not { Count: > 0 },
                     "Bomber inherited fighter wing stores.");
                 using var world = new SimulationWorld([new("plane", 300, ["idle", "move", "fire"],
-                    flight: flight, weapons: type.Weapons), new("target", 3000)], 32768, 32768);
+                    flight: flight, ammo: type.Ammo, onAmmoDepleted: type.OnAmmoDepleted, weapons: type.Weapons), new("target", 3000)], 32768, 32768);
                 var plane = world.AddInitialUnit(0, new(16384, 26000, flight.CruiseAltitude), 1);
                 var target = world.AddInitialUnit(1, new(16384, 11000), 2);
                 var outlets = new List<int>();
@@ -50,9 +52,102 @@ internal static class AviationChecks
                         else rounds++;
                     }
                 }
-                NavigationChecks.Check(recovered && lowest == flight.AttackAltitude && outlets.SequenceEqual([0, 1, 0, 1]) && rounds == 6,
+                NavigationChecks.Check(recovered && lowest == flight.AttackAltitude && outlets.SequenceEqual([0, 1, 0, 1]) && rounds == 12,
                     $"{layout} strike height {lowest}, recovery {recovered}, outlets {string.Join(",", outlets)}, cannon {rounds}.");
             }
+        });
+        test("Aviation: a strafing pass hits a column, survives a snapshot and expends independent stores", () =>
+        {
+            var aircraft = LiveContent.Manifest("isometric/game.yaml").LoadUnits().Units.Single(u => u.Id == "attack-aircraft");
+            var plane = new EntityId(1);
+            SimulationWorld Create()
+            {
+                var world = new SimulationWorld([new("plane", 300, ["idle", "move", "fire"],
+                    flight: aircraft.Flight, ammo: aircraft.Ammo, onAmmoDepleted: aircraft.OnAmmoDepleted, weapons: aircraft.Weapons), new("target", 3000)], 49152, 49152);
+                world.AddInitialUnit(0, new(24576, 35000, 5120), 1);
+                foreach (int y in new[] { 20000, 18400, 21600 })
+                    world.AddInitialUnit(1, new(24576, y), 2);
+                return world;
+            }
+
+            using var w = Create();
+            w.CaptureSnapshot();
+            w.Step([new(1, 0, 1, CommandKind.AttackTarget, plane, TargetEntity: new(2))]);
+            var hits = new List<WorldPosition>();
+            while (w.Tick < 100 && hits.Count < 6)
+            {
+                w.Step();
+                foreach (var e in w.Events)
+                    if (e.Kind == WorldEventKind.WeaponFired && aircraft.Weapons[e.Mount].AmmoPool == "cannon")
+                        hits.Add(e.Impact!.Value.Position);
+            }
+            NavigationChecks.Check(hits.Count == 6, "Missing first half of the strafing pass.");
+            using var restored = SimulationWorld.RestoreSnapshot(w.CaptureSnapshot(), Create);
+            bool gunOnly = false;
+            while (w.Tick < 520)
+            {
+                w.Step();
+                restored.Step();
+                NavigationChecks.Check(w.Report().StateHash == restored.Report().StateHash, $"Air strike diverged at {w.Tick}.");
+                var stores = Pose(w, plane).Ammo;
+                foreach (var e in w.Events)
+                {
+                    if (e.Kind != WorldEventKind.WeaponFired || aircraft.Weapons[e.Mount].AmmoPool != "cannon") continue;
+                    hits.Add(e.Impact!.Value.Position);
+                    if (hits.Count == 12)
+                    {
+                        NavigationChecks.Check(stores.Remaining("main") == 4 && stores.Remaining("cannon") == 24, "Wrong ammunition pool used.");
+                        NavigationChecks.Check(hits[0].Y - hits[^1].Y > 2800 && hits.Any(p => p.X != 24576) &&
+                            Pose(w, new(3)).Health < 3000 && Pose(w, new(4)).Health < 3000,
+                            $"The cannon did not sweep both sides of the target: {string.Join(", ", hits)}");
+                    }
+                    gunOnly |= hits.Count > 24 && stores.Remaining("main") == 0;
+                }
+                if (stores.Remaining("cannon") == 0) break;
+            }
+            NavigationChecks.Check(gunOnly && hits.Count == 36, $"Expected a gun-only pass after the rockets ran out, got {hits.Count} rounds.");
+        });
+        test("Ammo: ReturnAndStay clears the route and leaves the rearmed aircraft parked", () =>
+        {
+            var aircraft = new UnitDefinition("plane", 100, ["idle", "move", "fire"],
+                flight: new(), ammo: new(new AmmoPoolDefinition("main", 1)), onAmmoDepleted: AmmoDepletion.ReturnAndStay,
+                weapons: [new("main", new(8192, 8192, 5, 3, 0), AmmoPool: "main")]);
+            using var world = new SimulationWorld([Base(), aircraft, new("target", 3000)], 49152, 49152);
+            var pad = world.AddInitialUnit(0, new(24576, 30000), 1);
+            var plane = world.AddInitialUnit(1, new(24576, 19000, 1536), 1);
+            var target = world.AddInitialUnit(2, new(24576, 15000), 2);
+            world.Step([new(1, 0, 1, CommandKind.AttackTarget, plane, TargetEntity: target)]);
+            Step(world, 300);
+            var pose = Pose(world, plane);
+            NavigationChecks.Check(pose.Flight.Phase == FlightPhase.Landed && pose.Flight.Airbase == pad &&
+                pose.Ammo[0].Remaining == 1 && Pose(world, target).Health == 2995, $"Unexpected return state {pose.Flight}.");
+        });
+        test("Aviation: an empty secondary magazine does not prevent firing and both refill in service", () =>
+        {
+            var gun = new WeaponDefinition(8192, 8192, 5, 3, 0);
+            var aircraft = new UnitDefinition("plane", 100, ["idle", "move", "fire"],
+                flight: new(), ammo: new(new("main", 3), new("aux", 1)), onAmmoDepleted: AmmoDepletion.ReturnAndResume,
+                weapons: [new("main", gun, AmmoPool: "main"), new("aux", gun, AmmoPool: "aux")]);
+            using var world = new SimulationWorld([Base(), aircraft, new("target", 3000)], 49152, 49152);
+            world.AddInitialUnit(0, new(24576, 30000), 1);
+            var plane = world.AddInitialUnit(1, new(24576, 19000, 1536), 1);
+            var target = world.AddInitialUnit(2, new(24576, 15000), 2);
+            int main = 0, aux = 0;
+            bool refilled = false;
+            for (int tick = 1; tick <= 350 && !refilled; tick++)
+            {
+                if (tick == 1) world.Step([new(1, 0, 1, CommandKind.AttackTarget, plane, TargetEntity: target)]);
+                else world.Step();
+                foreach (var e in world.Events)
+                    if (e.Kind == WorldEventKind.WeaponFired)
+                    {
+                        if (e.Mount == 0) main++;
+                        else aux++;
+                    }
+                var f = Pose(world, plane);
+                refilled = main == 3 && !f.Flight.Airborne && f.Ammo.Remaining("main") == 3 && f.Ammo.Remaining("aux") == 1;
+            }
+            NavigationChecks.Check(refilled && aux == 1, $"Independent stores failed: {main}/{aux}, {Pose(world, plane).Flight}.");
         });
         test("Aviation: categories are extensible, canonical and validated before use", () =>
         {
@@ -189,7 +284,7 @@ internal static class AviationChecks
         test("Aviation: service reserves separate slots and resumes an attack after rearming", () =>
         {
             var gun = new WeaponDefinition(4096, 8192, 1, 1, 0, targets: new(["ground"]), spatialTrajectory: true);
-            using var w = new SimulationWorld([Base(2), Aircraft(new(ammo: 2), gun), new("target", 10000)], 49152, 49152);
+            using var w = new SimulationWorld([Base(2), Aircraft(new(), gun, ammo: 2), new("target", 10000)], 49152, 49152);
             var b = w.AddInitialUnit(0, new(16384, 16384), 1);
             var a = w.AddInitialUnit(1, new(24576, 16384, 1536), 1);
             var c = w.AddInitialUnit(1, new(24576, 24576, 1536), 1);
@@ -267,8 +362,8 @@ internal static class AviationChecks
         {
             var gun = new WeaponDefinition(8192, 8192, 10, 20, windupTicks: 0);
             var flight = new FlightDefinition(FlightMode.ForwardFlight, speed: 320, minimumSpeed: 176, turnRate: 16,
-                cruiseAltitude: 1536, ammo: 1, needsRunway: true);
-            using var w = new SimulationWorld([Base(1, true), Aircraft(flight, gun), new("target", 100)], 65536, 65536);
+                cruiseAltitude: 1536, needsRunway: true);
+            using var w = new SimulationWorld([Base(1, true), Aircraft(flight, gun, ammo: 1), new("target", 100)], 65536, 65536);
             var airfield = w.AddInitialUnit(0, new(24576, 40000), 1);
             var plane = w.AddInitialUnit(1, new(24576, 29500, 1536), 1);
             var target = w.AddInitialUnit(2, new(24576, 24000), 2);
@@ -278,13 +373,13 @@ internal static class AviationChecks
             for (int i = 0; i < 700 && !returned; i++)
             {
                 var previous = Pose(w, plane);
-                var commands = !exhausted && previous.Flight.Ammo == 0
+                var commands = !exhausted && previous.Ammo[0].Remaining == 0
                     ? new[] { new WorldCommand(w.Tick + 1, 0, 1, CommandKind.Remove, target) } : [];
                 exhausted |= commands.Length != 0;
                 w.Step(commands);
                 var pose = Pose(w, plane);
                 docked |= exhausted && pose.Flight.Airbase == airfield && !pose.Flight.Airborne;
-                returned = docked && pose.Flight.Ammo == 1 && pose.Flight.Airborne && pose.Flight.Airbase == airfield &&
+                returned = docked && pose.Ammo[0].Remaining == 1 && pose.Flight.Airborne && pose.Flight.Airbase == airfield &&
                     MovementMath.DistanceSquared(patrol, pose.Current) < 1400L * 1400;
             }
             NavigationChecks.Check(returned, $"The plane did not resume patrol with its reserved space. Exhausted {exhausted}, docked {docked}, {Pose(w, plane).Flight} at {Pose(w, plane).Current}");

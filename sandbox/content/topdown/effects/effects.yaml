@@ -106,7 +106,10 @@ attack-aircraft-autocannon:
   Inherits: autocanon
   Effect:
     -Recoil:
-    SmallArms: { FlashSize: 0.58, FlashSeconds: 0.045, TracerLength: 1.85, TracerSpeed: 68, TracerEvery: 2, FallbackMuzzleHeight: 0 }
+    ShotSound: RotaryCannon
+    BeamWidth: 0.045
+    ImpactSize: 0.72
+    SmallArms: { GroundBurstSeconds: 0.42, FlashSize: 0.64, FlashSeconds: 0.032, TracerLength: 1.55, TracerSpeed: 64, TracerEvery: 1, FallbackMuzzleHeight: 0 }
 
 tiltrotor-autogun:
   Inherits: rifle

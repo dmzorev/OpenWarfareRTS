@@ -6,13 +6,13 @@ namespace OpenWarfareRTS.Godot.Audio;
 internal enum CombatCue
 {
     Rifle, MachineGun, Cannon, Artillery, Rocket, HeavyRocket, Throw, Beam,
-    ShellPass, RocketPass, Dirt, Metal, Water, Impact, Blast
+    ShellPass, RocketPass, Dirt, Metal, Water, Impact, Blast, RotaryCannon, GunnerSpin, GunnerShot, GunnerTail
 }
 
 internal static class CombatSoundSamples
 {
     private const int SampleRate = 24000;
-    internal readonly record struct Sample(AudioStreamWav Clip, float Gain, float Range, int Priority);
+    internal readonly record struct Sample(AudioStreamWav[] Clips, float Gain, float Range, int Priority);
 
     internal static Sample Build(CombatCue cue)
     {
@@ -20,6 +20,10 @@ internal static class CombatSoundSamples
         {
             CombatCue.Rifle => (Percussion(0.18f, 150, 0.39f, 1.1f, 0.04f), 0.15f, 21, 0),
             CombatCue.MachineGun => (Percussion(0.23f, 106, 0.70f, 1.0f, 0.055f), 0.18f, 24, 0),
+            CombatCue.GunnerSpin => (Recording("gunner-spin"), 0.35f, 27, 1),
+            CombatCue.GunnerShot => (Recording("gunner-shot-1"), 0.32f, 32, 1),
+            CombatCue.GunnerTail => (Recording("gunner-tail"), 0.32f, 32, 0),
+            CombatCue.RotaryCannon => (RotaryCannon(), 0.235f, 35, 1),
             CombatCue.Cannon => (Percussion(0.43f, 85, 1.30f, 0.82f, 0.085f), 0.32f, 37, 1),
             CombatCue.Artillery => (Percussion(0.69f, 61, 1.5f, 0.68f, 0.17f), 0.34f, 42, 1),
             CombatCue.Rocket => (Air(0.38f, 118, 91, 0.052f, 0.72f, 0.78f), 0.22f, 29, 1),
@@ -35,9 +39,32 @@ internal static class CombatSoundSamples
             CombatCue.Blast => (Percussion(0.74f, 51, 1.6f, 0.65f, 0.19f), 0.38f, 43, 2),
             _ => throw new ArgumentOutOfRangeException(nameof(cue))
         };
-        clip.ResourceName = cue.ToString();
-        return new(clip, gain, range, priority);
+        AudioStreamWav[] clips = cue == CombatCue.GunnerShot
+            ? [clip, Recording("gunner-shot-2"), Recording("gunner-shot-3"), Recording("gunner-shot-4"), Recording("gunner-shot-5")]
+            : [clip];
+        foreach (var sample in clips) sample.ResourceName = cue.ToString();
+        return new(clips, gain, range, priority);
     }
+
+    private static AudioStreamWav Recording(string name)
+    {
+        using var stream = typeof(CombatSoundSamples).Assembly.GetManifestResourceStream($"audio/{name}.wav")
+            ?? throw new InvalidOperationException($"Missing combat sample {name}");
+        var data = new byte[stream.Length];
+        stream.ReadExactly(data);
+        return AudioStreamWav.LoadFromBuffer(data);
+    }
+
+    // A short cluster blends consecutive shot events without a loop or a separate stop event.
+    private static AudioStreamWav RotaryCannon() => Render(0.19f, (t, low, air) =>
+    {
+        float phase = t * 62.5f;
+        float pulse = phase - MathF.Floor(phase);
+        float decay = MathF.Exp(-Math.Max(0, t - 0.065f) / 0.033f);
+        float crack = (1.45f * air + 0.55f * MathF.Sin(phase * Mathf.Tau * 3)) * MathF.Exp(-pulse * 6);
+        float rumble = 2.4f * low + 0.56f * MathF.Sin(phase * Mathf.Tau) + 0.22f * MathF.Sin(phase * Mathf.Tau * 2);
+        return (rumble + crack) * decay;
+    });
 
     private static AudioStreamWav Percussion(float duration, float frequency, float body, float crack, float decay, float ring = 0)
     {

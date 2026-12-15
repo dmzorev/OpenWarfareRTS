@@ -200,7 +200,7 @@ public partial class Sandbox
         if (bridges.Count == 0) return;
         var texture = GD.Load<Texture2D>("res://assets/buildings/isometric/bridge/sections.png")
             ?? throw new InvalidOperationException("Не загружен атлас моста.");
-        var renderer = new BridgeArtwork(texture);
+        var renderer = new BridgeArtwork(texture, _fogView);
         foreach (var (id, deck) in bridges)
         {
             int elevation = grid!.SurfaceAt(grid.Index(new(deck.X, deck.Y))).Elevation;

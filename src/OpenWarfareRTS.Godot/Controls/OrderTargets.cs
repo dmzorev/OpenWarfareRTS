@@ -10,6 +10,7 @@ namespace OpenWarfareRTS.Godot.Controls;
 
 internal sealed class OrderTargets(IOrderView view)
 {
+    internal TransportRoster Transport => view.Transport;
     internal UnitDefinition Type(EntityPose actor) => view.Catalog.Units[actor.UnitType];
     internal bool Mobile(EntityPose actor) => Type(actor).Movable && !actor.Upgrade.Active;
     internal bool CanFollow(EntityPose actor, EntityPose target) => actor.Id != target.Id && target.Presentation.Owner != 0 &&

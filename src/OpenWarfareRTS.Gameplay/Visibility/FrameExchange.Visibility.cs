@@ -137,7 +137,8 @@ public sealed partial class FrameExchange
                 Capture = mine || states ? p.Capture : default, AutoBuild = mine && p.AutoBuild,
                 Transformation = mine ? p.Transformation : default,
                 Upgrade = mine || p.Upgrade.Payer == viewer ? p.Upgrade : states ? p.Upgrade with { Project = null, Work = 0, Required = 0, Payer = 0 } : default,
-                Flight = p.Flight with { Airbase = visible.Contains(p.Flight.Airbase) ? p.Flight.Airbase : default, Ammo = mine ? p.Flight.Ammo : 0, Capacity = mine ? p.Flight.Capacity : 0 } };
+                Ammo = mine ? p.Ammo : default,
+                Flight = p.Flight with { Airbase = visible.Contains(p.Flight.Airbase) ? p.Flight.Airbase : default } };
             poses.Add(p);
         }
         foreach (var cooldown in source.AbilityCooldowns)

@@ -41,6 +41,19 @@ public sealed partial class SimulationWorld
         return new(Tick, actor.Get<EntityIdentity>().Id, origin, body, facing);
     }
 
+    // Sweep from the near edge to the far edge. Scatter and ground sampling follow this offset.
+    private WorldPosition StrafePoint(WorldPosition center, FacingDirection facing, WeaponDefinition weapon, int remaining)
+    {
+        int intervals = weapon.Burst - 1;
+        int offset = weapon.StrafeLength / 2 - weapon.StrafeLength * remaining / intervals;
+        var forward = AirMovement.Direction(AirMovement.Heading(facing.X, facing.Y));
+        return center with
+        {
+            X = Math.Clamp(center.X + (int)((long)forward.X * offset / 65536), 0, Width - 1),
+            Y = Math.Clamp(center.Y + (int)((long)forward.Y * offset / 65536), 0, Depth - 1)
+        };
+    }
+
     private WorldPosition ScatterImpact(WorldPosition target, WeaponDefinition weapon, ulong shotKey, EntityId source, bool airborne)
     {
         var random = new DeterministicRandom(_random.State ^ shotKey ^ ((ulong)source.Value << 32));

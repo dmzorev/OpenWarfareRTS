@@ -55,15 +55,16 @@ internal static class EcsMigrationChecks
             });
     }
 
-    // Frozen fixture catalog with the canonical YAML armor names and modifiers in the state hash.
+    // Every scenario hashes the complete frozen catalog, including the named inventories
+    // and mount bindings compiled from the original Aircraft.Ammo declarations.
     private static readonly Dictionary<string, string> Expected = new()
     {
-        ["direct"] = "09B1216682D6B12AFD1B7F083B482721909DDBE178304A20F24DF5AC519A24E9",
+        ["direct"] = "20F2CC0689B250749FA13FD4A0EE5011B949B7496F084D76A359FFEDC495028C",
         // Formation leg anchors and prepared tree keys now participate in navigation state.
-        ["navigation"] = "785DC6F83E957D10FAEC602E76F869C8CA6F6709B544AEBA4E4D9E5E57EA8FDD",
-        ["combat"] = "B1ADBEA09DDC2C44945CD713EA82DFF52486039F4FDF02E3F2AB203021CAFB8E",
-        ["buildings"] = "2155DA114661B536E8C4B3F6E5901C0019FC630E706E09C1480F59B2ACAF2270",
-        ["production"] = "7F074E86E25895DA03C3E7C1B7560F9AD157A06DF1EAAF815953BFA9DC577DE8"
+        ["navigation"] = "558B38019AD68DBCCA7F0393F65AA778C53F0DC816235F2DDB8162D2A2C220E8",
+        ["combat"] = "A493876EE6E69560CC784FF255CB430D01C996B3058D5D36EA75F7A5208BC48E",
+        ["buildings"] = "C06C99E8AF01F145054F541DD5FF7AF79F839BC897337916462B0ACFFBC38D0F",
+        ["production"] = "BDB2E8B03B5EA8264A094CA22E1B61D8714DAF627A11F673715F238DFDC24A03"
     };
 
     internal static readonly JsonSerializerOptions TraceOptions = new() { Converters = { new EntitySetWriter() } };

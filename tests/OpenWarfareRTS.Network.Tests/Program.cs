@@ -403,6 +403,7 @@ WanChecks.Run(IntegrationTest);
 StarChecks.Run(IntegrationTest);
 RuntimeSnapshotChecks.Run(IntegrationTest);
 ReplayChecks.Run(IntegrationTest);
+MainTest("Game composition: isometric lobby assignments and command authority", LobbyStartChecks.Run);
 Console.WriteLine($"{passed} Network checks passed.");
 
 sealed class SplitStream(Stream inner) : Stream

@@ -50,7 +50,7 @@ public sealed partial class SimulationWorld
         if (_escortSorties.TryGetValue(id, out var sortie) && sortie.Phase == SortiePhase.Reloading)
         {
             if (Tick < sortie.ReadyTick) return;
-            drone.Get<FlightState>().Ammo = TypeOf(drone).Flight!.Ammo;
+            drone.Get<AmmoState>().RefillAll();
             sortie.Phase = SortiePhase.Ready;
             sortie.ReadyTick = 0;
         }
@@ -118,7 +118,7 @@ public sealed partial class SimulationWorld
         var id = drone.Get<EntityIdentity>().Id;
         if (_escortSorties.TryGetValue(id, out var sortie))
         {
-            bool needsReload = flight.Ammo < TypeOf(drone).Flight!.Ammo;
+            bool needsReload = !drone.Get<AmmoState>().Full;
             sortie.Phase = needsReload ? SortiePhase.Reloading : SortiePhase.Ready;
             sortie.ReadyTick = needsReload ? Tick + reloadTicks : 0;
         }

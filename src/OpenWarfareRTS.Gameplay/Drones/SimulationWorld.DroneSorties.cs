@@ -32,8 +32,8 @@ public sealed partial class SimulationWorld
                     if (!_escortSorties.TryGetValue(droneId, out var sortie)) continue;
                     int index = _indices[droneId];
                     var drone = _entityHandles[index];
-                    int rounds = drone.Get<FlightState>().Ammo;
-                    if (rounds <= 0 || rounds >= TypeOf(drone).Flight!.Ammo) continue;
+                    var ammo = drone.Get<AmmoState>();
+                    if (ammo.Full || ammo.Remaining(TypeOf(drone).Weapons[0].AmmoPool!) == 0) continue;
                     recalled = true;
                     if (sortie.Phase is SortiePhase.Returning or SortiePhase.Reloading) continue;
                     sortie.Phase = SortiePhase.Returning;
@@ -81,7 +81,7 @@ public sealed partial class SimulationWorld
     {
         var drone = _entityHandles[index];
         var position = drone.Get<SpatialState>().Position;
-        var flight = drone.Get<FlightState>();
+        var ammo = drone.Get<AmmoState>();
         ref var droneOrders = ref drone.Get<OrderState>();
         var goal = patrol;
         var anchor = EscortPosition(controller);
@@ -134,7 +134,7 @@ public sealed partial class SimulationWorld
         bool sustained = route || !manual && order.ActiveOrder.Kind is (UnitActionKind.AttackMove or UnitActionKind.AttackContact);
         if (sortie.Phase is SortiePhase.AttackPass or SortiePhase.ExitPass && (!valid || sortie.OrderTick != orderTick))
             sortie.Phase = SortiePhase.Returning;
-        if (sortie.Phase == SortiePhase.Returning && flight.Ammo == droneType.Flight!.Ammo)
+        if (sortie.Phase == SortiePhase.Returning && ammo.Full)
             sortie.Phase = SortiePhase.Ready;
         if (sortie.Phase == SortiePhase.Returning && DistanceSquared(position, servicePoint) <= 512L * 512)
         {
@@ -153,7 +153,7 @@ public sealed partial class SimulationWorld
                 {
                     sortie.Phase = SortiePhase.Ready;
                     sortie.ReadyTick = 0;
-                    flight.Ammo = droneType.Flight!.Ammo;
+                    ammo.RefillAll();
                     if (manual && droneOrders.ActiveOrder.Kind == UnitActionKind.Attack)
                         droneOrders.HasOrder = valid = false;
                     if (route)
@@ -167,7 +167,7 @@ public sealed partial class SimulationWorld
                 }
             }
         }
-        if (sortie.Phase == SortiePhase.Ready && flight.Ammo > 0 && valid && (sustained || sortie.OrderTick != orderTick))
+        if (sortie.Phase == SortiePhase.Ready && ammo.Remaining(droneType.Weapons[0].AmmoPool!) > 0 && valid && (sustained || sortie.OrderTick != orderTick))
         {
             sortie.OrderTick = orderTick;
             sortie.Phase = SortiePhase.AttackPass;

@@ -24,6 +24,7 @@ extends Node3D
 @onready var mixed_gun: Node3D = $MixedTank.find_child("GunTurret", true, false)
 @onready var mixed_missiles: Node3D = $MixedTank.find_child("MissileRack", true, false)
 @onready var infantry_animation: AnimationPlayer = $Infantry.find_child("AnimationPlayer", true, false)
+@onready var armor_animation: AnimationPlayer = $PowerArmor.find_child("AnimationPlayer", true, false)
 @onready var sniper_animation: AnimationPlayer = $Sniper.find_child("AnimationPlayer", true, false)
 @onready var infantry_clips: OptionButton = $ShowcaseControls/InfantryClips
 @onready var rocketeer_animation: AnimationPlayer = $Rocketeer.find_child("AnimationPlayer", true, false)
@@ -54,6 +55,13 @@ func play_infantry_clip(index: int) -> void:
         player.get_animation(clip).loop_mode = Animation.LOOP_NONE if clip == "MixFire" else Animation.LOOP_LINEAR
         player.stop()
         player.play(clip)
+    var armor_clip := "MixIdle"
+    if clip == "MixWalk":
+        armor_clip = "HeavyWalk"
+    elif index in [1, 2, 6, 7]:
+        armor_clip = "MixRunLowReady"
+    armor_animation.get_animation(armor_clip).loop_mode = Animation.LOOP_LINEAR
+    armor_animation.play(armor_clip)
 
 func _process(delta: float) -> void:
     elapsed += delta

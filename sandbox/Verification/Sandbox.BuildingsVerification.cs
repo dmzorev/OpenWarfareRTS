@@ -10,6 +10,26 @@ using OpenWarfareRTS.Core.Orders;
 
 public partial class Sandbox
 {
+    private void CheckOutlets(EntityPose pose, int mountIndex, FacingDirection body, FacingDirection aim,
+        params WorldPosition[] expectedOffsets)
+    {
+        var unit = _catalog!.Units[pose.UnitType];
+        var mount = unit.Weapons[mountIndex];
+        if (mount.Outlets?.Count != expectedOffsets.Length)
+            throw new InvalidOperationException($"Unexpected outlet count for {unit.Id}/{mount.Id}.");
+        for (int i = 0; i < expectedOffsets.Length; i++)
+        {
+            var offset = expectedOffsets[i];
+            var expected = new WorldPosition(pose.Current.X + offset.X, pose.Current.Y + offset.Y, pose.Current.Elevation + offset.Elevation);
+            var actual = mount.OutletPosition(pose.Current, body, aim, i);
+            if (actual != expected)
+                throw new InvalidOperationException($"{unit.Id}/{mount.Id} outlet {i} at {actual}, expected {expected}.");
+        }
+        var style = _combatEffects!.Style(pose.UnitType, mountIndex);
+        if (_combatEffects.LaunchVisual(pose.UnitType, mountIndex, new(1, pose.Id, pose.Current, body, aim), style, Vector3.Forward) is not null)
+            throw new InvalidOperationException($"Visual launch offset applied twice to {unit.Id}/{mount.Id}.");
+    }
+
     private async void VerifyBuildings(FrameExchange.FrameLease frame)
     {
         try
@@ -426,13 +446,7 @@ public partial class Sandbox
                 _sprites.Apply([driving], 0, (int)Math.Ceiling(rate / 12d), rate);
                 Check(Mathf.IsEqualApprox(SpriteFrame(bodyAtlas, "units").X, idleHull.Z),
                     "The APC lost its second tread frame.");
-                var effect = OpenWarfareRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons["rifle"];
-                var muzzle = _combatEffects!.LaunchVisual(apc, 0, new(1, gunApc.Id, gunApc.Current, east, north), effect, Vector3.Forward);
-                var muzzleOffset = new Vector3(0f, 1.116f, -.210f);
-                var expectedMuzzle = _camera.UnprojectPosition(center + muzzleOffset * Scale(apc));
-                var actualMuzzle = muzzle is { } l ? _camera.UnprojectPosition(l.Center) : Vector2.Zero;
-                Check(muzzle is { } launch && actualMuzzle.DistanceTo(expectedMuzzle) < 2.5f,
-                    $"The APC shot effect did not follow the off-center turret: {actualMuzzle} vs {expectedMuzzle}.");
+                CheckOutlets(gunApc, 0, east, north, new(62, -118, 648), new(216, -118, 648));
 
                 var cannon = Pose(1, apc, south, east, "cannon");
                 var alternate = Pose(2, apc, west, south, "firing-ports");
@@ -499,8 +513,7 @@ public partial class Sandbox
 
                 var salvoTruck = Truck(204, "mlrs", 64, 77, north, north);
                 var cruiseTruck = Truck(205, "tomahawk", 70, 71, south, south);
-                var effects = OpenWarfareRTS.Content.EffectCatalog.Load(_manifest.Effects);
-                foreach (var (truck, file, effectId) in new[] { (salvoTruck, salvo, "salvo-rocket"), (cruiseTruck, rail, "cruise-missile") })
+                foreach (var (truck, file) in new[] { (salvoTruck, salvo), (cruiseTruck, rail) })
                 {
                     var frames = new System.Collections.Generic.HashSet<Vector4>();
                     for (int direction = 0; direction < 32; direction++)
@@ -512,17 +525,19 @@ public partial class Sandbox
                         frames.Add(SpriteFrame(file, "units"));
                     }
                     Check(frames.Count == 32, file + " did not select 32 independent mount facings.");
-                    var style = effects.Weapons[effectId];
-                    var launch = _combatEffects!.LaunchVisual(truck.UnitType, 0,
-                        new(1, truck.Id, truck.Current, north, east), style, Vector3.Right);
-                    var offset = style.MountedRocket is null ? new Vector3(0.58f, 1.019f, 0.56f) : new Vector3(-0.94f, 0.994f, 0.56f);
-                    var expected = new Vector3(truck.Current.X / 1024f, 0, truck.Current.Y / 1024f) + offset * Scale(truck.UnitType);
-                    Check(launch.HasValue, file + " did not publish a visual launch point.");
-                    var (flightDirection, center) = launch!.Value;
-                    var anchor = style.MountedRocket is null ? center : center - flightDirection * (float)style.Size;
-                    Check(_camera!.UnprojectPosition(_combatEffects.Node.ToGlobal(anchor)).DistanceTo(_camera.UnprojectPosition(expected)) < 0.05f,
-                        file + " did not align its projectile with the visible mount.");
                 }
+                CheckOutlets(salvoTruck, 0, north, east, new(327, 148, 574), new(327, 482, 574));
+
+                var style = _combatEffects!.Style(cruiseTruck.UnitType, 0);
+                var launch = _combatEffects.LaunchVisual(cruiseTruck.UnitType, 0,
+                    new(1, cruiseTruck.Id, cruiseTruck.Current, north, east), style, Vector3.Right);
+                var expected = new Vector3(cruiseTruck.Current.X / 1024f, 0, cruiseTruck.Current.Y / 1024f) +
+                    new Vector3(-0.94f, 0.994f, 0.56f) * Scale(cruiseTruck.UnitType);
+                Check(style.MountedRocket != null && launch.HasValue, rail + " did not publish a mounted rocket launch point.");
+                var (flightDirection, center) = launch!.Value;
+                var anchor = center - flightDirection * (float)style.Size;
+                Check(_camera!.UnprojectPosition(_combatEffects.Node.ToGlobal(anchor)).DistanceTo(_camera.UnprojectPosition(expected)) < 0.05f,
+                    rail + " did not align its projectile with the visible mount.");
                 _sprites.Apply(poses, 1, tick, rate, weapons);
                 return [builder, emptyTruck, loadedTruck, salvoTruck, cruiseTruck];
             }
@@ -630,17 +645,13 @@ public partial class Sandbox
                     radarPoint.DistanceTo(SpriteScreenPivot(radar, tank, "radar", "units")) < 0.05f,
                     "The mixed tank radar must spin around a socket attached to the gun turret.");
 
-                var styles = OpenWarfareRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons;
                 foreach (var mount in mounts)
                 {
-                    bool cannon = definition.Weapons[mount.Mount].Id == "main";
-                    var offset = cannon ? new Vector3(1.039f, 1.036f, 0) : new Vector3(.53f, 1.385f, -.433f);
-                    var expected = new Vector3(32, 0, 36) + offset * Scale(type);
-                    var launch = _combatEffects!.LaunchVisual(type, mount.Mount,
-                        new(1, tank.Id, tank.Current, north, mount.Facing), styles[definition.Weapons[mount.Mount].Weapon.Id], Vector3.Forward);
-                    Check(launch is { } firing &&
-                        _camera.UnprojectPosition(_combatEffects.Node.ToGlobal(firing.Center)).DistanceTo(_camera.UnprojectPosition(expected)) < 0.05f,
-                        "A mixed-tank shot did not start at the visual anchor of its own weapon mount.");
+                    if (definition.Weapons[mount.Mount].Id == "main")
+                        CheckOutlets(tank, mount.Mount, north, mount.Facing,
+                            new(590, -87, 583), new(590, 87, 583), new(564, -87, 502), new(564, 87, 502));
+                    else
+                        CheckOutlets(tank, mount.Mount, north, mount.Facing, new(-299, -244, 780), new(299, -244, 780));
                 }
                 _sprites.Apply(poses, 1, tick, rate, weapons);
             }

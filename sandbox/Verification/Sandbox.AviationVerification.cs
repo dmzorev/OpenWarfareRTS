@@ -73,7 +73,7 @@ public partial class Sandbox
         var flying = parked with
         {
             Previous = air, Current = air,
-            Flight = new(FlightPhase.Flying, 0, 0, default, -1, true),
+            Flight = new(FlightPhase.Flying, default, -1, true),
             Presentation = parked.Presentation with { States = unit.StateMask("airborne"), Body = new(unit.MoveAnimation, 0, 0) }
         };
 
@@ -95,14 +95,7 @@ public partial class Sandbox
             throw new InvalidOperationException("Disabling shadows did not hide the aircraft shadow.");
         _sprites.ShadowsEnabled = true;
 
-        var effects = OpenWarfareRTS.Content.EffectCatalog.Load(_manifest.Effects).Weapons;
-        var effect = _combatEffects!.LaunchVisual(type, 0, new(1, flying.Id, air, east, north),
-            effects[unit.Weapons[0].Weapon.Id], Vector3.Right);
-        float scale = (float)_modelCatalog!.Models["fighter"].Scale;
-        var socket = new Vector3(32, air.Elevation / 1024f, 32) + new Vector3(.51f, .173f, 0) * scale;
-        if (effect is not { } launch ||
-            _camera!.UnprojectPosition(launch.Center).DistanceTo(_camera.UnprojectPosition(socket)) > 0.05f)
-            throw new InvalidOperationException("Fighter launch effect did not follow its body heading and altitude.");
+        CheckOutlets(flying, 0, east, north, new(0, -278, 72), new(0, 278, 72));
 
         _sprites!.Apply(frame.Poses, 1, frame.Tick, frame.TickRate, frame.Weapons, contacts: frame.Contacts);
     }
@@ -176,7 +169,7 @@ public partial class Sandbox
             new(1, north, north, north, north, new(types[tank].IdleAnimation, 0, 0), AnimationPlayback.None, 0));
         var carrier = new EntityPose(new(90002), aircraft, air, air,
             new(1, north, north, north, north, new(types[aircraft].IdleAnimation, 0, 0), AnimationPlayback.None, types[aircraft].StateMask("airborne")))
-        { Flight = new(FlightPhase.Hovering, 0, 0, default, -1, true) };
+        { Flight = new(FlightPhase.Hovering, default, -1, true) };
         var suspended = rider with { Carrier = carrier.Id, ExternalCargo = true };
         var sprites = _sprites!;
         int supply = types.FindIndex(unit => unit.Id == "supply-tiltrotor");
@@ -244,7 +237,7 @@ public partial class Sandbox
             uint states = (airborne ? unit.StateMask("airborne") : 0) | (loaded ? unit.StateMask("loaded") : 0);
             var pose = new EntityPose(new(90005), type, position, position,
                 new(1, north, north, north, north, new(unit.IdleAnimation, 0, 0), AnimationPlayback.None, states))
-            { Flight = new(airborne ? FlightPhase.Hovering : FlightPhase.Landed, 0, 0, default, -1, airborne) };
+            { Flight = new(airborne ? FlightPhase.Hovering : FlightPhase.Landed, default, -1, airborne) };
             var initial = AircraftAtlasFrame(pose, atlas, 0, frame.TickRate);
             if (airborne && initial == AircraftAtlasFrame(pose, atlas, (int)Math.Ceiling(frame.TickRate / 12d), frame.TickRate))
                 throw new InvalidOperationException($"{atlas} did not animate while hovering.");
@@ -271,7 +264,7 @@ public partial class Sandbox
             uint states = airborne ? unit.StateMask("airborne") : 0;
             var pose = new EntityPose(new(90004), type, at, at,
                 new(1, east, east, east, east, new(unit.IdleAnimation, 0, 0), AnimationPlayback.None, states))
-            { Flight = new(airborne ? FlightPhase.Hovering : FlightPhase.Landed, 0, 0, default, -1, airborne) };
+            { Flight = new(airborne ? FlightPhase.Hovering : FlightPhase.Landed, default, -1, airborne) };
             var art = AircraftAtlasFrame(pose, atlas, 0, frame.TickRate);
             var turned = pose with { Presentation = pose.Presentation with { BodyFacing = north, PreviousBodyFacing = north } };
             if (art == AircraftAtlasFrame(turned, atlas, 0, frame.TickRate) || (airborne && art.X == AircraftAtlasFrame(pose, atlas,
@@ -294,7 +287,7 @@ public partial class Sandbox
         {
             int type = Type(id);
             var definition = types[type];
-            if (definition.Flight!.Ammo != capacity || definition.Weapons.Single().Weapon.Projectile != weaponKind ||
+            if (definition.Ammo?.Pools[0].Capacity != capacity || definition.Weapons.Single().Weapon.Projectile != weaponKind ||
                 (capacity == 0 ? definition.Transport?.Slots != 4 : definition.Transport is not null) ||
                 !types[padType].Products.Any(product => product.Unit == id))
                 throw new InvalidOperationException($"{id} has the wrong combat role or cannot be built at a helipad.");
@@ -305,7 +298,7 @@ public partial class Sandbox
             var pad = world.AddInitialUnit(padType, Center(padType, 24, 35), 1);
             world.AddInitialUnit(plantType, Center(plantType, 16, 35), 1);
             var target = world.AddInitialUnit(plantType, Center(plantType, 24, 24), 2);
-            var aircraft = world.AddInitialUnit(type, new(24 * 1024 + 512, 28 * 1024, definition.Flight.CruiseAltitude), 1);
+            var aircraft = world.AddInitialUnit(type, new(24 * 1024 + 512, 28 * 1024, definition.Flight!.CruiseAltitude), 1);
             world.Step([new(1, 0, 1, CommandKind.AttackTarget, aircraft, TargetEntity: target)]);
 
             int shots = 0;
@@ -315,10 +308,11 @@ public partial class Sandbox
                 foreach (var evt in world.Events)
                     if (evt.Kind == WorldEventKind.WeaponFired && evt.Entity == aircraft) shots++;
                 world.TryGetFlight(aircraft, out var flight);
+                world.TryGetAmmo(aircraft, out var ammo);
                 if (capacity == 0 && (!flight.Airborne || flight.Airbase != default))
                     throw new InvalidOperationException("Infantry support must stay airborne without seeking an ammo refill.");
-                returnedEmpty |= flight is { Phase: FlightPhase.Servicing, Ammo: 0 } && flight.Airbase == pad;
-                rearmed |= returnedEmpty && flight.Ammo == capacity;
+                returnedEmpty |= flight.Phase == FlightPhase.Servicing && ammo[0].Remaining == 0 && flight.Airbase == pad;
+                rearmed |= returnedEmpty && ammo[0].Remaining == capacity;
                 if (shots > 8 && (capacity == 0 || rearmed)) break;
                 world.Step();
             }
@@ -435,7 +429,7 @@ public partial class Sandbox
             var fixedHover = new WorkFlightVisual(new bool[units.Count]);
             var actor = new EntityPose(new(90001), worker, at, at,
                 Order: new(kind, OrderPhase.Engaging, at, building.Id, 0, 0))
-                { Flight = new(FlightPhase.Hovering, 0, 0, default, -1, true) };
+                { Flight = new(FlightPhase.Hovering, default, -1, true) };
             var moving = actor with { Current = at with { X = at.X + 1024 } };
             var effects = _combatEffects!;
             var source0 = effects.WorkSource(moving, at with { Y = at.Y + 4096 }, 0);

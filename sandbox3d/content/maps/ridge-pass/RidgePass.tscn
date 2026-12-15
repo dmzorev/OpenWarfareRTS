@@ -54,3 +54,33 @@ position = Vector3(18.5, 0, 12.5)
 script = ExtResource("object")
 ObjectId = "ridge-mine"
 TypeId = "match-mine"
+
+[node name="NorthMarket" type="Node3D" parent="."]
+position = Vector3(11, 0, 6)
+script = ExtResource("object")
+ObjectId = "north-market"
+TypeId = "civilian-market"
+Order = 1
+
+[node name="SouthMarket" type="Node3D" parent="."]
+position = Vector3(25, 0, 18)
+script = ExtResource("object")
+ObjectId = "south-market"
+TypeId = "civilian-market"
+Order = 2
+QuarterTurns = 2
+
+[node name="NorthApartments" type="Node3D" parent="."]
+position = Vector3(10.5, 0, 19.5)
+script = ExtResource("object")
+ObjectId = "north-apartments"
+TypeId = "civilian-apartments"
+Order = 3
+
+[node name="SouthApartments" type="Node3D" parent="."]
+position = Vector3(25.5, 0, 4.5)
+script = ExtResource("object")
+ObjectId = "south-apartments"
+TypeId = "civilian-apartments"
+Order = 4
+QuarterTurns = 2

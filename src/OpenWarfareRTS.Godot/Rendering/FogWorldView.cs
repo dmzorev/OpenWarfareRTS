@@ -30,14 +30,15 @@ public sealed class FogWorldView
     private readonly ColorRect _rect = new() { Color = Colors.White };
     private readonly ShaderMaterial _shader;
     private readonly MeshInstance3D _plane = new() { CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-    private IReadOnlyList<ShaderMaterial> _terrainMaterials = [];
+    private readonly List<ShaderMaterial> _terrainMaterials = [];
+    private Shader? _surfaceShader;
     private ImageTexture? _states;
-    private byte[] _softMask = [];
+    private readonly SoftFogMask _softMask = new();
     private TemporalSight? _trail;
     private long _tick = -1;
     private uint _viewer;
     private FogDisplayStyle _style;
-    private int _width, _depth;
+    private int _width, _depth, _cellSize;
 
     public FogWorldView() : this(drawPlane: true) { }
 
@@ -112,24 +113,77 @@ public sealed class FogWorldView
         _plane.Visible = drawPlane;
         _shader.SetShaderParameter("sight", _circles.GetTexture());
         _shader.SetShaderParameter("clip_circles", clipCircles);
-        _plane.MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoTexture = Texture, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+        if (drawPlane)
+        {
+            // The transparent canvas has already multiplied the haze colour by opacity.
+            var plane = new ShaderMaterial { Shader = new Shader { Code = """
+                shader_type spatial;
+                render_mode unshaded, cull_disabled, blend_premul_alpha;
+                uniform sampler2D fog_mask : filter_linear, repeat_disable;
+                void fragment() {
+                    vec4 fog = texture(fog_mask, UV);
+                    ALBEDO = OUTPUT_IS_SRGB ? fog.rgb : fog.rgb * fog.rgb;
+                    ALPHA = fog.a;
+                }
+                """ } };
+            plane.SetShaderParameter("fog_mask", Texture);
+            _plane.MaterialOverride = plane;
+        }
+    }
+
+    // Elevated ground and bridge decks extend above the flat overlay. Composite the
+    // same mask into their opaque materials so depth testing cannot expose them.
+    internal ShaderMaterial CreateSurfaceMaterial(Texture2D? texture, bool cutout = false)
+    {
+        _surfaceShader ??= new Shader { Code = """
+            shader_type spatial;
+            render_mode unshaded, cull_disabled;
+            uniform sampler2D surface_texture : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
+            uniform sampler2D fog_mask : filter_linear, repeat_disable;
+            uniform vec2 fog_size;
+            uniform bool fog_enabled = false;
+            uniform bool cutout = false;
+            varying vec3 world;
+            void vertex() {
+                world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+            }
+            void fragment() {
+                vec4 surface = texture(surface_texture, UV);
+                if (cutout && surface.a < 0.35) discard;
+                vec4 fog = fog_enabled ? texture(fog_mask, world.xz / fog_size) : vec4(0.0);
+                if (fog.a > 0.9 && world.y != 0.0) {
+                    // In the unknown area project haze onto a single plane along the
+                    // orthographic viewing ray. Vertical walls must not stretch it.
+                    vec3 eye = INV_VIEW_MATRIX[2].xyz;
+                    vec2 projected = world.xz - world.y * eye.xz / max(eye.y, 0.001);
+                    vec4 veil = texture(fog_mask, projected / fog_size);
+                    fog.rgb = mix(fog.rgb, veil.rgb, smoothstep(0.9, 1.0, min(fog.a, veil.a)));
+                }
+                vec3 haze = OUTPUT_IS_SRGB ? fog.rgb : fog.rgb * fog.rgb;
+                ALBEDO = surface.rgb * COLOR.rgb * (1.0 - fog.a) + haze;
+            }
+            """ };
+        var material = new ShaderMaterial { Shader = _surfaceShader };
+        if (texture is not null) material.SetShaderParameter("surface_texture", texture);
+        material.SetShaderParameter("cutout", cutout);
+        UseSurfaceFog(material);
+        return material;
     }
 
     internal void UseTerrainSurface(TerrainSurface terrain)
     {
-        _terrainMaterials = terrain.ApplyFogMask(Texture);
+        terrain.ApplyFogMask(this);
         _plane.Visible = false;
     }
 
     internal void UseSurfaceFog(params ShaderMaterial[] materials)
     {
         foreach (var material in materials) material.SetShaderParameter("fog_mask", Texture);
-        _terrainMaterials = [.. _terrainMaterials, .. materials];
+        _terrainMaterials.AddRange(materials);
     }
 
     public void ResetTimeline() { _tick = -1; _trail?.ResetTimeline(); }
-    public void Apply(FrameExchange.FrameLease frame, FogDisplayStyle style = FogDisplayStyle.Circles)
+    public void Apply(FrameExchange.FrameLease frame, FogDisplayStyle style = FogDisplayStyle.Circles, double delta = 0)
     {
         Node.Visible = frame.FogCellSize > 0;
         if (!Node.Visible)
@@ -139,15 +193,20 @@ public sealed class FogWorldView
             _tick = -1;
             return;
         }
-        if (_tick == frame.Tick && _viewer == frame.Viewer && _style == style) return;
-        bool reuse = _tick >= 0 && _style == style && _viewer == frame.Viewer;
+        bool soft = style == FogDisplayStyle.Soft;
+        bool resize = _width != frame.FogWidth || _depth != frame.FogDepth || _cellSize != frame.FogCellSize;
+        bool reuse = !resize && _tick >= 0 && frame.Tick >= _tick && _style == style && _viewer == frame.Viewer;
+        bool sameTick = reuse && _tick == frame.Tick;
+        if (sameTick && (!soft || !_softMask.Animating)) return;
         if (_tick < 0)
             foreach (var terrain in _terrainMaterials) terrain.SetShaderParameter("fog_enabled", true);
         _tick = frame.Tick; _viewer = frame.Viewer; _style = style;
-        if (_width != frame.FogWidth || _depth != frame.FogDepth)
+        if (resize)
         {
-            reuse = false;
-            _width = frame.FogWidth; _depth = frame.FogDepth;
+            _width = frame.FogWidth; _depth = frame.FogDepth; _cellSize = frame.FogCellSize;
+            foreach (var material in _terrainMaterials)
+                if (material.Shader == _surfaceShader)
+                    material.SetShaderParameter("fog_size", new Vector2(_width, _depth) / 1024f);
             float scale = Math.Min(8, 2048f / Math.Max(frame.FogColumns, frame.FogRows));
             var size = new Vector2I(Math.Max(1,(int)(frame.FogColumns*scale)),Math.Max(1,(int)(frame.FogRows*scale)));
             _circles.Size = _composite.Size = size; _rect.Size = size;
@@ -158,24 +217,35 @@ public sealed class FogWorldView
                 _plane.Position = new(_width/2048f,0.08f,_depth/2048f);
             }
         }
-        bool soft = style == FogDisplayStyle.Soft;
-        if (soft && !PackSoftMask(frame) && reuse) return;
+        if (soft)
+        {
+            if (!sameTick) _softMask.SetTargets(frame.FogStates, frame.FogStrength, reset: !reuse);
+            if (reuse && !_softMask.Advance(delta)) return;
+        }
         using var image = soft
-            ? Image.CreateFromData(frame.FogColumns, frame.FogRows, false, Image.Format.Rg8, _softMask)
+            ? Image.CreateFromData(frame.FogColumns, frame.FogRows, false, Image.Format.Rg8, _softMask.Pixels)
             : Image.CreateEmpty(frame.FogColumns, frame.FogRows, false, Image.Format.Rg8);
         if (!soft)
             for (int y = 0; y < frame.FogRows; y++) for (int x = 0; x < frame.FogColumns; x++)
                 image.SetPixel(x,y,new Color((int)frame.FogStates[y*frame.FogColumns+x]/2f,frame.FogStrength.Length == 0 ? 0 : frame.FogStrength[y*frame.FogColumns+x]/255f,0));
-        if (_states is null) _states = ImageTexture.CreateFromImage(image); else _states.Update(image);
-        foreach (var scenery in SceneryMaterials)
+        if (_states is null) _states = ImageTexture.CreateFromImage(image);
+        else if (resize) _states.SetImage(image);
+        else _states.Update(image);
+        if (!reuse)
         {
-            scenery.SetShaderParameter("fog_states", _states);
-            scenery.SetShaderParameter("fog_grid", new Vector3(frame.FogCellSize / 1024f, frame.FogColumns, frame.FogRows));
+            foreach (var scenery in SceneryMaterials)
+            {
+                scenery.SetShaderParameter("fog_states", _states);
+                scenery.SetShaderParameter("fog_grid", new Vector3(frame.FogCellSize / 1024f, frame.FogColumns, frame.FogRows));
+                scenery.SetShaderParameter("fog_mask", Texture);
+                scenery.SetShaderParameter("fog_soft", soft);
+                scenery.SetShaderParameter("map_size", new Vector2(_width, _depth) / 1024f);
+            }
+            _shader.SetShaderParameter("retention",frame.FogStrength.Length > 0);
+            _shader.SetShaderParameter("states",_states); _shader.SetShaderParameter("style",(int)style);
+            _shader.SetShaderParameter("cells",new Vector2(frame.FogColumns,frame.FogRows));
+            _shader.SetShaderParameter("world_size",new Vector2(_width,_depth)); _shader.SetShaderParameter("cell_size",(float)frame.FogCellSize);
         }
-        _shader.SetShaderParameter("retention",frame.FogStrength.Length > 0);
-        _shader.SetShaderParameter("states",_states); _shader.SetShaderParameter("style",(int)style);
-        _shader.SetShaderParameter("cells",new Vector2(frame.FogColumns,frame.FogRows));
-        _shader.SetShaderParameter("world_size",new Vector2(_width,_depth)); _shader.SetShaderParameter("cell_size",(float)frame.FogCellSize);
         if (soft)
         {
             _composite.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
@@ -194,20 +264,4 @@ public sealed class FogWorldView
         else _shader.SetShaderParameter("sight",_circles.GetTexture());
     }
 
-    private bool PackSoftMask(FrameExchange.FrameLease frame)
-    {
-        var states = frame.FogStates;
-        var strength = frame.FogStrength;
-        bool changed = _softMask.Length != 2 * states.Length;
-        if (changed) _softMask = new byte[2 * states.Length];
-        for (int i = 0; i < states.Length; i++)
-        {
-            byte explored = states[i] == CellVisibility.Unknown ? (byte)0 : byte.MaxValue;
-            byte visible = strength.IsEmpty ? (states[i] == CellVisibility.Visible ? byte.MaxValue : (byte)0) : strength[i];
-            changed |= _softMask[2 * i] != explored || _softMask[2 * i + 1] != visible;
-            _softMask[2 * i] = explored;
-            _softMask[2 * i + 1] = visible;
-        }
-        return changed;
-    }
 }

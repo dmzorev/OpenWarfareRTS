@@ -23,8 +23,63 @@ internal static class SupplyChecks
         return players.Single(p => p.Id == owner).Credits;
     }
 
+    private static void VerifyForestHaul()
+    {
+        const int cell = WorldPosition.UnitsPerCell, width = 26, height = 18;
+        var catalog = LiveContent.Manifest("isometric/game.yaml").LoadUnits();
+        int Type(string name) => catalog.Units.ToList().FindIndex(unit => unit.Id == name);
+        byte forest = catalog.Locomotion!.TerrainIndex("forest");
+        // Two loading yards connected by a single-cell lane with two right-angle bends.
+        bool Road(int x, int y) => x < 8 || x >= 18 || x <= 12 && y == 5 ||
+            x == 12 && y is >= 5 and <= 12 || x >= 12 && y == 12;
+        var grid = new NavigationGrid(width, height, terrain: Enumerable.Range(0, width * height)
+            .Select(i => Road(i % width, i / width) ? (byte)0 : forest));
+        using var world = new SimulationWorld(catalog.Units, width * cell, height * cell, navigationGrid: grid);
+        world.AddInitialUnit(Type("supply-center"), new(3 * cell + cell / 2, 5 * cell), 1);
+        world.AddInitialUnit(Type("mine"), new(22 * cell + cell / 2, 12 * cell), 1);
+        var truck = world.AddInitialUnit(Type("supply-truck"), new(6 * cell + cell / 2, 5 * cell + cell / 2), 1);
+        var type = catalog.Units[Type("supply-truck")];
+        long start = Credits(world, 1);
+        long expected = 3 * type.Supply!.Capacity;
+        while (world.Tick < 3000 && Credits(world, 1) - start < expected)
+        {
+            world.Step();
+            var pose = Pose(world, truck);
+            NavigationChecks.Check(TerrainGeometry.Clear(world.NavigationGrid!, pose.Previous, pose.Current, type.Body, type.Locomotor),
+                $"Supply truck crossed a forest edge at {pose.Current}.");
+        }
+        NavigationChecks.Check(Credits(world, 1) - start == expected,
+            $"Expected three loads, got {Credits(world, 1) - start} credits. Truck at {Pose(world, truck).Current}.");
+    }
+
     public static void Run(Action<string, Action> test)
     {
+        test("Drive: both automatic trucks keep delivering on the default skirmish map", () =>
+        {
+            var manifest = LiveContent.Manifest("isometric/game.yaml");
+            var catalog = manifest.LoadUnits();
+            var map = MapScenario.Load(catalog, LiveContent.Read, manifest.Settings.Match.DefaultMap,
+                defaultStartSetPath: manifest.Settings.Match.DefaultStartSet);
+            using var world = map.CreateWorld(1);
+            var depot = Poses(world).Single(p => p.Presentation.Owner == 1 && catalog.Units[p.UnitType].Id == "supply-center");
+            world.Step([new(1, 0, 1, CommandKind.EnqueueTask, depot.Id, Action: "truck")]);
+            var delivered = new Dictionary<EntityId, int>();
+            var loaded = new HashSet<EntityId>();
+            while (world.Tick < 3400)
+            {
+                world.Step();
+                foreach (var truck in Poses(world))
+                {
+                    if (truck.Presentation.Owner != 1 || catalog.Units[truck.UnitType].Id != "supply-truck") continue;
+                    if (truck.Supply.Amount == truck.Supply.Capacity) loaded.Add(truck.Id);
+                    if (truck.Supply.Amount == 0 && loaded.Remove(truck.Id))
+                        delivered[truck.Id] = delivered.GetValueOrDefault(truck.Id) + 1;
+                }
+                if (delivered.Count == 2 && delivered.Values.All(count => count >= 2)) return;
+            }
+            throw new InvalidOperationException($"Expected two deliveries from each truck. Completed trips: {string.Join(", ", delivered)}.");
+        });
+        test("Drive: supply truck makes three round trips through a one-cell forest lane", VerifyForestHaul);
         test("Supply: harvest replaces an active group route and its queue for the entire round trip", () =>
         {
             using var world = new SimulationWorld([Truck(12), Mine(100), Depot()], 32 * 1024, 24 * 1024,

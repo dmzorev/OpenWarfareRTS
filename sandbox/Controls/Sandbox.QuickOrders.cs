@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using OpenWarfareRTS.Godot.Controls;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Orders;
@@ -43,16 +44,7 @@ public partial class Sandbox
             button.Visible = false;
             _quickOrders.Add(kind, (button, AddHudBadge(button)));
             if (kind == UnitActionKind.UnloadAt)
-                button.GuiInput += input =>
-                {
-                    if (input is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click) return;
-                    if (click.DoubleClick)
-                    {
-                        _armedAction = null;
-                        ActivateAction(UnitActionKind.Unload);
-                    }
-                    else ActivateAction(kind, click.ShiftPressed);
-                };
+                CargoPanel.BindUnload(button, (action, queued) => ActivateAction(action, queued));
             else button.Pressed += () => ActivateAction(kind, Input.IsPhysicalKeyPressed(Key.Shift));
             _customRow!.AddChild(button);
         }
@@ -70,7 +62,7 @@ public partial class Sandbox
             {
                 bool enabled = kind switch
                 {
-                    UnitActionKind.UnloadAt => actors.Any(p => _loadedTransports.Contains(p.Id)),
+                    UnitActionKind.UnloadAt => actors.Any(p => _transport.Loaded(p.Id)),
                     UnitActionKind.ReloadDrone => actors.Any(p => _recallableDroneOperators.Contains(p.Id)),
                     UnitActionKind.LaunchDrones or UnitActionKind.RecallDrones => actors.Any(SupportsDronePatrol),
                     _ => actors.Any(p => SupportsAirOrder(p, kind))
@@ -99,7 +91,7 @@ public partial class Sandbox
                 if (_terminal is null) button.Text = name;
                 badge.Text = key.ToString();
                 button.TooltipText = kind == UnitActionKind.UnloadAt
-                    ? $"{key} или клик: выбрать точку высадки. Двойной клик: высадить на месте."
+                    ? CargoPanel.UnloadHint(key)
                     : $"{key} · {name}";
                 button.Modulate = _armedAction == kind ? ActiveButtonColor : Colors.White;
             }

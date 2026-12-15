@@ -5,7 +5,7 @@ uniform sampler2D bed_depth : hint_default_black, filter_linear, repeat_disable;
 uniform sampler2D sand : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D scene_color : hint_screen_texture, filter_linear, repeat_disable;
 uniform sampler2D scene_depth : hint_depth_texture, filter_nearest, repeat_disable;
-uniform sampler2D fog_mask : filter_nearest, repeat_disable;
+uniform sampler2D fog_mask : filter_linear, repeat_disable;
 uniform bool fog_enabled = false;
 uniform bool bathymetric = false;
 uniform vec2 map_size;
@@ -35,14 +35,19 @@ void fragment() {
     float distance = (bank.a - 0.5) * 10.0 + grain * mix(0.13, 0.026, hard);
     if (distance < -1.6) discard;
 
-    float fog = fog_enabled ? texture(fog_mask, uv).a : 0.0;
+    vec4 mask = fog_enabled ? texture(fog_mask, uv) : vec4(0.0);
+    float fog = mask.a;
+    // Leave opaque haze on the seabed undisturbed by shoreline refraction.
+    if (fog >= 1.0) discard;
+    // The screen texture already includes haze on the terrain below the water.
+    vec3 haze = OUTPUT_IS_SRGB ? mask.rgb : mask.rgb * mask.rgb;
     vec3 original = texture(scene_color, SCREEN_UV).rgb;
     float sand_edge = sin(world.x * 2.8 + world.y * 1.6) * 0.18 + grain * 0.12;
     float beach = smoothstep(0.08, 0.88, bank.r) * smoothstep(-1.5, -0.38, distance + sand_edge);
-    original = mix(original, texture(sand, world * 0.82).rgb * (1.0 - fog), beach);
+    original = mix(original, texture(sand, world * 0.82).rgb * (1.0 - fog) + haze, beach);
     float shore_width = dot(bank.rgb, vec3(0.70, 0.52, 0.25)) + (1.0 - dot(bank.rgb, vec3(1.0))) * 0.35;
     float wet_bank = (1.0 - smoothstep(0.0, shore_width, -distance)) * 0.21;
-    vec3 shore = original * (1.0 - wet_bank);
+    vec3 shore = mix(original, haze, wet_bank);
     shore += bank.r * vec3(0.075, 0.076, 0.057) * wet_bank * (1.0 - fog);
 
     vec2 swell = vec2(0.0);
@@ -73,9 +78,9 @@ void fragment() {
         water += vec3(0.035, 0.050, 0.053) * smoothstep(0.57, 0.96, crest);
         bed = mix(0.035, 0.61, shallow);
     }
-    water = mix(water * (1.0 - fog), backdrop, bed);
+    water = mix(water * (1.0 - fog) + haze, backdrop, bed);
     float foam_band = 1.0 - smoothstep(0.045, 0.15, abs(distance - 0.15 - ripple.x * 0.05));
     float foam = foam_band * smoothstep(-0.20, 0.72, crest) * (0.28 + bank.b * 0.20);
-    water = mix(water, vec3(0.67, 0.79, 0.71) * (1.0 - fog), foam);
+    water = mix(water, vec3(0.67, 0.79, 0.71) * (1.0 - fog) + haze, foam);
     ALBEDO = mix(shore, water, smoothstep(-0.13, 0.17, distance));
 }

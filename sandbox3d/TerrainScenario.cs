@@ -23,7 +23,8 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 	private static readonly (string Type, float X, float Y)[] Starts =
 	[
 		("scout", 5, 7.5f), ("scout", 5, 10), ("scout", 3, 8.5f),
-		("tank", 7.5f, 6), ("apc", 8.5f, 8.0f), ("engineer", 6, 12), ("rifleman", 7.5f, 2.75f),
+		("tank", 7.5f, 6), ("terrain-apc", 8.5f, 8.0f), ("engineer", 6, 12), ("rifleman", 7.5f, 2.75f),
+		("power-armor", 9, 2.75f),
 		("uav-operator", 4, 5), ("sniper", 3.5f, 11.5f), ("rocketeer", 2.75f, 5.25f)
 	];
 
@@ -253,6 +254,25 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 
 	public NavigationGrid FiringGrid { get; } = new(21, 17);
 
+	public SimulationWorld CreateGunnerWorld()
+	{
+		var world = new SimulationWorld(catalog.Units, FiringGrid.Width * CellSize, FiringGrid.Height * CellSize,
+			initialCapacity: 2, navigationGrid: FiringGrid);
+		try
+		{
+			int type = Enumerable.Range(0, catalog.Units.Count).First(i => catalog.Units[i].Id == "heavy-gunner");
+			world.AddInitialUnit(type, new(10 * CellSize, 11 * CellSize), 1);
+			return world;
+		}
+		catch { world.Dispose(); throw; }
+	}
+
+	public static WorldCommand[] GunnerCommands =>
+	[
+		new(30, 0, 1, CommandKind.Move, new(1), new(10 * CellSize, 9 * CellSize)),
+		new(65, 0, 2, CommandKind.ForceFire, new(1), new(10 * CellSize, 5 * CellSize))
+	];
+
 	public SimulationWorld CreateFiringWorld()
 	{
 		var world = new SimulationWorld(catalog.Units, FiringGrid.Width * CellSize, FiringGrid.Height * CellSize,
@@ -323,7 +343,7 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 	public SimulationWorld CreateAirStrikeWorld()
 	{
 		var world = new SimulationWorld(catalog.Units, RocketGrid.Width * CellSize, RocketGrid.Height * CellSize,
-			initialCapacity: 8, navigationGrid: RocketGrid);
+			initialCapacity: 10, navigationGrid: RocketGrid);
 		try
 		{
 			Add("interceptor", 5, 20, 1);
@@ -332,16 +352,18 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 			Add("missile-tiltrotor", 20, 18, 1);
 			Add("tiltrotor", 5, 5, 2);
 			Add("target-tank", 10, 5, 2);
-			Add("target-tank", 15, 5, 2);
+			Add("strafe-target", 15, 7, 2);
 			Add("target-tank", 20, 5, 2);
+			Add("scout", 15, 5, 2, 448);
+			Add("scout", 15, 9, 2, -448);
 			return world;
 		}
 		catch { world.Dispose(); throw; }
 
-		void Add(string id, int x, int y, uint owner)
+		void Add(string id, int x, int y, uint owner, int offsetX = 0)
 		{
 			int type = Enumerable.Range(0, catalog.Units.Count).First(index => catalog.Units[index].Id == id);
-			world.AddInitialUnit(type, new(x * CellSize, y * CellSize, catalog.Units[type].Flight?.CruiseAltitude ?? 0), owner);
+			world.AddInitialUnit(type, new(x * CellSize + offsetX, y * CellSize, catalog.Units[type].Flight?.CruiseAltitude ?? 0), owner);
 		}
 	}
 

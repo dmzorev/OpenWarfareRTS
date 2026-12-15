@@ -31,7 +31,7 @@ public sealed partial class CombatEffectsView
                     var body = actor.Presentation;
                     float yaw = SpriteWorldView.Angle(body.PreviousBodyFacing, body.BodyFacing, alpha);
                     ProjectileMesh.AirStores(_projectileModels[style.ProjectileModel!], (float)style.Size,
-                        new(new Basis(Vector3.Up, -yaw), centerPoint), actor.Flight, channel, mounts[channel.Mount]);
+                        new(new Basis(Vector3.Up, -yaw), centerPoint), actor.Flight, actor.Ammo, channel, mounts[channel.Mount]);
                     continue;
                 }
                 if (channel.Reloading || style.MountedRocket is not { } mount) continue;
@@ -65,7 +65,11 @@ public sealed partial class CombatEffectsView
 
     internal (Vector3 Direction, Vector3 Center)? LaunchVisual(int unit, int mount, ProjectileDeparture launch, EffectStyle style, Vector3 direction)
     {
-        if (_units.Units[unit].Weapons[mount].Outlets is { Count: > 0 }) return null;
+        // A single shared outlet can stage a whole sprite sequence. Use its authored visual anchor.
+        var armament = _units.Units[unit].Weapons[mount];
+        if (armament.Outlets is { Count: > 0 } outlets &&
+            (outlets.Count != 1 || armament.OutletCycle != OutletCycle.PerBurst ||
+             LaunchAnimation(unit, mount)?.LaunchLocal is null)) return null;
         float body = SpriteWorldView.Angle(launch.BodyFacing, launch.BodyFacing, 1);
         float weapon = SpriteWorldView.Angle(launch.MountFacing, launch.MountFacing, 1);
         var origin = Position(launch.Origin);

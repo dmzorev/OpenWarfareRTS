@@ -16,6 +16,8 @@ internal sealed partial class FiringEffectsView
     internal static double LaunchLifetime(EffectStyle style)
     {
         double visual = LifetimeSeconds;
+        if (style.SmallArms is { GroundBurstSeconds: > 0 } burst)
+            visual = Math.Max(visual, 0.16 + burst.GroundBurstSeconds);
         if (style.ProjectileEffects is { } launch)
         {
             visual = Math.Max(visual, launch.FlashSeconds);
@@ -149,10 +151,24 @@ internal sealed partial class FiringEffectsView
                 _tracers.Add(center, new(head - tail, width, 1), orientation, flashColor with { A = 0.9f });
             }
         }
-        else if (age >= travel && visibleFraction == 1 && surface != ImpactSurface.Suppressed && age < travel + ImpactSeconds)
+        else if (age >= travel && visibleFraction == 1 && surface != ImpactSurface.Suppressed)
         {
-            float phase = (age - travel) / ImpactSeconds;
+            bool groundBurst = look.GroundBurstSeconds > 0 && surface is ImpactSurface.Dust or ImpactSurface.Mud or ImpactSurface.Stone;
+            float phase = (age - travel) / (groundBurst ? (float)look.GroundBurstSeconds : ImpactSeconds);
+            if (phase >= 1) return;
             float size = (float)style.ImpactSize;
+            if (groundBurst)
+            {
+                float lift = Mathf.Sqrt(phase);
+                var vertical = Billboard(cameraBack, Vector3.Up);
+                var plume = target + Vector3.Up * (size * (0.18f + lift)) +
+                    new Vector3(direction.X, 0, direction.Z) * (size * phase * 0.32f);
+                _impacts.Add(plume, new(size * (0.9f + lift), size * (0.53f + phase), 1), vertical,
+                    new(0.67f, 0.52f, 0.35f, 0.82f * (1 - phase)));
+                if (phase < 0.24f)
+                    Cloud(target + Vector3.Up * size * 0.16f, screen, size * 0.66f, new(1, 0.72f, 0.29f, 1 - phase / 0.24f));
+                Fragments(target, direction, size, phase, new(0.46f, 0.34f, 0.22f, 1 - phase), 4, sparks: false);
+            }
             if (surface is ImpactSurface.Metal or ImpactSurface.Air or ImpactSurface.SoftTarget or ImpactSurface.Neutral)
             {
                 var color = surface == ImpactSurface.SoftTarget ? new Color(0.65f, 0.61f, 0.52f) : ColorOf(style.ImpactColor);

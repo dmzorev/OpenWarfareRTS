@@ -60,12 +60,15 @@ public partial class Sandbox3D
     private bool IsRallyProducer(ActorView actor) =>
         !actor.Pose.Construction.Active && ProductionCard.IsRallyProducer(_baseCatalog.Units[actor.Type]);
 
-    private bool SubmitRally(WorldPosition point)
+    private bool SubmitRally(WorldPosition point, EntityId target)
     {
         if (!HasRallyProducer()) return false;
         var ids = SelectedProductionActors(useCatalogue: false).Where(IsRallyProducer).Select(actor => actor.Pose.Id).ToArray();
         if (ids.Length == 0) return false;
-        SubmitCommand(CommandKind.SetRally, point, recipients: new(ids));
+        var carrier = _actors.TryGetValue(target, out var host) && !host.Pose.Construction.Active &&
+            _baseCatalog.Units[host.Type].TransportFor(host.Pose.Upgrade.Completed) is { UsesPickupOrder: false } &&
+            (host.Owner == _player || host.Owner == 0 && host.IsBuilding) ? target : default;
+        SubmitCommand(CommandKind.SetRally, point, recipients: new(ids), targetEntity: carrier);
         _overlay.Orders.Reveal();
         _baseNotice = "Точка сбора отряда задана";
         return true;

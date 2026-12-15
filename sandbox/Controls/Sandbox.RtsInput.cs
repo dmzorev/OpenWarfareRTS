@@ -13,6 +13,8 @@ public partial class Sandbox : IOrderView
 {
     private OrderActions? _orders;
     private OrderActions Orders => _orders ??= new(this);
+    private readonly TransportRoster _transport = new();
+    TransportRoster IOrderView.Transport => _transport;
     UnitCatalog IOrderView.Catalog => _catalog!;
     SelectionState IOrderView.Selection => _selection;
     bool IOrderView.TryPose(EntityId id, out EntityPose pose) => _selectionPoses.TryGetValue(id, out pose);
@@ -22,7 +24,6 @@ public partial class Sandbox : IOrderView
     NavigationGrid? IOrderView.Surface(EntityPose actor) => actor.UnderBridge ? _mapMatch?.Map.WaterBridgeFloor : _displayGrid;
     bool IOrderView.Bridge(EntityPose actor) => IsBridgeTarget(actor);
     bool IOrderView.OpenBridge(EntityId id) => IsBridgeOpen(id);
-    IReadOnlyList<EntityPose> IOrderView.Cargo => _storedPoses;
     WeaponPose? IOrderView.Mounted(EntityPose actor, AbilityDefinition ability) => _availability.Mounted(_catalog!.Units[actor.UnitType], actor, ability);
     void IOrderView.Submit(WorldCommand command) => _session!.Submit(command, command.ContactId != 0 ? CommandOwner : 1);
 
@@ -120,7 +121,7 @@ public partial class Sandbox : IOrderView
         foreach (var pose in _displayPoses.AsSpan(0, _displayCount))
         {
             _selectionPoses.Add(pose.Id, pose);
-            if (pose.DroneController != default && pose.Flight.Ammo > 0 && pose.Flight.Ammo < pose.Flight.Capacity)
+            if (pose.DroneController != default && pose.Ammo.Count > 0 && pose.Ammo[0].Remaining > 0 && pose.Ammo[0].Remaining < pose.Ammo[0].Capacity)
                 _recallableDroneOperators.Add(pose.DroneController);
         }
         _selection.Prune(_selectionPoses.ContainsKey);
@@ -189,7 +190,7 @@ public partial class Sandbox : IOrderView
 
     private bool CanControlPose(EntityPose pose) => Controls(pose.Presentation.Owner) &&
         _catalog!.Units[pose.UnitType].TerrainSeeker is null &&
-        (pose.DroneController == default || !pose.EscortReturning && (pose.Flight.Capacity == 0 || pose.Flight.Ammo > 0));
+        (pose.DroneController == default || !pose.EscortReturning && (pose.Ammo.Count == 0 || pose.Ammo[0].Remaining > 0));
 
     private EntityId[] Controlled() => _selection.Snapshot().Where(id => _selectionPoses.TryGetValue(id, out var pose) &&
         CanControlPose(pose) && IsContextRecipient(id)).ToArray();
@@ -218,9 +219,7 @@ public partial class Sandbox : IOrderView
         if (Orders.Handles(kind)) return Orders.CanIssue(kind);
         if (kind is UnitActionKind.Land or UnitActionKind.ReturnToBase)
             return Controlled().Any(id => SupportsAirOrder(_selectionPoses[id], kind));
-        if (kind == UnitActionKind.Enter) return Controlled().Any(id => _catalog.Units[_selectionPoses[id].UnitType].Passenger is not null);
         if (kind == UnitActionKind.Pickup) return CanPickupWithSelection();
-        if (kind is UnitActionKind.Unload or UnitActionKind.UnloadAt) return SelectedTransports().Length > 0;
         return Controlled().Length > 0;
     }
 
@@ -228,9 +227,10 @@ public partial class Sandbox : IOrderView
     {
         ResetPlacementRotation();
         _armedCustom = null; _armedGlobal = null; _panelDirty = true; _placing = false; _productionPlacement = null; _sitePlacement = null;
+        kind = Orders.ForSelection(kind);
         if (!CanIssue(kind)) { _notice = "Действие недоступно текущему выбору."; return false; }
         if (Orders.Handles(kind) ? Orders.RequiresTarget(kind) :
-            kind is UnitActionKind.Enter or UnitActionKind.Pickup or UnitActionKind.UnloadAt or UnitActionKind.Land)
+            kind is UnitActionKind.Pickup or UnitActionKind.Land)
         { _armedAction = kind; _queueArmed = queued; _patrolPointPlaced = false; _pointerDown = false; if (_rtsOverlay is not null) _rtsOverlay.Marquee = null; }
         else
         {
@@ -263,23 +263,6 @@ public partial class Sandbox : IOrderView
             if (!_selectionPoses.TryGetValue(target, out var vehicle) || PickupCarrier(vehicle) is not { Value: > 0 } pickup) return false;
             _rtsOverlay?.Orders.Reveal();
             _session.Issue(new(kind, new EntitySet([pickup]), Target: target, Queued: queued));
-            return true;
-        }
-        if (kind == UnitActionKind.Enter)
-        {
-            if (!_selectionPoses.TryGetValue(target, out var carrier)) return false;
-            var boarding = Controlled().Where(id => CanBoard(id, carrier)).ToArray();
-            if (boarding.Length == 0) return false;
-            _rtsOverlay?.Orders.Reveal();
-            _session.Issue(new(kind, new EntitySet(boarding), Target: target, Queued: queued));
-            return true;
-        }
-        if (kind is UnitActionKind.Unload or UnitActionKind.UnloadAt)
-        {
-            var carriers = SelectedTransports();
-            if (carriers.Length == 0) return false;
-            _rtsOverlay?.Orders.Reveal();
-            _session.Issue(new(kind, new EntitySet(carriers), point, Queued: queued));
             return true;
         }
         if (kind == UnitActionKind.ReturnToBase && target != default)
@@ -416,7 +399,7 @@ public partial class Sandbox : IOrderView
                 return true;
             }
             var aim = Orders.Handles(armed) ? Orders.Resolve(armed, point, picked, CommandOwner) :
-                new OrderAim(armed, point, armed is UnitActionKind.Enter or UnitActionKind.Pickup ? picked?.Id ?? default : default);
+                new OrderAim(armed, point, armed is UnitActionKind.Pickup ? picked?.Id ?? default : default);
             if (aim is { } order && IssueAction(order.Kind, point, order.Target, click.ShiftPressed || _queueArmed))
             {
                 if (order.Kind == UnitActionKind.Patrol) _patrolPointPlaced = true;
@@ -580,7 +563,6 @@ public partial class Sandbox : IOrderView
         var action = code switch
         {
             Key.Enter => DefaultBoardingAction(),
-            Key.A when !CanIssue(UnitActionKind.AttackMove) => UnitActionKind.Attack,
             _ => OrderActions.Shortcut(code)
         };
         return action is { } kind && ActivateAction(kind, key.ShiftPressed);
@@ -598,10 +580,9 @@ public partial class Sandbox : IOrderView
         {
             if (_armedAction is not null && !CanIssue(_armedAction.Value)) cursor = RtsCursor.Unavailable;
             else if (_armedAction is { } armed && Orders.Handles(armed) &&
-                armed is not (UnitActionKind.Attack or UnitActionKind.AttackMove))
+                armed is not (UnitActionKind.Attack or UnitActionKind.AttackMove or UnitActionKind.Enter))
                 cursor = Orders.Resolve(armed, point, hovered, CommandOwner) is { } explicitAim
                     ? Orders.Cursor(explicitAim) : RtsCursor.Unavailable;
-            else if (_armedAction == UnitActionKind.UnloadAt) cursor = RtsCursor.UnloadAt;
             else if (_armedAction == UnitActionKind.Land)
                 cursor = Controlled().Any(id => SupportsAirOrder(_selectionPoses[id], UnitActionKind.Land) &&
                     Orders.Targets.InRange(_selectionPoses[id], point)) ? RtsCursor.Land : RtsCursor.Unavailable;
@@ -615,10 +596,11 @@ public partial class Sandbox : IOrderView
                 Orders.Contacts.Resolve(_armedAction, observation, hovered.HasValue,
                     Input.IsPhysicalKeyPressed(Key.Ctrl)) is { } contact)
                 cursor = !CanIssue(UnitActionKind.Stop) ? RtsCursor.Inspect : Orders.Contacts.Cursor(contact, _armedAction);
-            else if (_armedAction is null && _armedCustom is null && !Input.IsPhysicalKeyPressed(Key.Ctrl) && !Input.IsPhysicalKeyPressed(Key.Alt) && hovered is { } host && CanUnload(host))
-                cursor = RtsCursor.Unload;
+            else if (_armedAction is null && _armedCustom is null && !Input.IsPhysicalKeyPressed(Key.Ctrl) && !Input.IsPhysicalKeyPressed(Key.Alt) && hovered is { } host &&
+                Orders.TransportContext(host) is { } choice)
+                cursor = Orders.Cursor(choice);
             else if (_armedAction is null && _armedCustom is null && !Input.IsPhysicalKeyPressed(Key.Ctrl) && !Input.IsPhysicalKeyPressed(Key.Alt) && hovered is { } transport &&
-                (CanBoardSelected(transport) || PickupCarrier(transport) != default))
+                PickupCarrier(transport) != default)
                 cursor = RtsCursor.Enter;
             else if (_armedAction is null && _armedCustom is null && !Input.IsPhysicalKeyPressed(Key.Alt) &&
                 hovered is { } station && Ally(station) && Controlled().Any(id => CanServiceAt(_selectionPoses[id], station)))

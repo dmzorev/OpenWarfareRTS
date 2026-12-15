@@ -65,8 +65,8 @@ internal static class DroneEscortChecks
         {
             var world = new SimulationWorld([
                 new("carrier", 100, droneEscort: new("grenade", 1, 12000, reloadTicks: 45, deployment: DroneDeployment.OnDemand)),
-                new("grenade", 100, ["idle", "move", "fire"], weapon: new(2000, 2048, 24, 4),
-                    flight: new(speed: 256, cruiseAltitude: 1536, ammo: 2)),
+                new("grenade", 100, ["idle", "move", "fire"], weapons: [new("main", new(2000, 2048, 24, 4), AmmoPool: "main")],
+                    flight: new(speed: 256, cruiseAltitude: 1536), ammo: new(new AmmoPoolDefinition("main", 2))),
                 new("dummy", 85, armor: "Living")
             ], 30000, 22000);
             world.AddInitialUnit(0, new(8000, 10000), 1);
@@ -80,16 +80,16 @@ internal static class DroneEscortChecks
         var enemy = Poses(world).Single(p => p.UnitType == 2).Id;
         var drone = Poses(world).Single(p => p.DroneController == carrier).Id;
         world.Step([new(world.Tick + 1, 1, 1, CommandKind.AttackTarget, carrier, TargetEntity: enemy)]);
-        for (int i = 0; i < 140 && Current().Flight.Ammo != 1; i++) world.Step();
-        NavigationChecks.Check(Current().Flight.Ammo == 1, "The first drone sortie did not fire");
+        for (int i = 0; i < 140 && Current().Ammo[0].Remaining != 1; i++) world.Step();
+        NavigationChecks.Check(Current().Ammo[0].Remaining == 1, "The first drone sortie did not fire");
         var destination = new WorldPosition(18176, 10000);
         world.Step([new(world.Tick + 1, 1, 2, CommandKind.Move, carrier, destination)]);
         for (int i = 0; i < 120 && Current().Carrier == default; i++) world.Step();
-        NavigationChecks.Check(Current().Carrier == carrier && Current().Flight.Ammo == 1 &&
+        NavigationChecks.Check(Current().Carrier == carrier && Current().Ammo[0].Remaining == 1 &&
             Poses(world).Single(p => p.Id == carrier).Current != destination, "A partly loaded drone did not dock with a moving carrier");
         using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
         for (int i = 0; i < 60; i++) { world.Step(); restored.Step(); }
-        NavigationChecks.Check(Current().Carrier == carrier && Current().Flight.Ammo == 2 &&
+        NavigationChecks.Check(Current().Carrier == carrier && Current().Ammo[0].Remaining == 2 &&
             world.Report().StateHash == restored.Report().StateHash, "Docked rearming or reload recovery failed");
 
         EntityPose Current() => Poses(world).Single(p => p.Id == drone);
@@ -277,9 +277,9 @@ internal static class DroneEscortChecks
         world.Step([new(world.Tick + 1, 1, 3, CommandKind.Move, drone, waypoint)]);
         for (int i = 0; i < 130; i++) world.Step();
         var ready = Poses(world).Single(p => p.Id == drone);
-        NavigationChecks.Check(ready.Flight.Ammo == 2 && ready.Order.Kind != UnitActionKind.Move &&
+        NavigationChecks.Check(ready.Ammo[0].Remaining == 2 && ready.Order.Kind != UnitActionKind.Move &&
             MovementMath.DistanceSquared(ready.Current, Poses(world).Single(p => p.Id == host).Current) <= 2304L * 2304,
-            $"An empty drone accepted a new waypoint or did not reload. Ammo {ready.Flight.Ammo}, order {ready.Order.Kind}, position {ready.Current}");
+            $"An empty drone accepted a new waypoint or did not reload. Ammo {ready.Ammo[0].Remaining}, order {ready.Order.Kind}, position {ready.Current}");
     }
 
     private static void GarrisonOrders()
@@ -384,7 +384,7 @@ internal static class DroneEscortChecks
                 }
                 if (drops.Count == 1) restored ??= SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
                 var drone = Poses(world).Single(p => p.Id == mobileDrone.Id);
-                if (drone.Flight.Ammo == 0)
+                if (drone.Ammo[0].Remaining == 0)
                 {
                     NavigationChecks.Check(drone.Flight.Airborne, "A grenade drone landed during rearm");
                     lowestReload = Math.Min(lowestReload, drone.Current.Elevation);
@@ -396,7 +396,7 @@ internal static class DroneEscortChecks
         finally { restored?.Dispose(); }
         NavigationChecks.Check(shooters.Contains(mobileDrone.Id) && stationDrones.All(p => shooters.Contains(p.Id)), "Not every drone fired on its assigned target");
         NavigationChecks.Check(lowTicks > 20 && drops.Count == 2 && drops[1] - drops[0] > 12 &&
-            Poses(world).Single(p => p.Id == mobileDrone.Id).Flight.Ammo == 2, "Expected two separate passes and a full reload without relaunching");
+            Poses(world).Single(p => p.Id == mobileDrone.Id).Ammo[0].Remaining == 2, "Expected two separate passes and a full reload without relaunching");
         NavigationChecks.Check(lowestReload is > 512 and <= 640 && Poses(world).Single(p => p.Id == mobileDrone.Id).Current.Elevation > 1500,
             "The drone must descend next to the operator before reloading and climb after rearming");
         NavigationChecks.Check(Poses(world).Single(p => p.Id == mobileTarget).Health < targetHealth, "Neither grenade damaged its target");
@@ -446,7 +446,7 @@ internal static class DroneEscortChecks
         var target = world.AddInitialUnit(4, new(12000, 10000), 2);
         world.Step([new(1, 1, 1, CommandKind.AttackTarget, host, TargetEntity: target)]);
         var drone = Poses(world).Single(p => p.DroneController == host).Id;
-        int Ammo() => Poses(world).Single(p => p.Id == drone).Flight.Ammo;
+        int Ammo() => Poses(world).Single(p => p.Id == drone).Ammo[0].Remaining;
         for (int i = 0; i < 80 && Ammo() == 2; i++) world.Step();
         NavigationChecks.Check(Ammo() == 1, "The drone never released its first grenade");
         world.Step([new(world.Tick + 1, 1, 2, CommandKind.ReloadDrone, host)]);
@@ -637,7 +637,8 @@ internal static class DroneEscortChecks
         var emerged = Pose(original.Id);
         var exited = Pose(host);
         NavigationChecks.Check(!exited.Transit.Active && !emerged.Transit.Active && emerged.Current == emerged.Previous &&
-            emerged.DroneController == host && emerged.Health == original.Health && emerged.Flight.Ammo == original.Flight.Ammo &&
+            emerged.DroneController == host && emerged.Health == original.Health && emerged.Ammo.Count == original.Ammo.Count &&
+            (original.Ammo.Count == 0 || emerged.Ammo[0] == original.Ammo[0]) &&
             MovementMath.DistanceSquared(emerged.Current, exited.Current) <= 2048L * 2048 && restored.Report() == world.Report(),
             "The same drone did not emerge next to its controller after recovery");
         for (int tick = 0; tick < 160 && Pose(host).Current != goal; tick++) world.Step();

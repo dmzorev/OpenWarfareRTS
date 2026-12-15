@@ -15,8 +15,7 @@ public sealed partial class WeightedNavigator
     internal RouteGeometry Geometry(int profile) => Resolver(profile).Geometry;
     internal IEnumerable<DestinationResolver> Resolvers => _components.Values;
     internal long RetainedFieldBytes => _fields.Sum(slot => (long)slot.Costs.Length * sizeof(long));
-    internal WorldPosition Point(int cell) => _exact ? new WorldPosition(cell % _routeWidth * RouteGeometry.ExactStep + RouteGeometry.ExactStep / 2, cell / _routeWidth * RouteGeometry.ExactStep + RouteGeometry.ExactStep / 2) : Grid.Center(cell);
-    private readonly int _routeCount, _routeWidth;
+    private readonly int _routeCount;
     private readonly Field[] _fields;
     private readonly Dictionary<RouteRequest, int> _cached = new();
     private readonly Dictionary<int, DestinationResolver> _components = new();
@@ -41,7 +40,7 @@ public sealed partial class WeightedNavigator
             throw new ArgumentException($"Provide 1..{NavigationProfiles.MaximumCount} profiles covering every terrain.", nameof(profiles));
         // Components together are bounded to 64 MiB; fields to 128 MiB, except one maximum-size field.
         _exact = exactGeometry;
-        var nodes = new RouteGeometry(grid, profiles[0], exactGeometry).Nodes; _routeCount = nodes.CellCount; _routeWidth = nodes.Width;
+        var nodes = new RouteGeometry(grid, profiles[0], exactGeometry).Nodes; _routeCount = nodes.CellCount;
         if ((long)_routeCount * profiles.Length > NavigationGrid.MaximumCells)
             throw new ArgumentException("N1 terrain/profile combination exceeds its component memory budget.");
         Grid = grid; _profiles = profiles.ToArray(); _workers = workers; _reverse = reverse;

@@ -7,6 +7,7 @@ using OpenWarfareRTS.Core.Navigation;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Presentation;
 using OpenWarfareRTS.Core.Visibility;
+using OpenWarfareRTS.Godot.Audio;
 using OpenWarfareRTS.Godot.Controls;
 using OpenWarfareRTS.Godot.Rendering;
 
@@ -78,6 +79,137 @@ public partial class Sandbox3D
             _firingEvents.Clear();
             _firingEffects.BeginFrame();
             _firingEffects.Publish();
+        }
+    }
+
+    private void VerifyGunners()
+    {
+        using var world = _scenario.CreateGunnerWorld();
+        var commands = TerrainScenario.GunnerCommands.ToLookup(c => c.Tick);
+        var frames = new FrameExchange();
+        var impacts = new HashSet<WorldPosition>();
+        int shots = 0;
+        bool ran = false;
+        ActorView? actor = null;
+        try
+        {
+            for (int tick = 1; tick <= 140; tick++)
+            {
+                world.Step(commands[tick].ToArray());
+                Check(frames.TryPublish(world), "Could not publish the gunner frame.");
+                using var frame = frames.AcquireLatest()!;
+                var pose = frame.Poses[0];
+                var weapon = frame.Weapons[pose.WeaponOffset];
+                if (actor is null)
+                {
+                    actor = new ActorView(_models[pose.UnitType], pose.UnitType);
+                    AddChild(actor.Node);
+                }
+                actor.Apply(pose, 0, _terrain, tick, weapon, frame.TickRate);
+                var player = (AnimationPlayer)actor.Visual.FindChild("AnimationPlayer", true, false);
+                ran |= player.AssignedAnimation == "MixRunLowReady";
+                foreach (var e in world.Events)
+                {
+                    if (e.Kind != WorldEventKind.WeaponFired) continue;
+                    var expected = new Basis(Vector3.Up, Mathf.Atan2(weapon.Facing.X, weapon.Facing.Y));
+                    Check(actor.Node.Basis.IsEqualApprox(expected), "Extra body turn during HeavyFire.");
+                    Check(player.AssignedAnimation == "HeavyFire" && actor.GunnerFlash.HasValue &&
+                        Math.Abs(player.CurrentAnimationPosition - (0.4 + shots * 0.08)) < 0.001,
+                        $"Gunner cue {shots} at tick {tick} disagrees with {player.CurrentAnimationPosition}.");
+                    shots++;
+                    impacts.Add(e.Position);
+                }
+                if (tick != 140) continue;
+                foreach (int seconds in new[] { 1, 13, 16 })
+                {
+                    actor.Apply(pose, 0, _terrain, tick + seconds * frame.TickRate, default, frame.TickRate);
+                    Check(player.AssignedAnimation == (seconds == 13 ? "HeavyRest" : "MixIdle"),
+                        $"Idle variant mismatch at {seconds}s.");
+                }
+            }
+            Check(ran && shots == 26 && impacts.Count > 10, "Expected a run and a scattered 26-shot burst.");
+            VerifyGunnerAudio();
+            GD.Print("Sandbox3D gunner: GLB, run, idle/rest, stable facing, 26 shots, skipped frames, canceled windup, stop and target loss.");
+        }
+        finally
+        {
+            actor?.Node.Free();
+        }
+    }
+
+    private void VerifyGunnerAudio()
+    {
+        var audio = new CombatAudio(_orderCatalog, (unit, mount) => _weaponEffects[unit][mount].Style);
+        AddChild(audio.Node);
+        var voices = audio.Node.GetChildren().OfType<AudioStreamPlayer2D>().ToArray();
+        try
+        {
+            Run(26);
+            Run(25, skipFrames: true);
+            Run(0, stop: 70);
+            Run(5, stop: 84);
+            Run(null, target: true);
+        }
+        finally { audio.Node.Free(); }
+
+        void Run(int? expectedShots, int stop = 0, bool target = false, bool skipFrames = false)
+        {
+            audio.Clear();
+            using var world = _scenario.CreateGunnerWorld();
+            var commands = TerrainScenario.GunnerCommands.ToList();
+            if (stop > 0) commands.Add(new(stop, 0, 3, CommandKind.Stop, new(1)));
+            if (target)
+            {
+                int type = Enumerable.Range(0, _orderCatalog.Units.Count).First(i => _orderCatalog.Units[i].Id == "target-tank");
+                var id = world.AddInitialMapUnit(type, new(10 * CellSize, 5 * CellSize), 2, false, initialHealth: 1);
+                commands[^1] = new(65, 0, 2, CommandKind.AttackTarget, new(1), TargetEntity: id);
+            }
+            var frames = new FrameExchange();
+            var variants = new HashSet<AudioStream>();
+            var delayed = new List<WorldEvent>();
+            int shots = 0, tails = 0, lastShot = -1;
+            bool destroyed = false;
+            for (int tick = 1; tick <= 140; tick++)
+            {
+                world.Step(commands.Where(c => c.Tick == tick).ToArray());
+                if (skipFrames && tick is >= 76 and <= 78)
+                {
+                    foreach (var e in world.Events) delayed.Add(e);
+                    continue;
+                }
+                Check(frames.TryPublish(world), "Could not publish gunner audio frame.");
+                using var frame = frames.AcquireLatest()!;
+                audio.BeginFrame(_camera, ViewRect, tick, frame.TickRate);
+                foreach (var e in delayed) audio.Accept(e);
+                delayed.Clear();
+                foreach (var e in world.Events)
+                {
+                    audio.Accept(e);
+                    if (e.Kind == WorldEventKind.Destroyed) destroyed = true;
+                    if (e.Kind != WorldEventKind.WeaponFired) continue;
+                    lastShot = tick;
+                    shots++;
+                }
+                audio.FinishFrame(frame.Projectiles, frame.Poses, frame.Weapons);
+                int Active(string name) => voices.Count(v => v.Playing && v.Stream.ResourceName == name);
+                Check(Active("GunnerSpin") == (frame.Weapons[0].WindupEndTick > tick ? 1 : 0) &&
+                    Active("GunnerShot") == (lastShot == tick ? 1 : 0), $"Unexpected gunner sound at tick {tick}.");
+                if (Active("GunnerTail") > 0)
+                {
+                    Check(tick == lastShot + 2 && Active("GunnerTail") == 1, $"Unexpected release at tick {tick}.");
+                    tails++;
+                }
+                // The synchronous verification loop advances no real audio time.
+                foreach (var voice in voices)
+                {
+                    if (!voice.Playing || voice.Stream.ResourceName == "GunnerSpin") continue;
+                    if (voice.Stream.ResourceName == "GunnerShot") variants.Add(voice.Stream);
+                    voice.Stop();
+                }
+            }
+            Check(target ? destroyed && shots is > 0 and < 26 : shots == expectedShots,
+                $"Unexpected shot count {shots} for stop={stop}, target={target}, destroyed={destroyed}.");
+            Check(tails == (shots > 0 ? 1 : 0) && variants.Count == Math.Min(5, shots), "Invalid release or shot variants.");
         }
     }
 
@@ -249,9 +381,11 @@ public partial class Sandbox3D
         var launches = new HashSet<string>();
         bool descended = false, climbed = false, ignited = false;
         int lowest = int.MaxValue;
+        float bank = 0;
+        int rounds = 0, groundHits = 0;
         try
         {
-            for (int tick = 1; tick <= 115; tick++)
+            for (int tick = 1; tick <= 250; tick++)
             {
                 world.Step(tick == 1 ? TerrainScenario.AirStrikeCommands : []);
                 Check(frames.TryPublish(world), "Could not publish air strike.");
@@ -260,12 +394,22 @@ public partial class Sandbox3D
                 UpdateProjectiles(frame, 1, tick + 1);
                 var plane = ActorPose(frame.Poses, new(3));
                 lowest = Math.Min(lowest, plane.Current.Elevation);
-                float rise = _actors[plane.Id].Node.Basis.Z.Y;
+                var basis = _actors[plane.Id].Node.Basis;
+                float rise = basis.Z.Y;
+                if (descended) bank = Math.Max(bank, Math.Abs(basis.X.Y));
                 descended |= rise < -0.15f;
                 climbed |= descended && rise > 0.15f;
                 foreach (var e in world.Events)
                     if (e.Kind == WorldEventKind.WeaponFired)
-                        launches.Add(_weaponEffects[e.UnitType][e.Mount].Weapon.Id);
+                    {
+                        var id = _weaponEffects[e.UnitType][e.Mount].Weapon.Id;
+                        if (id == "attack-aircraft-autocannon")
+                        {
+                            rounds++;
+                            if (FiringEffectsView.SurfaceOf(_combatCatalog, e.Impact) == ImpactSurface.Dust) groundHits++;
+                        }
+                        launches.Add(id);
+                    }
                 foreach (var shot in frame.Projectiles)
                 {
                     var (weapon, style) = _weaponEffects[shot.UnitType][shot.Mount];
@@ -287,8 +431,8 @@ public partial class Sandbox3D
                     }
                 }
             }
-            GD.Print($"Sandbox3D air strike: {string.Join(", ", launches)}, minimum height {lowest}, pull-up {climbed}.");
-            Check(launches.Count == 5 && ignited && climbed && lowest < 3500, "Incomplete air strike.");
+            GD.Print($"Sandbox3D air strike: {string.Join(", ", launches)}, minimum height {lowest}, pull-up {climbed}, bank {bank:F2}, rounds {rounds}, dust {groundHits}.");
+            Check(launches.Count == 5 && ignited && climbed && lowest == 3584 && bank > 0.45f && rounds > 12 && groundHits > 3, "Incomplete air strike.");
         }
         finally
         {
@@ -791,6 +935,26 @@ public partial class Sandbox3D
         int TypeIndex(string id) => Enumerable.Range(0, catalog.Units.Count).First(index => catalog.Units[index].Id == id);
     }
 
+    private void VerifyPowerArmorTransport()
+    {
+        using var world = _scenario.CreateWorld();
+        var poses = new EntityPose[world.Count];
+        world.CopyPoses(poses);
+        var armor = poses.Single(p => _orderCatalog.Units[p.UnitType].Id == "power-armor");
+        var carrier = poses.Single(p => _orderCatalog.Units[p.UnitType].Id == "terrain-apc");
+        world.Step([new(1, 1, 1, CommandKind.Enter, armor.Id, TargetEntity: carrier.Id)]);
+        while (world.Tick < 120) world.Step();
+        world.CopyPoses(poses);
+        var passenger = ActorPose(poses, armor.Id);
+        var roster = new TransportRoster();
+        roster.Add(passenger, _orderCatalog.Units[armor.UnitType]);
+        Check(passenger.Carrier == carrier.Id && roster.Used(carrier.Id) == 2,
+            $"Boarding failed: {passenger.Current}, {passenger.Order}, host={carrier.Current}, aboard={passenger.Carrier}, seats={roster.Used(carrier.Id)}.");
+        world.Step([new(121, 1, 2, CommandKind.Unload, carrier.Id)]);
+        world.CopyPoses(poses);
+        Check(ActorPose(poses, armor.Id).Carrier == default, "The terrain APC did not unload the armored soldier.");
+    }
+
     private void VerifyQueuedTerrainGroup()
     {
         using var world = _scenario.CreateWorld();
@@ -853,7 +1017,9 @@ public partial class Sandbox3D
             _secondScout = frame.Poses[1].Id;
             _secondStart = frame.Poses[1].Current;
             VerifyInfantry(frame.Poses[0], "SWAT");
-            VerifyInfantry(frame.Poses[^4], "UAV operator", operatorOnly: true);
+            VerifyPowerArmorTransport();
+            VerifyInfantry(frame.Poses[^5], "Power armor", movementOnly: true);
+            VerifyInfantry(frame.Poses[^4], "UAV operator", movementOnly: true);
             VerifyInfantry(frame.Poses[^3], "Sniper");
             _rocketeer = frame.Poses[^2].Id;
             _target = frame.Poses[^1].Id;
@@ -996,11 +1162,11 @@ public partial class Sandbox3D
         Check(player.CurrentAnimation == "RpgIdle", "The rocketeer did not start in its idle clip.");
     }
 
-    private void VerifyInfantry(EntityPose scout, string name, bool operatorOnly = false)
+    private void VerifyInfantry(EntityPose scout, string name, bool movementOnly = false)
     {
         var actor = _actors[scout.Id];
         var player = (AnimationPlayer)actor.Node.FindChild("AnimationPlayer", recursive: true, owned: false);
-        string[] clips = operatorOnly ? ["MixIdle", "MixRunLowReady"]
+        string[] clips = movementOnly ? ["MixIdle", "MixRunLowReady"]
             : ["MixIdle", "MixRunLowReady", "MixRunRaised", "MixWalk", "MixAim", "MixFire", "UALJog", "StockRun"];
         foreach (string clip in clips)
             Check(player.HasAnimation(clip) && player.GetAnimation(clip).GetTrackCount() > 0,

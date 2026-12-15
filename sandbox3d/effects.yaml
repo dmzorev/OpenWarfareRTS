@@ -193,8 +193,19 @@ tiltrotor-missile:
   Inherits: fighter-missile
   Effect: { Size: 0.255, AirLaunchDelayTicks: 0 }
 
+heavy-gunner:
+  Inherits: rifleman
+  Effect:
+    ShotSound: HeavyGunner
+    BeamWidth: 0.026
+    ImpactSize: 0.28
+    SmallArms: { GroundBurstSeconds: 0.24, FlashSize: 0.40, FlashSeconds: 0.055, TracerLength: 0.85, TracerSpeed: 64, TracerEvery: 1 }
+
 attack-aircraft-autocannon:
   Inherits: light-turret
   Effect:
     -Recoil:
-    SmallArms: { FlashSize: 0.58, FlashSeconds: 0.045, TracerLength: 1.85, TracerSpeed: 68, TracerEvery: 2 }
+    ShotSound: RotaryCannon
+    BeamWidth: 0.045
+    ImpactSize: 0.72
+    SmallArms: { GroundBurstSeconds: 0.42, FlashSize: 0.64, FlashSeconds: 0.032, TracerLength: 1.55, TracerSpeed: 64, TracerEvery: 1 }

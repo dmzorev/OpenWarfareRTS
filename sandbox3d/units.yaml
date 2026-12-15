@@ -1,4 +1,5 @@
 ^infantry:
+  Passenger: { Type: infantry }
   Sensors:
     Signatures: [visual, radar.ground]
     Detectors:
@@ -16,7 +17,7 @@ rifleman:
   Guard: { Radius: 0 }
   Armaments:
     Mounts:
-      main: { Weapon: rifleman }
+      main: { Weapon: rifleman, FireFromTransport: true }
       throw: { Weapon: rifleman-grenade, Animation: fire }
   Actions:
     Definitions:
@@ -33,7 +34,7 @@ sniper:
   Guard: { Radius: 0 }
   Armaments:
     Mounts:
-      main: { Weapon: sniper-rifle }
+      main: { Weapon: sniper-rifle, FireFromTransport: true }
   Presentation: { Ranges: [{ Type: attack, Source: Attack }], Model: sniper, Animations: [idle, move, fire], Name: Снайпер }
 uav-operator:
   Inherits: ^infantry
@@ -43,7 +44,7 @@ rocketeer:
   Guard: { Radius: 0 }
   Armaments:
     Mounts:
-      main: { Weapon: rocketeer-missile }
+      main: { Weapon: rocketeer-missile, FireFromTransport: true }
   Presentation: { Ranges: [{ Type: attack, Source: Attack }], Model: rocketeer, Animations: [idle, move, fire] }
 tank:
   Health: { HP: 200 }
@@ -122,3 +123,27 @@ ridge-howitzer:
   Armaments:
     Mounts:
       main: { Weapon: ridge-arc, TurnRate: 12 }
+
+power-armor:
+  Inherits: ^infantry
+  Passenger: { Type: infantry, Slots: 2 }
+  Body: { Radius: 460 }
+  Presentation: { Model: power-armor, Animations: [idle, move], Name: Тяжёлая силовая броня }
+
+heavy-gunner:
+  Inherits: power-armor
+  Health: { HP: 180 }
+  Guard: { Radius: 0 }
+  Armaments:
+    Mounts:
+      main:
+        Weapon: heavy-gunner
+        Animation: fire
+        OutletCycle: PerBurst
+        Outlets:
+          - { Offset: [0, 0, 900] }
+  Presentation: { Model: heavy-gunner, Animations: [idle, move, fire], Ranges: [{ Type: attack, Source: Attack }], Name: Пулемётчик }
+
+terrain-apc:
+  Inherits: apc
+  Transport: { Accepts: [infantry], Slots: 6, UnloadDistance: 768 }

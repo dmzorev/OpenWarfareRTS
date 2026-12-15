@@ -80,15 +80,24 @@ uav-operator:
   Production@upgrades:
     Upgrades:
       drone-grenade:
-        { Icon: res://assets/icons/upgrades/drone-grenade.png,
+        {
+          Icon: res://assets/icons/upgrades/drone-grenade.png,
           Ticks: 125,
           Default: true,
           DroneEscort: { Unit: grenade-drone, Radius: 18192, ReloadTicks: 45 },
         }
       drone-machinegun:
-        { Icon: res://assets/icons/upgrades/drone-machinegun.png, Ticks: 125, DroneEscort: { Unit: ring-drone, Radius: 18192 } }
+        {
+          Icon: res://assets/icons/upgrades/drone-machinegun.png,
+          Ticks: 125,
+          DroneEscort: { Unit: ring-drone, Radius: 18192 },
+        }
       drone-kamikaze:
-        { Icon: res://assets/icons/upgrades/drone-kamikaze.png, Ticks: 85, DroneEscort: { Unit: kamikaze-drone, Radius: 18192 } }
+        {
+          Icon: res://assets/icons/upgrades/drone-kamikaze.png,
+          Ticks: 85,
+          DroneEscort: { Unit: kamikaze-drone, Radius: 18192 },
+        }
   Guard: { Radius: 14336 }
   Armaments:
     Mounts:
@@ -107,3 +116,30 @@ uav-operator:
       Animations: [idle, move, fire],
       SelectionPriority: 100,
     }
+
+heavy-gunner:
+  Inherits: ^unit
+  Health: { HP: 180 }
+  Vision: { Radius: 8144 }
+  Guard: { Radius: 0 }
+  Body: { Radius: 460 }
+  Passenger: { Type: infantry, Slots: 2 }
+  Buildable: { Ticks: 36, Cost: 300 }
+  Sensors:
+    Detectors:
+      - {
+          Channel: optical,
+          Signature: visual,
+          Range: 3072,
+          Display: Model,
+          Counters: [stealth],
+        }
+  Armaments:
+    Mounts:
+      main:
+        Weapon: heavy-gunner
+        Animation: fire
+        OutletCycle: PerBurst
+        Outlets:
+          - { Offset: [0, 0, 900] }
+  Presentation: { Model: infantry-heavy-gunner, Name: Пулемётчик }

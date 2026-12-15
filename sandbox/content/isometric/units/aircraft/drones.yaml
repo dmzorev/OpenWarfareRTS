@@ -65,10 +65,11 @@ ring-drone:
 grenade-drone:
   Inherits: ring-drone
   Guard: { Radius: 0 }
-  Aircraft: { Speed: 300, Ammo: 2, ServiceType: grenade-drone }
+  Ammo: { Pools: { main: 2 } }
+  Aircraft: { Speed: 300, ServiceType: grenade-drone }
   Armaments:
     Mounts:
-      main: { Weapon: drone-dropped-grenade, FireWhileMoving: true }
+      main: { Weapon: drone-dropped-grenade, AmmoPool: main, FireWhileMoving: true }
   Presentation:
     Model: quad-drone-grenade
     Name: Дрон с гранатами

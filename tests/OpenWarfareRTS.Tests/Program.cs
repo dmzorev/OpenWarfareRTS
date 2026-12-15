@@ -61,6 +61,7 @@ Test("Invalid concrete and abstract definitions fail before use", () =>
     Reject<ArgumentException>(() => Load("^base: {Health: {HP: 1}}"));
 });
 ConfigurationChecks.Run(Test);
+GameCompositionChecks.Run(Test);
 FogChecks.Run(Test);
 SensorChecks.Run(Test);
 PresentationChecks.Run(Test);
@@ -68,6 +69,7 @@ LocomotionChecks.Run(Test, NavigationTest);
 NavalChecks.Run(Test);
 OrderChecks.Run(Test);
 WeaponChecks.Run(Test);
+AmmoChecks.Run(Test);
 AviationChecks.Run(Test);
 DroneEscortChecks.Run(Test);
 UtilityDroneChecks.Run(Test);

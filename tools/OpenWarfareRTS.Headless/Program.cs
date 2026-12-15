@@ -6,6 +6,7 @@ using OpenWarfareRTS.AI;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Visibility;
+using OpenWarfareRTS.Game;
 
 try
 {
@@ -186,8 +187,14 @@ try
         modPath = Path.Combine("sandbox", modPath[6..]);
     var manifest = hasPath ? null : GameContent.LoadManifest(ContentRoot, modPath);
     var settings = manifest?.Settings ?? GameSettings.Load([]);
+    // Scripted scenarios, playtest receipts and experimental navigation still own their specific rules.
+    bool standardMap = simulate && mapRequested && compileMapPath is null && localPlaytest is null &&
+        !skirmish && !skirmishAi && !naval && !aviation && !fog && !coarseCorridors && !globalRoutes &&
+        mapPath != AviationScenario.Map && mapPath != InterceptionScenario.Map;
+    var game = standardMap && manifest is not null ? GameBuilder.Standard("headless").Build(manifest) : null;
     UnitCatalog catalog;
-    if (manifest is not null)
+    if (game is not null) catalog = game.Catalog;
+    else if (manifest is not null)
         catalog = manifest.LoadUnits(fog ? manifest.Rules.Select(source => source with { Text = FogScenario.AddVision(source.Text) }) : null);
     else
     {
@@ -221,10 +228,7 @@ try
         string inputFile = Path.Combine(manifest is not null && !Path.IsPathRooted(inputPath) ? ContentRoot : "sandbox", input.Name);
         if (string.Equals(Path.GetFullPath(inputFile), Path.GetFullPath(compileMapPath), StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Choose a separate compiled map output.");
-        var compiled = input.Name.EndsWith(".ortmap.json", StringComparison.OrdinalIgnoreCase)
-            ? MapCompiler.Read(input, catalog)
-            : MapCompiler.Compile(input.Name.EndsWith(".mapsource.json", StringComparison.OrdinalIgnoreCase)
-                ? MapSource.Read(input) : MapSource.FromM1(input, catalog), catalog);
+        var compiled = MapCompiler.Load(input, catalog);
         if (decorationSeed is { } seed)
         {
             var palette = manifest?.ReadTerrainArtwork() is { } artwork ? TerrainArtwork.Load(artwork, catalog.Locomotion!) : null;
@@ -234,6 +238,19 @@ try
         MapCompiler.Save(compiled, compileMapPath);
         Console.WriteLine("OPENRTS_MAP:" + JsonSerializer.Serialize(new { compiled.Map.Id, compiled.GameplayFingerprint,
             compiled.DataFingerprint, compiled.ContentFingerprint, Path = Path.GetFullPath(compileMapPath) }));
+        return 0;
+    }
+    if (game is not null)
+    {
+        var inputs = game.LoadMatch(mapPath ?? settings.Match.DefaultMap, startSetPath, ReadMapSource);
+        var match = game.Prepare(inputs, new MatchRequest
+        {
+            Seed = 1,
+            Seats = inputs.Map.Slots.Select((start, i) => Seat.Human((uint)i + 1, start)).ToArray(),
+            Authority = CommandAuthority.LocalSandbox
+        }).Require();
+        using var world = match.CreateWorld(workers);
+        Console.WriteLine("OPENRTS_SIMULATION:" + JsonSerializer.Serialize(DiagnosticScenario.Run(world, ticks, [])));
         return 0;
     }
     if (simulate)

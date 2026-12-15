@@ -75,6 +75,9 @@ public sealed partial class UnitCatalog
             .Register<TransportOptions>("Transport", (_, _, options) => options)
             .Register<CapturableOptions>("Capturable", (_, _, options) => options)
             .Register<TargetOptions>("Targetable", (_, _, options) => options)
+            .Register<AmmoOptions>("Ammo", (_, _, options) => options)
+            .Register<DepletionOptions>("OnAmmoDepleted", (_, _, options) => options)
+            .Register<AmmoSupplierOptions>("AmmoSupplier", (_, _, options) => options)
             .Register<FlightOptions>("Aircraft", (_, _, options) => options)
             .Register<AirbaseOptions>("Airbase", (_, _, options) => options)
             .Register<DroneEscortOptions>("DroneEscort", (_, _, options) => options)
@@ -126,6 +129,12 @@ public sealed partial class UnitCatalog
                 try { profile = profile.WithDrive(drive.Compile(defaults)); }
                 catch (ArgumentException error) { throw definition.Error(path, error.Message); }
             }
+            var flight = traits.All<FlightOptions>().SingleOrDefault();
+            var ammo = traits.All<AmmoOptions>().SingleOrDefault();
+            var depletion = traits.All<DepletionOptions>().SingleOrDefault();
+            // Compatibility for catalogs authored before Ammo was a separate trait.
+            bool legacy = flight?.Ammo > 0;
+            if (legacy && ammo is not null) throw definition.Error(id + ".Ammo", "Remove Aircraft.Ammo when defining named pools.");
             var armaments = traits.All<ArmamentOptions>().SingleOrDefault();
             var mounts = new List<WeaponMountDefinition>();
             if (armaments is not null) foreach (var (name, mount) in armaments.Mounts.OrderBy(p => p.Key, StringComparer.Ordinal))
@@ -143,7 +152,8 @@ public sealed partial class UnitCatalog
                     throw definition.Error(id + ".Armaments." + name + ".OutletPivot", "An outlet pivot requires [right, forward, height].");
                 var pivot = mount.OutletPivot.Length == 0 ? default : new WorldPosition(mount.OutletPivot[0], mount.OutletPivot[1], mount.OutletPivot[2]);
                 mounts.Add(new(name, weapon, mount.Animation, mount.FireWhileMoving, mount.FireFromTransport, mount.TurnRate, mount.SurfaceOnly,
-                    outlets.Count == 0 ? null : outlets, mount.OutletCycle, pivot));
+                    outlets.Count == 0 ? null : outlets, mount.OutletCycle, pivot,
+                    mount.AmmoPool ?? (legacy ? "main" : null), mount.AmmoConsumption, mount.AmmoCost));
             }
             var body = traits.All<BodyOptions>().SingleOrDefault(); var footprint = traits.All<FootprintOptions>().SingleOrDefault();
             try
@@ -188,8 +198,11 @@ public sealed partial class UnitCatalog
                         throw new ArgumentException("Selected action and production hotkeys must be unique within a type.");
                 var upgrades = (traits.All<UpgradesOptions>().SingleOrDefault()?.Variants ?? new()).Concat(newUpgrades)
                     .Select(p => p.Value.Compile(p.Key));
-                units[i] = new(id, health.HP, visual?.Animations, visual?.States, profile, weapons: mounts, armor: health.Armor ?? armor.Default, movable: movement?.Enabled ?? stamp is null, body: shape, footprint: stamp, abilities: abilities, taskQueues: queues, products: products, build: build, economy: traits.All<EconomyOptions>().SingleOrDefault()?.Compile(), capturable: traits.All<CapturableOptions>().SingleOrDefault()?.Compile(), destruction: health.Destruction, passenger: traits.All<PassengerOptions>().SingleOrDefault()?.Compile(), transport: traits.All<TransportOptions>().SingleOrDefault()?.Compile(), constructionRange: traits.All<BuilderOptions>().SingleOrDefault()?.Range ?? 0, supply: traits.All<SupplyOptions>().SingleOrDefault()?.Compile(), upgrades: upgrades, targetCategories: new TargetCategories(traits.All<TargetOptions>().SingleOrDefault()?.Categories ?? ["ground"]), flight: traits.All<FlightOptions>().SingleOrDefault()?.Compile(), airbase: traits.All<AirbaseOptions>().SingleOrDefault()?.Compile(), visionRadius: traits.All<VisionOptions>().SingleOrDefault()?.Radius ?? 0, sensors: traits.All<SensorOptions>().SingleOrDefault()?.Compile(locomotion), workInterval: traits.All<BuilderOptions>().SingleOrDefault()?.WorkInterval ?? 1, transit: traits.All<TransitOptions>().SingleOrDefault()?.Compile(),
-                    terrainConditions: traits.All<TerrainConditionOptions>().SingleOrDefault()?.Compile(locomotion), conditionalStates: visual?.CompileStates(), droneEscort: traits.All<DroneEscortOptions>().SingleOrDefault()?.Compile(), guardRadius: traits.All<GuardOptions>().SingleOrDefault()?.Radius, turnRate: movement?.TurnRate ?? 0);
+                units[i] = new(id, health.HP, visual?.Animations, visual?.States, profile, weapons: mounts, armor: health.Armor ?? armor.Default, movable: movement?.Enabled ?? stamp is null, body: shape, footprint: stamp, abilities: abilities, taskQueues: queues, products: products, build: build, economy: traits.All<EconomyOptions>().SingleOrDefault()?.Compile(), capturable: traits.All<CapturableOptions>().SingleOrDefault()?.Compile(), destruction: health.Destruction, passenger: traits.All<PassengerOptions>().SingleOrDefault()?.Compile(), transport: traits.All<TransportOptions>().SingleOrDefault()?.Compile(), constructionRange: traits.All<BuilderOptions>().SingleOrDefault()?.Range ?? 0, supply: traits.All<SupplyOptions>().SingleOrDefault()?.Compile(), upgrades: upgrades, targetCategories: new TargetCategories(traits.All<TargetOptions>().SingleOrDefault()?.Categories ?? ["ground"]), flight: flight?.Compile(), airbase: traits.All<AirbaseOptions>().SingleOrDefault()?.Compile(), visionRadius: traits.All<VisionOptions>().SingleOrDefault()?.Radius ?? 0, sensors: traits.All<SensorOptions>().SingleOrDefault()?.Compile(locomotion), workInterval: traits.All<BuilderOptions>().SingleOrDefault()?.WorkInterval ?? 1, transit: traits.All<TransitOptions>().SingleOrDefault()?.Compile(),
+                    terrainConditions: traits.All<TerrainConditionOptions>().SingleOrDefault()?.Compile(locomotion), conditionalStates: visual?.CompileStates(), droneEscort: traits.All<DroneEscortOptions>().SingleOrDefault()?.Compile(), guardRadius: traits.All<GuardOptions>().SingleOrDefault()?.Radius, turnRate: movement?.TurnRate ?? 0,
+                    ammo: legacy ? new AmmoDefinition(new AmmoPoolDefinition("main", flight!.Ammo)) : ammo?.Compile(),
+                    onAmmoDepleted: depletion?.Action ?? (legacy ? AmmoDepletion.ReturnAndResume : AmmoDepletion.None),
+                    ammoSupplier: traits.All<AmmoSupplierOptions>().SingleOrDefault()?.Compile());
                 var ranges = visual?.Ranges ?? [];
                 foreach (var range in ranges) range.Validate();
                 bindings[i] = new(id, visual?.Model, visual?.Name ?? id, Array.AsReadOnly(buttons), visual?.Selectable ?? true,
@@ -391,6 +404,9 @@ public sealed partial class UnitCatalog
         public bool SurfaceOnly { get; set; }
         [Range(0, 512)] public int TurnRate { get; set; }
         public OutletOptions[] Outlets { get; set; } = [];
+        public string? AmmoPool { get; set; }
+        public AmmoConsumption AmmoConsumption { get; set; }
+        public int AmmoCost { get; set; } = 1;
         public OutletCycle OutletCycle { get; set; }
         public int[] OutletPivot { get; set; } = [];
     }
@@ -452,6 +468,23 @@ public sealed partial class UnitCatalog
         public string? RequiredEquipment { get; set; }
     }
 
+    private sealed class AmmoOptions
+    {
+        public Dictionary<string, int> Pools { get; set; } = new();
+        public AmmoDefinition Compile() => new(Pools.Select(p => new AmmoPoolDefinition(p.Key, p.Value)).ToArray());
+    }
+    private sealed class DepletionOptions
+    {
+        public AmmoDepletion Action { get; set; }
+    }
+    private sealed class AmmoSupplierOptions
+    {
+        public int Radius { get; set; }
+        public int IntervalTicks { get; set; }
+        public int Amount { get; set; } = 1;
+        public int ResponseRadius { get; set; }
+        public AmmoSupplierDefinition Compile() => new(Radius, IntervalTicks, Amount, ResponseRadius);
+    }
     private sealed class FlightOptions
     {
         public FlightMode Mode { get; set; }
@@ -464,13 +497,13 @@ public sealed partial class UnitCatalog
         public int? TerrainLookaheadRadius { get; set; }
         public int VerticalSpeed { get; set; } = 96;
         public int HalfHeight { get; set; } = 192;
-        public int Ammo { get; set; }
+        [Range(0, 100000)] public int Ammo { get; set; }
         public string ServiceType { get; set; } = "aircraft";
         public string[] Categories { get; set; } = ["air"];
         public bool NeedsRunway { get; set; }
         public bool WorkRoaming { get; set; }
         public FlightDefinition Compile() => new(Mode, Speed, MinimumSpeed, Acceleration, TurnRate, CruiseAltitude, VerticalSpeed,
-            HalfHeight, Ammo, ServiceType, new TargetCategories(Categories), NeedsRunway, WorkRoaming, TerrainLookaheadRadius, AttackAltitude);
+            HalfHeight, ServiceType, new TargetCategories(Categories), NeedsRunway, WorkRoaming, TerrainLookaheadRadius, AttackAltitude);
     }
     private sealed class AirbaseOptions
     {

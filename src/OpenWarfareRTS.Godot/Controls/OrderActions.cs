@@ -20,7 +20,8 @@ internal interface IOrderView
     NavigationGrid? Surface(EntityPose actor) => Ground;
     bool Bridge(EntityPose actor) => false;
     bool OpenBridge(EntityId id) => false;
-    IReadOnlyList<EntityPose> Cargo => Array.Empty<EntityPose>();
+    TransportRoster Transport { get; }
+    IReadOnlyList<EntityPose> Cargo => Transport.Passengers;
     WeaponPose? Mounted(EntityPose actor, AbilityDefinition ability);
     void Submit(WorldCommand command);
 }
@@ -49,6 +50,9 @@ internal sealed class OrderActions
         _view = view;
         _targets = new(view);
         Contacts = new(view, _targets);
+        Register(new EnterAction());
+        Register(new UnloadAction(atPoint: false));
+        Register(new UnloadAction(atPoint: true));
         Register(new MoveAction());
         Register(new FollowAction());
         Register(new PatrolAction());
@@ -84,13 +88,18 @@ internal sealed class OrderActions
         return null;
     }
 
+    // A stationary garrison can attack a target but cannot move to an attack point.
+    internal UnitActionKind ForSelection(UnitActionKind kind) =>
+        kind == UnitActionKind.AttackMove && !CanIssue(kind) ? UnitActionKind.Attack : kind;
+
     internal void Refresh(Dictionary<UnitActionKind, Button> buttons, UnitActionKind? armed, TerminalHud? hud,
         Func<UnitActionKind, bool>? fallback = null)
     {
         foreach (var (kind, button) in buttons)
         {
-            button.Disabled = Handles(kind) ? !CanIssue(kind) : fallback?.Invoke(kind) != true;
-            button.Modulate = armed == kind ? TerminalHud.ActiveColor : Colors.White;
+            var action = ForSelection(kind);
+            button.Disabled = Handles(action) ? !CanIssue(action) : fallback?.Invoke(action) != true;
+            button.Modulate = armed == action ? TerminalHud.ActiveColor : Colors.White;
         }
         if (hud is not null) hud.MixedStances.Visible = hud.Stances.Refresh(StanceRecipients(), hideWhenUnavailable: true);
     }
@@ -112,6 +121,15 @@ internal sealed class OrderActions
         if (ids.Length == 0) return false;
         _view.Submit(SimulationSession.StanceCommand(new(ids), stance, _stances));
         return true;
+    }
+
+    internal OrderAim? TransportContext(EntityPose carrier)
+    {
+        if (_targets.Type(carrier).Transport is null) return null;
+        var unload = new OrderAim(UnitActionKind.Unload, default, carrier.Id);
+        if (_view.Transport.Loaded(carrier.Id) && CanTarget(unload)) return unload;
+        var enter = new OrderAim(UnitActionKind.Enter, default, carrier.Id);
+        return CanTarget(enter) ? enter : null;
     }
 
     internal OrderAim? Resolve(UnitActionKind? armed, WorldPosition? point, EntityPose? hit, uint owner, bool forceMove = false)

@@ -45,6 +45,8 @@ public sealed partial class UnitCatalog
     private class GameplayActionOptions
     {
         public string? Mount { get; set; }
+        public string? AmmoPool { get; set; }
+        public int AmmoCost { get; set; } = 1;
         public bool Capture { get; set; }
         public bool Build { get; set; }
         public bool Harvest { get; set; }
@@ -132,6 +134,8 @@ public sealed partial class UnitCatalog
                 (action.Recon is not null ? 1 : 0) + (action.Submerge is not null ? 1 : 0) +
                 (action.ActiveSonar ? 1 : 0) + (action.Deploy is not null ? 1 : 0);
             if (string.IsNullOrWhiteSpace(name) || kinds != 1) throw new ArgumentException("An action requires exactly one kind.");
+            if ((action.AmmoPool is not null || action.AmmoCost != 1) && action.Recon is null && action.Submerge is null && !action.ActiveSonar)
+                throw new ArgumentException("Only instant abilities use AmmoPool directly. Configure weapon costs on the mount.");
             if (action.SubmergeTicks.HasValue && action.Submerge is null) throw new ArgumentException("SubmergeTicks requires Submerge.");
             if (action.Unit is null && (action.OnSite || action.InitialHealthPercent is not null)) throw new ArgumentException("OnSite and InitialHealthPercent require a construction product.");
             if (action.Capture || action.Build || action.Harvest)
@@ -152,7 +156,7 @@ public sealed partial class UnitCatalog
                 if (action.AutoCast || action.Queue is not null || action.Ticks is not null || action.Cost is not null || action.PlacementRadius is not null)
                     throw new ArgumentException("Recon requires explicit activation and cannot specify production settings.");
                 abilities.Add(new(name, "", GroundTarget: true, Kind: AbilityKind.Recon, Range: recon.Radius,
-                    DurationTicks: recon.DurationTicks, CooldownTicks: recon.CooldownTicks));
+                    DurationTicks: recon.DurationTicks, CooldownTicks: recon.CooldownTicks, AmmoPool: action.AmmoPool, AmmoCost: action.AmmoCost));
             }
             if (action.Submerge is { } terrain)
             {
@@ -160,14 +164,14 @@ public sealed partial class UnitCatalog
                     action.Ticks is not null || action.Cost is not null || action.PlacementRadius is not null)
                     throw new ArgumentException("Submerge requires a terrain catalog and takes no targets.");
                 abilities.Add(new(name, "", Kind: AbilityKind.Submerge, DurationTicks: action.SubmergeTicks ?? 24,
-                    SubmergeTerrain: locomotion.TerrainIndex(terrain)));
+                    SubmergeTerrain: locomotion.TerrainIndex(terrain), AmmoPool: action.AmmoPool, AmmoCost: action.AmmoCost));
             }
             if (action.ActiveSonar)
             {
                 if (action.GroundTarget || action.AutoCast || action.Queue is not null || action.Ticks is not null ||
                     action.Cost is not null || action.PlacementRadius is not null)
                     throw new ArgumentException("Active sonar takes no targets or production settings.");
-                abilities.Add(new(name, "", Kind: AbilityKind.ActiveSonar));
+                abilities.Add(new(name, "", Kind: AbilityKind.ActiveSonar, AmmoPool: action.AmmoPool, AmmoCost: action.AmmoCost));
             }
             if (action.Deploy is { } deploy)
             {

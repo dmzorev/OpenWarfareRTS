@@ -93,12 +93,13 @@ public partial class Sandbox
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             if (_capturePath is not null && DisplayServer.GetName() != "headless")
             {
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                 using var screenshot = GetViewport().GetTexture().GetImage();
                 int blue = TeamPixels(screenshot, poses.Single(p => p.Id.Value == 5), true);
                 int red = TeamPixels(screenshot, poses.Single(p => p.Id.Value == 10), false);
-                if (blue < 8 || red < 8) throw new InvalidOperationException($"Team recoloring is missing: blue={blue}, red={red}.");
                 var path = Path.GetFullPath(_capturePath); Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 if (screenshot.SavePng(path) != Error.Ok) throw new IOException("Failed to save presentation screenshot.");
+                if (blue < 8 || red < 8) throw new InvalidOperationException($"Team recoloring is missing: blue={blue}, red={red}.");
                 await CaptureWalking(poses, tickRate);
             }
             await VerifyCombatPresentation();
@@ -165,8 +166,7 @@ public partial class Sandbox
             double time = 1 + i * tickRate / 8.0;
             long tick = (long)time;
             _sprites!.Apply(walkers, (float)(time - tick), tick, tickRate);
-            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             using var image = GetViewport().GetTexture().GetImage();
             if (image.SavePng(Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path) + $"-walk-{i}.png")) != Error.Ok)
                 throw new IOException("Failed to capture walking preview.");
@@ -337,13 +337,16 @@ public partial class Sandbox
     }
     private int TeamPixels(Image image, EntityPose pose, bool blue)
     {
-        var pixel = _camera!.UnprojectPosition(new(pose.Current.X / 1024f, 0, pose.Current.Y / 1024f));
+        // Unprojection gives logical viewport coordinates. The capture uses physical pixels.
+        var viewport = GetViewport().GetVisibleRect();
+        var point = _camera!.UnprojectPosition(new(pose.Current.X / 1024f, 0, pose.Current.Y / 1024f));
+        var pixel = (point - viewport.Position) / viewport.Size * new Vector2(image.GetWidth(), image.GetHeight());
         int count = 0;
         for (int y = Math.Max(0, (int)pixel.Y - 35); y < Math.Min(image.GetHeight(), (int)pixel.Y + 35); y++)
             for (int x = Math.Max(0, (int)pixel.X - 35); x < Math.Min(image.GetWidth(), (int)pixel.X + 35); x++)
             {
                 var color = image.GetPixel(x, y);
-                if (blue ? color.B > 0.3f && color.B > color.R * 1.8f : color.R > 0.3f && color.R > color.B * 1.8f) count++;
+                if (blue ? color.B > 0.3f && color.B > color.R * 1.8f : color.R > 0.3f && color.R > Math.Max(color.G, color.B) * 1.8f) count++;
             }
         return count;
     }

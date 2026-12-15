@@ -133,11 +133,11 @@ public partial class Sandbox
             }
             if (_actionsCheck == 8 && tick >= 299)
             {
-                Check(_storedPoses.Count == 7 && _loadedTransports.Count == 2, "Contextual right click did not board the passengers");
+                Check(_transport.Passengers.Count == 7 && _transport.Carriers.Count() == 2, "Contextual right click did not board the passengers");
                 Check(!_actionButtons.ContainsKey(UnitActionKind.Enter), "Enter still occupies a command slot");
-                SelectTypes(_loadedTransports.Select(id => id.Value).ToArray());
+                SelectTypes(_transport.Carriers.Select(id => id.Value).ToArray());
                 var tile = CargoTile("×4");
-                Check(_storedRow!.GetChildren().Select(column => column.GetChildCount()).SequenceEqual([3, 1]) &&
+                Check(_cargoPanel!.Row.GetChildren().Select(column => column.GetChildCount()).SequenceEqual([3, 1]) &&
                     tile.CustomMinimumSize.X == tile.CustomMinimumSize.Y,
                     "Four passenger types did not use three squares in the first column and one in the second");
                 Check(_quickOrders[UnitActionKind.UnloadAt].Button.GetParent() == _customRow && _quickOrders[UnitActionKind.UnloadAt].Button.Visible &&
@@ -149,14 +149,14 @@ public partial class Sandbox
             }
             if (_actionsCheck == 9 && tick >= 300)
             {
-                Check(_storedPoses.Count == 6 && _loadedTransports.Count == 2, "Left click did not unload just one passenger");
+                Check(_transport.Passengers.Count == 6 && _transport.Carriers.Count() == 2, "Left click did not unload just one passenger");
                 CargoTile("×3").EmitSignal(Control.SignalName.GuiInput,
                     new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Right });
                 _actionsCheck = 10; Steps(1); return;
             }
             if (_actionsCheck == 10 && tick >= 301)
             {
-                Check(_storedPoses.Count == 3 && _storedPoses.All(p => _catalog!.Units[p.UnitType].Id != "rifleman"),
+                Check(_transport.Passengers.Count == 3 && _transport.Passengers.All(p => _catalog!.Units[p.UnitType].Id != "rifleman"),
                     "Right click did not unload only the chosen type across both carriers");
                 _quickOrders[UnitActionKind.UnloadAt].Button.EmitSignal(Control.SignalName.GuiInput,
                     new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Left, DoubleClick = true });
@@ -164,7 +164,7 @@ public partial class Sandbox
             }
             if (_actionsCheck == 11 && tick >= 302)
             {
-                Check(_storedPoses.Count == 0 && !_storedScroll!.Visible && !_quickOrders[UnitActionKind.UnloadAt].Button.Visible,
+                Check(_transport.Passengers.Count == 0 && !_cargoPanel!.Scroll.Visible && !_quickOrders[UnitActionKind.UnloadAt].Button.Visible,
                     "Empty carriers did not hide the cargo strip and unloading button");
                 SelectTypes(3);
                 UpdateCommandPanel(lease);
@@ -258,7 +258,7 @@ public partial class Sandbox
                 if (i == 0) _session.Submit(CommandKind.Spawn, site with { Y = site.Y - 768 }, unitType: engineer, owner: 1);
             }
         }
-        Button CargoTile(string badge) => _storedRow!.GetChildren().SelectMany(column => column.GetChildren()).OfType<Button>()
+        Button CargoTile(string badge) => _cargoPanel!.Row.GetChildren().SelectMany(column => column.GetChildren()).OfType<Button>()
             .Single(button => button.GetChildren().OfType<Label>().Any(label => label.Text == badge));
         void SelectTypes(params uint[] ids) { _selection.Change(ids.Select(id => new EntityId(id)), OpenWarfareRTS.Godot.Controls.SelectionChange.Replace); RefreshSelection(); }
         void ClickAction(string action, bool right = false, bool shift = false) => (_customButtons.GetValueOrDefault(action) ?? ProductionButton(action)).EmitSignal(Control.SignalName.GuiInput,
