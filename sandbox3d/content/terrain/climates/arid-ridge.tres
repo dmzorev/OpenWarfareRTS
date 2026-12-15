@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="ClimateProfile" format=3]
+
+[ext_resource type="Script" path="res://ClimateProfile.cs" id="climate"]
+[ext_resource type="Resource" path="res://content/terrain/materials/arid-ridge.tres" id="appearance"]
+[ext_resource type="PackedScene" path="res://content/terrain/climates/RidgeLight.tscn" id="light"]
+
+[resource]
+script = ExtResource("climate")
+resource_name = "Засушливый хребет"
+Appearance = ExtResource("appearance")
+BaseMoisture = 0.14
+Lighting = ExtResource("light")

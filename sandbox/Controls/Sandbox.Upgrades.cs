@@ -108,7 +108,9 @@ public partial class Sandbox
         {
             if (binding?.Hidden == true) continue;
             string label = UpgradeButtonLabel(upgrade.Id);
-            var icon = binding?.Icon is { } path ? GD.Load<Texture2D>(path) : HudGlyph("action-upgrade");
+            var icon = binding?.Icon is { } path ? GD.Load<Texture2D>(path) :
+                ProductionTypes().Select(type => StateIcon(type, upgrade.Id)).FirstOrDefault(texture => texture is not null)
+                ?? HudGlyph("action-upgrade");
             var button = _terminal is null ? IconButton(label, icon, 120)
                 : CatalogueTile($"{label}\n{upgrade.Cost:N0}", icon);
             button.Pressed += () => ActivateUpgrade(upgrade);

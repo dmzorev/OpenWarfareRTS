@@ -23,6 +23,37 @@ heavy-gunner:
     ReloadTicks: 28
     WindupTicks: 10
     AnimationTicks: 15
+flamethrower:
+  Inherits: heavy-gunner
+  Weapon:
+    Range: 3328
+    AcquireRange: 4096
+    ScatterRadius: 0
+    SplashRadius: 832
+    Damage: 4
+    Versus: { Living: 160, Light: 90, Mechanical: 35, Building: 130 }
+
+# ConsoleFire taps the screen at 18/30 seconds, then recovers for 24 frames.
+exo-lance:
+  Weapon:
+    Projectile: Cannon
+    Trajectory: Arc
+    TrajectoryHeight: 128
+    Range: 7680
+    AcquireRange: 7680
+    Targets: [ground]
+    Speed: 640
+    WindupTicks: 15
+    AnimationTicks: 20
+    ReloadTicks: 40
+    Damage: 48
+    Versus: { Living: 35, Light: 130, Mechanical: 155, Building: 65 }
+exo-plasma:
+  Inherits: exo-lance
+  Weapon:
+    Damage: 52
+    SplashRadius: 1536
+    Versus: { Living: 150, Light: 65, Mechanical: 35, Building: 145 }
 rifleman-grenade:
   Weapon:
     Projectile: Grenade
@@ -130,3 +161,11 @@ headquarters-barrage:
     ReloadTicks: 560
     SplashRadius: 2304
     Damage: 72
+
+# Fire clip at 25 Hz. The three cues are at frames 10, 16 and 22 of 36 at 30 fps.
+rigger-carbine:
+  Inherits: rifleman
+  Weapon:
+    WindupTicks: 8
+    BurstIntervalTicks: 5
+    AnimationTicks: 12

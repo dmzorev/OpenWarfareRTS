@@ -1,5 +1,3 @@
-Match:
-  DefaultStartSet: start-sets/ridge-patrol.yaml
 SensorRanges:
   Radar: { Label: Радар, Color: "#73ff66bd" }
   Types:

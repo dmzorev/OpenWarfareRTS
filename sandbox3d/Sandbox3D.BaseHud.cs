@@ -135,7 +135,7 @@ public partial class Sandbox3D
     private void UpdateBaseMap(FrameExchange.FrameLease frame)
     {
         _minimap.UpdateFog(frame, _fogView?.Texture);
-        _minimap.UpdateMap(_baseMatch!.Grid, _baseCatalog.Locomotion!, frame.Poses, frame.Tick, _camera, frame.Contacts);
+        _minimap.UpdateMap(_bridgeGrid ?? _baseMatch!.Grid, _baseCatalog.Locomotion!, frame.Poses, frame.Tick, _camera, frame.Contacts);
         _overlay.UpdateRadarContacts(frame.Contacts, _camera, ViewRect, _identifiedInView);
         UpdateRadarModels();
     }
@@ -161,7 +161,7 @@ public partial class Sandbox3D
     private void SwitchSide()
     {
         if (_opponent is not null) return;
-        uint next = _player == 1 ? 2u : 1u;
+        uint next = _player < _baseMatch!.PlayerCount ? _player + 1 : 1;
         using var frame = _session?.Frames.AcquireLatest(ObservationViewer != 0 ? next : 0);
         if (frame is null) return;
         _player = next;

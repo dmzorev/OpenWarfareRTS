@@ -1,5 +1,6 @@
 howitzer:
   Inherits: tank
+  Movement: { Locomotor: wheeled }
   Health: { HP: 280, Armor: Light }
   Armaments:
     Mounts:
@@ -8,6 +9,7 @@ howitzer:
 
 mlrs:
   Inherits: tank
+  Movement: { Locomotor: wheeled }
   Health: { HP: 240, Armor: Light }
   Armaments:
     Mounts:
@@ -22,6 +24,7 @@ mlrs:
 
 tomahawk:
   Inherits: tank
+  Movement: { Locomotor: wheeled }
   Health: { HP: 180, Armor: Light }
   Armaments:
     Mounts:
@@ -30,6 +33,7 @@ tomahawk:
 
 scud:
   Inherits: tank
+  Movement: { Locomotor: wheeled }
   Health: { HP: 180, Armor: Light }
   Armaments:
     Mounts:

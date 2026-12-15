@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[sub_resource type="Environment" id="ridge_light"]
+resource_local_to_scene = true
+ambient_light_source = 2
+ambient_light_color = Color(0.8, 0.87, 1, 1)
+ambient_light_energy = 0.52
+reflected_light_source = 2
+
+[node name="RidgeSun" type="DirectionalLight3D"]
+rotation_degrees = Vector3(-34, -39, 0)
+light_color = Color(1, 0.93, 0.83, 1)
+light_energy = 1.16
+shadow_enabled = true
+shadow_bias = 0.055
+shadow_normal_bias = 0.22
+directional_shadow_max_distance = 68
+
+[node name="RidgeEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("ridge_light")

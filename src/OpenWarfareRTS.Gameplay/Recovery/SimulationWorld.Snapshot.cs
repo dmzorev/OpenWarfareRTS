@@ -163,9 +163,14 @@ public sealed partial class SimulationWorld
             {
                 var drive = _types[identity.Type].Locomotor.Drive;
                 var motion = entity.Get<MotionState>();
+                bool validManeuver = motion.Maneuver.Active && drive is { StartTurnRadius: > 0 } arc
+                    ? motion.Maneuver is { Current: { Distance: > 0, Turn: -1 or 1 }, BlockedTicks: 0 } &&
+                        motion.Maneuver.Next == default && motion.Maneuver.Last == default &&
+                        motion.Maneuver.Current.Distance <= (arc.ArcOnCourseChange ? DriveLeg.MaximumArcDistance : DriveLeg.MaximumDistance)
+                    : motion.Maneuver.IsValid && (!motion.Maneuver.Active || drive?.ReverseSpeed > 0);
                 if (motion.DriveSpeed < -(drive?.ReverseSpeed ?? 0) || motion.DriveSpeed > (drive?.ForwardSpeed ?? 0) ||
                     motion.DriveBackoff < 0 || motion.DriveBackoff > (drive?.ReverseApproachDistance ?? 0) ||
-                    !motion.Maneuver.IsValid || motion.Maneuver.Active && !(drive?.ReverseSpeed > 0))
+                    !validManeuver)
                     throw new InvalidDataException("Invalid drive state.");
             }
             a.Component<PresentationState>(entity); a.Component<OwnershipState>(entity); a.Component<ProducerState>(entity);

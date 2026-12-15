@@ -1,0 +1,103 @@
+[gd_resource type="SpriteFrames" load_steps=18 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/units/isometric/bastion-turret.png" id="sheet"]
+
+[sub_resource type="AtlasTexture" id="f0"]
+atlas = ExtResource("sheet")
+region = Rect2(0, 0, 400, 400)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="f1"]
+atlas = ExtResource("sheet")
+region = Rect2(400, 0, 400, 400)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="f2"]
+atlas = ExtResource("sheet")
+region = Rect2(800, 0, 400, 400)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="f3"]
+atlas = ExtResource("sheet")
+region = Rect2(1200, 0, 400, 400)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="f4"]
+atlas = ExtResource("sheet")
+region = Rect2(0, 400, 400, 400)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="f5"]
+atlas = ExtResource("sheet")
+region = Rect2(400, 400, 400, 400)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="f6"]
+atlas = ExtResource("sheet")
+region = Rect2(800, 400, 400, 400)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="f7"]
+atlas = ExtResource("sheet")
+region = Rect2(1200, 400, 400, 400)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="f8"]
+atlas = ExtResource("sheet")
+region = Rect2(0, 800, 400, 400)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="f9"]
+atlas = ExtResource("sheet")
+region = Rect2(400, 800, 400, 400)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="f10"]
+atlas = ExtResource("sheet")
+region = Rect2(800, 800, 400, 400)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="f11"]
+atlas = ExtResource("sheet")
+region = Rect2(1200, 800, 400, 400)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="f12"]
+atlas = ExtResource("sheet")
+region = Rect2(0, 1200, 400, 400)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="f13"]
+atlas = ExtResource("sheet")
+region = Rect2(400, 1200, 400, 400)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="f14"]
+atlas = ExtResource("sheet")
+region = Rect2(800, 1200, 400, 400)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="f15"]
+atlas = ExtResource("sheet")
+region = Rect2(1200, 1200, 400, 400)
+filter_clip = true
+
+[resource]
+animations = [
+{"frames": [{"duration": 1.0, "texture": SubResource("f0")}], "loop": true, "name": &"stand-0", "speed": 1.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("f1")}], "loop": true, "name": &"stand-1", "speed": 1.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("f2")}], "loop": true, "name": &"stand-2", "speed": 1.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("f3")}], "loop": true, "name": &"stand-3", "speed": 1.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("f4")}], "loop": true, "name": &"stand-4", "speed": 1.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("f5")}], "loop": true, "name": &"stand-5", "speed": 1.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("f6")}], "loop": true, "name": &"stand-6", "speed": 1.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("f7")}], "loop": true, "name": &"stand-7", "speed": 1.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("f8")}], "loop": true, "name": &"stand-8", "speed": 1.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("f9")}], "loop": true, "name": &"stand-9", "speed": 1.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("f10")}], "loop": true, "name": &"stand-10", "speed": 1.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("f11")}], "loop": true, "name": &"stand-11", "speed": 1.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("f12")}], "loop": true, "name": &"stand-12", "speed": 1.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("f13")}], "loop": true, "name": &"stand-13", "speed": 1.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("f14")}], "loop": true, "name": &"stand-14", "speed": 1.0},
+{"frames": [{"duration": 1.0, "texture": SubResource("f15")}], "loop": true, "name": &"stand-15", "speed": 1.0}
+]

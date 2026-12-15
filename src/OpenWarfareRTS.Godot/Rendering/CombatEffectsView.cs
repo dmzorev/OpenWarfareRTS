@@ -18,7 +18,7 @@ public sealed partial class CombatEffectsView
     private readonly BattleTracesView _battleTraces;
     private readonly ColoredMeshBatch? _bubbles;
     private readonly Dictionary<EntityId, EntityPose> _workSources = [];
-    private readonly Dictionary<string, (ColoredMeshBatch Batch, float Aspect)> _projectileSprites = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (ColoredMeshBatch Batch, float Aspect, bool Radial)> _projectileSprites = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (ColoredMeshBatch Batch, float HalfLength)> _projectileModels = new(StringComparer.Ordinal);
     private readonly ColoredMeshBatch _rounds = new(new SphereMesh { Radius = 0.5f, Height = 1, RadialSegments = 8, Rings = 4 }, "Projectiles");
     private readonly ColoredMeshBatch _beams = new(new BoxMesh { Size = Vector3.One }, "Tracers");
@@ -64,8 +64,17 @@ public sealed partial class CombatEffectsView
                 AlbedoTexture = texture, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled
             };
-            var batch = new ColoredMeshBatch(new PlaneMesh { Size = Vector2.One }, "ProjectileSprites", material);
-            _projectileSprites.Add(path, (batch, (float)texture.GetWidth() / texture.GetHeight()));
+            // Radial effects must stay round even in a steep dive or along the camera axis.
+            bool radial = texture is GradientTexture2D { Fill: GradientTexture2D.FillEnum.Radial };
+            if (radial)
+            {
+                material.BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled;
+                material.BillboardKeepScale = true;
+            }
+            PlaneMesh plane = radial ? new QuadMesh() : new PlaneMesh();
+            plane.Size = Vector2.One;
+            var batch = new ColoredMeshBatch(plane, "ProjectileSprites", material);
+            _projectileSprites.Add(path, (batch, (float)texture.GetWidth() / texture.GetHeight(), radial));
             Node.AddChild(batch.Node);
         }
         if (_projectileModels.Count > 0)
@@ -224,6 +233,8 @@ public sealed partial class CombatEffectsView
             }
             else if (style.ProjectileModel is not null || style.ProjectileTexture is not null) ProjectileVisual(style, point, forward, eye);
             else _rounds.Add(point, new(size, size, handThrown ? size : size * 1.7f), PitchBasis(forward, eye), Color(style.Color));
+            if (style.ProjectileEffects is { Plasma: true })
+                _firingEffects!.DrawPlasmaTrail(point, current - previous, time - shot.Departure.Tick - 1, style, eye);
             if (style.BubbleTrail)
             {
                 if (emitTrail) EmitBubbles(previous, current, forward, size, shot.Id, tick);
@@ -277,6 +288,7 @@ public sealed partial class CombatEffectsView
                     LaunchAnimation(value.UnitType, value.Mount)?.LaunchLocal is not null)
                     continue;
                 var sourcePoint = value.SourcePosition;
+                if (weapon.Effect == WeaponEffect.Repair && _units.Presentations[value.UnitType].Model == "rigger") continue;
                 if (weapon.Effect == WeaponEffect.Repair && observation is not null)
                 {
                     if (!sourcesLoaded)

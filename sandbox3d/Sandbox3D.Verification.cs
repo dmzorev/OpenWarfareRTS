@@ -3,6 +3,7 @@ using Godot;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Combat;
+using OpenWarfareRTS.Core.Geometry;
 using OpenWarfareRTS.Core.Navigation;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Presentation;
@@ -24,6 +25,40 @@ public partial class Sandbox3D
     private WorldPosition _secondStart, _groupFirstGoal, _groupSecondGoal;
     private bool _climbed, _descended, _reachedFirstGoal;
     private bool _rocketRan, _rocketAimed;
+
+    private void VerifyActorDimensions(UnitCatalog catalog)
+    {
+        for (int i = 0; i < _models.Length; i++)
+        {
+            var model = _models[i];
+            if (model.Building is not null) continue;
+            var id = catalog.Presentations[i].Model ?? catalog.Units[i].Id;
+            var target = ActorDimensions.For(id);
+            var visual = model.CreateVisual();
+            try
+            {
+                var size = ActorDimensions.Measure(visual).Size;
+                Check(visual.Scale.IsEqualApprox(Vector3.One) && Mathf.Abs(size[(int)target.Axis] - target.Cells) < .001f,
+                    $"{id}: expected {target}, got {size} at {visual.Scale}.");
+                if (model.ModularVehicle)
+                {
+                    int radius = Mathf.RoundToInt(size.X * CellSize * .5f);
+                    Check(catalog.Units[i].Body == BodyShape.Circle(radius),
+                        $"{catalog.Units[i].Id}: chassis width {size.X} requires radius {radius}, got {catalog.Units[i].Body}.");
+                }
+                if (model.LoadedScene is not { } loaded) continue;
+                var truck = loaded.Instantiate<Node3D>();
+                try
+                {
+                    var full = ActorDimensions.Measure(truck).Size;
+                    Check(Mathf.Abs(full.X - size.X) < .001f && Mathf.Abs(full.Z - size.Z) < .001f,
+                        $"Truck dimensions changed with cargo: {size} to {full}.");
+                }
+                finally { truck.Free(); }
+            }
+            finally { visual.Free(); }
+        }
+    }
 
     private void VerifySmallArms(UnitCatalog catalog, string unitId, int burst)
     {
@@ -82,10 +117,107 @@ public partial class Sandbox3D
         }
     }
 
+    private void VerifyTurretOperators()
+    {
+        using var world = _scenario.CreateTurretWorld();
+        var commands = TerrainScenario.TurretCommands.ToLookup(c => c.Tick);
+        var frames = new FrameExchange();
+        var views = new Dictionary<EntityId, ActorView>();
+        var fired = new HashSet<string>();
+        var running = new HashSet<EntityId>();
+        var audio = new CombatAudio(_orderCatalog, (unit, mount) => _weaponEffects[unit][mount].Style);
+        AddChild(audio.Node);
+        var voices = audio.Node.GetChildren().OfType<AudioStreamPlayer2D>().ToArray();
+        var trails = _firingEffects.Node.GetNode<MultiMeshInstance3D>("PlasmaTrails").Multimesh;
+        var bursts = _firingEffects.Node.GetNode<MultiMeshInstance3D>("PlasmaImpacts").Multimesh;
+        bool sawTrail = false, sawImpact = false;
+        try
+        {
+            for (int tick = 1; tick <= 158; tick++)
+            {
+                world.Step(commands[tick].ToArray());
+                Check(frames.TryPublish(world), "Could not publish operator frame.");
+                using var frame = frames.AcquireLatest()!;
+                foreach (var pose in frame.Poses)
+                {
+                    var model = _models[pose.UnitType];
+                    if (!views.TryGetValue(pose.Id, out var view))
+                    {
+                        views.Add(pose.Id, view = new ActorView(model, pose.UnitType));
+                        AddChild(view.Node);
+                    }
+                    var channel = model.ActiveChannel(pose, frame.Weapons);
+                    view.Apply(pose, 0, _terrain, tick, channel, frame.TickRate);
+                    var pack = view.Pack!;
+                    string expected = pose.Id.Value == 2 && tick >= 60 ? "exo-plasma" : "exo-lance";
+                    Check(pack.Model.Mount.Weapon.Id == expected, $"Unexpected pack at tick {tick}.");
+                    var player = view.Visual.GetNode<AnimationPlayer>("AnimationPlayer");
+                    if (player.AssignedAnimation == model.Run) running.Add(pose.Id);
+                    foreach (var e in world.Events)
+                    {
+                        if (e.Entity != pose.Id || e.Kind != WorldEventKind.WeaponFired) continue;
+                        Check(e.Mount == channel.Mount && pack.ReleaseTick == tick &&
+                            player.AssignedAnimation == "ConsoleFire" && Math.Abs(player.CurrentAnimationPosition - 0.6) < 0.001,
+                            "Release and console tap must agree.");
+                        var tip = (Node3D)pack.Root.FindChild("Flash", true, false);
+                        Check((tip.GlobalPosition - view.Node.GlobalPosition).DistanceTo(pack.ReleaseOffset) < 0.002f &&
+                            Math.Abs(view.Node.Basis.Z.Dot(tip.GlobalBasis.Z.Normalized())) < 0.99f,
+                            "Muzzle must track the independently turned pack.");
+                        fired.Add(expected);
+                    }
+                }
+                audio.BeginFrame(_camera, ViewRect, tick, frame.TickRate);
+                bool hit = false;
+                foreach (var e in world.Events)
+                {
+                    AcceptFiringEvent(e);
+                    audio.Accept(e);
+                    hit |= e.Kind == WorldEventKind.ProjectileImpact && e.Entity.Value == 2;
+                }
+                audio.FinishFrame(frame.Projectiles);
+                UpdateFiringEffects(frame, 0.5f);
+                if (frame.Projectiles.Length == 2)
+                {
+                    Check(trails.VisibleInstanceCount == 1, "Only the plasma shot should glow.");
+                    sawTrail = true;
+                }
+                if (hit)
+                {
+                    Check(bursts.VisibleInstanceCount == 1 && trails.VisibleInstanceCount == 0 &&
+                        voices.Count(v => v.Playing && v.Stream.ResourceName == "PlasmaImpact") == 1 &&
+                        !voices.Any(v => v.Playing && v.Stream.ResourceName == "Blast"), "Unexpected plasma impact or sound.");
+                    sawImpact = true;
+                }
+            }
+            Check(sawTrail && sawImpact && bursts.VisibleInstanceCount == 0 && trails.VisibleInstanceCount == 0,
+                "The plasma trail and impact must both play and expire.");
+            Check(fired.Count == 2 && running.Count == 2, "Expected two running operators and both turret variants.");
+            GD.Print("Sandbox3D turrets: PASS upgrade, aim, run, tap, launch, plasma trail, impact and audio.");
+        }
+        finally
+        {
+            audio.Node.Free();
+            _firingEvents.Clear();
+            _battleTraces.Clear();
+            foreach (var view in views.Values) view.Node.Free();
+        }
+    }
+
     private void VerifyGunners()
     {
-        using var world = _scenario.CreateGunnerWorld();
-        var commands = TerrainScenario.GunnerCommands.ToLookup(c => c.Tick);
+        VerifyHeavyFire("heavy-gunner", TerrainScenario.GunnerCommands);
+        VerifyHeavyFire("flamethrower", [
+            TerrainScenario.GunnerCommands[0],
+            new(65, 0, 2, CommandKind.ForceFire, new(1), new(10 * CellSize, 6 * CellSize))
+        ]);
+        VerifyGunnerAudio();
+        GD.Print("Sandbox3D heavy infantry: both GLBs, scaled sockets, run, idle/rest, burst, canceled windup and target loss.");
+    }
+
+    private void VerifyHeavyFire(string model, WorldCommand[] orders)
+    {
+        using var world = _scenario.CreateGunnerWorld(model);
+        var commands = orders.ToLookup(c => c.Tick);
         var frames = new FrameExchange();
         var impacts = new HashSet<WorldPosition>();
         int shots = 0;
@@ -116,6 +248,11 @@ public partial class Sandbox3D
                     Check(player.AssignedAnimation == "HeavyFire" && actor.GunnerFlash.HasValue &&
                         Math.Abs(player.CurrentAnimationPosition - (0.4 + shots * 0.08)) < 0.001,
                         $"Gunner cue {shots} at tick {tick} disagrees with {player.CurrentAnimationPosition}.");
+                    // Independent reference from the first GLB firing pose, in fractions of actor height.
+                    var local = actor.Node.ToLocal(actor.GunnerFlash!.Value) / actor.Model.Height;
+                    var first = model == "heavy-gunner" ? new Vector3(-.329f, .563f, .610f) : new Vector3(-.326f, .549f, .521f);
+                    Check(local.DistanceTo(first) < (shots == 0 ? .035f : .16f),
+                        $"{model}: socket outside scaled pose at shot {shots}: {local}.");
                     shots++;
                     impacts.Add(e.Position);
                 }
@@ -127,9 +264,8 @@ public partial class Sandbox3D
                         $"Idle variant mismatch at {seconds}s.");
                 }
             }
-            Check(ran && shots == 26 && impacts.Count > 10, "Expected a run and a scattered 26-shot burst.");
-            VerifyGunnerAudio();
-            GD.Print("Sandbox3D gunner: GLB, run, idle/rest, stable facing, 26 shots, skipped frames, canceled windup, stop and target loss.");
+            Check(ran && shots == 26 && (model == "heavy-gunner" ? impacts.Count > 10 : impacts.Count == 1),
+                $"{model}: unexpected run or burst ({shots} shots, {impacts.Count} endpoints).");
         }
         finally
         {
@@ -696,6 +832,9 @@ public partial class Sandbox3D
             world.Step();
         }
         Check(world.Tick < 180, "The howitzer could not reach the east slope.");
+        // The western edge of a smaller body sits less than half a cell uphill.
+        int radius = _orderCatalog.Units[ActorPose(poses, howitzer).UnitType].Body.HalfWidth;
+        int uphill = grid.SurfaceElevationAt(slope with { X = slope.X - radius });
         var aim = _scenario.RidgeTarget;
         world.Step([new(world.Tick + 1, 1, 2, CommandKind.ForceFire, howitzer, aim)]);
         bool firedFromSlope = false;
@@ -708,8 +847,8 @@ public partial class Sandbox3D
                 if (e.Kind == WorldEventKind.WeaponFired)
                 {
                     int localSurface = grid.SurfaceElevationAt(e.SourcePosition);
-                    Check(localSurface > slope.Elevation + 128 && e.SourcePosition.Elevation >= localSurface + 128,
-                        "The howitzer muzzle must clear the uphill edge of its hull.");
+                    Check(uphill > slope.Elevation && localSurface >= uphill - 1 && e.SourcePosition.Elevation >= localSurface + 128,
+                        $"Expected clearance on the uphill edge: center {slope.Elevation}, edge {uphill}, ground {localSurface}, source {e.SourcePosition}.");
                     firedFromSlope = true;
                 }
                 if (e.Kind == WorldEventKind.ProjectileImpact)

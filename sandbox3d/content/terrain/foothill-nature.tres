@@ -7,12 +7,22 @@
 shader = ExtResource("tuft")
 shader_parameter/green = Color(0.39, 0.53, 0.19, 1)
 shader_parameter/straw = Color(0.69, 0.59, 0.31, 1)
+shader_parameter/seed_head = Color(0.83, 0.71, 0.43, 1)
+shader_parameter/foliage = Color(0.27, 0.45, 0.19, 1)
+shader_parameter/blossom = Color(0.95, 0.87, 0.68, 1)
+shader_parameter/heather = Color(0.69, 0.57, 0.82, 1)
 
 [resource]
 script = ExtResource("nature")
 Seed = 347
 GrassMaterial = SubResource("grass")
 Meadow = PackedStringArray("ground")
-GrassDensity = 1.35
+GrassDensity = 1.15
+DryStemDensity = 0.85
+HerbDensity = 0.8
+ShrubDensity = 1.15
+TreeDensity = 1.0
+LitterDensity = 1.0
+DeadwoodDensity = 1.0
 StoneDensity = 1.0
 OutcropDensity = 1.0

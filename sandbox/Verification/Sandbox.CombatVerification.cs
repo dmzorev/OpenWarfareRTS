@@ -92,9 +92,14 @@ public partial class Sandbox
                 }
             }
             if (!firedMain || !firedRocket || !repaired || !exploded) throw new InvalidOperationException($"Combat presentation scenario incomplete: {firedMain}/{firedRocket}/{repaired}/{exploded}.");
-            int gunner = Type("heavy-gunner");
-            if (gunner >= 0)
-                await VerifyGunnerSprites(gunner);
+            foreach (string id in new[] { "heavy-gunner", "flamethrower" })
+            {
+                int gunner = Type(id);
+                if (gunner >= 0) await VerifyGunnerSprites(gunner, id);
+            }
+            if (Type("rigger") >= 0) VerifyRiggerSprites();
+            int trooper = Type("turret-operator");
+            if (trooper >= 0) await VerifyTurretSprites(trooper);
             GD.Print("OPENRTS_COMBAT_PRESENTATION:PASS independent weapons, batched projectile sprites, impacts and repair action/cursor");
         }
         finally
@@ -105,10 +110,147 @@ public partial class Sandbox
         }
     }
 
-    private async Task VerifyGunnerSprites(int gunner)
+    private async Task VerifyTurretSprites(int type)
+    {
+        const int cell = WorldPosition.UnitsPerCell;
+        using var world = new SimulationWorld(_catalog!.Units, 32 * cell, 32 * cell, players: [new(1, "Test", 240)]);
+        var left = world.AddInitialUnit(type, new(15 * cell, 17 * cell), 1);
+        var right = world.AddInitialUnit(type, new(17 * cell, 15 * cell), 1);
+        world.Step([new WorldCommand(1, 0, 1, CommandKind.StartUpgrade, right, TargetEntity: right, Action: "plasma")]);
+        while (world.Tick < 65) world.Step();
+        var poses = new EntityPose[2];
+        var weapons = new WeaponPose[4];
+        _combatEffects!.Clear();
+        var layers = _sprites!.Node.GetChildren().OfType<MultiMeshInstance3D>()
+            .Where(n => n.Multimesh.Mesh is PlaneMesh { Material: ShaderMaterial }).ToArray();
+        var trails = _combatEffects.Node.GetNode<MultiMeshInstance3D>("FiringEffects/PlasmaTrails").Multimesh;
+        var bursts = _combatEffects.Node.GetNode<MultiMeshInstance3D>("FiringEffects/PlasmaImpacts").Multimesh;
+        bool sawGesture = false, sawBothShots = false;
+        int impactTick = -1;
+        world.CopyPoses(poses);
+        VerifyExosuitPortraits(poses[0], poses[1]);
+        var projectiles = _combatEffects.Node.GetChildren().OfType<MultiMeshInstance3D>()
+            .Select(node => node.Multimesh)
+            .Where(mesh => mesh.Mesh is PlaneMesh && mesh.Mesh.SurfaceGetMaterial(0) is StandardMaterial3D { AlbedoTexture: not null })
+            .ToArray();
+        for (int tick = 66; tick <= 130; tick++)
+        {
+            world.Step(tick == 66
+                ? [new WorldCommand(66, 0, 2, CommandKind.ForceFire, left, new(15 * cell, 22 * cell)),
+                   new WorldCommand(66, 0, 3, CommandKind.ForceFire, right, new(17 * cell, 20 * cell))]
+                : []);
+            world.CopyPoses(poses);
+            world.CopyWeaponPoses(weapons);
+            _sprites.Apply(poses, 0, tick, world.TickRate, weapons);
+            foreach (var e in world.Events)
+            {
+                _combatEffects.Accept(e);
+                if (e.Kind == WorldEventKind.ProjectileImpact && e.Entity == right) impactTick = tick;
+            }
+            var shots = new ProjectilePose[world.ProjectileCount];
+            world.CopyProjectilePoses(shots);
+            _combatEffects.Apply(shots, 0.5f, tick, actors: poses, weapons: weapons, cameraBack: _camera!.Basis.Z);
+            if (tick == impactTick && (trails.VisibleInstanceCount != 0 || bursts.VisibleInstanceCount != 1))
+                throw new InvalidOperationException("The plasma trail must give way to a single pulse on impact.");
+            if (impactTick >= 0 && tick == impactTick + 3 && _capturePath is not null && DisplayServer.GetName() != "headless")
+            {
+                _camera.Position = new Vector3(16, 0, 20) + _camera.Basis.Z * 32;
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                using var picture = GetViewport().GetTexture().GetImage();
+                var file = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_capturePath))!, "turret-impacts.png");
+                if (picture.SavePng(file) != Error.Ok) throw new IOException("Impact capture failed.");
+            }
+            if (!sawBothShots && shots.Length == 2)
+            {
+                if (trails.VisibleInstanceCount != 1) throw new InvalidOperationException("Only plasma should leave a light trail.");
+                var visible = projectiles.Where(m => m.VisibleInstanceCount == 1)
+                    .Select(m => (StandardMaterial3D)m.Mesh.SurfaceGetMaterial(0)).ToArray();
+                if (!visible.Any(m => m.AlbedoTexture.ResourcePath.EndsWith("/cannon-shell.png", StringComparison.Ordinal)) ||
+                    !visible.Any(m => m.AlbedoTexture is GradientTexture2D { Fill: GradientTexture2D.FillEnum.Radial } &&
+                        m.BillboardMode == BaseMaterial3D.BillboardModeEnum.Enabled))
+                    throw new InvalidOperationException("Expected a standard shell and a separate camera-facing plasma orb.");
+                if (shots.All(s => tick >= s.Departure.Tick + 3))
+                {
+                    sawBothShots = true;
+                    if (_capturePath is not null && DisplayServer.GetName() != "headless")
+                    {
+                        _camera.Size = 5;
+                        _camera.Position = new Vector3(16, 0, 17) + _camera.Basis.Z * 32;
+                        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                        using var picture = GetViewport().GetTexture().GetImage();
+                        var file = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_capturePath))!, "turret-shots.png");
+                        if (picture.SavePng(file) != Error.Ok) throw new IOException("Turret shot capture failed.");
+                    }
+                }
+            }
+            if (sawGesture || !weapons.Any(w => w.Entity == left && w.WindupEndTick > tick) ||
+                !weapons.Any(w => w.Entity == right && w.WindupEndTick > tick)) continue;
+            if (weapons.Max(w => w.WindupEndTick) - tick > 3) continue;
+            sawGesture = true;
+            foreach (string part in new[] { "lance-body", "bastion-body", "lance-turret", "bastion-turret" })
+            {
+                var layer = layers.Single(n => n.Multimesh.VisibleInstanceCount == 1 &&
+                    ((ShaderMaterial)((PlaneMesh)n.Multimesh.Mesh).Material).GetShaderParameter("sprite_texture")
+                    .AsGodotObject() is Texture2D t && t.ResourcePath.EndsWith($"/{part}.png", StringComparison.Ordinal));
+                if (!part.EndsWith("-body", StringComparison.Ordinal)) continue;
+                var mat = (ShaderMaterial)((PlaneMesh)layer.Multimesh.Mesh).Material;
+                var uv = mat.GetShaderParameter("uv_rect").AsVector4();
+                int cellIndex = Mathf.RoundToInt(uv.Y * 12) * 16 + Mathf.RoundToInt(uv.X * 16);
+                if (cellIndex % 24 < 10) throw new InvalidOperationException($"Missing console gesture for {part} at {tick}: {cellIndex}, {uv}.");
+            }
+            if (_capturePath is null || DisplayServer.GetName() == "headless") continue;
+            _selectionRing!.Visible = false;
+            if (_label is not null) _label.Text = "Экзобойцы · турели";
+            _camera!.Size = 3;
+            _camera.Position = new Vector3(16, 0, 16) + _camera.Basis.Z * 32;
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            using var screenshot = GetViewport().GetTexture().GetImage();
+            string path = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_capturePath))!, "turrets.png");
+            if (screenshot.SavePng(path) != Error.Ok) throw new IOException("Turret capture failed.");
+        }
+        if (!sawGesture) throw new InvalidOperationException("The operators did not prepare together.");
+        if (!sawBothShots) throw new InvalidOperationException("Both turret projectiles must be visible in flight.");
+        if (impactTick < 0 || bursts.VisibleInstanceCount != 0 || trails.VisibleInstanceCount != 0)
+            throw new InvalidOperationException("Missing or lingering plasma impact.");
+        GD.Print("OPENRTS_TURRETS:PASS operator layers, portraits, shell, plasma trail and impact");
+    }
+
+    private void VerifyExosuitPortraits(EntityPose normal, EntityPose upgraded)
+    {
+        int gunner = _catalog!.Units.ToList().FindIndex(u => u.Id == "heavy-gunner");
+        var icons = new[] { UnitIcon(gunner), UnitPortrait(normal), UnitPortrait(upgraded) };
+        if (icons.Distinct().Count() != 3 || icons[1] != UnitIcon(normal.UnitType))
+            throw new InvalidOperationException("Production, base and upgraded portraits are inconsistent.");
+        foreach (var icon in icons)
+        {
+            using var image = icon?.GetImage();
+            if (image is null || image.IsEmpty() || image.GetUsedRect().Size.Y < image.GetHeight() / 2)
+                throw new InvalidOperationException("Missing or empty exosuit portrait.");
+        }
+    }
+
+    private void VerifyRiggerSprites()
+    {
+        var frames = _sprites!.Node.GetChildren().OfType<MultiMeshInstance3D>()
+            .Where(n => n.Multimesh.Mesh is PlaneMesh { Material: ShaderMaterial m } &&
+                m.GetShaderParameter("sprite_texture").AsGodotObject() is Texture2D texture &&
+                texture.ResourcePath.EndsWith("/rigger.png", StringComparison.Ordinal)).ToArray();
+        RiggerVerification.Check(_catalog!, "rigger", "site-power", _sprites.Node, (poses, channels, tick, rate) =>
+        {
+            _sprites.Apply(poses, 0, tick, rate, channels);
+            var active = frames.Single(n => n.Multimesh.VisibleInstanceCount == 1);
+            var material = (ShaderMaterial)((PlaneMesh)active.Multimesh.Mesh).Material;
+            var uv = material.GetShaderParameter("uv_rect").AsVector4();
+            int tile = Mathf.RoundToInt(uv.Y * 24) * 25 + Mathf.RoundToInt(uv.X * 25);
+            return tile switch { < 184 => "Idle/Move", < 328 => "Build", < 464 => "Weld", _ => "Scan" };
+        });
+    }
+
+    private async Task VerifyGunnerSprites(int gunner, string id)
     {
         const int cell = WorldPosition.UnitsPerCell;
         using var world = new SimulationWorld(_catalog!.Units, 32 * cell, 32 * cell);
+        bool flame = id == "flamethrower";
         var source = world.AddInitialUnit(gunner, new(16 * cell, 16 * cell), 1);
         _combatEffects!.Clear();
         var poses = new EntityPose[1];
@@ -117,11 +259,11 @@ public partial class Sandbox
         var frames = _sprites!.Node.GetChildren().OfType<MultiMeshInstance3D>()
             .Where(n => n.Multimesh.Mesh is PlaneMesh { Material: ShaderMaterial m } &&
                 m.GetShaderParameter("sprite_texture").AsGodotObject() is Texture2D texture &&
-                texture.ResourcePath.EndsWith("/heavy-gunner.png", StringComparison.Ordinal)).ToArray();
+                texture.ResourcePath.EndsWith($"/{id}.png", StringComparison.Ordinal)).ToArray();
         for (int tick = 1; tick <= 80; tick++)
         {
             world.Step(tick == 1
-                ? [new WorldCommand(1, 0, 1, CommandKind.ForceFire, source, new(16 * cell, 20 * cell))]
+                ? [new WorldCommand(1, 0, 1, CommandKind.ForceFire, source, new(16 * cell, (flame ? 19 : 20) * cell))]
                 : []);
             world.CopyPoses(poses);
             world.CopyWeaponPoses(weapons);
@@ -141,19 +283,23 @@ public partial class Sandbox
             if (channel.WindupEndTick > tick ? sample is < 10 or > 13 :
                 shooting ? sample is < 14 or > 39 : sample != 0)
                 throw new InvalidOperationException($"Unexpected gunner sprite {sample} at tick {tick}.");
+            if (tick == 23 && flame && _combatEffects.Node.GetNode<MultiMeshInstance3D>("FiringEffects/FlameStream").Multimesh.VisibleInstanceCount <= 0)
+                throw new InvalidOperationException("Missing isometric flame effect.");
             if (tick == 23 && _capturePath is not null && DisplayServer.GetName() != "headless")
             {
                 _selectionRing!.Visible = false;
-                if (_label is not null) _label.Text = "Пулемётчик · изометрия";
-                _camera!.Size = 3;
-                _camera.Position = new Vector3(16, 0, 16) + _camera.Basis.Z * 32;
+                if (_label is not null) _label.Text = flame ? "Огнемётчик · изометрия" : "Пулемётчик · изометрия";
+                _camera!.Size = flame ? 3.8f : 3;
+                _camera.Position = new Vector3(16, 0, flame ? 17 : 16) + _camera.Basis.Z * 32;
                 await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                 using var screenshot = GetViewport().GetTexture().GetImage();
-                string path = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_capturePath))!, "gunner.png");
+                string path = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_capturePath))!, flame ? "flamethrower.png" : "gunner.png");
                 if (screenshot.SavePng(path) != Error.Ok) throw new IOException("Gunner capture failed.");
             }
         }
-        if (count != 26) throw new InvalidOperationException($"Expected one gunner burst, got {count} shots.");
-        GD.Print("OPENRTS_GUNNER:PASS isometric windup, burst and return to idle");
+        if (count != 26) throw new InvalidOperationException($"Expected one {id} burst, got {count} shots.");
+        if (flame && _combatEffects.Node.GetNode<MultiMeshInstance3D>("FiringEffects/FlameStream").Multimesh.VisibleInstanceCount != 0)
+            throw new InvalidOperationException("Flame effect persisted beyond recovery.");
+        GD.Print($"OPENRTS_GUNNER:PASS {id} isometric windup, burst and return to idle");
     }
 }

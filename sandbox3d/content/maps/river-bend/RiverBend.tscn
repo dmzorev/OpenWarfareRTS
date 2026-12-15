@@ -1,0 +1,548 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Sandbox3DMapRoot.cs" id="map"]
+[ext_resource type="Script" path="res://addons/map_authoring/Shared/OpenRtsMapStart.cs" id="start"]
+[ext_resource type="Script" path="res://addons/map_authoring/Shared/OpenRtsMapObject.cs" id="object"]
+[ext_resource type="Resource" path="res://content/maps/river-bend/terrain.tres" id="terrain"]
+
+[ext_resource type="Resource" path="res://content/terrain/climates/temperate-foothills.tres" id="climate"]
+[ext_resource type="Resource" path="res://content/maps/river-bend/roads.tres" id="roads"]
+[ext_resource type="PackedScene" path="res://content/terrain/climates/RiverLight.tscn" id="light"]
+
+[node name="RiverBend" type="Node3D"]
+script = ExtResource("map")
+MapId = "river-bend"
+Size = Vector2i(160, 112)
+TerrainId = "ground"
+VisualId = "ground"
+TerrainData = ExtResource("terrain")
+Climate = ExtResource("climate")
+Lighting = ExtResource("light")
+DisableMoisture = true
+ErosionStrength = 0.0
+TerrainOcclusion = 0.0
+BackdropWidth = 14
+Roads = ExtResource("roads")
+Groves = Array[Rect2]([
+    Rect2(0.2, 12, 8, 7),
+    Rect2(5, 5, 11, 9),
+    Rect2(20, 6, 9, 10),
+    Rect2(32, 6, 11, 6),
+    Rect2(26, 16, 6, 7),
+    Rect2(20, 28, 8, 6),
+    Rect2(4, 30, 7, 10),
+    Rect2(3, 39, 9, 7),
+    Rect2(12, 37, 8, 6),
+    Rect2(7, 45, 7, 7),
+    Rect2(0.4, 50, 5, 10),
+    Rect2(9, 52, 10, 8),
+    Rect2(10, 59, 9, 10),
+    Rect2(2, 66, 8, 7),
+    Rect2(13, 69, 7, 9),
+    Rect2(22, 74, 7, 7),
+    Rect2(1, 82, 7, 9),
+    Rect2(5, 95, 9, 8),
+    Rect2(11, 103, 10, 8),
+    Rect2(26, 99, 10, 7),
+    Rect2(34, 101, 11, 9),
+    Rect2(44, 104, 11, 7),
+    Rect2(50, 4, 7, 7),
+    Rect2(55, 7, 7, 6),
+    Rect2(39, 21, 6, 8),
+    Rect2(43, 27, 6, 7),
+    Rect2(23, 33, 8, 6),
+    Rect2(28, 44, 6, 9),
+    Rect2(26, 58, 8, 6),
+    Rect2(37, 60, 8, 6),
+    Rect2(42, 45, 9, 6),
+    Rect2(48, 32, 8, 6),
+    Rect2(51, 45, 8, 6),
+    Rect2(57, 33, 9, 9),
+    Rect2(59, 42, 6, 6),
+    Rect2(49, 58, 7, 7),
+    Rect2(36, 74, 9, 7),
+    Rect2(43, 74, 7, 6),
+    Rect2(52, 76, 6, 8),
+    Rect2(37, 83, 7, 6),
+    Rect2(49, 99, 6, 7),
+    Rect2(50, 83, 6, 5),
+    Rect2(56, 97, 6, 6),
+    Rect2(151.8, 93, 8, 7),
+    Rect2(144, 98, 11, 9),
+    Rect2(131, 96, 9, 10),
+    Rect2(117, 100, 11, 6),
+    Rect2(128, 89, 6, 7),
+    Rect2(132, 78, 8, 6),
+    Rect2(149, 72, 7, 10),
+    Rect2(148, 66, 9, 7),
+    Rect2(140, 69, 8, 6),
+    Rect2(146, 60, 7, 7),
+    Rect2(154.6, 52, 5, 10),
+    Rect2(141, 52, 10, 8),
+    Rect2(141, 43, 9, 10),
+    Rect2(150, 39, 8, 7),
+    Rect2(140, 34, 7, 9),
+    Rect2(131, 31, 7, 7),
+    Rect2(152, 21, 7, 9),
+    Rect2(146, 9, 9, 8),
+    Rect2(139, 1, 10, 8),
+    Rect2(124, 6, 10, 7),
+    Rect2(115, 2, 11, 9),
+    Rect2(105, 1, 11, 7),
+    Rect2(103, 101, 7, 7),
+    Rect2(98, 99, 7, 6),
+    Rect2(115, 83, 6, 8),
+    Rect2(111, 78, 6, 7),
+    Rect2(129, 73, 8, 6),
+    Rect2(126, 59, 6, 9),
+    Rect2(126, 48, 8, 6),
+    Rect2(115, 46, 8, 6),
+    Rect2(109, 61, 9, 6),
+    Rect2(104, 74, 8, 6),
+    Rect2(101, 61, 8, 6),
+    Rect2(94, 70, 9, 9),
+    Rect2(95, 64, 6, 6),
+    Rect2(104, 47, 7, 7),
+    Rect2(115, 31, 9, 7),
+    Rect2(110, 32, 7, 6),
+    Rect2(102, 28, 6, 8),
+    Rect2(116, 23, 7, 6),
+    Rect2(105, 6, 6, 7),
+    Rect2(104, 24, 6, 5),
+    Rect2(98, 9, 6, 6)
+])
+ShowMatchSetup = true
+ContentManifest = "res://river.yaml"
+CompiledPath = "res://artifacts/maps/river-bend.ortmap.json"
+
+[node name="Nw" type="Node3D" parent="."]
+position = Vector3(14.5, 0, 24)
+script = ExtResource("start")
+StartId = "nw"
+
+[node name="NwMine" type="Node3D" parent="."]
+position = Vector3(9.5, 0, 20.5)
+script = ExtResource("object")
+ObjectId = "nw-mine"
+TypeId = "match-mine"
+Order = 0
+
+[node name="Sw" type="Node3D" parent="."]
+position = Vector3(14.5, 0, 88)
+script = ExtResource("start")
+StartId = "sw"
+
+[node name="SwMine" type="Node3D" parent="."]
+position = Vector3(9.5, 0, 84.5)
+script = ExtResource("object")
+ObjectId = "sw-mine"
+TypeId = "match-mine"
+Order = 1
+
+[node name="NwQuarry" type="Node3D" parent="."]
+position = Vector3(59.5, 0, 27.5)
+script = ExtResource("object")
+ObjectId = "nw-quarry"
+TypeId = "match-mine"
+Order = 2
+QuarterTurns = 2
+
+[node name="SwQuarry" type="Node3D" parent="."]
+position = Vector3(59.5, 0, 84.5)
+script = ExtResource("object")
+ObjectId = "sw-quarry"
+TypeId = "match-mine"
+Order = 3
+
+[node name="NwOil" type="Node3D" parent="."]
+position = Vector3(66.5, 0, 41.5)
+script = ExtResource("object")
+ObjectId = "nw-oil"
+TypeId = "match-oil-derrick"
+Order = 4
+
+[node name="SwOil" type="Node3D" parent="."]
+position = Vector3(47.5, 0, 70.5)
+script = ExtResource("object")
+ObjectId = "sw-oil"
+TypeId = "match-oil-derrick"
+Order = 5
+QuarterTurns = 2
+
+[node name="WestTunnel" type="Node3D" parent="."]
+position = Vector3(6, 0, 54)
+script = ExtResource("object")
+ObjectId = "west-tunnel"
+TypeId = "tunnel-entrance"
+Order = 6
+TransitNetwork = "cross-river"
+
+[node name="NwCommunity" type="Node3D" parent="."]
+position = Vector3(43, 0, 13)
+script = ExtResource("object")
+ObjectId = "nw-community"
+TypeId = "civilian-community"
+Order = 7
+
+[node name="NwHouse" type="Node3D" parent="."]
+position = Vector3(49.5, 0, 13.5)
+script = ExtResource("object")
+ObjectId = "nw-house"
+TypeId = "civilian-house"
+Order = 8
+
+[node name="NwMarket" type="Node3D" parent="."]
+position = Vector3(57, 0, 14)
+script = ExtResource("object")
+ObjectId = "nw-market"
+TypeId = "civilian-market"
+Order = 9
+
+[node name="NwStation" type="Node3D" parent="."]
+position = Vector3(56.5, 0, 22)
+script = ExtResource("object")
+ObjectId = "nw-station"
+TypeId = "civilian-station"
+Order = 10
+QuarterTurns = 2
+
+[node name="NwApartments" type="Node3D" parent="."]
+position = Vector3(43.5, 0, 22.5)
+script = ExtResource("object")
+ObjectId = "nw-apartments"
+TypeId = "civilian-apartments"
+Order = 11
+QuarterTurns = 2
+
+[node name="NwClinic" type="Node3D" parent="."]
+position = Vector3(49, 0, 24)
+script = ExtResource("object")
+ObjectId = "nw-clinic"
+TypeId = "civilian-clinic"
+Order = 12
+QuarterTurns = 2
+
+[node name="NwLibrary" type="Node3D" parent="."]
+position = Vector3(53.5, 0, 27.5)
+script = ExtResource("object")
+ObjectId = "nw-library"
+TypeId = "civilian-library"
+Order = 13
+
+[node name="SwStation" type="Node3D" parent="."]
+position = Vector3(45.5, 0, 90)
+script = ExtResource("object")
+ObjectId = "sw-station"
+TypeId = "civilian-station"
+Order = 14
+
+[node name="SwLibrary" type="Node3D" parent="."]
+position = Vector3(52.5, 0, 89.5)
+script = ExtResource("object")
+ObjectId = "sw-library"
+TypeId = "civilian-library"
+Order = 15
+
+[node name="SwClinic" type="Node3D" parent="."]
+position = Vector3(59, 0, 90)
+script = ExtResource("object")
+ObjectId = "sw-clinic"
+TypeId = "civilian-clinic"
+Order = 16
+
+[node name="SwMarket" type="Node3D" parent="."]
+position = Vector3(45, 0, 99)
+script = ExtResource("object")
+ObjectId = "sw-market"
+TypeId = "civilian-market"
+Order = 17
+QuarterTurns = 2
+
+[node name="SwCommunity" type="Node3D" parent="."]
+position = Vector3(52, 0, 99)
+script = ExtResource("object")
+ObjectId = "sw-community"
+TypeId = "civilian-community"
+Order = 18
+QuarterTurns = 2
+
+[node name="SwHouse" type="Node3D" parent="."]
+position = Vector3(58.5, 0, 99.5)
+script = ExtResource("object")
+ObjectId = "sw-house"
+TypeId = "civilian-house"
+Order = 19
+QuarterTurns = 2
+
+[node name="SwApartments" type="Node3D" parent="."]
+position = Vector3(46.5, 0, 84.5)
+script = ExtResource("object")
+ObjectId = "sw-apartments"
+TypeId = "civilian-apartments"
+Order = 20
+
+[node name="WestNorthLodge" type="Node3D" parent="."]
+position = Vector3(24.5, 0, 37.5)
+script = ExtResource("object")
+ObjectId = "west-north-lodge"
+TypeId = "civilian-house"
+Order = 21
+
+[node name="WestPort" type="Node3D" parent="."]
+position = Vector3(54, 0, 38)
+script = ExtResource("object")
+ObjectId = "west-port"
+TypeId = "civilian-market"
+Order = 22
+
+[node name="WestLookout" type="Node3D" parent="."]
+position = Vector3(25, 0, 52)
+script = ExtResource("object")
+ObjectId = "west-lookout"
+TypeId = "civilian-clinic"
+Order = 23
+
+[node name="WestJunction" type="Node3D" parent="."]
+position = Vector3(23.5, 0, 61.5)
+script = ExtResource("object")
+ObjectId = "west-junction"
+TypeId = "civilian-apartments"
+Order = 24
+
+[node name="WestFerry" type="Node3D" parent="."]
+position = Vector3(24.5, 0, 68.5)
+script = ExtResource("object")
+ObjectId = "west-ferry"
+TypeId = "civilian-house"
+Order = 25
+
+[node name="Se" type="Node3D" parent="."]
+position = Vector3(145.5, 0, 88)
+script = ExtResource("start")
+StartId = "se"
+Reverse = true
+
+[node name="SeMine" type="Node3D" parent="."]
+position = Vector3(150.5, 0, 91.5)
+script = ExtResource("object")
+ObjectId = "se-mine"
+TypeId = "match-mine"
+Order = 26
+QuarterTurns = 2
+
+[node name="Ne" type="Node3D" parent="."]
+position = Vector3(145.5, 0, 24)
+script = ExtResource("start")
+StartId = "ne"
+Reverse = true
+
+[node name="NeMine" type="Node3D" parent="."]
+position = Vector3(150.5, 0, 27.5)
+script = ExtResource("object")
+ObjectId = "ne-mine"
+TypeId = "match-mine"
+Order = 27
+QuarterTurns = 2
+
+[node name="SeQuarry" type="Node3D" parent="."]
+position = Vector3(100.5, 0, 84.5)
+script = ExtResource("object")
+ObjectId = "se-quarry"
+TypeId = "match-mine"
+Order = 28
+
+[node name="NeQuarry" type="Node3D" parent="."]
+position = Vector3(100.5, 0, 27.5)
+script = ExtResource("object")
+ObjectId = "ne-quarry"
+TypeId = "match-mine"
+Order = 29
+QuarterTurns = 2
+
+[node name="SeOil" type="Node3D" parent="."]
+position = Vector3(93.5, 0, 70.5)
+script = ExtResource("object")
+ObjectId = "se-oil"
+TypeId = "match-oil-derrick"
+Order = 30
+QuarterTurns = 2
+
+[node name="NeOil" type="Node3D" parent="."]
+position = Vector3(112.5, 0, 41.5)
+script = ExtResource("object")
+ObjectId = "ne-oil"
+TypeId = "match-oil-derrick"
+Order = 31
+
+[node name="EastTunnel" type="Node3D" parent="."]
+position = Vector3(154, 0, 58)
+script = ExtResource("object")
+ObjectId = "east-tunnel"
+TypeId = "tunnel-entrance"
+Order = 32
+QuarterTurns = 2
+TransitNetwork = "cross-river"
+
+[node name="SeCommunity" type="Node3D" parent="."]
+position = Vector3(117, 0, 99)
+script = ExtResource("object")
+ObjectId = "se-community"
+TypeId = "civilian-community"
+Order = 33
+QuarterTurns = 2
+
+[node name="SeHouse" type="Node3D" parent="."]
+position = Vector3(110.5, 0, 98.5)
+script = ExtResource("object")
+ObjectId = "se-house"
+TypeId = "civilian-house"
+Order = 34
+QuarterTurns = 2
+
+[node name="SeMarket" type="Node3D" parent="."]
+position = Vector3(103, 0, 98)
+script = ExtResource("object")
+ObjectId = "se-market"
+TypeId = "civilian-market"
+Order = 35
+QuarterTurns = 2
+
+[node name="SeStation" type="Node3D" parent="."]
+position = Vector3(103.5, 0, 90)
+script = ExtResource("object")
+ObjectId = "se-station"
+TypeId = "civilian-station"
+Order = 36
+
+[node name="SeApartments" type="Node3D" parent="."]
+position = Vector3(116.5, 0, 89.5)
+script = ExtResource("object")
+ObjectId = "se-apartments"
+TypeId = "civilian-apartments"
+Order = 37
+
+[node name="SeClinic" type="Node3D" parent="."]
+position = Vector3(111, 0, 88)
+script = ExtResource("object")
+ObjectId = "se-clinic"
+TypeId = "civilian-clinic"
+Order = 38
+
+[node name="SeLibrary" type="Node3D" parent="."]
+position = Vector3(106.5, 0, 84.5)
+script = ExtResource("object")
+ObjectId = "se-library"
+TypeId = "civilian-library"
+Order = 39
+QuarterTurns = 2
+
+[node name="NeStation" type="Node3D" parent="."]
+position = Vector3(114.5, 0, 22)
+script = ExtResource("object")
+ObjectId = "ne-station"
+TypeId = "civilian-station"
+Order = 40
+QuarterTurns = 2
+
+[node name="NeLibrary" type="Node3D" parent="."]
+position = Vector3(107.5, 0, 22.5)
+script = ExtResource("object")
+ObjectId = "ne-library"
+TypeId = "civilian-library"
+Order = 41
+QuarterTurns = 2
+
+[node name="NeClinic" type="Node3D" parent="."]
+position = Vector3(101, 0, 22)
+script = ExtResource("object")
+ObjectId = "ne-clinic"
+TypeId = "civilian-clinic"
+Order = 42
+QuarterTurns = 2
+
+[node name="NeMarket" type="Node3D" parent="."]
+position = Vector3(115, 0, 13)
+script = ExtResource("object")
+ObjectId = "ne-market"
+TypeId = "civilian-market"
+Order = 43
+
+[node name="NeCommunity" type="Node3D" parent="."]
+position = Vector3(108, 0, 13)
+script = ExtResource("object")
+ObjectId = "ne-community"
+TypeId = "civilian-community"
+Order = 44
+
+[node name="NeHouse" type="Node3D" parent="."]
+position = Vector3(101.5, 0, 12.5)
+script = ExtResource("object")
+ObjectId = "ne-house"
+TypeId = "civilian-house"
+Order = 45
+
+[node name="NeApartments" type="Node3D" parent="."]
+position = Vector3(113.5, 0, 27.5)
+script = ExtResource("object")
+ObjectId = "ne-apartments"
+TypeId = "civilian-apartments"
+Order = 46
+QuarterTurns = 2
+
+[node name="EastNorthLodge" type="Node3D" parent="."]
+position = Vector3(135.5, 0, 74.5)
+script = ExtResource("object")
+ObjectId = "east-north-lodge"
+TypeId = "civilian-house"
+Order = 47
+QuarterTurns = 2
+
+[node name="EastPort" type="Node3D" parent="."]
+position = Vector3(106, 0, 74)
+script = ExtResource("object")
+ObjectId = "east-port"
+TypeId = "civilian-market"
+Order = 48
+QuarterTurns = 2
+
+[node name="EastLookout" type="Node3D" parent="."]
+position = Vector3(135, 0, 60)
+script = ExtResource("object")
+ObjectId = "east-lookout"
+TypeId = "civilian-clinic"
+Order = 49
+QuarterTurns = 2
+
+[node name="EastJunction" type="Node3D" parent="."]
+position = Vector3(136.5, 0, 50.5)
+script = ExtResource("object")
+ObjectId = "east-junction"
+TypeId = "civilian-apartments"
+Order = 50
+QuarterTurns = 2
+
+[node name="EastFerry" type="Node3D" parent="."]
+position = Vector3(135.5, 0, 43.5)
+script = ExtResource("object")
+ObjectId = "east-ferry"
+TypeId = "civilian-house"
+Order = 51
+QuarterTurns = 2
+
+[node name="NorthBridge" type="Node3D" parent="."]
+position = Vector3(62.5, 0, 15.5)
+script = ExtResource("object")
+ObjectId = "north-bridge"
+TypeId = "road-bridge"
+Order = 52
+BridgeDeck = Rect2i(64, 16, 32, 4)
+Suspension = true
+
+[node name="SouthBridge" type="Node3D" parent="."]
+position = Vector3(97.5, 0, 96.5)
+script = ExtResource("object")
+ObjectId = "south-bridge"
+TypeId = "road-bridge"
+Order = 53
+BridgeDeck = Rect2i(64, 92, 32, 4)
+Suspension = true

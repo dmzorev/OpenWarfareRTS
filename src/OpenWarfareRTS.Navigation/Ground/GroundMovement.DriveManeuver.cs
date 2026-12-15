@@ -8,6 +8,18 @@ public sealed partial class GroundMovement
 {
     private const int DriveManeuverSearchesPerTick = 2;
     private const int DriveManeuverPreviewTicks = 96;
+    private const int StartTurnPreviewsPerTick = 8;
+    private const int StartTurnPreviewTicks = 32;
+
+    private static DriveStep StartTurnStep(DriveSettings drive, WorldPosition from, FacingDirection facing,
+        int previousSpeed, int terrainSpeed, DriveLeg arc)
+    {
+        if (terrainSpeed == 0) return new(from, facing, 0);
+        int limit = Math.Max(1, drive.ForwardSpeed * terrainSpeed / 1024);
+        int speed = Math.Min(arc.Distance, Math.Min(limit, previousSpeed + drive.Acceleration));
+        int turn = Math.Min(drive.TurnRate, speed * 163 / drive.StartTurnRadius);
+        return DriveChord(from, facing, DriveHeading(facing), arc.Turn * turn, speed);
+    }
 
     private static bool DriveExitBehind(WorldPosition position, WorldPosition exit, FacingDirection facing) =>
         (long)facing.X * (exit.X - position.X) + (long)facing.Y * (exit.Y - position.Y) <= 0;
@@ -29,6 +41,51 @@ public sealed partial class GroundMovement
 
     private readonly ref partial struct MovementTick
     {
+        // One forward arc toward a newly selected waypoint. Reuse the saved leg so the preview and execution
+        // choose the same side even as the bearing crosses the half-turn boundary.
+        private DriveLeg PreviewStartTurn(MovementProfile profile, DriveSettings drive, NavigationGrid grid,
+            MotionIndex.BodyToken body, WorldPosition from, WorldPosition waypoint, FacingDirection facing,
+            int speed, ref int remainingSteps)
+        {
+            int diameter = 2 * drive.StartTurnRadius;
+            long distance = DistanceSquared(from, waypoint);
+            if (distance <= (long)diameter * diameter) return default;
+            int error = HeadingError(DriveHeading(facing),
+                FlightMath.Heading((long)waypoint.X - from.X, (long)waypoint.Y - from.Y));
+            if (Math.Abs(error) >= 320 && distance <= (long)drive.ReverseApproachDistance * drive.ReverseApproachDistance)
+                return default;
+
+            // Leave room for neighbours to move. An empty buffer rejects the first occupied slot.
+            var area = new WorldBox(from.X - diameter, from.Y - diameter, from.X + diameter, from.Y + diameter);
+            if (_motion.CopyCollisionWindow(body, area, []) != 0) return default;
+            int side = Math.Sign(error), length = 0;
+            int maxLength = drive.ArcOnCourseChange ? DriveLeg.MaximumArcDistance : DriveLeg.MaximumDistance;
+            int ticks = drive.ArcOnCourseChange ? DriveManeuverPreviewTicks : StartTurnPreviewTicks;
+            for (int tick = 0; tick < ticks && remainingSteps > 0; tick++)
+            {
+                remainingSteps--;
+                int terrainSpeed = profile.Locomotor.At(grid, from).Speed;
+                var step = StartTurnStep(drive, from, facing, speed, terrainSpeed, new(maxLength - length, side));
+                if (step.Speed == 0 || !ClearDrivePreview(profile, grid, body, from, step, out var end) ||
+                    !TerrainGeometry.CanStop(grid, end, profile.Body, profile.Locomotor)) return default;
+                length += step.Speed;
+                speed = step.Speed;
+                from = end;
+                facing = step.Facing;
+                error = HeadingError(DriveHeading(facing),
+                    FlightMath.Heading((long)waypoint.X - from.X, (long)waypoint.Y - from.Y));
+                if (Math.Abs(error) <= Math.Min(24, TurnBudget(drive, speed)))
+                {
+                    var exit = MovementMath.StepTowards(from, waypoint, 2048);
+                    if (!ClearDrivePreview(profile, grid, body, from, new(exit, facing, 0), out _) ||
+                        exit != waypoint && !ClearTerrain(profile, from, waypoint, grid)) return default;
+                    return new(length, side);
+                }
+                if (length == maxLength || Math.Sign(error) != side) break;
+            }
+            return default;
+        }
+
         private DriveManeuver FindDriveManeuver(MovementProfile profile, DriveSettings drive, NavigationGrid grid,
             MotionIndex.BodyToken body, WorldPosition start, WorldPosition waypoint, FacingDirection facing, CancellationToken token)
         {

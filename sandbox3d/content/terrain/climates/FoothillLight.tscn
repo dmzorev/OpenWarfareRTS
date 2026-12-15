@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[sub_resource type="Environment" id="valley_light"]
+resource_local_to_scene = true
+ambient_light_source = 2
+ambient_light_color = Color(0.77, 0.87, 1, 1)
+ambient_light_energy = 0.56
+reflected_light_source = 2
+
+[node name="ValleySun" type="DirectionalLight3D"]
+rotation_degrees = Vector3(-37, -34, 0)
+light_color = Color(1, 0.935, 0.835, 1)
+light_energy = 1.29
+shadow_enabled = true
+shadow_bias = 0.045
+shadow_normal_bias = 0.17
+directional_shadow_max_distance = 100
+
+[node name="ValleyEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("valley_light")

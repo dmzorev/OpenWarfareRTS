@@ -29,6 +29,19 @@ cp "$p/heavy/power-armor-baked.glb" ../../OpenWarfare/sandbox3d/assets/infantry/
 
 [Раскрутка](../../src/OpenWarfareRTS.Godot/Audio/gunner-spin.wav), [пять вариантов выстрела](../../src/OpenWarfareRTS.Godot/Audio/gunner-shot-1.wav) и [затухание](../../src/OpenWarfareRTS.Godot/Audio/gunner-tail.wav) взяты из третьего фрагмента присланного `vulcan-machine-gun-series.mp3` (SHA-256 `c4aac5ac92d3dab1bb1aca262960e8c9c9867b1b1a897f6180036a788a9e06cc`). Раскрутка длится 400 мс, каждый выстрел 90 мс, затухание 340 мс. Обе сборки используют общие монофайлы PCM 16 бит, 32 кГц. Лицензия исходной записи не указана. Эти семь файлов не входят в перечень CC BY 4.0.
 
+[Огнемётчик «Графит»](../../sandbox3d/assets/infantry/flamethrower.glb) сделан в Blender 5.3 на основе силовой брони v007. Источники и контрольные суммы хранятся в `GameAssets/humanoids/characters/flamethrower-v001`, для окраски см. `palettes/checks.json`. В GLB 10 130 треугольников, 67 костей, пять клипов, карта базового цвета 2048 × 2048 и карта нормалей 1024 × 1024. [Атлас](../../sandbox/assets/units/isometric/flamethrower.png) и [портрет](../../sandbox/assets/icons/exosuits/flamethrower.png) собраны из той же модели. У [SpriteFrames](../../sandbox/resources/units/isometric/flamethrower.tres) те же 400 кадров и опора, что у пулемётчика. Оба режима рисуют пламя и воспроизводят синтезированный шум по событиям игры.
+
+```sh
+p=characters/flamethrower-v001
+tools/blender.sh -P "$p/iso.py"
+python3 "$p/pack_iso.py" ../../OpenWarfare/sandbox
+cp "$p/palettes/02-graphite.glb" ../../OpenWarfare/sandbox3d/assets/infantry/flamethrower.glb
+```
+
+[Такелажник](../../sandbox3d/assets/infantry/rigger.glb) сделан в Blender 5.3 на основе силовой брони. Сцена, скрипты, измерения и SHA-256 находятся в `GameAssets/humanoids/characters/rigger-v002`. Игровая модель содержит 12 136 треугольников и 75 костей. Ключи движений созданы процедурно. Для размаха рук использованы только замеры из предоставленного `Walking.fbx`. Сам FBX и его ключи не входят в игру.
+
+[Изометрический атлас](../../sandbox/assets/units/isometric/rigger.png) и [портрет](../../sandbox/assets/icons/exosuits/rigger.png) получены из детальной модели. В [SpriteFrames](../../sandbox/resources/units/isometric/rigger.tres) 584 кадра для восьми направлений. Ячейка 280 × 280 с опорой (140, 212). В обоих режимах Такелажник строит и помогает с улучшениями манипулятором, захватывает объекты сканером и ремонтирует сварочной горелкой. Источники лучей на манипуляторе, горелке и сканере в 3D следуют за костями, в изометрии позиции взяты из тех же поз при рендере.
+
 Центр снабжения, бараки и завод изготовлены в Blender по приложенным концептам. Редактируемые сцены, предпросмотр и скрипты сборки находятся в соседнем репозитории в `Assets/buildings/supply-center` и `Assets/buildings/production-buildings`. [Центр снабжения](../../sandbox3d/assets/supply-center/supply-center.glb) · [Бараки](../../sandbox3d/assets/production-buildings/barracks.glb) · [Завод](../../sandbox3d/assets/production-buildings/factory.glb)
 
 | Роль | Ресурс в `sandbox3d/assets` | Происхождение |

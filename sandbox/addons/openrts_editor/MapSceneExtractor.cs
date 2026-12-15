@@ -72,10 +72,14 @@ public static class MapSceneExtractor
                     break;
                 case OpenRtsMapObject obj:
                     if (objects.Count >= MapCompiler.MaximumObjects) throw Error(node, "Objects", "Object budget exceeded.");
+                    var deck = obj.BridgeDeck;
+                    bool alongY = deck.Size.Y > deck.Size.X;
                     objects.Add((Order(node, obj.Order, context), new(Id(node, obj.ObjectId, context), obj.TypeId,
                         Position(node, transform, topLevel), obj.OwnerSlot, Origin(node), obj.QuarterTurns,
                         obj.InitialHealth == 0 ? null : obj.InitialHealth,
                         obj.HealthVariant is { } variant ? new(variant.VariantId, variant.MaxHealth) : null,
+                        Bridge: deck == default ? null : new MapBridgeDeck(deck.Position.X, deck.Position.Y,
+                            alongY ? deck.Size.Y : deck.Size.X, alongY ? deck.Size.X : deck.Size.Y, alongY, obj.Suspension),
                         TransitNetwork: string.IsNullOrEmpty(obj.TransitNetwork) ? null : obj.TransitNetwork, Scale: obj.VisualScale)));
                     break;
                 case OpenRtsMapStart start:

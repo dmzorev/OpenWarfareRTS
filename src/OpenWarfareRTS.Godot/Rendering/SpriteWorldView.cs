@@ -25,7 +25,7 @@ public sealed class SpriteWorldView
     }
     private sealed record Part(ModelPart Definition, Sequence[]?[] Sequences, Sequence[]?[]? Windups, ModelAnimation?[] Animations, int Mount, uint Visible, uint Hidden, uint SpinWhen, uint LoopWhen, int LoopAnimation, int WorkAnimation, float Height);
     private sealed record Model(UnitDefinition Unit, Part[] Parts, ModelState[] States, uint Damaged, uint Destroyed, uint NearlyDestroyed, uint Swimming,
-        ModelDrawLayer DrawLayer, int DrawLayers, double SortOffset, int PartLayerCount, float Scale, Vector3? CargoOffset, float PickScale, SpriteBatch? CargoParachute, float WaterDraft);
+        ModelDrawLayer DrawLayer, int DrawLayers, double SortOffset, int PartLayerCount, float Scale, Vector3? CargoOffset, float PickScale, SpriteBatch? CargoParachute, float WaterDraft, bool Rigger);
     private readonly record struct DrawItem(int Index, int Layer, double Depth, uint Id) : IComparable<DrawItem>
     {
         public int CompareTo(DrawItem other)
@@ -44,6 +44,7 @@ public sealed class SpriteWorldView
     public const float OverlayHeight = 2f;
     private readonly Model[] _models;
     private readonly WorkFlightVisual _workFlights;
+    private readonly RiggerBeams _riggerBeams;
     private Dictionary<EntityId, AircraftBank> _banks = [], _previousBanks = [];
     private double _workTime;
     private readonly SortedDictionary<EntityId, EntityPose> _wrecks = new(Comparer<EntityId>.Create((a, b) => a.Value.CompareTo(b.Value)));
@@ -207,6 +208,7 @@ public sealed class SpriteWorldView
             framesFor ??= GD.Load<SpriteFrames>;
             var resources = new Dictionary<string, SpriteFrames>(StringComparer.Ordinal);
             var heightAtlases = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+            _riggerBeams = new(Node, sprites: true);
             _workFlights = new(units.Units.Select(p => p.Flight?.WorkRoaming ?? false).ToArray());
             models.ValidateUnits(units);
             _models = new Model[units.Units.Count];
@@ -259,7 +261,7 @@ public sealed class SpriteWorldView
                     definition.Parts.Max(part => Math.Max(part.Layer, part.FarLayer ?? 0)) + 1, (float)definition.Scale,
                     definition.CargoOffset is { } cargo ? new Vector3((float)cargo.X, (float)cargo.Y, (float)cargo.Z) : null,
                     (float)definition.PickScale, definition.CargoParachute is { } chute ? Batch(GD.Load<Texture2D>(chute) ??
-                        throw new ArgumentException($"Missing cargo parachute: {chute}.")) : null, (float)(definition.WaterDraft ?? 0));
+                        throw new ArgumentException($"Missing cargo parachute: {chute}.")) : null, (float)(definition.WaterDraft ?? 0), binding.Model == "rigger");
                 MaximumParts = Math.Max(MaximumParts, parts.Length);
             }
             GC.KeepAlive(resources);
@@ -338,6 +340,7 @@ public sealed class SpriteWorldView
         alpha = Math.Clamp(alpha, 0, 1); double time = tick == 0 ? 0 : tick + alpha; SpriteCount = 0;
         _workTime = time;
         _workFlights.Update(poses, tick);
+        _riggerBeams.Clear();
         (_previousBanks, _banks) = (_banks, _previousBanks);
         _banks.Clear();
         _amphibiousWater?.BeginFrame(time / tickRate);
@@ -492,11 +495,11 @@ public sealed class SpriteWorldView
             }
             float immersion = 0, submersion = 0;
             float? waterline = null;
-            bool naval = model.Unit.Locomotor.Id is "naval" or "naval-drone";
+            bool naval = model.Unit.Locomotor.Id.StartsWith("naval", StringComparison.Ordinal);
             bool underwaterMine = model.Unit.TerrainSeeker is not null;
             float dive = underwaterMine ? 1 :
                 SubmergenceBlend(Mathf.Lerp(pose.Submergence.PreviousDepth, pose.Submergence.Depth, alpha));
-            bool amphibious = model.Unit.Movable && model.Unit.Locomotor.Id == "amphibious";
+            bool amphibious = model.Unit.Movable && model.Unit.Locomotor.Id.StartsWith("amphibious", StringComparison.Ordinal);
             if (combatWreck && wreck.InWater)
             {
                 immersion = 1;
@@ -594,6 +597,18 @@ public sealed class SpriteWorldView
             {
                 var style = model.States[state]; stateFlash = Math.Max(stateFlash, (float)style.Pulse * (0.5f + 0.5f * MathF.Sin((float)time * MathF.Tau * 2 / tickRate))); tint *= new Color((float)style.Red, (float)style.Green, (float)style.Blue, (float)style.Opacity); scale *= (float)style.Scale;
             }
+            RiggerWork? work = null;
+            Vector3 workPoint = default;
+            if (model.Rigger && !moving && !ghost && !combatWreck)
+            {
+                var target = RiggerWork.Target(pose, weapons, tick);
+                int index = target == default ? -1 : Array.BinarySearch(_ordered, 0, at, pose with { Id = target }, _poseOrder);
+                if (index >= 0)
+                {
+                    work = RiggerWork.Sample(pose, _ordered[index], time, tickRate);
+                    workPoint = DisplayPosition(_ordered[index], alpha);
+                }
+            }
             Vector2 breakawayPivot = default, breakawayShift = default;
             Vector3 breakawayOffset = default;
             for (int p = 0; p < model.Parts.Length; p++)
@@ -662,6 +677,13 @@ public sealed class SpriteWorldView
                 {
                     animation = runtime.WorkAnimation;
                     playback = new(animation, 0, 0);
+                }
+                if (work is { } task)
+                {
+                    animation = model.Unit.AnimationIndex(task.Sequence);
+                    playback = new(animation, tick, 0);
+                    windingUp = null;
+                    constructionAngle = Mathf.Atan2(workPoint.X - point.X, point.Z - workPoint.Z);
                 }
                 var effect = runtime.Animations[animation]!;
                 var facing = effect.Facing ?? part.Facing;
@@ -749,7 +771,20 @@ public sealed class SpriteWorldView
                 var team = _ownerColor(view.Owner);
                 team.A = Math.Max(stateFlash, Math.Max(pulse * (float)effect.Flash, extraFlash));
                 var directions = windingUp ?? runtime.Sequences[animation]!;
-                var frame = directions[directions.Length == 1 ? 0 : direction].At(playback, time, tickRate);
+                var sequence = directions[directions.Length == 1 ? 0 : direction];
+                SpriteBatch frame;
+                if (work is { } action)
+                {
+                    int sample = (int)(action.Phase * sequence.Frames.Length);
+                    frame = sequence.Frames[sample];
+                    if (action.Emits)
+                    {
+                        var local = RiggerSockets.At(action.Clip, sample);
+                        var start = point + local.Rotated(Vector3.Up, -angle) * scale;
+                        _riggerBeams.Draw(action, start, workPoint, scale);
+                    }
+                }
+                else frame = sequence.At(playback, time, tickRate);
                 if (groundShadow && part.Parent < 0)
                 {
                     bool infantry = (model.Unit.Passenger?.Type ?? model.Unit.Locomotor.Id) == "infantry";
@@ -799,6 +834,7 @@ public sealed class SpriteWorldView
         }
         foreach (var batch in _batches) batch.Publish();
         _amphibiousWater?.Publish();
+        _riggerBeams.Publish();
     }
 
     private float? ConstructionAngle(in EntityPose pose, float alpha, int count)

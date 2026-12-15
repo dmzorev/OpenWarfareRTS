@@ -6,14 +6,14 @@ namespace OpenWarfareRTS.Content;
 
 public sealed record MountedRocketStyle(double ChassisOffset, double TailOffset, double Height, double LaunchPitch, bool FollowsBody);
 public sealed record SmallArmsStyle(double FlashSize, double TracerLength, double TracerSpeed, double LightEnergy,
-    double FallbackMuzzleHeight, double FlashSeconds = 0.075, int TracerEvery = 1, double GroundBurstSeconds = 0);
+    double FallbackMuzzleHeight, double FlashSeconds = 0.075, int TracerEvery = 1, double GroundBurstSeconds = 0, bool Flame = false);
 public sealed record ProjectileEffectStyle(double FlashSize, double FlashSeconds, double MuzzleSmokeSize,
     double ImpactSmokeSize, double ExhaustLength, double LightEnergy, double MuzzleSmokeSeconds = 0.28,
-    double? MuzzleSmokeTravel = null, double GroundDustSize = 0, double GroundDustSeconds = 0.8, double GroundDustBias = 0.2);
+    double? MuzzleSmokeTravel = null, double GroundDustSize = 0, double GroundDustSeconds = 0.8, double GroundDustBias = 0.2, bool Plasma = false);
 public sealed record RocketPhaseStyle(double ExhaustLength, double SmokeSize, int SmokeTicks, double SmokeOpacity);
 public sealed record RocketMotorStyle(double? BoostSeconds, double BlendSeconds, RocketPhaseStyle Boost, RocketPhaseStyle Sustain,
     double? CoastAt = null);
-public enum WeaponShotSound { Rifle, MachineGun, Cannon, Artillery, Rocket, HeavyRocket, Throw, Beam, RotaryCannon, HeavyGunner }
+public enum WeaponShotSound { Rifle, MachineGun, Cannon, Artillery, Rocket, HeavyRocket, Throw, Beam, RotaryCannon, HeavyGunner, Flame }
 public sealed record ImpactAftermathStyle(double Size, double ScorchSeconds, double DustSeconds);
 public sealed record RecoilStyle(double Travel, double KickSeconds, double ReturnSeconds)
 {
@@ -72,10 +72,10 @@ public sealed class EffectCatalog
                 o.SmokeSize, o.SmokeTicks, rocket is null ? null :
                 new(rocket.ChassisOffset, rocket.TailOffset, rocket.Height, rocket.LaunchPitch, rocket.FollowsBody), o.ProjectileModel, o.BubbleTrail,
                 smallArms is null ? null : new(smallArms.FlashSize, smallArms.TracerLength, smallArms.TracerSpeed,
-                    smallArms.LightEnergy, smallArms.FallbackMuzzleHeight, smallArms.FlashSeconds, smallArms.TracerEvery, smallArms.GroundBurstSeconds),
+                    smallArms.LightEnergy, smallArms.FallbackMuzzleHeight, smallArms.FlashSeconds, smallArms.TracerEvery, smallArms.GroundBurstSeconds, smallArms.Flame),
                 projectile is null ? null : new(projectile.FlashSize, projectile.FlashSeconds, projectile.MuzzleSmokeSize,
                     projectile.ImpactSmokeSize, projectile.ExhaustLength, projectile.LightEnergy, projectile.MuzzleSmokeSeconds,
-                    projectile.MuzzleSmokeTravel, projectile.GroundDustSize, projectile.GroundDustSeconds, projectile.GroundDustBias),
+                    projectile.MuzzleSmokeTravel, projectile.GroundDustSize, projectile.GroundDustSeconds, projectile.GroundDustBias, projectile.Plasma),
                 recoil is null ? null : new(recoil.Travel, recoil.KickSeconds, recoil.ReturnSeconds),
                 motor is null ? null : new(motor.BoostSeconds, motor.BlendSeconds, motor.Boost.ToStyle(), motor.Sustain.ToStyle(), motor.CoastAt),
                 o.ShotSound, aftermath is null ? null : new(aftermath.Size, aftermath.ScorchSeconds, aftermath.DustSeconds), o.AirDrop, o.AirLaunchDelayTicks));
@@ -114,10 +114,12 @@ public sealed class EffectCatalog
         [Range(0.0, 8.0)] public double FallbackMuzzleHeight { get; set; }
         [Range(0.02, 0.2)] public double FlashSeconds { get; set; } = 0.075;
         [Range(0.0, 1.0)] public double GroundBurstSeconds { get; set; }
+        public bool Flame { get; set; }
         [Range(1, 16)] public int TracerEvery { get; set; } = 1;
     }
     private sealed class ProjectileEffectOptions
     {
+        public bool Plasma { get; set; }
         [Range(0.0, 8.0)] public double FlashSize { get; set; }
         [Range(0.02, 0.5)] public double FlashSeconds { get; set; } = 0.1;
         [Range(0.0, 8.0)] public double MuzzleSmokeSize { get; set; }

@@ -196,7 +196,7 @@ public partial class Sandbox
         _hud.Notice.TooltipText = _hud.Notice.Text;
 
         var pose = Selected();
-        _hud.Portrait.Texture = pose is { } unit ? UnitIcon(unit.UnitType) : null;
+        _hud.Portrait.Texture = pose is { } unit ? UnitPortrait(unit) : null;
         string text = "";
         int max = 0;
         if (pose is { } selected)

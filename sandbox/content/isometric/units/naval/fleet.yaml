@@ -1,6 +1,6 @@
 ^naval-vessel:
   Inherits: ^unit
-  Movement: { Locomotor: naval, TurnRate: 12 }
+  Movement: { Locomotor: naval-frigate }
   Health: { HP: 450, Armor: Mechanical }
   Body: { Radius: 480 }
   Buildable: { Ticks: 300, Cost: 850 }
@@ -34,7 +34,7 @@ stern-ramp-shuttle:
 naval-engineering-catamaran:
   Inherits: construction-engineer
   -Passenger:
-  Movement: { Locomotor: naval, TurnRate: 12 }
+  Movement: { Locomotor: naval-corvette, Drive: { ForwardSpeed: 128 } }
   Health: { HP: 430, Armor: Mechanical }
   Body: { Radius: 480 }
   Vision: { Radius: 8192 }
@@ -62,7 +62,7 @@ naval-engineering-drone:
 
 escort-corvette:
   Inherits: ^naval-vessel
-  Movement: { Locomotor: naval-corvette, -TurnRate: }
+  Movement: { Locomotor: naval-corvette }
   Armaments:
     Mounts:
       main:
@@ -115,7 +115,7 @@ faceted-corvette-missile:
 
 faceted-destroyer:
   Inherits: ^naval-vessel
-  Movement: { Locomotor: naval-destroyer, -TurnRate: }
+  Movement: { Locomotor: naval-destroyer }
   Health: { HP: 860 }
   Body: { Radius: 672 }
   Buildable: { Ticks: 500, Cost: 1750 }
@@ -131,7 +131,7 @@ faceted-destroyer:
 
 low-profile-submarine:
   Inherits: ^naval-vessel
-  Movement: { TurnRate: 10 }
+  Movement: { Locomotor: naval-corvette, Drive: { ForwardSpeed: 128 } }
   Health: { HP: 300 }
   Body: { Radius: 470 }
   Buildable: { Ticks: 425, Cost: 1150 }
@@ -181,7 +181,6 @@ naval-kamikaze:
 
 escort-frigate:
   Inherits: ^naval-vessel
-  Movement: { TurnRate: 10 }
   Body: { Radius: 570 }
   Health: { HP: 650 }
   Buildable: { Ticks: 400, Cost: 1450 }
@@ -272,7 +271,7 @@ faceted-frigate:
 
 bastion-destroyer:
   Inherits: ^naval-vessel
-  Movement: { TurnRate: 8 }
+  Movement: { Locomotor: naval-destroyer }
   Health: { HP: 1050 }
   Body: { Radius: 672 }
   Buildable: { Ticks: 520, Cost: 1900 }

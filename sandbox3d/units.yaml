@@ -6,7 +6,7 @@
       - { Channel: optical, Signature: visual, Range: 3072, Display: Visible, Counters: [stealth] }
   Health: { HP: 100, Armor: Living }
   Movement: { Locomotor: infantry }
-  Body: { Radius: 300 }
+  Body: { Radius: 150 }
   Vision: { Radius: 18432 }
 scout:
   Inherits: ^infantry
@@ -49,7 +49,7 @@ rocketeer:
 tank:
   Health: { HP: 200 }
   Movement: { Locomotor: tracked-tank }
-  Body: { Radius: 850 }
+  Body: { Radius: 435 }
   Guard: { Radius: 0 }
   Armaments:
     Mounts:
@@ -60,8 +60,8 @@ target-tank:
   -Armaments:
 apc:
   Health: { HP: 150 }
-  Movement: { Locomotor: vehicle }
-  Body: { Radius: 800 }
+  Movement: { Locomotor: tracked-tank }
+  Body: { Radius: 420 }
   Guard: { Radius: 0 }
   Presentation: { Ranges: [{ Type: attack, Source: Attack }], Model: apc, Animations: [idle, move, fire], Name: Гусеничный БТР }
   Armaments:
@@ -69,12 +69,13 @@ apc:
       main: { Weapon: light-turret, FireWhileMoving: true, TurnRate: 31 }
 radar-buggy:
   Inherits: apc
+  Movement: { Locomotor: wheeled }
   Health: { HP: 95 }
-  Body: { Radius: 570 }
+  Body: { Radius: 451 }
   Presentation: { Model: radar-buggy, Name: Разведывательный багги }
 amphibious-apc:
   Inherits: apc
-  Movement: { Locomotor: amphibious }
+  Movement: { Locomotor: amphibious-tracked }
   Presentation: { Name: Плавающий БТР }
 tank-mixed:
   Inherits: tank
@@ -92,21 +93,21 @@ tank-mixed:
           - { Offset: [158, 1027, 907] }
 tiltrotor:
   Health: { HP: 100 }
-  Body: { Radius: 410 }
+  Body: { Radius: 205 }
   Movement: { Locomotor: infantry }
   Aircraft: { Mode: Hover, Speed: 108, CruiseAltitude: 3200, VerticalSpeed: 128, Categories: [air, helicopter, tiltrotor] }
   Presentation: { Model: tiltrotor, Animations: [idle, move], Name: Конвертоплан }
 fighter:
   Health: { HP: 130 }
-  Body: { Radius: 410 }
+  Body: { Radius: 205 }
   Movement: { Locomotor: infantry }
   Aircraft: { Mode: ForwardFlight, Speed: 155, MinimumSpeed: 115, CruiseAltitude: 3700, Categories: [air, plane] }
   Presentation: { Model: fighter, Animations: [idle, move], Name: Истребитель }
 engineer:
   Presentation: { Model: engineer, Name: Инженер }
   Health: { HP: 150 }
-  Movement: { Locomotor: vehicle }
-  Body: { Radius: 850 }
+  Movement: { Locomotor: wheeled }
+  Body: { Radius: 398 }
 ridge-cannon:
   Inherits: tank
   Movement: { Enabled: false, Locomotor: vehicle }
@@ -118,7 +119,8 @@ ridge-cannon:
       main: { Weapon: ridge-direct, FireWhileMoving: false, TurnRate: 22 }
 ridge-howitzer:
   Inherits: ridge-cannon
-  Movement: { Enabled: true, Locomotor: vehicle }
+  Body: { Radius: 492 }
+  Movement: { Enabled: true, Locomotor: wheeled }
   Presentation: { Model: ridge-howitzer }
   Armaments:
     Mounts:
@@ -127,13 +129,12 @@ ridge-howitzer:
 power-armor:
   Inherits: ^infantry
   Passenger: { Type: infantry, Slots: 2 }
-  Body: { Radius: 460 }
+  Body: { Radius: 230 }
   Presentation: { Model: power-armor, Animations: [idle, move], Name: Тяжёлая силовая броня }
 
 heavy-gunner:
   Inherits: power-armor
   Health: { HP: 180 }
-  Guard: { Radius: 0 }
   Armaments:
     Mounts:
       main:
@@ -143,6 +144,25 @@ heavy-gunner:
         Outlets:
           - { Offset: [0, 0, 900] }
   Presentation: { Model: heavy-gunner, Animations: [idle, move, fire], Ranges: [{ Type: attack, Source: Attack }], Name: Пулемётчик }
+
+flamethrower:
+  Inherits: heavy-gunner
+  Armaments:
+    Mounts:
+      main: { Weapon: flamethrower }
+  Presentation: { Model: flamethrower, Name: Огнемётчик }
+
+turret-operator:
+  Inherits: power-armor
+  Health: { HP: 180 }
+  Armaments:
+    Mounts:
+      main: { Weapon: exo-lance, Animation: fire, TurnRate: 28, Outlets: [{ Offset: [0, 0, 1710] }] }
+      plasma: { Weapon: exo-plasma, Animation: fire, TurnRate: 28, Outlets: [{ Offset: [0, 0, 1710] }] }
+  Production@upgrades:
+    Upgrades:
+      plasma: { Label: Плазменная турель, Cost: 24, Ticks: 60, ReplaceWeapons: true, Mounts: [plasma] }
+  Presentation: { Model: turret-operator, Animations: [idle, move, fire], States: [plasma], Ranges: [{ Type: attack, Source: Attack }], Name: Экзобоец с турелью }
 
 terrain-apc:
   Inherits: apc

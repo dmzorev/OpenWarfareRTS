@@ -88,7 +88,7 @@ internal sealed partial class FiringEffectsView
     internal FiringEffectsView(bool dynamicLights)
     {
         _exhaust = new(new QuadMesh { Size = Vector2.One }, "RocketExhaust", _flashes.Node.Multimesh.Mesh.SurfaceGetMaterial(0));
-        foreach (var batch in new[] { _flashes, _exhaust, _tracers, _impacts, _impactFragments, _waterRings })
+        foreach (var batch in new[] { _flashes, _exhaust, _tracers, _flames, _impacts, _impactFragments, _waterRings, _plasmaTrails, _plasmaImpacts, _plasmaWaves })
         {
             batch.Node.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             Node.AddChild(batch.Node);
@@ -107,9 +107,13 @@ internal sealed partial class FiringEffectsView
         _flashes.Clear();
         _exhaust.Clear();
         _tracers.Clear();
+        _flames.Clear();
         _impacts.Clear();
         _impactFragments.Clear();
         _waterRings.Clear();
+        _plasmaTrails.Clear();
+        _plasmaImpacts.Clear();
+        _plasmaWaves.Clear();
         _fragmentCount = 0;
         _lightCount = 0;
     }
@@ -133,6 +137,11 @@ internal sealed partial class FiringEffectsView
         if (style.ProjectileEffects is { } muzzle) DrawMuzzleSmoke(source, direction, screen, muzzle, age);
         if (distance <= 0.003f) return;
         float travel = Math.Clamp(distance / (float)look.TracerSpeed, 0.045f, 0.16f);
+        if (look.Flame)
+        {
+            DrawFlame(source, delta, screen, age, travel, visibleFraction, style);
+            return;
+        }
         if (age < travel && tracer)
         {
             float phase = age / travel;
@@ -238,6 +247,11 @@ internal sealed partial class FiringEffectsView
     {
         if (style.ProjectileEffects is not { } look) return;
         var screen = Billboard(cameraBack, Vector3.Right);
+        if (look.Plasma)
+        {
+            PlasmaImpact(target, style, screen, phase, surface);
+            return;
+        }
         float size = (float)style.ImpactSize;
         if (phase < 0.42f && surface != ImpactSurface.Water)
         {
@@ -265,11 +279,17 @@ internal sealed partial class FiringEffectsView
     {
         _flashes.Add(source + screen.X * (size * 0.13f), new(size, size * 0.66f, 1), screen,
             color with { A = decay * decay });
-        if (lightEnergy <= 0 || _lightCount >= _lights.Length) return;
+        Light(source + direction * 0.09f, new Color(0xffc27affu), lightEnergy * decay * decay, lightRange);
+    }
+
+    private void Light(Vector3 position, Color color, float energy, float range)
+    {
+        if (energy <= 0 || _lightCount >= _lights.Length) return;
         var light = _lights[_lightCount++];
-        light.Position = source + direction * 0.09f;
-        light.OmniRange = lightRange;
-        light.LightEnergy = lightEnergy * decay * decay;
+        light.Position = position;
+        light.LightColor = color;
+        light.OmniRange = range;
+        light.LightEnergy = energy;
         light.Visible = true;
     }
 
@@ -283,9 +303,13 @@ internal sealed partial class FiringEffectsView
         _flashes.Publish();
         _exhaust.Publish();
         _tracers.Publish();
+        _flames.Publish();
         _impacts.Publish();
         _impactFragments.Publish();
         _waterRings.Publish();
+        _plasmaTrails.Publish();
+        _plasmaImpacts.Publish();
+        _plasmaWaves.Publish();
         for (int i = _lightCount; i < _lights.Length; i++) _lights[i].Visible = false;
     }
 

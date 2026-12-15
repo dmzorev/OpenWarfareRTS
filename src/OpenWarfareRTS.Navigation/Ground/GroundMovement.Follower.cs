@@ -40,6 +40,8 @@ public sealed partial class GroundMovement
             if (!_state.GroupTranslating && _state.ObserveNavigationForecast is not null) CaptureNavigationForecast(bulk: false);
             long movementStarted = _navigation.ObserveWeightedRoute is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
             int driveSearches = 0;
+            int startTurnBudget = StartTurnPreviewsPerTick;
+            int previewSteps = StartTurnPreviewsPerTick * StartTurnPreviewTicks;
             for (int order = 0; order < Count; order++)
             {
                 token.ThrowIfCancellationRequested();
@@ -66,6 +68,22 @@ public sealed partial class GroundMovement
                 bool bridgeStep = useBridges && !type.Aircraft && type.Body.Kind != BodyKind.None && RoutePlanner(entity) != _lower;
                 if (maneuver.Active && (passageGate is not null || entityNavigation.YieldFor != default))
                     maneuver = entityMotion.Maneuver = default;
+                var drive = type.Locomotor.Drive;
+                bool startTurn = drive is { StartTurnRadius: > 0 } &&
+                    (previousDriveSpeed == 0 || maneuver.Active || drive.Value.ArcOnCourseChange && previousDriveSpeed > 0) &&
+                    passageGate is null && entityNavigation.YieldFor == default && entityNavigation.PathLength == 0 &&
+                    entityNavigation.WaitTicks == 0 && alley is null or { Phase: AlleyRecovery.Stage.Idle };
+                // Check once per new segment. A cancelled arc cannot restart while the same waypoint is active.
+                bool starting = startTurn && entityNavigation.Route is { } segment &&
+                    (!segment.HasWaypoint && segment.Cursor == 0 ||
+                     drive is { ArcOnCourseChange: true } && segment.HasWaypoint && segment.Waypoint == entitySpatial.Position);
+                // A start turn follows the current route. Only an accepted step renews it for the next tick.
+                DriveLeg arc = default;
+                if (maneuver.Active && drive is { StartTurnRadius: > 0 })
+                {
+                    if (startTurn && previousDriveSpeed > 0 && entityNavigation.Route is { HasWaypoint: true }) arc = maneuver.Current;
+                    maneuver = entityMotion.Maneuver = default;
+                }
                 WorldPosition waypoint;
                 if (maneuver.Active) waypoint = entityMotion.Target;
                 else if (entityNavigation.YieldFor.Value != 0)
@@ -91,8 +109,17 @@ public sealed partial class GroundMovement
                             bool stalledAtExit = passageGate is not null &&
                                 Tick - other.Get<NavigationAgentState>().LastProgressTick > ProgressWindowTicks &&
                                 passageGate.BeyondSameExit(entitySpatial.Position, entityMotion.Target, otherPosition, otherMotion.Target);
+                            // Leave room for a passing vehicle. Groups keep their compact slot spacing.
+                            long releaseDistance = 1536;
+                            if (!other.Get<NavigationAgentState>().GroupMember)
+                            {
+                                var requesterBody = _state._profiles[other.Get<EntityIdentity>().Type].Body;
+                                int clearance = Math.Max(type.Body.HalfWidth, type.Body.HalfHeight) +
+                                    Math.Max(requesterBody.HalfWidth, requesterBody.HalfHeight);
+                                releaseDistance = Math.Max(releaseDistance, clearance + WorldPosition.UnitsPerCell);
+                            }
                             if (otherMotion.Moving && !stalledAtExit &&
-                                DistanceSquared(entitySpatial.Position, otherPosition) < 1536L * 1536)
+                                DistanceSquared(entitySpatial.Position, otherPosition) < releaseDistance * releaseDistance)
                             { _state.NavigationWaitingCount++; continue; }
                         }
                         entityNavigation.YieldFor = default; entityNavigation.YieldDeadline = 0; entityNavigation.Route = null;
@@ -138,7 +165,6 @@ public sealed partial class GroundMovement
                 }
                 waypoint = GroundPosition(waypoint, entitySpatial.Position.Elevation, grid);
                 int remainder = entityMotion.MovementRemainder;
-                var drive = type.Locomotor.Drive;
                 DriveStep driveStep = default;
                 bool? driveTerrain = null;
                 WorldPosition next;
@@ -146,10 +172,24 @@ public sealed partial class GroundMovement
                 {
                     var facing = _state._rules.DriveFacing(entity);
                     int terrainSpeed = type.Locomotor.At(grid, entitySpatial.Position).Speed;
-                    driveStep = maneuver.Active
-                        ? AdvanceDriveLeg(settings, entitySpatial.Position, facing, previousDriveSpeed, terrainSpeed, maneuver.Current)
-                        : AdvanceDrive(settings, entitySpatial.Position, waypoint, facing, previousDriveSpeed, terrainSpeed,
+                    if (arc.Distance > 0)
+                        driveStep = StartTurnStep(settings, entitySpatial.Position, facing, previousDriveSpeed, terrainSpeed, arc);
+                    else if (maneuver.Active)
+                        driveStep = AdvanceDriveLeg(settings, entitySpatial.Position, facing, previousDriveSpeed, terrainSpeed, maneuver.Current);
+                    else
+                    {
+                        driveStep = AdvanceDrive(settings, entitySpatial.Position, waypoint, facing, previousDriveSpeed, terrainSpeed,
                             entityNavigation.YieldFor == default && waypoint == entityMotion.Target, backoff);
+                        if (starting && driveStep.Position == entitySpatial.Position && driveStep.Facing != facing &&
+                            startTurnBudget > 0 && previewSteps > 0 && entityNavigation.Route is { HasWaypoint: true })
+                        {
+                            startTurnBudget--;
+                            arc = PreviewStartTurn(type, settings, grid, _motion.Resolve(entityIdentity.Id),
+                                entitySpatial.Position, waypoint, facing, previousDriveSpeed, ref previewSteps);
+                            if (arc.Distance > 0)
+                                driveStep = StartTurnStep(settings, entitySpatial.Position, facing, previousDriveSpeed, terrainSpeed, arc);
+                        }
+                    }
                     if (driveStep.Position == entitySpatial.Position)
                     {
                         if (maneuver.Active) entityMotion.Maneuver = default;
@@ -267,6 +307,8 @@ public sealed partial class GroundMovement
                     if (drive.HasValue)
                     {
                         entityMotion.DriveSpeed = driveStep.Speed;
+                        if (arc.Distance > 0 && arc.Distance > driveStep.Speed && next != waypoint)
+                            entityMotion.Maneuver = new(arc with { Distance = arc.Distance - driveStep.Speed }, default, default);
                         if (maneuver.Active)
                         {
                             var remaining = next == entityMotion.Target ? default : maneuver.Advance(driveStep.Speed);
@@ -323,20 +365,25 @@ public sealed partial class GroundMovement
                 else if (entityNavigation.WaitTicks >= 4 && (Tick + entityIdentity.Id.Value) % 8 == 0 && _state._localSearch.Attempts < LocalSearchBudget)
                 {
                     var horizon = MovementMath.StepTowards(entitySpatial.Position, waypoint, 2048);
-                    // A stationary body can occupy the exact endpoint required by every short detour.
-                    // Give yielding time first, then reuse the scheduled search to rejoin beyond the obstruction.
+                    // Before asking a neighbour to yield, a large vehicle can try a wider detour
+                    // around an occupied endpoint. Later retries retain the fine sampling for narrow gaps.
                     const int reach = 12 * 1024;
-                    if (entityNavigation.WaitTicks >= 2 * ProgressWindowTicks && blocker >= 0 &&
+                    bool early = entityNavigation.WaitTicks < 2 * ProgressWindowTicks;
+                    bool wideDetour = false;
+                    bool largeSolo = !entityNavigation.GroupMember && drive is { PivotTurnRate: > 0 } &&
+                        Math.Min(type.Body.HalfWidth, type.Body.HalfHeight) >= 2 * MotionIndex.BodyRadius;
+                    if ((!early || largeSolo) && blocker >= 0 &&
                         entityNavigation.YieldFor == default && passageGate is null && entityNavigation.Route is { Crossings: null } &&
                         (!_entityHandles[blocker].Get<MotionState>().Moving ||
                          drive is { PivotTurnRate: > 0 } && _entityHandles[blocker].Get<NavigationAgentState>().YieldFor == entityIdentity.Id) &&
                         !_motion.ClearSegment(body, horizon, horizon))
                     {
+                        wideDetour = early;
                         horizon = DistanceSquared(entitySpatial.Position, entityMotion.Target) <= (long)reach * reach
                             ? entityMotion.Target : MovementMath.StepTowards(entitySpatial.Position, waypoint, reach);
                     }
                     entityNavigation.PathLength = _state._localSearch.Find(grid, _motion, entityIdentity.Id, entitySpatial.Position,
-                        horizon, Path(index), locomotor: PhysicalProfile(index));
+                        horizon, Path(index), locomotor: PhysicalProfile(index), wideDetour: wideDetour);
                     entityNavigation.PathCursor = 0;
                     if (entityNavigation.PathLength == 0 && blocker >= 0 && _state._localSearch.Attempts < LocalSearchBudget) TryYield(index, blocker);
                 }

@@ -14,7 +14,7 @@ internal sealed class CombatAudio
 {
     private const int VoiceCount = 16;
     private const float GroupDistanceSquared = 3 * 3;
-    private readonly record struct WeaponAudio(WeaponDefinition Weapon, CombatCue Shot);
+    private readonly record struct WeaponAudio(WeaponDefinition Weapon, CombatCue Shot, bool Plasma);
     private readonly record struct Request(CombatCue Cue, Vector3 Position, long Tick, long Seed, float Gain, float Score, long TailTick);
 
     private sealed class Voice
@@ -42,7 +42,10 @@ internal sealed class CombatAudio
     {
         _catalog = catalog;
         _weapons = catalog.Units.Select((unit, type) => unit.Weapons.Select((mount, index) =>
-            new WeaponAudio(mount.Weapon, ShotCue(mount.Weapon, styleOf(type, index)))).ToArray()).ToArray();
+        {
+            var style = styleOf(type, index);
+            return new WeaponAudio(mount.Weapon, ShotCue(mount.Weapon, style), style?.ProjectileEffects?.Plasma == true);
+        }).ToArray()).ToArray();
         _gunnerMount = _weapons.Select(mounts => Array.FindIndex(mounts, m => m.Shot == CombatCue.GunnerShot)).ToArray();
         if (!_gunnerMount.Any(index => index >= 0)) _gunnerMount = [];
         for (int i = 0; i < _voices.Length; i++)
@@ -89,12 +92,13 @@ internal sealed class CombatAudio
                 Queue(CombatCue.Impact, Position(value.Position), value.Tick, value.ProjectileId);
             return;
         }
-        var (weapon, shot) = _weapons[value.UnitType][value.Mount];
+        var (weapon, shot, plasma) = _weapons[value.UnitType][value.Mount];
         if (weapon.Effect != WeaponEffect.Damage) return;
         if (value.Kind == WorldEventKind.ProjectileImpact)
         {
             var cue = FiringEffectsView.SurfaceOf(_catalog, value.Impact) switch
             {
+                _ when plasma => CombatCue.PlasmaImpact,
                 ImpactSurface.Water => CombatCue.Water,
                 _ when weapon.SplashRadius >= 512 || shot is CombatCue.Artillery or CombatCue.HeavyRocket => CombatCue.Blast,
                 _ => CombatCue.Impact
@@ -107,7 +111,7 @@ internal sealed class CombatAudio
         long tailTick = shot == CombatCue.GunnerShot ? value.Tick + weapon.BurstIntervalTicks : 0;
         if (tailTick == 0 || _tick < tailTick)
             Queue(shot, Position(value.SourcePosition), value.Tick, (long)value.Entity.Value + value.Outlet, tailTick);
-        if (weapon.Projectile == ProjectileKind.Hitscan && value.Impact is { } contact)
+        if (shot != CombatCue.Flame && weapon.Projectile == ProjectileKind.Hitscan && value.Impact is { } contact)
         {
             var cue = FiringEffectsView.SurfaceOf(_catalog, contact) switch
             {
@@ -173,7 +177,7 @@ internal sealed class CombatAudio
 
     private bool Pass(in ProjectilePose shot)
     {
-        var (weapon, cue) = _weapons[shot.UnitType][shot.Mount];
+        var (weapon, cue, _) = _weapons[shot.UnitType][shot.Mount];
         bool shell = cue == CombatCue.Artillery;
         if ((!shell && weapon.Projectile != ProjectileKind.Missile) || shot.Current == shot.Previous ||
             shot.LaunchProjection is { CurrentWeight: > 0.82f } ||
@@ -267,6 +271,7 @@ internal sealed class CombatAudio
     {
         WeaponShotSound.Rifle => CombatCue.Rifle,
         WeaponShotSound.MachineGun => CombatCue.MachineGun,
+        WeaponShotSound.Flame => CombatCue.Flame,
         WeaponShotSound.HeavyGunner => CombatCue.GunnerShot,
         WeaponShotSound.RotaryCannon => CombatCue.RotaryCannon,
         WeaponShotSound.Cannon => CombatCue.Cannon,

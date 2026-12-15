@@ -1,6 +1,6 @@
 cascade-cruiser:
   Inherits: ^naval-vessel
-  Movement: { TurnRate: 6 }
+  Movement: { Locomotor: naval-destroyer }
   Health: { HP: 1450 }
   Body: { Radius: 784 }
   Buildable: { Ticks: 680, Cost: 2850 }

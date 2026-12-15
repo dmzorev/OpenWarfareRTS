@@ -2,6 +2,7 @@ using Godot;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Geometry;
+using OpenWarfareRTS.Core.Navigation;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Presentation;
 using OpenWarfareRTS.Core.Visibility;
@@ -48,7 +49,176 @@ public partial class Sandbox3D
             match.Visibility = FogMode.Hidden;
             match.DownhillVision = true;
         }
+        VerifyFoundations();
         GD.Print($"Sandbox3D visibility verified: {match.MapName}, hidden, explored, visible.");
+    }
+
+    private void VerifyFoundations()
+    {
+        const int size = 32;
+        var grid = new OpenWarfareRTS.Core.Navigation.NavigationGrid(size, size);
+        var point = new WorldPosition(16 * CellSize, 15 * CellSize + CellSize / 2);
+        int depot = FindType("match-depot");
+        var type = _baseCatalog.Units[depot];
+        using var world = SimulationWorld.CreateWithMechanics(new() { FogMode = FogMode.Hidden, FogCellSize = CellSize },
+            _baseCatalog.Units, size * CellSize, size * CellSize, navigationGrid: grid, players: [new(1, "Blue"), new(2, "Red")]);
+        var building = world.AddInitialMapUnit(depot, point, 1, true, quarterTurns: 1);
+        var frames = new FrameExchange();
+        var ground = new MeshInstance3D();
+        try
+        {
+            var foundations = new TerrainFoundations(grid, ground, null);
+            var clearings = new TerrainClearings();
+            world.Step();
+            world.Step([new(2, 0, 1, CommandKind.Destroy, building)]);
+            var destroyed = world.Events.ToArray().Single(e => e.Kind == WorldEventKind.Destroyed && e.Entity == building);
+            Check(destroyed.QuarterTurns == 1 && destroyed.UnitType == depot, "Destroyed depot lost its orientation.");
+            VerifyBuildingScale(destroyed);
+            var visual = _models[depot].GroundBounds(destroyed);
+            Check(frames.TryPublish(world), "Could not publish cleared site.");
+            clearings.Include(type, point, 1, visual, completed: false);
+            Show(1, 0);
+            Check(foundations.Pads.Count == 0, "Unfinished construction paved the yard.");
+            clearings.Include(type, point, 1, visual);
+            Show(1, 0);
+            var pad = foundations.Pads.Single();
+            Check(pad.Encloses(visual.Grow(.3f)), "Finished yard should extend beyond the model.");
+            foundations.Destroy(destroyed, type, visual, _models[depot].Slab);
+            Show(2, 0);
+            Check(ground.GetChildCount() == 0 && foundations.Pads.Count == 0, "Hidden ruins appeared before scouting.");
+            Show(1, 6);
+            Check(foundations.Pads.Single() == pad, "Destruction changed the finished yard.");
+            var chunks = ground.GetChildren().OfType<MeshInstance3D>().ToArray();
+            Check(chunks.Length is > 0 and <= 4 && chunks.All(c => c.Mesh.GetAabb().Size.Y > .01f),
+                "Empty chunks must not produce meshes.");
+            var initial = Geometry();
+            var firstMesh = chunks[0].Mesh;
+            Show(1, 6);
+            Check(chunks[0].Mesh == firstMesh, "Unchanged observation rebuilt the ruins.");
+            clearings.Include(type, point with { X = point.X + CellSize }, 1);
+            Show(1, 3);
+            clearings.Include(type, point, 1);
+            Show(1, 0);
+            Show(1, 6); // cancelled project
+            Check(initial.SequenceEqual(Geometry()), "Cancelling a project reshuffled debris.");
+            Show(2, 0);
+            Show(0, 6);
+            world.Step([new(3, 0, 2, CommandKind.Spawn, Position: point, UnitType: FindType("match-engineer"), Owner: 2)]);
+            Check(frames.TryPublish(world), "Could not publish scouted site.");
+            Show(2, 6);
+            Check(initial.SequenceEqual(Geometry()), "Scouting changed the debris layout.");
+            foundations.Destroy(destroyed with { Tick = 3 }, type, visual, _models[depot].Slab);
+            Show(1, 6);
+
+            Check(!initial.SequenceEqual(Geometry()), "A new destruction reused the previous scatter.");
+
+            Vector3[] Geometry() => ground.GetChildren().OfType<MeshInstance3D>()
+                .Where(c => !c.IsQueuedForDeletion()).OrderBy(c => c.Mesh.GetAabb().Position.X).ThenBy(c => c.Mesh.GetAabb().Position.Z)
+                .SelectMany(c => c.Mesh.GetFaces()).ToArray();
+
+            void Show(uint viewer, int count)
+            {
+                using var frame = frames.AcquireLatest(viewer)!;
+                foundations.Observe(frame);
+                clearings.Apply(foundations);
+                Check(foundations.VisibleCells == count, $"Viewer {viewer} sees {foundations.VisibleCells} foundation cells, expected {count}.");
+            }
+        }
+        finally { ground.Free(); }
+        VerifyDebris();
+        GD.Print("Sandbox3D foundations verified: rotated destruction, debris variation, observer memory, scouting, rebuilding and cancellation.");
+    }
+
+    private void VerifyBuildingScale(WorldEvent destroyed)
+    {
+        for (int i = 0; i < _models.Length; i++)
+        {
+            var model = _models[i];
+            var type = _baseCatalog.Units[i];
+            if (model.Building is null || type.Footprint is null) continue;
+            for (int turns = 0; turns < 4; turns++)
+            {
+                var stamp = type.WithRotation(turns).Footprint!;
+                var bounds = model.GroundBounds(destroyed with { UnitType = i, QuarterTurns = turns, Position = default });
+                var half = new Vector2(stamp.HalfWidth, stamp.HalfHeight) / CellSize;
+                Check(new Rect2(-half, half * 2).Grow(.001f).Encloses(bounds),
+                    $"{type.Id} extends beyond its rotated footprint at {turns}: {bounds}.");
+                Check(bounds.Size.X > half.X * 1.9f && bounds.Size.Y > half.Y * 1.9f,
+                    $"{type.Id} fills less than 95% of its footprint along an axis at {turns}: {bounds}.");
+                if (type.Id is not ("match-depot" or "match-barracks")) continue;
+                Check(stamp.Cells.All(c => model.Slab?.At(c.X, c.Y, turns).Height > .01f),
+                    $"{type.Id} should retain the original floor across the entire footprint.");
+                VerifyFloor(model, stamp, turns, half);
+            }
+        }
+    }
+
+    private static void VerifyFloor(ActorModel model, FootprintDefinition stamp, int turns, Vector2 half)
+    {
+        // Compare the rendered remnants with the actual floor of the intact building, including its offset.
+        var visual = model.CreateVisual();
+        Rect2? floor = null;
+        try
+        {
+            visual.Basis = model.BuildingBasis(turns);
+            foreach (var part in visual.FindChildren("*", "MeshInstance3D", owned: false).Cast<MeshInstance3D>())
+            for (int i = 0; i < part.Mesh.GetSurfaceCount(); i++)
+            {
+                if (part.Mesh.SurfaceGetMaterial(i)?.ResourceName is not ("Asphalt" or "Paving" or "Paving alternate")) continue;
+                using var arrays = part.Mesh.SurfaceGetArrays(i);
+                foreach (var vertex in arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array())
+                {
+                    var p = visual.Transform * (part.Transform * vertex);
+                    var point = new Vector2(p.X, p.Z);
+                    floor = floor?.Expand(point) ?? new Rect2(point, Vector2.Zero);
+                }
+            }
+        }
+        finally { visual.Free(); }
+
+        var grid = new NavigationGrid(stamp.Width, stamp.Height, cellSize: stamp.CellSize);
+        using var tool = new SurfaceTool();
+        tool.Begin(Mesh.PrimitiveType.Triangles);
+        foreach (var cell in stamp.Cells)
+            model.Slab!.At(cell.X, cell.Y, turns).Add(tool, grid, new(cell.X, cell.Y), turns);
+        using var mesh = tool.Commit();
+        var box = mesh.GetAabb();
+        var slab = new Rect2(new Vector2(box.Position.X, box.Position.Z) - half, new Vector2(box.Size.X, box.Size.Z));
+        Check(floor is { } original && original.Grow(.001f).Encloses(slab) && slab.Grow(.001f).Encloses(original),
+            $"{model.Building} at {turns}: floor changed from {floor} to {slab} after destruction.");
+    }
+
+    private static void VerifyDebris()
+    {
+        var grid = new OpenWarfareRTS.Core.Navigation.NavigationGrid(32, 32);
+        var angles = new Dictionary<int, HashSet<float>>();
+        int empty = 0, transit = 0;
+        using var tool = new SurfaceTool();
+        tool.Begin(Mesh.PrimitiveType.Triangles);
+        for (int y = 0; y < 32; y++)
+        for (int x = 0; x < 32; x++)
+        {
+            var cell = new Vector2I(x, y);
+            Check(TerrainFoundationMesh.Scatter(cell, 47, new(true, true)) is null, "Free parking cell has debris.");
+            if (TerrainFoundationMesh.Scatter(cell, 47, new(true, false)) is not null) transit++;
+            if (TerrainFoundationMesh.Scatter(cell, 47, new(false, false)) is not { } debris)
+            {
+                empty++;
+                continue;
+            }
+            Check(debris == TerrainFoundationMesh.Scatter(cell, 47, new(false, false)), "Debris varied between identical observations.");
+            if (!angles.TryGetValue(debris.Model, out var values))
+            {
+                angles.Add(debris.Model, values = []);
+                TerrainFoundationMesh.Add(tool, grid, cell, debris);
+            }
+            values.Add(debris.Angle);
+        }
+        Check(empty is > 60 and < 150 && transit is > 200 and < 310 && angles.Count == TerrainFoundationMesh.ModelCount &&
+            angles.Values.All(v => v.Count > 1 && v.All(a => a >= 0 && a < Mathf.Tau)),
+            "Debris should include empty cells and all models at different rotations.");
+        using var mesh = tool.Commit();
+        Check(mesh.GetFaces().All(p => p.IsFinite()), "Debris mesh contains invalid vertices.");
     }
 
     private void VerifyMatchCatalogue()
@@ -225,7 +395,8 @@ public partial class Sandbox3D
         using (var blue = frames.AcquireLatest(1)!)
         {
             UpdateBaseMap(blue);
-            Check(_radarModels.Count == 1 && _radarModels.Values.Single().Basis.Z.IsEqualApprox(Vector3.Forward) &&
+            Check(_radarModels.Count == 1 && _radarModels.Values.Single().Basis.Z.Normalized().IsEqualApprox(Vector3.Forward) &&
+                _radarModels.Values.Single().Basis.IsEqualApprox(_models[FindType("match-headquarters")].BuildingBasis(2)) &&
                 MapContact() is { Level: SensorDisplay.Identified, Class: ContactClass.Building },
                 "The known building lost its type or orientation after recon.");
             var roof = _camera.UnprojectPosition(Display(far) + Vector3.Up * 1.5f);
@@ -660,7 +831,8 @@ public partial class Sandbox3D
                 Motion(west, west - anchor, MouseButtonMask.Left);
                 Check(_overlay.Cursor == RtsCursor.Place && _placementTurns == 1 && SiteAt(west) == workshopPoint &&
                     _siteGhost is { } ghost && ghost.IsVisibleInTree() && ghost.Position == Display(workshopPoint) &&
-                    Mathf.IsEqualApprox(ghost.Rotation.Y, -Mathf.Pi / 2),
+                    Mathf.IsEqualApprox(ghost.Rotation.Y, -Mathf.Pi / 2) &&
+                    ghost.Basis.IsEqualApprox(_models[FindType("match-workshop")].BuildingBasis(1)),
                     "Dragging west should rotate the preview while retaining the original site.");
                 Mouse(MouseButton.Left, west, false);
                 Advance(BaseStage.PlaceWorkshop);

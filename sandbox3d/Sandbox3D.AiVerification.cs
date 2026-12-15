@@ -141,10 +141,68 @@ public partial class Sandbox3D
         GD.Print($"OPENRTS_STONE_GATES_PASS:PASS recon, north-east pass and south-west shelf at tick {world.Tick}");
     }
 
+    private void VerifyBoundaryHint()
+    {
+        var material = _boundaryMaterial ?? throw new InvalidOperationException("No Stone Gates boundary material.");
+        Vector4 Hint() => material.GetShaderParameter("boundary_hint").AsVector4();
+        var focus = _cameraFocus;
+        CenterBaseCamera(new(94, 54));
+        var pixel = ViewRect.GetCenter();
+        UpdateBoundaryHint(pixel, true, 1);
+        var idle = Hint();
+        _groundAction = UnitActionKind.Move;
+        UpdateBoundaryHint(pixel, true, .016f);
+        var rising = Hint();
+        UpdateBoundaryHint(pixel, true, 1);
+        var order = Hint();
+        Check(idle.W > 0 && idle.W < rising.W && rising.W < order.W && idle.Z < order.Z,
+            "The boundary hint must ease into the stronger order highlight.");
+        var rim = _camera.UnprojectPosition(new(96, 0, 52));
+        var outward = (_camera.UnprojectPosition(new(96, 0, 50)) - rim).Orthogonal().Normalized();
+        if (outward.Dot(pixel - rim) > 0) outward = -outward;
+        UpdateBoundaryHint(rim + outward * 40, true, 1);
+        var outside = Hint();
+        UpdateBoundaryHint(rim + outward * 180, true, 1);
+        var far = Hint();
+        Check(new Vector2(order.X, order.Y).IsEqualApprox(pixel / ViewRect.Size) &&
+            (new Vector2(outside.X, outside.Y) * ViewRect.Size).DistanceTo(rim) < 1 &&
+            (new Vector2(far.X, far.Y) * ViewRect.Size).DistanceTo(rim) < 1 &&
+            order.Z < outside.Z && outside.Z < far.Z && order.W == far.W,
+            "Moving beyond the map must widen the hint while keeping it on the nearest edge.");
+        var corner = _camera.UnprojectPosition(new(96, 0, 56));
+        UpdateBoundaryHint(corner + (corner - pixel).Normalized() * 90, true, 1);
+        Check((new Vector2(Hint().X, Hint().Y) * ViewRect.Size).DistanceTo(corner) < 1,
+            "The nearest corner did not retain both highlighted sides.");
+        _groundAction = null;
+
+        BeginPlacement(_baseCatalog.Units[FindType("match-engineer")].Products.Single(p => p.Id == "site-barracks"), null);
+        UpdateSitePreview(pixel);
+        UpdateBoundaryHint(pixel, true, 1);
+        Check(_sitePreview.Visible && Hint().Z > order.Z && Hint().W > order.W,
+            "Building placement must extend the highlighted perimeter.");
+        _placementDrag = (_previewStamp!.Value.Position, pixel, _placementTurns);
+        var pointer = pixel + new Vector2(150, 0);
+        UpdatePlacementDrag(pointer);
+        UpdateSitePreview(pointer);
+        UpdateBoundaryHint(pointer, true, 1);
+        var anchor = _camera.UnprojectPosition(Display(_previewStamp!.Value.Position)) / ViewRect.Size;
+        Check(new Vector2(Hint().X, Hint().Y).IsEqualApprox(anchor), "Rotating moved the hint off the foundation.");
+        CancelPlacement();
+        UpdateBoundaryHint(pixel, false, .016f);
+        Check(Hint().W is > 0 and < 1, "The boundary hint disappeared abruptly.");
+        UpdateBoundaryHint(pixel, false, 1);
+        Check(Hint().W == 0, "The boundary hint remained over the HUD.");
+        _cameraFocus = focus;
+        PositionCamera();
+
+        GD.Print("Sandbox3D boundary verified: cursor, closest edge, corner, widening, order, placement, rotation and fade.");
+    }
+
     private void VerifyStoneGates()
     {
         const uint bot = BaseMatchScenario.BotPlayer;
         const int ticks = 1100;
+        VerifyBoundaryHint();
         VerifyStoneGatesPass();
         // The resource tests deliberately issue orders to distant targets on the first tick.
         _baseMatch!.Visibility = FogMode.Visible;

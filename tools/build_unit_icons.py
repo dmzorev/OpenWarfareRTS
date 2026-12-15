@@ -35,6 +35,7 @@ def find_godot(value: str) -> str | None:
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("game", type=Path, help="Path to a mode manifest under sandbox/content")
 parser.add_argument("--id", action="append", default=[], help="Unit or model ID, repeat for multiple IDs")
+parser.add_argument("--state", help="Render a visual state for an upgrade button without replacing base icons")
 parser.add_argument("--vehicles", action="store_true", help="Only movable light/mechanical units, including aircraft")
 parser.add_argument("--facing", default="0", help="Unit facing: degrees or north/east/south/west (0 = current orientation)")
 parser.add_argument("--size", type=int, default=256)
@@ -42,6 +43,8 @@ parser.add_argument("--output", type=Path, help="Output directory inside sandbox
 parser.add_argument("--install", action="store_true", help="Reference the generated icon declarations from the game manifest")
 parser.add_argument("--godot", default=os.environ.get("OPENRTS_GODOT", "godot"))
 args = parser.parse_args()
+if args.state and (args.install or not args.id):
+    parser.error("--state requires --id and cannot replace base icons with --install")
 game = args.game.resolve()
 content_root = next((parent for parent in [game.parent, *game.parents] if (parent / "mods.yaml").is_file()), game.parent)
 output_name = game.stem if content_root == game.parent else game.parent.name + "-game"
@@ -91,6 +94,8 @@ command = [godot, "--log-file", str(Path(tempfile.gettempdir()) / "openrts-unit-
            "--content-root=" + str(content_root), "--declaration=" + str(declaration_path),
            "--resource-dir=res://" + relative.as_posix(), "--size=" + str(args.size),
            "--ids=" + ",".join(args.id), "--facing=" + str(facing)]
+if args.state:
+    command.append("--state=" + args.state)
 if args.vehicles:
     command.append("--vehicles")
 subprocess.run(command, cwd=ROOT, check=True, env=environment)

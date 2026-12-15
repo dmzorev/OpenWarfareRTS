@@ -8,3 +8,4 @@ units:
   - { type: sniper, offset: [5632, 3072] }
   - { type: uav-operator, offset: [6656, 3072] }
   - { type: heavy-gunner, offset: [3584, 4096] }
+  - { type: flamethrower, offset: [4608, 4096] }

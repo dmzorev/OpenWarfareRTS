@@ -105,6 +105,15 @@ operator-pistol:
     ImpactSize: 0.15
     SmallArms: { FlashSize: 0.24, TracerLength: 0.43, TracerSpeed: 26, FallbackMuzzleHeight: 0.42 }
 
+flamethrower:
+  Effect:
+    ShotSound: Flame
+    Color: [1, 0.43, 0.08]
+    ImpactColor: [1, 0.22, 0.03]
+    ImpactSize: 0.55
+    BeamWidth: 0.12
+    SmallArms: { Flame: true, TracerSpeed: 16, FlashSize: 0.18, FlashSeconds: 0.09, LightEnergy: 0.62 }
+
 heavy-gunner:
   Inherits: rifleman
   Effect:
@@ -112,3 +121,24 @@ heavy-gunner:
     BeamWidth: 0.026
     ImpactSize: 0.28
     SmallArms: { GroundBurstSeconds: 0.24, FlashSize: 0.40, FlashSeconds: 0.055, TracerLength: 0.85, TracerSpeed: 64, TracerEvery: 1 }
+
+exo-lance:
+  Inherits: cannon
+  Effect:
+    Recoil: { Travel: 0.105, KickSeconds: 0.066, ReturnSeconds: 0.20 }
+exo-plasma:
+  Inherits: cannon
+  Effect:
+    ProjectileTexture: res://assets/effects/plasma-orb.tres
+    Color: [0.09, 0.91, 1]
+    ImpactColor: [0.18, 0.86, 1]
+    ShotSound: Beam
+    Size: 0.26
+    ImpactSize: 1.15
+    Recoil: { Travel: 0.05, KickSeconds: 0.066, ReturnSeconds: 0.20 }
+    DurationTicks: 12
+    ImpactAftermath: { Size: 0.95, ScorchSeconds: 4, DustSeconds: 0 }
+    ProjectileEffects: { Plasma: true, FlashSize: 0.82, LightEnergy: 2.4, MuzzleSmokeSize: 0.12 }
+
+rigger-carbine:
+  Inherits: rifleman

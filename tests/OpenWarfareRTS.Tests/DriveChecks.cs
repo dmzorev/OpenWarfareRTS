@@ -38,6 +38,11 @@ internal static class DriveChecks
             }
             finally { restored?.Dispose(); }
         });
+        test("Drive: ships pivot inside channels and turn underway after clearing the banks", () =>
+        {
+            var scenario = new DriveScenario(LiveContent.Manifest("isometric/game.yaml").LoadUnits());
+            scenario.VerifyFleetTurns();
+        });
         DriveManeuverChecks.Run(test);
     }
 
@@ -86,7 +91,7 @@ internal static class DriveChecks
             standard: { Inherits: ^vehicle }
             tuned:
               Inherits: ^vehicle
-              Movement: { Drive: { ForwardSpeed: 64, PivotTurnRate: 16 } }
+              Movement: { Drive: { ForwardSpeed: 64, PivotTurnRate: 16, StartTurnRadius: 800 } }
             forward-only:
               Inherits: tuned
               Movement: { Drive: { ReverseSpeed: 0, ReverseApproachDistance: 0 } }
@@ -99,11 +104,18 @@ internal static class DriveChecks
         var defaults = new DriveSettings(128, 48, 16, 20, 32, 768, 1536);
         NavigationChecks.Check(locomotion.Profiles["wheeled"].Drive == defaults && standard.Locomotor.Drive == defaults,
             "A unit override must preserve the shared profile and other units' defaults.");
-        NavigationChecks.Check(tuned.Locomotor.Drive == defaults with { ForwardSpeed = 64, PivotTurnRate = 16 } &&
-            forwardOnly.Locomotor.Drive == defaults with { ForwardSpeed = 64, PivotTurnRate = 16, ReverseSpeed = 0, ReverseApproachDistance = 0 },
+        NavigationChecks.Check(tuned.Locomotor.Drive == defaults with { ForwardSpeed = 64, PivotTurnRate = 16, StartTurnRadius = 800 } &&
+            forwardOnly.Locomotor.Drive == defaults with { ForwardSpeed = 64, PivotTurnRate = 16, StartTurnRadius = 800, ReverseSpeed = 0, ReverseApproachDistance = 0 },
             "Per-field overrides, including zero and inherited overrides, must reach each unit's locomotor.");
         NavigationChecks.Check(Load(units.Replace("ForwardSpeed: 64", "ForwardSpeed: 63")).Summary.Fingerprint != catalog.Summary.Fingerprint,
             "Changing a Drive override must change the rules fingerprint.");
+        NavigationChecks.Check(Load(units.Replace("StartTurnRadius: 800", "StartTurnRadius: 0")).Summary.Fingerprint != catalog.Summary.Fingerprint,
+            "The optional start arc must participate in the rules fingerprint.");
+        var movingTurns = Load(units.Replace("StartTurnRadius: 800", "StartTurnRadius: 800, ArcOnCourseChange: true"));
+        NavigationChecks.Check(movingTurns.Units.Single(u => u.Id == "tuned").Locomotor.Drive is { ArcOnCourseChange: true } &&
+            movingTurns.Summary.Fingerprint != catalog.Summary.Fingerprint, "Course change arcs must participate in the rules fingerprint.");
+        NavigationChecks.Reject<ContentException>(() => Load(units.Replace("StartTurnRadius: 800", "StartTurnRadius: 512")));
+        NavigationChecks.Reject<ContentException>(() => Load(units.Replace("PivotTurnRate: 16", "PivotTurnRate: 0")));
         NavigationChecks.Reject<ContentException>(() => Load(units.Replace("Locomotor: wheeled", "Locomotor: tracked")));
         NavigationChecks.Reject<ContentException>(() => Load(units.Replace("PivotTurnRate: 16", "PivotTurnRate: -1")));
         NavigationChecks.Reject<ContentException>(() => Load(units.Replace("ForwardSpeed: 64", "ForwardSpeed: 32")));
@@ -202,7 +214,7 @@ internal static class DriveChecks
 
         var side = rear.Select(p => p with { X = p.X + 3200 }).ToArray();
         moves = Moves(serial, side);
-        bool[] pivoted = new bool[2];
+        bool[] pivoted = new bool[2], curved = new bool[2];
         for (int tick = 0; tick < 128; tick++)
         {
             if (tick == 0) { serial.Step(moves); restored.Step(moves); }
@@ -212,14 +224,17 @@ internal static class DriveChecks
             for (int i = 0; i < poses.Length; i++)
             {
                 var pose = poses[i];
-                NavigationChecks.Check(pose.Current.Y == rear[i].Y && pose.Current.X >= pose.Previous.X,
-                    $"{names[i]} left its route while turning.");
+                curved[i] |= pose.Current.Y < rear[i].Y - 256;
+                NavigationChecks.Check(pose.Current.X >= rear[i].X - 128 && pose.Current.Y >= rear[i].Y - 1024,
+                    $"{names[i]} went wide while turning.");
                 pivoted[i] |= pose.Current == pose.Previous && pose.Presentation.BodyFacing != pose.Presentation.PreviousBodyFacing;
             }
             if (poses.Select(p => p.Current).SequenceEqual(side)) break;
         }
         NavigationChecks.Check(Vehicles(serial).Select(p => p.Current).SequenceEqual(side), "Both vehicles must reach their side goals after turning.");
-        NavigationChecks.Check(pivoted.All(value => value), "Both vehicles must pivot onto the new segment.");
+        NavigationChecks.Check(grid is null ? pivoted.All(value => value) && !curved.Any(value => value)
+            : curved.All(value => value) && !pivoted.Any(value => value),
+            "Only a navigation map can confirm room for a moving start turn.");
         NavigationChecks.Check(serial.Report() == restored.Report(), "Drive state differs after restoring on four workers in reverse job order.");
     }
 }

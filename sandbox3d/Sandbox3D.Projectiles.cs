@@ -74,6 +74,7 @@ public partial class Sandbox3D
             var value = _firingEvents[read];
             var (weapon, style) = _weaponEffects[value.UnitType][value.Mount];
             bool fired = value.Kind == WorldEventKind.WeaponFired;
+            if (fired && weapon.Effect == WeaponEffect.Repair && _models[value.UnitType].Rigger is not null) continue;
             if (!FiringEffectsView.Visible(frame, fired ? value.SourcePosition : value.Position)) continue;
             bool smallArms = fired && style.SmallArms is not null;
             double age = time - value.Tick;
@@ -98,10 +99,10 @@ public partial class Sandbox3D
                 weapon.Trajectory == ProjectileTrajectory.Arc || _models[value.UnitType].Barrel is not null
                 ? LaunchDirection(weapon, value.SourcePosition, value.Position) : Vector3.Zero;
             var rack = RackLaunch(value.UnitType, value.Departure);
-            var source = rack?.Tail ?? VisualMuzzle(value.UnitType, value.SourcePosition, value.Departure, launch, value.Outlet);
+            var source = rack?.Tail ?? VisualMuzzle(value.UnitType, value.SourcePosition, value.Departure, launch, value.Outlet, value.Mount);
             if (_models[value.UnitType].Gunner is not null && _actors.TryGetValue(value.Entity, out var gunner)
                 && gunner.GunnerFlash is { } flash)
-                source = Display(value.Departure.Origin) + flash;
+                source = flash;
             if (_models[value.UnitType].Aircraft && _actors.TryGetValue(value.Entity, out var carrier) &&
                 _combatCatalog.Units[value.UnitType].Weapons[value.Mount].Outlets is { } sockets)
             {
@@ -171,7 +172,7 @@ public partial class Sandbox3D
             {
                 rack = RackLaunch(shot.UnitType, shot.Departure);
                 if (anchor.LaunchTangent is { } tangent) launch = Display(tangent).Normalized();
-                var muzzle = rack?.Center ?? VisualMuzzle(shot.UnitType, origin, shot.Departure, launch);
+                var muzzle = rack?.Center ?? VisualMuzzle(shot.UnitType, origin, shot.Departure, launch, mountIndex: shot.Mount);
                 var offset = muzzle - Display(origin);
                 from += offset * anchor.PreviousWeight;
                 to += offset * anchor.CurrentWeight;
@@ -211,6 +212,11 @@ public partial class Sandbox3D
                 var rocketBasis = new Basis(basis.X, forward, basis.Y);
                 var casing = new Color(0.45f, 0.49f, 0.46f).Lerp(color, 0.2f);
                 _lightRockets.Add(point, Vector3.One * (2 * size), rocketBasis, casing);
+            }
+            else if (style.ProjectileEffects is { Plasma: true })
+            {
+                _projectiles.Add(point, Vector3.One * size, basis, color);
+                _firingEffects.DrawPlasmaTrail(point, to - from, time - shot.Departure.Tick - 1, style, _camera.Basis.Z);
             }
             else _projectiles.Add(point, new(size, size, size * 2.3f), basis, color);
 
@@ -264,13 +270,16 @@ public partial class Sandbox3D
     private static Vector3 LaunchDirection(WeaponDefinition weapon, WorldPosition from, WorldPosition to) =>
         Display(weapon.LaunchTangent(from, to)).Normalized();
 
-    private Vector3 VisualMuzzle(int type, WorldPosition fallback, ProjectileDeparture departure, Vector3 launch = default, int outlet = 0)
+    private Vector3 VisualMuzzle(int type, WorldPosition fallback, ProjectileDeparture departure, Vector3 launch = default, int outlet = 0, int mountIndex = 0)
     {
         var model = _models[type];
         if (departure.Tick <= 0) return Display(fallback);
         var aim = departure.MountFacing;
         float heading = Mathf.Atan2(aim.X, aim.Y);
         var origin = Display(departure.Origin);
+        if (model.Packs is { } packs && _actors.TryGetValue(departure.Source, out var actor)
+            && actor.Pack is { } pack && pack.Model == packs[mountIndex] && pack.ReleaseTick == departure.Tick)
+            return origin + pack.ReleaseOffset;
         if (model.ShoulderMuzzle is { } shoulder)
             return origin + shoulder.Rotated(Vector3.Up, heading);
         if (model.Barrel is not { } barrel) return Display(fallback);

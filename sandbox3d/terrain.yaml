@@ -6,6 +6,8 @@ steep-slope:
   Terrain: {}
 very-steep-slope:
   Terrain: {}
+road:
+  Terrain: {}
 water:
   Terrain: {}
 mountains:
@@ -28,6 +30,7 @@ building-site:
   Locomotor:
     Terrain:
       construction-slope: { Traverse: false }
+      road: { Traverse: false }
 amphibious:
   Inherits: vehicle
   Locomotor:
@@ -37,15 +40,24 @@ amphibious:
 wheeled:
   Inherits: vehicle
   Locomotor:
-    Drive: { ForwardSpeed: 128, ReverseSpeed: 48, Acceleration: 32, Braking: 48, TurnRate: 64, MinTurnRadius: 128, ReverseApproachDistance: 1536, PivotTurnRate: 128 }
-tracked-tank:
-  Inherits: vehicle
+    Drive: { ForwardSpeed: 128, ReverseSpeed: 48, Acceleration: 32, Braking: 48, TurnRate: 64, MinTurnRadius: 128, ReverseApproachDistance: 1536, PivotTurnRate: 128, StartTurnRadius: 768 }
+^tracked-drive:
   Locomotor:
     Drive: { ForwardSpeed: 128, ReverseSpeed: 64, Acceleration: 32, Braking: 48, TurnRate: 64, MinTurnRadius: 128, ReverseApproachDistance: 3072, PivotTurnRate: 96 }
+
+tracked-tank:
+  Inherits: vehicle
+  Inherits@drive: ^tracked-drive
+
+amphibious-tracked:
+  Inherits: amphibious
+  Inherits@drive: ^tracked-drive
 naval:
   Locomotor:
     Terrain:
       ground: { Traverse: false }
+      road: { Traverse: false }
+      construction-slope: { Traverse: false }
       steep-slope: { Traverse: false }
       very-steep-slope: { Traverse: false }
       mountains: { Traverse: false }
@@ -53,8 +65,14 @@ naval:
 naval-corvette:
   Inherits: naval
   Locomotor:
-    Drive: { ForwardSpeed: 144, ReverseSpeed: 48, Acceleration: 16, Braking: 14, TurnRate: 24, MinTurnRadius: 1024, ReverseApproachDistance: 3072 }
-naval-destroyer:
-  Inherits: naval
+    Drive: { ForwardSpeed: 144, ReverseSpeed: 48, Acceleration: 16, Braking: 14, TurnRate: 24, MinTurnRadius: 128, ReverseApproachDistance: 3072, PivotTurnRate: 96, StartTurnRadius: 1024, ArcOnCourseChange: true }
+
+naval-frigate:
+  Inherits: naval-corvette
   Locomotor:
-    Drive: { ForwardSpeed: 128, ReverseSpeed: 40, Acceleration: 10, Braking: 10, TurnRate: 16, MinTurnRadius: 2048, ReverseApproachDistance: 2048 }
+    Drive: { ForwardSpeed: 128, ReverseSpeed: 44, Acceleration: 12, Braking: 12, TurnRate: 20, ReverseApproachDistance: 2560, PivotTurnRate: 80, StartTurnRadius: 1536 }
+
+naval-destroyer:
+  Inherits: naval-frigate
+  Locomotor:
+    Drive: { ReverseSpeed: 40, Acceleration: 10, Braking: 10, TurnRate: 16, ReverseApproachDistance: 2048, PivotTurnRate: 64, StartTurnRadius: 2048 }

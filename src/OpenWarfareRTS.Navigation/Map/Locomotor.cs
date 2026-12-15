@@ -11,7 +11,8 @@ public readonly record struct TerrainRule(bool Traverse, bool CanStop, int Speed
 
 /// <summary>Planar drive in world units per tick and 1024 heading units per revolution.</summary>
 public readonly record struct DriveSettings(int ForwardSpeed, int ReverseSpeed, int Acceleration, int Braking,
-    int TurnRate, int MinTurnRadius, int ReverseApproachDistance, int PivotTurnRate = 0);
+    int TurnRate, int MinTurnRadius, int ReverseApproachDistance, int PivotTurnRate = 0, int StartTurnRadius = 0,
+    bool ArcOnCourseChange = false);
 
 public sealed class Locomotor
 {
@@ -46,6 +47,9 @@ public sealed class Locomotor
             (d.ReverseSpeed == 0) != (d.ReverseApproachDistance == 0)))
             throw new ArgumentException("Drive needs a ground pathfinder, forward speed, acceleration and braking in 1..1024, " +
                 "turn rate in 1..256, pivot turn rate in 0..256, a positive turn radius, and a reverse speed and approach distance that are both positive or both zero.", nameof(drive));
+        if (drive is { } turn && (turn.StartTurnRadius is < 0 or > 4096 ||
+            turn.StartTurnRadius > 0 && (turn.PivotTurnRate == 0 || turn.StartTurnRadius < turn.MinTurnRadius)))
+            throw new ArgumentException("StartTurnRadius must be zero or between MinTurnRadius and 4096 with pivot enabled.", nameof(drive));
         Body = body ?? BodyShape.Default; MaximumDepth = maximumDepth; Pathfinding = pathfinding;
         Id = id; Rules = Array.AsReadOnly(values); Drive = drive;
     }
@@ -81,6 +85,8 @@ public sealed class Locomotor
             writer.Write("Drive"); writer.Write(drive.ForwardSpeed); writer.Write(drive.ReverseSpeed);
             writer.Write(drive.Acceleration); writer.Write(drive.Braking); writer.Write(drive.TurnRate);
             writer.Write(drive.MinTurnRadius); writer.Write(drive.ReverseApproachDistance);
+            if (drive.ArcOnCourseChange) writer.Write("ArcOnCourseChange");
+            if (drive.StartTurnRadius != 0) { writer.Write("StartTurnRadius"); writer.Write(drive.StartTurnRadius); }
             if (drive.PivotTurnRate != 0) { writer.Write("PivotTurnRate"); writer.Write(drive.PivotTurnRate); }
         }
     }

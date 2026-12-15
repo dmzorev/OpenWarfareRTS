@@ -54,7 +54,7 @@ public partial class Sandbox3D
         _groundAction = null;
         _placement = new(recipe, task?.UnitType ?? FindType(recipe.Unit), task);
         _placementTurns = BaseMatchScenario.BuildingTurns(_player);
-        _siteGhost = _models[_placement.Value.UnitType].Scene.Instantiate<Node3D>();
+        _siteGhost = _models[_placement.Value.UnitType].CreateVisual();
         _siteGhost.ProcessMode = ProcessModeEnum.Disabled;
         foreach (MeshInstance3D mesh in _siteGhost.FindChildren("*", "MeshInstance3D", recursive: true, owned: false))
         {
@@ -145,7 +145,7 @@ public partial class Sandbox3D
         {
             _previewStamp = stamp;
             _siteGhost!.Position = Display(site);
-            _siteGhost.Rotation = new(0, -_placementTurns * Mathf.Pi / 2, 0);
+            _siteGhost.Basis = _models[order.UnitType].BuildingBasis(_placementTurns);
             _ghostMaterial.AlbedoColor = valid ? new("#80efb960") : new("#ff8c7760");
             var mesh = (ImmediateMesh)_sitePreview.Mesh;
             mesh.ClearSurfaces();

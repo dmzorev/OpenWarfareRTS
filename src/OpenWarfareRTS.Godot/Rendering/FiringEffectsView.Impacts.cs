@@ -38,7 +38,7 @@ internal sealed partial class FiringEffectsView
                 "Light" or "Mechanical" or "Missile" => ImpactSurface.Metal,
                 "Building" => ImpactSurface.Stone,
                 "Living" => ImpactSurface.SoftTarget,
-                _ when target.Flight is not null || target.Locomotor.Id is "vehicle" or "tracked" or "tracked-tank"
+                _ when target.Flight is not null || target.Locomotor.Id is "vehicle" or "wheeled" or "tracked" or "tracked-tank"
                     || target.Locomotor.Id.StartsWith("naval", StringComparison.Ordinal) => ImpactSurface.Metal,
                 _ when target.Footprint is not null => ImpactSurface.Stone,
                 _ => ImpactSurface.SoftTarget

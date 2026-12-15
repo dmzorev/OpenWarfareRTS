@@ -1,8 +1,13 @@
 [gd_scene format=3]
 
 [ext_resource type="PackedScene" path="res://content/maps/ridge-pass/RidgePass.tscn" id="ridge"]
-[ext_resource type="Resource" path="res://content/terrain/materials/temperate-foothills.tres" id="profile"]
+[ext_resource type="Resource" path="res://content/terrain/climates/temperate-foothills.tres" id="profile"]
+[ext_resource type="PackedScene" path="res://content/terrain/climates/RidgeLight.tscn" id="light"]
 
 [node name="RidgeFoothills" instance=ExtResource("ridge")]
-Appearance = ExtResource("profile")
+Climate = ExtResource("profile")
+Lighting = ExtResource("light")
+DisableNature = true
+ErosionStrength = 0.0
+TerrainOcclusion = 0.0
 CompiledPath = "res://artifacts/maps/ridge-foothills.ortmap.json"

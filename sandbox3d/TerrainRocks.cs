@@ -4,7 +4,8 @@ using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Navigation;
 
 /// <summary>Static relief in display coordinates. Only the small loose chips are instanced.</summary>
-internal sealed class TerrainRocks(NavigationGrid grid, TerrainAppearance style, TerrainRockContact? contact = null)
+internal sealed class TerrainRocks(NavigationGrid grid, TerrainAppearance style, TerrainRockContact? contact = null,
+    TerrainHorizon? horizon = null)
 {
     private readonly int _seed = style.RockSeed;
     private readonly string[] _scree = style.Scree;
@@ -18,6 +19,7 @@ internal sealed class TerrainRocks(NavigationGrid grid, TerrainAppearance style,
 
     public void BuildCliff(int x, int y, Action<Vector3, Vector3, Vector3, Color> triangle)
     {
+        if (horizon != null) triangle += horizon.Face;
         var cell = new Vector2I(x, y);
         float crest = Crest(cell);
         var random = new Variation(x, y, _seed);
@@ -73,7 +75,7 @@ internal sealed class TerrainRocks(NavigationGrid grid, TerrainAppearance style,
                 last[side] = Point(b, CornerHeight(b));
                 float level = Inside(adjacent) ? Math.Min(crest, Crest(adjacent)) : crest;
                 var mid = (first[side] + last[side]) * .5f;
-                mid.Y = Mathf.Lerp(mid.Y, level, .91f);
+                mid.Y = EdgeHeight(first[side].Y, last[side].Y, level);
                 triangle(first[side], mid, center, Colors.White);
                 triangle(mid, last[side], center, Colors.White);
             }
@@ -302,10 +304,11 @@ internal sealed class TerrainRocks(NavigationGrid grid, TerrainAppearance style,
         ReadOnlySpan<float> shade = [.60f, .78f, .36f, .92f, .66f, .35f, .77f, .9f, 1];
         for (int k = 0; k < Levels - 1; k++)
         {
-            var tint = Tint(shade[k] * light);
             int j = k + Levels;
+            var tint = Tint(shade[k] * light, Shelter(a, b, k));
             triangle(a[k], a[k + 1], b[k], tint);
             triangle(b[k], a[k + 1], b[k + 1], tint);
+            tint = Tint(shade[k] * light, Shelter(a, b, j));
             triangle(b[j], b[j + 1], a[j], tint);
             triangle(a[j], b[j + 1], a[j + 1], tint);
         }
@@ -315,6 +318,20 @@ internal sealed class TerrainRocks(NavigationGrid grid, TerrainAppearance style,
         triangle(b[Levels], a[0], b[0], Tint(.42f));
         contact?.Edge(a[0], b[0]);
         contact?.Edge(a[Levels], b[Levels]);
+
+        // A top-down height field cannot see into an undercut. Measure the
+        // overhang on each side of the bed relative to the local outward axis.
+        float Shelter(ReadOnlySpan<Vector3> first, ReadOnlySpan<Vector3> last, int i)
+        {
+            if (horizon == null || i % Levels >= Levels - 2) return 0;
+            int back = i < Levels ? i + Levels : i - Levels;
+            var mid = (first[i] + last[i] + first[i + 1] + last[i + 1]) * .25f;
+            var normal = mid - (first[back] + last[back]) * .5f;
+            normal.Y = 0;
+            var lip = (first[i + 2] + last[i + 2]) * .5f - mid;
+            float reach = normal.Normalized().Dot(lip);
+            return Mathf.SmoothStep(0, .24f * _size + Math.Abs(lip.Y) * .55f, reach);
+        }
     }
 
     private static void Cap(ReadOnlySpan<Vector3> cut, Action<Vector3, Vector3, Vector3, Color> triangle, bool reverse)
@@ -334,6 +351,23 @@ internal sealed class TerrainRocks(NavigationGrid grid, TerrainAppearance style,
     private Vector3 Point(Vector2I corner, float height) => new(corner.X * _size, height, corner.Y * _size);
     private float Height(Vector2I cell, Vector2I corner) =>
         grid.SurfaceElevationAt(Index(cell), corner.X * grid.CellSize, corner.Y * grid.CellSize) * Unit;
+
+    private static float EdgeHeight(float a, float b, float crest) => Mathf.Lerp((a + b) * .5f, crest, .91f);
+
+    // Sample the same two half-edges as the cliff fan on the outer perimeter.
+    internal float BoundaryHeight(Vector2 point)
+    {
+        var a = (Vector2I)point.Floor();
+        var b = (Vector2I)point.Ceil();
+        float start = CornerHeight(a);
+        if (a == b) return start;
+        float end = CornerHeight(b);
+        var cell = a.Min(new Vector2I(grid.Width - 1, grid.Height - 1));
+        float t = point.X - a.X + (point.Y - a.Y);
+        if (!IsRock(cell)) return Mathf.Lerp(start, end, t);
+        float middle = EdgeHeight(start, end, Crest(cell));
+        return t < .5f ? Mathf.Lerp(start, middle, t * 2) : Mathf.Lerp(middle, end, t * 2 - 1);
+    }
 
     private float CornerHeight(Vector2I corner)
     {
@@ -357,23 +391,35 @@ internal sealed class TerrainRocks(NavigationGrid grid, TerrainAppearance style,
 
     // Keep floor and rim separate so a plateau at any elevation has a clean
     // upper edge, even when the same XZ projection also contains a valley floor.
-    public void BindRelief(ShaderMaterial material)
+    public void BindRelief(ShaderMaterial material, Vector3 sun)
     {
-        var data = new byte[grid.CellCount * 4];
-        var heights = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(data.AsSpan());
+        var levels = new Vector2[grid.CellCount];
         for (int i = 0; i < grid.CellCount; i++)
         {
             var cell = new Vector2I(i % grid.Width, i / grid.Width);
             float crest = Crest(cell);
-            heights[2 * i] = (Half)(grid.IsCliff(i) ? Foot(cell, crest) : crest);
-            heights[2 * i + 1] = (Half)crest;
+            levels[i] = new(grid.IsCliff(i) ? Foot(cell, crest) : crest, crest);
+        }
+        if (horizon != null)
+        {
+            var packed = horizon.Pack(levels, horizon.Bake(sun));
+            using var relief = Image.CreateFromData(horizon.Width, horizon.Height, false, Image.Format.Rgbah, packed);
+            material.SetShaderParameter("rock_heights", ImageTexture.CreateFromImage(relief));
+            return;
+        }
+        var data = new byte[grid.CellCount * 4];
+        var heights = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(data.AsSpan());
+        for (int i = 0; i < levels.Length; i++)
+        {
+            heights[2 * i] = (Half)levels[i].X;
+            heights[2 * i + 1] = (Half)levels[i].Y;
         }
         using var image = Image.CreateFromData(grid.Width, grid.Height, false, Image.Format.Rgh, data);
         material.SetShaderParameter("rock_heights", ImageTexture.CreateFromImage(image));
     }
 
     // Vertex alpha marks solid rock independently of the blended ground paint.
-    private static Color Tint(float value) => new(value, value, 1, 0);
+    private static Color Tint(float value, float shelter = 0) => new(value, 1 - shelter, 1, 0);
 
     private void Slab(Vector3 origin, Vector3 across, Vector3 outward, float width, float depth, float height,
         ref Variation random, Action<Vector3, Vector3, Vector3, Color> triangle, Rect2 bounds)
@@ -408,7 +454,8 @@ internal sealed class TerrainRocks(NavigationGrid grid, TerrainAppearance style,
             }
             if (ring > 0)
             {
-                var shade = Tint(brightness * (ring switch { 1 => .75f, 2 => .47f, 3 => .94f, _ => 1f }));
+                var shade = Tint(brightness * (ring switch { 1 => .75f, 2 => .47f, 3 => .94f, _ => 1f }),
+                    ring == 2 ? .72f : 0);
                 for (int i = 0; i < count; i++)
                 {
                     int j = (i + 1) % count;
@@ -422,13 +469,14 @@ internal sealed class TerrainRocks(NavigationGrid grid, TerrainAppearance style,
         for (int i = 1; i < count - 1; i++) triangle(upper[0], upper[i], upper[i + 1], Tint(brightness));
     }
 
-    public void AddScree(GameMap map, ShaderMaterial material, Node parent)
+    public void AddScree(GameMap map, ShaderMaterial material, Node parent, RoadMask? roads)
     {
-        var chunks = BuildScree(map);
+        var chunks = BuildScree(map, roads);
         if (chunks.Count == 0) return;
         var mesh = ChipMesh(material);
         foreach (var (chunk, instances) in chunks)
         {
+            if (instances.Count == 0) continue;
             var batch = new MultiMesh
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = instances.Count
@@ -446,7 +494,7 @@ internal sealed class TerrainRocks(NavigationGrid grid, TerrainAppearance style,
         }
     }
 
-    internal Dictionary<Vector2I, List<Transform3D>> BuildScree(GameMap map)
+    internal Dictionary<Vector2I, List<Transform3D>> BuildScree(GameMap map, RoadMask? roads)
     {
         const int chunkSize = 16;
         var chunks = new Dictionary<Vector2I, List<Transform3D>>();
@@ -463,6 +511,11 @@ internal sealed class TerrainRocks(NavigationGrid grid, TerrainAppearance style,
                 if (!chunks.TryGetValue(chunk, out var instances)) chunks.Add(chunk, instances = []);
                 Scatter(new(x, y), slope, instances);
             }
+        if (roads != null)
+        {
+            foreach (var group in chunks.Values)
+                group.RemoveAll(item => roads.Occupied(item.Origin));
+        }
         return chunks;
     }
 
@@ -513,7 +566,7 @@ internal sealed class TerrainRocks(NavigationGrid grid, TerrainAppearance style,
         }
     }
 
-    private static ArrayMesh ChipMesh(Material material)
+    internal static ArrayMesh ChipMesh(Material material)
     {
         Vector3[] baseRing = [new(-.95f, -.1f, -.22f), new(-.25f, -.1f, -.93f), new(.87f, -.1f, -.41f),
             new(.71f, -.1f, .59f), new(-.58f, -.1f, .73f)];

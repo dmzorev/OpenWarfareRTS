@@ -5,42 +5,37 @@
 [ext_resource type="Script" path="res://addons/map_authoring/Shared/OpenRtsMapObject.cs" id="object"]
 [ext_resource type="Resource" path="res://content/maps/stone-gates/terrain.tres" id="terrain"]
 
-[ext_resource type="Resource" path="res://content/terrain/materials/temperate-foothills.tres" id="appearance"]
-[ext_resource type="Resource" path="res://content/terrain/foothill-nature.tres" id="nature"]
+[ext_resource type="Resource" path="res://content/terrain/climates/temperate-foothills.tres" id="climate"]
+[ext_resource type="Resource" path="res://content/maps/stone-gates/roads.tres" id="roads"]
+[ext_resource type="Resource" path="res://content/maps/stone-gates/regions.tres" id="regions"]
 
-[sub_resource type="Environment" id="valley_light"]
-ambient_light_source = 2
-ambient_light_color = Color(0.8, 0.87, 1, 1)
-ambient_light_energy = 0.52
-reflected_light_source = 2
-
-[node name="StoneGates" type="Node3D" node_paths=PackedStringArray("Sun", "OpponentRally")]
+[node name="StoneGates" type="Node3D" node_paths=PackedStringArray("OpponentRally")]
 script = ExtResource("map")
 MapId = "stone-gates"
 Size = Vector2i(96, 56)
 TerrainId = "ground"
 VisualId = "ground"
 TerrainData = ExtResource("terrain")
-Appearance = ExtResource("appearance")
-Nature = ExtResource("nature")
+Climate = ExtResource("climate")
+Regions = ExtResource("regions")
+BackdropWidth = 14
+Roads = ExtResource("roads")
+Groves = Array[Rect2]([
+    Rect2(1, 13, 6, 8), Rect2(0.8, 29, 5, 6), Rect2(1, 38, 5.5, 6),
+    Rect2(15, 1, 6.5, 5.5), Rect2(14, 14, 7, 5.5), Rect2(19, 20, 7, 4.5),
+    Rect2(17, 26, 7, 6.5), Rect2(16, 38, 7.5, 7), Rect2(12, 49, 5, 5),
+    Rect2(21, 47, 5, 7.5), Rect2(25, 50, 5, 5), Rect2(36, 36, 5, 6),
+    Rect2(38, 1, 5, 4.5), Rect2(35, 17, 6, 4.5), Rect2(49, 11, 5, 6),
+    Rect2(47, 20, 5, 4.5), Rect2(55, 30, 6, 7.5),
+    Rect2(72, 44, 5, 6), Rect2(73, 2, 6, 6), Rect2(77, 7, 6.5, 5.5),
+    Rect2(67, 19, 8, 6), Rect2(75, 24, 6, 5.5), Rect2(70, 31, 7, 5),
+    Rect2(77, 37, 8, 4.5), Rect2(75, 50, 5, 5),
+    Rect2(90, 11, 5, 6), Rect2(89, 19, 6, 7), Rect2(90, 34, 5, 8)
+])
 ShowMatchSetup = true
-Sun = NodePath("ValleySun")
 OpponentRally = NodePath("WestRally")
-ShadowsInCompatibility = false
 ContentManifest = "res://game.yaml"
 CompiledPath = "res://artifacts/maps/stone-gates.ortmap.json"
-
-[node name="ValleyEnvironment" type="WorldEnvironment" parent="."]
-environment = SubResource("valley_light")
-
-[node name="ValleySun" type="DirectionalLight3D" parent="."]
-rotation_degrees = Vector3(-37, -34, 0)
-light_color = Color(1, 0.93, 0.83, 1)
-light_energy = 1.16
-shadow_enabled = true
-shadow_bias = 0.055
-shadow_normal_bias = 0.22
-directional_shadow_max_distance = 100
 
 [node name="GorgeView" type="Marker3D" parent="."]
 position = Vector3(44, 1.7, 20)

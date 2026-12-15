@@ -1,4 +1,6 @@
 using Godot;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Presentation;
 using OpenWarfareRTS.Core.Combat;
 using OpenWarfareRTS.Samples;
 
@@ -27,10 +29,13 @@ public partial class Sandbox3D
     {
         using var world = scenario.CreateWorld();
         var weapons = new WeaponPose[world.WeaponCount];
-        string result = scenario.Verify(world, (poses, tick) =>
+        string result = scenario.Verify(world, (poses, tick) => Render(world, poses, tick));
+        result += ", " + scenario.VerifyFleetTurns(Render);
+
+        void Render(SimulationWorld simulation, EntityPose[] poses, long tick)
         {
-            world.CopyWeaponPoses(weapons);
-            UpdateActors(poses, weapons, 1, tick, world.TickRate);
+            simulation.CopyWeaponPoses(weapons);
+            UpdateActors(poses, weapons, 1, tick, simulation.TickRate);
             foreach (var pose in poses)
             {
                 var node = _actors[pose.Id].Node;
@@ -50,7 +55,7 @@ public partial class Sandbox3D
                     Check(animation.SpeedScale * travel > 0, "Tank tracks animate against the direction of travel.");
                 }
             }
-        });
+        }
         GD.Print("Sandbox3D drive verified: " + result);
     }
 }

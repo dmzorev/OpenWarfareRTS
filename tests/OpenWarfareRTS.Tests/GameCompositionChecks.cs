@@ -9,6 +9,10 @@ internal static class GameCompositionChecks
     {
         test("Game composition: built-in 3D base match and game manifest", BaseMatch);
         test("Game composition: 3D and isometric gunners share scatter and hit adjacent cells", Gunners);
+        test("Game composition: both barracks train Graphite heavy infantry", Flamethrowers);
+        test("Game composition: exosuit AttackMove engages on the way in both sandboxes", ExosuitAttackMove);
+        test("Game composition: rigger builds, repairs and fights in both sandboxes", Riggers);
+        test("Game composition: exosuit plasma replaces only the selected operator's turret", TurretOperators);
         test("Game composition: authored 3D map with and without terrain fog", AuthoredMatch);
         test("Game composition: isometric recipe, swapped starts and independent restarts", Restart);
         test("Game composition: binding checks game, map, set and effective catalog", Identity);
@@ -27,7 +31,9 @@ internal static class GameCompositionChecks
         var sprite = iso.Units.Single(u => u.Id == "heavy-gunner");
         var a = glb.Weapons.Single().Weapon;
         var b = sprite.Weapons.Single().Weapon;
-        NavigationChecks.Check(glb.MaxHealth == sprite.MaxHealth && glb.Body == sprite.Body &&
+        NavigationChecks.Check(glb.Body == BodyShape.Circle(230) && sprite.Body == BodyShape.Circle(460),
+            "The gunner should use the collision radius of its own sandbox.");
+        NavigationChecks.Check(glb.MaxHealth == sprite.MaxHealth &&
             sprite.Passenger?.Slots == 2 && glb.Passenger?.Slots == 2 &&
             a.Range == b.Range && a.SplashRadius == b.SplashRadius && a.ScatterRadius == b.ScatterRadius &&
             a.Damage == b.Damage && a.Burst == b.Burst && a.BurstIntervalTicks == b.BurstIntervalTicks &&
@@ -44,6 +50,169 @@ internal static class GameCompositionChecks
         var damage = Poses(world).Where(p => p.UnitType == target).Select(p => units[target].MaxHealth - p.Health).ToArray();
         NavigationChecks.Check(damage.Length == 2 && damage.All(d => d > 0),
             $"Expected both adjacent cells to take damage, got [{string.Join(", ", damage)}].");
+    }
+
+    private static void Flamethrowers()
+    {
+        Check(GameManifest.Load(TestContent.Files, "isometric/game.yaml").LoadUnits(), "barracks", "flamethrower", "heavy-gunner");
+        Check(GameManifest.Load("sandbox3d/game.yaml").LoadUnits(), "match-barracks", "match-flamethrower", "match-gunner");
+
+        static void Check(UnitCatalog catalog, string barracks, string id, string gunner)
+        {
+            const int cell = WorldPosition.UnitsPerCell;
+            var units = catalog.Units.ToList();
+            int building = units.FindIndex(u => u.Id == barracks);
+            int type = units.FindIndex(u => u.Id == id);
+            var heavy = units.Single(u => u.Id == gunner);
+            var weapon = units[type].Weapons.Single().Weapon;
+            NavigationChecks.Check(units[type].Passenger?.Slots == 2 && units[type].Body == heavy.Body &&
+                weapon.SplashRadius > 0 && weapon.Range < heavy.Weapons.Single().Weapon.Range,
+                $"{id} should be heavy infantry with short-range area damage.");
+            using var world = new SimulationWorld(units, 16 * cell, 16 * cell, navigationGrid: new(16, 16),
+                players: [new(1, "Blue", 5000)]);
+            var producer = world.AddInitialUnit(building, new(7 * cell + cell / 2, 6 * cell), 1);
+            var product = units[building].Products.Single(p => p.Unit == id);
+            world.Step([new(1, 1, 1, CommandKind.EnqueueTask, producer, Action: product.Id)]);
+            while (world.Count == 1 && world.Tick < 100) world.Step();
+            NavigationChecks.Check(Poses(world).Any(p => p.UnitType == type), $"{barracks} failed to train {id}.");
+        }
+    }
+
+    private static void ExosuitAttackMove()
+    {
+        Check(GameManifest.Load(TestContent.Files, "isometric/game.yaml").LoadUnits(), "heavy-gunner", "flamethrower", "turret-operator", "supply-truck");
+        Check(GameManifest.Load("sandbox3d/game.yaml").LoadUnits(), "match-gunner", "match-flamethrower", "match-operator", "target-tank");
+
+        static void Check(UnitCatalog catalog, string gunner, string flame, string trooper, string target)
+        {
+            const int cell = WorldPosition.UnitsPerCell;
+            var units = catalog.Units.ToList();
+            foreach (var (id, weapon) in new[] { (gunner, "heavy-gunner"), (flame, "flamethrower"), (trooper, "exo-lance"), (trooper, "exo-plasma") })
+            {
+                int type = units.FindIndex(u => u.Id == id);
+                using var world = new SimulationWorld(units, 24 * cell, 16 * cell, players: [new(1, "Blue", 1000), new(2, "Red", 0)]);
+                var source = world.AddInitialUnit(type, new(2 * cell, 8 * cell), 1);
+                world.AddInitialUnit(units.FindIndex(u => u.Id == target), new(13 * cell, 10 * cell), 2);
+                if (weapon == "exo-plasma")
+                {
+                    var upgrade = units[type].Upgrades.Single(u => u.Id == "plasma");
+                    world.Step([new(1, 0, 1, CommandKind.StartUpgrade, source, TargetEntity: source, Action: upgrade.Id)]);
+                    while (world.Tick < upgrade.Ticks) world.Step();
+                }
+                long start = world.Tick + 1;
+                world.Step([new(start, 0, 2, CommandKind.AttackMove, source, new(21 * cell, 8 * cell))]);
+                bool engaged = false;
+                while (world.Tick < start + 350 && !engaged)
+                {
+                    world.Step();
+                    foreach (var e in world.Events)
+                        if (e.Entity == source && e.Kind == WorldEventKind.WeaponFired)
+                            engaged = units[type].Weapons[e.Mount].Weapon.Id == weapon && e.SourcePosition.X < 13 * cell;
+                }
+                NavigationChecks.Check(engaged, $"{id} should fire {weapon} before passing the enemy on AttackMove.");
+            }
+        }
+    }
+
+    private static void Riggers()
+    {
+        Check(LiveContent.Manifest("isometric/game.yaml"), "rigger", "barracks", "construction-engineer", "supply-truck", "site-power");
+        Check(GameManifest.Load("sandbox3d/game.yaml"), "match-rigger", "match-barracks", "match-engineer", "match-truck", "site-power-plant");
+
+        static void Check(GameManifest game, string id, string barracks, string engineer, string target, string recipe)
+        {
+            const int cell = WorldPosition.UnitsPerCell;
+            var catalog = game.LoadUnits();
+            if (id == "rigger") game.LoadModels().ValidateUnits(catalog);
+            var units = catalog.Units.ToList();
+            int Type(string name) => units.FindIndex(u => u.Id == name);
+            var unit = units[Type(id)];
+            var original = units[Type(engineer)];
+            NavigationChecks.Check(units[Type(barracks)].Products.Any(p => p.Unit == id) &&
+                unit.Passenger?.Slots == 2 && unit.ConstructionRange == original.ConstructionRange &&
+                original.Products.All(p => unit.Products.Any(q => q.Id == p.Id)) &&
+                original.Abilities.All(a => unit.Abilities.Any(b => b.Id == a.Id && b.Kind == a.Kind)),
+                $"{id} should be trainable and retain the engineer's actions.");
+            using (var repair = new SimulationWorld(units, 12 * cell, 12 * cell, navigationGrid: new(12, 12),
+                players: [new(1, "Blue", 5000)]))
+            {
+                repair.AddInitialUnit(Type(unit.Products.Single(p => p.Id == recipe).Unit), new(2 * cell, 2 * cell), 1);
+                var producer = repair.AddInitialUnit(Type(barracks), new(5 * cell + cell / 2, 4 * cell), 1);
+                var product = units[Type(barracks)].Products.Single(p => p.Unit == id);
+                var truck = repair.AddInitialMapUnit(Type(target), new(8 * cell, 8 * cell), 1, false, initialHealth: 50);
+                repair.Step([new(1, 1, 1, CommandKind.EnqueueTask, producer, Action: product.Id)]);
+                while (repair.Count == 3 && repair.Tick < 400) repair.Step();
+                var helper = Poses(repair).Single(p => p.UnitType == Type(id)).Id;
+                repair.Step([new(repair.Tick + 1, 1, 2, CommandKind.RepairTarget, helper, TargetEntity: truck)]);
+                for (int i = 0; i < 100; i++) repair.Step();
+                NavigationChecks.Check(Poses(repair).Single(p => p.Id == truck).Health > 50, $"{id} did not repair its ally.");
+            }
+            using var world = new SimulationWorld(units, 24 * cell, 16 * cell, navigationGrid: new(24, 16),
+                players: [new(1, "Blue", 5000), new(2, "Red", 0)]);
+            var actor = world.AddInitialUnit(Type(id), new(3 * cell, 8 * cell), 1);
+            var enemy = world.AddInitialUnit(Type(target), new(14 * cell, 10 * cell), 2);
+            world.Step([new(1, 1, 1, CommandKind.PlanConstruction, actor, new(6 * cell, 8 * cell), Action: recipe)]);
+            while (world.Tick < 700 && (world.Count == 2 || Poses(world).Any(p => p.Construction.Active))) world.Step();
+            NavigationChecks.Check(world.Count == 3 && !Poses(world).Any(p => p.Construction.Active), $"{id} did not finish building.");
+            world.Step([new(world.Tick + 1, 1, 2, CommandKind.AttackMove, actor, new(21 * cell, 9 * cell))]);
+            long limit = world.Tick + 350;
+            while (world.Tick < limit)
+            {
+                world.Step();
+                foreach (var e in world.Events)
+                    if (e.Entity == actor && e.Kind == WorldEventKind.WeaponFired &&
+                        unit.Weapons[e.Mount].Weapon.Id == "rigger-carbine" && e.SourcePosition.X < 14 * cell)
+                        return;
+            }
+            throw new InvalidOperationException($"{id} failed to fire during AttackMove at {enemy}.");
+        }
+    }
+
+    private static void TurretOperators()
+    {
+        Check(GameManifest.Load("sandbox3d/game.yaml").LoadUnits(), "match-operator", "match-barracks");
+        Check(GameManifest.Load(TestContent.Files, "isometric/game.yaml").LoadUnits(), "turret-operator", "barracks");
+
+        static void Check(UnitCatalog catalog, string id, string producer)
+        {
+            const int cell = WorldPosition.UnitsPerCell;
+            var units = catalog.Units;
+            int index = units.ToList().FindIndex(u => u.Id == id);
+            var type = units[index];
+            var upgrade = type.Upgrades.Single(u => u.Id == "plasma");
+            var lance = type.Weapons.Single(m => m.Weapon.Id == "exo-lance").Weapon;
+            var plasma = type.Weapons.Single(m => m.Weapon.Id == "exo-plasma").Weapon;
+            NavigationChecks.Check(units.Single(u => u.Id == producer).Products.Any(p => p.Unit == id)
+                && type.Passenger?.Slots == 2 && lance.SplashRadius == 0 && plasma.SplashRadius > cell &&
+                lance.Modifier("Mechanical") > plasma.Modifier("Mechanical") &&
+                plasma.Modifier("Living") > lance.Modifier("Living") &&
+                plasma.Modifier("Building") > lance.Modifier("Building"), "Wrong turret roles or production.");
+            using var world = new SimulationWorld(units, 24 * cell, 24 * cell, players: [new(1, "Test", upgrade.Cost)]);
+            var left = world.AddInitialUnit(index, new(6 * cell, 8 * cell), 1);
+            var right = world.AddInitialUnit(index, new(16 * cell, 8 * cell), 1);
+            world.Step([new WorldCommand(1, 0, 1, CommandKind.StartUpgrade, right, TargetEntity: right, Action: upgrade.Id)]);
+            while (world.Tick < upgrade.Ticks) world.Step();
+            var poses = Poses(world);
+            NavigationChecks.Check(poses[0].Upgrade.Completed is null && poses[1].Upgrade.Completed == upgrade.Id &&
+                poses[1].Id == right && poses[1].Presentation.Owner == 1 && poses[1].UnitType == index && poses[1].Health == type.MaxHealth,
+                "The per-unit upgrade must preserve its owner, unit and health.");
+            long order = world.Tick + 1;
+            world.Step([new WorldCommand(order, 0, 2, CommandKind.ForceFire, left, new(6 * cell, 13 * cell)),
+                        new WorldCommand(order, 0, 3, CommandKind.ForceFire, right, new(16 * cell, 13 * cell))]);
+            var shots = new List<string>();
+            while (world.Tick < order + 48)
+            {
+                world.Step();
+                foreach (var e in world.Events)
+                    if (e.Kind == WorldEventKind.WeaponFired)
+                    {
+                        string weapon = type.Weapons[e.Mount].Weapon.Id;
+                        NavigationChecks.Check(weapon == (e.Entity == left ? lance.Id : plasma.Id), "Wrong active turret.");
+                        shots.Add(weapon);
+                    }
+            }
+            NavigationChecks.Check(shots.Count == 2 && shots.Distinct().Count() == 2, "Expected exactly one shot per operator.");
+        }
     }
 
     private static void BaseMatch()

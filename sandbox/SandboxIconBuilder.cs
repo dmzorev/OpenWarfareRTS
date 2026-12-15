@@ -41,6 +41,7 @@ public partial class SandboxIconBuilder : Node
             }
             var requested = Option("--ids", "").Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
             bool vehicles = args.Contains("--vehicles");
+            string state = Option("--state", "");
             int width = ParseFacing(Option("--facing", "0"));
             int size = int.Parse(Option("--size", "256"));
             if (size < 32 || size > 2048) throw new ArgumentException("Icon size must be 32..2048.");
@@ -73,9 +74,12 @@ public partial class SandboxIconBuilder : Node
                 if (vehicles && (!unit.Movable || unit.Armor is not ("Light" or "Mechanical"))) continue;
                 matched.Add(unit.Id); matched.Add(modelId); matched.Add(binding.Model);
                 if (completed.ContainsKey(modelId)) continue;
+                if (state.Length > 0 && !unit.States.Contains(state))
+                    throw new ArgumentException($"Unknown state '{state}' for {unit.Id}.");
                 var facing = FacingDirectionFor(width);
                 var pose = new EntityPose(new(1), i, default, default,
                     new(1, facing, facing, facing, facing, new(unit.IdleAnimation, 0, 0), AnimationPlayback.None,
+                        state.Length > 0 ? unit.StateMask(state) :
                         unit.States.Contains("drone-docked") ? unit.StateMask("drone-docked") : 0));
                 camera.Size = 64;
                 camera.Position = camera.Basis.Z * 50;
@@ -94,13 +98,19 @@ public partial class SandboxIconBuilder : Node
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 using var image = viewport.GetTexture().GetImage();
                 image.Resize(size, size, Image.Interpolation.Lanczos);
-                string filename = modelId + ".png";
+                string filename = state.Length == 0 ? modelId + ".png" : $"{modelId}-{state}.png";
                 if (image.SavePng(Path.Combine(output, filename)) != Error.Ok) throw new IOException("Could not save " + filename);
                 completed.Add(modelId, resourceDirectory + "/" + filename);
                 GD.Print("ICON " + unit.Id + " -> " + filename);
             }
             var missing = requested.Except(matched).ToArray();
             if (missing.Length > 0) throw new ArgumentException("Unknown or filtered IDs: " + string.Join(", ", missing));
+            // State variants are referenced by upgrade buttons, never replace the base model icon.
+            if (state.Length > 0)
+            {
+                GetTree().Quit();
+                return;
+            }
             // Merge partial rebuilds so earlier icons remain connected.
             string declarations = Option("--declaration", Path.Combine(output, "icons.yaml"));
             Directory.CreateDirectory(Path.GetDirectoryName(declarations)!);

@@ -11,6 +11,8 @@ internal sealed class BaseMatchScenario(UnitCatalog catalog, bool verification =
     public const string AiProfileId = "ridge-skirmish";
     public const uint BotPlayer = 2;
     public string MapName => authored?.Map.Id ?? Name;
+    public int PlayerCount => authored?.Map.Slots.Count ?? 2;
+    public MapMatch? Match => authored;
     public bool ColoredRadar { get; set; }
     public ContactDisplayStyle RadarStyle { get; set; } = ContactDisplayStyle.BuildingModels;
     public FogMode Visibility { get; set; } = FogMode.Hidden;

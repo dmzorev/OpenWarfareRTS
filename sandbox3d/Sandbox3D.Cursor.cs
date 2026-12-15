@@ -9,6 +9,10 @@ public partial class Sandbox3D
 {
     private float _cursorRefresh;
     private Transform3D _cursorCamera;
+    private ShaderMaterial? _boundaryMaterial;
+    private Vector3[] _perimeter = [];
+    private (Projection Transform, Rect2 Viewport, Vector2 Pixel, Vector2 Focus) _lastBoundary;
+    private Vector4 _boundaryHint;
 
     private void UpdateCommandCursor(double delta)
     {
@@ -24,8 +28,9 @@ public partial class Sandbox3D
         }
 
         // Ordinary HUD controls use the system pointer. A minimap contact can offer an order.
+        bool overHud = active && OverBaseHud(pixel);
         bool show = active && (_overlay.Cursor != RtsCursor.Default || _cameraDrag ||
-            CursorEdgeDirection(pixel) != Vector2I.Zero || !OverBaseHud(pixel));
+            CursorEdgeDirection(pixel) != Vector2I.Zero || !overHud);
         if (_overlay.ShowCursor != show)
         {
             _overlay.ShowCursor = show;
@@ -33,6 +38,96 @@ public partial class Sandbox3D
             _cursorRefresh = 0;
         }
         if (!show && IsPlacing) _sitePreview.Visible = false;
+        UpdateBoundaryHint(pixel, active && !overHud && !_dragging && !_cameraDrag, (float)delta);
+    }
+
+    // Measure proximity on screen, even where the cursor ray misses the playable terrain.
+    // The material locates the actual edge on the slopes without another ray cast.
+    private void UpdateBoundaryHint(Vector2 pixel, bool active, float delta)
+    {
+        if (_boundaryMaterial == null || !active && _boundaryHint.W == 0) return;
+        var viewport = ViewRect;
+        bool ordering = _selection.Count > 0 || _groundAction.HasValue || _armedAbility != null;
+        float radius = IsPlacing ? .32f : ordering ? .26f : .17f;
+        float strength = IsPlacing ? 1f : ordering ? .85f : .48f;
+        if (active && IsPlacing && _sitePreview.Visible && _previewStamp is { } preview)
+        {
+            // During rotation the preview stays anchored while the pointer moves away.
+            var center = Display(preview.Position);
+            if (_placementDrag.HasValue) pixel = _camera.UnprojectPosition(center);
+            var footprint = _baseCatalog.Units[preview.Type].WithRotation(preview.Turns).Footprint!;
+            float x = footprint.HalfWidth / (float)CellSize, z = footprint.HalfHeight / (float)CellSize;
+            float reach = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                var corner = center + new Vector3((i & 1) == 0 ? -x : x, 0, (i & 2) == 0 ? -z : z);
+                reach = Math.Max(reach, pixel.DistanceTo(_camera.UnprojectPosition(corner)));
+            }
+            radius = Math.Max(radius, .2f + Math.Min(.5f, reach / viewport.Size.Y));
+        }
+        else if (active)
+        {
+            var nearest = BoundaryFocus(pixel, viewport);
+            float outside = pixel.DistanceTo(nearest) / viewport.Size.Y;
+            radius += .65f * outside;
+            pixel = nearest;
+        }
+
+        var uv = (pixel - viewport.Position) / viewport.Size;
+        var target = active ? new Vector4(uv.X, uv.Y, radius, strength) : _boundaryHint with { W = 0 };
+        // Keep the focus responsive. Ease the reach and brightness on changes of mode.
+        var next = _boundaryHint.Lerp(target, 1 - MathF.Exp(-delta * 16));
+        next.X = target.X;
+        next.Y = target.Y;
+        if (next.IsEqualApprox(target) || !active && next.W < .001f) next = target;
+        if (_boundaryHint == next) return;
+        _boundaryHint = next;
+        _boundaryMaterial.SetShaderParameter("boundary_hint", next);
+    }
+
+    // Test the projected outline and find the nearest point in the same pass.
+    // A ground-plane clamp would miss the lip of elevated cliffs at oblique angles.
+    private Vector2 BoundaryFocus(Vector2 pixel, Rect2 viewport)
+    {
+        var transform = _camera.GetCameraProjection() * new Projection(_camera.GetCameraTransform().AffineInverse());
+        if (_lastBoundary.Pixel == pixel && _lastBoundary.Viewport == viewport && _lastBoundary.Transform == transform)
+            return _lastBoundary.Focus;
+        var center = viewport.GetCenter();
+        var half = viewport.Size * .5f;
+        bool inside = false;
+        float best = float.PositiveInfinity;
+        var nearest = pixel;
+        var previous = Clip(_perimeter[^1]);
+        foreach (var vertex in _perimeter)
+        {
+            var current = Clip(vertex);
+            var a = previous;
+            var b = current;
+            previous = current;
+            // Clip before dividing by W so an edge behind the camera cannot
+            // project back across the view when zoomed in.
+            float da = a.Z + a.W, db = b.Z + b.W;
+            if (da < 0 && db < 0) continue;
+            if (da < 0) a = a.Lerp(b, da / (da - db));
+            else if (db < 0) b = b.Lerp(a, db / (db - da));
+            var start = center + half * new Vector2(a.X, -a.Y) / a.W;
+            var end = center + half * new Vector2(b.X, -b.Y) / b.W;
+            var direction = end - start;
+            var offset = pixel - start;
+            if ((start.Y > pixel.Y) != (end.Y > pixel.Y) && offset.X < direction.X * offset.Y / direction.Y)
+                inside = !inside;
+            float length = direction.LengthSquared();
+            if (length == 0) continue;
+            var point = start + direction * Math.Clamp(offset.Dot(direction) / length, 0, 1);
+            float distance = pixel.DistanceSquaredTo(point);
+            if (distance >= best) continue;
+            best = distance;
+            nearest = point;
+        }
+        _lastBoundary = (transform, viewport, pixel, inside ? pixel : nearest);
+        return _lastBoundary.Focus;
+
+        Vector4 Clip(Vector3 point) => transform * new Vector4(point.X, point.Y, point.Z, 1);
     }
 
     private Vector2I CursorEdgeDirection(Vector2 pixel) =>

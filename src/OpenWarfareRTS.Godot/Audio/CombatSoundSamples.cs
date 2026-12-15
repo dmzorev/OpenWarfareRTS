@@ -6,7 +6,7 @@ namespace OpenWarfareRTS.Godot.Audio;
 internal enum CombatCue
 {
     Rifle, MachineGun, Cannon, Artillery, Rocket, HeavyRocket, Throw, Beam,
-    ShellPass, RocketPass, Dirt, Metal, Water, Impact, Blast, RotaryCannon, GunnerSpin, GunnerShot, GunnerTail
+    ShellPass, RocketPass, Dirt, Metal, Water, Impact, Blast, RotaryCannon, GunnerSpin, GunnerShot, GunnerTail, PlasmaImpact, Flame
 }
 
 internal static class CombatSoundSamples
@@ -20,6 +20,7 @@ internal static class CombatSoundSamples
         {
             CombatCue.Rifle => (Percussion(0.18f, 150, 0.39f, 1.1f, 0.04f), 0.15f, 21, 0),
             CombatCue.MachineGun => (Percussion(0.23f, 106, 0.70f, 1.0f, 0.055f), 0.18f, 24, 0),
+            CombatCue.Flame => (Air(0.21f, 90, 53, 0.024f, 0.97f, 0.42f, tone: 0.05f), 0.22f, 23, 1),
             CombatCue.GunnerSpin => (Recording("gunner-spin"), 0.35f, 27, 1),
             CombatCue.GunnerShot => (Recording("gunner-shot-1"), 0.32f, 32, 1),
             CombatCue.GunnerTail => (Recording("gunner-tail"), 0.32f, 32, 0),
@@ -36,6 +37,7 @@ internal static class CombatSoundSamples
             CombatCue.Metal => (Percussion(0.19f, 260, 0.22f, 0.66f, 0.04f, ring: 1420), 0.12f, 18, 0),
             CombatCue.Water => (Air(0.48f, 85, 47, 0.05f, 0.36f, 0.73f), 0.25f, 26, 2),
             CombatCue.Impact => (Percussion(0.33f, 116, 0.79f, 0.73f, 0.079f, ring: 720), 0.24f, 27, 2),
+            CombatCue.PlasmaImpact => (PlasmaImpact(), 0.32f, 39, 2),
             CombatCue.Blast => (Percussion(0.74f, 51, 1.6f, 0.65f, 0.19f), 0.38f, 43, 2),
             _ => throw new ArgumentOutOfRangeException(nameof(cue))
         };
@@ -65,6 +67,30 @@ internal static class CombatSoundSamples
         float rumble = 2.4f * low + 0.56f * MathF.Sin(phase * Mathf.Tau) + 0.22f * MathF.Sin(phase * Mathf.Tau * 2);
         return (rumble + crack) * decay;
     });
+
+    // A fast electrical discharge over a low pressure pulse, then two drifting resonances.
+    private static AudioStreamWav PlasmaImpact()
+    {
+        float pressure = 0, sweep = 0, shimmer = 0;
+        var echo = new float[SampleRate * 73 / 1000];
+        int cursor = 0;
+        return Render(0.74f, (t, low, air) =>
+        {
+            const float step = Mathf.Tau / SampleRate;
+            pressure += step * (50 + 124 * MathF.Exp(-t / 0.042f));
+            sweep += step * (163 + 1250 * MathF.Exp(-t / 0.038f));
+            shimmer += step * (467 + 410 * MathF.Exp(-t / 0.11f));
+            float arc = MathF.Sin(sweep + 1.65f * MathF.Sin(2.1f * sweep) * MathF.Exp(-t / 0.052f));
+            float crack = (1.15f * air + 0.49f * arc) * MathF.Exp(-t / 0.059f);
+            float thump = (0.86f * MathF.Sin(pressure) + 2.35f * low) * MathF.Exp(-t / 0.14f);
+            float ring = MathF.Sin(shimmer) + 0.66f * MathF.Sin(shimmer * 1.013f);
+            float tail = (0.24f * ring + 0.21f * air) * (1 - MathF.Exp(-t / 0.035f)) * MathF.Exp(-t / 0.22f);
+            float reflection = echo[cursor];
+            echo[cursor] = crack + tail + reflection * 0.34f;
+            cursor = (cursor + 1) % echo.Length;
+            return crack + thump + tail + reflection * 0.25f;
+        });
+    }
 
     private static AudioStreamWav Percussion(float duration, float frequency, float body, float crack, float decay, float ring = 0)
     {

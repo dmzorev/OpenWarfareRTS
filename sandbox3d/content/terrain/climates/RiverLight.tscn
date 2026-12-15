@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://content/terrain/climates/RidgeLight.tscn" id="light"]
+
+[node name="ValleySun" instance=ExtResource("light")]
+rotation_degrees = Vector3(-37, -34, 0)
+directional_shadow_max_distance = 100

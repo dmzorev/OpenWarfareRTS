@@ -12,7 +12,9 @@ internal struct MotionState(WorldPosition target)
 
 internal readonly record struct DriveLeg(int Distance, int Turn)
 {
-    internal bool IsValid => Distance is >= -4096 and <= 4096 && Turn is >= -1 and <= 1 && (Distance != 0 || Turn == 0);
+    internal const int MaximumDistance = 4096;
+    internal const int MaximumArcDistance = 10240;
+    internal bool IsValid => Distance is >= -MaximumDistance and <= MaximumDistance && Turn is >= -1 and <= 1 && (Distance != 0 || Turn == 0);
     internal void Write(BinaryWriter writer) { writer.Write(Distance); writer.Write(Turn); }
 }
 

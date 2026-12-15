@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="TerrainRegions" format=3]
+
+[ext_resource type="Script" path="res://TerrainRegions.cs" id="regions"]
+
+[resource]
+script = ExtResource("regions")
+WetMeadows = Array[Rect2]([Rect2(8, 24, 21, 12), Rect2(14, 17, 15, 15), Rect2(67, 19, 17, 13), Rect2(72, 26, 22, 14), Rect2(2, 34, 11, 13)])
+DryUplands = Array[Rect2]([Rect2(20, 2, 25, 16), Rect2(49, 1, 21, 17), Rect2(26, 34, 28, 19), Rect2(54, 34, 21, 18), Rect2(79, 6, 14, 12)])
+RockySlopes = Array[Rect2]([Rect2(19, 9, 17, 15), Rect2(53, 12, 24, 10), Rect2(25, 26, 18, 11), Rect2(41, 37, 13, 16), Rect2(59, 29, 17, 14)])
+WoodlandEdges = Array[Rect2]([Rect2(0, 9, 11, 17), Rect2(10, 12, 17, 13), Rect2(2, 39, 20, 16), Rect2(63, 16, 15, 13), Rect2(70, 32, 19, 15), Rect2(85, 15, 11, 16)])
+AlluvialFans = Array[Rect2]([Rect2(26, 20, 20, 10), Rect2(40, 15, 15, 20), Rect2(48, 21, 20, 12), Rect2(50, 27, 12, 15)])

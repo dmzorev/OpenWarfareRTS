@@ -146,6 +146,8 @@ sandbox/assets/icons/aircraft/awacs.png
 sandbox/assets/icons/aircraft/bomber.png
 sandbox/assets/icons/aircraft/interceptor.png
 sandbox/assets/icons/aircraft/transport-aircraft.png
+sandbox/assets/icons/exosuits/flamethrower.png
+sandbox/assets/icons/exosuits/rigger.png
 sandbox/assets/icons/isometric-game-facing-180/iso-apc-missiles.png
 sandbox/assets/icons/isometric-game-facing-180/iso-apc-upgradable.png
 sandbox/assets/icons/isometric-game-facing-180/iso-ballistic-carrier.png
@@ -348,6 +350,7 @@ sandbox/assets/units/isometric/construction-tiltrotor.png
 sandbox/assets/units/isometric/drone-grenade.png
 sandbox/assets/units/isometric/fighter-airborne.png
 sandbox/assets/units/isometric/fighter.png
+sandbox/assets/units/isometric/flamethrower.png
 sandbox/assets/units/isometric/flying-wing-drone.png
 sandbox/assets/units/isometric/heavy-air-transport-airborne.png
 sandbox/assets/units/isometric/heavy-air-transport.png
@@ -455,6 +458,7 @@ sandbox/assets/units/isometric/quad-drone-hull.png
 sandbox/assets/units/isometric/quad-drone-turret.png
 sandbox/assets/units/isometric/radar-buggy-hull.png
 sandbox/assets/units/isometric/radar-buggy-turret.png
+sandbox/assets/units/isometric/rigger.png
 sandbox/assets/units/isometric/ring-drone-hull.png
 sandbox/assets/units/isometric/ring-drone-turret.png
 sandbox/assets/units/isometric/supply-carryall-airborne.png
@@ -541,6 +545,11 @@ sandbox3d/assets/civilian/civilian-market-normal.glb
 sandbox3d/assets/civilian/civilian-station-damaged.glb
 sandbox3d/assets/civilian/civilian-station-garrison.glb
 sandbox3d/assets/civilian/civilian-station-normal.glb
+sandbox3d/assets/infantry/flamethrower.glb
+sandbox3d/assets/infantry/flamethrower_02-graphite-albedo.png
+sandbox3d/assets/infantry/flamethrower_normal.png
+sandbox3d/assets/infantry/rigger.glb
+sandbox3d/assets/infantry/rigger_normal.png
 sandbox3d/assets/infrastructure/airfield.glb
 sandbox3d/assets/infrastructure/bunker-cannon-turret.glb
 sandbox3d/assets/infrastructure/bunker.glb

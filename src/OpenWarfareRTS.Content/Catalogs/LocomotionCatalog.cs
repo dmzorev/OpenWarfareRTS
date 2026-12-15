@@ -97,6 +97,8 @@ internal sealed class DriveOptions
     public int? MinTurnRadius { get; set; }
     public int? ReverseApproachDistance { get; set; }
     public int? PivotTurnRate { get; set; }
+    public int? StartTurnRadius { get; set; }
+    public bool? ArcOnCourseChange { get; set; }
 
     public DriveSettings Compile(DriveSettings defaults = default) => new(
         ForwardSpeed ?? defaults.ForwardSpeed,
@@ -106,5 +108,7 @@ internal sealed class DriveOptions
         TurnRate ?? defaults.TurnRate,
         MinTurnRadius ?? defaults.MinTurnRadius,
         ReverseApproachDistance ?? defaults.ReverseApproachDistance,
-        PivotTurnRate ?? defaults.PivotTurnRate);
+        PivotTurnRate ?? defaults.PivotTurnRate,
+        StartTurnRadius ?? defaults.StartTurnRadius,
+        ArcOnCourseChange ?? defaults.ArcOnCourseChange);
 }

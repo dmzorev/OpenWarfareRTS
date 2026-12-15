@@ -32,6 +32,29 @@ public partial class Sandbox
     private EntityId[] _activeRecipients = [];
     private long _panelTick = -1; private bool _panelDirty = true;
     private EntityId[] ActiveRecipients() => _issuingOrdersAlongsideRally ? _activeRecipients.Where(IsContextRecipient).ToArray() : _activeRecipients;
+    private readonly Dictionary<string, Texture2D> _stateIcons = new(StringComparer.Ordinal);
+
+    private Texture2D? StateIcon(int type, string state)
+    {
+        if (_catalog!.Presentations[type].Model is not { } id ||
+            !_modelCatalog!.Models.TryGetValue(id, out var model) ||
+            !model.States.TryGetValue(state, out var style) || style.Icon is not { } path) return null;
+        if (_stateIcons.TryGetValue(path, out var icon)) return icon;
+        icon = GD.Load<Texture2D>(path);
+        if (icon is null) return null;
+        if (_terminal is not null && DisplayServer.GetName() != "headless") icon = TerminalIcon(icon);
+        return _stateIcons[path] = icon;
+    }
+
+    private Texture2D? UnitPortrait(EntityPose pose)
+    {
+        var states = _catalog!.Units[pose.UnitType].States;
+        for (int i = 0; i < states.Count; i++)
+            if ((pose.Presentation.States & (1u << i)) != 0 && StateIcon(pose.UnitType, states[i]) is { } icon)
+                return icon;
+        return UnitIcon(pose.UnitType);
+    }
+
     private Texture2D? UnitIcon(int type)
     {
         if (_icons.TryGetValue(type, out var icon)) return icon;

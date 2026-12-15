@@ -88,14 +88,7 @@ public partial class Sandbox3D
             Rotation = new(0, Mathf.Atan2(wreck.InitialFacing.X, wreck.InitialFacing.Y), 0)
         };
         var asset = _models[wreck.UnitType];
-        var visual = asset.Scene.Instantiate<Node3D>();
-        if (asset.WaterDraft is { } draft)
-        {
-            const float scale = 0.42f;
-            visual.Scale = Vector3.One * scale;
-            visual.Position = Vector3.Down * draft * scale;
-        }
-        else visual.Rotation = new(0, Mathf.Pi, 0);
+        var visual = asset.CreateVisual();
         root.AddChild(visual);
         AddChild(root);
         var left = visual.FindChild("RotorLeft", recursive: true, owned: false) as Node3D;

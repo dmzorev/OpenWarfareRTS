@@ -33,6 +33,9 @@ barracks:
       rifleman: {Unit: rifleman, Label: Автоматчик}
       sniper: {Unit: sniper, Label: Снайпер}
       heavy-gunner: {Unit: heavy-gunner, Label: Пулемётчик}
+      flamethrower: {Unit: flamethrower, Label: Огнемётчик}
+      rigger: {Unit: rigger, Label: Такелажник}
+      turret-operator: {Unit: turret-operator, Label: Экзобоец с турелью}
       rocketeer: {Unit: rocketeer, Label: Ракетчик}
       uav-operator: {Unit: uav-operator, Label: Оператор БПЛА}
   Footprint: { Rows: ["###", "#+#"] }

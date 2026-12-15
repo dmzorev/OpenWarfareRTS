@@ -227,7 +227,7 @@ internal static class NavalChecks
                 {
                     if (crossed || state.Tick % 25 != 0) return;
                     crossed = Poses(state).Any(p => p.Presentation.Owner == 2 && p.Current.X < world.Width / 2 &&
-                        p.Order.Kind == UnitActionKind.AttackMove && catalog.Units[p.UnitType].Locomotor.Id == "naval");
+                        p.Order.Kind == UnitActionKind.AttackMove && catalog.Units[p.UnitType].Locomotor.Id is "naval-corvette" or "naval-frigate" or "naval-destroyer");
                 });
                 NavigationChecks.Check(crossed, $"{id}: the fleet never advanced across the sea. {ai.Diagnostics}");
             }
@@ -248,18 +248,16 @@ internal static class NavalChecks
                 foreach (var pose in Poses(world))
                 {
                     var unit = catalog.Units[pose.UnitType];
-                    int rate = unit.Locomotor.Drive?.TurnRate ?? unit.Definition.Spatial!.TurnRate;
-                    if (rate == 0) continue;
+                    var drive = unit.Locomotor.Drive;
+                    int rate = pose.Previous == pose.Current && drive.HasValue
+                        ? drive.Value.PivotTurnRate : drive?.TurnRate ?? unit.Definition.Spatial!.TurnRate;
+                    if (rate == 0 && !drive.HasValue) continue;
                     var a = pose.Presentation.PreviousBodyFacing;
                     var b = pose.Presentation.BodyFacing;
                     int turn = Math.Abs(((AirMovement.Heading(b.X, b.Y) - AirMovement.Heading(a.X, a.Y) + 512) & 1023) - 512);
                     NavigationChecks.Check(turn <= rate, "A hull exceeded its configured turn rate.");
                     if (turn != 0) turns++;
-                    if (pose.Previous == pose.Current)
-                    {
-                        NavigationChecks.Check(turn == 0, "A stationary ship turned without making progress.");
-                        continue;
-                    }
+                    if (pose.Previous == pose.Current) continue;
                     if (unit.Id == "faceted-corvette" && latestSteps.TryGetValue(pose.Id, out var step) &&
                         step.Tick + 1 == world.Tick && step.Start == pose.Current) reversals++;
                     latestSteps[pose.Id] = (world.Tick, pose.Previous);

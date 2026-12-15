@@ -5,38 +5,19 @@
 [ext_resource type="Script" path="res://addons/map_authoring/Shared/OpenRtsMapObject.cs" id="object"]
 [ext_resource type="Resource" path="res://content/maps/ridge-pass/terrain.tres" id="terrain"]
 
-[ext_resource type="Resource" path="res://content/terrain/materials/arid-ridge.tres" id="appearance"]
+[ext_resource type="Resource" path="res://content/terrain/climates/arid-ridge.tres" id="climate"]
 
-[sub_resource type="Environment" id="ridge_light"]
-ambient_light_source = 2
-ambient_light_color = Color(0.8, 0.87, 1, 1)
-ambient_light_energy = 0.52
-reflected_light_source = 2
-
-[node name="RidgePass" type="Node3D" node_paths=PackedStringArray("Sun")]
+[node name="RidgePass" type="Node3D"]
 script = ExtResource("map")
 MapId = "ridge-pass"
 Size = Vector2i(36, 24)
 TerrainId = "ground"
 VisualId = "ground"
 TerrainData = ExtResource("terrain")
-Appearance = ExtResource("appearance")
-Sun = NodePath("RidgeSun")
-ShadowsInCompatibility = false
+Climate = ExtResource("climate")
+DisableMoisture = true
 ContentManifest = "res://game.yaml"
 CompiledPath = "res://artifacts/maps/ridge-pass.ortmap.json"
-
-[node name="RidgeEnvironment" type="WorldEnvironment" parent="."]
-environment = SubResource("ridge_light")
-
-[node name="RidgeSun" type="DirectionalLight3D" parent="."]
-rotation_degrees = Vector3(-34, -39, 0)
-light_color = Color(1, 0.93, 0.83, 1)
-light_energy = 1.16
-shadow_enabled = true
-shadow_bias = 0.055
-shadow_normal_bias = 0.22
-directional_shadow_max_distance = 68
 
 [node name="West" type="Node3D" parent="."]
 position = Vector3(5.5, 0, 12)

@@ -2,7 +2,7 @@
   Inherits: ^unit
   Passenger: { Type: vehicle, Slots: 6 }
   Transport: { Accepts: [infantry], Slots: 6, UnloadDistance: 768 }
-  Movement: { Locomotor: amphibious }
+  Movement: { Locomotor: amphibious-tracked }
   Health: { HP: 250, Armor: Mechanical }
   Presentation: { States: [damaged, swimming] }
 
@@ -122,7 +122,7 @@ tank-mixed:
 
 mobile-aa:
   Inherits: ^unit
-  Movement: { Locomotor: tracked }
+  Movement: { Locomotor: wheeled }
   Vision: { Radius: 8192 }
   Health: { HP: 280, Armor: Light }
   Buildable: { Ticks: 325, Cost: 950 }

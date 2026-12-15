@@ -1,0 +1,13 @@
+[gd_resource type="GradientTexture2D" load_steps=2 format=3]
+
+[sub_resource type="Gradient" id="Plasma"]
+offsets = PackedFloat32Array(0, 0.21, 0.34, 0.42, 0.47, 0.58, 0.76, 1)
+colors = PackedColorArray(1, 1, 1, 1, 0.84, 1, 1, 1, 0.24, 0.99, 1, 1, 0.04, 0.76, 1, 1, 0.13, 0.95, 1, 0.94, 0.01, 0.73, 1, 0.53, 0.01, 0.47, 1, 0.19, 0.01, 0.36, 1, 0)
+
+[resource]
+gradient = SubResource("Plasma")
+width = 128
+height = 128
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)

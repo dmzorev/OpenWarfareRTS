@@ -26,7 +26,9 @@ public partial class Sandbox3D : IOrderView
     bool IOrderView.Controlled(EntityPose actor) => actor.Presentation.Owner == _player &&
         (!_alongsideRally || !ProductionCard.IsRallyProducer(_orderCatalog.Units[actor.UnitType]));
     bool IOrderView.Allied(uint left, uint right) => left != 0 && left == right;
-    NavigationGrid? IOrderView.Ground => _baseMatch?.Grid;
+    NavigationGrid? IOrderView.Ground => OrderGrid;
+    NavigationGrid? IOrderView.Surface(EntityPose actor) =>
+        actor.UnderBridge ? _baseMatch?.Match?.Map.WaterBridgeFloor : _bridgeGrid ?? _baseMatch?.Grid;
     WeaponPose? IOrderView.Mounted(EntityPose actor, AbilityDefinition ability) =>
         _availability.Mounted(_orderCatalog.Units[actor.UnitType], actor, ability);
     void IOrderView.Submit(WorldCommand command) => SubmitCommand(command);
@@ -220,7 +222,7 @@ public partial class Sandbox3D : IOrderView
     {
         point = null;
         if (!ViewRect.HasPoint(pixel)) return default;
-        point = _terrain.Pick(_camera, pixel, out float terrainDepth);
+        point = PickSurface(pixel, out float terrainDepth, WaterOrder);
         EntityId picked = default, label = default;
         float pickedDepth = terrainDepth, labelDepth = terrainDepth;
         var origin = _camera.ProjectRayOrigin(pixel);
@@ -430,13 +432,13 @@ public partial class Sandbox3D : IOrderView
     {
         if (IsPlacing || _selection.Count == 0 && _armedAbility is null) return;
         var world = new WorldPosition((int)(point.X * CellSize), (int)(point.Y * CellSize));
-        world = world with { Elevation = _baseMatch!.Grid.SurfaceElevationAt(world) };
+        world = world with { Elevation = OrderGrid!.SurfaceElevationAt(world) };
         var (target, radar) = _minimap.Pick(point, _actors.ContainsKey);
         if (_armedAbility is { } ability) ConfirmAbility(ability, target, world, radar, input.ShiftPressed);
         else ConfirmOrder(target, world, radar, input.ShiftPressed, contextual: _groundAction is null, forceMove: input.CtrlPressed);
     }
 
-    private float PickElevation(Vector2 pixel) => _terrain.Pick(_camera, pixel) is { } point
+    private float PickElevation(Vector2 pixel) => PickSurface(pixel, out _) is { } point
         ? point.Elevation / (float)CellSize : _cameraFocus.Y;
 
     private void RotateCamera(Vector2 motion)
@@ -495,6 +497,8 @@ public partial class Sandbox3D : IOrderView
 
     private void CancelCameraInput()
     {
+        _boundaryHint = Vector4.Zero;
+        _boundaryMaterial?.SetShaderParameter("boundary_hint", _boundaryHint);
         _cameraDrag = false;
         _placementDrag = null;
         CancelDrag();

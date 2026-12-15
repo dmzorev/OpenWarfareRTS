@@ -26,6 +26,8 @@ public partial class Sandbox3D : Node3D
     private SimulationSession? _session;
     private TerrainScenario _scenario = null!;
     private TerrainSurface _terrain = null!;
+    private TerrainClearings? _clearings;
+    private TerrainFoundations? _foundations;
     private FogWorldView? _fogView;
     private ActorModel[] _models = [];
     private Camera3D _camera = null!;
@@ -66,6 +68,7 @@ public partial class Sandbox3D : Node3D
                 _ => throw new ArgumentException("Expected --fog=hidden, --fog=explored or --fog=visible.")
             };
             if (reportMap && mapPath is null) throw new ArgumentException("--verify-map requires --map=...scenemap.json.");
+            bool verifyTurrets = args.Contains("--verify-turrets");
             bool verifyDrive = args.Contains("--verify-drive");
             bool driveLab = verifyDrive || args.Contains("--drive-lab");
             _verify = !driveLab && args.Contains("--verify");
@@ -84,7 +87,8 @@ public partial class Sandbox3D : Node3D
             bool dropLab = rocketLab && !interceptionLab && args.Contains("--drop-lab");
             bool airStrikeLab = rocketLab && !interceptionLab && !dropLab && args.Contains("--air-strike-lab");
             _gunnerLab = !driveLab && !_verify && !_verifyBase && !_ridgeCombat && !damageLab && !wreckLab &&
-                !destructionLab && !firingLab && !rocketLab && args.Contains("--gunner-lab");
+                !destructionLab && !firingLab && !rocketLab && (args.Contains("--gunner-lab") || args.Contains("--turret-lab") || verifyTurrets);
+            bool turretLab = _gunnerLab && (args.Contains("--turret-lab") || verifyTurrets);
             if (mapPath is not null && (driveLab || _verify || _verifyBase || _ridgeCombat || damageLab || wreckLab ||
                 destructionLab || firingLab || rocketLab || _gunnerLab || args.Contains("--terrain-lab")))
                 throw new ArgumentException("--map cannot be combined with a built-in scenario.");
@@ -111,7 +115,8 @@ public partial class Sandbox3D : Node3D
                 if (mapScene.FindChildren("*", "DirectionalLight3D", owned: false).Count > 0)
                     GetNode<DirectionalLight3D>("Sun").Visible = false;
                 AddChild(mapScene);
-                _terrain = Sandbox3DMap.CreateTerrain(map, mapScene, ground, out grass);
+                if (mapScene is Sandbox3DMapRoot { Vegetation: not null }) _clearings = new();
+                _terrain = Sandbox3DMap.CreateTerrain(map, mapScene, ground, out grass, out _perimeter, _clearings);
                 // Map reports compare with the unfiltered headless simulation.
                 if (reportMap || mapScene is not Sandbox3DMapRoot { ShowMatchSetup: true })
                     _baseMatch.Visibility = FogMode.Visible;
@@ -157,6 +162,8 @@ public partial class Sandbox3D : Node3D
             if (mapScene is null) _terrain = new(grid);
             else ground.MaterialOverride = null;
             if (mapScene?.DrawCompiledTerrain != false) ground.Mesh = _terrain.Mesh;
+            if (_perimeter.Length > 0)
+                _boundaryMaterial = ground.GetActiveMaterial(0) as ShaderMaterial;
             if (_baseMatch?.HasLocalFog == true)
             {
                 // Authored terrain shares its material across the ground, rock faces and scree.
@@ -171,10 +178,19 @@ public partial class Sandbox3D : Node3D
                 else _fogView.UseTerrainSurface(_terrain);
                 AddChild(_fogView.Node);
             }
+            if (_baseMatch is not null)
+            {
+                _clearings ??= new();
+                _foundations = new(grid, ground, _fogView);
+            }
+            if (_baseMatch?.Match is { Bridges.Count: > 0 } river) BuildBridges(river);
             if (driveLab || wreckLab) AddDriveWater();
             if (_ridgeCombat) AddWaterPlane(new(TerrainScenario.PondWidth, TerrainScenario.PondDepth), Display(_scenario.RidgePondCenter));
             var effects = EffectCatalog.Load(manifest?.Effects ?? [ReadContent("res://effects.yaml")]);
-            _models = catalog.Units.Select((type, index) => LoadModel(type, catalog.Presentations[index], effects)).ToArray();
+            var scenes = new ActorScenes();
+            _models = catalog.Units.Select((type, index) => LoadModel(type, catalog.Presentations[index], effects, scenes)).ToArray();
+
+            if (_verify || _verifyBase) VerifyActorDimensions(catalog);
 
             _camera = GetNode<Camera3D>("Camera");
             if ((_verify || _verifyBase || _verifyAi) && DisplayServer.GetName() == "headless")
@@ -213,10 +229,10 @@ public partial class Sandbox3D : Node3D
             }
             if (_gunnerLab)
             {
-                _cameraFocus = new(10, 0.6f, 9.2f);
-                _minimumCameraDistance = 4;
-                _cameraDistance = 9;
-                _camera.RotationDegrees = new(-56.31f, 180, 0);
+                _cameraFocus = turretLab ? new(10, 0.85f, 10.1f) : new(9, 0.4f, 7.8f);
+                _minimumCameraDistance = turretLab ? 3 : 4;
+                _cameraDistance = turretLab ? 5.6f : 6;
+                _camera.RotationDegrees = new(turretLab ? -24 : -36, turretLab ? 180 : 149, 0);
                 PositionCamera();
             }
             if (firingLab)
@@ -235,6 +251,7 @@ public partial class Sandbox3D : Node3D
             }
             _selectionMesh = RingMesh(new Color("#84efb9"));
             AddChild(_animatedScene);
+            _riggerBeams = new(_animatedScene);
             CreateCombatEffects(catalog, effects);
             if (DisplayServer.GetName() != "headless")
             {
@@ -276,8 +293,10 @@ public partial class Sandbox3D : Node3D
             if (firingLab)
                 hints.Text = "БТР, танк и САУ стреляют по очереди\nСКМ — сдвиг    Shift+СКМ — вращение    Колесо — масштаб";
             if (_gunnerLab)
-                hints.Text = "Пулемётчик в силовой броне    Бег и стрельба\n" +
+                hints.Text = "Пулемётчик и огнемётчик    Бег и стрельба\n" +
                     "Shift+СКМ — вращение    F + ЛКМ — огонь по точке    S — стоп";
+            if (turretLab)
+                hints.Text = "Экзобойцы    Слева — «Пика», справа — улучшение до «Бастиона»\nF + ЛКМ — огонь по точке    S — стоп";
             if (rocketLab)
                 hints.Text = (airStrikeLab ? "Подвески авиации и атака штурмовика A-10" : dropLab ? "Сброс бомб с самолёта и гранат с дрона" :
                     interceptionLab ? "ПВО перехватывает крылатую и баллистическую ракеты" :
@@ -316,14 +335,22 @@ public partial class Sandbox3D : Node3D
             }
             if (reportMap)
             {
+                if (_baseMatch!.MapName == "river-bend") VerifyRiverBend();
                 using var world = _baseMatch!.CreateWorld();
                 for (int tick = 0; tick < 8; tick++) world.Step();
                 GD.Print("OPENRTS_SIMULATION:" + JsonSerializer.Serialize(world.Report()));
                 GetTree().Quit();
                 return;
             }
+            if (verifyTurrets && turretLab)
+            {
+                VerifyTurretOperators();
+                GetTree().Quit();
+                return;
+            }
             if (_verify)
             {
+                VerifyTurretOperators();
                 VerifyMixedRelief(catalog);
                 VerifyQueuedTerrainGroup();
                 VerifyRidgeCombat();
@@ -346,6 +373,13 @@ public partial class Sandbox3D : Node3D
             {
                 VerifySmallArms(catalog, "match-rifleman", 3);
                 VerifySmallArms(catalog, "match-sniper", 1);
+                RiggerVerification.Check(catalog, "match-rigger", "site-power-plant", _animatedScene, (poses, channels, tick, rate) =>
+                {
+                    UpdateActors(poses, channels, 0, tick, rate);
+                    var visual = _riggers.Single().Visual;
+                    return ((AnimationPlayer)visual.FindChild("AnimationPlayer", owned: false)).CurrentAnimation;
+                });
+                UpdateActors([], [], 0, 0, 25);
             }
             if (verifyDrive)
             {
@@ -356,9 +390,9 @@ public partial class Sandbox3D : Node3D
             Func<SimulationWorld> createWorld = drive is not null ? () => drive.CreateWorld() : _baseMatch is not null ? _baseMatch.CreateWorld :
                 _ridgeCombat ? _scenario.CreateRidgeWorld : damageLab ? _scenario.CreateDamageWorld :
                 wreckLab ? () => _scenario.CreateWreckWorld(wreckGrid!) : destructionLab ? _scenario.CreateDestructionWorld :
-                _gunnerLab ? _scenario.CreateGunnerWorld : firingLab ? _scenario.CreateFiringWorld : interceptionLab ? _scenario.CreateInterceptionWorld :
+                turretLab ? _scenario.CreateTurretWorld : _gunnerLab ? _scenario.CreateHeavyInfantryWorld : firingLab ? _scenario.CreateFiringWorld : interceptionLab ? _scenario.CreateInterceptionWorld :
                 airStrikeLab ? _scenario.CreateAirStrikeWorld : dropLab ? _scenario.CreateDropWorld : rocketLab ? _scenario.CreateRocketWorld : _scenario.CreateWorld;
-            var scripted = _gunnerLab ? TerrainScenario.GunnerCommands : damageLab ? _scenario.DamagePatrol : wreckLab ? TerrainScenario.WreckCommands :
+            var scripted = turretLab ? TerrainScenario.TurretCommands : _gunnerLab ? TerrainScenario.HeavyInfantryCommands : damageLab ? _scenario.DamagePatrol : wreckLab ? TerrainScenario.WreckCommands :
                 destructionLab ? TerrainScenario.DestructionCommands : firingLab ? TerrainScenario.FiringCommands :
                 airStrikeLab ? TerrainScenario.AirStrikeCommands :
                 interceptionLab ? TerrainScenario.InterceptionCommands : dropLab ? TerrainScenario.DropCommands :
@@ -428,6 +462,9 @@ public partial class Sandbox3D : Node3D
             _combatAudio?.BeginFrame(_camera, ViewRect, frame.Tick, frame.TickRate);
             while (_session.TryReadEvent(out var e))
             {
+                if (_foundations is not null && e.Kind == WorldEventKind.Destroyed &&
+                    (uint)e.UnitType < _models.Length && _models[e.UnitType].Building is not null)
+                    _foundations.Destroy(e, _orderCatalog.Units[e.UnitType], _models[e.UnitType].GroundBounds(e), _models[e.UnitType].Slab);
                 if (frame.Viewer != 0)
                 {
                     if (e.ForViewer(frame.Viewer) is not { } filtered) continue;
@@ -456,12 +493,26 @@ public partial class Sandbox3D : Node3D
     {
         _fogView?.Apply(frame, _fogStyle, delta);
         _battleDamage.Apply(frame, alpha, _camera.Basis.Z);
+        if (_bridgeViews.Count > 0) _bridgeGrid = frame.Grid;
         UpdateActors(frame.Poses, frame.Weapons, alpha, frame.Tick, frame.TickRate);
         UpdateWreckModels();
         foreach (var e in _baseNoticeEvents) UpdateBaseNotice(e);
         _baseNoticeEvents.Clear();
         UpdateFiringEffects(frame, alpha);
         if (_baseMatch is not null) UpdateBaseHud(frame);
+        if (_clearings is { } clearings)
+        {
+            // Only confirmed local projects and models presented to this observer.
+            foreach (var project in _projects)
+                clearings.Include(_orderCatalog.Units[project.UnitType], project.Position, project.QuarterTurns);
+            foreach (var contact in _identifiedInView)
+                if (contact.Knowledge is { Class: ContactClass.Building, UnitType: int type } known &&
+                    _radarModels.TryGetValue(KeyFor(known, type), out var visual))
+                    clearings.Include(_orderCatalog.Units[type], known.Position, contact.QuarterTurns,
+                        _models[type].Geometry(visual).GroundBounds(visual));
+            _foundations?.Observe(frame);
+            clearings.Apply(_foundations);
+        }
         UpdateOrderLines(frame);
         UpdateWorldAnnotations(frame);
     }
@@ -487,10 +538,20 @@ public partial class Sandbox3D : Node3D
     private void UpdateActors(ReadOnlySpan<EntityPose> poses, ReadOnlySpan<WeaponPose> weapons, float alpha, long tick, int tickRate)
     {
         _displayed.Clear();
+        _riggers.Clear();
         _transport.Clear();
         bool selectionChanged = false;
         foreach (var pose in poses)
         {
+            if (pose.Transit.Active) continue;
+            if (_bridgeViews.TryGetValue(pose.Id, out var span))
+            {
+                // Fog may hide the anchor's health. The live deck determines passability.
+                bool closed = _bridgeGrid is { } grid && grid.IsBlocked(grid.Index(new(span.Deck.X, span.Deck.Y)));
+                bool damaged = pose.Health > 0 && pose.Health <= _orderCatalog.Units[pose.UnitType].MaxHealth / 2;
+                span.Show(closed ? 2 : damaged ? 1 : 0);
+                continue;
+            }
             if (pose.Carrier != default)
             {
                 _transport.Add(pose, _orderCatalog.Units[pose.UnitType]);
@@ -514,17 +575,23 @@ public partial class Sandbox3D : Node3D
                 _animatedScene.AddChild(actor.Node);
                 _actors.Add(pose.Id, actor);
             }
-            var weapon = pose.WeaponCount == 0 ? default : weapons[pose.WeaponOffset];
+            var weapon = model.ActiveChannel(pose, weapons);
+            bool packChanged = model.Packs is not null && actor.Pose.Upgrade.Completed != pose.Upgrade.Completed;
             bool usesReleasePose = model.Barrel is not null || model.TurretMount?.Weapon is { Projectile: ProjectileKind.Missile, TrackRadar: true };
             WorldEvent? barrelShot = usesReleasePose && _barrelShots.TryGetValue(pose.Id, out var shot) ? shot : null;
             actor.Apply(pose, alpha, _terrain, tick, weapon, tickRate, barrelShot);
+            if (actor.Rigger is not null) _riggers.Add(actor);
+            if (_clearings != null && actor.IsBuilding)
+                _clearings.Include(_orderCatalog.Units[pose.UnitType], pose.Current, pose.QuarterTurns,
+                    model.Geometry(actor.Visual).GroundBounds(actor.Visual), completed: !pose.Construction.Active);
             if (_battleDamage.Supports(pose.UnitType)) actor.ApplyHit(_battleDamage.HitPulse(pose.Id));
-            if (previousOwner != actor.Owner)
+            if (previousOwner != actor.Owner || packChanged)
             {
                 PaintModel(actor.Visual, TerminalStyle.TeamColor(actor.Owner));
                 UpdateMarker(pose.Id, actor);
             }
         }
+        UpdateRiggers(weapons, tick, alpha, tickRate);
         _barrelShots.Clear();
         _removed.Clear();
         foreach (var (id, actor) in _actors)

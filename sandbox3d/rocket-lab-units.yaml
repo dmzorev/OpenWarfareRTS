@@ -1,7 +1,8 @@
 mlrs:
   Inherits: tank
+  Body: { Radius: 398 }
   Health: { HP: 240 }
-  Movement: { Locomotor: vehicle }
+  Movement: { Locomotor: wheeled }
   Armaments:
     Mounts:
       main:
@@ -124,4 +125,3 @@ missile-tiltrotor:
 strafe-target:
   Inherits: target-tank
   Health: { HP: 1600 }
-  Body: { Radius: 512 }

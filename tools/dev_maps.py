@@ -21,6 +21,7 @@ AUTHORING_PLUGIN = '"res://addons/openrts_editor/plugin.cfg"'
 RIDGE_PASS_3D = 'res://content/maps/ridge-pass/RidgePass.tscn'
 RIDGE_FOOTHILLS_3D = 'res://content/maps/ridge-pass/RidgeFoothills.tscn'
 STONE_GATES_3D = 'res://content/maps/stone-gates/StoneGates.tscn'
+RIVER_BEND_3D = 'res://content/maps/river-bend/RiverBend.tscn'
 ROCKY_PASS = 'res://content/labs/maps/RockyPass.tscn'
 AUTHORING_MAP = 'res://content/labs/maps/AuthoringMap.tscn'
 
@@ -148,12 +149,15 @@ def verify_map3d(godot):
         raise RuntimeError('The two RidgePass profiles must share compiled map data and simulation results.')
     valley = 'artifacts/maps/stone-gates.scenemap.json'
     _, valley_report = verify_scene(STONE_GATES_3D, valley)
+    river = 'artifacts/maps/river-bend.scenemap.json'
+    _, river_report = verify_scene(RIVER_BEND_3D, river)
     check_map_run(godot, ROOT, 'OPENRTS_STONE_GATES_AI:PASS', '--path', SANDBOX3D, '--', '--map=res://' + valley, '--verify-ai')
     headless = 'tools/OpenWarfareRTS.Headless/OpenWarfareRTS.Headless.csproj'
     build(headless)
-    for path, report in ((bundle, actual), (valley, valley_report)):
+    for path, report in ((bundle, actual), (valley, valley_report), (river, river_report)):
+        mod = json.loads((SANDBOX3D / path).read_text(encoding='utf-8'))['mod'].removeprefix('res://')
         result = subprocess.run(['dotnet', 'run', '--project', headless, '--no-build', '--no-launch-profile', '--',
-                                 f'--mod={SANDBOX3D / "game.yaml"}', f'--map={SANDBOX3D / path}', '--ticks=8'],
+                                 f'--mod={SANDBOX3D / mod}', f'--map={SANDBOX3D / path}', '--ticks=8'],
                                 cwd=ROOT, capture_output=True, text=True)
         if result.returncode:
             raise RuntimeError(f'Headless verification failed.\n{result.stdout}{result.stderr}')

@@ -1,10 +1,10 @@
 escort-corvette:
   Health: { HP: 450 }
   Movement: { Locomotor: naval-corvette }
-  Body: { Radius: 480 }
+  Body: { Radius: 240 }
   Presentation: { Model: escort-corvette, Name: Эскортный корвет }
 faceted-destroyer:
   Health: { HP: 860 }
   Movement: { Locomotor: naval-destroyer }
-  Body: { Radius: 672 }
+  Body: { Radius: 336 }
   Presentation: { Model: faceted-destroyer, Name: Гранёный эсминец }

@@ -118,7 +118,7 @@ internal sealed class BattleDamageView
         if (locomotor == "infantry") return Profile.None;
         if (unit.Movable && locomotor.StartsWith("naval", StringComparison.Ordinal)) return Profile.Ship;
         if (unit.Movable && locomotor.StartsWith("amphibious", StringComparison.Ordinal)) return Profile.Amphibian;
-        return locomotor is "vehicle" or "tracked" or "tracked-tank" ||
+        return locomotor is "vehicle" or "wheeled" or "tracked" or "tracked-tank" ||
             (unit.Movable && unit.Passenger?.Type != "infantry" && unit.Armor is "Mechanical" or "Light") ? Profile.Vehicle : Profile.None;
     }
 

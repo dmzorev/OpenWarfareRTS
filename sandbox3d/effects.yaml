@@ -46,6 +46,23 @@ ridge-direct:
     Recoil: { Travel: 0.16, KickSeconds: 0.028, ReturnSeconds: 0.20 }
     ProjectileEffects: { FlashSize: 0.63, MuzzleSmokeSize: 0.46, MuzzleSmokeSeconds: 0.40, MuzzleSmokeTravel: 0.58, ImpactSmokeSize: 0.76, LightEnergy: 1.25 }
 
+exo-lance:
+  Inherits: ridge-direct
+  Effect:
+    Recoil: { Travel: 0.105, KickSeconds: 0.066, ReturnSeconds: 0.20 }
+exo-plasma:
+  Inherits: ridge-direct
+  Effect:
+    Color: [0.09, 0.91, 1]
+    ImpactColor: [0.18, 0.86, 1]
+    ShotSound: Beam
+    Size: 0.15
+    ImpactSize: 1.15
+    Recoil: { Travel: 0.05, KickSeconds: 0.066, ReturnSeconds: 0.20 }
+    DurationTicks: 12
+    ImpactAftermath: { Size: 0.95, ScorchSeconds: 4, DustSeconds: 0 }
+    ProjectileEffects: { Plasma: true, FlashSize: 0.82, LightEnergy: 2.4, MuzzleSmokeSize: 0.12 }
+
 tank-cannon:
   Inherits: ridge-direct
   Effect:
@@ -193,6 +210,15 @@ tiltrotor-missile:
   Inherits: fighter-missile
   Effect: { Size: 0.255, AirLaunchDelayTicks: 0 }
 
+flamethrower:
+  Effect:
+    ShotSound: Flame
+    Color: [1, 0.43, 0.08]
+    ImpactColor: [1, 0.22, 0.03]
+    ImpactSize: 0.55
+    BeamWidth: 0.12
+    SmallArms: { Flame: true, TracerSpeed: 16, FlashSize: 0.18, FlashSeconds: 0.09, LightEnergy: 0.62 }
+
 heavy-gunner:
   Inherits: rifleman
   Effect:
@@ -209,3 +235,6 @@ attack-aircraft-autocannon:
     BeamWidth: 0.045
     ImpactSize: 0.72
     SmallArms: { GroundBurstSeconds: 0.42, FlashSize: 0.64, FlashSeconds: 0.032, TracerLength: 1.55, TracerSpeed: 64, TracerEvery: 1 }
+
+rigger-carbine:
+  Inherits: rifleman

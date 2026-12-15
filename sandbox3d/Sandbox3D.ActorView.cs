@@ -28,8 +28,20 @@ public partial class Sandbox3D
         public RecoilStyle? Recoil { get; init; }
         public bool Aircraft { get; init; }
         public bool FixedWing { get; init; }
-        public float InfantryHalfHeight { get; init; }
+        public float Height { get; init; }
+        public WeaponDefinition? Rigger { get; init; }
         public WeaponDefinition? Gunner { get; init; }
+        public Vector3? CarryOffset { get; init; }
+        public PackModel[]? Packs { get; init; }
+
+        public WeaponPose ActiveChannel(EntityPose pose, ReadOnlySpan<WeaponPose> weapons)
+        {
+            if (pose.WeaponCount == 0) return default;
+            if (Packs is null) return weapons[pose.WeaponOffset];
+            foreach (var channel in weapons.Slice(pose.WeaponOffset, pose.WeaponCount))
+                if (Packs[channel.Mount].Unit.MountEnabled(channel.Mount, pose.Upgrade)) return channel;
+            throw new InvalidOperationException("No enabled backpack turret.");
+        }
         public bool AttackDive { get; init; }
         public bool WingStores { get; init; }
         public NodePath? PayloadPath { get; init; }
@@ -38,26 +50,43 @@ public partial class Sandbox3D
         public IReadOnlyDictionary<string, ModelBreakaway> BreakawayParts { get; init; } =
             System.Collections.ObjectModel.ReadOnlyDictionary<string, ModelBreakaway>.Empty;
 
+        public Vector3 BuildingScale { get; init; } = Vector3.One;
+        public TerrainFoundationSlab? Slab { get; init; }
+
+        public Basis BuildingBasis(int turns, float progress = 1)
+        {
+            // Exact axes keep a rotated face on the cell boundary for placement and clearing.
+            var x = turns switch { 1 => Vector3.Back, 2 => Vector3.Left, 3 => Vector3.Forward, _ => Vector3.Right };
+            return new(x * BuildingScale.X, Vector3.Up * (BuildingScale.Y * progress), x.Cross(Vector3.Up) * BuildingScale.Z);
+        }
+
         private ModelGeometry? _geometry;
         public ModelGeometry Geometry(Node3D visual) => _geometry ??= new(visual);
+
+        public Rect2 GroundBounds(WorldEvent destroyed)
+        {
+            // A building lost outside the current view may never have had an ActorView.
+            if (_geometry is null)
+            {
+                var visual = CreateVisual();
+                try { _geometry = new(visual); }
+                finally { visual.Free(); }
+            }
+            return _geometry.GroundBounds(new Transform3D(BuildingBasis(destroyed.QuarterTurns), Display(destroyed.Position)));
+        }
 
         public Node3D CreateVisual()
         {
             var visual = Scene.Instantiate<Node3D>();
-            if (Building is not null) return visual;
-            if (WaterDraft is { } draft)
+            if (Building is not null)
             {
-                const float scale = 0.42f;
-                visual.Scale = Vector3.One * scale;
-                visual.Position = Vector3.Down * draft * scale;
+                visual.Basis = BuildingBasis(0);
+                return visual;
             }
+            if (WaterDraft is { } draft)
+                visual.Position = Vector3.Down * draft;
             else if (ModularVehicle || Aircraft)
                 visual.Rotation = new(0, Mathf.Pi, 0);
-            else
-            {
-                visual.Scale = Vector3.One * (Infantry ? 0.72f : 0.12f);
-                if (!Infantry) visual.RotationDegrees = new(0, 90, 0);
-            }
             return visual;
         }
 
@@ -65,10 +94,12 @@ public partial class Sandbox3D
         public string Run => Launcher is null ? "MixRunLowReady" : "RpgRun";
     }
 
-    private static ActorModel LoadModel(UnitDefinition type, UnitPresentationBinding presentation, EffectCatalog effects)
+    private static ActorModel LoadModel(UnitDefinition type, UnitPresentationBinding presentation, EffectCatalog effects, ActorScenes scenes)
     {
         // Match variants and lab fixtures inherit the same rig through Presentation.Model.
         string id = presentation.Model ?? type.Id;
+        // The bank anchor is rendered by the map as a complete span.
+        if (id == "road-bridge") return new(new PackedScene(), false, false, false, 0, null, false, null, null, null);
         string? infantryScene = id switch
         {
             "scout" or "rifleman" => "quaternius/Infantry.tscn",
@@ -77,6 +108,9 @@ public partial class Sandbox3D
             "uav-operator" => "quaternius/uav-operator.glb",
             "power-armor" => "infantry/PowerArmor.tscn",
             "heavy-gunner" => "infantry/heavy-gunner.glb",
+            "flamethrower" => "infantry/flamethrower.glb",
+            "rigger" => "infantry/rigger.glb",
+            "turret-operator" => "infantry/turret-operator.glb",
             _ => null
         };
         string? modularScene = id switch
@@ -93,6 +127,7 @@ public partial class Sandbox3D
             "supply-center" => "supply-center/supply-center",
             "bunker" => "infrastructure/bunker",
             _ when civilian => $"civilian/{id}-normal",
+            "tunnel-entrance" => "infrastructure/tunnel-shallow",
             "mine" => "infrastructure/mine",
             "oil-derrick" => "infrastructure/oil-derrick",
             "barracks" => "production-buildings/barracks",
@@ -118,14 +153,16 @@ public partial class Sandbox3D
             : aircraft ? "res://assets/vehicles/" + aircraftFile
             : waterDraft.HasValue ? $"res://assets/naval/{id}.tscn" : building is not null ? $"res://assets/{building}.glb" : modularScene is null
             ? "res://assets/quaternius/" + file : $"res://assets/vehicles/{modularScene}.tscn";
-        var scene = GD.Load<PackedScene>(path)
-            ?? throw new InvalidOperationException($"Cannot load model {path}.");
-        // Infantry anchors are sampled from the first shot pose at display scale.
+        float units = 1;
+        var scene = building is null ? scenes.Load(path, ActorDimensions.For(id), out units)
+            : GD.Load<PackedScene>(path) ?? throw new InvalidOperationException($"Cannot load model {path}.");
+        // Local anchors in the imported first shot pose, before conversion to cells.
         Vector3? shoulder = id switch
         {
-            "rifleman" => new(-0.04719f, 1.06304f, 0.46010f),
-            "sniper" => new(-0.01858f, 1.10146f, 0.70348f),
-            "rocketeer" => new(-0.20615f, 1.00997f, 0.22648f),
+            "rigger" => new(-0.119028f, 1.637639f, 1.171944f),
+            "rifleman" => new(-0.065542f, 1.476444f, 0.639028f),
+            "sniper" => new(-0.025806f, 1.529806f, 0.977056f),
+            "rocketeer" => new(-0.286319f, 1.402736f, 0.314556f),
             _ => null
         };
         bool articulated = modularScene is "MediumTank" or "WheeledArtillery" or "TrackedAPC" or "RadarBuggy" or "MixedTank";
@@ -137,20 +174,26 @@ public partial class Sandbox3D
             var payloadTransform = Transform3D.Identity;
             for (var part = payload; part is not null && part != sample; part = part.GetParent<Node3D>())
                 payloadTransform = part.Transform * payloadTransform;
+            var bounds = ActorDimensions.Measure(sample);
+            var scale = building is not null && type.Footprint is not null ? FitBuilding(bounds, type) : Vector3.One;
+            float radius = building is not null ? Math.Max(type.Body.HalfWidth, type.Body.HalfHeight) / (float)CellSize :
+                infantryScene is not null ? bounds.Size.Y * .25f : Math.Max(bounds.Size.X, bounds.Size.Z) * .5f;
             var model = new ActorModel(scene, infantryScene is not null, modularScene is not null, id == "engineer",
-                Math.Max(type.Body.HalfWidth, type.Body.HalfHeight) / (float)CellSize,
+                radius,
                 id is "rocketeer" ? type.Weapons[0].Weapon : null,
-                id is "rifleman" or "sniper", shoulder, building is null ? null : presentation.Name, waterDraft)
+                id is "rifleman" or "sniper", shoulder * units, building is null ? null : presentation.Name, waterDraft * units)
             {
-                InfantryHalfHeight = id switch
-                {
-                    "power-armor" => 0.767f * sample.GetNode<Node3D>("Suit").Scale.Y,
-                    "heavy-gunner" => 0.767f,
-                    _ => 0.65f
-                },
-                Gunner = id == "heavy-gunner" ? type.Weapons[0].Weapon : null,
-                LoadedScene = modularScene == "SupplyTruckEmpty" ? GD.Load<PackedScene>("res://assets/vehicles/SupplyTruckLoaded.tscn") : null,
-                LoadedCargo = modularScene == "SupplyTruckEmpty" ? GD.Load<PackedScene>("res://assets/vehicles/military-truck-cargo-loaded.glb") : null,
+                BuildingScale = scale,
+                Slab = id is "supply-center" or "barracks" && type.Footprint is { } footprint
+                    ? TerrainFoundationSlab.Extract(sample, scale, footprint) : null,
+                Height = bounds.Size.Y * scale.Y,
+                Packs = id == "turret-operator" ? type.Weapons.Select(m => PackModel.Load(type, m, effects, scenes, units)).ToArray() : null,
+                Rigger = id == "rigger" ? type.Weapons[0].Weapon : null,
+                Gunner = id is "heavy-gunner" or "flamethrower" ? type.Weapons[0].Weapon : null,
+                // power-armor-v007/heavy/events.json, Carry-local offset in GLB units.
+                CarryOffset = id == "heavy-gunner" ? new Vector3(.86132085f, 0, .388782f) * units : null,
+                LoadedScene = modularScene == "SupplyTruckEmpty" ? scenes.Load("res://assets/vehicles/SupplyTruckLoaded.tscn", units) : null,
+                LoadedCargo = modularScene == "SupplyTruckEmpty" ? scenes.Load("res://assets/vehicles/military-truck-cargo-loaded.glb", units) : null,
                 Barrel = articulated ? BarrelRig.Read(sample) : null,
                 TurretMount = turret,
                 Recoil = turret is null ? null : effects.Weapons.GetValueOrDefault(turret.Weapon.Id)?.Recoil,
@@ -245,6 +288,16 @@ public partial class Sandbox3D
 
     private static Vector3 Display(WorldPosition point) => new Vector3(point.X, point.Elevation, point.Y) / CellSize;
 
+    private static Vector3 FitBuilding(Aabb bounds, UnitDefinition type)
+    {
+        var footprint = type.Footprint!;
+        var extent = bounds.Position.Abs().Max(bounds.End.Abs());
+        // Only shrink oversized axes. The geometric mean keeps the height proportional.
+        float x = Mathf.Min(1, footprint.HalfWidth / (float)CellSize / extent.X);
+        float z = Mathf.Min(1, footprint.HalfHeight / (float)CellSize / extent.Z);
+        return new(x, Mathf.Sqrt(x * z), z);
+    }
+
     // Buildings and contact silhouettes have a rigid mesh hierarchy. Cache its local
     // geometry per model, keeping position, rotation and construction scale per instance.
     private sealed class ModelGeometry
@@ -252,6 +305,14 @@ public partial class Sandbox3D
         private readonly List<(Transform3D Local, TriangleMesh Mesh)> _meshes = [];
         private Aabb _bounds;
         public float Roof { get; }
+
+        public Rect2 GroundBounds(Node3D visual) => GroundBounds(visual.GlobalTransform);
+
+        public Rect2 GroundBounds(Transform3D transform)
+        {
+            var box = transform * _bounds;
+            return new(box.Position.X, box.Position.Z, box.Size.X, box.Size.Z);
+        }
 
         public ModelGeometry(Node3D visual)
         {
@@ -297,6 +358,10 @@ public partial class Sandbox3D
         private readonly MeshInstance3D _ring;
         private readonly AnimationPlayer? _animation;
         private long _motionStart;
+        public RiggerView? Rigger { get; }
+        public PackView? Pack { get; private set; }
+        private readonly Skeleton3D? _gunnerRig;
+        private readonly int _gunnerSocket;
         public Vector3? GunnerFlash { get; private set; }
         private readonly Node3D? _turret;
         private readonly Node3D? _emptyCargo, _loadedCargo;
@@ -329,11 +394,11 @@ public partial class Sandbox3D
         public uint Owner => Pose.Presentation.Owner;
         public bool IsBuilding => _buildingLabel is not null;
         public Vector3 LabelCenter => _buildingLabel!.GlobalPosition;
-        public Vector3 PickCenter => Node.Position + Node.Basis.Y * (_model.Building is not null ? 0.55f : _model.Infantry ? _model.InfantryHalfHeight : 0.28f);
+        public Vector3 PickCenter => Node.Position + Node.Basis.Y * (IsBuilding ? .55f : _model.Height * .5f);
 
         public Vector3 BarAnchor(Vector3 cameraUp) => IsBuilding
             ? LabelCenter + cameraUp * 0.30f
-            : PickCenter + cameraUp * (_model.Infantry ? _model.InfantryHalfHeight - 0.01f : Math.Max(1.32f, _model.Radius + 0.25f));
+            : PickCenter + cameraUp * (Math.Max(_model.Height * .5f, _model.Radius) + .05f);
 
         public void ApplyHit(float pulse)
         {
@@ -360,13 +425,19 @@ public partial class Sandbox3D
             Type = type;
             _visual = model.CreateVisual();
             Node.AddChild(_visual);
+            if (model.Gunner is not null)
+            {
+                _gunnerRig = _visual.GetNode<Skeleton3D>("Frame/Skeleton3D");
+                _gunnerSocket = _gunnerRig.FindBone(model.CarryOffset.HasValue ? "Carry" : "Glow");
+                if (_gunnerSocket < 0) throw new InvalidOperationException("Missing HeavyFire socket.");
+            }
             if (model.Building is { } building)
             {
                 float roof = model.Geometry(_visual).Roof;
                 _buildingLabel = new Label3D
                 {
                     Text = building, Position = new(0, roof + 0.3f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-                    PixelSize = 0.012f, FontSize = 32, OutlineSize = 8
+                    PixelSize = .012f * Mathf.Max(.8f, Mathf.Sqrt(model.BuildingScale.Y)), FontSize = 32, OutlineSize = 8
                 };
                 Node.AddChild(_buildingLabel);
                 _labelHalfWidth = (ThemeDB.FallbackFont.GetStringSize(building, fontSize: _buildingLabel.FontSize).X / 2 +
@@ -411,6 +482,7 @@ public partial class Sandbox3D
             if (model.Building is null && !model.WaterDraft.HasValue && !model.Aircraft)
                 _animation = _visual.FindChild("AnimationPlayer", recursive: true, owned: false) as AnimationPlayer
                     ?? throw new InvalidOperationException("The unit model is missing its animation player.");
+            if (model.Rigger is { } carbine) Rigger = new(_visual, _animation!, carbine);
             if (model.ModularVehicle)
                 _animation!.GetAnimation("Drive").LoopMode = Animation.LoopModeEnum.Linear;
             if (model.Infantry)
@@ -438,7 +510,7 @@ public partial class Sandbox3D
             if (camera.IsPositionBehind(center)) return false;
             var screen = camera.UnprojectPosition(center);
             var width = screen.DistanceTo(camera.UnprojectPosition(center + camera.GlobalBasis.X * _labelHalfWidth));
-            var height = screen.DistanceTo(camera.UnprojectPosition(center + camera.GlobalBasis.Y * 0.27f));
+            var height = screen.DistanceTo(camera.UnprojectPosition(center + camera.GlobalBasis.Y * (_buildingLabel!.PixelSize * 22.5f)));
             return new Rect2(screen - new Vector2(width, height), new Vector2(2 * width, 2 * height)).HasPoint(pixel);
         }
 
@@ -462,7 +534,6 @@ public partial class Sandbox3D
         public void Apply(EntityPose pose, float alpha, TerrainSurface terrain, long tick = 0, WeaponPose weapon = default,
             int tickRate = 25, WorldEvent? barrelShot = null)
         {
-            var oldConstruction = Pose.Construction;
             if (_loadedCargo is not null && CarryingSupply != (pose.Supply.Amount > 0))
             {
                 _loadedCargo.Visible = pose.Supply.Amount > 0;
@@ -472,11 +543,9 @@ public partial class Sandbox3D
             Node.Position = Display(pose.Previous).Lerp(Display(pose.Current), alpha);
             if (_model.Building is not null)
             {
-                if (_visual.Rotation.Y != pose.QuarterTurns * -Mathf.Pi / 2)
-                    _visual.Rotation = new(0, pose.QuarterTurns * -Mathf.Pi / 2, 0);
-                if (oldConstruction != pose.Construction)
-                    _visual.Scale = new(1, pose.Construction.Active
-                        ? 0.2f + 0.8f * pose.Construction.Work / pose.Construction.Required : 1, 1);
+                var basis = _model.BuildingBasis(pose.QuarterTurns, pose.Construction.Active
+                    ? 0.2f + 0.8f * pose.Construction.Work / pose.Construction.Required : 1);
+                if (_visual.Basis != basis) _visual.Basis = basis;
                 return;
             }
             var before = pose.Presentation.PreviousBodyFacing;
@@ -521,10 +590,10 @@ public partial class Sandbox3D
             bool firing = weapon.Animation.DurationTicks > 0 && weapon.Animation.IsActive(tick);
             bool rifleShot = _model.Rifle && !moving && firing;
             bool rifleAim = _model.Rifle && !moving && (weapon.WindupEndTick > tick || weapon.Target != default);
-            bool gunnerShot = _model.Gunner is not null && !moving && (weapon.WindupEndTick > tick || firing);
+            bool gunnerShot = (_model.Gunner is not null || Rigger is not null) && !moving && (weapon.WindupEndTick > tick || firing);
             if ((rocketShot || rifleShot || gunnerShot) && weapon.Facing != default)
                 before = after = weapon.Facing;
-            else if ((rifleAim || (_model.Gunner is not null && !moving && weapon.Target != default)) && weapon.Facing != default)
+            else if ((rifleAim || ((_model.Gunner is not null || Rigger is not null) && !moving && weapon.Target != default)) && weapon.Facing != default)
             {
                 before = weapon.PreviousFacing == default ? weapon.Facing : weapon.PreviousFacing;
                 after = weapon.Facing;
@@ -538,11 +607,23 @@ public partial class Sandbox3D
                 Node.Basis = new Basis(normal.Cross(forward).Normalized(), normal, forward);
             }
             _ring.Quaternion = new Quaternion(Vector3.Up, Node.Basis.Inverse() * normal);
+            if (Rigger is not null) return; // Resolved after the target poses are current.
+            if (_model.Packs is { } packs)
+            {
+                var kit = packs[weapon.Mount];
+                if (Pack?.Model != kit)
+                {
+                    Pack?.Root.Free();
+                    Pack = new PackView(_visual, kit);
+                }
+                Pack.Apply(_animation!, weapon, moving, firing, tick, alpha, tickRate, bodyHeading);
+                return;
+            }
             UpdateTurret(pose, weapon, normal, moving, firing, tick, alpha, tickRate, barrelShot);
 
             if (_model.Gunner is { } gunner)
             {
-                UpdateGunner(gunner, weapon, tick, alpha, tickRate, moving, gunnerShot, bodyHeading);
+                UpdateGunner(gunner, weapon, tick, alpha, tickRate, moving, gunnerShot);
                 return;
             }
             if (_animation is null) return;
@@ -593,7 +674,7 @@ public partial class Sandbox3D
         // HeavyFire starts in MixIdle. The 11 sampled positions span frames 12..72 at 30 Hz.
         // PerBurst keeps a single start tick even if several shots arrive in one presentation frame.
         private void UpdateGunner(WeaponDefinition gunner, WeaponPose weapon, long tick, float alpha, int tickRate,
-            bool moving, bool firing, float heading)
+            bool moving, bool firing)
         {
             if (_moving != moving || firing || (!moving && weapon.Target != default))
                 _motionStart = tick;
@@ -611,24 +692,13 @@ public partial class Sandbox3D
             }
             else if (!moving && elapsed % 15 >= 12)
                 clip = "HeavyRest";
-            // Endpoints sampled from the exported Carry track at the flash cues, at display scale.
-            GunnerFlash = null;
-            if (firing && seconds >= 0.4)
-            {
-                ReadOnlySpan<Vector3> cues =
-                [
-                    new(-.490f,.894f,.929f), new(-.431f,.908f,.945f), new(-.442f,.903f,.943f),
-                    new(-.506f,.884f,.925f), new(-.546f,.876f,.910f), new(-.515f,.891f,.917f),
-                    new(-.458f,.914f,.929f), new(-.452f,.923f,.927f), new(-.510f,.910f,.910f),
-                    new(-.567f,.896f,.891f), new(-.555f,.897f,.895f)
-                ];
-                float phase = Math.Clamp((float)((seconds - 0.4) * 5), 0, cues.Length - 1);
-                int i = Math.Min((int)phase, cues.Length - 2);
-                GunnerFlash = cues[i].Lerp(cues[i + 1], phase - i).Rotated(Vector3.Up, heading);
-            }
             if (_animation!.AssignedAnimation != clip || !_animation.IsPlaying())
                 _animation.Play(clip, 0, 0);
             _animation.Seek(seconds, update: true);
+            // Sample after Seek, in the same scaled pose as the rendered mesh.
+            GunnerFlash = firing && seconds >= 0.4
+                ? _gunnerRig!.ToGlobal(_gunnerRig.GetBoneGlobalPose(_gunnerSocket) * (_model.CarryOffset ?? Vector3.Zero))
+                : null;
         }
 
         private void UpdateTurret(EntityPose pose, WeaponPose weapon, Vector3 normal, bool moving, bool firing,

@@ -71,7 +71,7 @@ public partial class Sandbox3D
             }
             visual.Position = position;
             if (contact.Class == ContactClass.Building)
-                visual.Rotation = new(0, -pose.QuarterTurns * Mathf.Pi / 2, 0);
+                visual.Basis = _models[type].BuildingBasis(pose.QuarterTurns);
             _nextRadarModels.Add(key, visual);
         }
         foreach (var stale in _radarModels.Values)

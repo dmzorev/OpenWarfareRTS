@@ -223,7 +223,8 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 			Add("target-tank", 10.5f, 6, 2, health: 23);
 			Add("target-tank", 14.5f, 6, 2);
 			Add("tiltrotor", 18, 7.5f, 2, elevation: 3200);
-			Add("target-tank", 8, 12, 2, health: 50);
+			// Preserve the gap from the smaller hull edge to the splash sample at y = 13.2.
+			Add("target-tank", 8, 12.4f, 2, health: 50);
 			Add("rifleman", 7.5f, 6, 1);
 			Add("destruction-lab-tank", 14.5f, 10.6f, 1);
 			Add("destruction-lab-rocketeer", 20, 10.5f, 1);
@@ -254,18 +255,56 @@ internal sealed class TerrainScenario(UnitCatalog catalog)
 
 	public NavigationGrid FiringGrid { get; } = new(21, 17);
 
-	public SimulationWorld CreateGunnerWorld()
+	public SimulationWorld CreateTurretWorld()
+	{
+		var world = new SimulationWorld(catalog.Units, FiringGrid.Width * CellSize, FiringGrid.Height * CellSize,
+			initialCapacity: 2, navigationGrid: FiringGrid, players: [new(1, "Полигон", 24)]);
+		try
+		{
+			int type = Enumerable.Range(0, catalog.Units.Count).First(i => catalog.Units[i].Id == "turret-operator");
+			foreach (int x in new[] { 11, 9 })
+				world.AddInitialUnit(type, new(x * CellSize, 12 * CellSize), 1);
+			return world;
+		}
+		catch { world.Dispose(); throw; }
+	}
+
+	public static WorldCommand[] TurretCommands =>
+	[
+		new(1, 0, 1, CommandKind.StartUpgrade, new(2), TargetEntity: new(2), Action: "plasma"),
+		new(66, 0, 2, CommandKind.Move, new(1), new(11 * CellSize, 9 * CellSize)),
+		new(66, 0, 3, CommandKind.Move, new(2), new(9 * CellSize, 9 * CellSize)),
+		new(106, 0, 4, CommandKind.ForceFire, new(1), new(13 * CellSize, 4 * CellSize)),
+		new(106, 0, 5, CommandKind.ForceFire, new(2), new(7 * CellSize, 4 * CellSize))
+	];
+
+	public SimulationWorld CreateGunnerWorld(string model = "heavy-gunner")
 	{
 		var world = new SimulationWorld(catalog.Units, FiringGrid.Width * CellSize, FiringGrid.Height * CellSize,
 			initialCapacity: 2, navigationGrid: FiringGrid);
 		try
 		{
-			int type = Enumerable.Range(0, catalog.Units.Count).First(i => catalog.Units[i].Id == "heavy-gunner");
+			int type = Enumerable.Range(0, catalog.Units.Count).First(i => catalog.Units[i].Id == model);
 			world.AddInitialUnit(type, new(10 * CellSize, 11 * CellSize), 1);
 			return world;
 		}
 		catch { world.Dispose(); throw; }
 	}
+
+	public SimulationWorld CreateHeavyInfantryWorld()
+	{
+		var world = CreateGunnerWorld();
+		int type = Enumerable.Range(0, catalog.Units.Count).First(i => catalog.Units[i].Id == "flamethrower");
+		world.AddInitialUnit(type, new(8 * CellSize, 11 * CellSize), 1);
+		return world;
+	}
+
+	public static WorldCommand[] HeavyInfantryCommands =>
+	[
+		.. GunnerCommands,
+		new(30, 0, 3, CommandKind.Move, new(2), new(8 * CellSize, 9 * CellSize)),
+		new(65, 0, 4, CommandKind.ForceFire, new(2), new(8 * CellSize, 6 * CellSize))
+	];
 
 	public static WorldCommand[] GunnerCommands =>
 	[

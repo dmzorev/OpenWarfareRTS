@@ -1,4 +1,6 @@
 using Godot;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Presentation;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core.Combat;
 using OpenWarfareRTS.Godot.Rendering;
@@ -26,10 +28,13 @@ public partial class Sandbox
         var sprites = new SpriteWorldView(catalog, _manifest.LoadModels());
         AddChild(sprites.Node);
         sprites.SetFlightSurface(scenario.Grid);
-        string result = scenario.Verify(world, (poses, tick) =>
+        string result = scenario.Verify(world, (poses, tick) => Render(world, poses, tick));
+        result += ", " + scenario.VerifyFleetTurns(Render);
+
+        void Render(SimulationWorld simulation, EntityPose[] poses, long tick)
         {
-            world.CopyWeaponPoses(weapons);
-            sprites.Apply(poses, 1, tick, world.TickRate, weapons);
+            simulation.CopyWeaponPoses(weapons);
+            sprites.Apply(poses, 1, tick, simulation.TickRate, weapons);
             for (int i = 0; i < hulls.Length; i++)
             {
                 string path = $"res://assets/units/isometric/{hulls[i]}.png";
@@ -49,7 +54,7 @@ public partial class Sandbox
                     reversed = true;
                 }
             }
-        });
+        }
         if (!reversed || facingFrames.Any(frames => frames.Count < 2))
             throw new InvalidOperationException("The isometric hulls did not show the pivot and both arcs.");
         GD.Print("OPENRTS_DRIVE_ISOMETRIC:PASS " + result);

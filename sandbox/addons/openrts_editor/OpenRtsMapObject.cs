@@ -16,5 +16,8 @@ public partial class OpenRtsMapObject : Node3D
     // Zero is the Inspector's "full health" sentinel.
     [Export(PropertyHint.Range, "0,1000000,1,or_greater,suffix:HP (0 = full)")] public int InitialHealth { get; set; }
     [Export] public string TransitNetwork { get; set; } = "";
+    // Absolute cell rectangle, independent of the passive actor on the bank.
+    [Export] public Rect2I BridgeDeck { get; set; }
+    [Export] public bool Suspension { get; set; }
     [Export] public OpenRtsHealthVariant? HealthVariant { get; set; }
 }

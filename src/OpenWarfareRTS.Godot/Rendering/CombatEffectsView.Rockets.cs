@@ -155,9 +155,10 @@ public sealed partial class CombatEffectsView
             mesh.Add(point, Vector3.One * ((float)style.Size / halfLength), PitchBasis(direction, Vector3.Up), Colors.White);
             return;
         }
-        var (batch, aspect) = _projectileSprites[style.ProjectileTexture!];
+        var (batch, aspect, radial) = _projectileSprites[style.ProjectileTexture!];
         float length = 2 * (float)style.Size;
-        batch.Add(point, new(length * aspect, 1, length), PitchBasis(direction, eye), Colors.White);
+        if (radial) batch.Add(point, Vector3.One * length, Basis.Identity, Colors.White);
+        else batch.Add(point, new(length * aspect, 1, length), PitchBasis(direction, eye), Colors.White);
     }
 
     private static Basis PitchBasis(Vector3 flight, Vector3 eye)

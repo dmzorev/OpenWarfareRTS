@@ -2,16 +2,20 @@ using Godot;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Navigation;
 
-/// <summary>Static contact shade under rock edges and scattered stones, in map XZ.</summary>
+/// <summary>Static contact shade under rocks and trees, in map XZ.</summary>
 internal sealed class TerrainRockContact
 {
     private readonly int _width, _height;
     private readonly Vector2 _scale;
     private readonly float _resolution;
     private byte[]? _pixels;
+    private byte[]? _floor;
 
-    public TerrainRockContact(NavigationGrid grid)
+    private readonly float _occlusion;
+
+    public TerrainRockContact(NavigationGrid grid, float occlusion = 0)
     {
+        _occlusion = occlusion;
         // Allocate on the first footprint. Bound the mask to 4 MiB on large maps.
         _resolution = Math.Min(16f, 2048f / Math.Max(grid.Width, grid.Height));
         _width = Math.Clamp(Mathf.CeilToInt(grid.Width * _resolution), 1, 2048);
@@ -43,9 +47,36 @@ internal sealed class TerrainRockContact
                 z.Length() * 1.45f + .65f, 0, opacity);
     }
 
+    public void Shrub(Transform3D instance)
+    {
+        if (_occlusion <= 0) return;
+        var axis = new Vector2(instance.Basis.X.X, instance.Basis.X.Z);
+        float width = .55f * axis.Length() * _scale.X;
+        float depth = .51f * instance.Basis.Z.Length() * _scale.Y;
+        Stamp(Pixel(instance.Origin), axis.Normalized(), width, depth, 0, .68f * _occlusion);
+    }
+
+    public void Tree(Transform3D instance, bool pine, float litter)
+    {
+        var center = Pixel(instance.Origin);
+        float extent = (pine ? .68f : .89f) * instance.Basis.X.Length() * _scale.X;
+        Stamp(center, Vector2.Right, extent, extent, 0, .52f);
+        Stamp(center, Vector2.Right, extent * .32f, extent * .32f, 0, .92f);
+        if (litter <= 0) return;
+        _floor ??= new byte[_width * _height * 2];
+        Stamp(center, Vector2.Right, extent * 2.64f, extent * 2.35f, 0, Math.Min(litter, 1), pine ? 1 : 0);
+    }
+
+    public void Wood(Transform3D instance, bool log)
+    {
+        var axis = new Vector2(instance.Basis.X.X, instance.Basis.X.Z) * _scale;
+        float radius = (log ? .19f : .32f) * instance.Basis.Z.Length() * _scale.Y;
+        Stamp(Pixel(instance.Origin), axis.Normalized(), radius, radius, log ? axis.Length() * .68f : 0, .85f);
+    }
+
     // A round brush swept along an edge, or a single ellipse for a loose stone.
     // Take the maximum to avoid dark knots at overlapping ends and fractures.
-    private void Stamp(Vector2 center, Vector2 axis, float along, float across, float halfLength, float opacity)
+    private void Stamp(Vector2 center, Vector2 axis, float along, float across, float halfLength, float opacity, int floor = -1)
     {
         _pixels ??= new byte[_width * _height];
         var extent = axis.Abs() * halfLength + Vector2.One * Math.Max(along, across);
@@ -59,7 +90,12 @@ internal sealed class TerrainRockContact
                 float v = d.Cross(axis) / across;
                 float shade = opacity * (1 - Mathf.SmoothStep(.08f, 1, u * u + v * v));
                 int index = y * _width + x;
-                _pixels[index] = Math.Max(_pixels[index], (byte)(255 * shade));
+                if (floor < 0) _pixels[index] = Math.Max(_pixels[index], (byte)(255 * shade));
+                else
+                {
+                    int channel = index * 2 + floor;
+                    _floor![channel] = Math.Max(_floor[channel], (byte)(255 * shade));
+                }
             }
     }
 
@@ -68,5 +104,8 @@ internal sealed class TerrainRockContact
         if (_pixels == null) return;
         using var image = Image.CreateFromData(_width, _height, false, Image.Format.R8, _pixels);
         material.SetShaderParameter("rock_contact", ImageTexture.CreateFromImage(image));
+        if (_floor == null) return;
+        using var floor = Image.CreateFromData(_width, _height, false, Image.Format.Rg8, _floor);
+        material.SetShaderParameter("forest_floor", ImageTexture.CreateFromImage(floor));
     }
 }

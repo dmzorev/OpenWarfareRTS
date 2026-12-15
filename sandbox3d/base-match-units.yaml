@@ -65,12 +65,11 @@ match-oil-derrick:
   Inherits: ^match-vehicle
   Health: { HP: 180, Armor: Light }
   Vision: { Radius: 6144 }
-  Movement: { Locomotor: vehicle }
-  Body: { Radius: 470 }
+  Movement: { Locomotor: wheeled }
+  Body: { Radius: 398 }
 
 match-truck:
   Inherits: ^truck
-  Movement: { Locomotor: wheeled }
   Supply: { Role: Truck, Capacity: 96 }
   Buildable: { Ticks: 35, Cost: 32 }
   Actions:
@@ -120,6 +119,9 @@ match-barracks:
       riflemen: { Unit: match-rifleman, Label: Автоматчик }
       snipers: { Unit: match-sniper, Label: Снайпер }
       gunners: { Unit: match-gunner, Label: Пулемётчик }
+      flamethrowers: { Unit: match-flamethrower, Label: Огнемётчик }
+      riggers: { Unit: match-rigger, Label: Такелажник }
+      operators: { Unit: match-operator, Label: Экзобоец с турелью }
   Production@upgrades:
     Upgrades:
       marksman-training: { Label: Подготовка снайперов, Cost: 32, Ticks: 80, Products: [snipers] }
@@ -141,6 +143,14 @@ match-sniper:
 match-gunner:
   Inherits: heavy-gunner
   Buildable: { Ticks: 36, Cost: 30 }
+
+match-flamethrower:
+  Inherits: flamethrower
+  Buildable: { Ticks: 36, Cost: 30 }
+
+match-operator:
+  Inherits: turret-operator
+  Buildable: { Ticks: 42, Cost: 40 }
 
 match-workshop:
   Inherits: ^match-building
@@ -314,3 +324,25 @@ civilian-community:
   Inherits: civilian-house
   Footprint: { Rows: ["####", "####", "####", "####"] }
   Presentation: { Model: civilian-community, Name: Общественный центр }
+
+match-rigger:
+  Inherits: match-engineer
+  Targetable: { Categories: [ground] }
+  Buildable: { Ticks: 45, Cost: 40 }
+  Health: { HP: 180, Armor: Living }
+  Body: { Radius: 230 }
+  Movement: { Locomotor: infantry }
+  Passenger: { Type: infantry, Slots: 2 }
+  Armaments:
+    Mounts:
+      main:
+        Weapon: rigger-carbine
+        Animation: fire
+        OutletCycle: PerBurst
+        Outlets: [{ Offset: [88, 864, 1207] }]
+      repair: { Weapon: field-repair, Animation: weld }
+  Presentation:
+    Model: rigger
+    Name: Такелажник
+    Animations: [idle, move, fire, build, weld, scan]
+    Ranges: [{ Type: attack, Source: Attack }, { Type: repair, Source: Repair }, { Type: build, Source: Construction }]

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ClimateProfile" format=3]
+
+[ext_resource type="Script" path="res://ClimateProfile.cs" id="climate"]
+[ext_resource type="Resource" path="res://content/terrain/materials/temperate-foothills.tres" id="appearance"]
+[ext_resource type="Resource" path="res://content/terrain/foothill-nature.tres" id="nature"]
+[ext_resource type="PackedScene" path="res://content/terrain/climates/FoothillLight.tscn" id="light"]
+
+[resource]
+script = ExtResource("climate")
+resource_name = "Умеренное каменистое предгорье"
+Appearance = ExtResource("appearance")
+Nature = ExtResource("nature")
+BaseMoisture = 0.48
+MoistureSeed = 347
+ErosionStrength = 1.0
+TerrainOcclusion = 0.85
+Lighting = ExtResource("light")

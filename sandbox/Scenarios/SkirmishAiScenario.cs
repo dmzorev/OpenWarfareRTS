@@ -80,7 +80,8 @@ internal static class SkirmishAiScenario
         public IEnumerable<BuildingSite> Candidates(NavigationGrid grid, WorldPosition center, UnitDefinition building)
         {
             var candidates = inner.Candidates(grid, center, building);
-            if (building.Locomotor.Id != sea.Profile.Id || building.TaskQueues.Count == 0) return candidates;
+            // Shipyards and the ships they launch share water access, but can use different Drive profiles.
+            if (building.TaskQueues.Count == 0 || !building.Locomotor.Rules.SequenceEqual(sea.Profile.Rules)) return candidates;
             var offset = building.TaskQueues[0].Exit;
             return candidates.Where(site =>
             {

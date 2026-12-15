@@ -44,7 +44,7 @@ engineer:
           Order: 13,
           Icon: res://resources/ui/hud/ability-build.svg,
         }
-  Movement: { Locomotor: amphibious }
+  Movement: { Locomotor: amphibious-wheeled }
   Health: { HP: 220, Armor: Light }
   Armaments:
     Mounts:
@@ -94,6 +94,7 @@ supply-truck:
 
 stealth-truck:
   Inherits: tank
+  Movement: { Locomotor: wheeled }
   -Armaments:
   Health: { HP: 350, Armor: Light }
   Sensors: { JamRange: 8192, StealthRange: 6144, DeployTicks: 75 }
@@ -113,7 +114,7 @@ radar-buggy:
 shield-truck:
   Inherits: ^unit
   Health: { HP: 350, Armor: Light }
-  Movement: { Locomotor: tracked }
+  Movement: { Locomotor: wheeled }
   Buildable: { Ticks: 450, Cost: 1500 }
   Presentation:
     Model: shield-truck

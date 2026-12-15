@@ -1,0 +1,29 @@
+road-bridge:
+  Health: { HP: 1500, Armor: Building }
+  Movement: { Enabled: false, Locomotor: infantry }
+  Presentation: { Model: road-bridge, Name: Мост, Selectable: false, States: [bridge-deck] }
+
+tunnel-entrance:
+  Inherits: ^match-building
+  -Capturable:
+  Vision: { Radius: 0 }
+  Transit: { Network: tunnels, Kind: Tunnel, SpeedMode: Multiplier, Speed: 200 }
+  Footprint:
+    Rows: ["#++#", "#++#", "#++#", "#++#"]
+    Types:
+      "+": { Traverse: true, CanStop: false, Terrain: road, Targetable: false }
+  Presentation: { Model: tunnel-entrance, Name: Вход в туннель }
+
+river-apc:
+  Inherits: match-apc
+  Movement: { Locomotor: amphibious-tracked }
+  Presentation: { Name: Плавающий БТР }
+
+river-corvette:
+  Inherits: escort-corvette
+  Inherits@vehicle: ^match-vehicle
+  Vision: { Radius: 13312 }
+  Armaments:
+    Mounts:
+      main: { Weapon: ridge-arc, FireWhileMoving: true }
+  Presentation: { Animations: [idle, move, fire], Ranges: [{ Type: attack, Source: Attack }] }

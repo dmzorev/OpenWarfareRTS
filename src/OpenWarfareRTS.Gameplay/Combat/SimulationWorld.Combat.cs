@@ -517,7 +517,7 @@ public sealed partial class SimulationWorld
                         if (!WithinBowArc(bow, desired) && (explicitAttack || forceFire) && !entityMotion.Moving &&
                             entitySpatial.Position == entitySpatial.Previous && Tick >= state.ReadyTick)
                         {
-                            bow = TurnBody(bow, desired, sourceType.Definition.Spatial!.TurnRate);
+                            bow = TurnBody(bow, desired, sourceType.Locomotor.Drive?.TurnRate ?? sourceType.Definition.Spatial!.TurnRate);
                             entityPresentation.BodyFacing = bow;
                         }
                         if (!WithinBowArc(bow, desired))

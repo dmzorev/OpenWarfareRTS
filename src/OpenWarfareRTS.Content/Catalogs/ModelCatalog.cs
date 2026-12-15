@@ -14,7 +14,7 @@ public sealed record ModelPart(string Id, int Parent, string Resource, ModelFaci
     bool AimAtConstruction = false, (double X, double Y, double Z)? MuzzleLocal = null, int? FarLayer = null, double HeightOffset = 0,
     string? HeightAtlas = null, double HeightRange = 2, string? ShotEffect = null, bool HideWhileReloading = false);
 public sealed record ModelAnimation(string Sequence, ReadOnlyCollection<string> Parts, double Bob, double Recoil, double Flash, double ScaleFrom = 1, double OpacityFrom = 1, double SlideX = 0, double SlideY = 0, ModelFacing? Facing = null, string? WindupSequence = null, (double X, double Y, double Z)? LaunchLocal = null);
-public sealed record ModelState(double Red, double Green, double Blue, double Scale, double Opacity, double Pulse = 0);
+public sealed record ModelState(double Red, double Green, double Blue, double Scale, double Opacity, double Pulse = 0, string? Icon = null);
 public sealed record ModelDefinition(string Id, ReadOnlyCollection<ModelPart> Parts,
     ReadOnlyDictionary<string, ModelAnimation> Animations, ReadOnlyDictionary<string, ModelState> States, string? DamagedState = null, string? DestroyedState = null,
     ModelDrawLayer DrawLayer = ModelDrawLayer.World, double SortOffset = 0, string? Icon = null,
@@ -134,7 +134,9 @@ public sealed class ModelCatalog
             {
                 if (string.IsNullOrWhiteSpace(name) || state.Tint.Length != 3 || state.Tint.Any(v => v < 0 || v > 2))
                     throw node.Error(id + ".Model.States." + name, "State tint requires three values in 0..2.");
-                states.Add(name, new(state.Tint[0], state.Tint[1], state.Tint[2], state.Scale, state.Opacity, state.Pulse));
+                if (state.Icon is { } icon && !icon.StartsWith("res://", StringComparison.Ordinal))
+                    throw node.Error(id + ".Model.States." + name + ".Icon", "Expected a Godot resource path.");
+                states.Add(name, new(state.Tint[0], state.Tint[1], state.Tint[2], state.Scale, state.Opacity, state.Pulse, state.Icon));
             }
             if (options.CargoOffset is { } cargo && (cargo.Length != 3 || cargo.Any(v => !double.IsFinite(v) || Math.Abs(v) > 32)))
                 throw node.Error(id + ".Model.CargoOffset", "Requires three finite values in -32..32.");
@@ -269,6 +271,7 @@ public sealed class ModelCatalog
     }
     private sealed class StateOptions
     {
+        public string? Icon { get; set; }
         public double[] Tint { get; set; } = [1, 1, 1];
         [Range(0.1, 2.0)] public double Scale { get; set; } = 1;
         [Range(0.0, 1.0)] public double Opacity { get; set; } = 1;

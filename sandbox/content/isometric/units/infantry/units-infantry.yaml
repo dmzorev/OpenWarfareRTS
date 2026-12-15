@@ -121,7 +121,6 @@ heavy-gunner:
   Inherits: ^unit
   Health: { HP: 180 }
   Vision: { Radius: 8144 }
-  Guard: { Radius: 0 }
   Body: { Radius: 460 }
   Passenger: { Type: infantry, Slots: 2 }
   Buildable: { Ticks: 36, Cost: 300 }
@@ -143,3 +142,54 @@ heavy-gunner:
         Outlets:
           - { Offset: [0, 0, 900] }
   Presentation: { Model: infantry-heavy-gunner, Name: Пулемётчик }
+
+flamethrower:
+  Inherits: heavy-gunner
+  Armaments:
+    Mounts:
+      main: { Weapon: flamethrower }
+  Presentation: { Model: infantry-flamethrower, Name: Огнемётчик }
+
+turret-operator:
+  Inherits: ^unit
+  Health: { HP: 180 }
+  Vision: { Radius: 8144 }
+  Body: { Radius: 460 }
+  Passenger: { Type: infantry, Slots: 2 }
+  Sensors:
+    Detectors:
+      - { Channel: optical, Signature: visual, Range: 3072, Display: Model, Counters: [stealth] }
+  Armaments:
+    Mounts:
+      main: { Weapon: exo-lance, Animation: fire, TurnRate: 28 }
+      plasma: { Weapon: exo-plasma, Animation: fire, TurnRate: 28 }
+  Buildable: { Ticks: 42, Cost: 400 }
+  Production@upgrades:
+    Upgrades:
+      plasma: { Label: Плазменная турель, Cost: 240, Ticks: 60, ReplaceWeapons: true, Mounts: [plasma] }
+  Presentation: { Model: turret-operator, Name: Экзобоец с турелью, States: [damaged, plasma] }
+
+rigger:
+  Inherits: construction-engineer
+  Buildable: { Ticks: 250, Cost: 550 }
+  Health: { HP: 180, Armor: Living }
+  Body: { Radius: 460 }
+  Movement: { Locomotor: infantry }
+  Passenger: { Type: infantry, Slots: 2 }
+  Armaments:
+    Mounts:
+      main:
+        Weapon: rigger-carbine
+        Animation: fire
+        OutletCycle: PerBurst
+        Outlets: [{ Offset: [88, 864, 1207] }]
+      repair: { Weapon: repair, Animation: weld }
+  Actions:
+    Definitions:
+      repair: { Mount: repair, AutoCast: true }
+  Presentation:
+    Model: rigger
+    Name: Такелажник
+    Animations: [idle, move, fire, build, weld, scan]
+    States: [damaged]
+    SelectionPriority: 100

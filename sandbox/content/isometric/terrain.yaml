@@ -38,13 +38,19 @@ tracked:
       swamp: {Traverse: false}
       mountains: {Traverse: false}
 
-tracked-tank:
-  Inherits: tracked
+^tracked-drive:
   Locomotor:
     Drive: { ForwardSpeed: 128, ReverseSpeed: 64, Acceleration: 32, Braking: 48, TurnRate: 64, MinTurnRadius: 128, ReverseApproachDistance: 3072, PivotTurnRate: 96 }
 
-wheeled:
+tracked-tank:
   Inherits: tracked
+  Inherits@drive: ^tracked-drive
+
+amphibious-tracked:
+  Inherits: amphibious
+  Inherits@drive: ^tracked-drive
+
+^wheeled-drive:
   Locomotor:
     Drive:
       ForwardSpeed: 128
@@ -53,8 +59,17 @@ wheeled:
       Braking: 48
       TurnRate: 64
       PivotTurnRate: 128
+      StartTurnRadius: 768
       MinTurnRadius: 128
       ReverseApproachDistance: 1536
+
+wheeled:
+  Inherits: tracked
+  Inherits@drive: ^wheeled-drive
+
+amphibious-wheeled:
+  Inherits: amphibious
+  Inherits@drive: ^wheeled-drive
 
 air:
   Locomotor:
@@ -83,12 +98,17 @@ naval:
 naval-corvette:
   Inherits: naval
   Locomotor:
-    Drive: { ForwardSpeed: 144, ReverseSpeed: 48, Acceleration: 16, Braking: 14, TurnRate: 24, MinTurnRadius: 1024, ReverseApproachDistance: 3072 }
+    Drive: { ForwardSpeed: 144, ReverseSpeed: 48, Acceleration: 16, Braking: 14, TurnRate: 24, MinTurnRadius: 128, ReverseApproachDistance: 3072, PivotTurnRate: 96, StartTurnRadius: 1024, ArcOnCourseChange: true }
+
+naval-frigate:
+  Inherits: naval-corvette
+  Locomotor:
+    Drive: { ForwardSpeed: 128, ReverseSpeed: 44, Acceleration: 12, Braking: 12, TurnRate: 20, ReverseApproachDistance: 2560, PivotTurnRate: 80, StartTurnRadius: 1536 }
 
 naval-destroyer:
-  Inherits: naval
+  Inherits: naval-frigate
   Locomotor:
-    Drive: { ForwardSpeed: 128, ReverseSpeed: 40, Acceleration: 10, Braking: 10, TurnRate: 16, MinTurnRadius: 2048, ReverseApproachDistance: 2048 }
+    Drive: { ReverseSpeed: 40, Acceleration: 10, Braking: 10, TurnRate: 16, ReverseApproachDistance: 2048, PivotTurnRate: 64, StartTurnRadius: 2048 }
 
 naval-drone:
   Locomotor:
