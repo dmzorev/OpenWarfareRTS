@@ -3,6 +3,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Godot;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox
 {
@@ -93,20 +94,76 @@ public partial class Sandbox
             radar.ButtonPressed = false;
             await CaptureMenu("advanced"); Back("advanced"); Back("lobby");
             Click("MainSettings");
+            void Category(Node root, string category, string expected)
+            {
+                var tab = (Button)root.FindChild("Settings" + category, owned: false);
+                CheckSkirmish(tab.IsVisibleInTree(), $"Missing settings category {category}");
+                tab.EmitSignal(Button.SignalName.Pressed);
+                CheckSkirmish(tab.ButtonPressed && ((Control)root.FindChild(expected, owned: false)).IsVisibleInTree() &&
+                    Descendants(root.FindChild("SettingsCategories", owned: false)).OfType<Button>().Count(b => b.ButtonPressed) == 1 &&
+                    ((Control)root.FindChild("TextLanguage", owned: false)).IsVisibleInTree() == (category == "General"),
+                    $"Wrong visible preferences for {category}");
+            }
+            Category(screen, "General", "PlayerName");
             var playerName = (LineEdit)screen.FindChild("PlayerName", owned: false);
             playerName.Text = "  Сокол  ";
             playerName.EmitSignal(LineEdit.SignalName.TextSubmitted, playerName.Text);
+            Category(screen, "Hotkeys", "HotkeyPreset");
+            await CaptureMenu("hotkeys");
+            Choose("HotkeyPreset", 1);
+            Click("Bind-screen-to-event-0");
+            using (var shortcut = new InputEventKey { Pressed = true, PhysicalKeycode = Key.Space })
+            {
+                _Input(shortcut);
+                Click("HotkeySwap");
+                Click("HotkeyApply");
+                CheckSkirmish(Hotkeys.Current.Preset == "modern" && Hotkeys.Resolve(shortcut, Key.Space) == "screen-to-event",
+                    "Key swap was not applied to the active preset");
+                Click("Bind-panel-slot-1-0");
+                shortcut.PhysicalKeycode = Key.M;
+                shortcut.ShiftPressed = true;
+                _Input(shortcut);
+                Click("HotkeyReplace");
+                CheckSkirmish(((Button)screen.FindChild("Bind-move-0", owned: false)).Text == "+", "Queued move conflict");
+                Click("HotkeyCancel");
+                Click("HotkeyReset");
+                Choose("HotkeyPreset", 0);
+                Click("HotkeyApply");
+                CheckSkirmish(Hotkeys.Label("move") == "M" && Hotkeys.Current.Preset == "classic", "Reset hotkeys");
+            }
+            GD.Print("OPENRTS_HOTKEYS:passed");
+            Category(screen, "Camera", "EdgeScrolling");
+            await CaptureMenu("camera");
+            var edgeScroll = (CheckButton)screen.FindChild("EdgeScrolling", owned: false);
+            var edgeSpeed = (HSlider)screen.FindChild("EdgeSpeed", owned: false);
+            edgeScroll.ButtonPressed = false;
+            CheckSkirmish(!edgeSpeed.Editable, "Edge controls still enabled when scrolling is off.");
+            edgeScroll.ButtonPressed = true;
+            edgeSpeed.Value = .4;
+            ((HSlider)screen.FindChild("KeyboardSpeed", owned: false)).Value = 1.2;
+            ((HSlider)screen.FindChild("EdgeWidth", owned: false)).Value = 22;
+            ((CheckButton)screen.FindChild("ZoomToCursor", owned: false)).ButtonPressed = false;
+            Category(screen, "Controls", "ProductionSelection");
             var productionOption = (OptionButton)screen.FindChild("ProductionSelection", owned: false);
             CheckSkirmish(productionOption.Selected == 1 && ReadFollowProductionSelection(new ConfigFile()),
                 "New games must follow production selection by default");
             Choose("ProductionSelection", 0);
+            Category(screen, "Alerts", "VoiceLanguage");
             Choose("EventInterval", 5);
             Choose("SoundInterval", 3);
+            Category(screen, "Interface", "HudLayout");
+            Category(screen, "Ranges", "SensorRangeSettings");
+            Category(screen, "Graphics", "FogStyle");
             var menuShadows = (CheckButton)screen.FindChild("UnitShadows", owned: false);
             CheckSkirmish(menuShadows.ButtonPressed && ReadUnitShadows(new ConfigFile()), "Unit shadows should be enabled by default.");
             menuShadows.ButtonPressed = false;
             var preferences = new ConfigFile();
             WriteTerminalSettings(preferences);
+            var cameraSettings = new CameraPreferences(.7f);
+            cameraSettings.Load(preferences);
+            CheckSkirmish(cameraSettings.KeyboardSpeed == 1.2f && cameraSettings.EdgeSpeed == .4f &&
+                cameraSettings.EdgeWidth == 22 && cameraSettings.EdgeScroll && !cameraSettings.ZoomToCursor,
+                "Camera settings were not saved independently.");
             CheckSkirmish(preferences.GetValue("network", "player_name").AsString() == "Сокол",
                 "The player name was not saved with terminal settings.");
             CheckSkirmish(preferences.GetValue("alerts", "event_seconds").AsInt32() == 5 &&
@@ -123,18 +180,41 @@ public partial class Sandbox
             CheckSkirmish(_matchMenu!.FindChild("ProductionSelection", owned: false) is null && _session!.IsPaused,
                 "Settings controls appeared directly in the pause menu");
             ((Button)_matchMenu.FindChild("MatchSettings", owned: false)).EmitSignal(Button.SignalName.Pressed);
+            Category(_matchSettingsPage!, "Hotkeys", "HotkeyPreset");
+            void MatchClick(string name) => ((Button)_matchSettingsPage!.FindChild(name, owned: false)).EmitSignal(Button.SignalName.Pressed);
+            MatchClick("Bind-attack-move-0");
+            using (var remap = new InputEventKey { Pressed = true, PhysicalKeycode = Key.F4 })
+            {
+                _Input(remap);
+                MatchClick("HotkeyApply");
+                CheckSkirmish(Hotkeys.Resolve(remap, Key.F4) == "attack-move" && Hotkeys.Resolve(remap, Key.A) == "" &&
+                    _actionButtons[OpenWarfareRTS.Core.Orders.UnitActionKind.AttackMove].TooltipText.Contains("F4"),
+                    "A live reassignment failed to update HUD and input together");
+            }
+            MatchClick("HotkeyReset");
+            MatchClick("HotkeyApply");
+            Category(_matchSettingsPage!, "Alerts", "EventInterval");
             var option = (OptionButton)_matchSettingsPage!.FindChild("ProductionSelection", owned: false);
             CheckSkirmish(((OptionButton)_matchSettingsPage.FindChild("EventInterval", owned: false)).Selected == 5 &&
                 ((OptionButton)_matchSettingsPage.FindChild("SoundInterval", owned: false)).Selected == 3,
                 "The match did not inherit local alert intervals.");
+            Category(_matchSettingsPage, "Graphics", "UnitShadows");
             var matchShadows = (CheckButton)_matchSettingsPage.FindChild("UnitShadows", owned: false);
             CheckSkirmish(!matchShadows.ButtonPressed && !_sprites!.ShadowsEnabled, "The match did not inherit disabled shadows.");
             matchShadows.ButtonPressed = true;
             CheckSkirmish(_sprites!.ShadowsEnabled, "Shadows could not be enabled in the paused match.");
             CheckSkirmish(MatchSettingsOpen && !_matchMenuPage!.Visible && option.Selected == 0 && _session!.IsPaused,
                 "The match did not open the shared settings with preferences from the main menu");
+            Category(_matchSettingsPage, "Camera", "KeyboardSpeed");
+            CheckSkirmish(!((CheckButton)_matchSettingsPage.FindChild("ZoomToCursor", owned: false)).ButtonPressed,
+                "Match did not inherit the zoom preference.");
+            Category(_matchSettingsPage, "Controls", "ProductionSelection");
             option.Select(1);
             option.EmitSignal(OptionButton.SignalName.ItemSelected, 1);
+            Category(_matchSettingsPage, "Ranges", "SensorRangeSettings");
+            Category(_matchSettingsPage, "Interface", "OrderLineStyle");
+            Category(_matchSettingsPage, "General", "TextLanguage");
+            GD.Print("OPENRTS_SETTINGS_CATEGORIES:passed");
             var activeSession = _session!;
             // The first presented frame selects the starting base.
             for (int i = 0; _focusStartingBase && i < 120; i++)

@@ -1,0 +1,18 @@
+Actions:
+  next-type: { Name: hotkeys.next-type, Group: groups, Context: battlefield, Default: [Tab] }
+  previous-type: { Name: hotkeys.previous-type, Group: groups, Context: battlefield, Default: [Shift+Tab] }
+  switch-floor: { Name: hotkeys.switch-floor, Group: interface, Context: battlefield, Default: [U] }
+  fog-style: { Name: hotkeys.fog-style, Group: interface, Context: all, Default: [F9] }
+  diagnostics: { Name: hotkeys.diagnostics, Group: interface, Context: all, Default: [F12] }
+  site-supply: { Name: hotkeys.site-supply, Group: production, Context: battlefield, Default: [I], Queue: true }
+  site-bunker: { Name: hotkeys.site-bunker, Group: production, Context: panel-builder, Default: [B], Queue: true }
+  deploy-mine: { Name: hotkeys.deploy-mine, Group: abilities, Context: panel-ship, Default: [B], Queue: true }
+  deploy-buoy: { Name: hotkeys.deploy-buoy, Group: abilities, Context: panel-ship, Default: [N], Queue: true }
+  submerge: { Name: hotkeys.submerge, Group: abilities, Context: panel-sub, Default: [V], Queue: true }
+  active-sonar: { Name: hotkeys.active-sonar, Group: abilities, Context: panel-sub, Default: [N], Queue: true }
+  panel-slot-1: { Name: hotkeys.panel-slot-1, Group: abilities, Context: battlefield, Default: [Q], Queue: true }
+  panel-slot-2: { Name: hotkeys.panel-slot-2, Group: abilities, Context: battlefield, Default: [W], Queue: true }
+  panel-slot-3: { Name: hotkeys.panel-slot-3, Group: abilities, Context: battlefield, Default: [E], Queue: true }
+  panel-slot-4: { Name: hotkeys.panel-slot-4, Group: abilities, Context: battlefield, Default: [R], Queue: true }
+  panel-slot-5: { Name: hotkeys.panel-slot-5, Group: abilities, Context: battlefield, Default: [T], Queue: true }
+  panel-slot-6: { Name: hotkeys.panel-slot-6, Group: abilities, Context: battlefield, Default: [Y], Queue: true }

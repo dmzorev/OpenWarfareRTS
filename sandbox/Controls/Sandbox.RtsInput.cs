@@ -479,6 +479,7 @@ public partial class Sandbox : IOrderView
 
     public override void _Input(InputEvent input)
     {
+        if (HotkeyEditor.Handle(input, GetViewport())) return;
         if (!_showcase || _matchSetup is not null) return;
         if (_matchMenu?.Visible == false && _session?.Network != null && _matchChat?.HandleInput(input) == true)
         {
@@ -541,55 +542,56 @@ public partial class Sandbox : IOrderView
 
     private bool HandleRtsKey(InputEventKey key, Key code)
     {
-        if ((_underpassScenario || _mapMatch?.Map.WaterBridgeFloor is not null) && code == Key.U)
+        string id = Hotkeys.Resolve(key, code, _networkMode != 0, _session?.Replay != null, ActiveShortcutPanel());
+        bool queued = Hotkeys.QueueModifier(id, key, code);
+        if ((_underpassScenario || _mapMatch?.Map.WaterBridgeFloor is not null) && id == "switch-floor")
         {
             _pickUnderpassFloor = !_pickUnderpassFloor;
             UpdateRtsCursor();
             return true;
         }
-        if (RotatePlacement(code)) return true;
-        if (code is Key.Delete or Key.Backspace && _selectedProject.Value != 0) { CancelProject(); return true; }
-        if (code == Key.Escape && _sitePlacement is not null) { ResetPlacementRotation(); _sitePlacement = null; _panelDirty = true; return true; }
-        if (code == Key.Escape && _placing) { ResetPlacementRotation(); _placing = false; _productionPlacement = null; _panelDirty = true; return true; }
-        if (code == Key.Escape && _selectedProject.Value != 0) { _selectedProject = default; RefreshProjectButton(); return true; }
-        if ((key.AltPressed || key.MetaPressed) && Orders.StanceForKey(code) is { } stance)
+        if (RotatePlacement(id)) return true;
+        if (id == "cancel-project" && _selectedProject.Value != 0) { CancelProject(); return true; }
+        if (id == "cancel" && _sitePlacement is not null) { ResetPlacementRotation(); _sitePlacement = null; _panelDirty = true; return true; }
+        if (id == "cancel" && _placing) { ResetPlacementRotation(); _placing = false; _productionPlacement = null; _panelDirty = true; return true; }
+        if (id == "cancel" && _selectedProject.Value != 0) { _selectedProject = default; RefreshProjectButton(); return true; }
+        if (Orders.StanceForKey(id) is { } stance)
             return SetSelectedStance(stance);
-        if (!key.CtrlPressed && !key.AltPressed && !key.MetaPressed && code is Key.D or Key.F or Key.G &&
-            OrderActions.Shortcut(code) is { } shortcut && CanIssue(shortcut)) return ActivateAction(shortcut, key.ShiftPressed);
-        if (HandleCustomKey(key, code) || HandleGlobalKey(key, code)) return true;
-        if (code == Key.Tab) return CycleCommandType(key.ShiftPressed);
-        if (HandleBuildingKey(code)) return true;
-        if (code == Key.Escape)
+        if (id is "defend" or "force-fire" or "patrol" &&
+            OrderActions.Shortcut(id) is { } shortcut && CanIssue(shortcut)) return ActivateAction(shortcut, queued);
+        if (HandleCustomKey(id, queued) || HandleGlobalKey(id)) return true;
+        if (id is "next-type" or "previous-type") return CycleCommandType(id == "previous-type");
+        if (_buildings && !_skirmish && HandleBuildingKey(Hotkeys.Lab(key, code))) return true;
+        if (id == "cancel")
         { if (_armedAction is not null || _armedCustom is not null || _armedGlobal is not null || _pointerDown) { _armedAction = null; _armedCustom = null; _armedGlobal = null; _panelDirty = true; _pointerDown = false; } else _selection.Change([], SelectionChange.Replace);
             if (_rtsOverlay is not null) _rtsOverlay.Marquee = null; RefreshSelection(); UpdateRtsCursor(); return true; }
-        if (code >= Key.Key0 && code <= Key.Key9)
+        if (Hotkeys.Group(id, out int group, out bool create))
         {
-            int group = code == Key.Key0 ? QuickSelector.SlotsPerPage : (int)(code - Key.Key0);
-            if (key.CtrlPressed || key.MetaPressed)
+            if (create)
             {
                 if (CanIssue(UnitActionKind.Stop)) _selection.StoreGroup(group);
                 else _notice = "orders.only-your-units-can-be-assigned";
             }
-            else _quick?.UseControlGroup(group, key.ShiftPressed && CanIssue(UnitActionKind.Stop), doubleClick: false, create: false);
+            else _quick?.UseControlGroup(group, queued && CanIssue(UnitActionKind.Stop), doubleClick: false, create: false);
             _quick?.Refresh();
             return true;
         }
-        if (code == Key.A && key.CtrlPressed)
+        if (id == "select-all")
         { _selection.Change(_displayPoses.Take(_displayCount).Where(p => Controls(p.Presentation.Owner) && _catalog!.Presentations[p.UnitType].Selectable).Select(p => p.Id), SelectionChange.Replace); RefreshSelection(); return true; }
-        if (code == Key.Space)
+        if (id is "screen-to-event" or "center-selection")
         {
-            if (!key.CtrlPressed && !key.MetaPressed && _eventLog?.JumpBack() == true) return true;
+            if (id == "screen-to-event" && _eventLog?.JumpBack() == true) return true;
             var poses = _selection.Snapshot().Where(_selectionPoses.ContainsKey).Select(id => _selectionPoses[id]).ToArray();
             if (poses.Length > 0)
                 CenterCamera(new((float)poses.Average(p => p.Current.X) / 1024, (float)poses.Average(p => p.Current.Y) / 1024));
             return true;
         }
-        var action = code switch
+        var action = id switch
         {
-            Key.Enter => DefaultBoardingAction(),
-            _ => OrderActions.Shortcut(code)
+            "board" or "board-network" => DefaultBoardingAction(),
+            _ => OrderActions.Shortcut(id)
         };
-        return action is { } kind && ActivateAction(kind, key.ShiftPressed);
+        return action is { } kind && ActivateAction(kind, queued);
     }
     private void UpdateRtsCursor()
     {

@@ -2,7 +2,6 @@ using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Presentation;
-using OpenWarfareRTS.Core.Visibility;
 
 namespace OpenWarfareRTS.Game;
 
@@ -50,11 +49,11 @@ public readonly ref struct TargetContext
         Button = button;
         Queued = queued;
         _hitIndex = Find(frame, hit.Entity);
-        Hit = new(hit.Point is { } p && Contains(p) ? p : null, _hitIndex >= 0 ? hit.Entity : default);
+        Hit = new(hit.Point is { } p && Contains(map, p) ? p : null, _hitIndex >= 0 ? hit.Entity : default);
     }
 
-    internal bool Contains(WorldPosition point) => point.X >= 0 && point.Y >= 0 &&
-        point.X < (long)Map.Grid.Width * Map.Grid.CellSize && point.Y < (long)Map.Grid.Height * Map.Grid.CellSize;
+    internal static bool Contains(GameMap map, WorldPosition point) => point.X >= 0 && point.Y >= 0 &&
+        point.X < (long)map.Grid.Width * map.Grid.CellSize && point.Y < (long)map.Grid.Height * map.Grid.CellSize;
 
     private static int Find(FrameExchange.FrameLease frame, EntityId id)
     {
@@ -110,7 +109,7 @@ public sealed partial class GameRegistration
 }
 
 /// <summary>Local input for one view. No frame or mutable simulation objects survive a call.</summary>
-public sealed class ActionInput(PreparedMatch match) : IDisposable
+public sealed partial class ActionInput(PreparedMatch match) : IDisposable
 {
     private IInputMode? _mode;
     private EntitySet? _recipients;
@@ -156,8 +155,7 @@ public sealed class ActionInput(PreparedMatch match) : IDisposable
     private bool Current(FrameExchange.FrameLease frame, uint player)
     {
         if (!Active) return false;
-        if (player != Player || frame.Tick < _tick ||
-            frame.Viewer != player && (frame.Viewer != 0 || match.Recipe.Fog != FogMode.Visible))
+        if (player != Player || frame.Tick < _tick || !CanControl(frame, player))
         {
             Cancel();
             return false;
@@ -198,7 +196,7 @@ public sealed class ActionInput(PreparedMatch match) : IDisposable
         if (!choice.Valid) return TargetChoice.Reject(choice.Hint);
         if (context.Button.Target == UnitActionTarget.Entity)
             return context.TryGetPose(choice.Entity, out _) ? choice : TargetChoice.Reject();
-        return choice.Point is { } p && context.Contains(p) ? choice : TargetChoice.Reject();
+        return choice.Point is { } p && TargetContext.Contains(context.Map, p) ? choice : TargetChoice.Reject();
     }
 
     public bool Cancel()

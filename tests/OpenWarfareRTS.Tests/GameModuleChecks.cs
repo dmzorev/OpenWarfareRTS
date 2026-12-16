@@ -43,6 +43,9 @@ internal static partial class GameModuleChecks
         test("Game modules: custom action visibility and mixed ownership", ActionVisibility);
         test("Game modules: input state, cursor, selection, queue and compatibility", InputModes);
         test("Game modules: input registration and binding validation", InputRegistration);
+        test("Game modules: context priority, hotkeys, readiness and replay", ContextOrders);
+        test("Game modules: context scale for 10000 actors", ContextScale);
+        test("Game modules: shortcut conflicts and registration lifetime", ShortcutRegistration);
         test("Game modules: typed events, fog and trait views", OutputVisibility);
         test("Game modules: health-only sensor hides events and trait views", OutputSensors);
         test("Game modules: outputs, pinned frames and independent session delivery", OutputDelivery);

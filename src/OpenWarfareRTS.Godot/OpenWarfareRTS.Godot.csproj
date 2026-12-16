@@ -12,6 +12,7 @@
     <ProjectReference Include="../OpenWarfareRTS.Game/OpenWarfareRTS.Game.csproj" />
     <PackageReference Include="GodotSharp" Version="4.7.2" PrivateAssets="all" />
     <Compile Include="Runtime/*.cs" />
+    <EmbeddedResource Include="Input/*.yaml" LogicalName="input/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Localization/**/*.yaml" WithCulture="false" LogicalName="localization/%(RecursiveDir)%(Filename)%(Extension)" />
     <None Include="OpenWarfareRTS.Godot.targets" Pack="true" PackagePath="build/" />
     <None Include="**/*.cs" Exclude="Runtime/**;bin/**;obj/**" Pack="true" PackagePath="build/" />

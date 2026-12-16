@@ -50,7 +50,7 @@ public partial class Sandbox3D
         _minimap.Order += MinimapOrder;
         _actionRow = _hud.Actions;
         _unload = HudTiles.HudTile(_tiles.Glyph("action-unload"), "Высадить всех", "Q");
-        _unload.TooltipText = CargoPanel.UnloadHint(Key.Q);
+        _unload.TooltipText = CargoPanel.UnloadHint(Key.Q.ToString());
         CargoPanel.BindUnload(_unload, ArmOrder);
         _actionRow.AddChild(_unload);
         _superweaponPanel = HudTiles.GlobalPanel(_hud.Root);

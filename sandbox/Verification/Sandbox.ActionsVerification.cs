@@ -37,9 +37,9 @@ public partial class Sandbox
                 var original = _catalog!;
                 _catalog = _manifest.LoadUnits(_manifest.Rules.Select(rule => rule with
                 {
-                    Text = rule.Text.Replace("Cursor: grenade,", "Hotkey: A, Cursor: grenade,", StringComparison.Ordinal)
+                    Text = rule.Text.Replace("Cursor: grenade,", "Shortcut: attack-move, Cursor: grenade,", StringComparison.Ordinal)
                 }));
-                Check(_catalog.Presentations.Any(unit => unit.Actions?.Any(binding => binding.Id == "grenade" && binding.Hotkey == "A") == true),
+                Check(_catalog.Presentations.Any(unit => unit.Actions?.Any(binding => binding.Id == "grenade" && binding.Shortcut == "attack-move") == true),
                     "The fixture did not assign A to the grenade ability");
                 Check(_catalog.Summary == original.Summary, "Hotkey changed gameplay content");
                 _panelRevision = -1; RefreshSelection();

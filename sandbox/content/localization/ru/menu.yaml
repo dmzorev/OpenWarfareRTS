@@ -24,7 +24,7 @@ menu.end-the-match-for-everyone: "Согласованно завершить м
 menu.leave: "Покинуть матч"
 menu.if-the-host-leaves-the-match: "Хост завершает матч; выход гостя ставит оставшихся на общую паузу"
 menu.quit-openwarfare-rts: "Закрыть OpenWarfare RTS"
-menu.choose-site-to-rotate-esc-to: "Выберите площадку · [ / ] повернуть · Esc отмена"
+menu.choose-site-to-rotate-esc-to: "Выберите площадку · @key(rotate-left) / @key(rotate-right) повернуть · Esc отмена"
 menu.select-target-esc-to-cancel: "Укажите цель · Esc отмена"
 menu.opponent-ai: "Соперник: ИИ"
 menu.replay-is-view-only: "Повтор доступен только для просмотра."

@@ -44,7 +44,7 @@ internal sealed class OrderActions
         _stances = stances ?? CombatStances.Standard;
         Bindings = bindings?.ToArray() ?? StancePanel.Standard;
         if (Bindings.Any(b => !_stances.Contains(b.Stance)) ||
-            Bindings.DistinctBy(b => b.Key).Count() != Bindings.Count ||
+            Bindings.DistinctBy(b => b.Shortcut).Count() != Bindings.Count ||
             Bindings.DistinctBy(b => b.Stance).Count() != Bindings.Count)
             throw new ArgumentException("Expected unique shortcuts for registered stances.", nameof(bindings));
         _view = view;
@@ -81,10 +81,10 @@ internal sealed class OrderActions
     private bool TryActor(EntityId id, out EntityPose actor) =>
         _view.TryPose(id, out actor) && _view.Controlled(actor) && !actor.Construction.Active;
 
-    internal UnitStance? StanceForKey(Key key)
+    internal UnitStance? StanceForKey(string id)
     {
         foreach (var binding in Bindings)
-            if (binding.Key == key) return binding.Stance;
+            if (binding.Shortcut == id) return binding.Stance;
         return null;
     }
 
@@ -188,12 +188,12 @@ internal sealed class OrderActions
         return true;
     }
 
-    internal static UnitActionKind? Shortcut(Key key) => key switch
+    internal static UnitActionKind? Shortcut(string id) => id switch
     {
-        Key.A => UnitActionKind.AttackMove, Key.M => UnitActionKind.Move,
-        Key.S => UnitActionKind.Stop, Key.H => UnitActionKind.HoldPosition,
-        Key.D => UnitActionKind.Defend, Key.G => UnitActionKind.Patrol,
-        Key.F => UnitActionKind.ForceFire, _ => null
+        "attack-move" => UnitActionKind.AttackMove, "move" => UnitActionKind.Move,
+        "stop" => UnitActionKind.Stop, "hold" => UnitActionKind.HoldPosition,
+        "defend" => UnitActionKind.Defend, "patrol" => UnitActionKind.Patrol,
+        "force-fire" => UnitActionKind.ForceFire, _ => null
     };
 }
 

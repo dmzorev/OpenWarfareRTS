@@ -4,7 +4,7 @@ using OpenWarfareRTS.Content;
 
 namespace OpenWarfareRTS.Godot.Controls;
 
-internal sealed partial class RangeOverlays
+internal class RangePreferences
 {
     internal sealed class RangeStyle(string id, string label, Color fallback, SensorRangeStyleSettings defaults)
     {
@@ -25,9 +25,9 @@ internal sealed partial class RangeOverlays
     {
         var styles = new Dictionary<string, RangeStyle>(StringComparer.Ordinal)
         {
-            ["jam"] = new("jam", Loc.Text("settings.jamming"), new(1f, 0.72f, 0.25f, 0.65f), defaults.Jam),
-            ["stealth"] = new("stealth", Loc.Text("settings.stealth"), new(0.2f, 0.95f, 1f, 0.75f), defaults.Stealth),
-            ["radar"] = new("radar", defaults.Radar.Label ?? Loc.Text("settings.radar"), new(0.45f, 1f, 0.4f, 0.65f), defaults.Radar)
+            ["jam"] = new("jam", "settings.jamming", new(1f, 0.72f, 0.25f, 0.65f), defaults.Jam),
+            ["stealth"] = new("stealth", "settings.stealth", new(0.2f, 0.95f, 1f, 0.75f), defaults.Stealth),
+            ["radar"] = new("radar", defaults.Radar.Label ?? "settings.radar", new(0.45f, 1f, 0.4f, 0.65f), defaults.Radar)
         };
         foreach (var (id, style) in defaults.Types.OrderBy(pair => pair.Key, StringComparer.Ordinal))
             styles[id] = new(id, style.Label ?? id, styles.TryGetValue(id, out var previous) ? previous.DefaultColor : Colors.White, style);
@@ -56,17 +56,23 @@ internal sealed partial class RangeOverlays
 
     internal void AddSettings(VBoxContainer menu, Action save, UnitCatalog catalog)
     {
-        var grid = new GridContainer { Name = "SensorRangeSettings", Columns = 3, Visible = false };
+        var grid = BuildGrid(save, catalog);
+        grid.Hide();
         var toggle = TerminalButton(Loc.Text("settings.range-indicators"), Loc.Text("settings.colors-and-visibility"), () => grid.Visible = !grid.Visible);
         toggle.Name = "ToggleRanges";
         menu.AddChild(toggle);
         menu.AddChild(grid);
+    }
+
+    internal GridContainer BuildGrid(Action save, UnitCatalog? catalog)
+    {
+        var grid = new GridContainer { Name = "SensorRangeSettings", Columns = 3 };
         foreach (var style in Styles)
         {
-            if (style.Id is "jam" or "stealth" && !catalog.Units.Any(unit =>
+            if (catalog != null && style.Id is "jam" or "stealth" && !catalog.Units.Any(unit =>
                 style.Id == "jam" ? unit.Sensors?.JamRange > 0 : unit.Sensors?.StealthRange > 0) &&
                 !catalog.Presentations.Any(p => p.Ranges?.Any(r => r.Type == style.Id) == true)) continue;
-            grid.AddChild(new Label { Text = Loc.Text(style.Label) });
+            grid.AddChild(new Label { Text = Loc.Text(style.Label), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
             var mode = new OptionButton { Name = "Mode_" + style.Id, FocusMode = Control.FocusModeEnum.None };
             foreach (string label in new[] { Loc.Text("settings.hidden"), Loc.Text("settings.selected"), Loc.Text("settings.always") }) mode.AddItem(label);
             mode.Select((int)style.Mode);
@@ -76,5 +82,6 @@ internal sealed partial class RangeOverlays
             color.ColorChanged += value => { style.Color = value; save(); };
             grid.AddChild(color);
         }
+        return grid;
     }
 }

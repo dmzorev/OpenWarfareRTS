@@ -157,6 +157,18 @@ internal static class ConfigurationChecks
                 ExpectContent(() => Load(), "[Default]: Unknown armor type 'Reinforced'");
             });
         });
+        test("Configuration: optional faction colors belong to the lobby", () =>
+        {
+            var lobby = GameSettings.Load([new("settings.yaml", """
+                Lobby:
+                  DefaultFaction: a
+                  Factions:
+                    - {Id: a, Name: A, DefaultColor: navy}
+                    - {Id: b, Name: B}
+                """)]).Lobby;
+            Check(lobby.Factions[0].DefaultColor == "navy" && lobby.Factions[1].DefaultColor is null,
+                "Faction palette preference lost");
+        });
         test("Configuration: settings reject invalid fields, ranges and menu defaults", () =>
         {
             foreach (string text in new[]

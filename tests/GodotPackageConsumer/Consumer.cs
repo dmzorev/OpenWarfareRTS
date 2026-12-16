@@ -12,6 +12,10 @@ internal static class Consumer
     {
         var signal = new SimulationEvent<int>("demo.signal");
         game.AddEvent(signal);
+        game.AddHotkey("demo.stop", new("S", InputModifiers.Ctrl), static context =>
+            context.Selection.IsEmpty ? null : new UnitAction(UnitActionKind.Stop, new(context.Selection.ToArray())));
+        game.AddContextOrder("demo.move", static context => context.Hit.Point is { } point
+            ? new UnitAction(UnitActionKind.Move, new(context.Selection.ToArray()), point) : null, cursor: "demo.cursor");
         game.AddCursor("demo.cursor", static (canvas, choice) =>
             canvas.DrawCircle(Vector2.Zero, 6, choice.Valid ? Colors.Green : Colors.Red));
         game.AddWidget("demo.clock", () => new Label(), (label, view) => label.Text = view.Frame.Tick.ToString());

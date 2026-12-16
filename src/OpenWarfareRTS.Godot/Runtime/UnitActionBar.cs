@@ -83,8 +83,21 @@ public sealed class UnitActionBar(Container parent, UnitActionMenu menu, Action<
         foreach (var entry in _ordered) entry.View!.Disabled = entry.Ready.Count == 0;
     }
 
-    private static string Hint(ActionButtonBinding binding, string label) =>
-        label + (binding.Hotkey.Length == 0 ? "" : $" · {binding.Hotkey}");
+    public Action<Button, string>? UpdateShortcut { get; init; }
+    public Func<string, string>? ShortcutLabel { get; init; }
+    private string Hint(ActionButtonBinding binding, string label)
+    {
+        var key = binding.Shortcut.Length == 0 ? binding.Hotkey : ShortcutLabel?.Invoke(binding.Shortcut);
+        return string.IsNullOrEmpty(key) ? label : $"{label} · {key}";
+    }
+
+    public bool HandleShortcut(string id, bool shift = false)
+    {
+        if (string.IsNullOrEmpty(id)) return false;
+        foreach (var entry in _ordered)
+            if (entry.Card.Binding.Shortcut == id) return Invoke(entry, shift);
+        return false;
+    }
 
     public void RefreshLabels()
     {
@@ -95,6 +108,7 @@ public sealed class UnitActionBar(Container parent, UnitActionMenu menu, Action<
             var button = entry.View!;
             button.AccessibilityName = label;
             button.TooltipText = Hint(binding, label);
+            UpdateShortcut?.Invoke(button, ShortcutLabel?.Invoke(binding.Shortcut) ?? "");
             if (createButton == null) button.Text = button.TooltipText;
         }
     }
@@ -110,6 +124,7 @@ public sealed class UnitActionBar(Container parent, UnitActionMenu menu, Action<
             Icon = binding.Icon == null ? null : GD.Load<Texture2D>(binding.Icon)
         };
         button.TooltipText = hint;
+        UpdateShortcut?.Invoke(button, ShortcutLabel?.Invoke(binding.Shortcut) ?? "");
         button.Pressed += () => Invoke(entry, Input.IsKeyPressed(Key.Shift));
         return button;
     }

@@ -45,6 +45,7 @@ public partial class Sandbox : Node3D
     private MultiMeshInstance3D? _selectionRing;
     private string? _capturePath;
     private Camera3D? _camera;
+    private Vector3 _initialCameraRotation;
     private Label? _label;
     private int _count = 10000, _ticks = DiagnosticScenario.DefaultTicks;
     private bool _verifySimulation, _verifyDrones, _pacedVerification, _verificationDone;
@@ -248,6 +249,7 @@ public partial class Sandbox : Node3D
                         ? _activeManifestPath[ContentRoot.Length..] : _activeManifestPath, modPath)).Build(_manifest);
             _catalog = _game?.Catalog ?? (_ramps ? LoadRampCatalog() : _manifest.LoadUnits(unitSources, _sensorScenario ?
                 _manifest.Weapons.Select(source => source with { Text = FogScenario.AddRadarWeapons(source.Text) }) : null));
+            Hotkeys.ValidateButtons(_catalog);
             _installedCatalog = _catalog;
             if (verifyDrive)
             {
@@ -738,36 +740,38 @@ public partial class Sandbox : Node3D
         {
             if (input is InputEventKey { Pressed: true, Echo: false } key)
             {
-                Key code = key.PhysicalKeycode == Key.None ? key.Keycode : key.PhysicalKeycode;
-                if (MatchSettingsOpen && code is not (Key.F10 or Key.F11))
+                Key code = Hotkeys.Code(key);
+                string action = Hotkeys.Resolve(key, code, _networkMode != 0, _session.Replay != null);
+                if (MatchSettingsOpen)
                 {
                     if (code == Key.Escape) ShowMatchSettings(false);
                     return;
                 }
-                if (HandleReplayKey(code)) return;
-                if (_networkMode != 0 && code is Key.R or Key.P or Key.N or Key.Period or Key.Comma or Key.Bracketleft or Key.Bracketright or Key.Equal or Key.Plus or Key.KpAdd or Key.Minus or Key.KpSubtract) return;
-                if (PlayerFog && code == Key.F8 && !HasOpponent && _networkMode == 0) SwitchFogViewer();
-                else if (PlayerFog && code == Key.F9) CycleFogStyle();
-                else if (_terminal is not null && code == Key.F10) ToggleTerminalLayout();
-                else if (_terminal is not null && code == Key.F11) SetTerminalFullscreen(!_exclusiveFullscreen);
+                if (HandleReplayKey(action)) return;
+                var lab = _networkMode == 0 && _session.Replay == null ? Hotkeys.Lab(key, code) : "";
+                if (PlayerFog && action == "switch-view" && !HasOpponent && _networkMode == 0) SwitchFogViewer();
+                else if (PlayerFog && action == "fog-style") CycleFogStyle();
+                else if (_terminal is not null && action == "hud-layout") ToggleTerminalLayout();
+                else if (_terminal is not null && action == "fullscreen") SetTerminalFullscreen(!_exclusiveFullscreen);
                 else if (_matchMenu?.Visible == true) { if (code == Key.Escape) ToggleMatchMenu(); }
-                else if (_diagnostics is not null && code == Key.F12) _diagnostics.Visible = !_diagnostics.Visible;
+                else if (action == "reset-camera") SetCameraAngle(_initialCameraRotation);
+                else if (_diagnostics is not null && action == "diagnostics") _diagnostics.Visible = !_diagnostics.Visible;
                 else if (_terminal is not null && code == Key.Escape && !HasTargetingMode()) ToggleMatchMenu();
-                else if (_naval && code == Key.V && HandleNavalPoseKey()) { }
+                else if (_naval && lab == "lab-swim" && HandleNavalPoseKey()) { }
                 else if (_showcase && HandleRtsKey(key, code)) { }
-                else if (_terminal is not null && !DiagnosticsVisible) return;
+                else if (_networkMode != 0 || _terminal is not null && !DiagnosticsVisible) return;
                 else if (code == Key.Escape) GetTree().Quit();
-                else if (code == Key.R) StartSession();
-                else if (code == Key.P) { _paused = !_paused; _session.SetPlayback(_playbackSpeed, _paused); }
-                else if (code == Key.N) { if (!_paused) { _paused = true; _session.SetPlayback(_playbackSpeed, true); } _session.StepOnce(); }
-                else if (code is Key.Equal or Key.Plus or Key.KpAdd or Key.Minus or Key.KpSubtract)
+                else if (lab == "lab-reset") StartSession();
+                else if (lab == "lab-pause") { _paused = !_paused; _session.SetPlayback(_playbackSpeed, _paused); }
+                else if (lab == "lab-step") { if (!_paused) { _paused = true; _session.SetPlayback(_playbackSpeed, true); } _session.StepOnce(); }
+                else if (lab is "lab-faster" or "lab-slower")
                 {
-                    bool slower = code is Key.Minus or Key.KpSubtract;
+                    bool slower = lab == "lab-slower";
                     _playbackSpeed = Math.Clamp(_playbackSpeed * (slower ? 0.5 : 2), 0.125, 8);
                     _session.SetPlayback(_playbackSpeed, _paused);
                 }
-                else if (_showcase && HandleShowcaseKey(code)) { }
-                else if (code == Key.Space)
+                else if (_showcase && HandleShowcaseKey(lab)) { }
+                else if (lab == "lab-target")
                 {
                     if (_displayGrid is not null)
                     {
@@ -781,7 +785,7 @@ public partial class Sandbox : Node3D
                         _session.Submit(CommandKind.Scatter, new(side, side));
                     }
                 }
-                else if (!_showcase && code == Key.B && _displayGrid is not null && MousePoint(GetViewport().GetMousePosition()) is { } target)
+                else if (!_showcase && lab == "lab-place" && _displayGrid is not null && MousePoint(GetViewport().GetMousePosition()) is { } target)
                 {
                     int cell = _displayGrid.CellAt(target);
                     _session.Submit(_displayGrid.IsBlocked(cell) ? CommandKind.UnblockCell : CommandKind.BlockCell, target);
@@ -790,11 +794,12 @@ public partial class Sandbox : Node3D
             else if (_matchMenu?.Visible == true || _terminal is not null && OverRtsPanel(_pointer)) return;
             else if (input is InputEventMouseButton { Pressed: true } wheel && wheel.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
             {
-                ZoomCamera(wheel.Position, wheel.ButtonIndex == MouseButton.WheelUp ? 0.8f : 1.25f);
+                ZoomCamera(wheel.Position, _cameraPreferences.ZoomFactor(wheel));
             }
             else if (input is InputEventMouseMotion motion && (motion.ButtonMask & MouseButtonMask.Middle) != 0 && _camera is not null)
             {
-                PlanarCamera.Drag(_camera, motion.Position, motion.Relative, Playfield().GetCenter(), new(_mapWidth, _mapDepth),
+                if (motion.ShiftPressed) SetCameraAngle(_cameraPreferences.Orbit(_camera.RotationDegrees, motion.Relative));
+                else PlanarCamera.Drag(_camera, motion.Position, motion.Relative, Playfield().GetCenter(), new(_mapWidth, _mapDepth),
                     RampPick(motion.Position - motion.Relative)?.Elevation / 1024f ?? 0);
                 if (_showcase) { _pointer = motion.Position; UpdateRtsCursor(); }
             }
@@ -825,27 +830,54 @@ public partial class Sandbox : Node3D
         return new((int)Math.Clamp(point.X * 1024, 0, width), (int)Math.Clamp(point.Z * 1024, 0, height));
     }
 
+    private void SetCameraAngle(Vector3 rotation)
+    {
+        if (_camera is not { } camera) return;
+        // The HUD can move the playfield center away from the viewport center.
+        var pixel = Playfield().GetCenter();
+        float elevation = RampPick(pixel)?.Elevation / 1024f ?? 0;
+        if (PlanarCamera.GroundPoint(camera, pixel, elevation) is not { } focus) return;
+        camera.RotationDegrees = rotation;
+        camera.Position = focus + camera.Basis.Z * Math.Max(_mapWidth, _mapDepth);
+        if (PlanarCamera.GroundPoint(camera, pixel, elevation) is { } projected)
+            camera.Position += focus - projected;
+        AlignCameraLayers(camera);
+    }
+
+    private void AlignCameraLayers(Camera3D camera)
+    {
+        bool isometric = _manifest.Settings.Presentation.Camera == GameCamera.Isometric;
+        _sprites?.AlignDepthWithCamera(camera, sortDepth: isometric);
+        if (isometric) _combatEffects?.AlignDepthWithCamera(camera);
+        else if (_showcase)
+        {
+            // Keep the overlay lift on the view ray so height does not shift its screen position.
+            var offset = (camera.Basis.Z / camera.Basis.Z.Y - Vector3.Up) * SpriteWorldView.OverlayHeight;
+            _selectionRing!.Position = offset;
+            _combatEffects!.Node.Position = offset;
+        }
+    }
+
     private void ZoomCamera(Vector2 mouse, float factor)
     {
         if (_camera is null) return;
+        if (!_cameraPreferences.ZoomToCursor) mouse = Playfield().GetCenter();
         PlanarCamera.ZoomAt(_camera, mouse, factor, _baseCameraSize, Playfield().GetCenter(), new(_mapWidth, _mapDepth),
             RampPick(mouse)?.Elevation / 1024f ?? 0);
     }
 
     private Vector2I KeyboardPanDirection() => new(
-        (!_showcase && Input.IsPhysicalKeyPressed(Key.D) || Input.IsPhysicalKeyPressed(Key.Right) ? 1 : 0)
-            - (!_showcase && Input.IsPhysicalKeyPressed(Key.A) || Input.IsPhysicalKeyPressed(Key.Left) ? 1 : 0),
-        (!_showcase && Input.IsPhysicalKeyPressed(Key.S) || Input.IsPhysicalKeyPressed(Key.Down) ? 1 : 0)
-            - (!_showcase && Input.IsPhysicalKeyPressed(Key.W) || Input.IsPhysicalKeyPressed(Key.Up) ? 1 : 0));
+        (!_showcase && Hotkeys.Held("lab-right") || Hotkeys.Held("camera-right") ? 1 : 0)
+            - (!_showcase && Hotkeys.Held("lab-left") || Hotkeys.Held("camera-left") ? 1 : 0),
+        (!_showcase && Hotkeys.Held("lab-down") || Hotkeys.Held("camera-down") ? 1 : 0)
+            - (!_showcase && Hotkeys.Held("lab-work") || Hotkeys.Held("camera-up") ? 1 : 0));
 
-    private Vector2I EdgePanDirection(Vector2 pixel) => _terminal is null || !_edgeScroll || _pointerDown ||
+    private Vector2I EdgePanDirection(Vector2 pixel) => _terminal is null || !_cameraPreferences.EdgeScroll || _pointerDown ||
         _placementDrag.HasValue || Input.IsMouseButtonPressed(MouseButton.Middle)
-        ? Vector2I.Zero : PlanarCamera.EdgeDirection(pixel, Playfield());
+        ? Vector2I.Zero : PlanarCamera.EdgeDirection(pixel, Playfield(), _cameraPreferences.EdgeWidth);
 
     private Vector3 PanDirection(Vector2I direction)
     {
-        if (_manifest.Settings.Presentation.Camera != GameCamera.Isometric)
-            return new Vector3(direction.X, 0, direction.Y).Normalized();
         var right = _camera!.Basis.X;
         return (right * direction.X + right.Cross(Vector3.Up) * direction.Y).Normalized();
     }
@@ -855,11 +887,11 @@ public partial class Sandbox : Node3D
         var window = GetWindow();
         if (_camera is null || _matchMenu?.Visible == true || _terminal is not null && !window.HasFocus()) return;
         var direction = KeyboardPanDirection();
-        float speed = 0.7f;
+        float speed = _cameraPreferences.KeyboardSpeed;
         if (direction == Vector2I.Zero)
         {
             direction = EdgePanDirection(pixel);
-            speed = _edgeSpeed;
+            speed = _cameraPreferences.EdgeSpeed;
         }
         if (direction != Vector2I.Zero) MoveCamera(PanDirection(direction) * _camera.Size * (float)delta * speed);
     }
@@ -924,24 +956,16 @@ public partial class Sandbox : Node3D
             camera.RotationDegrees = new(-35.26439f, 45, 0);
             var focus = _naval ? new Vector3(NavalScenario.Focus.X / 1024f, 0, NavalScenario.Focus.Y / 1024f) : center;
             camera.Position = focus + camera.Basis.Z * side;
-            _sprites?.AlignDepthWithCamera(camera);
-            _combatEffects?.AlignDepthWithCamera(camera);
         }
         else if (_rampTerrain is not null)
         {
             camera.RotationDegrees = new(-53, -18, 0);
             camera.Position = center + new Vector3(0, 1, 4.1f) + camera.Basis.Z * side;
-            _sprites?.AlignDepthWithCamera(camera, sortDepth: false);
         }
         else camera.RotationDegrees = new(-90, 0, 0);
-        if (_showcase && !isometric && _rampTerrain is not null)
-        {
-            // Move the existing overlay lift along the view ray so height does not shift its screen position.
-            var offset = (camera.Basis.Z / camera.Basis.Z.Y - Vector3.Up) * SpriteWorldView.OverlayHeight;
-            _selectionRing!.Position = offset;
-            _combatEffects!.Node.Position = offset;
-        }
+        AlignCameraLayers(camera);
         _camera = camera;
+        _initialCameraRotation = camera.RotationDegrees;
         _baseCameraSize = camera.Size;
         _mapWidth = groundSize.X; _mapDepth = groundSize.Y;
         _label = AddOverlay(Loc.Text("hud.openwarfare-rts-starting-simulation"));

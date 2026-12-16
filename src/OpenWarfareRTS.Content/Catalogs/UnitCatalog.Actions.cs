@@ -80,6 +80,7 @@ public sealed partial class UnitCatalog
         public string? Label { get; set; }
         public string? Icon { get; set; }
         public string? Hotkey { get; set; }
+        public string? Shortcut { get; set; }
         public string Cursor { get; set; } = "ability";
         public int Order { get; set; }
         public bool Hidden { get; set; }
@@ -97,6 +98,7 @@ public sealed partial class UnitCatalog
         public string? Label { get; set; }
         public string? Icon { get; set; }
         public string? Hotkey { get; set; }
+        public string? Shortcut { get; set; }
         public string Cursor { get; set; } = "ability";
         public int Order { get; set; }
         public bool Hidden { get; set; }
@@ -204,7 +206,7 @@ public sealed partial class UnitCatalog
 
         static ButtonOptions Binding(LegacyActionOptions value) => new()
         {
-            Label = value.Label, Icon = value.Icon, Hotkey = value.Hotkey, Cursor = value.Cursor,
+            Label = value.Label, Icon = value.Icon, Hotkey = value.Hotkey, Shortcut = value.Shortcut, Cursor = value.Cursor,
             Order = value.Order, Hidden = value.Hidden
         };
 
@@ -216,14 +218,17 @@ public sealed partial class UnitCatalog
             {
                 if (!declarations.TryGetValue(name, out var action) || global && action.Unit is not null)
                     throw new ArgumentException("Panel references unknown action: " + name);
-                string key = button.Hotkey ?? (!global && !button.Hidden && visible < DefaultHotkeys.Length ? DefaultHotkeys[visible] : "");
+                string key = button.Hotkey ?? "";
+                string shortcut = button.Shortcut ?? "";
+                int slot = button.Shortcut == null && button.Hotkey == null && !global && !button.Hidden ? visible + 1 : 0;
+                if (shortcut.Length > 0 && (key.Length > 0 || buttons.Any(b => b.Shortcut == shortcut)))
+                    throw new ArgumentException($"Duplicate shortcut or legacy hotkey on {name}.");
                 if (key.Length > 32 || buttons.Any(b => key.Length > 0 && string.Equals(b.Hotkey, key, StringComparison.OrdinalIgnoreCase)))
                     throw new ArgumentException("Action hotkeys must be unique within a type.");
                 if (!button.Hidden) visible++;
-                buttons.Add(new(name, button.Label ?? action.Unit ?? name, button.Icon, key, button.Cursor, button.Hidden, button.Order));
+                buttons.Add(new(name, button.Label ?? action.Unit ?? name, button.Icon, key, button.Cursor, button.Hidden, button.Order) { Shortcut = shortcut, PanelSlot = slot });
             }
             return buttons.ToArray();
         }
     }
-    private static readonly string[] DefaultHotkeys = ["Q", "W", "E", "R", "T", "Y"];
 }

@@ -42,10 +42,9 @@ public static class PlanarCamera
         return (RtsCursor.EdgeScroll, new(Mathf.RoundToInt(snapped.X), Mathf.RoundToInt(snapped.Y)));
     }
 
-    public static Vector2I EdgeDirection(Vector2 pixel, Rect2 view)
+    public static Vector2I EdgeDirection(Vector2 pixel, Rect2 view, float edge = 12)
     {
         if (!view.HasArea() || !pixel.IsFinite()) return Vector2I.Zero;
-        const float edge = 12;
         var band = view.Size.Min(Vector2.One * (edge * 2)) * 0.5f;
         return new(pixel.X < view.Position.X + band.X ? -1 : pixel.X >= view.End.X - band.X ? 1 : 0,
             pixel.Y < view.Position.Y + band.Y ? -1 : pixel.Y >= view.End.Y - band.Y ? 1 : 0);

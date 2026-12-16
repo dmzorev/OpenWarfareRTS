@@ -43,13 +43,17 @@ public sealed record UnitActionButton(ActionButtonBinding Binding, UnitActionTar
 public sealed class UnitActionMenu
 {
     private readonly Dictionary<int, IReadOnlyList<UnitActionButton>> _buttons = [];
-    private readonly UnitCommandRegistry _registry;
+    internal UnitCommandRegistry Registry { get; }
+    public bool HasContextOrders => Registry.ContextOrders.Count > 0;
+    public IEnumerable<string> ShortcutIds => Registry.NamedHotkeys.Keys;
+    public bool HasHotkeys => Registry.NamedHotkeys.Count > 0 || Registry.Hotkeys.Count > 0;
+    public bool HasInput => HasButtons || HasContextOrders || HasHotkeys;
     internal UnitCommandSet? Commands { get; }
 
     internal UnitActionMenu(UnitCatalog catalog, IReadOnlyCollection<UnitCommand> commands,
         IReadOnlyDictionary<string, ActionButtonBinding> buttons, UnitCommandRegistry registry)
     {
-        _registry = registry;
+        Registry = registry;
         if (commands.Count != 0) Commands = new(catalog.Units.Count, catalog.Traits.Keys(), commands);
         if (Commands == null && registry.Local.Count == 0) return;
         var local = registry.Local.Count == 0 ? null : catalog.Traits.Keys().ToLookup(t => t.UnitType, t => t.Key);
@@ -70,8 +74,9 @@ public sealed class UnitActionMenu
                     if (!buttons[id].Hidden && local[type].Contains(tool.Key))
                         cards.Add(new(buttons[id], tool.Target, tool.Queueable, type, -1));
             foreach (var card in cards)
-                if (card.Binding.Hotkey.Length > 0 && !hotkeys.Add(card.Binding.Hotkey))
-                    throw new ArgumentException($"Duplicate custom hotkey '{card.Binding.Hotkey}' on '{catalog.Units[type].Id}'.");
+                if (card.Binding.Hotkey.Length > 0 && !hotkeys.Add(card.Binding.Hotkey) ||
+                    card.Binding.Shortcut.Length > 0 && !hotkeys.Add("id:" + card.Binding.Shortcut))
+                    throw new ArgumentException($"Duplicate custom hotkey on '{catalog.Units[type].Id}.{card.Binding.Id}'.");
             if (cards.Count != 0) _buttons.Add(type, Array.AsReadOnly(cards.OrderBy(c => c.Binding.Order)
                 .ThenBy(c => c.Binding.Id, StringComparer.Ordinal).ToArray()));
         }
@@ -86,12 +91,26 @@ public sealed class UnitActionMenu
         return false;
     }
 
-    internal IInputMode CreateMode(string id) => _registry.CreateMode(id);
-    public CursorBinding? Cursor(string id) => _registry.Cursors.GetValueOrDefault(id);
+    internal bool Accepts(in UnitAction action, in EntityPose pose)
+    {
+        if (Commands == null) return false;
+        var entries = Commands.ForType(pose.UnitType);
+        for (int i = 0; i < entries.Length; i++)
+        {
+            var command = entries[i];
+            if (command.Id != action.Action) continue;
+            if ((pose.ReadyActions & (1UL << i)) == 0 || action.Queued && !command.IsOrder) return false;
+            return command.Accepts(action.Position, action.Target);
+        }
+        return false;
+    }
+
+    internal IInputMode CreateMode(string id) => Registry.CreateMode(id);
+    public CursorBinding? Cursor(string id) => Registry.Cursors.GetValueOrDefault(id);
     public bool HasButtons => _buttons.Count != 0;
 }
 
-internal sealed class UnitCommandRegistry
+internal sealed partial class UnitCommandRegistry
 {
     private readonly Dictionary<string, UnitCommand> _definitions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ActionButtonBinding> _buttons = new(StringComparer.Ordinal);
@@ -138,12 +157,14 @@ internal sealed class UnitCommandRegistry
     {
         ArgumentNullException.ThrowIfNull(button);
         if (!MatchRule.ValidId(button.Id) || string.IsNullOrWhiteSpace(button.Label) || button.Cursor == null || button.Hotkey is null or { Length: > 32 } ||
+            button.Shortcut.Length > 0 && (button.Hotkey.Length > 0 || !MatchRule.ValidId(button.Shortcut)) ||
             !_buttons.TryAdd(button.Id, button))
             throw new ArgumentException($"Invalid or duplicate action button '{button.Id}'.");
     }
 
     internal ILookup<string, UnitCommand> Resolve(UnitTraits traits, UnitBehaviors behaviors)
     {
+        ResolveShortcuts();
         foreach (var (id, tool) in Local)
         {
             var parts = tool.Key.Split('@');

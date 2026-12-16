@@ -1,6 +1,6 @@
 hud.credits-power: "Кредиты · Энергия"
 hud.minimap-help: "ЛКМ без модификаторов или перетаскивание · переместить камеру\nПКМ или ЛКМ с модификатором · приказ\nShift + клик · добавить в очередь"
-hud.move-the-panel-f10: "Переключить расположение панели (F10)"
+hud.move-the-panel-f10: "Переключить расположение панели (@key(hud-layout))"
 hud.mixed-stances: "Разные боевые режимы"
 hud.construction-and-upgrades: "СТРОИТЕЛЬСТВО И УЛУЧШЕНИЯ"
 hud.resource-bar: "{0}  ·  {1:N0} кр.  ·  ⚡ {2}/{3}"

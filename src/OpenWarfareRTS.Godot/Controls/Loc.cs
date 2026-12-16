@@ -17,8 +17,23 @@ internal static class Loc
     private static LocalizedText Catalog => _catalog ??= Load(StandaloneHud, null);
     internal static string Voice { get; private set; } = Tones;
 
-    internal static string Text(string key) => Catalog.Text(key);
-    internal static string Format(string key, params object?[] values) => Catalog.Format(key, values);
+    internal static string Text(string key) => ExpandKeys(Catalog.Text(key));
+    internal static string Format(string key, params object?[] values)
+    {
+        if (!Catalog.Text(key).Contains("@key(", StringComparison.Ordinal)) return Catalog.Format(key, values);
+        return string.Format(System.Globalization.CultureInfo.GetCultureInfo(_language), Text(key), values);
+    }
+
+    // Expand only the localized template, never player-supplied format arguments.
+    private static string ExpandKeys(string text)
+    {
+        if (!text.Contains("@key(", StringComparison.Ordinal)) return text;
+        return System.Text.RegularExpressions.Regex.Replace(text, @"@key\(([a-zA-Z0-9._-]+)\)", match =>
+        {
+            var label = Hotkeys.Label(match.Groups[1].Value);
+            return label == "" ? "—" : label;
+        });
+    }
     internal static string Player(uint id, string name) =>
         name.Length > 0 ? name : id == 0 ? Text("lobby.spectator") : Format("lobby.player-number", id);
 
@@ -41,6 +56,8 @@ internal static class Loc
         Voice = voice == Tones ? Tones : LocalizedText.SelectLanguage(voice, systemLanguage, _voices.Keys);
         if (!_voices.ContainsKey(Voice)) Voice = Tones;
         _catalog = Load(_language, files);
+
+        Hotkeys.Initialize(files, config, settingsPath, verifying);
 
         // Preserve other sections and never replace a file that failed to parse.
         if (firstRun && result is Error.Ok or Error.FileNotFound)
@@ -75,14 +92,15 @@ internal static class Loc
 
     internal static void Save(ConfigFile file)
     {
+        file.SetValue("input", "preset", Hotkeys.Current.Preset);
         file.SetValue("localization", "language", _language);
         file.SetValue("localization", "voice", Voice);
     }
 
-    internal static void AddSettings(VBoxContainer controls, Action save, Action refresh)
+    internal static void AddSettings(PlayerSettings pages, Action save, Action refresh)
     {
         string[] languages = _languages.Keys.ToArray();
-        MatchMenu.AddChoice(controls, Text("settings.language"), "TextLanguage", _languages.Values.ToArray(),
+        MatchMenu.AddChoice(pages.General, Text("settings.language"), "TextLanguage", _languages.Values.ToArray(),
             Array.IndexOf(languages, _language), i =>
             {
                 if (_language == languages[i]) return;
@@ -92,11 +110,11 @@ internal static class Loc
                 // Rebuild settings after the OptionButton has finished emitting ItemSelected.
                 Callable.From(() =>
                 {
-                    if (GodotObject.IsInstanceValid(controls) && controls.IsInsideTree()) refresh();
+                    if (GodotObject.IsInstanceValid(pages.General) && pages.General.IsInsideTree()) refresh();
                 }).CallDeferred();
             });
         string[] voices = [Tones, .. _voices.Keys];
-        MatchMenu.AddChoice(controls, Text("settings.voice"), "VoiceLanguage",
+        MatchMenu.AddChoice(pages.Alerts, Text("settings.voice"), "VoiceLanguage",
             [Text("settings.tones"), .. _voices.Values.Select(v => v.Name)], Array.IndexOf(voices, Voice), i =>
             {
                 Voice = voices[i];

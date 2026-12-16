@@ -22,8 +22,7 @@ public partial class Sandbox
     private Control? _matchMenu => _menu?.Root;
     private readonly FullscreenMode _fullscreen = new();
     private bool _exclusiveFullscreen => _fullscreen.Enabled;
-    private bool _rightHud = true, _edgeScroll = true, _allHealth, _pauseBeforeMenu, _focusStartingBase;
-    private float _edgeSpeed = 0.7f;
+    private bool _rightHud = true, _allHealth, _pauseBeforeMenu, _focusStartingBase;
 
     private Color ActiveButtonColor => TerminalHud.ActiveColor;
     private bool DiagnosticsVisible => _terminal is null || _diagnostics?.Visible == true;
@@ -117,7 +116,7 @@ public partial class Sandbox
         _menu = new MatchMenu(_matchText, this, _terminal!.Theme, ToggleMatchMenu, controls => AddSettingsControls(controls, RefreshMatchLanguage));
         _rtsPanels.Add(_menu.Root);
         var menu = _menu.Menu;
-        menu.AddChild(_matchText.Button("menu.developer-console", "F12", () => { ToggleMatchMenu(); _diagnostics!.Visible = !_diagnostics.Visible; }));
+        menu.AddChild(_matchText.Button("menu.developer-console", "@key(diagnostics)", () => { ToggleMatchMenu(); _diagnostics!.Visible = !_diagnostics.Visible; }));
         if (_networkMode == 0 && _session?.Replay is null) menu.AddChild(_matchText.Button("menu.restart-match", "menu.reset-current-match", () => { ToggleMatchMenu(); StartSession(); }));
         if (_recordPlaytest) menu.AddChild(_matchText.Button("menu.save-replay-and-quit", "menu.record-completed-ticks", () =>
         {
@@ -150,10 +149,12 @@ public partial class Sandbox
         menu.AddChild(_matchText.Button("network.quit", "menu.quit-openwarfare-rts", () => GetTree().Quit()));
     }
 
-    private void RefreshMatchLanguage()
+    private void RefreshMatchLanguage() => RefreshMatchText(true);
+
+    private void RefreshMatchText(bool settings)
     {
         _matchText.Refresh();
-        _menu!.RefreshSettings();
+        if (settings) _menu!.RefreshSettings();
         _matchChat?.RefreshLanguage();
         _eventLog?.RefreshLanguage();
         _cargoPanel?.InvalidateLabels();

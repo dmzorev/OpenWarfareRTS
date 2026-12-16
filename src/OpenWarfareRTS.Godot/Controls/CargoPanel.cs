@@ -105,6 +105,6 @@ internal sealed class CargoPanel
         };
     }
 
-    internal static string UnloadHint(Key key) =>
+    internal static string UnloadHint(string key) =>
         Loc.Format("orders.or-click-to-choose-a-drop", key);
 }

@@ -99,6 +99,12 @@ internal static partial class GameModuleChecks
         var game = ActionGame(extra: r =>
         {
             r.AddActionButton(new("copy", "Copy", null, "", ""));
+            r.AddContextOrder("follow", c =>
+            {
+                raw = c.Hit.Entity;
+                return new(UnitActionKind.Follow, new(c.Selection.ToArray()), Target: redirect);
+            });
+            r.AddHotkey("redirect", new("U"), _ => new(UnitActionKind.Stop, new([redirect])));
             r.AddTargetSelector("copy", c =>
             {
                 raw = c.Hit.Entity;
@@ -127,8 +133,22 @@ internal static partial class GameModuleChecks
         using var full = frames.AcquireLatest()!;
         input.Begin(1, button, new([first]));
         NavigationChecks.Check(!input.Refresh(full, 1, [first]), "Unfiltered frame used for targeting under fog.");
-        input.Begin(1, button, new([first]));
         var near = new TargetHit(Entity: enemy[0].Id);
+        redirect = enemy[1].Id;
+        using (var red = frames.AcquireLatest(2)!)
+            NavigationChecks.Check(input.ResolveHotkey(red, 2, [], new("U"))?.Entity == redirect,
+                "Global hotkey could not address the other player's own unit.");
+        NavigationChecks.Check(input.ResolveContextOrder(full, 1, [first], near) == null &&
+            input.ResolveContextOrder(view, 1, [first], new(enemy[1].Current, redirect)) == null && raw == default &&
+            input.ResolveHotkey(view, 1, [first], new("U")) == null, "Hidden hit, recipient or target accepted.");
+        redirect = enemy[0].Id;
+        NavigationChecks.Check(input.ResolveContextOrder(view, 1, [first], near)?.Command.TargetEntity == redirect &&
+            input.ResolveHotkey(view, 1, [first], new("U")) == null, "Enemy allowed as recipient or refused as target.");
+        redirect = first;
+        input.Begin(1, button, new([first]));
+        NavigationChecks.Check(input.ResolveContextOrder(view, 1, [first], near) == null &&
+            input.ResolveHotkey(view, 1, [first], new("U")) == null && input.Active, "Shortcut stole active targeting.");
+        redirect = default;
         NavigationChecks.Check(!input.Preview(view, 1, new(Entity: enemy[1].Id)).Valid && raw == default,
             "Hidden hit reached a selector.");
         redirect = enemy[1].Id;

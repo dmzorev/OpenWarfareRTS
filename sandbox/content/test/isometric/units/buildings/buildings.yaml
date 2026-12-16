@@ -19,11 +19,11 @@
 ^structure-recipes:
   Production@sites:
     Products:
-      site-power: {Unit: power-plant, OnSite: true, Label: Электростанция, Hotkey: E, Order: 1}
-      site-barracks: {Unit: barracks, OnSite: true, Label: Бараки, Hotkey: Q, Order: 2}
-      site-factory: {Unit: factory, OnSite: true, Label: Завод, Hotkey: W, Order: 3}
-      site-bunker: {Unit: bunker, OnSite: true, Label: Бункер, Hotkey: B, Order: 8}
-      site-supply: {Unit: supply-center, OnSite: true, Label: Центр снабжения, Hotkey: I, Order: 4}
+      site-power: {Unit: power-plant, OnSite: true, Label: Электростанция, Shortcut: panel-slot-3, Order: 1}
+      site-barracks: {Unit: barracks, OnSite: true, Label: Бараки, Shortcut: panel-slot-1, Order: 2}
+      site-factory: {Unit: factory, OnSite: true, Label: Завод, Shortcut: panel-slot-2, Order: 3}
+      site-bunker: {Unit: bunker, OnSite: true, Label: Бункер, Shortcut: site-bunker, Order: 8}
+      site-supply: {Unit: supply-center, OnSite: true, Label: Центр снабжения, Shortcut: site-supply, Order: 4}
       site-airfield: {Unit: airfield, OnSite: true, Label: Аэродром, Order: 7}
       site-helipad: {Unit: helipad, OnSite: true, Label: Вертолётная площадка, Order: 6}
       site-radar: {Unit: headquarters, OnSite: true, Label: Радар, Order: 5}

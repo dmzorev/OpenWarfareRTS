@@ -209,6 +209,8 @@ internal sealed class QuickSelector
                 button.Disabled = count == 0 && !canCreateGroup;
                 button.Modulate = count > 0 && selected && count == Selection.Count ? TerminalHud.ActiveColor : Colors.White;
                 button.TooltipText = count == 0 ? Loc.Text("groups.create-a-group-from-selection") : Loc.Format("groups.group-shortcut", number, count);
+                if (number <= SlotsPerPage)
+                    button.TooltipText += $" · {Hotkeys.Label($"create-group-{number}")} / {Hotkeys.Label($"select-group-{number}")}";
             }
             else
             {

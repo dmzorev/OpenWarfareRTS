@@ -81,7 +81,7 @@ public partial class Sandbox
             tile.Button.Disabled = state.Ready == 0;
             tile.Button.Modulate = _armedGlobal == id ? ActiveButtonColor : Colors.White;
             tile.Badge.Text = AbilityBadge(state);
-            tile.Button.TooltipText = Loc.Text(binding.Label) + (binding.Hotkey.Length == 0 ? "" : $" [{binding.Hotkey}]") +
+            tile.Button.TooltipText = Hotkeys.Hint(Loc.Text(binding.Label), binding.Shortcut) +
                 (state.Ready > 0 ? Loc.Format("orders.ready-to-use", state.Ready) : $"\n{tile.Badge.Text}");
         }
         _globalPanel.Visible = _globalTiles.Count != 0;
@@ -106,12 +106,12 @@ public partial class Sandbox
         UpdateRtsCursor();
     }
 
-    private bool HandleGlobalKey(InputEventKey key, Key code)
+    private bool HandleGlobalKey(string id)
     {
-        if (key.CtrlPressed || key.MetaPressed || key.AltPressed) return false;
+        if (id.Length == 0) return false;
         foreach (var binding in _globalBindings.Values)
         {
-            if (!MatchesHotkey(binding.Hotkey, code)) continue;
+            if (binding.Shortcut != id) continue;
             ArmGlobal(binding.Id);
             return true;
         }

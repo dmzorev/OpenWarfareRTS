@@ -158,7 +158,7 @@ public partial class Sandbox
             string name = Loc.Text(_catalog!.Presentations[type].Name);
             var button = _terminal is null ? IconButton(count.ToString(), UnitIcon(type), 58)
                 : HudTile(UnitIcon(type), $"{name} ×{count}", $"×{count}", iconWidth: 34);
-            button.TooltipText = name + " · Tab / Shift+Tab";
+            button.TooltipText = name + $" · {Hotkeys.Label("next-type")} / {Hotkeys.Label("previous-type")}";
             button.Modulate = type == _activeType ? ActiveButtonColor : Colors.White;
             button.Pressed += () => ChangeCommandType(type);
             _typeRow.AddChild(button);
@@ -179,7 +179,7 @@ public partial class Sandbox
                     : HudTile(icon, Loc.Text(action.Label));
                 if (_terminal is not null)
                 {
-                    if (action.Hotkey.Length > 0) _actionKeyBadges.Add(action.Id, AddHudBadge(button));
+                    if (DefaultShortcut(action).Length > 0) _actionKeyBadges.Add(action.Id, AddHudBadge(button));
                     var badge = AddHudBadge(button);
                     badge.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomWide);
                     badge.OffsetTop = -17;
@@ -211,32 +211,30 @@ public partial class Sandbox
             .Concat(presentation.Production.Select(binding => (binding, true)));
     }
 
-    private static bool MatchesHotkey(string hotkey, Key code) => hotkey.Length != 0 && ActionCard.Hotkey(hotkey) == code;
-
-    private bool HandleCustomKey(InputEventKey input, Key code)
+    private bool HandleCustomKey(string id, bool queued)
     {
-        if (input.CtrlPressed || input.AltPressed || input.MetaPressed) return false;
-        if (_quickOrderKeys.TryGetValue(code, out var order))
-            return _quickOrders[order].Button.Disabled || ActivateAction(order, input.ShiftPressed);
+        if (id.Length == 0) return false;
+        if (_quickOrderKeys.TryGetValue(id, out var order))
+            return _quickOrders[order].Button.Disabled || ActivateAction(order, queued);
         if (_activeType >= 0 && ActiveRecipients().Length > 0)
             foreach (var action in _catalog!.Presentations[_activeType].Actions ?? [])
-                if (MatchesHotkey(PanelHotkey(action), code)) { ActivateCustom(action.Id, false, input.ShiftPressed); return true; }
+                if (PanelShortcut(action) == id) { ActivateCustom(action.Id, false, queued); return true; }
         foreach (var card in _productCards)
-            if (MatchesHotkey(ProductionHotkey(card), code))
+            if (ProductionShortcut(card) == id)
             {
-                ActivateProduction(card.Recipe, false, input.ShiftPressed);
+                ActivateProduction(card.Recipe, false, queued);
                 return true;
             }
         foreach (int type in ProductionTypes())
         {
             foreach (var binding in _catalog!.Presentations[type].Production)
-                if (binding.Hidden && MatchesHotkey(PanelHotkey(binding), code))
+                if (binding.Hidden && PanelShortcut(binding) == id)
                 {
-                    ActivateProduction(_catalog.Units[type].Products.First(p => p.Id == binding.Id), false, input.ShiftPressed);
+                    ActivateProduction(_catalog.Units[type].Products.First(p => p.Id == binding.Id), false, queued);
                     return true;
                 }
             foreach (var upgrade in _catalog.Presentations[type].UpgradeButtons)
-                if (MatchesHotkey(PanelHotkey(upgrade), code))
+                if (UpgradeShortcut(upgrade.Id, upgrade) == id)
                 {
                     ActivateUpgrade(_catalog.Units[type].Upgrades.First(u => u.Id == upgrade.Id));
                     return true;

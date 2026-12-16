@@ -286,7 +286,7 @@ public partial class Sandbox3D : IOrderView
         var code = key.PhysicalKeycode == Key.None ? key.Keycode : key.PhysicalKeycode;
         bool control = key.CtrlPressed || key.MetaPressed;
         if (RotatePlacement(code)) return true;
-        if (_baseMatch is not null && (key.AltPressed || key.MetaPressed) && Orders.StanceForKey(code) is { } stance)
+        if (_baseMatch is not null && (key.AltPressed || key.MetaPressed) && Orders.StanceForKey(Hotkeys.Resolve(key, code)) is { } stance)
             return SetSelectedStance(stance);
         if (code is >= Key.Key0 and <= Key.Key9)
         {
@@ -342,7 +342,7 @@ public partial class Sandbox3D : IOrderView
                 CenterOnSelection();
                 break;
             default:
-                if (!control && !key.AltPressed && OrderActions.Shortcut(code) is { } order &&
+                if (!control && !key.AltPressed && OrderActions.Shortcut(Hotkeys.Resolve(key, code)) is { } order &&
                     (_baseMatch is not null || order is UnitActionKind.Move or UnitActionKind.Stop or UnitActionKind.HoldPosition ||
                         (_ridgeCombat || _gunnerLab) && order == UnitActionKind.ForceFire))
                 {

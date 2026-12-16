@@ -1,0 +1,20 @@
+Actions:
+  lab-place: { Name: hotkeys.lab-place, Group: lab, Context: lab, Default: [B] }
+  lab-remove: { Name: hotkeys.lab-remove, Group: lab, Context: lab, Default: [Delete] }
+  lab-wreck: { Name: hotkeys.lab-wreck, Group: lab, Context: lab, Default: [Backspace] }
+  lab-garrison: { Name: hotkeys.lab-garrison, Group: lab, Context: lab, Default: [G] }
+  lab-work: { Name: hotkeys.lab-work, Group: lab, Context: lab, Default: [W] }
+  lab-down: { Name: hotkeys.lab-down, Group: lab, Context: lab, Default: [S] }
+  lab-left: { Name: hotkeys.lab-left, Group: lab, Context: lab, Default: [A] }
+  lab-right: { Name: hotkeys.lab-right, Group: lab, Context: lab, Default: [D] }
+  lab-door: { Name: hotkeys.lab-door, Group: lab, Context: lab, Default: [O] }
+  lab-construct: { Name: hotkeys.lab-construct, Group: lab, Context: lab, Default: [C] }
+  lab-fire: { Name: hotkeys.lab-fire, Group: lab, Context: lab, Default: [F] }
+  lab-damaged: { Name: hotkeys.lab-damaged, Group: lab, Context: lab, Default: [K] }
+  lab-swim: { Name: hotkeys.lab-swim, Group: lab, Context: lab, Default: [V] }
+  lab-reset: { Name: hotkeys.lab-reset, Group: lab, Context: lab, Default: [R] }
+  lab-pause: { Name: hotkeys.lab-pause, Group: lab, Context: lab, Default: [P] }
+  lab-step: { Name: hotkeys.lab-step, Group: lab, Context: lab, Default: [N] }
+  lab-faster: { Name: hotkeys.lab-faster, Group: lab, Context: lab, Default: [Equal, KpAdd] }
+  lab-slower: { Name: hotkeys.lab-slower, Group: lab, Context: lab, Default: [Minus, KpSubtract] }
+  lab-target: { Name: hotkeys.lab-target, Group: lab, Context: lab, Default: [Space] }

@@ -74,6 +74,7 @@ internal sealed class MatchMenu
 
     internal void ShowSettings(bool open)
     {
+        if (!open && !HotkeyEditor.ConfirmLeave(() => ShowSettings(false))) return;
         if (open)
         {
             foreach (var child in _settings.GetChildren())
@@ -90,16 +91,18 @@ internal sealed class MatchMenu
 
     internal static void AddPlayerName(VBoxContainer controls, string current, int limit, Func<string, string> save)
     {
-        var row = new HBoxContainer();
-        controls.AddChild(row);
-        row.AddChild(new Label { Text = Loc.Text("settings.player-name"), VerticalAlignment = VerticalAlignment.Center });
+        controls.AddChild(new Label { Text = Loc.Text("settings.player-name") });
         var field = new LineEdit
         {
             Name = "PlayerName", Text = current, MaxLength = limit, PlaceholderText = Loc.Text("settings.use-slot-number"),
-            TooltipText = Loc.Format("settings.player-name-help", limit),
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ClearButtonEnabled = true
+            ClearButtonEnabled = true
         };
-        row.AddChild(field);
+        controls.AddChild(field);
+        controls.AddChild(new Label
+        {
+            Text = Loc.Format("settings.player-name-help", limit), Modulate = new("#aac4cb"),
+            AutowrapMode = TextServer.AutowrapMode.WordSmart
+        });
         void Commit()
         {
             if (field.Text != current) field.Text = current = save(field.Text);
@@ -123,7 +126,7 @@ internal sealed class MatchMenu
     internal static void AddScrolling(VBoxContainer controls, bool enabled, float speed,
         Action<bool> toggle, Action<float> changeSpeed)
     {
-        AddCheck(controls, Loc.Text("settings.edge-scrolling"), enabled, toggle);
+        AddCheck(controls, Loc.Text("settings.edge-scrolling"), enabled, toggle).Name = "EdgeScrolling";
         controls.AddChild(new Label { Text = Loc.Text("settings.edge-scroll-speed") });
         var slider = new HSlider { MinValue = 0.2, MaxValue = 1.4, Step = 0.1, Value = speed, FocusMode = Control.FocusModeEnum.None };
         slider.ValueChanged += value => changeSpeed((float)value);

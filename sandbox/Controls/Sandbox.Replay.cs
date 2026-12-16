@@ -156,14 +156,14 @@ public partial class Sandbox
         if (_replayPause is not null) _replayPause.Text = replay.IsPaused ? Loc.Text("replays.play") : Loc.Text("network.paused");
         if (_replayTimeline is not null && !_replayDragging && !_replayTimeline.HasFocus()) _replayTimeline.SetValueNoSignal(replay.Position);
     }
-    private bool HandleReplayKey(Key key)
+    private bool HandleReplayKey(string key)
     {
         if (_session?.Replay is not { } replay) return false;
-        if (key == Key.P) replay.SetPlayback(replay.PlaybackSpeed, !replay.IsPaused);
-        else if (key == Key.N) replay.StepOnce();
-        else if (key is Key.Equal or Key.Plus or Key.KpAdd or Key.Minus or Key.KpSubtract)
-            replay.SetPlayback(Math.Clamp(replay.PlaybackSpeed * (key is Key.Minus or Key.KpSubtract ? .5 : 2), .125, 8), replay.IsPaused);
-        else if (key is Key.Space or Key.Escape or Key.F10 or Key.F11 or Key.F12 or Key.F8 or Key.F9) return false;
+        if (key == "replay-pause") replay.SetPlayback(replay.PlaybackSpeed, !replay.IsPaused);
+        else if (key == "replay-step") replay.StepOnce();
+        else if (key is "replay-faster" or "replay-slower")
+            replay.SetPlayback(Math.Clamp(replay.PlaybackSpeed * (key == "replay-slower" ? .5 : 2), .125, 8), replay.IsPaused);
+        else if (key == "cancel" || Hotkeys.Actions.GetValueOrDefault(key)?.Context == "all") return false;
         return true;
     }
 }

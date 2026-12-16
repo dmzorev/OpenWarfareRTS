@@ -24,7 +24,7 @@ public partial class Sandbox
                 }
             }
             await Wait(() => _matchSetup is null && _session?.Replay?.Info is not null);
-            var replay = _session!.Replay!; _edgeScroll = false;
+            var replay = _session!.Replay!; _cameraPreferences.EdgeScroll = false;
             CheckSkirmish(replay.IsPaused && replay.Position == 0 && !Controls(1) && !Controls(2), "Replay accepted player control or advanced before Play.");
             try { _session.Submit(OpenWarfareRTS.Core.Orders.CommandKind.Stop, entity: new(1)); throw new Exception("Replay Submit was accepted."); }
             catch (InvalidOperationException) { }

@@ -10,9 +10,19 @@ using OpenWarfareRTS.Core.Orders;
 
 public partial class Sandbox
 {
-    private static readonly Key[] QuickOrderSlots = [Key.Q, Key.W, Key.E, Key.R, Key.T, Key.Y];
+    private string ActiveShortcutPanel()
+    {
+        if (_activeType >= 0)
+            foreach (var binding in _catalog!.Presentations[_activeType].Actions ?? [])
+                if (Hotkeys.Actions.TryGetValue(binding.Shortcut, out var def) && def.Context.StartsWith("panel-", StringComparison.Ordinal))
+                    return def.Context;
+        return "panel-builder";
+    }
+
+    private static string DefaultShortcut(ActionButtonBinding binding) =>
+        binding.PanelSlot == 0 ? binding.Shortcut : Hotkeys.SlotId("panel", binding.PanelSlot);
     private readonly Dictionary<UnitActionKind, (Button Button, Label Badge)> _quickOrders = new();
-    private readonly Dictionary<Key, UnitActionKind> _quickOrderKeys = new();
+    private readonly Dictionary<string, UnitActionKind> _quickOrderKeys = new();
     private readonly Dictionary<string, string> _displacedPanelKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Label> _actionKeyBadges = new();
 
@@ -71,8 +81,12 @@ public partial class Sandbox
                     _catalog!.Units[p.UnitType].EscortFor(p.Upgrade.Completed) is { ReloadTicks: > 0 });
                 if (!button.Visible) continue;
 
-                var key = QuickOrderSlots[slot++];
-                _quickOrderKeys.Add(key, kind);
+                string key = "";
+                if (Hotkeys.SlotId("panel", ++slot) is { Length: > 0 } action)
+                {
+                    _quickOrderKeys.Add(action, kind);
+                    key = Hotkeys.Label(action);
+                }
                 bool ambush = kind == UnitActionKind.Land && actors.Any(p => SupportsAirOrder(p, kind) &&
                     _catalog!.Units[p.UnitType].Weapon?.ConsumesSource == true);
                 bool landing = ambush && actors.Any(p => SupportsAirOrder(p, kind) &&
@@ -89,7 +103,7 @@ public partial class Sandbox
                 button.Disabled = !enabled;
                 button.AccessibilityName = name;
                 if (_terminal is null) button.Text = name;
-                badge.Text = key.ToString();
+                badge.Text = key;
                 button.TooltipText = kind == UnitActionKind.UnloadAt
                     ? CargoPanel.UnloadHint(key)
                     : $"{key} · {name}";
@@ -98,13 +112,13 @@ public partial class Sandbox
 
             var bindings = SelectedBindings(_activeType).Select(item => item.Binding)
                 .Concat(_catalog!.Presentations[_activeType].UpgradeButtons)
-                .Where(binding => binding.Hotkey.Length > 0).ToArray();
-            var occupied = bindings.Select(binding => binding.Hotkey).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var free = QuickOrderSlots.Skip(slot).Select(key => key.ToString()).Where(key => !occupied.Contains(key)).ToArray();
+                .Where(binding => DefaultShortcut(binding).Length > 0).ToArray();
+            var occupied = bindings.Select(DefaultShortcut).ToHashSet(StringComparer.Ordinal);
+            var free = Hotkeys.PanelSlots.Skip(slot).Where(key => !occupied.Contains(key)).ToArray();
             int next = 0;
             foreach (var binding in bindings)
-                if (_quickOrderKeys.Keys.Any(key => MatchesHotkey(binding.Hotkey, key)))
-                    _displacedPanelKeys.Add(binding.Hotkey, next < free.Length ? free[next++] : "");
+                if (_quickOrderKeys.ContainsKey(DefaultShortcut(binding)))
+                    _displacedPanelKeys.TryAdd(DefaultShortcut(binding), next < free.Length ? free[next++] : "");
             foreach (var binding in bindings)
                 if (_actionKeyBadges.TryGetValue(binding.Id, out var badge))
                     badge.Text = PanelHotkey(binding);
@@ -113,5 +127,12 @@ public partial class Sandbox
             _terminalActions.Visible = _terminalActions.GetChildren().OfType<Control>().Any(button => button.Visible);
     }
 
-    private string PanelHotkey(ActionButtonBinding binding) => _displacedPanelKeys.GetValueOrDefault(binding.Hotkey, binding.Hotkey);
+    private string PanelShortcut(ActionButtonBinding binding)
+    {
+        var id = DefaultShortcut(binding);
+        if (Hotkeys.Actions.TryGetValue(id, out var def) && def.Context.StartsWith("panel-", StringComparison.Ordinal)
+            && def.Context != ActiveShortcutPanel()) return "";
+        return _displacedPanelKeys.GetValueOrDefault(id, id);
+    }
+    private string PanelHotkey(ActionButtonBinding binding) => Hotkeys.Label(PanelShortcut(binding));
 }

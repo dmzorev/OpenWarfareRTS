@@ -59,7 +59,14 @@ using var session = new SimulationSession(() => match.CreateWorld(), startPaused
 using var input = new ActionInput(match);
 var button = match.Actions.ForType(0).Single();
 session.SubmitForPlayer(1, input.Begin(1, button, new([new(1)]))!.Value);
-session.Submit(CommandKind.Move, new(4608, 1536), new(1));
+using (var initial = match.CreateWorld())
+{
+    var frames = new FrameExchange();
+    frames.TryPublish(initial);
+    using var frame = frames.AcquireLatest(1)!;
+    var order = input.ResolveContextOrder(frame, 1, [new(1)], new(new WorldPosition(4608, 1536)));
+    session.SubmitForPlayer(1, order!.Value.Command);
+}
 for (int i = 0; i < 8; i++) session.StepOnce();
 if (!SpinWait.SpinUntil(() =>
     {
@@ -101,6 +108,8 @@ internal sealed class PowerModule : IGameModule
         game.AddTraitView<Signal, int>(Level, "Signal", static (signal, _, _) => signal.Value);
         game.AddUnitAction<Signal>("signal.activate", "Signal", UnitActionTarget.None,
             static (signal, actor) => { signal.Activate(); actor.Emit(Activated, signal.Value); return true; });
+        game.AddContextOrder("signal.move", static context => context.Hit.Point is { } p
+            ? new UnitAction(UnitActionKind.Move, new(context.Selection.ToArray()), p) : null);
         game.AddActionButton(new("signal.activate", "Activate", null, "J", ""));
         game.AddMechanic<CounterOptions>("Counter", GameplayPhase.AfterMovement | GameplayPhase.EndOfTick,
             static (context, options) => new Counter(options.Increment,

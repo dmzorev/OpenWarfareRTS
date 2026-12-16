@@ -176,8 +176,9 @@ internal sealed class MatchChatOverlay
         bool enter = code is Key.Enter or Key.KpEnter;
         if (!Editing)
         {
-            if (!enter || key.CtrlPressed || key.MetaPressed || key.AltPressed) return false;
-            if (!key.Echo) Open(key.ShiftPressed);
+            string action = Hotkeys.Resolve(key, code, network: true);
+            if (action is not ("chat-all" or "chat-allies")) return false;
+            if (!key.Echo) Open(action == "chat-allies");
         }
         else if (enter || code is Key.Tab or Key.Escape)
         {

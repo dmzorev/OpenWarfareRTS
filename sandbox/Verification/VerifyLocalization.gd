@@ -37,12 +37,17 @@ func run():
     await process_frame
     await process_frame
     assert(find("MainSettings").text == "Настройки")
+    find("SettingsAlerts").pressed.emit()
+    assert(find("VoiceLanguage").is_visible_in_tree() and not find("TextLanguage").is_visible_in_tree())
     choose("VoiceLanguage", 2)
+    find("SettingsGeneral").pressed.emit()
     assert(find("MainSettings").text == "Настройки")
     choose("TextLanguage", 1)
     await process_frame
     await process_frame
     assert(find("MainSettings").text == "Settings" and find("TextLanguage").is_visible_in_tree())
+    assert(find("SettingsAlerts").text == "Alerts")
+    find("SettingsAlerts").pressed.emit()
     assert(find("VoiceLanguage").selected == 2)
     choose("VoiceLanguage", 1)
     config.clear()

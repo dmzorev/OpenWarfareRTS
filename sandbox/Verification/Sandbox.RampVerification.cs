@@ -38,13 +38,27 @@ public partial class Sandbox
             _camera.Position = cameraPosition;
             _camera.Size = cameraSize;
 
+            SetCameraAngle(_cameraPreferences.Orbit(_camera.RotationDegrees, new(45, -32)));
+            Require(CommandPoint(Pixel(ramp)) == ramp, "The rotated camera lost the ramp target.");
             _selection.Reset();
             var scoutPixel = Screen(scout);
+            if (OverRtsPanel(scoutPixel))
+            {
+                _camera.Size *= 1.4f;
+                scoutPixel = Screen(scout);
+            }
+            // The diagonal fixture starts on a grid corner. Rounding stays inside the face hit by the ray.
+            Require(RampPick(scoutPixel) is { } hit && Math.Abs(hit.X - scout.Current.X) <= 1 &&
+                Math.Abs(hit.Y - scout.Current.Y) <= 1 && Math.Abs(hit.Elevation - scout.Current.Elevation) <= 1,
+                $"The rotated ray missed the scout at {scout.Current}, picked {RampPick(scoutPixel)}.");
             Click(MouseButton.Left, scoutPixel);
             Click(MouseButton.Left, scoutPixel, pressed: false);
             Require(_selected == scout.Id, $"The usual sandbox selection did not pick the scout at {scoutPixel}.");
             Click(MouseButton.Right, Pixel(highGoal));
             Click(MouseButton.Right, Pixel(lowGoal), shift: true);
+            SetCameraAngle(_initialCameraRotation);
+            _camera.Position = cameraPosition;
+            _camera.Size = cameraSize;
         }
         else
         {

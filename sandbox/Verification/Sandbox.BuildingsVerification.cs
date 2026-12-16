@@ -49,7 +49,7 @@ public partial class Sandbox
             Check(Pick(corner)?.Id.Value == 3, "Building picking still uses the center");
             _placeableId = "barracks"; var snapped = PlacementPoint(new(60 * 1024 + 137, 32 * 1024 + 50)); var fp = _catalog.Units[PlaceableType].Footprint!;
             Check((snapped.X - fp.HalfWidth) % 1024 == 0 && (snapped.Y - fp.HalfHeight) % 1024 == 0, "Placement anchor not aligned");
-            HandleBuildingKey(Key.B); Check(_placing, "Placement mode missing"); HandleBuildingKey(Key.Escape); Check(!_placing, "Placement cancel missing");
+            HandleBuildingKey("lab-place"); Check(_placing, "Placement mode missing"); HandleBuildingKey("cancel"); Check(!_placing, "Placement cancel missing");
             _sprites!.Apply(poses, 1, tick, rate, weapons);
             bool isometric = _manifest.Settings.Presentation.Camera == GameCamera.Isometric;
             if (isometric)

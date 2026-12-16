@@ -57,6 +57,7 @@ public sealed partial class MatchSetupScreen
     }
     private void Back(string key)
     {
+        if (key == "settings" && !HotkeyEditor.ConfirmLeave(() => Back(key))) return;
         if (key == "create") { _pendingBrowserAction = null; _directoryCancellation?.Cancel(); ShowPage("browser"); return; }
         if (key == "maps" || key == "advanced") { ShowPage("lobby"); return; }
         if (key == "lobby") { if (NetworkMode != 0 && (_busy || _networkSession is not null)) { CancelNetwork?.Invoke(); _networkSession = null; _busy = false; } ShowPage(NetworkMode == 0 ? "main" : "browser"); return; }

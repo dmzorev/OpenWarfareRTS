@@ -153,8 +153,8 @@ low-profile-submarine:
       active-sonar: { ActiveSonar: true }
   ActionPanel:
     Buttons:
-      submerge: { Label: Погрузиться / всплыть, Hotkey: V, Icon: res://resources/ui/hud/ability-submerge.svg }
-      active-sonar: { Label: Активный сонар, Hotkey: N, Icon: res://resources/ui/hud/ability-sonar.svg }
+      submerge: { Label: Погрузиться / всплыть, Shortcut: submerge, Icon: res://resources/ui/hud/ability-submerge.svg }
+      active-sonar: { Label: Активный сонар, Shortcut: active-sonar, Icon: res://resources/ui/hud/ability-sonar.svg }
   Presentation:
     Model: low-profile-submarine
     Name: Низкопрофильная ПЛ
@@ -258,8 +258,8 @@ faceted-frigate:
       deploy-buoy: { Deploy: sensor-buoy, Cost: 50, Range: 1024 }
   ActionPanel:
     Buttons:
-      deploy-mine: { Label: Поставить мину, Hotkey: B, Order: 0, Icon: res://resources/ui/hud/ability-deploy-mine.svg }
-      deploy-buoy: { Label: Поставить буй, Hotkey: N, Order: 1, Icon: res://resources/ui/hud/ability-deploy-buoy.svg }
+      deploy-mine: { Label: Поставить мину, Shortcut: deploy-mine, Order: 0, Icon: res://resources/ui/hud/ability-deploy-mine.svg }
+      deploy-buoy: { Label: Поставить буй, Shortcut: deploy-buoy, Order: 1, Icon: res://resources/ui/hud/ability-deploy-buoy.svg }
   Production@upgrades:
     Upgrades:
       torpedo-pods: { Label: Торпедные аппараты, Ticks: 125, Cost: 450, Mounts: [torpedo], Support: true, Icon: res://assets/icons/upgrades/torpedo-pods.png }

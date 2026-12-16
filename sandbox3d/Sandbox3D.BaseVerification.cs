@@ -1686,8 +1686,8 @@ public partial class Sandbox3D
             Check(_hud.Shortcuts.GetGlobalRect().End.X <= _hud.Root.Size.X, "Production controls extend past the viewport.");
             const UnitStance sentry = (UnitStance)16;
             var local = new OrderActions(this, CombatStances.Standard.With(sentry, new(Pursuit.None, AutomaticFire.Engage)),
-                [.. StancePanel.Standard, new(sentry, Key.H, "Часовой", "stance-defensive")]);
-            Check(local.StanceForKey(Key.H) == sentry && Orders.StanceForKey(Key.H) is null,
+                [.. StancePanel.Standard, new(sentry, "sentry", "Часовой", "stance-defensive")]);
+            Check(local.StanceForKey("sentry") == sentry && Orders.StanceForKey("sentry") is null,
                 "A custom stance binding leaked into the standard HUD.");
             bool originalLayout = _rightHud;
             Press(Key.F10);

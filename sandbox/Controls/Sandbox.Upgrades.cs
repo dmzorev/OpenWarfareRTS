@@ -101,6 +101,13 @@ public partial class Sandbox
     private string UpgradeButtonLabel(string id) =>
         UpgradeBinding(id)?.Label is { Length: > 0 } label ? Loc.Text(label) : UpgradeLabel(id);
 
+    private string UpgradeShortcut(string id, ActionButtonBinding? binding)
+    {
+        if (binding is { Shortcut.Length: > 0 }) return PanelShortcut(binding);
+        if (!_upgradeButtons.ContainsKey(id)) return "";
+        return Hotkeys.SlotId("upgrade", _upgradeButtons.Keys.TakeWhile(key => key != id).Count() + 1);
+    }
+
     private void AddUpgradeButtons()
     {
         var row = (Container?)_terminalBuildCards ?? _customRow!;
@@ -113,6 +120,7 @@ public partial class Sandbox
                 ?? HudGlyph("action-upgrade");
             var button = _terminal is null ? IconButton(label, icon, 120)
                 : CatalogueTile($"{label}\n{upgrade.Cost:N0}", icon);
+            AddHudBadge(button).Name = "UpgradeKey";
             button.Pressed += () => ActivateUpgrade(upgrade);
             row.AddChild(button);
             _upgradeButtons.Add(upgrade.Id, button);
@@ -148,7 +156,8 @@ public partial class Sandbox
             button.Disabled = !poses.Any(p => UpgradeAvailable(p, _catalog!.Units[p.UnitType].Upgrades.First(u => u.Id == upgrade.Id), UpgradeOwner));
             var building = poses.FirstOrDefault(p => p.Upgrade.Project == upgrade.Id);
             string label = UpgradeButtonLabel(upgrade.Id);
-            string hotkey = binding is null ? "" : PanelHotkey(binding);
+            string hotkey = Hotkeys.Label(UpgradeShortcut(upgrade.Id, binding));
+            button.GetNode<Label>("UpgradeKey").Text = hotkey;
             string shortcut = hotkey.Length == 0 ? "" : $" [{hotkey}]";
             button.TooltipText = Loc.Format("upgrades.upgrade-cost", label, shortcut, upgrade.Cost) +
                 (upgrade.DroneEscort is not null ? Loc.Text("upgrades.the-operator-replaces-the-drone-preparation") :

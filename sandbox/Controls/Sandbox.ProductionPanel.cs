@@ -86,6 +86,7 @@ public partial class Sandbox
             var icon = binding.Icon is null ? UnitIcon(target) : GD.Load<Texture2D>(binding.Icon);
             var button = _terminal is null ? IconButton(Loc.Text(binding.Label), icon, 120) : CatalogueTile(Loc.Text(binding.Label), icon);
             BindProduct(button, (repeat, batch) => ActivateProduction(recipe, repeat, batch));
+            if (_terminal is not null) AddHudBadge(button).Name = "ProductKey";
             _productCards.Add(new(binding, recipe, button));
             row.AddChild(button);
         }
@@ -93,15 +94,15 @@ public partial class Sandbox
         if (_terminal is not null) FitTerminalProduction();
     }
 
-    private string ProductionHotkey(ProductCard card)
+    private string ProductionShortcut(ProductCard card)
     {
-        string key = PanelHotkey(card.Binding);
+        string key = PanelShortcut(card.Binding);
         if (key.Length == 0 || _quickProductionType == QuickSelectorType.None && SelectionProductionType() == _activeType) return key;
-        if (_quickOrderKeys.Keys.Any(code => MatchesHotkey(key, code)) ||
+        if (_quickOrderKeys.ContainsKey(key) ||
             _activeType >= 0 && (_catalog!.Presentations[_activeType].Actions?.Any(binding =>
-                string.Equals(PanelHotkey(binding), key, StringComparison.OrdinalIgnoreCase)) == true)) return "";
+                string.Equals(PanelShortcut(binding), key, StringComparison.OrdinalIgnoreCase)) == true)) return "";
         return _productCards.TakeWhile(other => other != card).Any(other =>
-            string.Equals(PanelHotkey(other.Binding), key, StringComparison.OrdinalIgnoreCase)) ? "" : key;
+            string.Equals(PanelShortcut(other.Binding), key, StringComparison.OrdinalIgnoreCase)) ? "" : key;
     }
 
     private void ActivateProduction(ProductionDefinition recipe, bool right, bool shift)
@@ -155,7 +156,8 @@ public partial class Sandbox
             var target = _catalog!.Units.First(u => u.Id == unit);
             var build = recipe.Override ?? target.Build!;
             bool ready = ReadyProduct(recipe) is not null;
-            string key = ProductionHotkey(card);
+            string key = Hotkeys.Label(ProductionShortcut(card));
+            if (_terminal is not null) button.GetNode<Label>("ProductKey").Text = key;
             string hotkey = key.Length == 0 ? "" : $" [{key}]";
             string status = ready ? " ✓" : "";
             string work = Loc.Format("orders.duration", build.Ticks / (double)rate);

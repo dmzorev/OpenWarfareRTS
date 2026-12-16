@@ -1,0 +1,9 @@
+Presets:
+  classic:
+    Name: hotkeys.preset-classic
+    Overrides: {}
+  modern:
+    Name: hotkeys.preset-modern
+    Overrides:
+      screen-to-event: [Ctrl+Space, Meta+Space]
+      center-selection: [Space]

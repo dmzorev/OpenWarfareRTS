@@ -19,18 +19,18 @@ public partial class Sandbox
         return true;
     }
 
-    private bool HandleShowcaseKey(Key key)
+    private bool HandleShowcaseKey(string key)
     {
         if (_networkMode != 0) return false;
-        if (key is not (Key.F or Key.K or Key.V)) return false;
+        if (key is not ("lab-fire" or "lab-damaged" or "lab-swim")) return false;
         if (Selected() is not { } unit) return true;
         if (unit.Presentation.Owner != 1) { _notice = "showcase.you-can-only-command-your-own"; return true; }
         var type = _catalog!.Units[unit.UnitType];
-        if (key == Key.F)
+        if (key == "lab-fire")
             _session!.Submit(CommandKind.PlayAnimation, entity: unit.Id, animation: type.AnimationIndex(type.Weapons.Count > 0 ? type.Weapons[0].Animation : "fire"), durationTicks: 12);
         else
         {
-            string state = key == Key.K ? "damaged" : "swimming";
+            string state = key == "lab-damaged" ? "damaged" : "swimming";
             if (!type.States.Contains(state)) { _notice = "showcase.this-state-is-unavailable-for-the"; return true; }
             _session!.Submit(CommandKind.ToggleVisualState, entity: unit.Id, states: type.StateMask(state));
         }

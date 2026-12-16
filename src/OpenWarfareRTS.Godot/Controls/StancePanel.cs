@@ -10,18 +10,18 @@ namespace OpenWarfareRTS.Godot.Controls;
 
 internal sealed class StancePanel
 {
-    internal readonly record struct Binding(UnitStance Stance, Key Key, string LabelKey, string Icon)
+    internal readonly record struct Binding(UnitStance Stance, string Shortcut, string LabelKey, string Icon)
     {
         internal string Label => Loc.Text(LabelKey);
     }
 
     internal static IReadOnlyList<Binding> Standard =>
     [
-        new(UnitStance.Aggressive, Key.A, "stances.pursue", "stance-aggressive"),
-        new(UnitStance.Defensive, Key.S, "stances.guard-area", "stance-defensive"),
-        new(UnitStance.MaintainFormation, Key.D, "stances.hold-formation", "stance-maintain-formation"),
-        new(UnitStance.ReturnFire, Key.F, "stances.return-fire", "stance-return-fire"),
-        new(UnitStance.HoldFire, Key.G, "stances.hold-fire", "stance-hold-fire")
+        new(UnitStance.Aggressive, "stance-aggressive", "stances.pursue", "stance-aggressive"),
+        new(UnitStance.Defensive, "stance-defensive", "stances.guard-area", "stance-defensive"),
+        new(UnitStance.MaintainFormation, "stance-maintain-formation", "stances.hold-formation", "stance-maintain-formation"),
+        new(UnitStance.ReturnFire, "stance-return-fire", "stances.return-fire", "stance-return-fire"),
+        new(UnitStance.HoldFire, "stance-hold-fire", "stances.hold-fire", "stance-hold-fire")
     ];
 
     private readonly Dictionary<UnitStance, Button> _buttons = [];

@@ -14,6 +14,54 @@ public partial class Sandbox
     private int _skirmishCheck;
     private long _skirmishBlueCredits, _skirmishRedCredits;
     private long _skirmishRallyTick;
+    private void VerifyCameraPreferences()
+    {
+        var camera = _camera!;
+        var start = camera.Transform;
+        var center = Playfield().GetCenter();
+        var focus = PlanarCamera.GroundPoint(camera, center)!.Value;
+        var size = camera.Size;
+        using var config = new ConfigFile();
+        config.SetValue("camera", "wheel_sensitivity", 2);
+        config.SetValue("camera", "zoom_to_cursor", false);
+        config.SetValue("camera", "invert_wheel", true);
+        config.SetValue("camera", "rotation_sensitivity", .5);
+        config.SetValue("camera", "invert_rotation", true);
+        config.SetValue("camera", "edge_width", 24);
+        _cameraPreferences.Load(config);
+        CheckSkirmish(EdgePanDirection(new(Playfield().Position.X + 20, center.Y)) == Vector2I.Left,
+            "Custom edge band was ignored.");
+        _pointer = center;
+        using var wheel = new InputEventMouseButton
+        {
+            Pressed = true, Position = center + new Vector2(90, 40), ButtonIndex = MouseButton.WheelDown, Factor = .5f
+        };
+        _UnhandledInput(wheel);
+        CheckSkirmish(Math.Abs(camera.Size - .8f * size) < .001f &&
+            PlanarCamera.GroundPoint(camera, center)!.Value.DistanceTo(focus) < .001f,
+            "Inverted fractional wheel input failed to zoom around the playfield center.");
+        using var drag = new InputEventMouseMotion
+        {
+            Position = center, Relative = new(450, -100), ButtonMask = MouseButtonMask.Middle, ShiftPressed = true
+        };
+        _UnhandledInput(drag);
+        CheckSkirmish(Math.Abs(camera.Basis.X.Dot(start.Basis.X)) < .001f &&
+            camera.RotationDegrees.X is >= -80.01f and <= -54 &&
+            PlanarCamera.GroundPoint(camera, center)!.Value.DistanceTo(focus) < .001f &&
+            PanDirection(Vector2I.Right).Dot(camera.Basis.X) > .999f,
+            "Orbit lost the center, tilt or screen-relative scrolling.");
+        using var reset = new InputEventKey { Pressed = true, Keycode = Key.Home };
+        _UnhandledInput(reset);
+        CheckSkirmish(camera.Basis.IsEqualApprox(start.Basis) && Math.Abs(camera.Size - .8f * size) < .001f &&
+            PlanarCamera.GroundPoint(camera, center)!.Value.DistanceTo(focus) < .001f,
+            "Reset did not restore the initial view angle independently of zoom.");
+        config.Clear();
+        _cameraPreferences.Load(config);
+        camera.Transform = start;
+        camera.Size = size;
+        GD.Print("OPENRTS_CAMERA:passed");
+    }
+
     private void VerifyEventLog(FrameExchange.FrameLease frame)
     {
         var log = _eventLog!;
@@ -168,6 +216,7 @@ public partial class Sandbox
             var players = frame.Players.ToArray();
             _skirmishBlueCredits = players.Single(p => p.Id == 1).Credits;
             _skirmishRedCredits = players.Single(p => p.Id == 2).Credits;
+            VerifyCameraPreferences();
             VerifyEventLog(frame);
             VerifyRallyProjection();
             string emptyTruck = _manifest.Settings.Presentation.Camera == OpenWarfareRTS.Content.GameCamera.Isometric
@@ -290,7 +339,7 @@ public partial class Sandbox
             CheckSkirmish(frame.Poses.ToArray().Single(p => p.Id.Value == 5).Order.Kind == UnitActionKind.Capture, "Capture button did not issue a simulation action");
             _selection.Change([new(2), new(5)], SelectionChange.Replace); RefreshSelection();
             CheckSkirmish(Controlled().Length == 2 && CanIssue(UnitActionKind.Move), "Mixed player control failed");
-            CheckSkirmish(!HandleBuildingKey(Key.B), "Skirmish allowed free editor construction");
+            CheckSkirmish(!HandleBuildingKey("lab-place"), "Skirmish allowed free editor construction");
 
             void Place(int builder, Key key, params WorldPosition[] sites)
             {

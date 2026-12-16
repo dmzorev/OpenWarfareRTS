@@ -31,7 +31,7 @@ engineer:
       capture:
         {
           Label: Захват,
-          Hotkey: C,
+          Shortcut: capture,
           Cursor: capture,
           Order: 12,
           Icon: res://resources/ui/hud/action-capture.svg,
@@ -39,7 +39,7 @@ engineer:
       build:
         {
           Label: Помочь строить,
-          Hotkey: P,
+          Shortcut: build,
           Cursor: build,
           Order: 13,
           Icon: res://resources/ui/hud/ability-build.svg,

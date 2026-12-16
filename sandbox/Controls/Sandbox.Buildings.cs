@@ -26,10 +26,10 @@ public partial class Sandbox
         _placementDrag = null;
     }
 
-    private bool RotatePlacement(Key key)
+    private bool RotatePlacement(string key)
     {
-        if (!IsPlacingBuilding || _placementDrag is not null || key is not (Key.Bracketleft or Key.Bracketright)) return false;
-        _placementTurns = (_placementTurns + (key == Key.Bracketright ? 1 : 3)) % 4;
+        if (!IsPlacingBuilding || _placementDrag is not null || key is not ("rotate-left" or "rotate-right")) return false;
+        _placementTurns = (_placementTurns + (key == "rotate-right" ? 1 : 3)) % 4;
         UpdateFootprintPreview();
         return true;
     }
@@ -100,17 +100,17 @@ public partial class Sandbox
             if (_selectionPoses.TryGetValue(id, out var pose) && _catalog!.Units[pose.UnitType].Footprint is not null)
                 _session!.Submit(wreck ? CommandKind.Destroy : CommandKind.Remove, entity: id);
     }
-    private bool HandleBuildingKey(Key key)
+    private bool HandleBuildingKey(string key)
     {
         if (!_buildings || _skirmish) return false;
-        if (key == Key.B) { ResetPlacementRotation(); _placing = true; _sitePlacement = null; _productionPlacement = null; _armedCustom = null; _armedAction = null; return true; }
-        if (key == Key.Escape && _placing) { _placing = false; _productionPlacement = null; return true; }
-        if (key is Key.Delete or Key.Backspace) { RemoveBuilding(key == Key.Backspace); return true; }
+        if (key == "lab-place") { ResetPlacementRotation(); _placing = true; _sitePlacement = null; _productionPlacement = null; _armedCustom = null; _armedAction = null; return true; }
+        if (key == "cancel" && _placing) { _placing = false; _productionPlacement = null; return true; }
+        if (key is "lab-remove" or "lab-wreck") { RemoveBuilding(key == "lab-wreck"); return true; }
         if (Selected() is not { } selected || _catalog!.Units[selected.UnitType].Footprint is null) return false;
         var type = _catalog.Units[selected.UnitType];
-        if (key == Key.G && type.Transport is null && type.States.Contains("garrisoned")) { _session!.Submit(CommandKind.ToggleVisualState, entity: selected.Id, states: type.StateMask("garrisoned")); return true; }
-        if (key == Key.W && type.States.Contains("working")) { _session!.Submit(CommandKind.ToggleVisualState, entity: selected.Id, states: type.StateMask("working")); return true; }
-        string? animation = key switch { Key.O => "door", Key.C => "construct", Key.F => "produce", _ => null };
+        if (key == "lab-garrison" && type.Transport is null && type.States.Contains("garrisoned")) { _session!.Submit(CommandKind.ToggleVisualState, entity: selected.Id, states: type.StateMask("garrisoned")); return true; }
+        if (key == "lab-work" && type.States.Contains("working")) { _session!.Submit(CommandKind.ToggleVisualState, entity: selected.Id, states: type.StateMask("working")); return true; }
+        string? animation = key switch { "lab-door" => "door", "lab-construct" => "construct", "lab-fire" => "produce", _ => null };
         if (animation is null || type.AnimationIndex(animation) < 0) return false;
         if (animation == "produce" && type.States.Contains("working")) _session!.Submit(CommandKind.SetVisualStates, entity: selected.Id, states: selected.Presentation.States | type.StateMask("working"));
         _session!.Submit(CommandKind.PlayAnimation, entity: selected.Id, animation: type.AnimationIndex(animation), durationTicks: animation == "construct" ? 75 : 40, track: animation == "door" ? AnimationTrack.Weapon : AnimationTrack.Body);

@@ -1,0 +1,61 @@
+Actions:
+  screen-to-event: { Name: hotkeys.screen-to-event, Group: camera, Context: all, Default: [Space] }
+  center-selection: { Name: hotkeys.center-selection, Group: camera, Context: all, Default: [Ctrl+Space, Meta+Space] }
+  reset-camera: { Name: hotkeys.reset-camera, Group: camera, Context: all, Default: [Home] }
+  camera-up: { Name: hotkeys.camera-up, Group: camera, Context: all, Default: [Up] }
+  camera-down: { Name: hotkeys.camera-down, Group: camera, Context: all, Default: [Down] }
+  camera-left: { Name: hotkeys.camera-left, Group: camera, Context: all, Default: [Left] }
+  camera-right: { Name: hotkeys.camera-right, Group: camera, Context: all, Default: [Right] }
+  select-all: { Name: hotkeys.select-all, Group: groups, Context: battlefield, Default: [Ctrl+A] }
+  attack-move: { Name: hotkeys.attack-move, Group: orders, Context: battlefield, Default: [A], Queue: true }
+  stop: { Name: hotkeys.stop, Group: orders, Context: battlefield, Default: [S], Queue: true }
+  move: { Name: hotkeys.move, Group: orders, Context: battlefield, Default: [M], Queue: true }
+  defend: { Name: hotkeys.defend, Group: orders, Context: battlefield, Default: [D], Queue: true }
+  force-fire: { Name: hotkeys.force-fire, Group: orders, Context: battlefield, Default: [F], Queue: true }
+  patrol: { Name: hotkeys.patrol, Group: orders, Context: battlefield, Default: [G], Queue: true }
+  hold: { Name: hotkeys.hold, Group: orders, Context: battlefield, Default: [H], Queue: true }
+  board: { Name: hotkeys.board, Group: orders, Context: solo, Default: [Enter, KpEnter], Queue: true }
+  board-network: { Name: hotkeys.board-network, Group: orders, Context: network, Default: [Ctrl+Enter], Queue: true }
+  stance-aggressive: { Name: hotkeys.stance-aggressive, Group: stances, Context: battlefield, Default: [Alt+A, Meta+A] }
+  stance-defensive: { Name: hotkeys.stance-defensive, Group: stances, Context: battlefield, Default: [Alt+S, Meta+S] }
+  stance-maintain-formation: { Name: hotkeys.stance-maintain-formation, Group: stances, Context: battlefield, Default: [Alt+D, Meta+D] }
+  stance-return-fire: { Name: hotkeys.stance-return-fire, Group: stances, Context: battlefield, Default: [Alt+F, Meta+F] }
+  stance-hold-fire: { Name: hotkeys.stance-hold-fire, Group: stances, Context: battlefield, Default: [Alt+G, Meta+G] }
+  rotate-left: { Name: hotkeys.rotate-left, Group: production, Context: battlefield, Default: [Bracketleft], Queue: true }
+  rotate-right: { Name: hotkeys.rotate-right, Group: production, Context: battlefield, Default: [Bracketright], Queue: true }
+  cancel-project: { Name: hotkeys.cancel-project, Group: production, Context: battlefield, Default: [Delete, Backspace] }
+  capture: { Name: hotkeys.capture, Group: abilities, Context: battlefield, Default: [C], Queue: true }
+  build: { Name: hotkeys.build, Group: abilities, Context: battlefield, Default: [P], Queue: true }
+  chat-all: { Name: hotkeys.chat-all, Group: chat, Context: network, Default: [Enter, KpEnter] }
+  chat-allies: { Name: hotkeys.chat-allies, Group: chat, Context: network, Default: [Shift+Enter, Shift+KpEnter] }
+  switch-view: { Name: hotkeys.switch-view, Group: interface, Context: all, Default: [F8] }
+  hud-layout: { Name: hotkeys.hud-layout, Group: interface, Context: all, Default: [F10] }
+  fullscreen: { Name: hotkeys.fullscreen, Group: interface, Context: all, Default: [F11] }
+  replay-pause: { Name: hotkeys.replay-pause, Group: replay, Context: replay, Default: [P] }
+  replay-step: { Name: hotkeys.replay-step, Group: replay, Context: replay, Default: [N] }
+  replay-faster: { Name: hotkeys.replay-faster, Group: replay, Context: replay, Default: [Equal, KpAdd] }
+  replay-slower: { Name: hotkeys.replay-slower, Group: replay, Context: replay, Default: [Minus, KpSubtract] }
+  create-group-1: { Name: hotkeys.create-group-1, Group: groups, Context: battlefield, Default: [Ctrl+Key1, Meta+Key1] }
+  select-group-1: { Name: hotkeys.select-group-1, Group: groups, Context: battlefield, Default: [Key1], Queue: true }
+  create-group-2: { Name: hotkeys.create-group-2, Group: groups, Context: battlefield, Default: [Ctrl+Key2, Meta+Key2] }
+  select-group-2: { Name: hotkeys.select-group-2, Group: groups, Context: battlefield, Default: [Key2], Queue: true }
+  create-group-3: { Name: hotkeys.create-group-3, Group: groups, Context: battlefield, Default: [Ctrl+Key3, Meta+Key3] }
+  select-group-3: { Name: hotkeys.select-group-3, Group: groups, Context: battlefield, Default: [Key3], Queue: true }
+  create-group-4: { Name: hotkeys.create-group-4, Group: groups, Context: battlefield, Default: [Ctrl+Key4, Meta+Key4] }
+  select-group-4: { Name: hotkeys.select-group-4, Group: groups, Context: battlefield, Default: [Key4], Queue: true }
+  create-group-5: { Name: hotkeys.create-group-5, Group: groups, Context: battlefield, Default: [Ctrl+Key5, Meta+Key5] }
+  select-group-5: { Name: hotkeys.select-group-5, Group: groups, Context: battlefield, Default: [Key5], Queue: true }
+  create-group-6: { Name: hotkeys.create-group-6, Group: groups, Context: battlefield, Default: [Ctrl+Key6, Meta+Key6] }
+  select-group-6: { Name: hotkeys.select-group-6, Group: groups, Context: battlefield, Default: [Key6], Queue: true }
+  create-group-7: { Name: hotkeys.create-group-7, Group: groups, Context: battlefield, Default: [Ctrl+Key7, Meta+Key7] }
+  select-group-7: { Name: hotkeys.select-group-7, Group: groups, Context: battlefield, Default: [Key7], Queue: true }
+  create-group-8: { Name: hotkeys.create-group-8, Group: groups, Context: battlefield, Default: [Ctrl+Key8, Meta+Key8] }
+  select-group-8: { Name: hotkeys.select-group-8, Group: groups, Context: battlefield, Default: [Key8], Queue: true }
+  create-group-9: { Name: hotkeys.create-group-9, Group: groups, Context: battlefield, Default: [Ctrl+Key9, Meta+Key9] }
+  select-group-9: { Name: hotkeys.select-group-9, Group: groups, Context: battlefield, Default: [Key9], Queue: true }
+  create-group-10: { Name: hotkeys.create-group-10, Group: groups, Context: battlefield, Default: [Ctrl+Key0, Meta+Key0] }
+  select-group-10: { Name: hotkeys.select-group-10, Group: groups, Context: battlefield, Default: [Key0], Queue: true }
+  upgrade-slot-1: { Name: hotkeys.upgrade-slot-1, Group: production, Context: battlefield, Default: [Ctrl+Q] }
+  upgrade-slot-2: { Name: hotkeys.upgrade-slot-2, Group: production, Context: battlefield, Default: [Ctrl+W] }
+  upgrade-slot-3: { Name: hotkeys.upgrade-slot-3, Group: production, Context: battlefield, Default: [Ctrl+E] }
+  upgrade-slot-4: { Name: hotkeys.upgrade-slot-4, Group: production, Context: battlefield, Default: [Ctrl+R] }

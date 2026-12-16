@@ -25,5 +25,7 @@ public sealed class FactionSettings
     [Required, RegularExpression("^[a-zA-Z0-9._-]{1,64}$")] public string Id { get; init; } = "";
     [Required] public string Name { get; init; } = "";
     public string Description { get; init; } = "";
+    // Optional presentation key in the host's palette. Never part of the match recipe.
+    public string? DefaultColor { get; init; }
     public Dictionary<string, string> Buildings { get; init; } = new(StringComparer.Ordinal);
 }

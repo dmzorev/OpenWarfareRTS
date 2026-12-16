@@ -7,6 +7,7 @@ using OpenWarfareRTS.Godot.Controls;
 public partial class Sandbox
 {
     private static string TerminalSettingsPath => ProjectSettings.GetSetting("openwarfare/settings_path", "user://terminal.cfg").AsString();
+    private readonly CameraPreferences _cameraPreferences = new(.7f);
     private readonly AlertPreferences _alerts = new();
     private string _playerName = "";
     private bool _followProductionSelection = true;
@@ -27,8 +28,7 @@ public partial class Sandbox
         settings.Load(TerminalSettingsPath);
         _playerName = PlayerNames.Clean(settings.GetValue("network", "player_name", "").AsString());
         _rightHud = (bool)settings.GetValue("hud", "right", true);
-        _edgeScroll = (bool)settings.GetValue("camera", "edge_scroll", true);
-        _edgeSpeed = Mathf.Clamp((float)settings.GetValue("camera", "edge_speed", 0.7f), 0.2f, 1.4f);
+        if (!_verifyControls && !_verifyRamps) _cameraPreferences.Load(settings);
         _allHealth = (bool)settings.GetValue("hud", "all_health", false);
         _followProductionSelection = ReadFollowProductionSelection(settings);
         _alerts.Load(settings);
@@ -64,8 +64,7 @@ public partial class Sandbox
         settings.SetValue("network", "player_name", _playerName);
         settings.SetValue("hud", "right", _rightHud);
         settings.SetValue("hud", "all_health", _allHealth);
-        settings.SetValue("camera", "edge_scroll", _edgeScroll);
-        settings.SetValue("camera", "edge_speed", _edgeSpeed);
+        _cameraPreferences.Save(settings);
         settings.SetValue("controls", "follow_production_selection", _followProductionSelection);
         settings.SetValue("display", "exclusive_fullscreen", _exclusiveFullscreen);
         settings.SetValue("display", "unit_shadows", _showUnitShadows);
@@ -86,35 +85,32 @@ public partial class Sandbox
 
     private void AddSettingsControls(VBoxContainer controls, Action refreshLanguage)
     {
-        Loc.AddSettings(controls, SaveTerminalSettings, refreshLanguage);
-        MatchMenu.AddPlayerName(controls, _playerName, PlayerNames.Limit, value =>
+        var pages = new PlayerSettings(controls, SaveTerminalSettings, refreshLanguage, () => { if (MatchSettingsOpen) RefreshMatchText(false); },
+            page => MatchMenu.AddChoice(page, Loc.Text("settings.build-panel-on-selection-change"), "ProductionSelection",
+                [Loc.Text("settings.keep-quick-selector-choice"), Loc.Text("settings.open-selected-object-s-menu")],
+                _followProductionSelection ? 1 : 0, value => { _followProductionSelection = value == 1; SaveTerminalSettings(); }));
+        MatchMenu.AddPlayerName(pages.General, _playerName, PlayerNames.Limit, value =>
         {
             _playerName = PlayerNames.Clean(value);
             if (!_verifyNetwork) SaveTerminalSettings();
             return _playerName;
         });
-        controls.AddChild(TerminalHeading(Loc.Text("settings.controls")));
-        MatchMenu.AddChoice(controls, Loc.Text("settings.build-panel-on-selection-change"), "ProductionSelection",
-            [Loc.Text("settings.keep-quick-selector-choice"), Loc.Text("settings.open-selected-object-s-menu")],
-            _followProductionSelection ? 1 : 0, value => { _followProductionSelection = value == 1; SaveTerminalSettings(); });
-        MatchMenu.AddScrolling(controls, _edgeScroll, _edgeSpeed,
-            enabled => { _edgeScroll = enabled; SaveTerminalSettings(); },
-            value => { _edgeSpeed = value; SaveTerminalSettings(); });
+        _cameraPreferences.AddSettings(pages.Camera, SaveTerminalSettings);
 
-        controls.AddChild(TerminalHeading(Loc.Text("settings.display")));
-        _fullscreenButton = MatchMenu.AddCheck(controls, Loc.Text("settings.fullscreen"), _exclusiveFullscreen, enabled => SetTerminalFullscreen(enabled));
-        _fullscreenButton.TooltipText = "F11";
-        MatchMenu.AddCheck(controls, Loc.Text("settings.unit-shadows"), _showUnitShadows, enabled =>
+        _fullscreenButton = MatchMenu.AddCheck(pages.Graphics, Loc.Text("settings.fullscreen"), _exclusiveFullscreen, enabled => SetTerminalFullscreen(enabled));
+        var fullscreen = _fullscreenButton;
+        fullscreen.VisibilityChanged += () => fullscreen.TooltipText = Hotkeys.Label("fullscreen");
+        MatchMenu.AddCheck(pages.Graphics, Loc.Text("settings.unit-shadows"), _showUnitShadows, enabled =>
         {
             _showUnitShadows = enabled;
             if (_sprites is not null) _sprites.ShadowsEnabled = enabled;
             if (_menuBattle is not null) _menuBattle.ShadowsEnabled = enabled;
             SaveTerminalSettings();
         }).Name = "UnitShadows";
-        _layoutOption = MatchMenu.AddChoice(controls, Loc.Text("settings.build-panel-position"), "HudLayout",
+        _layoutOption = MatchMenu.AddChoice(pages.Interface, Loc.Text("settings.build-panel-position"), "HudLayout",
             [Loc.Text("settings.right"), Loc.Text("settings.bottom")], _rightHud ? 0 : 1, value => SetTerminalLayout(value == 0));
-        MatchMenu.AddHealth(controls, _allHealth, enabled => { _allHealth = enabled; SaveTerminalSettings(); });
-        MatchMenu.AddOrderLines(controls, _orderLineStyle, value =>
+        MatchMenu.AddHealth(pages.Interface, _allHealth, enabled => { _allHealth = enabled; SaveTerminalSettings(); });
+        MatchMenu.AddOrderLines(pages.Interface, _orderLineStyle, value =>
         {
             _orderLineStyle = value;
             if (_rtsOverlay is not null)
@@ -124,10 +120,10 @@ public partial class Sandbox
             }
             SaveTerminalSettings();
         });
-        _fogStyleOption = MatchMenu.AddFogStyle(controls, _fogStyle, style => { _fogStyle = style; SaveTerminalSettings(); });
+        _fogStyleOption = MatchMenu.AddFogStyle(pages.Graphics, _fogStyle, style => { _fogStyle = style; SaveTerminalSettings(); });
         _fogStyleOption.Disabled = _session is not null && _matchSetup is null && !PlayerFog;
-        _alerts.AddSettings(controls, SaveTerminalSettings);
-        _ranges.AddSettings(controls, SaveTerminalSettings, _catalog!);
+        _alerts.AddSettings(pages.Alerts, SaveTerminalSettings);
+        pages.Ranges.AddChild(_ranges.BuildGrid(SaveTerminalSettings, _catalog));
     }
 
     private bool MatchSettingsOpen => _matchMenu?.Visible == true && _matchSettingsPage?.Visible == true;

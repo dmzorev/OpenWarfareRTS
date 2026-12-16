@@ -8,7 +8,7 @@
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="OpenWarfareRTS.Godot" Version="0.1.0-preview.14" />
+  <PackageReference Include="OpenWarfareRTS.Godot" Version="0.1.0-preview.15" />
 </ItemGroup>
 ```
 
@@ -21,7 +21,7 @@ NuGet сам подключит [файл сборки](OpenWarfareRTS.Godot.tar
 <Import Project="$(OpenWarfareRoot)/src/OpenWarfareRTS.Godot/OpenWarfareRTS.Godot.targets" />
 ```
 
-В OpenWarfareSDK3D и HyperverseFrontierWarfare уже настроены оба варианта. По умолчанию используется соседний checkout движка. Для перехода на пакеты задайте в окружении `OpenWarfareVersion=0.1.0-preview.14` и `RestoreAdditionalProjectSources` с абсолютным путём к каталогу пакетов. При повторной упаковке той же версии используйте новый каталог `NUGET_PACKAGES`, чтобы NuGet не взял предыдущую сборку. Скрипты сверки с headless в обоих проектах требуют исходников CLI.
+В OpenWarfareSDK3D и HyperverseFrontierWarfare уже настроены оба варианта. По умолчанию используется соседний checkout движка. Для перехода на пакеты задайте в окружении `OpenWarfareVersion=0.1.0-preview.15` и `RestoreAdditionalProjectSources` с абсолютным путём к каталогу пакетов. При повторной упаковке той же версии используйте новый каталог `NUGET_PACKAGES`, чтобы NuGet не взял предыдущую сборку. Скрипты сверки с headless в обоих проектах требуют исходников CLI.
 
 ## Первый матч
 
@@ -79,6 +79,32 @@ game.AddCursor("survey.pin", static (canvas, choice) =>
 - ПКМ, Esc, потеря фокуса и перезапуск вызывают `input.Cancel()`. При выходе из сцены вызовите `input.Dispose()`. Отключайте ввод в повторах. Если сцена скрывает системный курсор, при выходе восстановите его.
 
 В SDK3D откройте `Reinforcements.tscn`, выберите ретранслятор и нажмите V. В Hyperverse запустите `--skirmish-ai --renewable-supply`, выберите свою шахту и нажмите K.
+
+## ПКМ и сочетания клавиш
+
+Для [контекстных приказов и горячих клавиш](../OpenWarfareRTS.Game/README.md#контекстные-приказы-и-горячие-клавиши) создайте `GodotActionInput` при `match.Actions.HasInput`. Даже при пустой панели могут существовать эти обработчики.
+
+Для переназначаемых команд подключите общие Controls и инициализируйте `Loc`. [Клиентский профиль](../../docs/player-settings.md) разрешает физическую клавишу в ID из `content/input/`. Для кнопок используйте `ActionButtonBinding.Shortcut`, `UnitActionBar.ShortcutLabel` и `UnitActionBar.HandleShortcut`. Для прежних регистраций с заданным в коде сочетанием остаётся `HandleHotkey`.
+
+Передавайте свободный ввод после меню, чата, отмены активного режима и системных сочетаний. В примере `hit` содержит результат попадания по карте и видимой модели из текущего наблюдения.
+
+```csharp
+bool handled = inputEvent switch
+{
+    InputEventKey { Pressed: true, Echo: false } key => input.HandleShortcut(frame, player, selectedIds,
+        Hotkeys.Resolve(key, Hotkeys.Code(key)), GodotActionInput.Modifiers(key), hit),
+    InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } mouse =>
+        input.TryContextOrder(frame, player, selectedIds, hit, GodotActionInput.Modifiers(mouse)),
+    _ => false
+};
+if (handled) GetViewport().SetInputAsHandled();
+```
+
+При `true` адаптер уже отправил команду. При `false` продолжайте штатную обработку. Клавиатурный обработчик игнорирует отпускание и автоповтор. Он использует `PhysicalKeycode`, а при его отсутствии — `Keycode`.
+
+Для подсказки вызывайте `input.HoverContext(frame, player, selectedIds, hit, pixel, GodotActionInput.Modifiers())`. Результат `true` означает, что адаптер рисует собственный курсор. При уходе за пределы поля вызовите `input.HideCursor()`. Обрабатывайте ПКМ независимо от результата наведения.
+
+В SDK3D Ctrl+ПКМ и Ctrl+V отправляют ретранслятор к центру клетки. В Hyperverse выберите пополняемую шахту. ПКМ по своему грузовику назначает его на добычу, Ctrl+K выбирает ближайший грузовик.
 
 ## Виджеты и визуальные эффекты
 

@@ -34,8 +34,8 @@ engineer:
   ActionPanel:
     Buttons:
       repair: { Label: Ремонт, Cursor: repair, Order: 11 }
-      capture: { Label: Захват, Hotkey: C, Cursor: capture, Order: 12 }
-      build: { Label: Помочь строить, Hotkey: P, Cursor: build, Order: 13 }
+      capture: { Label: Захват, Shortcut: capture, Cursor: capture, Order: 12 }
+      build: { Label: Помочь строить, Shortcut: build, Cursor: build, Order: 13 }
   Movement: { Locomotor: amphibious }
   Health: { HP: 220, Armor: Light }
   Armaments:

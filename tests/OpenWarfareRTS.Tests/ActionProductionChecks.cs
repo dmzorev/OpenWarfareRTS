@@ -32,6 +32,12 @@ internal static class ActionProductionChecks
         {
             string yaml = "u: {Health: {HP: 10}, Buildable: {Ticks: 10, Cost: 7}}\nf: {Health: {HP: 10}, TaskQueues: {Queues: {production: {Capacity: 5}}}, Actions: {Buttons: {u: {Unit: u, Cost: 3, Label: Train, Hotkey: A}}}}";
             var a = UnitCatalog.Load([new("a", yaml)]); var b = UnitCatalog.Load([new("b", yaml.Replace("Train, Hotkey: A", "Build, Hotkey: Q"))]);
+            var named = UnitCatalog.Load([new("named", yaml.Replace("Hotkey: A", "Shortcut: train-unit"))]);
+            var automatic = UnitCatalog.Load([new("slot", yaml.Replace(", Hotkey: A", ""))]);
+            NavigationChecks.Check(named.Summary == a.Summary && automatic.Summary == a.Summary &&
+                named.Presentations[0].Production[0].Shortcut == "train-unit" &&
+                automatic.Presentations[0].Production[0].PanelSlot == 1, "Client shortcuts changed simulation content");
+            NavigationChecks.Reject<ContentException>(() => UnitCatalog.Load([new("bad", yaml.Replace("Hotkey: A", "Shortcut: train-unit, Hotkey: A"))]));
             NavigationChecks.Check(a.Summary == b.Summary && a.Units[0].Products[0].Override!.Ticks == 10 && a.Units[0].Products[0].Override!.Cost == 3 && a.Presentations[0].Production[0].Hotkey == "A", "UI entered gameplay fingerprint or defaults failed");
             NavigationChecks.Reject<ContentException>(() => UnitCatalog.Load([new("bad", yaml.Replace("Unit: u", "Unit: missing"))]));
             NavigationChecks.Reject<ContentException>(() => UnitCatalog.Load([new("bad", yaml.Replace("Capacity: 5", "Capacity: 0"))]));

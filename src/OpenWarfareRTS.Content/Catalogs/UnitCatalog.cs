@@ -12,7 +12,12 @@ namespace OpenWarfareRTS.Content;
 
 public enum QuickSelectorType { None, Builders, Supply, Barracks, Factory, Airfields }
 
-public sealed record ActionButtonBinding(string Id, string Label, string? Icon, string Hotkey, string Cursor, bool Hidden = false, int Order = 0);
+public sealed record ActionButtonBinding(string Id, string Label, string? Icon, string Hotkey, string Cursor, bool Hidden = false, int Order = 0)
+{
+    /// <summary>Client action ID. Hotkey remains available for legacy SDK declarations.</summary>
+    public string Shortcut { get; init; } = "";
+    public int PanelSlot { get; init; }
+}
 public sealed record UnitPresentationBinding(string UnitId, string? Model, string Name, ReadOnlyCollection<ActionButtonBinding>? Actions = null,
     bool Selectable = true, int SelectionPriority = 0, string? SelectionType = null, ReadOnlyCollection<RangeOverlaySettings>? Ranges = null)
 {
@@ -199,11 +204,12 @@ public sealed partial class UnitCatalog
                     production, queues, buildDefaults, locomotion);
                 var newUpgrades = production.SelectMany(p => p.Options.Upgrades).ToArray();
                 var upgradeButtons = newUpgrades.Select(p => new ActionButtonBinding(p.Key, p.Value.Label ?? "",
-                        p.Value.Icon, p.Value.Hotkey ?? "", p.Value.Cursor, p.Value.Hidden, p.Value.Order))
+                        p.Value.Icon, p.Value.Hotkey ?? "", p.Value.Cursor, p.Value.Hidden, p.Value.Order) { Shortcut = p.Value.Shortcut ?? "" })
                     .OrderBy(b => b.Order).ThenBy(b => b.Id, StringComparer.Ordinal).ToArray();
                 var selectedHotkeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var button in buttons.Concat(productButtons).Concat(upgradeButtons))
-                    if (button.Hotkey.Length > 32 || button.Hotkey.Length > 0 && !selectedHotkeys.Add(button.Hotkey))
+                    if (button.Hotkey.Length > 32 || button.Hotkey.Length > 0 && !selectedHotkeys.Add(button.Hotkey) ||
+                        button.Shortcut.Length > 0 && (button.Hotkey.Length > 0 || !selectedHotkeys.Add("id:" + button.Shortcut)))
                         throw new ArgumentException("Selected action and production hotkeys must be unique within a type.");
                 var upgrades = (traits.All<UpgradesOptions>().SingleOrDefault()?.Variants ?? new()).Concat(newUpgrades)
                     .Select(p => p.Value.Compile(p.Key));

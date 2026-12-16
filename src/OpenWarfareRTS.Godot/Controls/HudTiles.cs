@@ -112,16 +112,21 @@ internal sealed class HudTiles
 
     internal void AddOrders(MatchText text, Container row, Dictionary<UnitActionKind, Button> buttons, Action<UnitActionKind, bool> activate)
     {
-        Add(UnitActionKind.AttackMove, "A", "orders.a-attack-a-target-or-attack", "order-attack-move");
-        Add(UnitActionKind.Stop, "S", "orders.s-stop-and-clear-orders", "order-stop");
-        Add(UnitActionKind.Defend, "D", "orders.d-guard-an-area-or-escort", "order-defend");
-        Add(UnitActionKind.ForceFire, "F", "orders.f-keep-firing-at-a-location", "order-force-fire");
-        Add(UnitActionKind.Patrol, "G", "orders.g-patrol-shift-left-click-to", "order-patrol");
+        Add(UnitActionKind.AttackMove, "attack-move", "orders.a-attack-a-target-or-attack", "order-attack-move");
+        Add(UnitActionKind.Stop, "stop", "orders.s-stop-and-clear-orders", "order-stop");
+        Add(UnitActionKind.Defend, "defend", "orders.d-guard-an-area-or-escort", "order-defend");
+        Add(UnitActionKind.ForceFire, "force-fire", "orders.f-keep-firing-at-a-location", "order-force-fire");
+        Add(UnitActionKind.Patrol, "patrol", "orders.g-patrol-shift-left-click-to", "order-patrol");
 
         void Add(UnitActionKind kind, string key, string tooltip, string icon)
         {
-            var button = HudTile(Glyph(icon), "", key);
-            text.Bind(() => button.AccessibilityName = button.TooltipText = Loc.Text(tooltip));
+            var button = HudTile(Glyph(icon), "");
+            var badge = AddHudBadge(button);
+            text.Bind(() =>
+            {
+                badge.Text = Hotkeys.Label(key);
+                button.AccessibilityName = button.TooltipText = Loc.Text(tooltip);
+            });
             button.Pressed += () => activate(kind, Input.IsPhysicalKeyPressed(Key.Shift));
             buttons.Add(kind, button);
             row.AddChild(button);

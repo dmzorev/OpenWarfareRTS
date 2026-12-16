@@ -329,6 +329,29 @@ internal sealed class TerrainSurface
         }
     }
 
+    // A unit at cell center lies exactly on a shared diagonal. Evaluate each edge
+    // using only its two endpoints so adjacent faces always get opposite signs.
+    private static bool IntersectFace(Vector3 origin, Vector3 direction, in Face face, out Vector3 hit)
+    {
+        hit = default;
+        var a = face.A - origin;
+        var b = face.B - origin;
+        var c = face.C - origin;
+        double ab = Edge(a, b), bc = Edge(b, c);
+        if (ab * bc < 0) return false;
+        double ca = Edge(c, a);
+        if (ca * ab < 0 || ca * bc < 0) return false;
+        double area = ab + bc + ca;
+        if (Math.Abs(area) < 1e-10) return false;
+        hit = face.A + (face.B - face.A) * (float)(ca / area) + (face.C - face.A) * (float)(ab / area);
+        return (hit - origin).Dot(direction) > 0;
+
+        double Edge(Vector3 u, Vector3 v) =>
+            direction.X * ((double)u.Y * v.Z - (double)u.Z * v.Y) +
+            direction.Y * ((double)u.Z * v.X - (double)u.X * v.Z) +
+            direction.Z * ((double)u.X * v.Y - (double)u.Y * v.X);
+    }
+
     public WorldPosition? Pick(Camera3D camera, Vector2 pixel) => Pick(camera, pixel, out _);
 
     internal WorldPosition? Pick(Camera3D camera, Vector2 pixel, out float depthSquared) =>
@@ -365,9 +388,7 @@ internal sealed class TerrainSurface
             for (int i = group.Start; i < group.End; i++)
             {
                 var face = _faces[i];
-                var intersection = Geometry3D.RayIntersectsTriangle(origin, direction, face.A, face.B, face.C);
-                if (intersection.VariantType != Variant.Type.Vector3) continue;
-                var point = intersection.AsVector3();
+                if (!IntersectFace(origin, direction, face, out var point)) continue;
                 float distance = origin.DistanceSquaredTo(point);
                 if (distance > nearest || distance == nearest && cell >= 0) continue;
                 nearest = distance;

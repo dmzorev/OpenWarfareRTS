@@ -28,7 +28,8 @@ public sealed record UnitCommand(string Module, int Version, string Id, string T
 {
     public Type TraitType { get; init; } = typeof(IUnitTrait);
     public bool IsOrder => Start != null;
-    internal bool Accepts(WorldPosition position, EntityId target) => Target switch
+    /// <summary>Check target shape only. Ownership, visibility and readiness are separate checks.</summary>
+    public bool Accepts(WorldPosition position, EntityId target) => Target switch
     {
         UnitActionTarget.None => position == default && target == default,
         UnitActionTarget.Point => target == default,

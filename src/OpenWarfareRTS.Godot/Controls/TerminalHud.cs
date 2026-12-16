@@ -126,11 +126,13 @@ internal sealed class TerminalHud
         controls.AddChild(stances);
         Stances = new(stances, binding =>
         {
-            var button = HudTile(tiles.Glyph(binding.Icon), "", $"Alt+{binding.Key}", 44, 18);
+            var button = HudTile(tiles.Glyph(binding.Icon), "", "", 44, 18);
+            var badge = AddHudBadge(button);
             text.Bind(() =>
             {
                 button.AccessibilityName = binding.Label;
-                button.TooltipText = $"{binding.Label} · Alt/Cmd+{binding.Key}";
+                badge.Text = Hotkeys.Label(binding.Shortcut);
+                button.TooltipText = Hotkeys.Hint(binding.Label, binding.Shortcut);
             });
             return button;
         }, actions, ActiveColor);

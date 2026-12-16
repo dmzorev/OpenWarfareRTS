@@ -7,7 +7,7 @@ using OpenWarfareRTS.Core.Presentation;
 
 namespace OpenWarfareRTS.Godot.Controls;
 
-internal sealed partial class RangeOverlays(Func<EntityPose, Vector3> position)
+internal sealed class RangeOverlays(Func<EntityPose, Vector3> position) : RangePreferences
 {
     private readonly HashSet<EntityId> _selectedEscortControllers = [];
     private readonly List<Vector3[]> _circles = [];

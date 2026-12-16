@@ -76,7 +76,7 @@ public partial class Sandbox
                 if (picture.SavePng(Path.GetFullPath(_capturePath)) != Error.Ok) throw new IOException("Jamming capture failed.");
                 _matchMenu.Visible = true;
                 ShowMatchSettings(true);
-                ((Control)_matchMenu.FindChild("SensorRangeSettings", true, false)).Visible = true;
+                ((Button)_matchMenu.FindChild("SettingsRanges", true, false)).EmitSignal(Button.SignalName.Pressed);
                 _rtsOverlay.ShowCursor = false;
                 Input.MouseMode = Input.MouseModeEnum.Visible;
                 await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);

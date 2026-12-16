@@ -1,6 +1,6 @@
 hud.credits-power: "Credits · Power"
 hud.minimap-help: "Left-click or drag to move the camera\nRight-click or modified left-click to issue orders\nShift + click to queue"
-hud.move-the-panel-f10: "Move the panel (F10)"
+hud.move-the-panel-f10: "Move the panel (@key(hud-layout))"
 hud.mixed-stances: "Mixed stances"
 hud.construction-and-upgrades: "CONSTRUCTION AND UPGRADES"
 hud.resource-bar: "{0}  ·  {1:N0} cr.  ·  ⚡ {2}/{3}"
