@@ -38,6 +38,15 @@ public sealed partial class SimulationWorld
     {
         for (int i = 0; i < _types.Length; i++)
         {
+            if (_types[i].Supply?.Lane is { } lane)
+            {
+                var stamp = _types[i].Footprint ?? throw new ArgumentException($"Missing footprint for {_types[i].Id}.");
+                int row = (stamp.HalfHeight + lane.OffsetY) / stamp.CellSize;
+                if (Math.Abs((long)lane.PickupX) >= stamp.HalfWidth - stamp.CellSize / 2 ||
+                    Math.Abs((long)lane.OffsetY) > stamp.HalfHeight - stamp.CellSize / 2 ||
+                    stamp.Cells.Count(c => c.Y == row && c.Navigation.Traverse == true) != stamp.Width)
+                    throw new ArgumentException($"Missing through lane for {_types[i].Id}.");
+            }
             if (_types[i].Supply is not { DropUnit: { } unit } truck) continue;
             int index = Array.FindIndex(_types, t => t.Id == unit);
             if (index < 0 || _types[index].Footprint != null ||
@@ -75,6 +84,8 @@ public sealed partial class SimulationWorld
 
     private readonly SortedSet<uint> _supplyMines = [], _supplyDepots = [];
     private readonly SortedDictionary<uint, (EntityId Truck, long Arrival)> _supplyDocks = new();
+    // Sorted once on membership changes. Iterating SortedSet allocates a stack every tick.
+    private readonly List<uint> _laneDepots = [];
     private readonly List<WorldPosition> _dockPoints = [];
 
     private void InitializeSupply(Entity actor, EntityId id, UnitDefinition type)
@@ -95,6 +106,11 @@ public sealed partial class SimulationWorld
                 break;
             case SupplyRole.Depot:
                 _supplyDepots.Add(id.Value);
+                if (type.Supply.Lane != null)
+                {
+                    _laneDepots.Insert(~_laneDepots.BinarySearch(id.Value), id.Value);
+                    actor.Add(new LaneState());
+                }
                 break;
         }
     }
@@ -109,6 +125,7 @@ public sealed partial class SimulationWorld
                 break;
             case SupplyRole.Depot:
                 _supplyDepots.Remove(identity.Id.Value);
+                if (actor.Has<LaneState>()) _laneDepots.Remove(identity.Id.Value);
                 break;
         }
     }
@@ -176,7 +193,11 @@ public sealed partial class SimulationWorld
                 station.Has<ContainerState>() && station.Get<ContainerState>().Expires != 0 && !IsVisible(owner, id))) continue;
             long candidate = ActorDistanceSquared(actor, station);
             if (candidate > maxDistance || candidate >= distance) continue;
-            if (TypeOf(actor).Flight is null && (candidate > (long)DockRange * DockRange || !StopAllowed(identity.Type, position)))
+            if (returning && station.Has<LaneState>() && !IsAircraft(actor))
+            {
+                if (!LaneReachable(actor, station)) continue;
+            }
+            else if (TypeOf(actor).Flight is null && (candidate > (long)DockRange * DockRange || !StopAllowed(identity.Type, position)))
             {
                 bool reachable = false;
                 foreach (var point in SupplyExits(actor, station))
@@ -260,6 +281,14 @@ public sealed partial class SimulationWorld
                 truck.Arrival = 0;
             }
         }
+        // An empty truck remains committed to the exit after its handoff.
+        if (mobileDepot == default && !truck.Returning && truck.Station != default &&
+            TryGetEntity(truck.Station, out var leaving) && leaving.Has<LaneState>() &&
+            leaving.Get<OwnershipState>().Owner == owner && ContinueLaneExit(index, leaving))
+        {
+            orders.OrderPhase = OrderPhase.Approaching;
+            return;
+        }
         if (!TrySupplyStation(truck.Station, owner, truck.Returning, out var station, mobileDepot))
         {
             Halt(index);
@@ -296,6 +325,11 @@ public sealed partial class SimulationWorld
                 orders.OrderPhase = OrderPhase.Waiting;
                 return;
             }
+        }
+        if (truck.Returning && mobileDepot == default && station.Has<LaneState>() && !IsAircraft(actor))
+        {
+            DriveThrough(index, station);
+            return;
         }
         if (!PrepareAirWork(actor, station.Get<SpatialState>().Position) ||
             ActorDistanceSquared(actor, station) > (long)DockRange * DockRange ||
@@ -343,6 +377,7 @@ public sealed partial class SimulationWorld
 
     private void AdvanceSupply()
     {
+        AdvanceLanes();
         if (_containerSources.Count == 0 && _supplyDocks.Count == 0) return;
         AdvanceContainers();
         bool removedSource = _expiredCargo.Count != 0;
@@ -462,7 +497,7 @@ public sealed partial class SimulationWorld
         return true;
     }
 
-    private static SupplyPose ReadSupply(Entity actor, UnitDefinition type, ref uint states)
+    private SupplyPose ReadSupply(Entity actor, UnitDefinition type, ref uint states)
     {
         if (actor.Has<TruckState>())
         {
@@ -470,6 +505,12 @@ public sealed partial class SimulationWorld
             if (truck.Cargo > 0 && type.States.Contains("loaded")) states |= type.StateMask("loaded");
             int capacity = type.DroneEscort?.Role == DroneEscortRole.Supply ? 0 : type.Supply!.Capacity;
             return new(truck.Cargo, capacity, truck.Automatic, truck.Mine, truck.Depot, truck.Station);
+        }
+        if (actor.Has<LaneState>())
+        {
+            var lane = actor.Get<LaneState>();
+            if (lane.LastTruck == default || Tick - lane.Started >= type.Supply!.Lane!.CycleTicks) return default;
+            return new SupplyPose { Delivery = new(lane.LastTruck, lane.Started, lane.LastDirection) };
         }
         if (!actor.Has<MineState>()) return default;
         var box = actor.Has<ContainerState>() ? actor.Get<ContainerState>() : default;
@@ -484,6 +525,12 @@ public sealed partial class SimulationWorld
             var truck = actor.Get<TruckState>();
             writer.Write(truck.Automatic); writer.Write(truck.Returning); writer.Write(truck.Cargo);
             writer.Write(truck.Mine.Value); writer.Write(truck.Depot.Value); writer.Write(truck.Station.Value); writer.Write(truck.Arrival);
+        }
+        else if (actor.Has<LaneState>())
+        {
+            var lane = actor.Get<LaneState>();
+            writer.Write(lane.Active.Value); writer.Write(lane.Direction); writer.Write(lane.Admitted);
+            writer.Write(lane.LastTruck.Value); writer.Write(lane.Started); writer.Write(lane.LastDirection);
         }
         else if (actor.Has<MineState>())
         {

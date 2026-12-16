@@ -77,11 +77,23 @@ public sealed record MatchChat(uint Player, string Text)
 {
     public string Name { get; init; } = "";
     public string DisplayName => PlayerNames.Label(Player, Name);
+    public bool AlliesOnly { get; init; }
 }
+
+/// <summary>Transient allied marker in fixed-point world coordinates. No entity or visibility data.</summary>
+public readonly record struct MapPing(uint Player, int X, int Y);
 
 internal static class StarProtocol
 {
-    internal const int Version = 13;
+    internal const int Version = 15;
+    internal const byte MapPingFrame = 45;
+    internal static byte[] WriteMapPing(MapPing ping) => Wire.Pack(w => {
+        w.Write(MapPingFrame); w.Write(ping.Player); w.Write(ping.X); w.Write(ping.Y);
+    });
+    internal static MapPing ReadMapPing(byte[] bytes) => Wire.Unpack(bytes, r => {
+        if (r.ReadByte() != MapPingFrame) throw new InvalidDataException("Expected map ping.");
+        return new MapPing(r.ReadUInt32(), r.ReadInt32(), r.ReadInt32());
+    });
     internal const byte PasswordChallenge = 42, PasswordProof = 43, SeatAssigned = 44;
     internal const uint AnySeat = uint.MaxValue;
     internal const byte Waiting = 39, Pong = 41;
@@ -178,15 +190,19 @@ internal static class StarProtocol
             throw new InvalidDataException("Turn/control order mismatch.");
         return tick;
     });
-    internal static byte[] ChatFrame(uint player, string text, string name = "") => Wire.Pack(w => {
+    internal static byte[] ChatFrame(uint player, string text, string name = "", bool alliesOnly = false) => Wire.Pack(w => {
         if (string.IsNullOrWhiteSpace(text) || text.Any(char.IsControl) || text.Contains('\u2028') || text.Contains('\u2029') ||
             Encoding.UTF8.GetByteCount(text) > 256)
             throw new ArgumentException("Chat accepts 1..256 UTF-8 bytes.");
-        w.Write(Chat); w.Write(player); Wire.Text(w, text); Wire.Text(w, name);
+        w.Write(Chat); w.Write(player); Wire.Text(w, text); Wire.Text(w, name); w.Write(alliesOnly);
     });
     internal static MatchChat ReadChat(byte[] bytes) => Wire.Unpack(bytes, r => {
         if (r.ReadByte() != Chat) throw new InvalidDataException("Expected chat.");
         uint player = r.ReadUInt32(); string text = Wire.Text(r);
-        _ = ChatFrame(player, text); return new MatchChat(player, text) { Name = PlayerNames.Read(r) };
+        _ = ChatFrame(player, text);
+        string name = PlayerNames.Read(r);
+        byte channel = r.ReadByte();
+        if (channel > 1 || channel == 1 && player == 0) throw new InvalidDataException("Invalid chat channel.");
+        return new MatchChat(player, text) { Name = name, AlliesOnly = channel == 1 };
     });
 }

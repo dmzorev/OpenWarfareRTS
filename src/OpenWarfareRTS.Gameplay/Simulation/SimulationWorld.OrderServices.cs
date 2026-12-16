@@ -22,6 +22,7 @@ public sealed partial class SimulationWorld : IOrderActors, IOrderMovement, IOrd
     UnitDefinition IOrderActors.TypeOf(Entity actor) => TypeOf(actor);
     bool IOrderActors.IsOnMap(Entity entity) => IsOnMap(entity);
     long IOrderActors.ActorDistanceSquared(Entity actor, Entity target) => ActorDistanceSquared(actor, target);
+    void IOrderActors.EmitCustom<T>(SimulationEvent<T> channel, EntityId source, T payload) => EmitCustom(channel, source, payload);
     void IOrderActors.Emit(WorldEvent value) => EmitEvent(value);
 
     bool IOrderMovement.SetTarget(int index, WorldPosition position, bool requireMove, bool preservePursuitRoute, bool keepGroupSlot) =>

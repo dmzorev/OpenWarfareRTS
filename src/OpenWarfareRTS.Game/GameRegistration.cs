@@ -113,7 +113,7 @@ public sealed record MatchRule(string Module, int Version, string Operation, str
 }
 
 /// <summary>Only valid during the owning module's Register call. The last decorator is outermost.</summary>
-public sealed class GameRegistration
+public sealed partial class GameRegistration
 {
     private readonly string _id;
     private readonly int _version;
@@ -226,6 +226,7 @@ internal sealed class ExtensionBuilder
     internal readonly Slot<Func<BotContext, ISkirmishPlanner>> Bots = new();
 
     internal UnitTraitRegistry? UnitTraits;
+    internal readonly PresentationBuilder Presentation = new();
     internal readonly UnitBehaviors Behaviors = new();
     internal readonly DeclarationBuilder Declarations = new();
 
@@ -248,10 +249,10 @@ internal sealed class ExtensionBuilder
         ProductionRateRule? policy = production.Length == 0 ? null : new(
             MatchRule.Fingerprint(production), 1,
             low => low ? rate.LowPower : rate.Powered);
-        return new(Presets, simulation, rules.ToArray(), policy, factory, declarations, Behaviors);
+        return new(Presets, simulation, rules.ToArray(), policy, factory, declarations, Behaviors, Presentation.Build(Behaviors.Events));
     }
 }
 
 internal sealed record GameExtensions(IReadOnlyDictionary<string, Delegate> Presets, MatchRule[] SimulationRules,
     MatchRule[] Rules, ProductionRateRule? Production, Func<BotContext, ISkirmishPlanner> CreateBot,
-    GameDeclarations Declarations, UnitBehaviors Behaviors);
+    GameDeclarations Declarations, UnitBehaviors Behaviors, MatchPresentation Presentation);

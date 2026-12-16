@@ -56,6 +56,9 @@ using var recorder = new LocalReplayRecorder("match.journal", document.Describe(
     options.Seats.Select(s => s.Controller).ToArray());
 using var session = new SimulationSession(() => match.CreateWorld(), startPaused: true,
     validateTurn: recorder.ValidateTurn, observeTick: recorder.ObserveTick);
+using var input = new ActionInput(match);
+var button = match.Actions.ForType(0).Single();
+session.SubmitForPlayer(1, input.Begin(1, button, new([new(1)]))!.Value);
 session.Submit(CommandKind.Move, new(4608, 1536), new(1));
 for (int i = 0; i < 8; i++) session.StepOnce();
 if (!SpinWait.SpinUntil(() =>
@@ -64,17 +67,29 @@ if (!SpinWait.SpinUntil(() =>
         return frame?.Tick == 8 || session.Completion.IsCompleted;
     }, TimeSpan.FromSeconds(10))) throw new TimeoutException();
 if (session.Completion.IsCompleted) await session.Completion;
+using (var frame = session.Frames.AcquireLatest(1)!)
+{
+    if (!frame.TryGetTraitView(PowerModule.Level, new(1), out var level) || level != 17 ||
+        frame.TraitViews(PowerModule.Level).Length != 1)
+        throw new InvalidDataException("Incorrect signal projection.");
+}
+var activated = 0;
+while (session.TryReadEvent(out var e))
+    if (e.TryGet(PowerModule.Activated, out var initial) && initial == 1 && e.ForViewer(2) == null) activated++;
+if (activated != 1) throw new InvalidDataException("Expected one private activation.");
 var recorded = recorder.Complete();
 var fresh = Build();
 using var journal = File.OpenRead("match.journal");
 var replay = StarJournal.Replay(journal, info =>
     MatchDocument.ReadReplay(info, fresh.ContentFingerprint).Bind(fresh, fresh.LoadDefaultMatch()).CreateWorld());
-if (replay != recorded || replay.Tick != 8 || session.GetCommandLog().Length != 1)
+if (replay != recorded || replay.Tick != 8 || session.GetCommandLog().Length != 2)
     throw new InvalidDataException("Local match and replay diverged.");
 Console.WriteLine($"PASS isolated package match and replay {replay.StateHash}");
 
 internal sealed class PowerModule : IGameModule
 {
+    internal static readonly SimulationEvent<int> Activated = new("signal.activated");
+    internal static readonly TraitView<int> Level = new("signal.level");
     public string Id => "example.power";
     public int RulesVersion => 1;
     public void Register(GameRegistration game)
@@ -82,6 +97,11 @@ internal sealed class PowerModule : IGameModule
         game.DecorateProductionRate(rate => rate with { LowPower = ProductionRate.Paused });
         game.AddUnitTrait<CounterOptions>("Signal", static (_, options) => () => new Signal(options.Increment),
             GameplayPhase.AfterMovement, requires: ["Movement"]);
+        game.AddEvent(Activated);
+        game.AddTraitView<Signal, int>(Level, "Signal", static (signal, _, _) => signal.Value);
+        game.AddUnitAction<Signal>("signal.activate", "Signal", UnitActionTarget.None,
+            static (signal, actor) => { signal.Activate(); actor.Emit(Activated, signal.Value); return true; });
+        game.AddActionButton(new("signal.activate", "Activate", null, "J", ""));
         game.AddMechanic<CounterOptions>("Counter", GameplayPhase.AfterMovement | GameplayPhase.EndOfTick,
             static (context, options) => new Counter(options.Increment,
                 context.Placement.InitialActors.First().Actor));
@@ -95,6 +115,7 @@ internal sealed class PowerModule : IGameModule
     private sealed class Signal(int increment) : IUnitTrait
     {
         public int Value { get; private set; }
+        public void Activate() => Value = 1;
         public void Advance(UnitActor self, GameplayTick tick) => Value += increment;
         public void WriteState(BinaryWriter writer) => writer.Write(Value);
         public void ReadState(BinaryReader reader) => Value = reader.ReadInt32();
@@ -105,7 +126,7 @@ internal sealed class PowerModule : IGameModule
         private int _total;
         public void Advance(GameplayTick tick)
         {
-            if (!tick.TryGetTrait<Signal>(actor, "Signal", out var signal) || signal.Value != tick.Tick * 2)
+            if (!tick.TryGetTrait<Signal>(actor, "Signal", out var signal) || signal.Value != 1 + tick.Tick * 2)
                 throw new InvalidDataException("Unit trait did not run before the world mechanic.");
             _total += tick.Phase == GameplayPhase.AfterMovement ? 2 : increment;
             if (tick.Phase == GameplayPhase.EndOfTick && _total != tick.Tick * 5)

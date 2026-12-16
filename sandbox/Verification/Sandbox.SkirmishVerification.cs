@@ -14,6 +14,93 @@ public partial class Sandbox
     private int _skirmishCheck;
     private long _skirmishBlueCredits, _skirmishRedCredits;
     private long _skirmishRallyTick;
+    private void VerifyEventLog(FrameExchange.FrameLease frame)
+    {
+        var log = _eventLog!;
+        var start = _camera!.Position;
+        var building = frame.Poses.ToArray().First(p => p.Presentation.Owner == 1 && _catalog!.Units[p.UnitType].Footprint != null);
+        var truck = frame.Poses.ToArray().Single(p => p.Id == MinimapTruck);
+        var attack = new WorldEvent(1, WorldEventKind.Damaged, building.Id, building.Current, building.UnitType, Owner: 1);
+        void Record(WorldEvent e) => log.Accept(e, 1, _catalog!, frame.TickRate);
+        Button Row(int index) => (Button)FindChild($"MatchEvent{index}", owned: false);
+        void ExpectCenter(WorldPosition point)
+        {
+            var center = GroundPoint(Playfield().GetCenter())!.Value;
+            CheckSkirmish(new Vector2(center.X, center.Z).DistanceTo(new Vector2(point.X, point.Y) / WorldPosition.UnitsPerCell) < 0.01f,
+                "Event did not focus the camera on its ground position.");
+        }
+        var audio = (AudioStreamPlayer)FindChild("MatchAnnouncement", owned: false);
+        var radar = (Control)FindChild("AttackAlerts", owned: false);
+        Record(attack with { Owner = 2 });
+        log.Update(1, frame.TickRate);
+        CheckSkirmish(!radar.Visible && audio.Stream == null, "Enemy damage leaked into match alerts.");
+        CheckSkirmish(!log.JumpBack(), "Enemy damage leaked into the local log.");
+        Record(attack);
+        Record(attack with { Tick = 2 });
+        Record(new(3, WorldEventKind.Damaged, truck.Id, truck.Current, truck.UnitType, Owner: 1));
+        log.Update(3, frame.TickRate);
+        CheckSkirmish(Row(0).Text.Contains("войска") && Row(1).Text.Contains("база") && !Row(2).Visible,
+            "The log must distinguish base and unit alerts and combine repeated hits.");
+        using var key = new InputEventKey { Keycode = Key.Space, Pressed = true };
+        HandleRtsKey(key, Key.Space); ExpectCenter(truck.Current);
+        HandleRtsKey(key, Key.Space); ExpectCenter(building.Current);
+        HandleRtsKey(key, Key.Space); ExpectCenter(truck.Current);
+        Row(1).EmitSignal(BaseButton.SignalName.Pressed); ExpectCenter(building.Current);
+        CheckSkirmish(radar.Visible && audio.Playing && audio.Stream?.ResourceName == "BaseAttack", "Base attack alerts missing.");
+        GD.Print($"OPENRTS_ANNOUNCEMENT: {audio.Stream?.ResourceName} {audio.Stream?.GetLength():F2}s");
+        log.Ping("Ally", truck.Current);
+        ulong now = Time.GetTicksMsec();
+        log.Advance(now + 4100);
+        CheckSkirmish(audio.Playing && audio.Stream?.ResourceName == "BaseAttack", "Ping interrupted a playing announcement after cooldown.");
+        audio.Stop();
+        log.Advance(now + 4200);
+        CheckSkirmish(audio.Playing && audio.Stream?.ResourceName == "Ping", "Pending ping did not follow the announcement.");
+        log.Advance(now + 5100);
+        CheckSkirmish(!radar.Visible, "Attack highlight outlived its five-second window.");
+        log.Clear();
+        var loss = new WorldEvent(1, WorldEventKind.Destroyed, truck.Id, truck.Current, truck.UnitType, Owner: 1);
+        for (int i = 0; i < 100; i++)
+            Record(loss with { Entity = new((uint)(i + 1)), Position = new(truck.Current.X + i % 10 * 512, truck.Current.Y + i / 10 * 512) });
+        log.Update(1, frame.TickRate);
+        CheckSkirmish(Row(0).Text.EndsWith("×100") && !Row(1).Visible && audio.Playing && audio.Stream?.ResourceName == "UnitLost",
+            "A hundred nearby casualties should produce one counted row and one announcement.");
+        audio.Stop();
+        log.Advance(Time.GetTicksMsec() + 4100);
+        CheckSkirmish(!audio.Playing, "Duplicate announcements were queued.");
+        log.Clear();
+        using var config = new ConfigFile();
+        config.SetValue("alerts", "event_seconds", 2);
+        config.SetValue("alerts", "sound_seconds", 1);
+        _alerts.Load(config);
+        Record(loss);
+        log.Update(1, frame.TickRate);
+        audio.Stop();
+        Record(loss with { Tick = 2 * frame.TickRate });
+        Record(loss with { Tick = 2 * frame.TickRate, Position = new(truck.Current.X + 12 * 1024, truck.Current.Y) });
+        Record(loss with { Tick = 2 * frame.TickRate + 1 });
+        log.Update(2 * frame.TickRate + 1, frame.TickRate);
+        CheckSkirmish(Row(2).Text.EndsWith("×2") && !Row(3).Visible && !audio.Playing, "Spatial, time or sound interval failed.");
+        log.Advance(Time.GetTicksMsec() + 1100);
+        CheckSkirmish(audio.Playing, "New local sound interval was not applied.");
+        log.Clear();
+        config.SetValue("alerts", "sound_seconds", 0);
+        _alerts.Load(config);
+        Record(attack);
+        log.Update(1, frame.TickRate);
+        CheckSkirmish(!audio.Playing && radar.Visible && Row(0).Visible, "Mute affected visual notifications.");
+        config.Clear();
+        _alerts.Load(config);
+        log.Clear();
+        for (int i = 0; i < 35; i++) log.Ping($"Ally{i}", new(20480 + i * 1024, 10240));
+        HandleRtsKey(key, Key.Space); ExpectCenter(new(20480 + 34 * 1024, 10240));
+        for (int i = 0; i < 31; i++) HandleRtsKey(key, Key.Space);
+        CheckSkirmish(Row(3).Text.EndsWith("Ally3"), "History did not navigate to the oldest retained ping.");
+        log.Clear();
+        CheckSkirmish(!log.JumpBack() && !Row(0).IsVisibleInTree(), "Event log survived a reset.");
+        _camera.Position = start;
+        GD.Print("OPENRTS_EVENT_LOG:passed");
+    }
+
     private void VerifySkirmish(FrameExchange.FrameLease frame)
     {
         if (_skirmishCheck >= 11) { VerifyQuickSelector(frame); return; }
@@ -62,7 +149,8 @@ public partial class Sandbox
                 return;
             }
             CheckSkirmish(tile.Button.Disabled && frame.AbilityCooldowns.Length == 2 &&
-                tile.Badge.Text == $"{(frame.AbilityCooldowns[0].ReadyTick - frame.Tick) / (double)frame.TickRate:0.0}с",
+                tile.Badge.Text == ((frame.AbilityCooldowns[0].ReadyTick - frame.Tick) / (double)frame.TickRate)
+                    .ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("ru")) + "с",
                 "Global HUD did not display the shortest remaining cooldown");
             SpawnSelectorBuilding("barracks", 10, 8);
             SpawnSelectorBuilding("barracks", 26, 8);
@@ -80,6 +168,7 @@ public partial class Sandbox
             var players = frame.Players.ToArray();
             _skirmishBlueCredits = players.Single(p => p.Id == 1).Credits;
             _skirmishRedCredits = players.Single(p => p.Id == 2).Credits;
+            VerifyEventLog(frame);
             VerifyRallyProjection();
             string emptyTruck = _manifest.Settings.Presentation.Camera == OpenWarfareRTS.Content.GameCamera.Isometric
                 ? "Sprite_military-truck-cargo-empty" : "Sprite_supply-truck-empty";
@@ -369,6 +458,9 @@ public partial class Sandbox
 
         if (isometric) Click(Vector2.One, MouseButton.Right);
         Click(map * MinimapThirdMove, modifier: KeyModifierMask.MaskAlt);
+        CheckSkirmish(((Button)FindChild("MatchEvent0", owned: false)).Text.Contains("Ваша метка"),
+            "Alt+left click on the minimap did not register a local event.");
+        Click(map * MinimapThirdMove, MouseButton.Right, KeyModifierMask.MaskAlt);
         Click(map * MinimapMove, modifier: KeyModifierMask.MaskMeta);
         Click(map * MinimapMove, modifier: KeyModifierMask.MaskCtrl);
         Click(map * MinimapQueuedMove, modifier: KeyModifierMask.MaskShift);

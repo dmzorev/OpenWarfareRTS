@@ -134,6 +134,7 @@ MainTest("canonical codec, large selection, all supported intents, unsupported f
             Recipients: new EntitySet(Enumerable.Range(1, 10000).Select(n => new EntityId((uint)n))), Queued: true);
         if (kind == CommandKind.SetStance)
             c = SimulationSession.StanceCommand(c.Recipients!, UnitStance.ReturnFire).WithStamp(2, 1, 1);
+        if (kind == CommandKind.Custom) c = c with { Action = "example.order", TargetEntity = default };
         if (kind == CommandKind.Patrol) c = c with { TargetEntity = default };
         if (kind == CommandKind.AttackContact) c = c with { TargetEntity = default, ContactId = 123 };
         var b = Wire.Batch(id, 1, 2, [c]); var decoded = Wire.ReadBatch(b);
@@ -145,6 +146,18 @@ MainTest("canonical codec, large selection, all supported intents, unsupported f
     Reject(() => Wire.Batch(id, 1, 2, [new WorldCommand(2, 1, 1, CommandKind.CaptureTarget, TargetEntity: new(2)) { ContactId = 123 }]));
     Reject(() => Wire.ReadBatch([3]));
     var valid = Batch(2).Item2; Reject(() => Wire.ReadBatch(valid.Concat(new byte[] { 0 }).ToArray()));
+});
+MainTest("Custom unit actions carry only a named intent and canonical recipients", () =>
+{
+    var match = Guid.NewGuid();
+    var order = SimulationSession.ToCommand(new(UnitActionKind.Custom, new([new(7), new(1)]),
+        new(400, 900), Queued: true, Action: "test.wait")).WithStamp(5, 1, 1);
+    var copy = Wire.ReadBatch(Wire.Batch(match, 1, 5, [order])).Commands.Single();
+    Check(copy.Kind == CommandKind.Custom && copy.Action == "test.wait" && copy.Queued &&
+        copy.Position == order.Position && copy.Recipients!.Ids.SequenceEqual(order.Recipients!.Ids));
+    foreach (var bad in new[] { order with { Entity = new(7) }, order with { Amount = 2 }, order with { Action = null },
+        order with { Action = "bad id" }, order with { TargetEntity = new(4) }, order with { Repeat = true } })
+        Reject(() => Wire.Batch(match, 1, 5, [bad]));
 });
 MainTest("Patrol wire preserves waypoint order, recipients and the Shift append flag", () => {
     var match = Guid.NewGuid();

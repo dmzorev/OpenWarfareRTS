@@ -14,8 +14,8 @@ internal sealed class OrderLines
 {
     internal static readonly OrderLineStyle[] Styles =
         [OrderLineStyle.Off, OrderLineStyle.Simple, OrderLineStyle.Dashed, OrderLineStyle.Flat, OrderLineStyle.Transparent];
-    internal static readonly string[] Labels =
-        ["Отключена", "Простая стрелка", "Пунктирная стрелка", "Плоская стрелка", "Прозрачная стрелка"];
+    internal static string[] Labels =>
+        [Loc.Text("settings.off"), Loc.Text("settings.simple-arrow"), Loc.Text("settings.dashed-arrow"), Loc.Text("settings.flat-arrow"), Loc.Text("settings.translucent-arrow")];
 
     public static OrderLineStyle ReadStyle(int value) => Enum.IsDefined((OrderLineStyle)value)
         ? (OrderLineStyle)value : OrderLineStyle.Dashed;

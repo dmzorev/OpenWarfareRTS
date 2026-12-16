@@ -45,7 +45,7 @@ public partial class Sandbox
     private string? _networkVerifyMapPath, _networkVerifyMapId;
     private int _networkVerifyPort = 17771;
     private double _networkVerifyElapsed;
-    private bool _lobbyChatSent;
+    private bool _lobbyChatSent, _mapPingSent;
     private long _verifiedRosterRevision;
     private bool VerifyLobbyNames(OpenWarfareRTS.Network.StarSession network)
     {
@@ -69,9 +69,12 @@ public partial class Sandbox
     }
 
     private long _choiceRevision = -1;
+    private ulong _choiceSentAt;
     private bool VerifyGuestChoices(OpenWarfareRTS.Network.StarSession network)
     {
-        if (_choiceRevision == network.State.Revision) return false;
+        // A settings frame can arrive before the matching revision. Retry only a still-unmet choice.
+        long revision = network.State.Revision;
+        if (_choiceRevision == revision && Time.GetTicksMsec() - _choiceSentAt < 1000) return false;
         OptionButton Field(string name) => (OptionButton)_matchSetup!.FindChild(name, owned: false);
         foreach (var field in new[] { "Faction", "Team", "Color", "Start" })
             CheckSkirmish(Field(field + "1").Disabled && !Field(field + "2").Disabled, "Guest permissions for " + field);
@@ -79,7 +82,9 @@ public partial class Sandbox
         {
             var option = Field(name);
             if (option.Selected == value) continue;
-            _choiceRevision = network.State.Revision;
+            _choiceRevision = revision;
+            _choiceSentAt = Time.GetTicksMsec();
+            GD.Print($"OPENRTS_LOBBY_CHOICE:{name}={value} revision {revision}");
             if (name == "Start2")
             {
                 var preview = (MatchSetupPreview)_matchSetup!.FindChild("SelectedMap", owned: false);
@@ -129,6 +134,7 @@ public partial class Sandbox
             if (_networkVerifyRole == "host")
             {
                 ((Button)_matchSetup.FindChild("CreateGame", owned: false)).EmitSignal(Button.SignalName.Pressed);
+                Choose("Team1", 2);
                 ((LineEdit)_matchSetup.FindChild("CreatePassword", owned: false)).Text = "verify-lan";
                 ((Button)_matchSetup.FindChild("ConfirmCreate", owned: false)).EmitSignal(Button.SignalName.Pressed);
             }
@@ -202,6 +208,26 @@ public partial class Sandbox
         }
         catch (Exception error) { GD.PushError(error.ToString()); GetTree().Quit(1); }
     }
+    private void VerifyMatchChat(string text, bool allies = false)
+    {
+        void Press(Key code, bool shift = false)
+        {
+            using var key = new InputEventKey { Keycode = code, Pressed = true, ShiftPressed = shift };
+            GetViewport().PushInput(key, true);
+            key.Pressed = false;
+            GetViewport().PushInput(key, true);
+        }
+        var input = (LineEdit)FindChild("MatchChatInput", owned: false);
+        Press(Key.Enter);
+        CheckSkirmish(input.HasFocus() && !_matchMenu!.Visible, "Enter did not open match chat.");
+        Press(Key.Escape);
+        CheckSkirmish(!input.IsVisibleInTree() && !_matchMenu!.Visible, "Esc did not cancel match chat.");
+        Press(Key.Enter, shift: allies);
+        input.Text = text;
+        Press(Key.Enter);
+        CheckSkirmish(!input.IsVisibleInTree(), "Chat submission failed.");
+    }
+
     private void VerifyNetworkFrame(FrameExchange.FrameLease frame)
     {
         if (!_verifyNetwork) return;
@@ -229,11 +255,34 @@ public partial class Sandbox
             // Exercise the real panel with the local base selected.
             _selected = actor.Id; RefreshSelection(); UpdateCommandPanel(frame);
             _networkVerifyIssued = true;
+            if (_networkVerifyLan != null) VerifyMatchChat(network.IsHost ? "К мосту" : "На месте", network.IsHost);
             GD.Print($"OPENRTS_NETWORK_INPUT:{network.Player}");
             }
         }
         if (!_networkVerifyMenu && frame.Tick >= _networkInputTick + 4)
         {
+            if (_networkVerifyLan != null)
+            {
+                string messages = ((Label)FindChild("MatchMessages", owned: false)).Text;
+                if (!messages.Contains("[Союзники] Север: К мосту") || !messages.Contains("Юг: На месте")) return;
+                if (network.IsHost && !_mapPingSent)
+                {
+                    using var click = new InputEventMouseButton { ButtonIndex = MouseButton.Left, AltPressed = true,
+                        Pressed = true, Position = _minimap!.Size / 2 };
+                    _minimap._GuiInput(click);
+                    _mapPingSent = true;
+                }
+                var sound = (AudioStreamPlayer)FindChild("MatchAnnouncement", owned: false);
+                if (sound.Stream == null) return;
+                CheckSkirmish(sound.Stream.GetLength() > 0.25 &&
+                    ((Control)FindChild("WorldPings", owned: false)).Visible &&
+                    ((Control)FindChild("MinimapPings", owned: false)).Visible, "Missing allied ping on map or minimap.");
+                var row = (Button)FindChild("MatchEvent0", owned: false);
+                CheckSkirmish(row.IsVisibleInTree() && row.Text.Contains(network.IsHost ? "Ваша метка" : "Метка союзника · Север"),
+                    "Map ping missing from event history.");
+                GD.Print("OPENRTS_MAP_PING:passed");
+                GD.Print("OPENRTS_MATCH_CHAT:passed");
+            }
             ToggleMatchMenu(); _networkVerifyMenu = true; _networkMenuTick = frame.Tick;
         }
         if (_networkVerifyMenu && _matchMenu!.Visible && frame.Tick >= _networkMenuTick + 4)
@@ -272,7 +321,7 @@ public partial class Sandbox
             if (!network.IsHost && _networkReconnectAttempted && !_networkReconnectConfirmed && network.ResumeCredential?.Epoch > 1 &&
                 network.State.Phase == OpenWarfareRTS.Network.MatchPhase.Playing && frame.Tick > network.State.Tick)
             {
-                _networkReconnectConfirmed = true; network.SendChat("verify-rejoined");
+                _networkReconnectConfirmed = true; VerifyMatchChat("verify-rejoined");
                 GD.Print("OPENRTS_NETWORK_REJOIN:" + network.ResumeCredential.Epoch);
             }
             if (_networkReconnectConfirmed && _networkRejoinedTick < 0) _networkRejoinedTick = frame.Tick;

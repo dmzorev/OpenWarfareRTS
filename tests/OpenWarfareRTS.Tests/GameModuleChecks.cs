@@ -38,6 +38,16 @@ internal static partial class GameModuleChecks
         test("Game modules: per-actor trait lifecycle, phase membership and replacement", TraitLifecycle);
         test("Game modules: unit trait hash, restore, ownership and compatibility", TraitRecovery);
         test("Game modules: passive unit trait, layout identity and actor byte budget", PassiveTraits);
+        test("Game modules: custom orders, action readiness, activation and queue snapshots", ActionQueue);
+        test("Game modules: action authority, presentation identity and validation", ActionAuthority);
+        test("Game modules: custom action visibility and mixed ownership", ActionVisibility);
+        test("Game modules: input state, cursor, selection, queue and compatibility", InputModes);
+        test("Game modules: input registration and binding validation", InputRegistration);
+        test("Game modules: typed events, fog and trait views", OutputVisibility);
+        test("Game modules: health-only sensor hides events and trait views", OutputSensors);
+        test("Game modules: outputs, pinned frames and independent session delivery", OutputDelivery);
+        test("Game modules: output validation, projection identity and recovery", OutputRecovery);
+        test("Game modules: widget and effect registration, ordering and local identity", Presentation);
         test("Game modules: planner lifecycle, authority, playback and handover", Bots);
     }
 

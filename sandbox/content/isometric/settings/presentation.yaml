@@ -1,3 +1,5 @@
 Presentation:
+  EventIntervalSeconds: 8
+  SoundIntervalSeconds: 4
   Renderer: Godot3D
   Camera: Isometric

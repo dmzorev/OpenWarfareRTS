@@ -46,6 +46,8 @@ public sealed class SimulationSession : SimulationSession<SimulationWorld, World
 
     protected override void ValidateInput(WorldCommand command)
     {
+        if (command.Kind == CommandKind.Custom && !command.IsValidCustomAction())
+            throw new ArgumentException("Invalid custom action.", nameof(command));
         if (!Enum.IsDefined(command.Kind)) throw new ArgumentOutOfRangeException("kind");
     }
 
@@ -86,12 +88,16 @@ public sealed class SimulationSession : SimulationSession<SimulationWorld, World
             UnitActionKind.UnloadAt => CommandKind.UnloadAt,
             UnitActionKind.Build => CommandKind.BuildSite,
             UnitActionKind.Capture => CommandKind.CaptureTarget,
+            UnitActionKind.Custom => CommandKind.Custom,
             UnitActionKind.Ability => CommandKind.UseAbility,
             UnitActionKind.Stop => CommandKind.Stop,
             UnitActionKind.HoldPosition => CommandKind.HoldPosition,
             _ => throw new ArgumentOutOfRangeException(nameof(action))
         };
         if (kind == CommandKind.UseAbility && string.IsNullOrWhiteSpace(action.Action)) throw new ArgumentException("An ability action requires its registered ID.", nameof(action));
-        return new(0, 0, 0, kind, action.Recipients.Ids[0], action.Position, TargetEntity: action.Target, Recipients: action.Recipients, Queued: action.Queued, Action: action.Action);
+        var command = new WorldCommand(0, 0, 0, kind, action.Recipients.Ids[0], action.Position, TargetEntity: action.Target, Recipients: action.Recipients, Queued: action.Queued, Action: action.Action);
+        if (kind == CommandKind.Custom && !command.IsValidCustomAction())
+            throw new ArgumentException("Invalid custom action.", nameof(action));
+        return command;
     }
 }

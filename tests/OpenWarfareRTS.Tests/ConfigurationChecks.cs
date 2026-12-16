@@ -26,6 +26,76 @@ internal static class ConfigurationChecks
                 ExpectContent(() => GameManifest.Load(Path.Combine(root, "game.yaml")).LoadUnits(), "rules/z/duplicate.yaml");
             });
         });
+        test("Localization: first launch uses supported OS languages and respects stored choices", () =>
+        {
+            string[] languages = ["ru", "en"];
+            foreach (string? system in new string?[] { null, "", "de", "C", "en" })
+                Check(LocalizedText.SelectLanguage(null, system, languages) == "en", "Expected English for " + system);
+            Check(LocalizedText.SelectLanguage("", "ru", languages) == "ru", "Russian system language ignored");
+            Check(LocalizedText.SelectLanguage("en", "ru", languages) == "en" &&
+                LocalizedText.SelectLanguage("ru", "en", languages) == "ru", "Saved choice lost");
+            Check(LocalizedText.SelectLanguage("fr", "ru", languages) == "en", "Unsupported preference");
+            Check(LocalizedText.SelectLanguage(null, "de", ["de", "en"]) == "de", "Available languages must come from the pack");
+        });
+        test("Localization: split files, format ordering, cultures and fallback", () =>
+        {
+            var text = new LocalizedText("en");
+            text.AddLayer([new("menu.yaml", "title: Меню"), new("events.yaml", "alert: '{0} · {1:0.0}'")]);
+            text.AddLayer([new("english/events.yaml", "alert: '{1:0.0} · {0}'")]);
+            Check(text.Format("alert", "Name {0}", 2.5) == "2.5 · Name {0}", "Reordering, precision or recursive substitution");
+            Check(text.Text("title") == "Меню" && text.Text("custom-name") == "custom-name", "Missing translation fallback");
+            var ru = new LocalizedText("ru");
+            ru.AddLayer([new("time.yaml", "seconds: '{0:0.0} с'")]);
+            Check(ru.Format("seconds", 2.5) == "2,5 с", "The locale must control numeric formatting");
+            foreach (string invalid in new[] { "alert: '{0}'", "alert: '{1} {2}'", "alert: '{0'", "x: a\nx: b" })
+            {
+                try { text.AddLayer([new("invalid.yaml", invalid)]); }
+                catch (InvalidDataException e) when (e.Message.Contains("invalid.yaml")) { continue; }
+                throw new InvalidOperationException("Bad localization accepted: " + invalid);
+            }
+            try { text.AddLayer([new("one.yaml", "same: a"), new("two.yaml", "same: b")]); }
+            catch (InvalidDataException e) when (e.Message.Contains("one.yaml") && e.Message.Contains("two.yaml")) { return; }
+            throw new InvalidOperationException("Duplicate localization key across files");
+        });
+        test("Localization: English fills missing entries across shared and game packs", () =>
+        {
+            var text = LocalizedText.Load("ru",
+                locale => [new("settings.yaml", locale == "en" ? "title: Menu\nback: Back" : "title: Меню")],
+                locale => locale == "en" ? [new("game.yaml", "title: Game\nalert: 'Lost {0}'")] : []);
+            Check(text.Text("title") == "Меню" && text.Text("back") == "Back" &&
+                text.Format("alert", 4) == "Lost 4", "English must only fill in missing translations");
+        });
+        test("Localization: shared and sandbox packs cover both languages", () =>
+        {
+            var common = ContentFiles.FromDirectory("src/OpenWarfareRTS.Godot/Localization");
+            var game = ContentFiles.FromDirectory("sandbox/content/localization");
+            LocalizedText Load(string language) => LocalizedText.Load(language,
+                locale => common.Expand([locale]), locale => game.Expand([locale]));
+            var catalog = Load("en");
+            Check(Load("ru").Text("Долина") == "Долина", "Russian content names need explicit translations");
+            var keys = new HashSet<string>();
+            foreach (string root in new[] { "src/OpenWarfareRTS.Godot/Localization", "sandbox/content/localization" })
+            {
+                var files = ContentFiles.FromDirectory(root);
+                var ru = files.Expand(["ru"]);
+                var en = files.Expand(["en"]);
+                static IEnumerable<string> Keys(ContentSource file) => LocalizedText.ReadMap<string>(file).Keys;
+                Check(!ru.SelectMany(Keys).Except(en.SelectMany(Keys)).Any(), "Missing English strings in " + root);
+                keys.UnionWith(en.SelectMany(Keys));
+            }
+            Check(catalog.Text("Долина") == "Valley" && catalog.Text("events.unit-lost") == "Unit lost", "Untranslated content");
+            Check(keys.Contains("settings.language"), "Missing language choice");
+            var voices = LocalizedText.ReadMap<Announcer>(ContentFiles.FromDirectory("sandbox/content").Read("audio/announcers.yaml"));
+            Check(voices["ru"].Clips["Attack"] != voices["en"].Clips["Attack"], "Voice paths must be independent");
+        });
+        test("Configuration: match alert intervals have bounded presentation defaults", () =>
+        {
+            Check(GameSettings.Load([]).Presentation is { EventIntervalSeconds: 8, SoundIntervalSeconds: 4 }, "Alert defaults");
+            var custom = GameSettings.Load([new("alerts.yaml", "Presentation: {EventIntervalSeconds: 12, SoundIntervalSeconds: 0}")]);
+            Check(custom.Presentation is { EventIntervalSeconds: 12, SoundIntervalSeconds: 0 }, "Alert overrides or mute");
+            foreach (var invalid in new[] { "EventIntervalSeconds: 0", "SoundIntervalSeconds: -1", "EventIntervalSeconds: 61", "SoundIntervalSeconds: 61" })
+                ExpectContent(() => GameSettings.Load([new("alerts.yaml", $"Presentation: {{{invalid}}}")]), "alerts.yaml:");
+        });
         test("Configuration: virtual filesystem enumeration order does not affect expansion", () =>
         {
             var files = new ContentFiles(path => path, path => path switch

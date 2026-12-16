@@ -123,7 +123,7 @@ public sealed partial class SimulationWorld
             _unitTraits?.BeginRestore();
             _motion?.Clear(0); _combatIndex?.Clear(0); _airIndex?.Clear(0);
             _capture?.BeginSnapshotRestore();
-            _footprints.Clear(); _supplyMines.Clear(); _containerSources.Clear(); _supplyDepots.Clear(); _upgradeProjects.Clear();
+            _footprints.Clear(); _supplyMines.Clear(); _containerSources.Clear(); _supplyDepots.Clear(); _laneDepots.Clear(); _upgradeProjects.Clear();
             _ammoPolicies.Clear(); _ammoSuppliers.Clear(); _policyOrder = _supplierOrder = null;
             _aircraft.Clear(); _airbases.Clear(); _flightOrder = null;
             _escorts.Clear(); _droneControllers.Clear(); _escortsNeedDeployment = false;
@@ -189,6 +189,12 @@ public sealed partial class SimulationWorld
                     throw new InvalidDataException("Invalid ammo service state.");
             }
             a.Component<TruckState>(entity); a.Component<MineState>(entity); a.Component<UpgradeState>(entity);
+            if (entity.Has<LaneState>())
+            {
+                a.Component<LaneState>(entity);
+                var lane = entity.Get<LaneState>();
+                if (!lane.Valid(Tick)) throw new InvalidDataException("Invalid drive-through lane.");
+            }
             if (entity.Has<ContainerState>())
             {
                 a.Component<ContainerState>(entity);
@@ -361,6 +367,7 @@ public sealed partial class SimulationWorld
         if (serviceResume) flight = [.. flight, "ServiceResume"];
         a.LayoutOmitting<FlightState>(new[] { "ServiceResume" }.Except(flight).ToArray(), flight);
         a.Layout<TruckState>("Automatic", "Returning", "Mine", "Depot", "Station", "Cargo", "Arrival"); a.Layout<MineState>("Remaining");
+        a.Layout<LaneState>("Active", "Direction", "Admitted", "LastTruck", "Started", "LastDirection");
         a.Layout<ContainerState>("Production", "Loader", "Loading", "Expires");
         a.Layout<UpgradeState>("Completed", "Project", "Work", "Support", "Payer");
         a.Layout<ProjectileDeparture>("Tick", "Source", "Origin", "BodyFacing", "MountFacing");

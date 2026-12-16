@@ -8,7 +8,7 @@
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="OpenWarfareRTS.Godot" Version="0.1.0-preview.10" />
+  <PackageReference Include="OpenWarfareRTS.Godot" Version="0.1.0-preview.14" />
 </ItemGroup>
 ```
 
@@ -21,7 +21,7 @@ NuGet сам подключит [файл сборки](OpenWarfareRTS.Godot.tar
 <Import Project="$(OpenWarfareRoot)/src/OpenWarfareRTS.Godot/OpenWarfareRTS.Godot.targets" />
 ```
 
-В OpenWarfareSDK3D и HyperverseFrontierWarfare уже настроены оба варианта. По умолчанию используется соседний checkout движка. Для перехода на пакеты задайте в окружении `OpenWarfareVersion=0.1.0-preview.10` и `RestoreAdditionalProjectSources` с абсолютным путём к каталогу пакетов. При повторной упаковке той же версии используйте новый каталог `NUGET_PACKAGES`, чтобы NuGet не взял предыдущую сборку. Скрипты сверки с headless в обоих проектах требуют исходников CLI.
+В OpenWarfareSDK3D и HyperverseFrontierWarfare уже настроены оба варианта. По умолчанию используется соседний checkout движка. Для перехода на пакеты задайте в окружении `OpenWarfareVersion=0.1.0-preview.14` и `RestoreAdditionalProjectSources` с абсолютным путём к каталогу пакетов. При повторной упаковке той же версии используйте новый каталог `NUGET_PACKAGES`, чтобы NuGet не взял предыдущую сборку. Скрипты сверки с headless в обоих проектах требуют исходников CLI.
 
 ## Первый матч
 
@@ -47,6 +47,96 @@ var session = match.StartLocal();
 [PlanarCamera](Runtime/PlanarCamera.cs) доступна из DLL в пространстве имён `OpenWarfareRTS.Godot.Controls`. Для плоской карты используйте `PlanarCamera.GroundPoint`, для высоты в клетках — `GodotMap.SurfaceHeight(grid, cell)`. В SDK3D выбор по лучу на склоне остаётся в Board. [ImpactMaterials](Runtime/ImpactMaterials.cs) даёт звуку и визуальным эффектам единый выбор материала поверхности.
 
 Варианты запуска, замены и обёртки планировщика и производства регистрируются в [модуле игры](../OpenWarfareRTS.Game/README.md). Настройки отображения не входят в игровой хеш.
+
+## Кнопки действий
+
+[UnitActionBar](Runtime/UnitActionBar.cs) создаёт обычные кнопки Godot для [действий модуля](../OpenWarfareRTS.Game/README.md#приказы-действия-и-кнопки). Для своего оформления передайте четвёртым аргументом фабрику `Func<ActionButtonBinding, Button>`.
+
+```csharp
+var input = new GodotActionInput(match, overlay,
+    (owner, command) => session.SubmitForPlayer(owner, command));
+var bar = new UnitActionBar(row, match.Actions, request => input.Activate(player, request));
+```
+
+Храните оба объекта в сцене матча. При смене кадра или выделения вызовите `bar.Refresh(player, selectedPoses)` и `input.Refresh(frame, player, selectedIds)` для одного наблюдения. Панель объединяет одинаковые команды и отправляет их готовым получателям владельца. Передавайте свободные клавиши в `bar.HandleKey(code, shift)`. Для нажатия кнопки Shift считывается из Godot.
+
+## Режимы ввода и курсоры
+
+[GodotActionInput](Runtime/GodotActionInput.cs) создаёт один дочерний `Control` поверх игрового поля. Он не перехватывает мышь. Зарегистрируйте в модуле оформление для кнопки с курсором `survey.pin` из [примера выбора клетки](../OpenWarfareRTS.Game/README.md#режимы-ввода-и-цели).
+
+```csharp
+game.AddCursor("survey.pin", static (canvas, choice) =>
+{
+    var color = choice.Valid ? Colors.LightGreen : Colors.OrangeRed;
+    canvas.DrawArc(Vector2.Zero, 12, 0, Mathf.Tau, 32, color, 2, true);
+});
+```
+
+Отрисовка идёт в локальных координатах относительно указателя. Адаптер сам рисует текст `choice.Hint`. Проекция на поверхность, поиск модели в кадре и приоритет HUD остаются у сцены.
+
+- Пока `input.Active`, передайте в `input.Hover(frame, player, new(point, entity), pixel, shift)` координаты указателя в области просмотра и результат попадания. Передавайте `null` для отсутствующей точки и `default` для отсутствующего объекта. Над панелями вызовите `input.HideCursor()`.
+- ЛКМ повторно определяет цель и вызывает `input.Confirm(frame, player, new(point, entity), shift)`. Обработайте клик даже при отказе. Он не должен одновременно менять выделение.
+- ПКМ, Esc, потеря фокуса и перезапуск вызывают `input.Cancel()`. При выходе из сцены вызовите `input.Dispose()`. Отключайте ввод в повторах. Если сцена скрывает системный курсор, при выходе восстановите его.
+
+В SDK3D откройте `Reinforcements.tscn`, выберите ретранслятор и нажмите V. В Hyperverse запустите `--skirmish-ai --renewable-supply`, выберите свою шахту и нажмите K.
+
+## Виджеты и визуальные эффекты
+
+Подключите `Godot`, `OpenWarfareRTS.Core`, `OpenWarfareRTS.Core.Orders`, `OpenWarfareRTS.Game` и `OpenWarfareRTS.Godot`. В `IGameModule.Register` вызовите [AddWidget и AddEffect](Runtime/PresentationExtensions.cs). В примере модуль получает канал с числом доставленных единиц и показывает всплывающее число над объектом. Масштаб сцены — одна клетка на единицу Godot.
+
+```csharp
+static readonly SimulationEvent<int> Delivered = new("ore.delivered");
+
+public void Register(GameRegistration game)
+{
+    game.AddEvent(Delivered);
+    game.AddWidget("ore.selection", static () => new Label { MouseFilter = Control.MouseFilterEnum.Ignore },
+        static (label, view) =>
+        {
+            label.Visible = !view.Selection.IsEmpty;
+            label.Text = $"Выбрано {view.Selection.Length}";
+        }, order: 10);
+
+    game.AddEffect("ore.amount", Delivered, static () => new Label3D
+        { Billboard = BaseMaterial3D.BillboardModeEnum.Enabled },
+        static (label, effect) =>
+        {
+            var p = effect.Event.Position;
+            label.Position = new Vector3(p.X, p.Elevation, p.Y) / WorldPosition.UnitsPerCell
+                + Vector3.Up * (1 + effect.Progress);
+            if (effect.Progress == 0) label.Text = $"+{effect.Value}";
+            label.Transparency = effect.Progress;
+        }, duration: 1.5, capacity: 16);
+}
+```
+
+Отправляйте `tick.Emit(Delivered, self.Id, amount)` из симуляции. Если канал уже зарегистрировал другой модуль, достаточно передать его в `AddEffect`. Также можно привязаться к встроенному событию, например `game.AddEffect("ore.spawn", WorldEventKind.Spawned, CreateMarker, UpdateMarker, duration: 1)`. У обработчика встроенного события три аргумента — узел, отфильтрованный `WorldEvent` и прогресс.
+
+### Подключение сцены
+
+Создайте один [GodotPresentation](Runtime/GodotPresentation.cs) на локальное представление матча. Передайте узел для интерфейса и узел для эффектов. Обычный `Control` сохраняет заданные координаты дочерних узлов. Контейнер Godot распределяет их в порядке `order`, затем по ID. Для дополнительных областей можно передать четвёртым аргументом словарь `new Dictionary<string, Control> { ["notifications"] = overlay }` и при регистрации указать `slot: "notifications"`. Конструктор проверяет наличие именованных областей до создания виджетов.
+
+```csharp
+// После создания сцены и подготовки матча
+_display = new GodotPresentation(match, hud, board);
+
+// На потоке сцены при обновлении HUD
+using var frame = session.Frames.AcquireLatest(player);
+if (frame == null) return;
+while (session.TryReadEvent(out var e)) _events.Add(e);
+_display.Present(frame, selection, primary,
+    System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_events), delta);
+_events.Clear();
+```
+
+Здесь `_events` — переиспользуемый `List<WorldEvent>`. Если хост уже разбирает очередь, передавайте события из того же цикла. Каждую порцию передавайте один раз. Для смены выделения на том же тике вызовите `Present` с пустыми событиями и нулевым `delta`. В `selection` передайте ID выделенных юнитов, в `primary` — основной ID или `default`. События фильтруются по `frame.Viewer`. Ноль даёт полный обзор, включая приватные уведомления обеих сторон.
+
+- Виджет создаётся при первом показе. `WidgetFrame` содержит текущий lease, выделение, события и шаг времени в секундах. Скопируйте нужные значения в узел. Lease и spans принадлежат хосту. Сигналы контролов подключайте один раз в фабрике. Для кнопок приказов с готовностью и очередями используйте `UnitActionBar`.
+- Фабрика возвращает новый узел без родителя. Можно инстанцировать собственную `PackedScene`. Виджет наследует `Control`, эффект может использовать `Node2D`, `Node3D` или другой узел. Размещение и перевод координат задаёт расширение.
+- Эффект стартует с нулевого прогресса. Продолжительность задаётся в секундах локального времени, переданного в `Present`. По истечении времени узел отсоединяется и остаётся в пуле. При достижении `capacity` (по умолчанию 32) самое старое воспроизведение уступает место новому. При старте задавайте всё состояние заново. Не вызывайте `QueueFree` или смену родителя у узлов, которыми управляет адаптер.
+- Адаптер сам очищает виджеты и эффекты при смене зрителя и уменьшении тика. При перезапуске или явном переходе в повторе вызовите `Reset()` и очистите накопленные хостом события. В `_ExitTree` вызовите `Dispose()`. Родительские узлы остаются у игры.
+
+Рабочие примеры — `OpenWarfareSDK3D/src/RelayPanel.cs` и `HyperverseFrontierWarfare/src/UI/MinePanel.cs`. Первый показывает обратный отсчёт и сигнальные кольца, второй размещает расписание и уведомление в разных областях интерфейса и поднимает число над шахтой.
 
 ## Подключаемые скрипты
 

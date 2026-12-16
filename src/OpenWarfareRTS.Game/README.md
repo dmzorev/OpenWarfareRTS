@@ -330,6 +330,149 @@ sealed class MineTimer(int amount) : IUnitTrait
 
 В OpenWarfareSDK3D каждый `WaveRelay` хранит число отправленных волн и тик следующей попытки. В HyperverseFrontierWarfare каждый `Renewable` хранит свой лимит циклов и расписание, а свободное место между `BeforeSupply` и `AfterProduction` запоминает только до конца тика.
 
+## Приказы, действия и кнопки
+
+[GameRegistration](UnitActions.cs) связывает команду с полным ключом трейта, например `WaveRelay` или `Signal@east`. Чтобы дать действие новому типу, добавьте этот трейт в `Rules` либо унаследуйте его. Движок учитывает варианты типов карты. Состояние обработчика остаётся у конкретной сущности.
+
+- `AddUnitAction<T>` выполняет мгновенное действие в фазе приёма команд, сохраняя текущий приказ и очередь. Обработчик получает трейт и `UnitActionContext` с тиком, исполнителем, его позицией, точкой назначения и целью. Верните `false` до изменения состояния, если действие недопустимо.
+- `AddOrder<T>` занимает обычный слот приказа. Поддерживает очередь с Shift, замену, прерывание и продолжение из снимка. `start` вызывается при активации, включая выход из очереди. Проверьте условия до изменения движения или трейта. При отказе верните `false`. `advance` вызывается в штатной фазе приказов. Через [OrderExecution](../OpenWarfareRTS.Gameplay/Orders/OrderExecution.cs) доступны `TryMove`, `Halt`, `TryGetTarget`, `SetPhase` и `Complete`. Во время обновления `StartedTick` показывает начало текущего приказа. Для отменяемых таймеров удобно считать прошедшее время от него.
+- `AddActionButton` добавляет к команде локальные подпись, иконку, клавишу, курсор и порядок показа. Без кнопки команду могут подавать сценарий, бот или собственный интерфейс.
+
+Пример регистрации для модуля с трейтом `Beacon`. Для этого фрагмента нужны пространства имён `OpenWarfareRTS.Core`, `OpenWarfareRTS.Core.Orders` и `OpenWarfareRTS.Game`.
+
+```csharp
+sealed class BeaconOptions { public int ChargeTicks { get; set; } = 25; }
+
+sealed class Beacon(int delay) : IUnitTrait
+{
+    public bool Charged { get; private set; }
+
+    public void AdvanceCharge(OrderExecution actor)
+    {
+        actor.SetPhase(OrderPhase.Waiting);
+        if (actor.Tick - actor.StartedTick < delay) return;
+        Charged = true;
+        actor.Emit(BeaconModule.Ready, actor.Tick - actor.StartedTick);
+        actor.Complete();
+    }
+
+    public bool Discharge()
+    {
+        if (!Charged) return false;
+        Charged = false;
+        return true;
+    }
+
+    public void WriteState(BinaryWriter writer) => writer.Write(Charged);
+    public void ReadState(BinaryReader reader) => Charged = reader.ReadBoolean();
+}
+
+sealed class BeaconModule : IGameModule
+{
+    public static readonly SimulationEvent<long> Ready = new("beacon.ready");
+    public static readonly TraitView<bool> Charge = new("beacon.charged");
+    public string Id => "example.beacon";
+    public int RulesVersion => 1;
+
+    public void Register(GameRegistration game)
+    {
+        game.AddUnitTrait<BeaconOptions>("Beacon", (_, options) => () => new Beacon(options.ChargeTicks));
+        game.AddEvent(Ready);
+        game.AddTraitView<Beacon, bool>(Charge, "Beacon", static (state, _, _) => state.Charged);
+        game.AddOrder<Beacon>("beacon.charge", "Beacon", UnitActionTarget.None,
+            static (_, actor) => actor.Halt(), static (state, actor) => state.AdvanceCharge(actor),
+            static (state, _) => !state.Charged);
+        game.AddUnitAction<Beacon>("beacon.reset", "Beacon", UnitActionTarget.None,
+            static (state, _) => state.Discharge(), static (state, _) => state.Charged);
+        game.AddActionButton(new("beacon.charge", "Зарядить", null, "C", "", Order: 1));
+        game.AddActionButton(new("beacon.reset", "Сбросить", null, "J", "", Order: 2));
+    }
+}
+```
+
+Добавьте `Beacon: { ChargeTicks: 30 }` в определение юнита. В матче для игрока 1 можно передать приказ напрямую.
+
+```csharp
+var action = new UnitAction(UnitActionKind.Custom, new EntitySet([actorId]),
+    Queued: true, Action: "beacon.charge");
+session.SubmitForPlayer(1, SimulationSession.ToCommand(action));
+```
+
+Для цели `UnitActionTarget.Point` заполните `Position`, для `Entity` — `Target` с ID наблюдаемого объекта. Для `None` оставьте оба поля пустыми. Контакты радара не поддерживаются. Для мгновенных действий очередь запрещена. При ограничении команд игроками движок отвергает всю группу, если хотя бы один получатель чужой. Затем каждый исполнитель проверяет свой трейт и доступность. Приказ на объект повторно проверяет цель при активации и прекращается при её потере.
+
+Функция `ready` получает трейт и текущий тик. Она должна быть детерминированной и без побочных эффектов, поскольку вызывается при публикации кадров и при исполнении. В `match.Actions.ForType(type)` находятся видимые кнопки по порядку показа. Метод `button.IsReady(pose)` проверяет бит в кадре. Слот соответствует сортировке ID команд внутри типа, не порядку кнопок. На одном типе поддерживается до 64 пользовательских действий и приказов суммарно. В фильтрованных кадрах готовность видна только владельцу.
+
+Клиент, журнал и сеть используют `CommandKind.Custom` с именем в `Action`. ID должен быть уникальным, состоять из латинских букв, цифр, точки, дефиса и подчёркивания, максимум 96 символов. Снимок хранит индекс действия в поле `UnitOrder.Ability` для `UnitActionKind.Custom`. В правило `traits` входят ID активных команд, привязки к трейтам, вид цели и признак длительного приказа. При изменении кода обновите `RulesVersion`. Оформление кнопок не влияет на хеш мира, рецепт или журнал.
+
+[Панель Godot](../OpenWarfareRTS.Godot/README.md#кнопки-действий) подключается к любой сцене. В SDK3D выберите ретранслятор в `Reinforcements.tscn` и нажмите C. В Hyperverse запустите `--skirmish-ai --renewable-supply`, выберите свою шахту и нажмите J. [Проверки контрактов](../../tests/OpenWarfareRTS.Tests/GameModuleChecks.Actions.cs) показывают работу с очередью, снимком, правами и туманом войны.
+
+## События и данные трейтов в кадре
+
+У маяка выше два канала. `Ready` сообщает о завершении зарядки один раз, а `Charge` позволяет узнать состояние при выборе маяка в любой момент. Оба канала регистрируются в [GameRegistration](SimulationOutputs.cs). Имя уникально внутри своего вида каналов. Для значения подходит любой тип `unmanaged`, например `readonly record struct RelayStatus(int Sent, int Total, long NextTick)`. Используйте игровые ID вместо ссылок, локализуйте текст в интерфейсе.
+
+```csharp
+uint player = 1;
+while (session.TryReadEvent(out var raw))
+    if (raw.ForViewer(player) is { } e && e.TryGet(BeaconModule.Ready, out var duration))
+        Console.WriteLine($"Маяк {e.Entity.Value} заряжен за {duration} тиков");
+
+using var frame = session.Frames.AcquireLatest(player);
+if (frame != null && frame.TryGetTraitView(BeaconModule.Charge, actorId, out var charged))
+    Console.WriteLine(charged ? "Готов" : "Разряжен");
+```
+
+**Доставка.** В `GameplayTick` вызывайте `tick.Emit(channel, self.Id, value)` до удаления источника. В обработчиках приказа и действия `actor.Emit(channel, value)` сам подставляет исполнителя. Отправляйте событие после проверки команды. Контексты доступны только внутри синхронного вызова. В preview.12 `UnitActionContext` стал `readonly ref struct`, его нельзя сохранять или создавать вручную.
+
+Событие `WorldEventKind.Custom` с полем `CustomId` сохраняет тик, ID, позицию, тип и владельца источника. Оно доступно в `tick.Events` следующему обработчику и приходит в общей очереди сессии даже при пропуске публикации. Завершайте чтение span перед добавлением событий. Если интерфейс обрабатывает несколько каналов, раздавайте события в одном цикле чтения очереди.
+
+**Кадр.** `AddTraitView<TTrait, T>` принимает полный ключ, включая суффикс вроде `Signal@east`. Функция получает экземпляр трейта, `UnitActor` и тик. Она должна только читать состояние. Движок может пропустить её вызов или запросить кадр повторно. Для массового чтения `frame.TraitViews(channel)` возвращает упорядоченный по ID `ReadOnlySpan<TraitSample<T>>`. Для выборки по ID доступен `TryGetTraitView`. Отсутствие значения отличается от `default(T)`. Читайте позы и данные из одного lease до `Dispose`.
+
+**Видимость.** Для игрока используйте и `AcquireLatest(player)`, и `raw.ForViewer(player)`. Без аргумента кадр содержит полные данные, как и исходная очередь событий. Такой доступ подходит для диагностики и локального управления всеми сторонами. `frame.Viewer` сохраняет переданный ID и на открытой карте.
+
+| OutputAudience | Доступ |
+| --- | --- |
+| Owner | По умолчанию. Только владелец, даже без тумана войны |
+| Visible | Игроки, которым доступны состояния видимой модели. Для события доступ определяется при отправке, для проекции — при публикации |
+| Global | Только общедоступные события без источника через `tick.Emit(channel, value)` |
+
+Фильтр применяется ко всему значению. Движок не проверяет ID других объектов внутри пользовательской структуры. Разделяйте общедоступные и приватные данные по каналам.
+
+События и кадры пересоздаются в каждой симуляции. Форматы рецепта, снимка, журнала и сетевых команд прежние. Восстановление возвращает актуальные данные трейтов без старых уведомлений. В хеш входит состояние из `WriteState`. Если обработка событий меняет игровые решения, увеличьте `RulesVersion` соответствующих модулей. [Проверки](../../tests/OpenWarfareRTS.Tests/GameModuleChecks.Outputs.cs) охватывают туман, ограничения сенсоров, восстановление, занятые буферы и срок жизни данных.
+
+## Режимы ввода и цели
+
+[ActionInput](InputModes.cs) обслуживает один локальный экран. Выберите способ регистрации по задаче.
+
+- Для обычной команды с кнопкой достаточно указать `UnitActionTarget.Point` или `Entity`. Первая берёт точку на поверхности, вторая выбирает наблюдаемую сущность. Кнопка с `None` срабатывает сразу.
+- `AddTargetSelector(id, select)` уточняет цель. Функция вызывается при наведении и повторно при подтверждении. Верните одну точку или один ID. `TargetChoice.Reject("Причина")` оставит режим открытым.
+- `AddInputMode(id, create)` даёт команде собственный экземпляр `IInputMode` на каждую активацию. Метод `Preview` вычисляет цель без побочных эффектов. В `Confirm` можно запомнить промежуточный выбор и вернуть `new InputResult(null, Continue: true)`. Для отправки исходного приказа верните `new InputResult(context.CustomAction(choice))`. При замене, выходе или отмене вызывается `Dispose`.
+- `AddInputMode(button, traitKey, target, create)` добавляет инструмент к полному ключу трейта с состоянием. Он не занимает слот симуляции. Верните существующий `UnitAction` с нужными получателями. Например, в Hyperverse игрок выбирает шахту, а затем грузовик. Команду `harvest` получает грузовик, шахта становится целью.
+
+Для зарегистрированного приказа на точку можно привязать цель к центру клетки. Для курсора укажите зарегистрированный ID в кнопке или оставьте пустую строку для стандартного оформления.
+
+```csharp
+game.AddActionButton(new("survey.visit", "Осмотреть", null, "V", "survey.pin"));
+game.AddTargetSelector("survey.visit", static context =>
+{
+    if (context.Hit.Point is not { } point) return TargetChoice.Reject("Укажите клетку");
+    var grid = context.Frame.Grid ?? context.Map.Grid;
+    var center = grid.Center(grid.CellAt(point));
+    return new(center with { Elevation = grid.SurfaceElevationAt(center) });
+});
+```
+
+Хост передаёт в `Begin` игрока, кнопку и готовых получателей. Если вернулась команда, её можно сразу подать в сессию. Пока `Active`, вызывайте `Refresh` с текущим выделением. При потере получателя, смене владельца, недоступности приказа или откате тика режим закрывается. Добавление юнитов в выделение не меняет зафиксированную группу. Shift при активации или подтверждении действует для приказов и инструментов с `queueable: true`.
+
+Передайте в `Preview` и `Confirm` свежий `TargetHit`. Он может содержать точку и объект под указателем одновременно. При тумане войны используйте `AcquireLatest(player)`. Обработчик видит только объекты из `frame.Poses`. Точка должна лежать внутри карты. Эти ограничения применяются и к результату выбора. Кадр и связанные с ним данные доступны лишь в пределах вызова. Между шагами сохраняйте ID и координаты.
+
+Итоговый приказ проходит обычную проверку в симуляции. Правила исполнения должны работать и при подаче команд из ИИ или журнала. Режимы, курсоры, подсказки и промежуточный выбор в рецепт и снимок не входят. [Адаптер Godot](../OpenWarfareRTS.Godot/README.md#режимы-ввода-и-курсоры) отвечает за отрисовку и передачу команд.
+
+## Расширения интерфейса
+
+В [PreparedMatch.Presentation](Presentation.cs) доступны упорядоченные описания виджетов и привязки эффектов к событиям. У виджетов и эффектов отдельные пространства ID. После регистрации всех модулей сборщик проверяет наличие и тип каждого пользовательского канала. Добавление или перестановка виджетов и эффектов сохраняет идентичность матча. Их фабрики выполняет хост на потоке сцены. Для собственного адаптера можно определить наследников `WidgetBinding` и `EffectBinding`.
+
+[Пример Godot](../OpenWarfareRTS.Godot/README.md#виджеты-и-визуальные-эффекты) показывает регистрацию собственного `Control`, всплывающего числа и подключение к сессии. Если игра также запускается в headless, регистрируйте Godot-оформление в отдельном модуле клиента. Каналы событий и проекции трейтов остаются в игровом модуле.
+
 ## Совместимость
 
 - `GameDefinition.Rules` показывает установленные правила. В `MatchRecipe.Rules` входят применённые правила в порядке композиции. Настройки запуска уже разрешены в поля рецепта. Для партии без ботов цепочка планировщика пропускается.

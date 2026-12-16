@@ -1,0 +1,7 @@
+menu.game-name: "Название игры"
+menu.multiplayer: "Сетевая игра"
+menu.replays: "Повторы"
+menu.menu: "Меню"
+menu.match-menu-esc: "Меню матча (Esc)"
+menu.restart-match: "Перезапустить матч"
+menu.reset-current-match: "Сбросить текущий матч"

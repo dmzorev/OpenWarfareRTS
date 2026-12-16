@@ -16,13 +16,13 @@ public static class TerminalStyle
             var pool = ammo[i];
             string label = pool.Id switch
             {
-                "main" => ammo.Count == 1 ? "Боезапас" : "Ракеты",
-                "cannon" => "Пушка",
+                "main" => ammo.Count == 1 ? Loc.Text("hud.ammo") : Loc.Text("hud.missiles"),
+                "cannon" => Loc.Text("hud.cannon"),
                 _ => pool.Id
             };
             result += $" · {label} {pool.Remaining}/{pool.Capacity}";
         }
-        return ammo.SupplyRequested ? result + " · Ждёт снабжения" : result;
+        return ammo.SupplyRequested ? result + Loc.Text("hud.waiting-for-supplies") : result;
     }
 
     public static StyleBoxFlat Box(Color background, Color border, int padding = 6) => new()

@@ -1,3 +1,4 @@
+using OpenWarfareRTS.Godot.Controls;
 using System;
 using System.IO;
 using Godot;
@@ -17,13 +18,28 @@ public partial class Sandbox
     private uint _networkPlayer = 2;
     private int _networkCapacity = MapScenario.MaximumPlayers;
     private Label? _networkLabel;
-    private Label? _networkChatLabel;
-    private readonly System.Collections.Generic.Queue<string> _networkMessages = new();
     private static string NetworkStatusText(StarSession network)
     {
         var latencies = network.Latencies;
-        return network.Status + (latencies.Count == 0 ? " · RTT —" : $" · RTT{(latencies.Count > 1 ? " max" : "")} {latencies.Max(p => p.RoundTripMilliseconds):0} мс");
+        string status = network.Status;
+        if (network.Waiting is { } wait)
+            status = Loc.Format("network.wait", string.Join(", ", wait.Players), wait.Tick, (int)wait.Milliseconds);
+        else if (network.State.Phase == MatchPhase.Lobby && status.StartsWith("Лобби · ", StringComparison.Ordinal))
+        {
+            static string Slot(MatchSlot slot) => Loc.Text(slot.Controller == SlotController.Ai ? "lobby.ai" :
+                slot.Controller == SlotController.None ? "lobby.no-input" : !slot.Connected ? "lobby.waiting" :
+                slot.Ready ? "lobby.ready" : "lobby.connected");
+            status = Loc.Text("menu.lobby") + " · " + string.Join(" · ", network.State.Slots.Select(slot =>
+                $"{(slot.Connected ? Loc.Player(slot.Player, slot.Name) : slot.Player.ToString())}: {Slot(slot)}"));
+        }
+        else if (network.State.Phase == MatchPhase.Paused)
+            status = Loc.Text("lobby.paused") + " · " + Loc.Text(network.State.Reason);
+        else status = Loc.Text(status);
+        return status + (latencies.Count == 0 ? " · RTT —" : Loc.Format("network.latency", (latencies.Count > 1 ? " max" : ""), latencies.Max(p => p.RoundTripMilliseconds)));
     }
+    private int MapPingElevation(WorldPosition point) =>
+        _rampTerrain == null ? 0 : _displayGrid?.SurfaceElevationAt(point) ?? 0;
+
     private void UpdateNetworkChat(StarSession network)
     {
         while (network.TryReadChat(out var message))
@@ -31,10 +47,14 @@ public partial class Sandbox
             if (_verifyNetwork && message.Text == "verify-menu-seen") { _networkMenuSeen.Add(message.Player); continue; }
             if (_verifyNetwork && _networkVerifyReconnect && message.Player == 2 && message.Text == "verify-rejoined") { _networkReconnectConfirmed = true; continue; }
             if (_verifyNetwork && _networkVerifyNet3 && message.Text == "verify-pause-seen") { _networkPauseSeen.Add(message.Player); continue; }
-            _networkMessages.Enqueue($"{message.DisplayName}: {message.Text}");
-            while (_networkMessages.Count > 4) _networkMessages.Dequeue();
+            _matchChat!.Receive(message.Player, message.Name, message.Text, message.AlliesOnly);
         }
-        if (_networkChatLabel is not null) _networkChatLabel.Text = string.Join("\n", _networkMessages);
+        _matchChat?.Update();
+        while (network.TryReadMapPing(out var ping))
+        {
+            var point = new WorldPosition(ping.X, ping.Y);
+            _mapPings?.Show(ping.Player, point with { Elevation = MapPingElevation(point) });
+        }
     }
     private LanGames? _networkAdvertiser;
     private LanRegistry? _lanRegistry;
@@ -80,7 +100,7 @@ public partial class Sandbox
         var options = document.Options;
         if (options.Local || options.Seats.Length != _networkCapacity ||
             !_setupMaps.TryGetValue(options.Map, out var map) || !_setupSets.TryGetValue(options.Mode, out var set))
-            throw new InvalidDataException("Несовместимая карта, стартовый набор или вместимость лобби.");
+            throw new InvalidDataException(Loc.Text("network.incompatible-map-starting-set-or-lobby"));
         var inputs = _networkInputs.TryGetValue((options.Map, options.Mode), out var cached)
             ? cached : _game.FromCompiled(map.Projection, set, map.Path);
         return document.Bind(_game, inputs);
@@ -147,7 +167,7 @@ public partial class Sandbox
         if (_matchSetup is { } setup)
             _networkLobby = new(setup.NetworkGameName, setup.AdvertiseHost, setup.MatchPassword,
                 setup.NetworkMode == 1 ? setup.PublicationSources() : [], setup.SelectedEndpoints, setup.RequestSeat);
-        var lobby = _networkLobby ?? throw new InvalidOperationException("Нет параметров подключения к матчу.");
+        var lobby = _networkLobby ?? throw new InvalidOperationException(Loc.Text("network.missing-connection-settings"));
         var network = new StarSession(host, _networkAddress, _networkPort, _networkPin, initial.Describe(),
             () => Create(initial), path, playerCount: _networkCapacity, player: _networkPlayer,
             aiPlayers: host ? seats.Where(s => s.Bot != null).Select(s => s.PlayerId).ToArray() : null,
@@ -166,13 +186,13 @@ public partial class Sandbox
             if (_lanRegistry is null) sources = sources.Append(("http://127.0.0.1:17773", "127.0.0.1"));
             foreach (var (url, peer) in sources.Distinct())
             {
-                var client = new MatchDirectoryClient(url, "Игрок");
+                var client = new MatchDirectoryClient(url, Loc.Text("lobby.player"));
                 var listing = new DirectoryListing(client, network, lobby.Name, lobby.PublicAddress, _networkPort, Map, peerAddress: peer);
                 _publications.Add((client, listing));
             }
         }
     }
-    private void ShowNetworkFailure(string reason, string heading = "Соединение прервано")
+    private void ShowNetworkFailure(string reason, string? heading = null)
     {
         var layer = new CanvasLayer { Layer = 40 }; AddChild(layer);
         var backdrop = new ColorRect { Color = new(0, 0, 0, 0.85f), Theme = TerminalTheme() };
@@ -180,11 +200,11 @@ public partial class Sandbox
         var center = new CenterContainer(); backdrop.AddChild(center);
         center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         var panel = new VBoxContainer { CustomMinimumSize = new(460, 0) }; center.AddChild(panel);
-        panel.AddChild(new Label { Text = heading, HorizontalAlignment = HorizontalAlignment.Center });
-        panel.AddChild(new Label { Text = reason, AutowrapMode = TextServer.AutowrapMode.WordSmart });
+        panel.AddChild(new Label { Text = heading ?? Loc.Text("network.connection-interrupted"), HorizontalAlignment = HorizontalAlignment.Center });
+        panel.AddChild(new Label { Text = Loc.Text(reason), AutowrapMode = TextServer.AutowrapMode.WordSmart });
         if (_networkResume is not null && _mapMatch is not null && _catalog is not null)
         {
-            var reconnect = new Button { Text = "Вернуться в матч" };
+            var reconnect = new Button { Text = Loc.Text("network.return-to-match") };
             reconnect.Pressed += () => {
                 layer.QueueFree(); _networkMode = 2;
                 try { StartSession(); } catch (Exception error) { ShowNetworkFailure(error.Message); }
@@ -192,16 +212,16 @@ public partial class Sandbox
             panel.AddChild(reconnect);
             VerifyReconnectButton(reconnect);
         }
-        var retry = new Button { Text = "В главное меню" };
+        var retry = new Button { Text = Loc.Text("network.main-menu") };
         retry.Pressed += () => GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); panel.AddChild(retry);
-        var quit = new Button { Text = "Выйти" }; quit.Pressed += () => GetTree().Quit(); panel.AddChild(quit);
+        var quit = new Button { Text = Loc.Text("network.quit") }; quit.Pressed += () => GetTree().Quit(); panel.AddChild(quit);
         Input.MouseMode = Input.MouseModeEnum.Visible;
     }
     private void AddNetworkStatus()
     {
         if (_networkMode == 0 || _networkLabel is not null) return;
         var layer = new CanvasLayer { Layer = 20 }; AddChild(layer);
-        _networkLabel = new Label { Position = new(18, 8), Text = "Прямой матч · TLS", MouseFilter = Control.MouseFilterEnum.Ignore };
+        _networkLabel = new Label { Position = new(18, 8), Text = Loc.Text("network.direct-match-tls"), MouseFilter = Control.MouseFilterEnum.Ignore };
         layer.AddChild(_networkLabel);
     }
 }

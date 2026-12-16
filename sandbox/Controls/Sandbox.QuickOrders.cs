@@ -79,12 +79,12 @@ public partial class Sandbox
                     _catalog!.Units[p.UnitType].Weapon?.ConsumesSource != true);
                 string name = kind switch
                 {
-                    UnitActionKind.UnloadAt => "Высадить всех",
-                    UnitActionKind.ReturnToBase => "Вернуться на базу",
-                    UnitActionKind.Land => ambush ? landing ? "Посадка / засада" : "Засада" : "Посадка",
-                    UnitActionKind.LaunchDrones => "Выпустить дроны",
-                    UnitActionKind.RecallDrones => "Вернуть дроны в ангар",
-                    _ => "Отозвать дрон"
+                    UnitActionKind.UnloadAt => Loc.Text("orders.unload-all"),
+                    UnitActionKind.ReturnToBase => Loc.Text("orders.return-to-base"),
+                    UnitActionKind.Land => ambush ? landing ? Loc.Text("orders.land-hide") : Loc.Text("orders.hide") : Loc.Text("orders.land"),
+                    UnitActionKind.LaunchDrones => Loc.Text("orders.launch-drones"),
+                    UnitActionKind.RecallDrones => Loc.Text("orders.return-drones-to-hangar"),
+                    _ => Loc.Text("orders.recall-drone")
                 };
                 button.Disabled = !enabled;
                 button.AccessibilityName = name;

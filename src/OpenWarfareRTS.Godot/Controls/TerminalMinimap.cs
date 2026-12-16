@@ -239,5 +239,8 @@ public partial class TerminalMinimap : Control
         return new Rect2(Vector2.Zero, MapSize).HasPoint(point) ? point : null;
     }
 
+    internal Vector2? ProjectPoint(Vector2 world) =>
+        _grid == null || Size.X <= 0 || Size.Y <= 0 ? null : Layout().Map * world;
+
     private Vector2 WorldPoint(Vector2 pixel) => Layout().Map.AffineInverse() * pixel;
 }

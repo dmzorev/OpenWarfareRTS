@@ -688,7 +688,9 @@ public sealed partial class SimulationWorld
                 continue;
             }
             health.Current = (int)Math.Max(0, health.Current - _damage.GetValueOrDefault(id).Total);
-            if (before != health.Current) EmitEvent(new(Tick, WorldEventKind.Damaged, id, entitySpatial.Position, entityIdentity.Type, Amount: before - health.Current));
+            if (before != health.Current)
+                EmitEvent(new(Tick, WorldEventKind.Damaged, id, entitySpatial.Position, entityIdentity.Type,
+                    Amount: before - health.Current, Owner: entity.Get<OwnershipState>().Owner));
             if (health.Current == 0)
             {
                 if (_types[entityIdentity.Type].Destruction == DestructionPolicy.Neutralize)

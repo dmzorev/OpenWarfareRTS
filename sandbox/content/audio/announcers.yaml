@@ -1,0 +1,22 @@
+ru:
+  Name: Русский
+  Clips:
+    BaseAttack: user://announcer/ru/BaseAttack.wav
+    Attack: user://announcer/ru/Attack.wav
+    BuildingLost: user://announcer/ru/BuildingLost.wav
+    UnitLost: user://announcer/ru/UnitLost.wav
+    Captured: user://announcer/ru/Captured.wav
+    Lost: user://announcer/ru/Lost.wav
+    Built: user://announcer/ru/Built.wav
+    Interception: user://announcer/ru/Interception.wav
+en:
+  Name: English
+  Clips:
+    BaseAttack: user://announcer/BaseAttack.wav
+    Attack: user://announcer/Attack.wav
+    BuildingLost: user://announcer/BuildingLost.wav
+    UnitLost: user://announcer/UnitLost.wav
+    Captured: user://announcer/Captured.wav
+    Lost: user://announcer/Lost.wav
+    Built: user://announcer/Built.wav
+    Interception: user://announcer/Interception.wav

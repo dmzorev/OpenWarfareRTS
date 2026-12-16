@@ -13,6 +13,7 @@ internal sealed class CargoPanel
     internal HBoxContainer Row { get; }
     private EntityPose[] _shownCargo = [];
     private int _shownCapacity;
+    internal void InvalidateLabels() => _shownCapacity = -1;
 
     internal CargoPanel(Container parent, List<Control> panels)
     {
@@ -71,12 +72,12 @@ internal sealed class CargoPanel
                 Row.AddChild(column);
             }
             var first = group.First();
-            string name = view.Catalog.Presentations[group.Key].Name;
+            string name = Loc.Text(view.Catalog.Presentations[group.Key].Name);
             string count = $"×{group.Count()}";
             var button = HudTile(icon(group.Key), $"{name} {count}", count, CargoTileSize, 36);
             button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
             button.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-            button.TooltipText = $"{name} {count} · занято мест: {used}/{capacity}\nЛКМ — высадить одного. ПКМ — высадить всех этого типа.";
+            button.TooltipText = Loc.Format("orders.seats-used-left-click-to-unload", name, count, used, capacity);
             var representatives = group.DistinctBy(pose => pose.Carrier).ToArray();
             button.GuiInput += input =>
             {
@@ -105,5 +106,5 @@ internal sealed class CargoPanel
     }
 
     internal static string UnloadHint(Key key) =>
-        $"{key} или клик — выбрать точку высадки. Двойной клик — высадить на месте.";
+        Loc.Format("orders.or-click-to-choose-a-drop", key);
 }

@@ -365,8 +365,16 @@ public sealed partial class UnitCatalog
         public bool RemoveWhenEmpty { get; set; }
         public ContainerOptions? Container { get; set; }
         public string? DropUnit { get; set; }
+        public LaneOptions? Lane { get; set; }
         public SupplyDefinition Compile() => new(Role, Capacity, InitialAmount, RemoveWhenEmpty,
-            Container is { } c ? new(c.Size, c.ProductionTicks, c.LoadTicks, c.LifetimeTicks) : null, DropUnit);
+            Container is { } c ? new(c.Size, c.ProductionTicks, c.LoadTicks, c.LifetimeTicks) : null, DropUnit,
+            Lane is { } lane ? new(lane.PickupX, lane.OffsetY, lane.CycleTicks) : null);
+    }
+    private sealed class LaneOptions
+    {
+        public int PickupX { get; set; }
+        public int OffsetY { get; set; }
+        public int CycleTicks { get; set; }
     }
     private sealed class ContainerOptions
     {

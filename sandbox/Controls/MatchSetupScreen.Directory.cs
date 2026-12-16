@@ -1,3 +1,4 @@
+using OpenWarfareRTS.Godot.Controls;
 using System.Diagnostics;
 using System.Net.Sockets;
 using System.Threading;
@@ -15,7 +16,7 @@ public sealed partial class MatchSetupScreen
     }
     private DiscoverySettings _discovery = new();
     private readonly LineEdit _source = new() { Name = "ServerAddress", MaxLength = 256,
-        PlaceholderText = "IP или имя сервера", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        PlaceholderText = Loc.Text("network.server-ip-or-name"), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
     private readonly Label _directoryStatus = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
     private readonly Label _publicationStatus = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
     private sealed record SearchResult(DirectoryMatch[] Games, LanRegistry.Entry[] Lan, string Status)
@@ -52,10 +53,10 @@ public sealed partial class MatchSetupScreen
         string path = Godot.FileAccess.FileExists("user://network.yaml") ? "user://network.yaml" : "res://network.yaml";
         try
         {
-            using var file = Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Read) ?? throw new IOException("Файл недоступен.");
+            using var file = Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Read) ?? throw new IOException(Loc.Text("network.file-unavailable"));
             var settings = new DeserializerBuilder().WithDuplicateKeyChecking().Build().Deserialize<DiscoverySettings>(file.GetAsText());
             if (settings?.Servers is null || settings.Servers.Length > 16 || settings.Servers.Any(s => string.IsNullOrWhiteSpace(s) || s.Length > 256))
-                throw new InvalidDataException("Ожидается список Servers до 16 адресов.");
+                throw new InvalidDataException(Loc.Text("network.expected-a-servers-list-of-up"));
             _discovery = settings;
         }
         catch (Exception e) { _directoryStatus.Text = "network.yaml · " + e.Message; }
@@ -67,7 +68,7 @@ public sealed partial class MatchSetupScreen
     {
         if (!source.Contains("://", StringComparison.Ordinal))
         {
-            if (!Uri.TryCreate("https://" + source, UriKind.Absolute, out var uri)) throw new ArgumentException("Введите IP или имя сервера.");
+            if (!Uri.TryCreate("https://" + source, UriKind.Absolute, out var uri)) throw new ArgumentException(Loc.Text("network.enter-a-server-name-or-ip"));
             source = uri.IsDefaultPort ? new UriBuilder(uri) { Port = 17773 }.Uri.AbsoluteUri : uri.AbsoluteUri;
         }
         return MatchDirectoryClient.ServiceAddress(source).AbsoluteUri;
@@ -81,19 +82,19 @@ public sealed partial class MatchSetupScreen
             try
             {
                 lan = await LanRegistry.FindAsync(source, ct);
-                return new([], lan, $"{source} · связь установлена · игр {lan.Length}");
+                return new([], lan, Loc.Format("network.directory-connected", source, lan.Length));
             }
             catch (Exception e) when (!ct.IsCancellationRequested && e is SocketException or IOException or InvalidDataException or System.Text.Json.JsonException or OperationCanceledException) { }
         }
         try
         {
-            using var client = new MatchDirectoryClient(CatalogueUrl(source), "Игрок");
+            using var client = new MatchDirectoryClient(CatalogueUrl(source), Loc.Text("lobby.player"));
             var games = await client.FindAsync(MatchDocument.Rules, _directoryContent, ct);
-            return new(games, lan, $"{source} · связь установлена · игр {games.Length + lan.Length}");
+            return new(games, lan, Loc.Format("network.directory-connected", source, games.Length + lan.Length));
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
-            return new([], lan, $"{source} · нет связи ({e.Message})");
+            return new([], lan, Loc.Format("network.directory-offline", source, e.Message));
         }
     }
 
@@ -119,7 +120,7 @@ public sealed partial class MatchSetupScreen
         var sources = SourceAddresses(); _browser?.Refresh();
         if (sources.Length == 0) { _directoryCancellation?.Cancel(); _pendingBrowserAction = null; _results = []; _directoryStatus.Text = ""; RefreshGames(); return; }
         RunBrowser(async ct => {
-            _directoryStatus.Text = "Поиск игр…";
+            _directoryStatus.Text = Loc.Text("network.searching-for-games");
             var results = await Task.WhenAll(sources.Select(s => Search(s, ct))); ct.ThrowIfCancellationRequested();
             foreach (var result in results)
             {
@@ -143,7 +144,7 @@ public sealed partial class MatchSetupScreen
     {
         if (_browser is not { } browser) return;
         RunBrowser(async ct => {
-            _directoryStatus.Text = "Поиск в локальной сети…"; browser.Refresh();
+            _directoryStatus.Text = Loc.Text("network.searching-lan"); browser.Refresh();
             await Task.Delay(400, ct);
             var addresses = browser.IdlePeers.Select(ip => ip.ToString()).Concat(browser.Games.Select(g => g.Address))
                 .Distinct().Take(32).ToArray();
@@ -162,7 +163,7 @@ public sealed partial class MatchSetupScreen
                 }
             }
             _nearby = results.ToArray();
-            _directoryStatus.Text = addresses.Length == 0 ? "Клиенты OpenWarfare RTS пока не ответили" : $"Клиенты OpenWarfare RTS на связи: {addresses.Length}";
+            _directoryStatus.Text = addresses.Length == 0 ? Loc.Text("network.no-response-from-openwarfare-rts-clients") : Loc.Format("network.openwarfare-rts-clients-online", addresses.Length);
             RefreshGames();
         });
     }
@@ -181,7 +182,7 @@ public sealed partial class MatchSetupScreen
             var game = match.Game;
             bool supported = MatchSetupOptions.SupportsSeatCount(game.PlayerCount);
             AddGameRow(game.Title, game.Map, game.Players, game.AvailablePlayers.Length - match.ReservedPlayers, game.Spectators, game.PasswordRequired,
-                supported ? PhaseLabel(game.Phase) : "Для этой игры нужен клиент на " + game.PlayerCount + " сторон",
+                supported ? PhaseLabel(game.Phase) : Loc.Text("network.this-game-requires-a-client-supporting") + game.PlayerCount + Loc.Text("network.sides"),
                 supported && game.HostAdmission && game.Phase == MatchPhase.Lobby, supported && game.HostAdmission && game.Phase is MatchPhase.Lobby or MatchPhase.Paused,
                 watch => {
                     var local = _browser?.Games.FirstOrDefault(g => g.Match == game.Match && g.Fingerprint == game.Fingerprint);

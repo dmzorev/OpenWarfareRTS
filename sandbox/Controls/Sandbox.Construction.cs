@@ -62,11 +62,22 @@ public partial class Sandbox
         return null;
     }
 
+    private string NoticeText()
+    {
+        if (_notice is "orders.clearing-site" or "orders.project" && _selectedProject.Value != 0)
+        {
+            var project = _visibleProjects.FirstOrDefault(p => p.Id == _selectedProject);
+            if (project.Id == _selectedProject)
+                return $"{Loc.Text(_catalog!.Presentations[project.UnitType].Name)} · {Loc.Text(_notice)}";
+        }
+        return Loc.Text(_notice);
+    }
+
     private void SelectProject(ConstructionProjectPose project)
     {
         _selection.Change([], SelectionChange.Replace);
         _selectedProject = project.Id;
-        _notice = $"{_catalog!.Presentations[project.UnitType].Name} · {(project.Clearing ? "площадка освобождается" : "проект")}";
+        _notice = project.Clearing ? "orders.clearing-site" : "orders.project";
         RefreshSelection();
         RefreshProjectButton();
     }
@@ -131,8 +142,8 @@ public partial class Sandbox
             if (!CanPlanSite(placement.Type, position))
             {
                 var footprint = _catalog!.Units[placement.Type].WithRotation(_placementTurns).Footprint!;
-                _notice = FootprintOverBridge(footprint, position) ? "На мосту и под ним строить нельзя." :
-                    "Для проекта нужна подходящая площадка в радиусе строительства.";
+                _notice = FootprintOverBridge(footprint, position) ? "orders.cannot-build-on-or-under-a" :
+                    "orders.choose-a-suitable-site-within-construction";
                 return true;
             }
             var ids = SiteRecipients(placement.Action, placement.Type, position).ToArray();
@@ -190,12 +201,12 @@ public partial class Sandbox
         {
             string phase = SupplyStatus.Describe(this, selected);
             return _catalog.Units[selected.UnitType].DroneEscort?.Role == DroneEscortRole.Supply
-                ? $"\nДроны снабжения · {phase}" : $"\nГруз {supply.Amount}/{supply.Capacity} · {phase}";
+                ? Loc.Format("orders.supply-drones", phase) : Loc.Format("orders.cargo", supply.Amount, supply.Capacity, phase);
         }
         if (_catalog.Units[selected.UnitType].Supply?.Role == SupplyRole.Mine)
-            return $"\nРуда {supply.Amount}/{supply.Capacity}{progress}";
+            return Loc.Format("orders.ore", supply.Amount, supply.Capacity, progress);
         if (!selected.Construction.Active) return progress;
         var construction = selected.Construction;
-        return $"\nСтроится · {100.0 * construction.Work / construction.Required:0}%";
+        return Loc.Format("orders.under-construction", 100.0 * construction.Work / construction.Required);
     }
 }

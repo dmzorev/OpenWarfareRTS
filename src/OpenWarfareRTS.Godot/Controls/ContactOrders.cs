@@ -100,7 +100,7 @@ internal sealed class ContactOrders(IOrderView view, OrderTargets targets)
         }
         if (armed == UnitActionKind.Enter)
         {
-            notice = "Выберите подходящее здание для размещения отряда.";
+            notice = "orders.select-a-suitable-building-to-garrison";
             return false;
         }
         List<EntityId>? approach = null;
@@ -115,8 +115,8 @@ internal sealed class ContactOrders(IOrderView view, OrderTargets targets)
         if (recipients.Count == 0 && approach is null)
         {
             notice = contact.Level < SensorDisplay.Identified
-                ? "Выбранные юниты не могут атаковать этот контакт. Попробуйте разведку."
-                : "Выбранные юниты не могут атаковать эту цель по радару.";
+                ? "orders.selected-units-cannot-attack-this-contact"
+                : "orders.selected-units-cannot-attack-this-radar";
             return false;
         }
         if (recipients.Count > 0) view.Submit(SimulationSession.ContactCommand(new(recipients), viewer, contact.OrderId, queued));

@@ -102,7 +102,7 @@ internal static class WeaponChecks
             world.Step([Attack(world, 1, 3) with { Sequence = 1 }, Attack(world, 2, 3) with { Sequence = 2 }]);
             var loss = world.Events.ToArray().Single(e => e.Kind == WorldEventKind.Destroyed && e.Entity == victim);
             NavigationChecks.Check(loss.Destruction?.Hit is { Damage: 22, Direct: true, Direction: { X: 1, Y: -1 } } &&
-                world.Events.ToArray().Any(e => e.Kind == WorldEventKind.Damaged && e.Entity == victim && e.Amount == 26),
+                world.Events.ToArray().Any(e => e.Kind == WorldEventKind.Damaged && e.Entity == victim && e.Owner == 2 && e.Position == loss.Position && e.Amount == 26),
                 "The strongest hit should survive aggregation independently of damage capped by remaining health.");
         });
 

@@ -10,8 +10,8 @@ internal sealed class MatchMenu
     internal static CheckButton RadarOption() => new()
     {
         Name = "ColoredRadar",
-        Text = "Радар в цветах игроков",
-        TooltipText = "Радар сразу показывает владельца. После определения типа цели возможна автоатака. По меткам без типа стреляют только по приказу, если позволяет оружие."
+        Text = Loc.Text("settings.use-player-colors-on-radar"),
+        TooltipText = Loc.Text("settings.radar-help")
     };
 
     internal ColorRect Root { get; }
@@ -21,7 +21,7 @@ internal sealed class MatchMenu
     private readonly VBoxContainer _settings = new();
     private readonly Action<VBoxContainer> _populate;
 
-    internal MatchMenu(Node parent, Theme theme, Action resume, Action<VBoxContainer> populate)
+    internal MatchMenu(MatchText text, Node parent, Theme theme, Action resume, Action<VBoxContainer> populate)
     {
         _populate = populate;
         var layer = new CanvasLayer { Layer = 30 };
@@ -29,15 +29,15 @@ internal sealed class MatchMenu
         Root = new ColorRect { Color = new(0, 0, 0, 0.65f), Visible = false, Theme = theme };
         layer.AddChild(Root);
         Root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        Menu = AddPage("MatchMenuPage", "МЕНЮ МАТЧА", 280, out var menuPage);
+        Menu = AddPage("MatchMenuPage", "settings.match-menu", 280, out var menuPage);
         MenuPage = menuPage;
-        var settings = AddPage("MatchSettingsPage", "НАСТРОЙКИ", 460, out var settingsPage);
+        var settings = AddPage("MatchSettingsPage", "settings.heading", 460, out var settingsPage);
         SettingsPage = settingsPage;
         SettingsPage.Hide();
-        settings.AddChild(TerminalButton("‹ Назад", "Esc", () => ShowSettings(false)));
+        settings.AddChild(text.Button("settings.back", "Esc", () => ShowSettings(false)));
         settings.AddChild(_settings);
-        Menu.AddChild(TerminalButton("Продолжить", "Esc", resume));
-        var settingsButton = TerminalButton("Настройки", "Управление и отображение", () => ShowSettings(true));
+        Menu.AddChild(text.Button("settings.resume", "Esc", resume));
+        var settingsButton = text.Button("settings.open-settings", "settings.controls-and-display", () => ShowSettings(true));
         settingsButton.Name = "MatchSettings";
         Menu.AddChild(settingsButton);
 
@@ -56,10 +56,20 @@ internal sealed class MatchMenu
             center.AddChild(panel);
             var column = new VBoxContainer();
             panel.AddChild(column);
-            column.AddChild(TerminalStyle.Heading(title));
+            var heading = TerminalStyle.Heading("");
+            text.Bind(() => heading.Text = Loc.Text(title));
+            column.AddChild(heading);
             column.CustomMinimumSize = new(width, 0);
             return column;
         }
+    }
+
+    internal void RefreshSettings()
+    {
+        if (!SettingsPage.Visible) return;
+        int scroll = SettingsPage.ScrollVertical;
+        ShowSettings(true);
+        SettingsPage.ScrollVertical = scroll;
     }
 
     internal void ShowSettings(bool open)
@@ -82,11 +92,11 @@ internal sealed class MatchMenu
     {
         var row = new HBoxContainer();
         controls.AddChild(row);
-        row.AddChild(new Label { Text = "Имя игрока", VerticalAlignment = VerticalAlignment.Center });
+        row.AddChild(new Label { Text = Loc.Text("settings.player-name"), VerticalAlignment = VerticalAlignment.Center });
         var field = new LineEdit
         {
-            Name = "PlayerName", Text = current, MaxLength = limit, PlaceholderText = "По номеру места",
-            TooltipText = $"До {limit} символов. Имя появится в лобби и чате при следующем подключении.",
+            Name = "PlayerName", Text = current, MaxLength = limit, PlaceholderText = Loc.Text("settings.use-slot-number"),
+            TooltipText = Loc.Format("settings.player-name-help", limit),
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ClearButtonEnabled = true
         };
         row.AddChild(field);
@@ -108,13 +118,13 @@ internal sealed class MatchMenu
     }
 
     internal static void AddHealth(VBoxContainer controls, bool all, Action<bool> toggle) =>
-        AddCheck(controls, "Показывать здоровье всех объектов", all, toggle).Name = "AllHealth";
+        AddCheck(controls, Loc.Text("settings.show-all-health-bars"), all, toggle).Name = "AllHealth";
 
     internal static void AddScrolling(VBoxContainer controls, bool enabled, float speed,
         Action<bool> toggle, Action<float> changeSpeed)
     {
-        AddCheck(controls, "Прокрутка у края", enabled, toggle);
-        controls.AddChild(new Label { Text = "Скорость прокрутки у края" });
+        AddCheck(controls, Loc.Text("settings.edge-scrolling"), enabled, toggle);
+        controls.AddChild(new Label { Text = Loc.Text("settings.edge-scroll-speed") });
         var slider = new HSlider { MinValue = 0.2, MaxValue = 1.4, Step = 0.1, Value = speed, FocusMode = Control.FocusModeEnum.None };
         slider.ValueChanged += value => changeSpeed((float)value);
         controls.AddChild(slider);
@@ -122,20 +132,20 @@ internal sealed class MatchMenu
 
     internal static OptionButton AddRadarStyle(VBoxContainer controls, ContactDisplayStyle current, Action<ContactDisplayStyle> change)
     {
-        var option = AddChoice(controls, "Отображение радарных контактов", "RadarStyle",
-            ["Иконки", "Модели зданий", "Все модели"], (int)current, value => change((ContactDisplayStyle)value));
-        option.TooltipText = "В режиме «Все модели» разведанный юнит считается опознанным объектом, пока радар его сопровождает. " +
-            "По нему может стрелять оружие с требованием опознания. Для оружия, требующего прямой видимости, нужен обзор.";
+        var option = AddChoice(controls, Loc.Text("settings.radar-contacts"), "RadarStyle",
+            [Loc.Text("settings.icons"), Loc.Text("settings.building-models"), Loc.Text("settings.all-models")], (int)current, value => change((ContactDisplayStyle)value));
+        option.TooltipText = Loc.Text("settings.radar-tracking") +
+            Loc.Text("settings.radar-targeting");
         return option;
     }
 
     internal static OptionButton AddFogStyle(VBoxContainer controls, FogDisplayStyle current, Action<FogDisplayStyle> change) =>
-        AddChoice(controls, "Отображение тумана", "FogStyle",
-            ["Точная сетка", "Круги обзора", "Круги и сетка", "Мягкие границы"], (int)current,
+        AddChoice(controls, Loc.Text("settings.fog-of-war-display"), "FogStyle",
+            [Loc.Text("settings.exact-grid"), Loc.Text("settings.vision-circles"), Loc.Text("settings.circles-and-grid"), Loc.Text("settings.soft-edges")], (int)current,
             value => change((FogDisplayStyle)value));
 
     internal static void AddOrderLines(VBoxContainer controls, OrderLineStyle current, Action<OrderLineStyle> change) =>
-        AddChoice(controls, "Линии приказов", "OrderLineStyle", OrderLines.Labels,
+        AddChoice(controls, Loc.Text("settings.order-lines"), "OrderLineStyle", OrderLines.Labels,
             Array.IndexOf(OrderLines.Styles, current), value => change(OrderLines.Styles[value]));
 
     internal static OptionButton AddChoice(VBoxContainer controls, string label, string name, string[] items,

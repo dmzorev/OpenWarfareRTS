@@ -12,7 +12,7 @@ public partial class Sandbox
 
     private void AddQuickSelector(Container parent)
     {
-        _quick = new QuickSelector(parent, _rtsPanels, _tiles, this, SelectQuickActors,
+        _quick = new QuickSelector(_matchText, parent, _rtsPanels, _tiles, this, SelectQuickActors,
             ids => CenterCamera(new((float)ids.Average(id => _selectionPoses[id].Current.X) / WorldPosition.UnitsPerCell,
                 (float)ids.Average(id => _selectionPoses[id].Current.Y) / WorldPosition.UnitsPerCell)), QuickProductionChanged);
     }
@@ -20,7 +20,7 @@ public partial class Sandbox
     private void ResetQuickSelector()
     {
         _quick?.Reset();
-        if (_terminalBuildTitle is not null) _terminalBuildTitle.Text = "СТРОИТЕЛЬСТВО И УЛУЧШЕНИЯ";
+        if (_terminalBuildTitle is not null) _terminalBuildTitle.Text = Loc.Text("hud.construction-and-upgrades");
     }
 
     private void UpdateQuickSelector(FrameExchange.FrameLease frame)
@@ -42,7 +42,7 @@ public partial class Sandbox
     {
         _sitePlacement = null;
         if (_productionPlacement is not null) { _productionPlacement = null; _placing = false; }
-        if (_terminalBuildTitle is not null) _terminalBuildTitle.Text = _quick?.Title ?? "СТРОИТЕЛЬСТВО И УЛУЧШЕНИЯ";
+        if (_terminalBuildTitle is not null) _terminalBuildTitle.Text = _quick?.Title ?? Loc.Text("hud.construction-and-upgrades");
         if (rebuild) RebuildProductionPanel();
     }
 }

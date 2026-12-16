@@ -6,6 +6,7 @@ using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox3D
 {
+    private readonly MatchText _matchText = new();
     private BaseMatchScenario? _baseMatch;
     private UnitCatalog _baseCatalog = null!;
     private CargoPanel _cargoPanel = null!;
@@ -37,9 +38,9 @@ public partial class Sandbox3D
         var navigation = new HBoxContainer();
         navigation.AddChild(_menuButton);
         navigation.AddChild(_switchSide);
-        _hud = new TerminalHud(layer, _hudPanels, _tiles,
+        _hud = new TerminalHud(_matchText, layer, _hudPanels, _tiles,
             TerminalStyle.TeamColor,
-            navigation, ToggleLayout, _orderButtons, ArmOrder, Orders,
+            navigation, ToggleLayout, _orderButtons, ArmOrder, Orders, hasPings: false,
             portrait: _unitPortrait.View, northUp: true, fitCargo: width => _cargoPanel?.Fit(width) ?? 0);
         _cargoPanel = new(_hud.UnitDock, _hudPanels);
         _minimap = _hud.Minimap;
@@ -54,7 +55,7 @@ public partial class Sandbox3D
         _actionRow.AddChild(_unload);
         _superweaponPanel = HudTiles.GlobalPanel(_hud.Root);
         _hudPanels.Add(_superweaponPanel);
-        _quick = new QuickSelector(_hud.Shortcuts, _hudPanels, _tiles, this, (ids, add, primary) =>
+        _quick = new QuickSelector(_matchText, _hud.Shortcuts, _hudPanels, _tiles, this, (ids, add, primary) =>
         {
             ChangeSelection(ids, add ? SelectionChange.Add : SelectionChange.Replace);
             if (primary != default) _selection.SetPrimary(primary);
@@ -122,7 +123,7 @@ public partial class Sandbox3D
         }
         _cancelProject.Visible = _selectedProject != default;
         UpdateUnitCard(info, selected);
-        _hud.Notice.Text = _baseNotice.Length > 0 ? _baseNotice : _status.Text;
+        _hud.Notice.Text = _baseNotice.Length > 0 ? Loc.Text(_baseNotice) : _status.Text;
         UpdateBaseMap(frame);
         _overlay.Rally = _overlay.RallyExit = null;
         if (selected is { Pose.HasRally: true } && !_camera.IsPositionBehind(Display(selected.Pose.Rally)))

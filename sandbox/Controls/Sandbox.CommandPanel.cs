@@ -105,8 +105,8 @@ public partial class Sandbox
 
     private void AddSelectionExtras(VBoxContainer column)
     {
-        _cancelProject = new Button { Text = "Отменить проект · Delete", FocusMode = Control.FocusModeEnum.None, Visible = false };
-        _cancelProject.Pressed += CancelProject;
+        _cancelProject = _matchText.Button("orders.cancel-construction-delete", "", CancelProject);
+        _cancelProject.Hide();
         column.AddChild(_cancelProject);
     }
     private static void ClearChildren(Node node) { foreach (var child in node.GetChildren()) { node.RemoveChild(child); child.QueueFree(); } }
@@ -136,11 +136,14 @@ public partial class Sandbox
         _armedCustom = null;
         RebuildCommandPanel();
     }
-    private void RebuildCommandPanel()
+    private void RebuildCommandPanel(bool preservePlacement = false)
     {
         if (_typeRow is null || _customRow is null) return;
-        _sitePlacement = null;
-        ResetPlacementRotation();
+        if (!preservePlacement)
+        {
+            _sitePlacement = null;
+            ResetPlacementRotation();
+        }
         _panelDirty = true; _activeRecipients = Controlled().Where(id => _selectionPoses[id].UnitType == _activeType).ToArray();
         ClearChildren(_typeRow);
         ClearChildren(_customRow);
@@ -152,7 +155,7 @@ public partial class Sandbox
         foreach (int type in _panelTypes)
         {
             int count = _selection.Ids.ToArray().Count(id => _selectionPoses.TryGetValue(id, out var p) && p.UnitType == type);
-            string name = _catalog!.Presentations[type].Name;
+            string name = Loc.Text(_catalog!.Presentations[type].Name);
             var button = _terminal is null ? IconButton(count.ToString(), UnitIcon(type), 58)
                 : HudTile(UnitIcon(type), $"{name} ×{count}", $"×{count}", iconWidth: 34);
             button.TooltipText = name + " · Tab / Shift+Tab";
@@ -172,8 +175,8 @@ public partial class Sandbox
             {
                 var action = card.Binding;
                 var icon = _tiles.ActionIcon(action);
-                var button = _terminal is null ? IconButton(action.Label, action.Icon is null ? UnitIcon(_activeType) : icon, 120)
-                    : HudTile(icon, action.Label);
+                var button = _terminal is null ? IconButton(Loc.Text(action.Label), action.Icon is null ? UnitIcon(_activeType) : icon, 120)
+                    : HudTile(icon, Loc.Text(action.Label));
                 if (_terminal is not null)
                 {
                     if (action.Hotkey.Length > 0) _actionKeyBadges.Add(action.Id, AddHudBadge(button));
@@ -352,7 +355,7 @@ public partial class Sandbox
             ids = target != default ? targets.Where(entry => entry.Target != default).Select(entry => entry.Id).ToArray()
                 : ids.Where(id => CanCastAtGround(ability, id)).ToArray();
         }
-        if (ids.Length == 0) { _notice = "Выберите допустимую цель способности."; return true; }
+        if (ids.Length == 0) { _notice = "orders.select-a-valid-ability-target"; return true; }
         _session!.Submit(CommandKind.UseAbility, point, recipients: new(ids), targetEntity: target, action: action,
             queued: click.ShiftPressed && ability.Kind is (AbilityKind.Build or AbilityKind.Capture or AbilityKind.Deploy));
         _rtsOverlay?.Orders.Reveal();
@@ -399,15 +402,15 @@ public partial class Sandbox
             var recipients = ActionRecipients(ability).ToArray();
             string key = PanelHotkey(action);
             string shortcut = key.Length == 0 ? "" : $" [{key}]";
-            string caption = key.Length == 0 ? action.Label : $"{key} · {action.Label}";
+            string caption = key.Length == 0 ? Loc.Text(action.Label) : $"{key} · {Loc.Text(action.Label)}";
             if (ability.Kind == AbilityKind.Submerge)
             {
                 bool diving = recipients.Length > 0 && recipients.All(id => _selectionPoses[id].Submergence.Diving);
                 bool moving = recipients.Any(id => _selectionPoses[id].Submergence is { Depth: > 0 and < 1 });
                 button.Text = _terminal is null ? caption : "";
-                string depthStatus = diving ? (moving ? "Погружается" : "Под водой") :
-                    (moving ? "Всплывает" : "На поверхности");
-                button.TooltipText = $"{action.Label}{shortcut}\n{depthStatus}";
+                string depthStatus = diving ? (moving ? Loc.Text("orders.diving") : Loc.Text("orders.submerged")) :
+                    (moving ? Loc.Text("orders.surfacing") : Loc.Text("orders.surfaced"));
+                button.TooltipText = $"{Loc.Text(action.Label)}{shortcut}\n{depthStatus}";
                 button.Disabled = recipients.Length == 0;
                 button.Modulate = diving ? ActiveButtonColor : Colors.White;
                 _cooldowns[action.Id].Visible = false;
@@ -425,8 +428,8 @@ public partial class Sandbox
                 });
                 button.Text = _terminal is null ? caption : "";
                 button.TooltipText = sonar
-                    ? $"{action.Label}{shortcut}\n{(active ? "Включён" : "Выключен")}\nАктивный сонар выдаёт подлодку."
-                    : $"{action.Label}{shortcut}\n{ability.Cost} кредитов. Укажите точку на воде.";
+                    ? Loc.Format("orders.sonar-help", Loc.Text(action.Label), shortcut, (active ? Loc.Text("orders.on") : Loc.Text("orders.off")))
+                    : Loc.Format("orders.water-target", Loc.Text(action.Label), shortcut, ability.Cost);
                 button.Disabled = recipients.Length == 0;
                 button.Modulate = active || _armedCustom == action.Id ? ActiveButtonColor : Colors.White;
                 _cooldowns[action.Id].Visible = false;
@@ -438,7 +441,7 @@ public partial class Sandbox
                 progress = casts.Length == 0 ? 0 : casts.Max(o => 100.0 * o.CaptureProgress / o.CaptureDuration);
                 button.Text = _terminal is null ? $"{caption} {progress:0}%"
                     : "";
-                button.TooltipText = $"{action.Label}{shortcut}\nЛКМ/хоткей → чужой или нейтральный объект. Сохраняет HP.";
+                button.TooltipText = Loc.Format("orders.capture-help", Loc.Text(action.Label), shortcut);
                 button.Disabled = recipients.Length == 0 || recipients.All(id => _selectionPoses[id].Construction.Active); _cooldowns[action.Id].Value = progress;
                 if (_terminal is not null) _cooldowns[action.Id].Visible = progress > 0;
                 button.Modulate = _armedCustom == action.Id ? ActiveButtonColor : Colors.White;
@@ -447,14 +450,14 @@ public partial class Sandbox
             if (ability.Kind == AbilityKind.Build)
             {
                 auto = recipients.Length > 0 && recipients.All(id => _selectionPoses[id].AutoBuild);
-                if (!auto && recipients.Any(id => _selectionPoses[id].AutoBuild)) status = " ±авто";
-                button.TooltipText = $"{action.Label}{shortcut}\nЛКМ — помочь своей стройке. ПКМ — автопомощь стройке в радиусе, пока нет приказов.";
+                if (!auto && recipients.Any(id => _selectionPoses[id].AutoBuild)) status = Loc.Text("orders.auto");
+                button.TooltipText = Loc.Format("orders.construction-help", Loc.Text(action.Label), shortcut);
             }
             else if (ability.Kind == AbilityKind.Harvest)
             {
                 auto = recipients.Length > 0 && recipients.All(id => _selectionPoses[id].Supply.Automatic);
-                string destination = _catalog.Units[_activeType].DroneEscort?.Role == DroneEscortRole.Supply ? "шахту" : "шахту или центр снабжения";
-                button.TooltipText = $"Добыча{shortcut}\nЛКМ — назначить {destination}. ПКМ — переключить автоматическую добычу.";
+                string destination = _catalog.Units[_activeType].DroneEscort?.Role == DroneEscortRole.Supply ? Loc.Text("orders.a-mine") : Loc.Text("orders.a-mine-or-supply-center");
+                button.TooltipText = Loc.Format("orders.harvest-help", shortcut, destination);
             }
             else
             {
@@ -465,14 +468,14 @@ public partial class Sandbox
                 auto = states.Length > 0 && states.All(p => p.AutoCast);
                 progress = availability.Duration > 0 ? 100.0 * availability.Remaining / availability.Duration : 0;
                 status = badge.Length > 0 ? $" {badge}" : "";
-                if (states.Any(p => p.AutoCast) && !auto) status += " ±авто";
-                button.TooltipText = $"{action.Label}{shortcut}\nЛКМ/хоткей — выбрать цель. Один исполнитель на приказ.";
-                if (ability.Kind == AbilityKind.Weapon) button.TooltipText += "\nПКМ — автоприменение.";
+                if (states.Any(p => p.AutoCast) && !auto) status += Loc.Text("orders.auto");
+                button.TooltipText = Loc.Format("orders.target-help", Loc.Text(action.Label), shortcut);
+                if (ability.Kind == AbilityKind.Weapon) button.TooltipText += Loc.Text("orders.right-click-to-toggle-autocast");
             }
             if (_terminal is null)
                 button.Text = caption + status + (auto ? " ↻" : "");
             else
-                button.TooltipText += (status.Length > 0 ? $"\n{status.Trim()}" : "") + (auto ? "\nАвтоприменение включено." : "");
+                button.TooltipText += (status.Length > 0 ? $"\n{status.Trim()}" : "") + (auto ? Loc.Text("orders.autocast-enabled") : "");
             bool armed = _armedCustom == action.Id;
             button.Disabled = recipients.Length == 0;
             button.Modulate = armed ? ActiveButtonColor : auto ? new(0.55f, 1, 0.65f) : Colors.White;
@@ -506,7 +509,7 @@ public partial class Sandbox
         {
             var (button, bar) = _taskButtons[group.Key]; var first = group.First(); bool ready = group.Any(t => t.Task.Ready);
             button.Text = $"×{group.Count()}{(first.Task.Repeat ? " ∞" : "")}{(ready ? " ✓" : "")}";
-            button.TooltipText = _catalog.Presentations[first.Task.UnitType].Name + $" · {first.Queue}\nЛКМ: −1 · Shift: −5 · ПКМ: вся стопка";
+            button.TooltipText = Loc.Text(_catalog.Presentations[first.Task.UnitType].Name) + Loc.Format("orders.cancel-help", first.Queue);
             bar.Value = group.Max(t => 100.0 * t.Task.Progress / t.Task.Duration);
         }
         _taskScroll!.Visible = tasks.Length > 0;
@@ -527,7 +530,7 @@ public partial class Sandbox
         }
         catch (InvalidOperationException) when (_session?.Network is not null)
         {
-            _notice = "Не все заказы удалось отменить. Проверьте очередь после следующего тика.";
+            _notice = "orders.some-orders-could-not-be-canceled";
         }
     }
 }

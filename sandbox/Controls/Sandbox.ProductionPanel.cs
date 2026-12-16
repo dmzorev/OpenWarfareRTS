@@ -84,7 +84,7 @@ public partial class Sandbox
             string unit = FactionProduct(recipe.Unit);
             int target = _catalog.Units.ToList().FindIndex(type => type.Id == unit);
             var icon = binding.Icon is null ? UnitIcon(target) : GD.Load<Texture2D>(binding.Icon);
-            var button = _terminal is null ? IconButton(binding.Label, icon, 120) : CatalogueTile(binding.Label, icon);
+            var button = _terminal is null ? IconButton(Loc.Text(binding.Label), icon, 120) : CatalogueTile(Loc.Text(binding.Label), icon);
             BindProduct(button, (repeat, batch) => ActivateProduction(recipe, repeat, batch));
             _productCards.Add(new(binding, recipe, button));
             row.AddChild(button);
@@ -118,7 +118,7 @@ public partial class Sandbox
             string unit = FactionProduct(recipe.Unit);
             int target = _catalog!.Units.ToList().FindIndex(u => u.Id == unit);
             _sitePlacement = (recipe.Id, target);
-            _notice = "Выберите место строительства. Shift сохраняет режим и добавляет приказ в очередь.";
+            _notice = "orders.choose-a-building-site-hold-shift";
             return;
         }
         if (ready is { } task)
@@ -158,11 +158,11 @@ public partial class Sandbox
             string key = ProductionHotkey(card);
             string hotkey = key.Length == 0 ? "" : $" [{key}]";
             string status = ready ? " ✓" : "";
-            string work = $"{build.Ticks / (double)rate:0.#} с";
-            button.Text = _terminal is not null ? $"{binding.Label}{status}\n{build.Cost:N0}" : $"{binding.Label}{hotkey}{status} · {work}";
-            button.TooltipText = $"{binding.Label}{hotkey} · {build.Cost:N0} кр. · {work}\n" + (recipe.OnSite
-                ? "ЛКМ → разместить проект. Shift — продолжить размещение. [ / ] — повернуть."
-                : "Shift — 5; ПКМ — повтор; готовое здание: ЛКМ → разместить.");
+            string work = Loc.Format("orders.duration", build.Ticks / (double)rate);
+            button.Text = _terminal is not null ? $"{Loc.Text(binding.Label)}{status}\n{build.Cost:N0}" : $"{Loc.Text(binding.Label)}{hotkey}{status} · {work}";
+            button.TooltipText = Loc.Format("orders.production-cost", Loc.Text(binding.Label), hotkey, build.Cost, work) + (recipe.OnSite
+                ? Loc.Text("orders.place-help")
+                : Loc.Text("orders.production-help"));
             button.Disabled = !ids.Any(id => OffersProduct(id, recipe));
             bool armed = _sitePlacement?.Action == recipe.Id ||
                 _productionPlacement is { } task && ids.Contains(task.Producer) &&

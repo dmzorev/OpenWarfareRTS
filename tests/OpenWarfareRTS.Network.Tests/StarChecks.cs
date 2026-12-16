@@ -58,10 +58,19 @@ internal static class StarChecks
         internal readonly int Port = StarChecks.Port();
         internal readonly List<StarSession> Sessions = [];
         internal readonly StarSession Host;
-        internal Match(Func<SimulationWorld, uint, IReadOnlyList<WorldCommand>>? ai = null, string password = "")
+        private readonly IReadOnlyDictionary<uint, uint>? _teams;
+        private SimulationWorld CreateWorld(int workers = 1)
         {
+            var world = World(workers);
+            if (_teams != null) world.SetInitialTeams(_teams);
+            return world;
+        }
+        internal Match(Func<SimulationWorld, uint, IReadOnlyList<WorldCommand>>? ai = null, string password = "",
+            IReadOnlyDictionary<uint, uint>? teams = null)
+        {
+            _teams = teams;
             System.IO.Directory.CreateDirectory(Directory);
-            Host = new(true, "127.0.0.1", Port, null, Descriptor, () => World(), Path.Combine(Directory, "1.journal"),
+            Host = new(true, "127.0.0.1", Port, null, Descriptor, () => CreateWorld(), Path.Combine(Directory, "1.journal"),
                 playerCount: 4, aiPlayers: [4], planAi: ai ?? ((_, _) => []), password: password);
             Sessions.Add(Host);
             // The listener is started before the owner's lobby publication.
@@ -69,7 +78,7 @@ internal static class StarChecks
         }
         internal StarSession Join(uint player, string? pin = null, int? relayPort = null, MatchResumeCredential? resume = null, string password = "")
         {
-            var session = new StarSession(false, "127.0.0.1", relayPort ?? Port, pin ?? Host.Fingerprint, Descriptor, () => World(2),
+            var session = new StarSession(false, "127.0.0.1", relayPort ?? Port, pin ?? Host.Fingerprint, Descriptor, () => CreateWorld(2),
                 Path.Combine(Directory, player + (resume is null ? "" : "-resume-" + Guid.NewGuid().ToString("N")) + ".journal"), playerCount: 4, player: player,
                 planAi: (_, _) => throw new Exception("A client attempted to run AI"), resumeCredential: resume, password: password);
             Sessions.Add(session); return session;
@@ -85,7 +94,7 @@ internal static class StarChecks
         internal void Replay(StarSession session)
         {
             using var input = File.OpenRead(session.JournalPath);
-            Check(StarJournal.Replay(input, Descriptor, () => World()) == session.Completion.GetAwaiter().GetResult(), "NET3 offline replay differs");
+            Check(StarJournal.Replay(input, Descriptor, () => CreateWorld()) == session.Completion.GetAwaiter().GetResult(), "NET3 offline replay differs");
         }
         public void Dispose() { foreach (var session in Sessions.AsEnumerable().Reverse()) session.Dispose(); System.IO.Directory.Delete(Directory, true); }
     }
@@ -126,10 +135,47 @@ internal static class StarChecks
             Wait(() => match.Host.Status.StartsWith("Подключение отклонено", StringComparison.Ordinal), match.Host);
             Check(!match.Host.State.Slots[2].Connected && match.Host.State.Phase == MatchPhase.Lobby && !match.Host.Completion.IsCompleted);
         });
-        foreach (string violation in new[] { "spectator control", "guest control", "chat spoof", "name spoof", "invalid UTF8", "frame quota", "chat rate", "sequence gap" })
+        test("NET3 allied chat and map pings reach only teammates and sender, even on pause", () => {
+            using var match = new Match(teams: new Dictionary<uint, uint> { [2] = 1, [3] = 1 });
+            var host = match.Host; var two = match.Join(2); var three = match.Join(3); var viewer = match.Join(0);
+            StarSession[] all = [host, two, three, viewer];
+            Wait(() => host.State.Spectators == 1, all);
+            Check(!host.TrySendMapPing(1, 2));
+            match.Start(two, three);
+            Check(!viewer.TrySendMapPing(1, 2));
+            void CheckDelivery(StarSession sender, string text, params StarSession[] recipients)
+            {
+                Check(sender.TrySendMapPing(1234, 5678));
+                Check(!sender.TrySendMapPing(999, 888));
+                sender.SendChat(text, alliesOnly: true);
+                sender.SendChat("public"); // Ordered marker for clients excluded from the first message.
+                foreach (var session in all)
+                {
+                    MatchChat message = null!;
+                    Wait(() => session.TryReadChat(out message), all);
+                    if (recipients.Contains(session))
+                    {
+                        Check(message == new MatchChat(sender.Player, text) { AlliesOnly = true });
+                        Wait(() => session.TryReadChat(out message), all);
+                    }
+                    Check(message == new MatchChat(sender.Player, "public"));
+                    if (recipients.Contains(session))
+                        Check(session.TryReadMapPing(out var ping) && ping == new MapPing(sender.Player, 1234, 5678));
+                    Check(!session.TryReadMapPing(out _));
+                }
+            }
+            CheckDelivery(two, "план", two, three);
+            host.Pause(true);
+            Wait(() => all.All(s => s.State.Phase == MatchPhase.Paused), all);
+            CheckDelivery(host, "без команды", host);
+            CheckDelivery(three, "ответ", two, three);
+            host.Stop(); Wait(() => all.All(s => s.Completion.IsCompleted), all);
+            match.Replay(host);
+        });
+        foreach (string violation in new[] { "spectator ping", "ping spoof", "spectator allied chat", "spectator control", "guest control", "chat spoof", "name spoof", "invalid UTF8", "frame quota", "chat rate", "sequence gap" })
             test("NET3 isolates peer protocol violation: " + violation, () => {
                 using var match = new Match(); var host = match.Host; var two = match.Join(2);
-                bool spectator = violation is not ("guest control" or "sequence gap");
+                bool spectator = violation is not ("guest control" or "sequence gap" or "ping spoof");
                 var three = spectator ? match.Join(3) : null;
                 using var raw = new RawPeer(match, spectator ? 0u : 3u);
                 var survivors = three is null ? new[] { host, two } : new[] { host, two, three };
@@ -144,6 +190,9 @@ internal static class StarChecks
                 {
                     case "spectator control": raw.Send(StarProtocol.RequestFrame(StarProtocol.Operation.Ready, host.State.Revision)); break;
                     case "guest control": raw.Send(StarProtocol.RequestFrame(StarProtocol.Operation.Stop, host.State.Revision)); break;
+                    case "spectator ping": raw.Send(StarProtocol.WriteMapPing(new(0, 100, 200))); break;
+                    case "ping spoof": raw.Send(StarProtocol.WriteMapPing(new(2, 100, 200))); break;
+                    case "spectator allied chat": raw.Send(StarProtocol.ChatFrame(0, "test", alliesOnly: true)); break;
                     case "name spoof": raw.Send(StarProtocol.ChatFrame(0, "hello", "Host")); break;
                     case "chat spoof": raw.Send(StarProtocol.ChatFrame(2, "spoof")); break;
                     case "invalid UTF8": raw.Send(Wire.Pack(w => { w.Write(StarProtocol.Chat); w.Write(0u); w.Write((ushort)1); w.Write((byte)255); })); break;
@@ -419,6 +468,8 @@ internal static class StarChecks
                 Reject(() => guest.ConfigureLobby("foreign", [SlotController.Human, SlotController.Human, SlotController.Ai, SlotController.None]));
                 Reject(() => spectator.Ready(spectator.State.Revision)); Reject(() => spectator.Pause(true));
                 Reject(() => spectator.SelectLobbyColor(14));
+                Reject(() => guest.SendChat("lobby", alliesOnly: true));
+                Reject(() => spectator.SendChat("viewer", alliesOnly: true));
                 Reject(() => spectator.SelectLobby(new(LobbyField.Team, 1)));
                 Reject(() => spectator.Submit(new(0, 0, 0, CommandKind.Stop, new(1))));
                 host.Ready(host.State.Revision); guest.Ready(guest.State.Revision);

@@ -18,7 +18,7 @@ internal static class Wire
         CommandKind.PlanConstruction, CommandKind.BuildSite, CommandKind.CancelConstruction,
         CommandKind.StartUpgrade, CommandKind.CancelUpgrade, CommandKind.Transform, CommandKind.Land,
         CommandKind.ReturnToBase, CommandKind.AttackContact, CommandKind.Aim, CommandKind.ClearAim, CommandKind.Pickup,
-        CommandKind.Defend, CommandKind.Follow, CommandKind.SetStance, CommandKind.Patrol, CommandKind.ForceFire, CommandKind.LaunchDrones, CommandKind.RecallDrones];
+        CommandKind.Defend, CommandKind.Follow, CommandKind.SetStance, CommandKind.Patrol, CommandKind.ForceFire, CommandKind.LaunchDrones, CommandKind.RecallDrones, CommandKind.Custom];
     internal static byte[] Pack(Action<BinaryWriter> write)
     {
         using var s = new MemoryStream();
@@ -69,6 +69,8 @@ internal static class Wire
                 if (c.Owner != 0 && (c.Owner != player || c.Kind is not (CommandKind.CancelConstruction or
                     CommandKind.CancelUpgrade or CommandKind.StartUpgrade or CommandKind.AttackContact)))
                     throw new InvalidDataException("Invalid player field.");
+                if (c.Kind == CommandKind.Custom && !c.IsValidCustomAction())
+                    throw new InvalidDataException("Invalid custom action.");
                 if (!c.HasValidContactTarget())
                     throw new InvalidDataException("Invalid observation target.");
                 if (c.Kind == CommandKind.SetStance && (!Enum.IsDefined((UnitStance)c.Amount) ||

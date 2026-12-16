@@ -9,7 +9,8 @@ internal sealed class TerminalQueue(TerminalHud hud, Func<int, string> title, Fu
     Func<int, bool> placement, Func<EntityId, bool> paused, Action<IEnumerable<TaskPose>> cancel)
 {
     internal readonly Dictionary<long, (Button Button, ProgressBar Progress, Label Badge)> Buttons = [];
-    private string _taskSignature = "";
+    private string? _taskSignature;
+    internal void InvalidateLabels() => _taskSignature = null;
 
     internal void Update(TaskPose[] tasks)
     {
@@ -44,9 +45,9 @@ internal sealed class TerminalQueue(TerminalHud hud, Func<int, string> title, Fu
         {
             if (!Buttons.TryGetValue(task.Id, out var tile) || !tile.Progress.Visible) continue;
             tile.Badge.Text = (task.Repeat ? "∞" : "") + (task.Ready ? "✓" : "");
-            tile.Button.TooltipText = $"{tile.Button.AccessibilityName} · {(task.Ready ? "Готово" : $"{100.0 * task.Progress / task.Duration:0}%")}";
-            if (task.Ready && placement(task.UnitType)) tile.Button.TooltipText += " · к размещению";
-            if (paused(task.Producer)) tile.Button.TooltipText += " · пауза";
+            tile.Button.TooltipText = $"{tile.Button.AccessibilityName} · {(task.Ready ? Loc.Text("hud.ready") : $"{100.0 * task.Progress / task.Duration:0}%")}";
+            if (task.Ready && placement(task.UnitType)) tile.Button.TooltipText += Loc.Text("hud.ready-to-place");
+            if (paused(task.Producer)) tile.Button.TooltipText += Loc.Text("hud.paused");
             tile.Progress.Value = 100.0 * task.Progress / task.Duration;
         }
         hud.QueueScroll.Visible = tasks.Length > 0;
@@ -55,7 +56,7 @@ internal sealed class TerminalQueue(TerminalHud hud, Func<int, string> title, Fu
     {
         var task = orders[0];
         string name = title(task.UnitType);
-        var button = HudTile(icon(task.UnitType), $"Отменить заказ «{name}»", size: TerminalHud.QueueTileSize, iconWidth: 36);
+        var button = HudTile(icon(task.UnitType), Loc.Format("hud.cancel-order-for", name), size: TerminalHud.QueueTileSize, iconWidth: 36);
         button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
         var bar = AddHudProgress(button);
         bar.Visible = active;
@@ -65,8 +66,8 @@ internal sealed class TerminalQueue(TerminalHud hud, Func<int, string> title, Fu
         else
         {
             badge.Text = $"×{orders.Length}" + (task.Repeat ? " ∞" : "");
-            button.TooltipText = $"{name} · {orders.Length} в очереди\nЛКМ отменяет последний заказ в стопке, Shift — до пяти, ПКМ — всю стопку";
-            button.AccessibilityName = $"{name} · {orders.Length} в очереди";
+            button.TooltipText = Loc.Format("hud.queue-help", name, orders.Length);
+            button.AccessibilityName = Loc.Format("hud.queue-count", name, orders.Length);
         }
         button.GuiInput += input =>
         {

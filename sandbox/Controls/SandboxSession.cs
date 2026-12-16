@@ -1,3 +1,4 @@
+using OpenWarfareRTS.Godot.Controls;
 using System;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Orders;
@@ -20,7 +21,7 @@ internal sealed class SandboxSession : IDisposable
     public bool IsPaused => Replay is { } r ? r.IsPaused : Network is { } n ? n.State.Phase == MatchPhase.Paused : _offline!.IsPaused;
     public long Submit(WorldCommand command, uint localPlayer = 1)
     {
-        if (Replay is not null) throw new InvalidOperationException("Повтор доступен только для просмотра.");
+        if (Replay is not null) throw new InvalidOperationException(Loc.Text("menu.replay-is-view-only"));
         if (Recorder is not null) LocalReplayRecorder.ValidateInput(command);
         return Network?.Submit(command) ?? _offline!.SubmitForPlayer(localPlayer, command);
     }
@@ -35,6 +36,6 @@ internal sealed class SandboxSession : IDisposable
     public bool TryReadEvent(out WorldEvent e) { if (Replay is { } replay) return replay.TryReadEvent(out e); if (Network is { } n) return n.TryReadEvent(out e); return _offline!.TryReadEvent(out e); }
     public void SetPlayback(double speed, bool paused) { if (Replay is not null) Replay.SetPlayback(speed, paused); else if (_offline is not null) _offline.SetPlayback(speed,paused); }
     public void StepOnce() { if (Replay is not null) Replay.StepOnce(); else if (_offline is not null) _offline.StepOnce(); }
-    public WorldCommand[] GetCommandLog() => _offline?.GetCommandLog() ?? throw new InvalidOperationException("Сетевой журнал записан в файл матча.");
+    public WorldCommand[] GetCommandLog() => _offline?.GetCommandLog() ?? throw new InvalidOperationException(Loc.Text("menu.network-log-saved-to-the-match"));
     public void Dispose() { try { Replay?.Dispose(); Network?.Dispose(); _offline?.Dispose(); } finally { Recorder?.Dispose(); } }
 }

@@ -31,12 +31,12 @@ internal sealed class QuickSelector
     internal const int SlotsPerPage = 10;
     private static readonly (QuickSelectorType Type, string Icon, string Label)[] QuickCategories =
     [
-        (QuickSelectorType.None, "quick-group", "Группы"),
-        (QuickSelectorType.Builders, "quick-builders", "Строители"),
-        (QuickSelectorType.Supply, "quick-support", "Центры снабжения"),
-        (QuickSelectorType.Barracks, "quick-barracks", "Бараки"),
-        (QuickSelectorType.Factory, "quick-factories", "Заводы"),
-        (QuickSelectorType.Airfields, "quick-airfields", "Аэродромы и вертолётные площадки")
+        (QuickSelectorType.None, "quick-group", "groups.groups"),
+        (QuickSelectorType.Builders, "quick-builders", "groups.builders"),
+        (QuickSelectorType.Supply, "quick-support", "groups.supply-centers"),
+        (QuickSelectorType.Barracks, "quick-barracks", "groups.barracks"),
+        (QuickSelectorType.Factory, "quick-factories", "groups.factories"),
+        (QuickSelectorType.Airfields, "quick-airfields", "groups.airfields-and-helipads")
     ];
     internal readonly Dictionary<QuickSelectorType, List<EntityId>> Slots = [];
     private readonly Dictionary<EntityId, QuickSelectorType> _quickActors = [];
@@ -52,10 +52,10 @@ internal sealed class QuickSelector
     private EntityId _quickProducer;
     internal EntityId[] Producers { get; private set; } = [];
     internal string? Title => ProductionType == QuickSelectorType.None ? null :
-        QuickCategories.First(category => category.Type == ProductionType).Label +
-        (ProductionSlot == 0 ? " · All" : $" · {ProductionSlot}");
+        Loc.Text(QuickCategories.First(category => category.Type == ProductionType).Label) +
+        (ProductionSlot == 0 ? " · " + Loc.Text("groups.all") : $" · {ProductionSlot}");
 
-    internal QuickSelector(Container parent, List<Control> panels, HudTiles tiles, IOrderView view,
+    internal QuickSelector(MatchText text, Container parent, List<Control> panels, HudTiles tiles, IOrderView view,
         Action<EntityId[], bool, EntityId> select, Action<EntityId[]> center, Action<bool> productionChanged)
     {
         _view = view;
@@ -70,8 +70,8 @@ internal sealed class QuickSelector
         foreach (var (type, icon, label) in QuickCategories)
         {
             Slots.Add(type, []);
-            var button = HudTile(tiles.Glyph(icon), label, size: 32, iconWidth: 22);
-            button.TooltipText = label;
+            var button = HudTile(tiles.Glyph(icon), "", size: 32, iconWidth: 22);
+            text.Bind(() => button.AccessibilityName = button.TooltipText = Loc.Text(label));
             button.Pressed += () => UseQuickCategory(type);
             Tabs.Add(type, button);
             categories.AddChild(button);
@@ -95,9 +95,9 @@ internal sealed class QuickSelector
         }
         var pages = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         _quickSelector.AddChild(pages);
-        _quickPrevious = TerminalButton("‹", "Предыдущие номера", () => { _quickPage--; Refresh(); });
+        _quickPrevious = text.Button("‹", "groups.previous-groups", () => { _quickPage--; Refresh(); });
         _quickPageText = new Label();
-        _quickNext = TerminalButton("›", "Следующие номера", () => { _quickPage++; Refresh(); });
+        _quickNext = text.Button("›", "groups.next-groups", () => { _quickPage++; Refresh(); });
         pages.AddChild(_quickPrevious);
         pages.AddChild(_quickPageText);
         pages.AddChild(_quickNext);
@@ -185,11 +185,11 @@ internal sealed class QuickSelector
         _quickPageText!.Text = $"{_quickPage + 1}/{pages}";
 
         var all = Numbers[0];
-        all.Text = "All";
+        all.Text = Loc.Text("groups.all");
         all.Disabled = Tab == QuickSelectorType.None || !slots.Any(Exists);
         all.Modulate = Tab != QuickSelectorType.None && ProductionType == Tab && ProductionSlot == 0
             ? TerminalHud.ActiveColor : Colors.White;
-        all.TooltipText = Tab == QuickSelectorType.Builders ? "Строительство всеми подходящими строителями" : "Производство во всех зданиях категории";
+        all.TooltipText = Tab == QuickSelectorType.Builders ? Loc.Text("groups.build-with-all-available-builders") : Loc.Text("groups.produce-in-all-buildings-of-this");
         bool canCreateGroup = Tab == QuickSelectorType.None && CanGroup();
         for (int index = 1; index <= SlotsPerPage; index++)
         {
@@ -208,7 +208,7 @@ internal sealed class QuickSelector
                 }
                 button.Disabled = count == 0 && !canCreateGroup;
                 button.Modulate = count > 0 && selected && count == Selection.Count ? TerminalHud.ActiveColor : Colors.White;
-                button.TooltipText = count == 0 ? "Создать группу из выделения" : $"Группа {number} · {count} · Shift — добавить";
+                button.TooltipText = count == 0 ? Loc.Text("groups.create-a-group-from-selection") : Loc.Format("groups.group-shortcut", number, count);
             }
             else
             {
@@ -216,7 +216,7 @@ internal sealed class QuickSelector
                 button.Disabled = id == default;
                 button.Modulate = id != default && (_quickProducer == id || Selection.Contains(id)) ? TerminalHud.ActiveColor : Colors.White;
                 button.TooltipText = _view.TryPose(id, out var pose)
-                    ? _view.Catalog.Presentations[pose.UnitType].Name + " · двойной клик — выделить · Shift — добавить" : "";
+                    ? Loc.Text(_view.Catalog.Presentations[pose.UnitType].Name) + Loc.Text("groups.group-help") : "";
             }
         }
     }

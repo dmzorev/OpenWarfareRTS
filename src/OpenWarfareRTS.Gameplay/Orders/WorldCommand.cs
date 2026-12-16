@@ -4,7 +4,7 @@ using OpenWarfareRTS.Core.Presentation;
 
 namespace OpenWarfareRTS.Core.Orders;
 
-public enum CommandKind { Move, MoveAll, Scatter, Spawn, Destroy, BlockCell, UnblockCell, MoveGroup, PlayAnimation, SetVisualStates, Aim, ClearAim, ToggleVisualState, AttackMove, AttackTarget, Stop, HoldPosition, MoveSelected, RepairTarget, Remove, UseAbility, SetAutoCast, EnqueueTask, CancelTasks, PlaceProduced, SetRally, CaptureTarget, Enter, Unload, UnloadAt, PlanConstruction, BuildSite, CancelConstruction, GrantCondition, RevokeCondition, StartUpgrade, CancelUpgrade, Transform, Land, ReturnToBase, AttackContact, Pickup, ReloadDrone, Defend, Follow, SetStance, Patrol, ForceFire, LaunchDrones, RecallDrones }
+public enum CommandKind { Move, MoveAll, Scatter, Spawn, Destroy, BlockCell, UnblockCell, MoveGroup, PlayAnimation, SetVisualStates, Aim, ClearAim, ToggleVisualState, AttackMove, AttackTarget, Stop, HoldPosition, MoveSelected, RepairTarget, Remove, UseAbility, SetAutoCast, EnqueueTask, CancelTasks, PlaceProduced, SetRally, CaptureTarget, Enter, Unload, UnloadAt, PlanConstruction, BuildSite, CancelConstruction, GrantCondition, RevokeCondition, StartUpgrade, CancelUpgrade, Transform, Land, ReturnToBase, AttackContact, Pickup, ReloadDrone, Defend, Follow, SetStance, Patrol, ForceFire, LaunchDrones, RecallDrones, Custom }
 
 public readonly record struct WorldCommand(long Tick, uint Issuer, long Sequence, CommandKind Kind,
     EntityId Entity = default, WorldPosition Position = default, int UnitType = 0, uint Owner = 0,
@@ -26,6 +26,16 @@ public readonly record struct WorldCommand(long Tick, uint Issuer, long Sequence
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public long ContactId { get; init; }
 
+    internal static bool ValidActionId(string? id) => id is { Length: > 0 and <= 96 } &&
+        id.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_');
+
+    /// <summary>One canonical payload shared by local sessions, journals and both sides of the wire.</summary>
+    public bool IsValidCustomAction() => Kind == CommandKind.Custom && ValidActionId(Action) &&
+        Entity != default && (Recipients == null || Recipients.Ids[0] == Entity) &&
+        (TargetEntity == default || Position == default) &&
+        this == new WorldCommand(Tick, Issuer, Sequence, Kind, Entity, Position,
+            TargetEntity: TargetEntity, Recipients: Recipients, Queued: Queued, Action: Action);
+
     public bool HasValidContactTarget() => ContactId == 0 ? Kind != CommandKind.AttackContact :
         ContactId > 0 && TargetEntity == default && Kind is CommandKind.AttackContact or CommandKind.AttackTarget or
             CommandKind.CaptureTarget or CommandKind.UseAbility or CommandKind.RepairTarget or CommandKind.Enter;
@@ -33,7 +43,7 @@ public readonly record struct WorldCommand(long Tick, uint Issuer, long Sequence
     public WorldCommand WithStamp(long tick, uint issuer, long sequence) => this with { Tick = tick, Issuer = issuer, Sequence = sequence };
 }
 
-public enum WorldEventKind { Spawned, Destroyed, MissingEntity, NoRoute, CellOccupied, CellBlocked, InvalidPresentation, AnimationPlayed, DestinationAdjusted, InvalidOrder, QueueFull, WeaponFired, Damaged, Repaired, ProjectileImpact, ProjectileExpired, TerrainStranded, Removed, ActionUnavailable, TaskAdded, TaskCancelled, ProductionReady, Produced, ProductionBlocked, RallyChanged, OwnerChanged, EnteredTransport, Unloaded, TransportFull, UnloadBlocked, ConstructionStarted, ConstructionCompleted, ConstructionCancelled, ConditionGranted, ConditionRevoked, CommandDenied, ActorTransformed, TransformationCompleted, TransformationCancelled, BridgeCollapsed, BridgeRestored, TransitEntered, TransitExited, TransitClosed, TransitRestored, ProjectileIntercepted }
+public enum WorldEventKind { Spawned, Destroyed, MissingEntity, NoRoute, CellOccupied, CellBlocked, InvalidPresentation, AnimationPlayed, DestinationAdjusted, InvalidOrder, QueueFull, WeaponFired, Damaged, Repaired, ProjectileImpact, ProjectileExpired, TerrainStranded, Removed, ActionUnavailable, TaskAdded, TaskCancelled, ProductionReady, Produced, ProductionBlocked, RallyChanged, OwnerChanged, EnteredTransport, Unloaded, TransportFull, UnloadBlocked, ConstructionStarted, ConstructionCompleted, ConstructionCancelled, ConditionGranted, ConditionRevoked, CommandDenied, ActorTransformed, TransformationCompleted, TransformationCancelled, BridgeCollapsed, BridgeRestored, TransitEntered, TransitExited, TransitClosed, TransitRestored, ProjectileIntercepted, Custom }
 public readonly record struct DestructionMotion(WorldPosition Previous, FacingDirection Facing, bool Airborne,
     byte? SupportTerrain = null, bool UnderBridge = false, float Submergence = 0, int? DropToElevation = null)
 {
@@ -47,7 +57,24 @@ public readonly record struct WorldEvent(long Tick, WorldEventKind Kind, EntityI
 {
     [JsonIgnore]
     public OpenWarfareRTS.Core.Visibility.FogEventVisibility? Visibility { get; init; }
-    public WorldEvent? ForViewer(uint viewer) => Visibility is null ? this : Visibility.ForViewer(this, viewer);
+    [JsonIgnore] internal EventData? Data { get; init; }
+    [JsonIgnore] public string? CustomId => Data?.Id;
+    public bool TryGet<T>(SimulationEvent<T> channel, out T value) where T : unmanaged
+    {
+        if (Kind == WorldEventKind.Custom && Data is EventData<T> data && data.Id == channel.Id)
+        {
+            value = data.Value;
+            return true;
+        }
+        value = default;
+        return false;
+    }
+
+    public WorldEvent? ForViewer(uint viewer)
+    {
+        if (Data?.Audience == OutputAudience.Owner && (viewer == 0 || Owner != viewer)) return null;
+        return Visibility is null ? this : Visibility.ForViewer(this, viewer);
+    }
 
     /// <summary>Sprite projection of the emitter and the actual target at the time of the event.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

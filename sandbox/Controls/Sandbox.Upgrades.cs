@@ -23,17 +23,17 @@ public partial class Sandbox
 
     private static string UpgradeLabel(string id) => id switch
     {
-        "owned" => "Оборудовать шахту",
-        "rockets" => "Ракетная установка",
-        "cannon" => "Пушка",
-        "firing-ports" => "Бойницы для пехоты",
-        "expanded" => "Гарнизон на 8 мест",
-        "mixed" => "Пулемёт и ракеты",
-        "air-defense" => "Зенитная установка",
-        "heavy" => "Тяжёлое производство",
-        "drone-machinegun" => "Пулемётный дрон",
-        "drone-grenade" => "Гранатный дрон",
-        "drone-kamikaze" => "Дрон-камикадзе",
+        "owned" => Loc.Text("upgrades.equip-mine"),
+        "rockets" => Loc.Text("upgrades.missile-launcher"),
+        "cannon" => Loc.Text("hud.cannon"),
+        "firing-ports" => Loc.Text("upgrades.infantry-firing-ports"),
+        "expanded" => Loc.Text("upgrades.8-garrison-slots"),
+        "mixed" => Loc.Text("upgrades.machine-gun-and-missiles"),
+        "air-defense" => Loc.Text("upgrades.anti-air-turret"),
+        "heavy" => Loc.Text("upgrades.heavy-production"),
+        "drone-machinegun" => Loc.Text("upgrades.machine-gun-drone"),
+        "drone-grenade" => Loc.Text("upgrades.grenade-drone"),
+        "drone-kamikaze" => Loc.Text("upgrades.kamikaze-drone"),
         _ => id
     };
 
@@ -82,7 +82,7 @@ public partial class Sandbox
             SubmitUpgrade(target.Id, target.Id, recipe.Id, owner: owner);
             return;
         }
-        _notice = "Апгрейд недоступен для выбранных юнитов.";
+        _notice = "upgrades.upgrade-unavailable-for-selected-units";
     }
 
     private ActionButtonBinding? UpgradeBinding(string id) =>
@@ -99,7 +99,7 @@ public partial class Sandbox
     }
 
     private string UpgradeButtonLabel(string id) =>
-        UpgradeBinding(id)?.Label is { Length: > 0 } label ? label : UpgradeLabel(id);
+        UpgradeBinding(id)?.Label is { Length: > 0 } label ? Loc.Text(label) : UpgradeLabel(id);
 
     private void AddUpgradeButtons()
     {
@@ -117,9 +117,9 @@ public partial class Sandbox
             row.AddChild(button);
             _upgradeButtons.Add(upgrade.Id, button);
         }
-        var cancel = _terminal is null ? IconButton("Отменить апгрейд", null, 120)
-            : CatalogueTile("Отменить", HudGlyph("action-cancel"));
-        cancel.TooltipText = "Отменить текущий апгрейд";
+        var cancel = _terminal is null ? IconButton(Loc.Text("upgrades.cancel-upgrade"), null, 120)
+            : CatalogueTile(Loc.Text("upgrades.cancel"), HudGlyph("action-cancel"));
+        cancel.TooltipText = Loc.Text("upgrades.cancel-current-upgrade");
         cancel.Visible = false;
         cancel.Pressed += () =>
         {
@@ -150,9 +150,9 @@ public partial class Sandbox
             string label = UpgradeButtonLabel(upgrade.Id);
             string hotkey = binding is null ? "" : PanelHotkey(binding);
             string shortcut = hotkey.Length == 0 ? "" : $" [{hotkey}]";
-            button.TooltipText = $"{label}{shortcut} · {upgrade.Cost:N0} кр.\n" +
-                (upgrade.DroneEscort is not null ? "Оператор заменяет дрон. Время подготовки равно времени производства дрона." :
-                    upgrade.Support ? "Разместить оплаченный проект. Свободный инженер подъедет автоматически; другого можно назначить по проекту." : "Выполняется самостоятельно.");
+            button.TooltipText = Loc.Format("upgrades.upgrade-cost", label, shortcut, upgrade.Cost) +
+                (upgrade.DroneEscort is not null ? Loc.Text("upgrades.the-operator-replaces-the-drone-preparation") :
+                    upgrade.Support ? Loc.Text("upgrades.place-the-paid-project-a-free") : Loc.Text("upgrades.runs-automatically"));
             int progress = (int)UpgradeCard.Progress(building.Upgrade);
             button.Text = _terminal is not null
                 ? $"{label}\n{(building.Id == default ? upgrade.Cost.ToString("N0") : $"{progress}%")}"

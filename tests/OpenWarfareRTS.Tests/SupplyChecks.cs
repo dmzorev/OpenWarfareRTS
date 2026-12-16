@@ -108,8 +108,160 @@ internal static class SupplyChecks
             "Final partial load was lost or rounded up.");
     }
 
+    private static void DriveThrough()
+    {
+        const int c = WorldPosition.UnitsPerCell;
+        var drive = new Locomotor("wheels", [TerrainRule.Ground], BodyShape.Circle(398),
+            drive: new(128, 48, 32, 48, 64, 128, 1536, 128, 768));
+        var cells = new List<FootprintCell>();
+        for (int x = 0; x < 6; x++)
+        {
+            for (int y = 0; y < 3; y++) cells.Add(new(x, y, new(false, false)));
+            cells.Add(new(x, 3, new(true, x is 0 or 3 or 5), false));
+            if (x is 1 or 2) cells.Add(new(x, 4, new(false, false)));
+        }
+        UnitDefinition[] types = [
+            new("truck", 100, locomotor: drive, body: BodyShape.Circle(398),
+                abilities: [new("harvest", "", AutoCast: true, Kind: AbilityKind.Harvest)],
+                supply: new(SupplyRole.Truck, 96)),
+            new("ore", 100, movable: false, footprint: Dock, destruction: DestructionPolicy.Neutralize,
+                supply: new(SupplyRole.Mine, 384, container: new(96, 7, 4))),
+            new("refinery", 100, movable: false, footprint: new(6, 5, cells),
+                supply: new(SupplyRole.Depot, lane: new(-c, c, 37)))
+        ];
+        // A ready queue isolated from the production cadence of a single mine.
+        foreach (int side in new[] { -1, 1 })
+        {
+            UnitDefinition crate = new("crate", 100, movable: false, supply: new(SupplyRole.Mine, 96,
+                removeWhenEmpty: true, container: new(96, 0, 4, LifetimeTicks: 1500)));
+            SimulationWorld Queue()
+            {
+                var sim = new SimulationWorld([..types, crate], 48 * c, 32 * c, navigationGrid: new(48, 32),
+                    players: [new(1, "Blue", 0)]);
+                sim.AddInitialUnit(2, new(24 * c, 16 * c + c / 2), 1);
+                for (int i = 0; i < 4; i++)
+                {
+                    var p = new WorldPosition((24 + side * (6 + i * 3)) * c, 17 * c + c / 2);
+                    sim.AddInitialUnit(0, p, 1);
+                    sim.AddInitialUnit(3, p with { Y = p.Y + c });
+                }
+                return sim;
+            }
+            using var batch = Queue();
+            long previous = 0;
+            var served = new HashSet<EntityId>();
+            var waited = new HashSet<EntityId>();
+            byte[]? checkpoint = null;
+            while (batch.Tick < 300 && served.Count < 4)
+            {
+                batch.Step();
+                var poses = Poses(batch);
+                var delivery = poses[0].Supply.Delivery;
+                if (delivery.Started == batch.Tick)
+                {
+                    NavigationChecks.Check(served.Add(delivery.Truck) && delivery.Direction == -side &&
+                        (previous == 0 || batch.Tick - previous == 37),
+                        $"Unexpected convoy interval from side {side} at {batch.Tick}, previous {previous}.");
+                    previous = batch.Tick;
+                }
+                NavigationChecks.Check(Credits(batch, 1) == served.Count * 96, "Convoy credit changed between pickups.");
+                foreach (var t in poses)
+                {
+                    if (t.UnitType != 0) continue;
+                    int distance = (t.Current.X - 23 * c) * side;
+                    if (distance == 3 * c / 2 && t.Current == t.Previous && t.Supply.Amount == 96 &&
+                        t.Order.Phase == OrderPhase.Waiting) waited.Add(t.Id);
+                    if (Math.Abs(distance) <= c)
+                        NavigationChecks.Check((t.Current.X - t.Previous.X) * side < 0, "Convoy stopped under trolley.");
+                }
+                if (served.Count == 1 && batch.Tick - previous == 21)
+                {
+                    NavigationChecks.Check(poses.Any(t => t.UnitType == 0 && t.Supply.Amount > 0 &&
+                        Math.Abs(t.Current.X - 24 * c) < 3 * c), "Second truck waited outside for the full cycle.");
+                    checkpoint = batch.CaptureSnapshot();
+                }
+            }
+            NavigationChecks.Check(served.Count == 4 && checkpoint != null, "Incomplete queue.");
+            NavigationChecks.Check(waited.Count == 3 && waited.IsSubsetOf(served),
+                $"Expected three loaded trucks to wait at the pre-pickup stop, saw {waited.Count}.");
+            using var replay = SimulationWorld.RestoreSnapshot(checkpoint!, Queue);
+            while (replay.Tick < batch.Tick) replay.Step();
+            NavigationChecks.Check(replay.Report() == batch.Report(), "Restored convoy diverged during overlapping trips.");
+        }
+
+        foreach (bool opposing in new[] { false, true })
+        for (int rotation = 0; rotation < 4; rotation++)
+        {
+            int expected = opposing ? 768 : 384;
+            var center = new WorldPosition(16 * c + (rotation % 2) * c / 2, 16 * c + (1 - rotation % 2) * c / 2);
+            var (dx, dy) = rotation switch { 1 => (0, 1), 2 => (-1, 0), 3 => (0, -1), _ => (1, 0) };
+            int X(WorldPosition p) => dx * (p.X - center.X) + dy * (p.Y - center.Y);
+            int Y(WorldPosition p) => dx * (p.Y - center.Y) - dy * (p.X - center.X);
+            int side = rotation < 2 ? 1 : -1;
+            WorldPosition At(int x, int y) => new(center.X + x * dx - y * dy, center.Y + x * dy + y * dx);
+            SimulationWorld Create()
+            {
+                var sim = new SimulationWorld(types, 32 * c, 32 * c, navigationGrid: new(32, 32),
+                    players: [new(1, "Blue", 0)]);
+                sim.AddInitialMapUnit(2, center, 1, true, quarterTurns: rotation);
+                sim.AddInitialUnit(1, At(side * 10 * c, c / 2), 1);
+                sim.AddInitialUnit(0, At(side * 8 * c, c), 1);
+                if (opposing)
+                {
+                    sim.AddInitialUnit(1, At(-side * 10 * c, c / 2), 1);
+                    sim.AddInitialUnit(0, At(-side * 8 * c, c), 1);
+                }
+                else sim.AddInitialUnit(0, At(side * 10 * c, 3 * c), 1);
+                return sim;
+            }
+            using var world = Create();
+            long last = 0;
+            int delivered = 0;
+            bool snapshot = false;
+            for (int tick = 1; tick <= 2100; tick++)
+            {
+                world.Step();
+                var poses = Poses(world);
+                var delivery = poses[0].Supply.Delivery;
+                if (delivery.Started == tick)
+                {
+                    var truck = poses.Single(p => p.Id == delivery.Truck);
+                    int sign = delivery.Direction;
+                    NavigationChecks.Check(sign * (X(truck.Previous) + c) < 0 && sign * (X(truck.Current) + c) >= 0 &&
+                        Math.Abs(Y(truck.Current) - c) <= c / 4 && truck.Supply.Amount == 0,
+                        "Credit without a crossing under the trolley.");
+                    NavigationChecks.Check(tick - last >= 37, "Overlapping trolley cycles.");
+                    delivered += 96;
+                    last = tick;
+                }
+                NavigationChecks.Check(Credits(world, 1) == delivered, "Credit changed outside a handoff.");
+                if (!snapshot && last > 0)
+                {
+                    using var copy = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
+                    for (int j = 0; j < 12; j++)
+                    {
+                        world.Step(); copy.Step(); tick++;
+                        NavigationChecks.Check(world.Report().StateHash == copy.Report().StateHash, "Lane replay diverged.");
+                        var truck = Pose(world, delivery.Truck);
+                        NavigationChecks.Check(delivery.Direction * (X(truck.Current) - X(truck.Previous)) > 0,
+                            $"Stopped or reversed under hoist at {tick} rotation {rotation}.");
+                    }
+                    copy.Step([new(tick + 1, 0, 1, CommandKind.Destroy, delivery.Truck)]);
+                    NavigationChecks.Check(Credits(copy, 1) == delivered && Poses(copy)[0].Supply.Delivery == delivery,
+                        "Losing an empty truck reversed a completed handoff.");
+                    for (int j = 0; j < 600 && Credits(copy, 1) == delivered; j++) copy.Step();
+                    NavigationChecks.Check(Credits(copy, 1) == delivered + 96, "Destroyed truck kept its lane reservation.");
+                    snapshot = true;
+                }
+                if (delivered == expected) break;
+            }
+            NavigationChecks.Check(snapshot && delivered == expected, $"Lane {rotation} delivered {delivered} of {expected}.");
+        }
+    }
+
     public static void Run(Action<string, Action> test)
     {
+        test("Supply: drive-through handoff, rotation, traffic and snapshot", DriveThrough);
         test("Supply: container handoff, interrupted lift, rival salvage, expiry and snapshot", ContainerRoundTrip);
         test("Drive: both automatic trucks keep delivering on the default skirmish map", () =>
         {

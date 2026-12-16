@@ -58,6 +58,8 @@ public sealed class PreparedMatch
     private readonly Dictionary<uint, uint> _teams;
     public MatchRecipe Recipe { get; }
     public BuildingVariants Buildings { get; }
+    public MatchPresentation Presentation => _extensions.Presentation;
+    public UnitActionMenu Actions { get; }
 
     private readonly GameExtensions _extensions;
 
@@ -65,6 +67,7 @@ public sealed class PreparedMatch
     {
         _extensions = extensions;
         Placement = plan;
+        Actions = extensions.Behaviors.Commands.ForMap(plan.Map.Catalog);
         Recipe = recipe;
         Buildings = Faction.Resolve(recipe.Seats, inputs);
         _teams = recipe.Seats.Where(s => s.StartId != null).ToDictionary(s => s.PlayerId, s => s.Team);
@@ -118,6 +121,8 @@ public sealed class PreparedMatch
         var vision = Recipe.Vision;
         var mechanics = new GameplayMechanics
         {
+            UnitCommands = Actions.Commands,
+            Events = _extensions.Behaviors.Events,
             UnitTraits = _extensions.Behaviors.Compile(Placement, _extensions.Declarations),
             Transformations = _extensions.Behaviors.Transformations,
             EndOfTick = _extensions.Declarations.ForWorld(Placement),

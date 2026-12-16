@@ -1,3 +1,4 @@
+using OpenWarfareRTS.Godot.Controls;
 using System;
 using Godot;
 using OpenWarfareRTS.Network;
@@ -6,21 +7,21 @@ public sealed partial class MatchSetupScreen
 {
     private readonly Label _lobbyMessages = new() { Name = "LobbyMessages", AutowrapMode = TextServer.AutowrapMode.WordSmart,
         MaxLinesVisible = 4, VerticalAlignment = VerticalAlignment.Bottom, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-    private readonly LineEdit _lobbyChat = new() { Name = "LobbyChat", MaxLength = 64, PlaceholderText = "Чат лобби · Enter для отправки" };
+    private readonly LineEdit _lobbyChat = new() { Name = "LobbyChat", MaxLength = 64, PlaceholderText = Loc.Text("menu.lobby-chat-enter-to-send") };
     private readonly OptionButton _joinRole = new() { Name = "JoinRole" };
-    private readonly LineEdit _gameName = new() { Text = "Игра OpenWarfare RTS", MaxLength = 64, PlaceholderText = "Название игры", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-    public string NetworkGameName => _gameName.Text.Trim().Length == 0 ? "Игра OpenWarfare RTS" : _gameName.Text.Trim();
+    private readonly LineEdit _gameName = new() { Text = Loc.Text("menu.openwarfare-rts-match"), MaxLength = 64, PlaceholderText = Loc.Text("menu.game-name"), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+    public string NetworkGameName => _gameName.Text.Trim().Length == 0 ? Loc.Text("menu.openwarfare-rts-match") : _gameName.Text.Trim();
     private LanGames? _browser;
     private VBoxContainer _gameRows = null!;
     private Label _gameStatus = null!;
     private double _refreshAt;
-    private readonly LineEdit _roomPassword = new() { Name = "CreatePassword", Secret = true, MaxLength = 64, PlaceholderText = "Пароль (по желанию)" };
-    private readonly LineEdit _passwordEntry = new() { Name = "JoinPassword", Secret = true, MaxLength = 64, PlaceholderText = "Пароль матча" };
-    private readonly ConfirmationDialog _passwordDialog = new() { Name = "JoinPasswordDialog", Title = "Вход в игру", OkButtonText = "Войти" };
+    private readonly LineEdit _roomPassword = new() { Name = "CreatePassword", Secret = true, MaxLength = 64, PlaceholderText = Loc.Text("menu.password-optional") };
+    private readonly LineEdit _passwordEntry = new() { Name = "JoinPassword", Secret = true, MaxLength = 64, PlaceholderText = Loc.Text("menu.match-password") };
+    private readonly ConfirmationDialog _passwordDialog = new() { Name = "JoinPasswordDialog", Title = Loc.Text("menu.join-game"), OkButtonText = Loc.Text("menu.join") };
     private Action? _afterPassword;
     private string _joinPassword = "";
     public string MatchPassword => _joinPassword;
-    private readonly LineEdit _mapFilter = new() { Name = "MapFilter", PlaceholderText = "Найти карту…" };
+    private readonly LineEdit _mapFilter = new() { Name = "MapFilter", PlaceholderText = Loc.Text("menu.find-a-map") };
     private GridContainer _mapTiles = null!;
 
     private VBoxContainer Page(string key, string heading)
@@ -31,7 +32,7 @@ public sealed partial class MatchSetupScreen
         panel.AddThemeStyleboxOverride("panel", Sandbox.TerminalBox(new("#101712ee"), new("#697657"), 20));
         var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", 14); panel.AddChild(box);
         var top = new HBoxContainer(); box.AddChild(top);
-        top.AddChild(Button("‹ Назад", () => Back(key)));
+        top.AddChild(Button(Loc.Text("settings.back"), () => Back(key)));
         var label = new Label { Text = heading, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; label.AddThemeFontSizeOverride("font_size", 25); top.AddChild(label);
         top.AddChild(new Label { Text = "OPENWARFARE RTS", Modulate = new("#b5bc93") });
         box.AddChild(new HSeparator()); _pages[key] = scroll; return box;
@@ -51,7 +52,7 @@ public sealed partial class MatchSetupScreen
         if (key == "replays") RefreshReplays();
         if (key == "browser")
         {
-            try { _browser ??= new LanGames(); BrowseDirectory(); } catch (System.Net.Sockets.SocketException error) { _gameStatus.Text = "Поиск недоступен: " + error.Message; }
+            try { _browser ??= new LanGames(); BrowseDirectory(); } catch (System.Net.Sockets.SocketException error) { _gameStatus.Text = Loc.Text("menu.search-unavailable") + error.Message; }
         }
     }
     private void Back(string key)
@@ -71,22 +72,22 @@ public sealed partial class MatchSetupScreen
         column.AddThemeConstantOverride("separation", 9);
         var title = new Label { Text = "OPENWARFARE\nRTS" }; title.AddThemeFontSizeOverride("font_size", 47); column.AddChild(title);
         column.AddChild(new HSeparator());
-        column.AddChild(Button("Skirmish", OpenSkirmish, "MainSkirmish"));
-        column.AddChild(Button("Multiplayer", () => ShowPage("browser"), "MainMultiplayer"));
-        column.AddChild(Button("Повторы", () => ShowPage("replays"), "MainReplays"));
-        column.AddChild(Button("Настройки", () => ShowPage("settings"), "MainSettings"));
-        column.AddChild(Button("Выход", () => GetTree().Quit(), "MainExit"));
+        column.AddChild(Button(Loc.Text("lobby.skirmish"), OpenSkirmish, "MainSkirmish"));
+        column.AddChild(Button(Loc.Text("menu.multiplayer"), () => ShowPage("browser"), "MainMultiplayer"));
+        column.AddChild(Button(Loc.Text("menu.replays"), () => ShowPage("replays"), "MainReplays"));
+        column.AddChild(Button(Loc.Text("settings.open-settings"), () => ShowPage("settings"), "MainSettings"));
+        column.AddChild(Button(Loc.Text("menu.quit"), () => GetTree().Quit(), "MainExit"));
         _pages["main"] = layer;
     }
     private void BuildLobby()
     {
-        var box = Page("lobby", "Лобби");
+        var box = Page("lobby", Loc.Text("menu.lobby"));
         var heading = new HBoxContainer(); box.AddChild(heading); _title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; heading.AddChild(_title); heading.AddChild(_viewers);
         var body = new HBoxContainer(); body.AddThemeConstantOverride("separation", 20); box.AddChild(body);
         box.AddChild(_publicationStatus);
         var left = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; body.AddChild(left);
         left.AddChild(_playerCountRow);
-        _playerCountRow.AddChild(new Label { Text = "Число участников" });
+        _playerCountRow.AddChild(new Label { Text = Loc.Text("menu.player-count") });
         _playerCountRow.AddChild(_count);
         left.AddChild(_players);
         var fill = new VBoxContainer { CustomMinimumSize = new(0, 150), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
@@ -97,51 +98,51 @@ public sealed partial class MatchSetupScreen
         {
             if (_networkSession == null || string.IsNullOrWhiteSpace(text)) return;
             try { _networkSession.SendChat(text); _lobbyChat.Clear(); }
-            catch (Exception e) when (e is InvalidOperationException or ArgumentException) { _lobbyMessages.Text = e.Message; }
+            catch (Exception e) when (e is InvalidOperationException or ArgumentException) { _lobbyMessages.Text = Loc.Text(e.Message); }
         };
-        left.AddChild(new Label { Text = "Цвет следует за игроком при смене старта.\nИгроки одного альянса — союзники.", Modulate = new("#9ba98e") });
+        left.AddChild(new Label { Text = Loc.Text("menu.team-help"), Modulate = new("#9ba98e") });
         left.AddChild(_aiHint); left.AddChild(_status);
         var right = new VBoxContainer { CustomMinimumSize = new(260, 0) }; body.AddChild(right);
         right.AddChild(_preview);
-        _preview.TooltipText = "Нажмите на номер, чтобы выбрать старт.";
+        _preview.TooltipText = Loc.Text("lobby.click-a-number-to-choose-a");
         _preview.StartSelected += start =>
         {
             int row = _networkSession == null ? 0 : (int)_networkSession.Player - 1;
             if (row >= 0 && row < Capacity && CanEditSeat(row)) SelectStart(row, start);
         };
-        _mapButton = Button("Выбрать карту", () => ShowPage("maps"), "ChooseMap"); right.AddChild(_mapButton); right.AddChild(_details);
-        Field(right, "Стартовый набор", _modes); Field(right, "Видимость карты", _fog); Field(right, "Темп игры", _speed);
-        right.AddChild(Button("Расширенные настройки…", () => ShowPage("advanced"), "AdvancedOptions"));
+        _mapButton = Button(Loc.Text("lobby.choose-map"), () => ShowPage("maps"), "ChooseMap"); right.AddChild(_mapButton); right.AddChild(_details);
+        Field(right, Loc.Text("lobby.starting-set"), _modes); Field(right, Loc.Text("lobby.map-visibility"), _fog); Field(right, Loc.Text("lobby.game-speed"), _speed);
+        right.AddChild(Button(Loc.Text("lobby.advanced-link"), () => ShowPage("advanced"), "AdvancedOptions"));
         box.AddChild(new HSeparator());
         var footer = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.End }; box.AddChild(footer);
         footer.AddChild(_readyNetwork); footer.AddChild(_startNetwork); footer.AddChild(_launch);
         _launch.AddThemeStyleboxOverride("normal", Sandbox.TerminalBox(new("#423b24"), new("#bdac73"), 9));
-        _advanced = Page("advanced", "Параметры матча");
+        _advanced = Page("advanced", Loc.Text("lobby.match-settings"));
         _advanced.AddChild(_coloredRadar);
         _radarStyle = OpenWarfareRTS.Godot.Controls.MatchMenu.AddRadarStyle(_advanced,
             OpenWarfareRTS.Core.Visibility.ContactDisplayStyle.BuildingModels, _ => Changed());
-        Field(_advanced, "Буфер сетевого ввода · тики", _delay);
-        _advanced.AddChild(new Label { Text = "Больше буфер — устойчивее соединение, дольше отклик команд.", Modulate = new("#9ba98e") });
-        _advanced.AddChild(Button("Вернуться в лобби", () => ShowPage("lobby")));
+        Field(_advanced, Loc.Text("lobby.network-input-buffer-ticks"), _delay);
+        _advanced.AddChild(new Label { Text = Loc.Text("lobby.a-larger-buffer-improves-stability-but"), Modulate = new("#9ba98e") });
+        _advanced.AddChild(Button(Loc.Text("lobby.return-to-lobby"), () => ShowPage("lobby")));
     }
     private void BuildBrowser()
     {
         LoadSources();
-        var box = Page("browser", "Сетевая игра");
+        var box = Page("browser", Loc.Text("network.multiplayer"));
         var address = new HBoxContainer(); box.AddChild(address); address.AddChild(_source);
-        address.AddChild(Button("Соединить", BrowseDirectory, "ConnectSource"));
+        address.AddChild(Button(Loc.Text("network.connect"), BrowseDirectory, "ConnectSource"));
         _source.TextSubmitted += _ => BrowseDirectory();
         box.AddChild(_directoryStatus);
         var scroll = new ScrollContainer { CustomMinimumSize = new(0, 220) }; box.AddChild(scroll);
         _gameRows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; scroll.AddChild(_gameRows);
         _gameStatus = new Label { Modulate = new("#b5bc93") }; box.AddChild(_gameStatus);
         var actions = new HBoxContainer(); box.AddChild(actions);
-        actions.AddChild(Button("Обновить", BrowseDirectory, "RefreshGames"));
-        actions.AddChild(Button("Найти в LAN", FindLocalGames, "FindLan"));
-        actions.AddChild(Button("Создать игру", () => { _roomPassword.Clear(); ShowPage("create"); }, "CreateGame"));
+        actions.AddChild(Button(Loc.Text("network.refresh"), BrowseDirectory, "RefreshGames"));
+        actions.AddChild(Button(Loc.Text("network.find-lan-games"), FindLocalGames, "FindLan"));
+        actions.AddChild(Button(Loc.Text("network.host-game"), () => { _roomPassword.Clear(); ShowPage("create"); }, "CreateGame"));
 
-        var create = Page("create", "Создать игру"); Field(create, "Название", _gameName);
-        Field(create, "Пароль", _roomPassword); create.AddChild(Button("Создать", CreateNetworkGame, "ConfirmCreate"));
+        var create = Page("create", Loc.Text("network.host-game")); Field(create, Loc.Text("network.name"), _gameName);
+        Field(create, Loc.Text("network.password"), _roomPassword); create.AddChild(Button(Loc.Text("network.create"), CreateNetworkGame, "ConfirmCreate"));
         _root.AddChild(_passwordDialog); _passwordDialog.AddChild(_passwordEntry);
         _passwordDialog.Confirmed += () => { _joinPassword = _passwordEntry.Text; _passwordEntry.Clear(); var action = _afterPassword; _afterPassword = null; action?.Invoke(); };
         _passwordDialog.Canceled += () => { _afterPassword = null; _passwordEntry.Clear(); };
@@ -170,17 +171,17 @@ public sealed partial class MatchSetupScreen
     {
         var row = new HBoxContainer(); _gameRows.AddChild(row);
         string mapName = _mapChoices.FirstOrDefault(m => m.Map.Id == map).Title ?? map;
-        row.AddChild(new Label { Text = $"{title}{(locked ? " · пароль" : "")}   ·   {mapName}\n{status}   ·   Игроки {players}   ·   Места {Math.Max(0, open)}   ·   Зрители {spectators}",
+        row.AddChild(new Label { Text = Loc.Format("network.match-summary", title, (locked ? Loc.Text("network.password-suffix") : ""), mapName, status, players, Math.Max(0, open), spectators),
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         void Join(bool watch)
         {
             if (!locked) { _joinPassword = ""; enter(watch); return; }
             _afterPassword = () => enter(watch); _passwordEntry.Clear(); _passwordDialog.PopupCentered(new(330, 110)); _passwordEntry.GrabFocus();
         }
-        var join = Button("Войти", () => Join(false), joinName); join.Disabled = !joinable || open <= 0; row.AddChild(join);
-        var watch = Button("Смотреть", () => Join(true), watchName); watch.Disabled = !watchable; row.AddChild(watch);
+        var join = Button(Loc.Text("menu.join"), () => Join(false), joinName); join.Disabled = !joinable || open <= 0; row.AddChild(join);
+        var watch = Button(Loc.Text("network.watch"), () => Join(true), watchName); watch.Disabled = !watchable; row.AddChild(watch);
     }
-    private static string PhaseLabel(MatchPhase phase) => phase switch { MatchPhase.Lobby => "В лобби", MatchPhase.Paused => "Пауза", _ => "Игра идёт" };
+    private static string PhaseLabel(MatchPhase phase) => phase switch { MatchPhase.Lobby => Loc.Text("network.in-lobby"), MatchPhase.Paused => Loc.Text("network.paused"), _ => Loc.Text("network.in-progress") };
     private void RefreshGames()
     {
         foreach (var child in _gameRows.GetChildren()) { _gameRows.RemoveChild(child); child.QueueFree(); }
@@ -194,7 +195,7 @@ public sealed partial class MatchSetupScreen
         {
             bool compatible = MatchSetupOptions.SupportsSeatCount(game.Capacity) && game.Protocol == StarSession.ProtocolVersion &&
                 (game.Rules is null || game.Rules == MatchDocument.Rules) && (game.Content is null || game.Content == _directoryContent);
-            AddGameRow(game.Title, game.Map, game.Players, game.OpenSlots, game.Spectators, game.PasswordRequired, compatible ? PhaseLabel(game.Phase) : "Несовместимая версия игры или контента",
+            AddGameRow(game.Title, game.Map, game.Players, game.OpenSlots, game.Spectators, game.PasswordRequired, compatible ? PhaseLabel(game.Phase) : Loc.Text("network.incompatible-game-or-content-version"),
                 compatible && game.Phase == MatchPhase.Lobby, compatible && game.Spectators < 8 && game.Phase is MatchPhase.Lobby or MatchPhase.Paused, watch => {
                     SelectedEndpoints = null;
                     EnterLobby(game.Address, game.Port, game.Fingerprint, watch ? 0u : 2u, game.Capacity);
@@ -202,11 +203,11 @@ public sealed partial class MatchSetupScreen
         }
         int count = _gameRows.GetChildCount();
         var idle = _browser?.IdlePeers ?? [];
-        _gameStatus.Text = count > 0 ? $"Найдено игр: {count}" : idle.Length == 0 ? "Игр пока нет" : $"Клиенты на связи · игр нет ({string.Join(", ", idle.Take(4))})";
+        _gameStatus.Text = count > 0 ? Loc.Format("network.games-found", count) : idle.Length == 0 ? Loc.Text("network.no-games-yet") : Loc.Format("network.clients-online-no-games", string.Join(", ", idle.Take(4)));
     }
     private void BuildMaps()
     {
-        var box = Page("maps", "Выбор карты"); box.AddChild(_mapFilter); _mapTiles = new GridContainer { Columns = 3 }; _mapTiles.AddThemeConstantOverride("h_separation", 16); _mapTiles.AddThemeConstantOverride("v_separation", 14); box.AddChild(_mapTiles);
+        var box = Page("maps", Loc.Text("maps.select-map")); box.AddChild(_mapFilter); _mapTiles = new GridContainer { Columns = 3 }; _mapTiles.AddThemeConstantOverride("h_separation", 16); _mapTiles.AddThemeConstantOverride("v_separation", 14); box.AddChild(_mapTiles);
         _mapFilter.TextChanged += _ => PopulateMaps(); PopulateMaps();
     }
     private void PopulateMaps()
@@ -218,14 +219,14 @@ public sealed partial class MatchSetupScreen
             var panel = new PanelContainer { CustomMinimumSize = new(310, 0) }; panel.AddThemeStyleboxOverride("panel", Sandbox.TerminalBox(new("#172018"), new("#647453"), 9)); _mapTiles.AddChild(panel);
             var tile = new VBoxContainer(); panel.AddChild(tile);
             var preview = new MatchSetupPreview { CustomMinimumSize = new(280, 180), MouseFilter = Control.MouseFilterEnum.Ignore }; tile.AddChild(preview); preview.SetMap(map.Map, _terrain);
-            tile.AddChild(new Label { Text = $"{map.Title}\nСтартов {map.Map.Slots.Count} · {map.Map.Grid.Width} × {map.Map.Grid.Height}" });
+            tile.AddChild(new Label { Text = Loc.Format("maps.starts", map.Title, map.Map.Slots.Count, map.Map.Grid.Width, map.Map.Grid.Height) });
             tile.AddChild(new Label { Text = map.Description, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new(260, 48) });
-            var select = Button("Выбрать", () => { if (!Editable) return; _maps.Select(index); _maps.EmitSignal(OptionButton.SignalName.ItemSelected, index); ShowPage("lobby"); }, "SelectMap" + index); select.Disabled = !Editable || _networkSession?.State.Slots.Any(s => s.Connected && s.Player > map.Map.Slots.Count) == true; tile.AddChild(select);
+            var select = Button(Loc.Text("maps.select"), () => { if (!Editable) return; _maps.Select(index); _maps.EmitSignal(OptionButton.SignalName.ItemSelected, index); ShowPage("lobby"); }, "SelectMap" + index); select.Disabled = !Editable || _networkSession?.State.Slots.Any(s => s.Connected && s.Player > map.Map.Slots.Count) == true; tile.AddChild(select);
         }
     }
     private void BuildSettings(Action<VBoxContainer> buildSettings)
     {
-        var box = Page("settings", "Настройки");
+        var box = Page("settings", Loc.Text("settings.open-settings"));
         buildSettings(box);
         _fogStyle = box.FindChild("FogStyle", owned: false) as OptionButton;
     }

@@ -27,7 +27,7 @@ internal sealed class OrderHandlers
     public OrderHandler this[UnitActionKind kind] => _handlers[(int)kind] ??
         throw new InvalidOperationException($"{kind} is not a persistent order.");
 
-    public OrderHandlers(IReadOnlyDictionary<UnitActionKind, GameplayRegistration<OrderHandler>> replacements)
+    public OrderHandlers(IReadOnlyDictionary<UnitActionKind, GameplayRegistration<OrderHandler>> replacements, CustomOrderHandler? custom = null)
     {
         _handlers[(int)UnitActionKind.Move] = new MoveOrder();
         _handlers[(int)UnitActionKind.AttackMove] = new AttackMoveOrder();
@@ -56,6 +56,7 @@ internal sealed class OrderHandlers
                 throw new ArgumentException($"Cannot replace a non-order command: {kind}.", nameof(replacements));
             _handlers[(int)kind] = registration.Create();
         }
+        _handlers[(int)UnitActionKind.Custom] = custom;
     }
 
     // External activities (such as transformation) can occupy the order slot without a handler.

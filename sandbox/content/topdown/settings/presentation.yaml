@@ -1,3 +1,5 @@
 Presentation:
+  EventIntervalSeconds: 8
+  SoundIntervalSeconds: 4
   ModelOverrides:
     supply-tiltrotor: supply-carryall

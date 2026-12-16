@@ -1,3 +1,4 @@
+using OpenWarfareRTS.Godot.Controls;
 using DeclarativeContent;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core.Visibility;
@@ -36,7 +37,7 @@ public partial class Sandbox
 
     private string? LocalAiUnavailable(GameMap map, StartingSet set)
     {
-        if (map.Slots.Count < 2) return "Для ИИ нужны хотя бы два старта.";
+        if (map.Slots.Count < 2) return Loc.Text("lobby.ai-requires-at-least-two-starting");
         try
         {
             // Skirmish grants every side the same set. Recheck the actual seats and alliances on launch.
@@ -48,15 +49,15 @@ public partial class Sandbox
         }
         catch (Exception error) when (error is ContentException or IOException or ArgumentException or InvalidDataException)
         {
-            return $"Не удалось загрузить профиль ИИ. {error.Message}";
+            return Loc.Format("lobby.could-not-load-ai-profile", error.Message);
         }
     }
 
     private static string ExplainLocalError(MatchDiagnostic error) => error.Code switch
     {
-        "ai.engineer.missing" => $"В стартовом наборе нет нужного ИИ юнита «{error.UnitId}».",
-        "ai.producer.missing" => $"Из этого набора ИИ не может получить производителя «{error.UnitId}».",
-        "ai.route.invalid" => "Для морского профиля ИИ требуется открытая вода.",
+        "ai.engineer.missing" => Loc.Format("lobby.the-starting-set-lacks-a-unit", error.UnitId),
+        "ai.producer.missing" => Loc.Format("lobby.ai-producer", error.UnitId),
+        "ai.route.invalid" => Loc.Text("lobby.the-naval-ai-profile-requires-open"),
         _ => error.Message
     };
 

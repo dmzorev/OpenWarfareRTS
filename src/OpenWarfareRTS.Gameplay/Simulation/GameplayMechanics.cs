@@ -69,6 +69,8 @@ public sealed class GameplayMechanics
     public GameplayRegistration<IConstructionMechanic>? Construction { get; init; } = BuiltInConstruction;
     public GameplayRegistration<IEndOfTickRule>? EndOfTick { get; init; }
     public IReadOnlyList<UnitTraitFactory> UnitTraits { get; init; } = [];
+    public IReadOnlyDictionary<string, EventDefinition> Events { get; init; } = new Dictionary<string, EventDefinition>();
+    public UnitCommandSet? UnitCommands { get; init; }
     public BuildingVariants Buildings { get; init; } = BuildingVariants.Empty;
     public ProductionRateRule? ProductionRate { get; init; }
     public IReadOnlyList<ActorTransformation> Transformations { get; init; } = [];
@@ -123,6 +125,10 @@ public readonly ref struct GameplayTick
     public long Tick => _world.Tick;
     /// <summary>Finish reading before calling operations that may append events.</summary>
     public ReadOnlySpan<WorldEvent> Events => _world.Events;
+    public void Emit<T>(SimulationEvent<T> channel, EntityId source, T payload) where T : unmanaged =>
+        _world.EmitCustom(channel, source, payload);
+    public void Emit<T>(SimulationEvent<T> channel, T payload) where T : unmanaged =>
+        _world.EmitCustom(channel, default, payload);
     public bool TryGetUnitType(EntityId entity, out int unitType) => _world.TryGetGameplayType(entity, out unitType);
     public bool TryGetOwner(EntityId entity, out uint owner) => _world.TryGetGameplayOwner(entity, out owner);
     /// <summary>Use the instance only during this callback. The key includes any @suffix.</summary>
@@ -153,6 +159,7 @@ public sealed partial class SimulationWorld
     {
         _mechanics.Buildings.Write(writer);
         _unitTraits?.WriteIdentity(writer);
+        _mechanics.UnitCommands?.WriteIdentity(writer);
         if (_mechanics.ColoredRadar) writer.Write(-79);
         if (_mechanics.RadarStyle != ContactDisplayStyle.BuildingModels)
         {

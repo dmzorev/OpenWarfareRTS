@@ -81,13 +81,13 @@ public partial class Sandbox
         var row = new HBoxContainer(); column.AddChild(row);
         _placeablePicker = new() { FocusMode = Control.FocusModeEnum.None };
         foreach (string id in BuildingScenario.Placeable)
-        { int type = _catalog!.Units.ToList().FindIndex(u => u.Id == id); _placeablePicker.AddItem(_catalog.Presentations[type].Name); }
+        { int type = _catalog!.Units.ToList().FindIndex(u => u.Id == id); _placeablePicker.AddItem(Loc.Text(_catalog.Presentations[type].Name)); }
         _placeablePicker.ItemSelected += index => { _placeableId = BuildingScenario.Placeable[(int)index]; ResetPlacementRotation(); }; row.AddChild(_placeablePicker);
-        _placeablePicker.TooltipText = "Гражданские здания: выберите пехоту и кликните по зданию";
+        _placeablePicker.TooltipText = Loc.Text("orders.civilian-buildings-select-infantry-and-click");
         void Button(string text, Action action) { var b = new Button { Text = text, FocusMode = Control.FocusModeEnum.None }; b.Pressed += action; row.AddChild(b); }
-        Button("B · Разместить", () => { ResetPlacementRotation(); _placing = true; _sitePlacement = null; _productionPlacement = null; _armedCustom = null; _armedAction = null; });
-        Button("Del · Убрать", () => RemoveBuilding(false)); Button("Backspace · Разрушить", () => RemoveBuilding(true));
-        Button("Обломки: очистить", () => _sprites!.ClearWrecks());
+        Button(Loc.Text("orders.b-place"), () => { ResetPlacementRotation(); _placing = true; _sitePlacement = null; _productionPlacement = null; _armedCustom = null; _armedAction = null; });
+        Button(Loc.Text("orders.del-remove"), () => RemoveBuilding(false)); Button(Loc.Text("orders.backspace-destroy"), () => RemoveBuilding(true));
+        Button(Loc.Text("orders.clear-debris"), () => _sprites!.ClearWrecks());
     }
     private void AddFootprintView()
     {
@@ -125,7 +125,7 @@ public partial class Sandbox
         var footprint = _catalog!.Units[PlaceableType].WithRotation(_placementTurns).Footprint!;
         if (FootprintOverBridge(footprint, position))
         {
-            _notice = "На мосту и под ним строить нельзя.";
+            _notice = "orders.cannot-build-on-or-under-a";
             return true;
         }
         if (_productionPlacement is { } task)

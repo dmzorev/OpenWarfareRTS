@@ -76,6 +76,15 @@ public sealed partial class StarSession
                             throw new InvalidDataException("Wait report boundary mismatch.");
                         Volatile.Write(ref _waiting, new(wait.Tick, wait.Players, wait.Milliseconds)); continue;
                     }
+                    if (frame[0] == StarProtocol.MapPingFrame)
+                    {
+                        var ping = StarProtocol.ReadMapPing(frame);
+                        if (log is null || ping.Player > State.Slots.Count || !world.AreAllied(Player, ping.Player) ||
+                            (uint)ping.X > world.Width || (uint)ping.Y > world.Depth)
+                            throw new InvalidDataException("Invalid allied map ping.");
+                        ReceiveMapPing(ping);
+                        continue;
+                    }
                     if (frame[0] == StarProtocol.Chat) { var message = StarProtocol.ReadChat(frame); if (message.Player > State.Slots.Count) throw new InvalidDataException("Invalid chat player."); Chat(message); continue; }
                     return frame;
                 }

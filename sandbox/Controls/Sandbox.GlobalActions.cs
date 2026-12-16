@@ -62,7 +62,7 @@ public partial class Sandbox
             string id = binding.Id;
             if (!_globalTiles.TryGetValue(id, out var tile))
             {
-                var button = HudTile(null, binding.Label, size: 52, iconWidth: 26);
+                var button = HudTile(null, Loc.Text(binding.Label), size: 52, iconWidth: 26);
                 button.Icon = GlobalIcon(binding);
                 tile = (button, AddHudBadge(button), binding);
                 button.Pressed += () => ArmGlobal(id);
@@ -72,7 +72,7 @@ public partial class Sandbox
             else if (tile.Binding != binding)
             {
                 tile.Button.Icon = GlobalIcon(binding);
-                tile.Button.AccessibilityName = binding.Label;
+                tile.Button.AccessibilityName = Loc.Text(binding.Label);
                 _globalTiles[id] = (tile.Button, tile.Badge, binding);
             }
             if (tile.Button.GetIndex() != index) _globalPanel.MoveChild(tile.Button, index);
@@ -81,8 +81,8 @@ public partial class Sandbox
             tile.Button.Disabled = state.Ready == 0;
             tile.Button.Modulate = _armedGlobal == id ? ActiveButtonColor : Colors.White;
             tile.Badge.Text = AbilityBadge(state);
-            tile.Button.TooltipText = binding.Label + (binding.Hotkey.Length == 0 ? "" : $" [{binding.Hotkey}]") +
-                (state.Ready > 0 ? $"\nГотово к применению: {state.Ready}" : $"\n{tile.Badge.Text}");
+            tile.Button.TooltipText = Loc.Text(binding.Label) + (binding.Hotkey.Length == 0 ? "" : $" [{binding.Hotkey}]") +
+                (state.Ready > 0 ? Loc.Format("orders.ready-to-use", state.Ready) : $"\n{tile.Badge.Text}");
         }
         _globalPanel.Visible = _globalTiles.Count != 0;
         if (_armedGlobal is { } armed && !_globalSources.ContainsKey(armed)) _armedGlobal = null;
@@ -142,7 +142,7 @@ public partial class Sandbox
         }
         if (candidates.Count == 0)
         {
-            _notice = "Выберите допустимую цель готовой способности.";
+            _notice = "orders.select-a-valid-target-for-the";
             return true;
         }
         _session!.Submit(CommandKind.UseAbility, point, recipients: new(candidates), targetEntity: target, action: id);
@@ -167,5 +167,5 @@ public partial class Sandbox
 
     private string AbilityBadge((int Ready, long Remaining, int Duration) status) =>
         status.Ready > 0 ? $"×{status.Ready}" :
-        status.Remaining > 0 ? $"{status.Remaining / (double)_availability.TickRate:0.0}с" : "Занято";
+        status.Remaining > 0 ? Loc.Format("orders.cooldown", status.Remaining / (double)_availability.TickRate) : Loc.Text("orders.occupied");
 }

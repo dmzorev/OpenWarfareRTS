@@ -228,7 +228,7 @@ public partial class Sandbox : IOrderView
         ResetPlacementRotation();
         _armedCustom = null; _armedGlobal = null; _panelDirty = true; _placing = false; _productionPlacement = null; _sitePlacement = null;
         kind = Orders.ForSelection(kind);
-        if (!CanIssue(kind)) { _notice = "Действие недоступно текущему выбору."; return false; }
+        if (!CanIssue(kind)) { _notice = "orders.action-unavailable-for-this-selection"; return false; }
         if (Orders.Handles(kind) ? Orders.RequiresTarget(kind) :
             kind is UnitActionKind.Pickup or UnitActionKind.Land)
         { _armedAction = kind; _queueArmed = queued; _patrolPointPlaced = false; _pointerDown = false; if (_rtsOverlay is not null) _rtsOverlay.Marquee = null; }
@@ -248,9 +248,9 @@ public partial class Sandbox : IOrderView
             {
                 _notice = kind switch
                 {
-                    UnitActionKind.Attack or UnitActionKind.ForceFire => "Выбранное оружие не поражает эту цель.",
-                    UnitActionKind.Repair => "Выберите повреждённую союзную технику, здание или мост для ремонта.",
-                    _ => "Нельзя отдать этот приказ выбранным юнитам."
+                    UnitActionKind.Attack or UnitActionKind.ForceFire => "orders.selected-weapon-cannot-hit-this-target",
+                    UnitActionKind.Repair => "orders.select-a-damaged-friendly-vehicle-building",
+                    _ => "orders.selected-units-cannot-carry-out-this"
                 };
                 return false;
             }
@@ -274,7 +274,7 @@ public partial class Sandbox : IOrderView
             _session.Issue(new(kind, new EntitySet(serviced), point, Target: target, Queued: queued));
             return true;
         }
-        if (!CanIssue(kind)) { _notice = "Нельзя отдать этот приказ выбранным юнитам."; return false; }
+        if (!CanIssue(kind)) { _notice = "orders.selected-units-cannot-carry-out-this"; return false; }
         var ids = Controlled().Where(id =>
         {
             return kind switch {
@@ -318,18 +318,29 @@ public partial class Sandbox : IOrderView
 
     private NavigationGrid? CommandGrid(bool preferWater) => _pickUnderpassFloor && _underpassFloor is not null ? _underpassFloor :
         preferWater || _pickUnderpassFloor ? _mapMatch?.Map.WaterBridgeFloor : _displayGrid;
+    private void PlaceMapPing(WorldPosition point)
+    {
+        if (_session?.Network is { } network) network.TrySendMapPing(point.X, point.Y);
+        else if (_session is { Replay: null }) _mapPings?.Show(_fogViewer, point);
+    }
+
     private void HandleShowcaseClick(InputEventMouseButton click)
     {
         _pointer = click.Position;
         if (OverRtsPanel(click.Position)) return;
         if (!click.Pressed)
         { if (click.ButtonIndex == MouseButton.Left && _pointerDown) FinishSelection(click.Position); return; }
+        if (_mapPings != null && MapPingOverlay.IsGesture(click))
+        {
+            if (CommandPoint(click.Position) is { } ping) PlaceMapPing(ping);
+            return;
+        }
         if (_sitePlacement is not null && click.ButtonIndex == MouseButton.Right) { ResetPlacementRotation(); _sitePlacement = null; _panelDirty = true; return; }
         if (_placing && click.ButtonIndex == MouseButton.Right) { ResetPlacementRotation(); _placing = false; _productionPlacement = null; return; }
         if (CancelTargetingClick(click)) return;
         bool preferWater = (click.ButtonIndex == MouseButton.Right || _armedAction is UnitActionKind.Move or UnitActionKind.AttackMove or UnitActionKind.Patrol) &&
             WaterRouteSelected();
-        if (CommandPoint(click.Position, preferWater) is not { } point) { _notice = "Точка вне карты."; return; }
+        if (CommandPoint(click.Position, preferWater) is not { } point) { _notice = "orders.point-outside-the-map"; return; }
         if (IsPlacingBuilding)
         {
             if (click.ButtonIndex == MouseButton.Left)
@@ -357,10 +368,15 @@ public partial class Sandbox : IOrderView
 
     private void HandleMinimapOrder(Vector2 world, InputEventMouseButton click)
     {
-        if (_verifySimulation || _session is not { Replay: null } || _matchMenu?.Visible == true || IsPlacingBuilding) return;
-        if (CancelTargetingClick(click)) return;
+        if (_verifySimulation || _session is not { Replay: null } || _matchMenu?.Visible == true) return;
         var point = new WorldPosition(Mathf.RoundToInt(world.X * WorldPosition.UnitsPerCell),
             Mathf.RoundToInt(world.Y * WorldPosition.UnitsPerCell));
+        if (_mapPings != null && MapPingOverlay.IsGesture(click))
+        {
+            PlaceMapPing(point with { Elevation = MapPingElevation(point) });
+            return;
+        }
+        if (IsPlacingBuilding || CancelTargetingClick(click)) return;
         var commandGrid = CommandGrid(WaterRouteSelected());
         if (_rampTerrain is not null && commandGrid is { } grid)
             point = point with { Elevation = grid.SurfaceElevationAt(point) };
@@ -447,7 +463,7 @@ public partial class Sandbox : IOrderView
 
     private void IssueContextOrder(InputEventMouseButton click, WorldPosition point, EntityPose? picked, ContactKnowledge? radar)
     {
-        if (!CanIssue(UnitActionKind.Stop)) { _notice = "Выберите свои юниты."; return; }
+        if (!CanIssue(UnitActionKind.Stop)) { _notice = "orders.select-your-own-units"; return; }
         if (click.AltPressed && Selected() is { } unit)
         { _session!.Submit(CommandKind.Aim, point, unit.Id, targetEntity: picked?.Id ?? default); return; }
         if (Orders.Contacts.Resolve(null, radar, picked.HasValue, click.CtrlPressed) is { } contact)
@@ -464,6 +480,13 @@ public partial class Sandbox : IOrderView
     public override void _Input(InputEvent input)
     {
         if (!_showcase || _matchSetup is not null) return;
+        if (_matchMenu?.Visible == false && _session?.Network != null && _matchChat?.HandleInput(input) == true)
+        {
+            _pointerDown = false;
+            _placementDrag = null;
+            if (_rtsOverlay is not null) _rtsOverlay.Marquee = null;
+            return;
+        }
         if (input is InputEventMouseMotion pointer) _pointer = pointer.Position;
         else if (input is InputEventMouseButton button) _pointer = button.Position;
         if (_rtsOverlay is not null) _rtsOverlay.Pointer = _pointer;
@@ -545,7 +568,7 @@ public partial class Sandbox : IOrderView
             if (key.CtrlPressed || key.MetaPressed)
             {
                 if (CanIssue(UnitActionKind.Stop)) _selection.StoreGroup(group);
-                else _notice = "Контрольные группы доступны для своих юнитов.";
+                else _notice = "orders.only-your-units-can-be-assigned";
             }
             else _quick?.UseControlGroup(group, key.ShiftPressed && CanIssue(UnitActionKind.Stop), doubleClick: false, create: false);
             _quick?.Refresh();
@@ -555,6 +578,7 @@ public partial class Sandbox : IOrderView
         { _selection.Change(_displayPoses.Take(_displayCount).Where(p => Controls(p.Presentation.Owner) && _catalog!.Presentations[p.UnitType].Selectable).Select(p => p.Id), SelectionChange.Replace); RefreshSelection(); return true; }
         if (code == Key.Space)
         {
+            if (!key.CtrlPressed && !key.MetaPressed && _eventLog?.JumpBack() == true) return true;
             var poses = _selection.Snapshot().Where(_selectionPoses.ContainsKey).Select(id => _selectionPoses[id]).ToArray();
             if (poses.Length > 0)
                 CenterCamera(new((float)poses.Average(p => p.Current.X) / 1024, (float)poses.Average(p => p.Current.Y) / 1024));

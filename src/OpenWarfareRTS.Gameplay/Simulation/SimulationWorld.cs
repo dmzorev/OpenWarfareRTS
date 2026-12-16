@@ -85,7 +85,10 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         CompileSupplyDrops();
         _mechanics = mechanics;
         ArgumentNullException.ThrowIfNull(mechanics.Stances);
-        var handlers = mechanics.Orders.Count == 0 ? OrderHandlers.Standard : new(mechanics.Orders);
+        if (mechanics.UnitTraits.Count > 0) _unitTraits = new(_types.Length, mechanics.UnitTraits, mechanics.UnitCommands);
+        var custom = mechanics.UnitCommands == null ? null : new CustomOrderHandler(mechanics.UnitCommands,
+            _unitTraits ?? throw new ArgumentException("Custom actions require unit traits.", nameof(mechanics)));
+        var handlers = mechanics.Orders.Count == 0 && custom == null ? OrderHandlers.Standard : new(mechanics.Orders, custom);
         _transformationRecipes = CompileTransformations(mechanics.Transformations);
         bool usesCapture = _types.Any(type => type.Capturable is not null || type.Abilities.Any(a => a.Kind == AbilityKind.Capture));
         if (usesCapture && mechanics.Capture is null)
@@ -148,7 +151,6 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             handlers, mechanics.Stances, _capture, _transport, _construction);
         _orderCommands = new(_orders, this);
         _combatTargetRule = mechanics.CombatTargeting?.Create();
-        if (mechanics.UnitTraits.Count > 0) _unitTraits = new(_types.Length, mechanics.UnitTraits);
         _endOfTick = mechanics.EndOfTick?.Create();
         if (_endOfTick != null)
         {
@@ -297,6 +299,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         const string batchArgument = "commands";
         if (!Enum.IsDefined(command.Kind))
             throw new ArgumentException("Commands must have a known kind.", batchArgument);
+        if (command.Kind == CommandKind.Custom && !command.IsValidCustomAction())
+            throw new ArgumentException("Invalid custom action.", batchArgument);
         if (!command.HasValidContactTarget())
             throw new ArgumentException("Invalid observation target.", batchArgument);
         if (command.Kind == CommandKind.SetStance && (!_stances.Contains((UnitStance)command.Amount) ||
@@ -311,7 +315,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             if (command.TargetEntity != default) throw new ArgumentException("Patrol requires a ground point.", batchArgument);
             ValidatePosition(command.Position);
         }
-        if (command.Kind is CommandKind.Move or CommandKind.MoveAll or CommandKind.MoveGroup or CommandKind.Scatter or CommandKind.Spawn or CommandKind.BlockCell or CommandKind.UnblockCell or CommandKind.Aim or CommandKind.AttackMove or CommandKind.MoveSelected or CommandKind.UseAbility or CommandKind.PlaceProduced or CommandKind.SetRally or CommandKind.UnloadAt or CommandKind.PlanConstruction or CommandKind.Land)
+        if (command.Kind is CommandKind.Move or CommandKind.MoveAll or CommandKind.MoveGroup or CommandKind.Scatter or CommandKind.Spawn or CommandKind.BlockCell or CommandKind.UnblockCell or CommandKind.Aim or CommandKind.AttackMove or CommandKind.MoveSelected or CommandKind.UseAbility or CommandKind.Custom or CommandKind.PlaceProduced or CommandKind.SetRally or CommandKind.UnloadAt or CommandKind.PlanConstruction or CommandKind.Land)
             ValidatePosition(command.Position);
         if (command.Kind == CommandKind.Transform)
         {
@@ -434,8 +438,9 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                     externalCargo ? facing.PreviousBodyFacing : facing.PreviousWeaponFacing, externalCargo ? facing.BodyFacing : facing.WeaponFacing,
                     bodyAnimation, entityPresentation.WeaponAnimation, states),
                 new(!entityOrders.HasOrder && supply.Automatic ? UnitActionKind.Ability : entityOrders.ActiveOrder.Kind, entityOrders.OrderPhase,
-                    entityOrders.HasOrder && (entityOrders.ActiveOrder.GlobalRoute || entityOrders.ActiveOrder.Kind is UnitActionKind.AttackMove or UnitActionKind.Patrol or UnitActionKind.ForceFire) ? entityOrders.ActiveOrder.Position : entityMotion.Target, entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Build or UnitActionKind.UpgradeSupport or UnitActionKind.Capture or UnitActionKind.Pickup ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget, entityOrders.PendingOrders?.Count ?? 0, entityCombat.WeaponReadyTick, capture.Progress, capture.Duration), health, weaponOffset, entityCombat.Weapons.Length, GroundMovement.IsStranded(entity), rally.HasRally, rally.Rally, carrier, construction, entityOrders.AutoBuild, supply, upgrade, captureTarget)
+                    entityOrders.HasOrder && (entityOrders.ActiveOrder.GlobalRoute || entityOrders.ActiveOrder.Kind is UnitActionKind.AttackMove or UnitActionKind.Patrol or UnitActionKind.ForceFire or UnitActionKind.Custom) ? entityOrders.ActiveOrder.Position : entityMotion.Target, entityOrders.HasOrder && entityOrders.ActiveOrder.Kind is UnitActionKind.Build or UnitActionKind.UpgradeSupport or UnitActionKind.Capture or UnitActionKind.Pickup or UnitActionKind.Custom ? entityOrders.ActiveOrder.Target : entityOrders.CombatTarget, entityOrders.PendingOrders?.Count ?? 0, entityCombat.WeaponReadyTick, capture.Progress, capture.Duration), health, weaponOffset, entityCombat.Weapons.Length, GroundMovement.IsStranded(entity), rally.HasRally, rally.Rally, carrier, construction, entityOrders.AutoBuild, supply, upgrade, captureTarget)
                 { Stance = entityOrders.Stance, RallyTarget = rally.RallyTarget, Cloaked = IsOpticallyConcealed(entity), UnderBridge = underBridge, Emitter = ReadEmitterVisual(entity), QuarterTurns = type.Footprint is not null ? RotationOf(entity) : 0, Transformation = transformation,
+                    ReadyActions = ReadyActions(entity, entityIdentity),
                     Guide = ReadOrderGuide(entity, entityIdentity.Id, entityOrders, entityMotion.Target, supply),
                     Submergence = ProjectSubmergence(entity), ExternalCargo = externalCargo, Transit = ReadTransitPose(entityIdentity.Id),
                     TransitEndpoint = ReadTransitEndpointPose(entityIdentity.Id, type),
@@ -563,6 +568,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             EmitEvent(new(Tick, WorldEventKind.CommandDenied, command.Entity, TargetEntity: command.TargetEntity, Owner: command.Issuer));
             return;
         }
+        if (command.Kind == CommandKind.Custom) { ApplyCustomAction(command); return; }
         if (command.Kind == CommandKind.Transform)
         {
             if (!TryStartTransformation(command.Entity, command.Action!, command.TransformHere ? null : command.Position, command.QuarterTurns))

@@ -1,3 +1,4 @@
+using OpenWarfareRTS.Godot.Controls;
 using System;
 using System.IO;
 using Godot;
@@ -28,7 +29,7 @@ public partial class Sandbox
     {
         var map = compiled.Map;
         var set = receipt.ReadStartingSet(_manifest);
-        if (_recordPlaytest && receipt.Slots.Length == 0) throw new ArgumentException("Для записи нужен хотя бы один активный игрок.");
+        if (_recordPlaytest && receipt.Slots.Length == 0) throw new ArgumentException(Loc.Text("replays.recording-requires-at-least-one-active"));
         string[] slots = map.Slots.ToArray();
         int seatCount = receipt.Slots.Length > MatchSetupOptions.LegacySeatCount ? MapScenario.MaximumPlayers : MatchSetupOptions.LegacySeatCount;
         var seats = Enumerable.Range(0, seatCount).Select(i => i < receipt.Slots.Length
@@ -54,7 +55,7 @@ public partial class Sandbox
     private void SaveLocalReplay()
     {
         if (_session?.Recorder is not { } recorder || _session.Completion.IsFaulted || _session.Completion.IsCanceled)
-            throw new InvalidOperationException("Запись матча прервана.");
+            throw new InvalidOperationException(Loc.Text("replays.match-recording-interrupted"));
         var report = recorder.Complete();
         GD.Print("OPENRTS_LOCAL_JOURNAL:" + _localJournalPath);
         GD.Print("OPENRTS_LOCAL_REPLAY_HASH:" + report.StateHash);
@@ -78,11 +79,11 @@ public partial class Sandbox
             }
             else if (_setupMaps.TryGetValue(options.Map, out var installed)) map = installed.Projection;
             else
-                throw new InvalidDataException($"Не установлена версия карты '{options.Map}' с отпечатком {options.MapFingerprint}.");
+                throw new InvalidDataException(Loc.Format("replays.map-version-with-fingerprint-is-missing", options.Map, options.MapFingerprint));
             StartingSet? set = null;
             if (_replaySetPath is { } startSet) set = StartingSet.Load(ReadMapSource(startSet));
             else if (options.Mode.Length != 0 && !_setupSets.TryGetValue(options.Mode, out set))
-                throw new InvalidDataException($"Не установлена версия стартового набора '{options.Mode}' с отпечатком {options.StartingSetFingerprint}.");
+                throw new InvalidDataException(Loc.Format("replays.starting-set-with-fingerprint-is-missing", options.Mode, options.StartingSetFingerprint));
             var prepared = document.Bind(_game, _game.FromCompiled(map, set));
             _configuredOptions = options; _mapMatch = prepared.Placement;
             _networkMode = 0; _fogViewer = 0; _constructionViewer = 0; _opponent = null;
@@ -91,15 +92,15 @@ public partial class Sandbox
             _session = new SandboxSession(new ReplaySession(path, actual =>
             {
                 if (actual.Descriptor != info.Descriptor || actual.Recipe != info.Recipe || actual.InitialHash != info.InitialHash ||
-                    actual.InitialState.Match != info.InitialState.Match) throw new InvalidDataException("Файл повтора изменился.");
+                    actual.InitialState.Match != info.InitialState.Match) throw new InvalidDataException(Loc.Text("replays.replay-file-changed"));
                 return prepared.CreateWorld(_workers);
             }));
-            _matchSetup!.SetLaunching(true, "Проверка и загрузка повтора…");
+            _matchSetup!.SetLaunching(true, Loc.Text("replays.checking-and-loading-replay"));
         }
         catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or DeclarativeContent.ContentException or System.Text.Json.JsonException)
         {
             if (replayArtifact is not null) _sceneMaps.Remove(replayArtifact);
-            _matchSetup!.SetLaunching(false, "Не удалось открыть повтор: " + error.Message);
+            _matchSetup!.SetLaunching(false, Loc.Text("replays.could-not-open-replay") + error.Message);
             if (_verifyReplayPath is not null) { GD.PushError(error.Message); GetTree().Quit(1); }
         }
     }
@@ -113,24 +114,34 @@ public partial class Sandbox
         var box = new VBoxContainer(); panel.AddChild(box);
         _replayLabel = new Label(); box.AddChild(_replayLabel);
         var controls = new HBoxContainer(); box.AddChild(controls);
-        _replayPause = new Button { Name = "ReplayPause", Text = "Воспроизвести" };
+        _replayPause = new Button { Name = "ReplayPause", Text = Loc.Text("replays.play") };
         _replayPause.Pressed += () => replay.SetPlayback(replay.PlaybackSpeed, !replay.IsPaused); controls.AddChild(_replayPause);
-        var restart = new Button { Name = "ReplayRestart", Text = "С начала" };
+        var restart = new Button { Name = "ReplayRestart" };
         restart.Pressed += () => replay.Seek(0); controls.AddChild(restart);
-        var step = new Button { Name = "ReplayStep", Text = "+1 тик" }; step.Pressed += replay.StepOnce; controls.AddChild(step);
+        var step = new Button { Name = "ReplayStep" }; step.Pressed += replay.StepOnce; controls.AddChild(step);
         var speed = new OptionButton { Name = "ReplaySpeed" }; foreach (string value in new[] { "0.25×", "0.5×", "1×", "2×", "4×", "8×" }) speed.AddItem(value); speed.Select(2);
         speed.ItemSelected += value => replay.SetPlayback(new double[] { .25, .5, 1, 2, 4, 8 }[value], replay.IsPaused); controls.AddChild(speed);
-        var viewer = new OptionButton { Name = "ReplayViewer" }; viewer.AddItem("Весь мир", 0);
-        foreach (var seat in replay.Info!.InitialState.Slots.Where(s => s.Controller != SlotController.None)) viewer.AddItem("Игрок " + seat.Player, (int)seat.Player);
+        var viewer = new OptionButton { Name = "ReplayViewer" }; viewer.AddItem("", 0);
+        foreach (var seat in replay.Info!.InitialState.Slots.Where(s => s.Controller != SlotController.None)) viewer.AddItem("", (int)seat.Player);
         viewer.ItemSelected += value => { _fogViewer = (uint)viewer.GetItemId((int)value); _constructionViewer = _fogViewer; ResetReplayPresentation(); _focusStartingBase = _fogViewer != 0; }; controls.AddChild(viewer);
         _replayTimeline = new HSlider { Name = "ReplayTimeline", MinValue = 0, MaxValue = replay.Info.EndTick, Step = 1, CustomMinimumSize = new(390, 20) };
         _replayTimeline.DragStarted += () => _replayDragging = true;
         _replayTimeline.DragEnded += changed => { _replayDragging = false; if (changed) replay.Seek((long)_replayTimeline.Value); }; box.AddChild(_replayTimeline);
-        var seek = new Button { Name = "ReplaySeek", Text = "Перейти к выбранному тику" }; seek.Pressed += () => replay.Seek((long)_replayTimeline.Value); box.AddChild(seek);
+        var seek = new Button { Name = "ReplaySeek" }; seek.Pressed += () => replay.Seek((long)_replayTimeline.Value); box.AddChild(seek);
+        _matchText.Bind(() =>
+        {
+            restart.Text = Loc.Text("replays.from-start");
+            step.Text = Loc.Text("replays.1-tick");
+            seek.Text = Loc.Text("replays.jump-to-selected-tick");
+            viewer.SetItemText(0, Loc.Text("replays.entire-map"));
+            for (int i = 1; i < viewer.ItemCount; i++)
+                viewer.SetItemText(i, Loc.Text("lobby.player-prefix") + viewer.GetItemId(i));
+        });
         _replayGeneration = replay.Generation;
     }
     private void ResetReplayPresentation()
     {
+        _eventLog?.Clear();
         _selection.Reset(); ResetQuickSelector(); _panelDirty = true; _panelTick = -1; _visibleProjectsTick = -1;
         _combatEffects?.Clear(); _sprites?.ClearWrecks(); _coastalWater?.Amphibious.Reset();
         ResetBridgeArtwork(); _rtsOverlay?.RadarContacts.Clear(); _fogView?.ResetTimeline();
@@ -141,8 +152,8 @@ public partial class Sandbox
         if (_session?.Replay is not { } replay) return;
         _paused = replay.IsPaused; _playbackSpeed = replay.PlaybackSpeed;
         if (_replayGeneration != replay.Generation) { _replayGeneration = replay.Generation; ResetReplayPresentation(); }
-        if (_replayLabel is not null) _replayLabel.Text = $"Повтор · {replay.Position} / {replay.Info!.EndTick} · {replay.Status}";
-        if (_replayPause is not null) _replayPause.Text = replay.IsPaused ? "Воспроизвести" : "Пауза";
+        if (_replayLabel is not null) _replayLabel.Text = Loc.Format("replays.replay", replay.Position, replay.Info!.EndTick, Loc.Text(replay.Status));
+        if (_replayPause is not null) _replayPause.Text = replay.IsPaused ? Loc.Text("replays.play") : Loc.Text("network.paused");
         if (_replayTimeline is not null && !_replayDragging && !_replayTimeline.HasFocus()) _replayTimeline.SetValueNoSignal(replay.Position);
     }
     private bool HandleReplayKey(Key key)
@@ -152,7 +163,7 @@ public partial class Sandbox
         else if (key == Key.N) replay.StepOnce();
         else if (key is Key.Equal or Key.Plus or Key.KpAdd or Key.Minus or Key.KpSubtract)
             replay.SetPlayback(Math.Clamp(replay.PlaybackSpeed * (key is Key.Minus or Key.KpSubtract ? .5 : 2), .125, 8), replay.IsPaused);
-        else if (key is Key.Escape or Key.F10 or Key.F11 or Key.F12 or Key.F8 or Key.F9) return false;
+        else if (key is Key.Space or Key.Escape or Key.F10 or Key.F11 or Key.F12 or Key.F8 or Key.F9) return false;
         return true;
     }
 }

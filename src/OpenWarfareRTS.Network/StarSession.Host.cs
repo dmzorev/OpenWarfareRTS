@@ -99,7 +99,7 @@ public sealed partial class StarSession
                         throw new DesyncException(world.Tick, world.Report().StateHash, check.Hash);
                     break;
                 }
-                if (reply[0] is not (3 or StarProtocol.Hash or StarProtocol.Ping or StarProtocol.Pong or StarProtocol.Request or StarProtocol.Chat))
+                if (reply[0] is not (3 or StarProtocol.Hash or StarProtocol.Ping or StarProtocol.Pong or StarProtocol.Request or StarProtocol.Chat or StarProtocol.MapPingFrame))
                     throw new InvalidDataException("Unexpected departing peer message.");
             }
         }
@@ -129,8 +129,26 @@ public sealed partial class StarSession
             catch (Exception e) when (PeerFailure(e)) { /* The surviving peers retain the same committed prefix. */ }
             finally { peer.Dispose(); }
         }
+        // The coordinator is also player 1. Its local queues follow the same rules as remote peers.
+        bool AlliedRecipient(uint sender, uint recipient) => recipient <= count && world.AreAllied(sender, recipient);
+        var lastMapPing = new long[count + 1];
         void Process(uint player, byte[] bytes)
         {
+            if (bytes[0] == StarProtocol.MapPingFrame)
+            {
+                if (phase == MatchPhase.Finished) return;
+                var ping = StarProtocol.ReadMapPing(bytes);
+                if (phase == MatchPhase.Lobby || player > count || ping.Player != player)
+                    throw new InvalidDataException("Invalid map ping sender or phase.");
+                if ((uint)ping.X > world.Width || (uint)ping.Y > world.Depth) return;
+                // Allow some network jitter between successive one-second client cooldowns.
+                if (lastMapPing[player] != 0 && Stopwatch.GetElapsedTime(lastMapPing[player]).TotalMilliseconds < 750) return;
+                lastMapPing[player] = Stopwatch.GetTimestamp();
+                if (AlliedRecipient(player, 1)) ReceiveMapPing(ping);
+                foreach (var pair in peers)
+                    if (AlliedRecipient(player, pair.Key)) Send(pair.Key, pair.Value, bytes);
+                return;
+            }
             if (bytes[0] == StarProtocol.Chat)
             {
                 if (player != 1) peers[player].Limit(true);
@@ -139,8 +157,14 @@ public sealed partial class StarSession
                     throw new InvalidDataException("Chat sender spoof.");
                 // Only the coordinator stamps the admitted sender, including spectators sharing player ID 0.
                 message = message with { Name = player == 1 ? _playerName : peers[player].Name };
-                Chat(message);
-                Broadcast(StarProtocol.ChatFrame(message.Player, message.Text, message.Name));
+                if (phase == MatchPhase.Finished) return;
+                if (message.AlliesOnly && phase == MatchPhase.Lobby)
+                    throw new InvalidDataException("Allied chat outside a match.");
+                var frame = StarProtocol.ChatFrame(message.Player, message.Text, message.Name, message.AlliesOnly);
+                bool Recipient(uint id) => !message.AlliesOnly || AlliedRecipient(player, id);
+                if (Recipient(1)) Chat(message);
+                foreach (var pair in peers)
+                    if (Recipient(pair.Key)) Send(pair.Key, pair.Value, frame);
                 return;
             }
             if (bytes[0] == 3 && player is > 1 and <= 8 && phase != MatchPhase.Lobby)

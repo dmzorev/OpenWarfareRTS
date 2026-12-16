@@ -7,6 +7,10 @@ public enum SupplyRole { Truck, Mine, Depot }
 // Timed sources expose one indivisible load. A finite lifetime denotes loose cargo.
 public sealed record ContainerDefinition(int Size, int ProductionTicks, int LoadTicks, int LifetimeTicks = 0);
 
+// Ground vehicles traverse the local X axis. Offsets are world units from the depot centre.
+public sealed record SupplyLane(int PickupX, int OffsetY, int CycleTicks);
+public readonly record struct DeliveryPose(EntityId Truck, long Started, int Direction);
+
 public sealed record SupplyDefinition
 {
     public SupplyRole Role { get; }
@@ -15,9 +19,10 @@ public sealed record SupplyDefinition
     public bool RemoveWhenEmpty { get; }
     public ContainerDefinition? Container { get; }
     public string? DropUnit { get; }
+    public SupplyLane? Lane { get; }
 
     public SupplyDefinition(SupplyRole role, int capacity = 0, int? initialAmount = null, bool removeWhenEmpty = false,
-        ContainerDefinition? container = null, string? dropUnit = null)
+        ContainerDefinition? container = null, string? dropUnit = null, SupplyLane? lane = null)
     {
         if (!Enum.IsDefined(role) || capacity is < 0 or > 1000000 ||
             (role == SupplyRole.Depot ? capacity != 0 : capacity == 0))
@@ -38,6 +43,9 @@ public sealed record SupplyDefinition
             throw new ArgumentException("Only a truck may drop a cargo unit.");
         Container = container;
         DropUnit = dropUnit;
+        if (lane != null && (role != SupplyRole.Depot || lane.CycleTicks < 1))
+            throw new ArgumentException("Only a depot can have a drive-through lane with a positive cycle.");
+        Lane = lane;
     }
 }
 
@@ -46,6 +54,8 @@ public readonly record struct SupplyPose(int Amount, int Capacity, bool Automati
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public ContainerPose Container { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public DeliveryPose Delivery { get; init; }
 }
 
 public readonly record struct ContainerPose(int Production, EntityId Loader, int Loading);

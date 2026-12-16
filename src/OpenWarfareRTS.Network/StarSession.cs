@@ -21,6 +21,8 @@ public sealed partial class StarSession : IDisposable
     private readonly ConcurrentQueue<byte[]> _requests = new();
     private readonly ConcurrentQueue<WorldEvent> _events = new();
     private readonly ConcurrentQueue<MatchChat> _chat = new();
+    private readonly ConcurrentQueue<MapPing> _mapPings = new();
+    private long _lastMapPing;
     private readonly TaskCompletionSource<SimulationReport> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Func<SimulationWorld, uint, IReadOnlyList<WorldCommand>>? _planAi;
     private readonly TimeSpan _timeout;
@@ -152,9 +154,31 @@ public sealed partial class StarSession : IDisposable
         if (player < 2 || player > State.Slots.Count || enabled && _planAi is null) throw new ArgumentException("Invalid AI slot/policy.");
         Enqueue(StarProtocol.RequestFrame(StarProtocol.Operation.Ai, State.Revision, player, enabled));
     }
-    public void SendChat(string text)
+    public bool TrySendMapPing(int x, int y)
     {
-        byte[] frame = StarProtocol.ChatFrame(Player, text);
+        if (Player == 0 || State.Phase is not (MatchPhase.Playing or MatchPhase.Paused) || x < 0 || y < 0) return false;
+        lock (_chatGate)
+        {
+            if (_lastMapPing != 0 && Stopwatch.GetElapsedTime(_lastMapPing).TotalSeconds < 1) return false;
+            Enqueue(StarProtocol.WriteMapPing(new(Player, x, y)));
+            _lastMapPing = Stopwatch.GetTimestamp();
+            return true;
+        }
+    }
+
+    public bool TryReadMapPing(out MapPing ping) => _mapPings.TryDequeue(out ping);
+
+    private void ReceiveMapPing(MapPing ping)
+    {
+        _mapPings.Enqueue(ping);
+        while (_mapPings.Count > 32) _mapPings.TryDequeue(out _);
+    }
+
+    public void SendChat(string text, bool alliesOnly = false)
+    {
+        if (alliesOnly && (Player == 0 || State.Phase is not (MatchPhase.Playing or MatchPhase.Paused)))
+            throw new InvalidOperationException("Чат союзников доступен только участникам матча.");
+        byte[] frame = StarProtocol.ChatFrame(Player, text, alliesOnly: alliesOnly);
         lock (_chatGate)
         {
             if (Stopwatch.GetElapsedTime(_chatAt).TotalSeconds >= 1) { _chatAt = Stopwatch.GetTimestamp(); _chatSent = 0; }

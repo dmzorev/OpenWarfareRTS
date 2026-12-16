@@ -32,6 +32,7 @@ public sealed partial class FrameExchange(bool projectLaunchAim)
 
     internal sealed class Slot
     {
+        public TraitFrame? Traits;
         public EntityPose[] Poses = [];
         public readonly OrderGuideBuffer PendingOrderGuides = new();
         public ulong[] Observers = [], PreviousObservers = [];
@@ -45,7 +46,6 @@ public sealed partial class FrameExchange(bool projectLaunchAim)
         public OpenWarfareRTS.Core.Visibility.CellVisibility[] FogStates = [];
         public byte[] FogStrength = [];
         public int FogColumns, FogRows, FogCellSize, FogWidth, FogDepth, FogHoldTicks;
-        public uint Viewer;
         public readonly Dictionary<uint, Slot> Views = [];
         public WeaponPose[] Weapons = [];
         public readonly List<AbilityCooldownPose> AbilityCooldowns = [];
@@ -110,6 +110,7 @@ public sealed partial class FrameExchange(bool projectLaunchAim)
             slot.GoalExchanges = world.NavigationGoalExchanges;
             slot.QueueWaiting = world.NavigationQueueWaitingCount;
             CaptureFog(slot, world);
+            world.CopyTraitViews(ref slot.Traits);
             slot.Views.Clear();
             _latest = index;
             return true;
@@ -122,14 +123,16 @@ public sealed partial class FrameExchange(bool projectLaunchAim)
         {
             if (_latest < 0) return null;
             int index = _latest;
-            _slots[index].Readers++;
             var data = _slots[index];
             if (viewer != 0 && data.FogPlayers.Length != 0)
             {
                 if (!data.Views.TryGetValue(viewer, out var view)) data.Views.Add(viewer, view = Filter(data, viewer));
                 data = view;
             }
-            return new FrameLease(this, index, data);
+            var traits = data.Traits;
+            if (viewer != 0 && _slots[index].FogPlayers.Length == 0) traits = traits?.ForViewer(viewer, null);
+            _slots[index].Readers++;
+            return new FrameLease(this, index, data, traits, viewer);
         }
     }
 
@@ -139,7 +142,31 @@ public sealed partial class FrameExchange(bool projectLaunchAim)
         private readonly int _index;
         private int _disposed;
         private readonly Slot _data;
-        internal FrameLease(FrameExchange owner, int index, Slot data) { _owner = owner; _index = index; _data = data; }
+        private readonly TraitFrame? _traits;
+        private readonly uint _viewer;
+        internal FrameLease(FrameExchange owner, int index, Slot data, TraitFrame? traits, uint viewer)
+        {
+            _owner = owner;
+            _index = index;
+            _data = data;
+            _traits = traits;
+            _viewer = viewer;
+        }
+
+        /// <summary>Ordered by entity ID. Like Poses, the span expires when this lease is disposed.</summary>
+        public ReadOnlySpan<TraitSample<T>> TraitViews<T>(TraitView<T> view) where T : unmanaged
+        {
+            _ = Data;
+            return _traits is null ? [] : _traits.Samples(view);
+        }
+
+        public bool TryGetTraitView<T>(TraitView<T> view, EntityId actor, out T value) where T : unmanaged
+        {
+            _ = Data;
+            value = default;
+            return _traits != null && _traits.TryGet(view, actor, out value);
+        }
+
         private Slot Data
         {
             get
@@ -150,7 +177,8 @@ public sealed partial class FrameExchange(bool projectLaunchAim)
         }
         public ReadOnlySpan<OpenWarfareRTS.Core.Visibility.VisionSource> VisionSources => Data.VisionSources.AsSpan(0, Data.VisionSourceCount);
         public ReadOnlySpan<OpenWarfareRTS.Core.Visibility.ContactPose> Contacts => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(Data.Contacts);
-        public uint Viewer => Data.Viewer;
+        /// <summary>The requested player even on an open map. Zero selects the unfiltered simulation.</summary>
+        public uint Viewer { get { _ = Data; return _viewer; } }
         public ReadOnlySpan<byte> FogStrength => Data.FogStrength;
         public int FogHoldTicks => Data.FogHoldTicks;
         public int FogColumns => Data.FogColumns;

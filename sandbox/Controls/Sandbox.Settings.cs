@@ -6,7 +6,8 @@ using OpenWarfareRTS.Godot.Controls;
 
 public partial class Sandbox
 {
-    private const string TerminalSettingsPath = "user://terminal.cfg";
+    private static string TerminalSettingsPath => ProjectSettings.GetSetting("openwarfare/settings_path", "user://terminal.cfg").AsString();
+    private readonly AlertPreferences _alerts = new();
     private string _playerName = "";
     private bool _followProductionSelection = true;
     private OrderLineStyle _orderLineStyle = OrderLineStyle.Dashed;
@@ -30,6 +31,7 @@ public partial class Sandbox
         _edgeSpeed = Mathf.Clamp((float)settings.GetValue("camera", "edge_speed", 0.7f), 0.2f, 1.4f);
         _allHealth = (bool)settings.GetValue("hud", "all_health", false);
         _followProductionSelection = ReadFollowProductionSelection(settings);
+        _alerts.Load(settings);
         _ranges.Load(settings);
         _orderLineStyle = OrderLines.ReadStyle((int)settings.GetValue("view", "order_lines", (int)_orderLineStyle));
         if ((bool)settings.GetValue("display", "exclusive_fullscreen", false))
@@ -69,6 +71,8 @@ public partial class Sandbox
         settings.SetValue("display", "unit_shadows", _showUnitShadows);
         settings.SetValue("view", "fog", (int)_fogStyle);
         settings.SetValue("view", "order_lines", (int)_orderLineStyle);
+        Loc.Save(settings);
+        _alerts.Save(settings);
         _ranges.Save(settings);
     }
 
@@ -77,37 +81,38 @@ public partial class Sandbox
         if (IsSettingsCheck) return;
         var settings = new ConfigFile();
         WriteTerminalSettings(settings);
-        if (settings.Save(TerminalSettingsPath) != Error.Ok) GD.PushWarning("Не удалось сохранить настройки игры.");
+        if (settings.Save(TerminalSettingsPath) != Error.Ok) GD.PushWarning(Loc.Text("settings.could-not-save-game-settings"));
     }
 
-    private void AddSettingsControls(VBoxContainer controls)
+    private void AddSettingsControls(VBoxContainer controls, Action refreshLanguage)
     {
+        Loc.AddSettings(controls, SaveTerminalSettings, refreshLanguage);
         MatchMenu.AddPlayerName(controls, _playerName, PlayerNames.Limit, value =>
         {
             _playerName = PlayerNames.Clean(value);
             if (!_verifyNetwork) SaveTerminalSettings();
             return _playerName;
         });
-        controls.AddChild(TerminalHeading("УПРАВЛЕНИЕ"));
-        MatchMenu.AddChoice(controls, "Панель строительства при смене выделения", "ProductionSelection",
-            ["Сохранять выбор Quick Selector", "Открывать меню выделенного объекта"],
+        controls.AddChild(TerminalHeading(Loc.Text("settings.controls")));
+        MatchMenu.AddChoice(controls, Loc.Text("settings.build-panel-on-selection-change"), "ProductionSelection",
+            [Loc.Text("settings.keep-quick-selector-choice"), Loc.Text("settings.open-selected-object-s-menu")],
             _followProductionSelection ? 1 : 0, value => { _followProductionSelection = value == 1; SaveTerminalSettings(); });
         MatchMenu.AddScrolling(controls, _edgeScroll, _edgeSpeed,
             enabled => { _edgeScroll = enabled; SaveTerminalSettings(); },
             value => { _edgeSpeed = value; SaveTerminalSettings(); });
 
-        controls.AddChild(TerminalHeading("ОТОБРАЖЕНИЕ"));
-        _fullscreenButton = MatchMenu.AddCheck(controls, "Полноэкранный режим", _exclusiveFullscreen, enabled => SetTerminalFullscreen(enabled));
+        controls.AddChild(TerminalHeading(Loc.Text("settings.display")));
+        _fullscreenButton = MatchMenu.AddCheck(controls, Loc.Text("settings.fullscreen"), _exclusiveFullscreen, enabled => SetTerminalFullscreen(enabled));
         _fullscreenButton.TooltipText = "F11";
-        MatchMenu.AddCheck(controls, "Тени юнитов", _showUnitShadows, enabled =>
+        MatchMenu.AddCheck(controls, Loc.Text("settings.unit-shadows"), _showUnitShadows, enabled =>
         {
             _showUnitShadows = enabled;
             if (_sprites is not null) _sprites.ShadowsEnabled = enabled;
             if (_menuBattle is not null) _menuBattle.ShadowsEnabled = enabled;
             SaveTerminalSettings();
         }).Name = "UnitShadows";
-        _layoutOption = MatchMenu.AddChoice(controls, "Расположение панели строительства", "HudLayout",
-            ["Справа", "Снизу"], _rightHud ? 0 : 1, value => SetTerminalLayout(value == 0));
+        _layoutOption = MatchMenu.AddChoice(controls, Loc.Text("settings.build-panel-position"), "HudLayout",
+            [Loc.Text("settings.right"), Loc.Text("settings.bottom")], _rightHud ? 0 : 1, value => SetTerminalLayout(value == 0));
         MatchMenu.AddHealth(controls, _allHealth, enabled => { _allHealth = enabled; SaveTerminalSettings(); });
         MatchMenu.AddOrderLines(controls, _orderLineStyle, value =>
         {
@@ -121,6 +126,7 @@ public partial class Sandbox
         });
         _fogStyleOption = MatchMenu.AddFogStyle(controls, _fogStyle, style => { _fogStyle = style; SaveTerminalSettings(); });
         _fogStyleOption.Disabled = _session is not null && _matchSetup is null && !PlayerFog;
+        _alerts.AddSettings(controls, SaveTerminalSettings);
         _ranges.AddSettings(controls, SaveTerminalSettings, _catalog!);
     }
 

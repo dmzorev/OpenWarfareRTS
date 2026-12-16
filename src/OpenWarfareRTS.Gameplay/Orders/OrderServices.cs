@@ -23,6 +23,7 @@ internal interface IOrderActors
     bool AreAllied(uint first, uint second);
     long ActorDistanceSquared(Entity actor, Entity target);
     void Emit(WorldEvent value);
+    void EmitCustom<T>(SimulationEvent<T> channel, EntityId source, T payload) where T : unmanaged;
 }
 
 internal interface IOrderMovement

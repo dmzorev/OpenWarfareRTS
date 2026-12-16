@@ -72,12 +72,13 @@ public sealed partial class FrameExchange
         int player = Array.IndexOf(source.FogPlayers, viewer), cells = source.FogColumns * source.FogRows;
         ulong bit = player < 0 ? 0 : 1ul << player;
         var circles = source.VisionSources.Take(source.VisionSourceCount).Where(s => s.Owner == viewer).ToArray();
-        var result = new Slot { VisionSources = circles, VisionSourceCount = circles.Length, Viewer = viewer, Tick = source.Tick, Timestamp = source.Timestamp, TickRate = source.TickRate,
+        var result = new Slot { VisionSources = circles, VisionSourceCount = circles.Length, Tick = source.Tick, Timestamp = source.Timestamp, TickRate = source.TickRate,
             Contacts = player >= 0 && source.RestrictLiveFields ? source.PlayerContacts[player] : null,
             Grid = source.Grid, BaseGrid = source.BaseGrid, FogColumns = source.FogColumns, FogRows = source.FogRows,
             FogCellSize = source.FogCellSize, FogHoldTicks = source.FogHoldTicks, FogWidth = source.FogWidth, FogDepth = source.FogDepth,
             FogStrength = source.FogStrength.Length == 0 ? [] : player < 0 ? new byte[cells] : source.FogStrength.AsSpan(player*cells,cells).ToArray(),
             FogStates = player < 0 ? new CellVisibility[cells] : source.FogStates.AsSpan(player * cells, cells).ToArray() };
+        var exposed = source.Traits != null && source.RestrictLiveFields ? new HashSet<EntityId>() : null;
         var visible = new HashSet<EntityId>();
         for (int i = 0; i < source.Count; i++) if ((source.Observers[i] & bit) != 0) visible.Add(source.Poses[i].Id);
         var ownProjects = new HashSet<EntityId>();
@@ -94,6 +95,7 @@ public sealed partial class FrameExchange
             bool mine = p.Presentation.Owner == viewer;
             bool health = !source.RestrictLiveFields || (source.HealthObservers[i] & bit) != 0;
             bool states = !source.RestrictLiveFields || (source.StateObservers[i] & bit) != 0;
+            if (states) exposed?.Add(p.Id);
             bool visibleGuide = mine && p.Guide is { } guide && VisibleGoal(guide);
             if (mine)
             {
@@ -121,9 +123,13 @@ public sealed partial class FrameExchange
                 Submergence = p.Submergence with { PreviousDepth = p.Submergence.Depth },
                 Presentation = p.Presentation with { PreviousBodyFacing = p.Presentation.BodyFacing, PreviousWeaponFacing = p.Presentation.WeaponFacing } };
             var supply = mine || states && source.ResourceIds.Contains(p.Id) ? p.Supply : default;
+            // The handoff stays visible on the plant even if its truck has left sight.
+            if ((mine || states) && p.Supply.Delivery is { Started: > 0 } delivery)
+                supply = supply with { Delivery = visible.Contains(delivery.Truck) ? delivery : delivery with { Truck = default } };
             if (supply.Container.Loader != default && !visible.Contains(supply.Container.Loader))
                 supply = supply with { Container = supply.Container with { Loader = default, Loading = 0 } };
             p = p with { Emitter = mine ? p.Emitter : p.Emitter with { JamRange = 0, StealthRange = 0 }, WeaponOffset = start,
+                ReadyActions = mine ? p.ReadyActions : 0,
                 Stance = mine ? p.Stance : default,
                 Order = mine ? p.Order with { Target = visible.Contains(p.Order.Target) || ownProjects.Contains(p.Order.Target) ? p.Order.Target : default } : default,
                 Guide = visibleGuide ? p.Guide : null,
@@ -173,6 +179,7 @@ public sealed partial class FrameExchange
         result.Tasks = source.Tasks.Take(source.TaskCount).Where(t => own.Contains(t.Producer)).ToArray(); result.TaskCount = result.Tasks.Length;
         result.Projects = source.Projects.Take(source.ProjectCount).Where(p => p.Owner == viewer).ToArray(); result.ProjectCount = result.Projects.Length;
         result.Players = source.Players.Take(source.PlayerCount).Select(p => p.Id == viewer ? p : p with { Credits = 0, EnergyProduced = 0, EnergyConsumed = 0 }).ToArray(); result.PlayerCount = result.Players.Length;
+        result.Traits = source.Traits?.ForViewer(viewer, exposed ?? visible);
         return result;
         static FacingDirection Direction(FacingDirection d)
         {

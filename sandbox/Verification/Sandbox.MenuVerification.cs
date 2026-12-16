@@ -100,6 +100,8 @@ public partial class Sandbox
             CheckSkirmish(productionOption.Selected == 1 && ReadFollowProductionSelection(new ConfigFile()),
                 "New games must follow production selection by default");
             Choose("ProductionSelection", 0);
+            Choose("EventInterval", 5);
+            Choose("SoundInterval", 3);
             var menuShadows = (CheckButton)screen.FindChild("UnitShadows", owned: false);
             CheckSkirmish(menuShadows.ButtonPressed && ReadUnitShadows(new ConfigFile()), "Unit shadows should be enabled by default.");
             menuShadows.ButtonPressed = false;
@@ -107,6 +109,8 @@ public partial class Sandbox
             WriteTerminalSettings(preferences);
             CheckSkirmish(preferences.GetValue("network", "player_name").AsString() == "Сокол",
                 "The player name was not saved with terminal settings.");
+            CheckSkirmish(preferences.GetValue("alerts", "event_seconds").AsInt32() == 5 &&
+                preferences.GetValue("alerts", "sound_seconds").AsInt32() == 2, "Alert preferences were not saved.");
             CheckSkirmish(!ReadFollowProductionSelection(preferences), "Production selection preference was not saved in settings");
             CheckSkirmish(!ReadUnitShadows(preferences), "Unit shadows preference was not saved in settings.");
             await CaptureMenu("settings"); Back("settings");
@@ -120,6 +124,9 @@ public partial class Sandbox
                 "Settings controls appeared directly in the pause menu");
             ((Button)_matchMenu.FindChild("MatchSettings", owned: false)).EmitSignal(Button.SignalName.Pressed);
             var option = (OptionButton)_matchSettingsPage!.FindChild("ProductionSelection", owned: false);
+            CheckSkirmish(((OptionButton)_matchSettingsPage.FindChild("EventInterval", owned: false)).Selected == 5 &&
+                ((OptionButton)_matchSettingsPage.FindChild("SoundInterval", owned: false)).Selected == 3,
+                "The match did not inherit local alert intervals.");
             var matchShadows = (CheckButton)_matchSettingsPage.FindChild("UnitShadows", owned: false);
             CheckSkirmish(!matchShadows.ButtonPressed && !_sprites!.ShadowsEnabled, "The match did not inherit disabled shadows.");
             matchShadows.ButtonPressed = true;
@@ -128,6 +135,31 @@ public partial class Sandbox
                 "The match did not open the shared settings with preferences from the main menu");
             option.Select(1);
             option.EmitSignal(OptionButton.SignalName.ItemSelected, 1);
+            var activeSession = _session!;
+            // The first presented frame selects the starting base.
+            for (int i = 0; _focusStartingBase && i < 120; i++)
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            CheckSkirmish(_selection.Count > 0, "The starting base was not selected");
+            var selected = _selection.Revision;
+            _eventLog!.Ping(null, default);
+            var row = (Button)_hud!.Root.FindChild("MatchEvent0", owned: false);
+            var voice = ((OptionButton)_matchSettingsPage.FindChild("VoiceLanguage", owned: false)).Selected;
+            foreach (int lang in new[] { 1, 0 })
+            {
+                var language = (OptionButton)_matchSettingsPage.FindChild("TextLanguage", owned: false);
+                language.Select(lang);
+                language.EmitSignal(OptionButton.SignalName.ItemSelected, lang);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                CheckSkirmish(MatchSettingsOpen && _session == activeSession && activeSession.IsPaused &&
+                    selected == _selection.Revision && row.Text.Contains(lang == 1 ? "Your ping" : "Ваша метка") &&
+                    _hud.Minimap.TooltipText.Contains(lang == 1 ? "Ping allies" : "метка союзникам") &&
+                    ((OptionButton)_matchSettingsPage.FindChild("HudLayout", owned: false)).GetItemText(0) == (lang == 1 ? "Right" : "Справа") &&
+                    ((OptionButton)_matchSettingsPage.FindChild("VoiceLanguage", owned: false)).Selected == voice &&
+                    ((OptionButton)_matchSettingsPage.FindChild("ProductionSelection", owned: false)).Selected == 1,
+                    "Language change must keep the match paused, retain the selection and refresh the HUD, history and settings");
+            }
+            GD.Print("OPENRTS_MATCH_LANGUAGE:passed");
             _UnhandledInput(new InputEventKey { Pressed = true, Keycode = Key.Escape });
             CheckSkirmish(_followProductionSelection && !MatchSettingsOpen && _matchMenu.Visible && _session!.IsPaused,
                 "Closing settings did not return to the paused match menu");

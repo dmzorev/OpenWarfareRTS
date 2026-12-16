@@ -37,6 +37,8 @@ public readonly ref struct OrderExecution
     public WorldPosition Position => Entity.Get<SpatialState>().Position;
     public bool Moving => Entity.Get<MotionState>().Moving;
     public long Tick => Systems.Actors.Tick;
+    /// <summary>Start tick of the active order, available during Advance.</summary>
+    public long StartedTick => Entity.Get<OrderState>().OrderStarted;
     public UnitOrder Order => _order;
     public UnitStance Stance => Entity.Get<OrderState>().Stance;
     public StancePolicy Policy => Systems.Stances[Stance];
@@ -48,6 +50,8 @@ public readonly ref struct OrderExecution
     public void SetPhase(OrderPhase phase) => Entity.Get<OrderState>().OrderPhase = phase;
     public bool TryMove(WorldPosition destination) => Systems.Movement.SetTarget(Index, destination);
     public bool Halt() { GroundMovement.Halt(Entity); return true; }
+    public void Emit<T>(SimulationEvent<T> channel, T payload) where T : unmanaged =>
+        Systems.Actors.EmitCustom(channel, Id, payload);
     public bool Reject()
     {
         Systems.Actors.Emit(new(Tick, WorldEventKind.InvalidOrder, Id));

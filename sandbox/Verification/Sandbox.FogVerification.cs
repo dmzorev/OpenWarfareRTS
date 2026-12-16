@@ -66,6 +66,8 @@ public partial class Sandbox
         foreach (var player in players)
             if (player.Id > _fogViewer) { next = player.Id; break; }
         _fogViewer = _constructionViewer = next;
+        _eventLog?.Clear();
+        _mapPings?.Clear();
         _rtsOverlay?.RadarContacts.Clear();
         _knownModels.Clear();
         _selection.Reset(); _focusStartingBase = true; _combatEffects?.Clear(); _sprites?.ClearWrecks();

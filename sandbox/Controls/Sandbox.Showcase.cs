@@ -1,3 +1,4 @@
+using OpenWarfareRTS.Godot.Controls;
 using static OpenWarfareRTS.Godot.Controls.HudTiles;
 using System;
 using System.IO;
@@ -23,14 +24,14 @@ public partial class Sandbox
         if (_networkMode != 0) return false;
         if (key is not (Key.F or Key.K or Key.V)) return false;
         if (Selected() is not { } unit) return true;
-        if (unit.Presentation.Owner != 1) { _notice = "Чужим юнитам нельзя отдавать приказы."; return true; }
+        if (unit.Presentation.Owner != 1) { _notice = "showcase.you-can-only-command-your-own"; return true; }
         var type = _catalog!.Units[unit.UnitType];
         if (key == Key.F)
             _session!.Submit(CommandKind.PlayAnimation, entity: unit.Id, animation: type.AnimationIndex(type.Weapons.Count > 0 ? type.Weapons[0].Animation : "fire"), durationTicks: 12);
         else
         {
             string state = key == Key.K ? "damaged" : "swimming";
-            if (!type.States.Contains(state)) { _notice = "Это состояние недоступно выбранному юниту."; return true; }
+            if (!type.States.Contains(state)) { _notice = "showcase.this-state-is-unavailable-for-the"; return true; }
             _session!.Submit(CommandKind.ToggleVisualState, entity: unit.Id, states: type.StateMask(state));
         }
         return true;
@@ -39,75 +40,75 @@ public partial class Sandbox
     {
         if (_assetShowcase)
         {
-            const string controls = "Колесо — масштаб · СКМ — камера · P — пауза · R — сброс";
+            string controls = Loc.Text("showcase.wheel-to-zoom-middle-mouse-to");
             if (Selected() is not { } sample)
-                return $"Витрина моделей{(_paused ? " · пауза" : "")}\nЛКМ — параметры модели и фундамент\n{controls}";
+                return Loc.Format("showcase.model-showcase-left-click-for-model", (_paused ? Loc.Text("hud.paused") : ""), controls);
             var binding = _catalog!.Presentations[sample.UnitType];
             var type = _catalog.Units[sample.UnitType].WithRotation(sample.QuarterTurns);
             string scale = binding.Model is { } model ? $"Scale {_modelCatalog!.Models[model].Scale:0.#####}" : "";
-            string cells = type.Footprint is { } footprint ? $" · {footprint.Width}×{footprint.Height} клеток" : "";
-            return $"{binding.Name}\n{scale}{cells}\n{controls}";
+            string cells = type.Footprint is { } footprint ? Loc.Format("showcase.cells", footprint.Width, footprint.Height) : "";
+            return $"{Loc.Text(binding.Name)}\n{scale}{cells}\n{controls}";
         }
         if (_bridges)
         {
             string picked = Selected() is { } selected
-                ? _selection.Count > 1 ? $"Выбрано: {_selection.Count}" : _catalog!.Presentations[selected.UnitType].Name
-                : "Выберите отряд";
-            string crossing = _underpassScenario ? (_pickUnderpassFloor ? "Клики по низине" : "Клики по полотну") :
-                BridgeStatus(CrossBridgeId, "Поперечный мост");
-            if (Selected() is { UnderBridge: true }) picked += " · под мостом";
-            return $"{BridgeStatus(BridgeId, "Основной мост")}\n{crossing}\n{picked}" +
-                (_notice.Length == 0 ? "" : "\n" + _notice);
+                ? _selection.Count > 1 ? Loc.Format("showcase.selected", _selection.Count) : Loc.Text(_catalog!.Presentations[selected.UnitType].Name)
+                : Loc.Text("showcase.select-a-squad");
+            string crossing = _underpassScenario ? (_pickUnderpassFloor ? Loc.Text("showcase.target-lower-level") : Loc.Text("showcase.target-bridge-deck")) :
+                BridgeStatus(CrossBridgeId, Loc.Text("showcase.cross-bridge"));
+            if (Selected() is { UnderBridge: true }) picked += Loc.Text("showcase.under-bridge");
+            return $"{BridgeStatus(BridgeId, Loc.Text("showcase.main-bridge"))}\n{crossing}\n{picked}" +
+                (_notice.Length == 0 ? "" : "\n" + NoticeText());
 
             string BridgeStatus(EntityId id, string name)
             {
                 if (!_selectionPoses.TryGetValue(id, out var bridge)) return name;
-                string state = _bridgeViews[id].Row switch { 2 => "закрыт", 1 => "повреждён", _ => "открыт" };
+                string state = _bridgeViews[id].Row switch { 2 => Loc.Text("showcase.closed"), 1 => Loc.Text("showcase.damaged"), _ => Loc.Text("showcase.open") };
                 return $"{name} · {bridge.Health}/{_catalog!.Units[bridge.UnitType].MaxHealth} HP · {state}";
             }
         }
-        string selection = "Выберите юнита";
+        string selection = Loc.Text("showcase.select-a-unit");
         if (Selected() is { } pose)
         {
             uint owner = pose.Presentation.Owner;
             string side = DisplayPlayerName(owner, owner switch
             {
-                0 => "Нейтральный объект",
+                0 => Loc.Text("showcase.neutral-object"),
                 <= MapScenario.MaximumPlayers => MapScenario.PlayerName((int)owner - 1),
-                _ => $"Игрок {owner}"
+                _ => Loc.Format("lobby.player-number", owner)
             });
-            selection = (_selection.Count > 1 ? $"Выбрано: {_selection.Count} · " : "") + side + " · " + _catalog!.Presentations[pose.UnitType].Name;
+            selection = (_selection.Count > 1 ? Loc.Format("showcase.selection-prefix", _selection.Count) : "") + side + " · " + Loc.Text(_catalog!.Presentations[pose.UnitType].Name);
             var type = _catalog.Units[pose.UnitType];
             if (_displayGrid is { } grid && _catalog.Locomotion is { } locomotion)
             {
                 int terrain = grid.TerrainAt(pose.Current);
                 string ground = locomotion.Terrains[terrain] switch
-                { "road" => "бетон", "grass" => "трава", "mud" => "грязь", "water" => "вода", "forest" => "лес", "swamp" => "болото", _ => "горы" };
-                string phase = pose.Order.Phase switch { OpenWarfareRTS.Core.Orders.OrderPhase.Moving => "идёт", OpenWarfareRTS.Core.Orders.OrderPhase.Approaching => "сближается",
-                    OpenWarfareRTS.Core.Orders.OrderPhase.Withdrawing => "отходит",
-                    OpenWarfareRTS.Core.Orders.OrderPhase.Engaging => "бой", OpenWarfareRTS.Core.Orders.OrderPhase.Holding => "держит позицию", _ => "ожидает" };
+                { "road" => Loc.Text("showcase.concrete"), "grass" => Loc.Text("showcase.grass"), "mud" => Loc.Text("showcase.mud"), "water" => Loc.Text("showcase.water"), "forest" => Loc.Text("showcase.forest"), "swamp" => Loc.Text("showcase.swamp"), _ => Loc.Text("showcase.mountains") };
+                string phase = pose.Order.Phase switch { OpenWarfareRTS.Core.Orders.OrderPhase.Moving => Loc.Text("showcase.moving"), OpenWarfareRTS.Core.Orders.OrderPhase.Approaching => Loc.Text("showcase.approaching"),
+                    OpenWarfareRTS.Core.Orders.OrderPhase.Withdrawing => Loc.Text("showcase.retreating"),
+                    OpenWarfareRTS.Core.Orders.OrderPhase.Engaging => Loc.Text("showcase.in-combat"), OpenWarfareRTS.Core.Orders.OrderPhase.Holding => Loc.Text("showcase.holding-position"), _ => Loc.Text("showcase.waiting") };
                 string armor = type.Armor switch
                 {
-                    "Living" => "живой", "Light" => "лёгкая броня", "Mechanical" => "техника",
-                    "Building" => "здание", null => "без брони", _ => type.Armor
+                    "Living" => Loc.Text("showcase.organic"), "Light" => Loc.Text("showcase.light-armor"), "Mechanical" => Loc.Text("showcase.vehicle"),
+                    "Building" => Loc.Text("showcase.building"), null => Loc.Text("showcase.unarmored"), _ => type.Armor
                 };
-                string movement = type.Movable ? $"скорость {type.Locomotor.Rules[terrain].Speed * 100.0 / 1024:0.#}%" : "неподвижный";
-                selection += $"\nHP {pose.Health}/{type.MaxHealth} · {armor} · {phase} · приказы в очереди {pose.Order.QueuedCount}\nГрунт: {ground} · {movement}";
-                if (_rampTerrain is not null) selection += $" · высота {pose.Current.Elevation / 1024f:0.00}";
+                string movement = type.Movable ? Loc.Format("showcase.speed", type.Locomotor.Rules[terrain].Speed * 100.0 / 1024) : Loc.Text("showcase.stationary");
+                selection += Loc.Format("showcase.unit-info", pose.Health, type.MaxHealth, armor, phase, pose.Order.QueuedCount, ground, movement);
+                if (_rampTerrain is not null) selection += Loc.Format("showcase.elevation", pose.Current.Elevation / 1024f);
             }
-            if (type.TaskQueues.Count > 0) selection += $"\nПроизводство: {_displayTasks.Take(_displayTaskCount).Count(t => t.Producer == pose.Id)} задач · {type.TaskQueues.Count} очередей";
+            if (type.TaskQueues.Count > 0) selection += Loc.Format("showcase.production-tasks-queues", _displayTasks.Take(_displayTaskCount).Count(t => t.Producer == pose.Id), type.TaskQueues.Count);
             selection += "\n" + string.Join(" · ", type.Weapons.Select(m => m.Weapon.MinRange > 0
                 ? $"{WeaponName(m.Weapon.Id)} ({m.Weapon.MinRange / 1024.0:0.#}–{m.Weapon.Range / 1024.0:0.#})"
                 : $"{WeaponName(m.Weapon.Id)} ({m.Weapon.Range / 1024.0:0.#})"));
-            if (_buildings && type.Footprint is { } fp) selection += $"\nFootprint {fp.Width}×{fp.Height} · O — дверь · C/F — визуальные клипы";
-            if (pose.TerrainStranded) selection += "\nНет допустимого грунта: ожидает восстановления.";
+            if (_buildings && type.Footprint is { } fp) selection += Loc.Format("showcase.footprint-o-for-door-c-f", fp.Width, fp.Height);
+            if (pose.TerrainStranded) selection += Loc.Text("showcase.no-valid-terrain-waiting-for-recovery");
             for (int i = 0; i < type.States.Count; i++) if ((pose.Presentation.States & (1u << i)) != 0)
-                selection += type.States[i] switch { "damaged" => " · повреждён", "working" => " · работает", "destroyed" => " · уничтожен",
-                    "swimming" => " · в воде", "submerged" => " · под водой", _ => " · " + type.States[i] };
+                selection += type.States[i] switch { "damaged" => Loc.Text("showcase.damage-suffix"), "working" => Loc.Text("showcase.operational"), "destroyed" => Loc.Text("showcase.destroyed"),
+                    "swimming" => Loc.Text("showcase.in-water"), "submerged" => Loc.Text("showcase.submerged"), _ => " · " + type.States[i] };
         }
-        string title = _rampTerrain is not null ? "РЕЛЬЕФ" : _buildings ? "ПРОИЗВОДСТВО И ЗДАНИЯ" : "ПОЛИГОН";
-        return $"OPENWARFARE RTS  /  {title}\n\n{selection}\n{_displayCount} объектов · тик {tick} · ×{_playbackSpeed:0.###}{(_paused ? " · ПАУЗА" : "")}" +
-            (_notice.Length == 0 ? "" : "\n" + _notice);
+        string title = _rampTerrain is not null ? Loc.Text("showcase.terrain") : _buildings ? Loc.Text("showcase.production-and-buildings") : Loc.Text("showcase.sandbox");
+        return Loc.Format("showcase.status", title, selection, _displayCount, tick, _playbackSpeed, (_paused ? Loc.Text("showcase.paused") : "")) +
+            (_notice.Length == 0 ? "" : "\n" + NoticeText());
     }
 
     private async void CaptureShowcase(string path)
@@ -125,11 +126,11 @@ public partial class Sandbox
 
     private static string WeaponName(string id) => id switch
     {
-        "rifle" => "автомат", "cannon" or "naval-heavy-gun" => "пушка", "missile" => "ракеты",
-        "grenade" => "граната", "repair" => "ремонт", "naval-submarine-strike" => "торпеды",
-        "naval-asw-torpedo" => "противолодочные торпеды",
-        "naval-submarine-ballistic" => "баллистические ракеты", "bastion-artillery" => "сдвоенная артиллерия",
-        "naval-mine-impact" => "магнитная мина", _ => id
+        "rifle" => Loc.Text("showcase.rifle"), "cannon" or "naval-heavy-gun" => Loc.Text("showcase.cannon"), "missile" => Loc.Text("showcase.missiles"),
+        "grenade" => Loc.Text("showcase.grenade"), "repair" => Loc.Text("showcase.repair"), "naval-submarine-strike" => Loc.Text("showcase.torpedoes"),
+        "naval-asw-torpedo" => Loc.Text("showcase.anti-submarine-torpedoes"),
+        "naval-submarine-ballistic" => Loc.Text("showcase.ballistic-missiles"), "bastion-artillery" => Loc.Text("showcase.twin-artillery"),
+        "naval-mine-impact" => Loc.Text("showcase.magnetic-mine"), _ => id
     };
     private void AddShowcaseFooter()
     {
@@ -147,10 +148,10 @@ public partial class Sandbox
         if (_buildings) AddBuildingTools(column);
         else if (_underpassScenario) AddFootprintView();
         var label = new Label { Text = _underpassScenario
-            ? "U — выбрать полотно или низину. ПКМ — идти. H — удерживать позицию. F8 — сменить сторону. R — сброс."
+            ? Loc.Text("showcase.underpass-help")
             : _bridges
-            ? "ПКМ — идти, в том числе на мост. H — удерживать позицию. A + ЛКМ по мосту — атака. ПКМ инженером по руинам — ремонт. R — сброс."
-            : "Tab / Shift+Tab — тип · Q–Y — действия · ПКМ по способности — авто · Shift — 5 заказов · ПКМ по заказу — повтор · очередь: ЛКМ −1 / Shift −5 / ПКМ всё" };
+            ? Loc.Text("showcase.bridge-help")
+            : Loc.Text("showcase.controls") };
         label.AddThemeFontSizeOverride("font_size", 12); column.AddChild(label);
     }
 
@@ -158,16 +159,16 @@ public partial class Sandbox
     {
         if (_terminal is not null)
         {
-            _tiles.AddOrders(row, _actionButtons, (kind, queued) => ActivateAction(kind, queued));
+            _tiles.AddOrders(_matchText, row, _actionButtons, (kind, queued) => ActivateAction(kind, queued));
             return;
         }
-        Add(UnitActionKind.Move, "M · Идти", "M → указать место");
-        Add(UnitActionKind.AttackMove, "A · Атаковать / идти", "A → атаковать цель или двигаться с боем");
-        Add(UnitActionKind.Stop, "S · Стоп", "S → остановить и очистить очередь");
-        Add(UnitActionKind.Defend, "D · Охранять", "D → охранять точку или сопровождать объект");
-        Add(UnitActionKind.ForceFire, "F · Принудительный огонь", "F → непрерывный огонь по точке или объекту");
-        Add(UnitActionKind.Patrol, "G · Патруль", "G → патрулировать · Shift+ЛКМ добавляет точки");
-        Add(UnitActionKind.HoldPosition, "H · Удерживать", "H → удерживать позицию");
+        Add(UnitActionKind.Move, Loc.Text("orders.m-move"), Loc.Text("orders.m-choose-destination"));
+        Add(UnitActionKind.AttackMove, Loc.Text("orders.a-attack-move"), Loc.Text("orders.a-attack-a-target-or-attack"));
+        Add(UnitActionKind.Stop, Loc.Text("orders.s-stop"), Loc.Text("orders.s-stop-and-clear-orders"));
+        Add(UnitActionKind.Defend, Loc.Text("orders.d-guard"), Loc.Text("orders.d-guard-an-area-or-escort"));
+        Add(UnitActionKind.ForceFire, Loc.Text("orders.f-force-fire"), Loc.Text("orders.f-keep-firing-at-a-location"));
+        Add(UnitActionKind.Patrol, Loc.Text("orders.g-patrol"), Loc.Text("orders.g-patrol-shift-left-click-to"));
+        Add(UnitActionKind.HoldPosition, Loc.Text("orders.h-hold"), Loc.Text("orders.h-hold-position"));
 
         void Add(UnitActionKind kind, string text, string tooltip)
         {

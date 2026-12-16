@@ -1,3 +1,4 @@
+using OpenWarfareRTS.Godot.Controls;
 using Godot;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
@@ -87,7 +88,7 @@ public partial class Sandbox
             grid.Width * grid.CellSize, grid.Height * grid.CellSize, initialCapacity: BridgeUnitCount,
             speedPerTick: _manifest.Settings.Simulation.SpeedPerTick, tickRate: _manifest.Settings.Simulation.TickRate,
             navigationGrid: grid, navigationWorkers: _workers, reverseNavigationJobs: _reverseJobs,
-            players: [new(1, "Синий")]);
+            players: [new(1, Loc.Text("colors.blue"))]);
         try
         {
             int Type(string id) => catalog.Units.Select((unit, index) => (unit.Id, index)).Single(unit => unit.Id == id).index;
@@ -199,7 +200,7 @@ public partial class Sandbox
         _bridgeViews.Clear();
         if (bridges.Count == 0) return;
         var texture = GD.Load<Texture2D>("res://assets/buildings/isometric/bridge/sections.png")
-            ?? throw new InvalidOperationException("Не загружен атлас моста.");
+            ?? throw new InvalidOperationException(Loc.Text("orders.bridge-atlas-failed-to-load"));
         var renderer = new BridgeArtwork(texture, _fogView);
         foreach (var (id, deck) in bridges)
         {

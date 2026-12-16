@@ -26,7 +26,7 @@ public sealed partial class SimulationWorld
         if (command.Kind == CommandKind.AttackContact && command.Owner != 0 && command.Owner != command.Issuer)
             return false;
 
-        if (command.Kind is not (CommandKind.Move or CommandKind.MoveSelected or CommandKind.MoveGroup or
+        if (command.Kind is not (CommandKind.Custom or CommandKind.Move or CommandKind.MoveSelected or CommandKind.MoveGroup or
             CommandKind.AttackMove or CommandKind.AttackTarget or CommandKind.AttackContact or CommandKind.Stop or CommandKind.HoldPosition or
             CommandKind.Defend or CommandKind.Follow or CommandKind.SetStance or CommandKind.Patrol or CommandKind.ForceFire or
             CommandKind.StartUpgrade or CommandKind.RepairTarget or CommandKind.CaptureTarget or CommandKind.UseAbility or CommandKind.SetAutoCast or

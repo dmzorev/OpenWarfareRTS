@@ -1,0 +1,7 @@
+menu.game-name: "Game name"
+menu.multiplayer: "Multiplayer"
+menu.replays: "Replays"
+menu.menu: "Menu"
+menu.match-menu-esc: "Match menu (Esc)"
+menu.restart-match: "Restart match"
+menu.reset-current-match: "Reset current match"

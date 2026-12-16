@@ -67,6 +67,8 @@ public partial class Sandbox : Node3D
         bool checkBundles = false;
         try
         {
+            using var languageSettings = new ConfigFile();
+            Loc.Initialize(languageSettings, TerminalSettingsPath);
             string? mapPath = null, startSetPath = null, modPath = null;
             bool bridgeSectionsSpecified = false;
             LocalMapPlaytest? localPlaytest = null;
@@ -230,6 +232,7 @@ public partial class Sandbox : Node3D
             _assetShowcase = _showcase && !_naval && !_buildings && !_fogScenario && !_bridges && !_ramps &&
                 !_verifyPresentation && !_verifyControls && _manifest.Settings.Presentation.Camera == GameCamera.Isometric;
             _ranges = new(pose => _sprites!.DisplayPosition(pose, _displayAlpha));
+            _alerts.Defaults = _manifest.Settings.Presentation;
             _ranges.LoadDefaults(_manifest.Settings.SensorRanges);
             if (_showcase) LoadTerminalSettings(loadView: showSetup || !_verifySimulation);
             var unitSources = _manifest.Rules.Select(source =>
@@ -316,7 +319,7 @@ public partial class Sandbox : Node3D
         {
             GD.PushError(error.ToString());
             if (_managedPlaytest || checkBundles || _verifyMenu || _verifyNetwork || _verifyReplayPath is not null || verify || verifyDrive || _verifySimulation || _verifyControls || _verifySkirmish || _verifyActions || _verifyMatchSetup || _verifyRamps || _verifyBridges || _verifyUnderpass) GetTree().Quit(1);
-            else AddOverlay("Ошибка загрузки контента\n" + error.Message);
+            else AddOverlay(Loc.Text("menu.content-loading-error") + error.Message);
         }
     }
 
@@ -426,6 +429,7 @@ public partial class Sandbox : Node3D
     {
         _session?.Dispose();
         _session = null;
+        if (_networkMode == 0) { _eventLog?.Clear(); _mapPings?.Clear(); }
         if (_assetShowcase) _paused = true;
         _leftGoal = false; _networkEnded = false;
         if (_showcase) { _selection.Reset(); ResetQuickSelector(); _selected = _skirmish || _bridges || _assetShowcase ? default : new(1); _armedAction = null; _armedCustom = null; _armedGlobal = null; _productionPlacement = null; _placing = false; _panelRevision = -1; _panelTick = -1; _panelDirty = true; _pointerDown = false; }
@@ -468,7 +472,7 @@ public partial class Sandbox : Node3D
     private int ConfiguredColor(uint owner) => owner != 0 && owner <= _playerColors.Length ? _playerColors[owner - 1] : 0;
 
     private string DisplayPlayerName(uint owner, string fallback) =>
-        ConfiguredColor(owner) is int color and > 0 ? $"Игрок {owner} · {PlayerPalette.Name(color)}" : fallback;
+        ConfiguredColor(owner) is int color and > 0 ? Loc.Format("menu.player-color", owner, PlayerPalette.Name(color)) : Loc.Text(fallback);
 
     private Color TeamColor(uint owner) => ConfiguredColor(owner) is int color and > 0 ? PlayerPalette.Paint(color) : TerminalStyle.TeamColor(owner);
 
@@ -506,15 +510,16 @@ public partial class Sandbox : Node3D
             _pointer = pixel;
             UpdateRtsCursorVisibility();
         }
-        if (!_verifySimulation && !_verifyRamps) PanCamera(delta, pixel);
+        if (!_verifySimulation && !_verifyRamps && _matchChat?.Editing != true) PanCamera(delta, pixel);
         if (_session is null || _view is null && _sprites is null || _verificationDone) return;
         try
         {
             if (_session.Network is { } network && _networkLabel is not null)
             {
-                _networkLabel.Text = $"{(network.Player == 0 ? "Зритель" : network.State.Slots[(int)network.Player - 1].DisplayName)} · {NetworkStatusText(network)}" + (_publications.Count == 0 ? "" : " · " + _publications[0].Publication.Status);
+                _networkLabel.Text = $"{(network.Player == 0 ? Loc.Text("lobby.spectator") : Loc.Player(network.Player, network.State.Slots[(int)network.Player - 1].Name))} · {NetworkStatusText(network)}" + (_publications.Count == 0 ? "" : " · " + _publications[0].Publication.Status);
                 UpdateNetworkChat(network);
             }
+            _mapPings?.Update();
             UpdateReplayControls();
             bool completed = _session.Completion.IsCompleted;
             if (_networkMode != 0 && completed && !_networkEnded) { _networkEnded = true; _panelDirty = true; }
@@ -561,34 +566,36 @@ public partial class Sandbox : Node3D
             while (_session.TryReadEvent(out var value))
             {
                 if (PlayerFog) { if (value.ForViewer(_fogViewer) is not { } filtered) continue; value = filtered; }
+                _eventLog?.Accept(value, _fogViewer, _catalog!, frame.TickRate);
                 _combatAudio?.Accept(value);
                 _combatEffects?.Accept(value);
                 if (!PlayerFog && _combatEffects?.Damage.Supports(value.UnitType) != true) _sprites?.Accept(value);
                 _notice = value.Kind switch
                 {
-                    WorldEventKind.DestinationAdjusted => "Цель скорректирована к ближайшему достижимому месту.",
-                    WorldEventKind.ActionUnavailable => "Действие сейчас недоступно: проверьте цель, кулдаун, очередь и кредиты.",
-                    WorldEventKind.ProductionBlocked => "Производство завершено, выход занят. Ожидает свободного места.",
-                    WorldEventKind.ProductionReady => "Производство завершено; результат ожидает выпуска или размещения.",
-                    WorldEventKind.Produced when _selection.Contains(value.Entity) => "Производство завершено.",
-                    WorldEventKind.TaskAdded when _selection.Contains(value.Entity) => "Заказ добавлен в очередь.",
-                    WorldEventKind.TaskCancelled when _selection.Contains(value.Entity) => "Задача отменена.",
-                    WorldEventKind.InvalidOrder => "Действие недоступно выбранному юниту.",
-                    WorldEventKind.ProjectileIntercepted when value.Owner == CommandOwner => "Ракета перехвачена.",
-                    WorldEventKind.BridgeCollapsed => "Мост разрушен. Инженер может восстановить проезд.",
-                    WorldEventKind.BridgeRestored => "Мост восстановлен. Проезд открыт.",
-                    WorldEventKind.CommandDenied when value.Owner == CommandOwner => "Команда отклонена: проверьте владельца юнитов.",
-                    WorldEventKind.TransportFull => "В транспорте нет свободных слотов.",
-                    WorldEventKind.UnloadBlocked => "Рядом с транспортом нет места для выгрузки.",
-                    WorldEventKind.ConstructionCancelled when value.Owner == _constructionViewer => "Проект отменён.",
-                    WorldEventKind.ConstructionCompleted when value.Owner == _constructionViewer => "Строительство завершено.",
-                    WorldEventKind.QueueFull => "Очередь приказов заполнена (32).",
-                    WorldEventKind.NoRoute => "Маршрут или место остановки недоступны.",
-                    WorldEventKind.CellOccupied => "Изменение отклонено: область пересекает тело юнита.",
-                    WorldEventKind.CellBlocked => "Создание отклонено: клетка непроходима.",
+                    WorldEventKind.DestinationAdjusted => "events.target-adjusted-to-the-nearest-reachable",
+                    WorldEventKind.ActionUnavailable => "events.action-unavailable-check-target-cooldown-queue",
+                    WorldEventKind.ProductionBlocked => "events.production-complete-waiting-for-a-clear",
+                    WorldEventKind.ProductionReady => "events.production-complete-waiting-for-deployment-or",
+                    WorldEventKind.Produced when _selection.Contains(value.Entity) => "events.production-complete",
+                    WorldEventKind.TaskAdded when _selection.Contains(value.Entity) => "events.order-queued",
+                    WorldEventKind.TaskCancelled when _selection.Contains(value.Entity) => "events.task-canceled",
+                    WorldEventKind.InvalidOrder => "events.selected-unit-cannot-perform-this-action",
+                    WorldEventKind.ProjectileIntercepted when value.Owner == CommandOwner => "events.interception-notice",
+                    WorldEventKind.BridgeCollapsed => "events.bridge-destroyed-an-engineer-can-repair",
+                    WorldEventKind.BridgeRestored => "events.bridge-repaired-crossing-reopened",
+                    WorldEventKind.CommandDenied when value.Owner == CommandOwner => "events.order-rejected-check-unit-ownership",
+                    WorldEventKind.TransportFull => "events.transport-full",
+                    WorldEventKind.UnloadBlocked => "events.no-space-to-unload-near-the",
+                    WorldEventKind.ConstructionCancelled when value.Owner == _constructionViewer => "events.construction-canceled",
+                    WorldEventKind.ConstructionCompleted when value.Owner == _constructionViewer => "events.built-notice",
+                    WorldEventKind.QueueFull => "events.order-queue-full-32",
+                    WorldEventKind.NoRoute => "events.route-or-destination-unavailable",
+                    WorldEventKind.CellOccupied => "events.change-rejected-a-unit-overlaps-this",
+                    WorldEventKind.CellBlocked => "events.cannot-spawn-on-impassable-terrain",
                     _ => _notice
                 };
             }
+            _eventLog?.Update(frame.Tick, frame.TickRate);
             _combatAudio?.FinishFrame(frame.Projectiles, frame.Poses, frame.Weapons);
             uint silhouetteOwner = _manifest.Settings.Presentation.Camera != GameCamera.Isometric ? 0 :
                 PlayerFog || _networkMode != 0 ? _fogViewer : _session.Replay is null ? 1u : 0;
@@ -616,18 +623,18 @@ public partial class Sandbox : Node3D
             {
                 _label.Text = ShowcaseLabel(frame.Tick);
                 if (!_bridges && !_assetShowcase)
-                    _label.Text += ConstructionStatus() + "\n" + string.Join("\n", frame.Players.ToArray().Where(p => p.Id != 0).Select(p => $"{p.Name}: кредиты {p.Credits} · энергия {p.EnergyProduced}/{p.EnergyConsumed}{(p.LowPower ? " · LOWPOWER" : "")}")) + (_skirmish ? $"\n{Engine.GetFramesPerSecond()} FPS · P пауза · N шаг · +/− темп · R сброс · F12 скрыть" : "");
+                    _label.Text += ConstructionStatus() + "\n" + string.Join("\n", frame.Players.ToArray().Where(p => p.Id != 0).Select(p => Loc.Format("hud.player-resources", Loc.Text(p.Name), p.Credits, p.EnergyProduced, p.EnergyConsumed, (p.LowPower ? " · LOWPOWER" : "")))) + (_skirmish ? Loc.Format("hud.status", Engine.GetFramesPerSecond()) : "");
             }
             if ((_assetShowcase || _naval) && _capturePath is { } showcaseCapture && DisplayServer.GetName() != "headless")
             {
                 _capturePath = null;
                 CaptureShowcase(showcaseCapture);
             }
-            if (DiagnosticsVisible && _label is not null && _opponent is { } ai) _label.Text += "\nИИ · " + ai.Diagnostics;
+            if (DiagnosticsVisible && _label is not null && _opponent is { } ai) _label.Text += Loc.Text("hud.ai") + ai.Diagnostics;
             else if (!_showcase && _label is not null)
-                _label.Text = $"OpenWarfare RTS · симуляция {frame.TickRate} Гц · ×{_playbackSpeed:0.###}{(_paused ? " · ПАУЗА" : "")}\n\n{frame.Poses.Length:N0} объектов · тик {frame.Tick} · {Engine.GetFramesPerSecond()} FPS\n" +
-                    (_navigation ? $"Навигация · до {_workers} потоков поиска\nПриказ выполняют {frame.MovingCount} · ожидают {frame.NavigationWaitingCount} (очередь {frame.NavigationQueueWaitingCount})\nОбходов {frame.NavigationLocalSearches} · уступаний {frame.NavigationYields} за тик\n\nПКМ — компактная область · Пробел — сменить сторону\nB — препятствие под курсором · R — перезапуск\n\nТочные координаты и свободный угол. Локальные обходы ограничены."
-                        : "Отдельный поток · целые координаты · MultiMesh\n\nПКМ — приказ всем · Пробел — случайные цели\nR — перезапуск · Esc — выход\n\nПрямое движение без навигации и столкновений.") + "\nКолесо — масштаб · WASD/стрелки/СКМ — камера\n+/− — темп · P — пауза · N — один тик" + (_notice.Length == 0 ? "" : "\nПоследний отказ: " + _notice);
+                _label.Text = Loc.Format("hud.simulation", frame.TickRate, _playbackSpeed, (_paused ? Loc.Text("showcase.paused") : ""), frame.Poses.Length, frame.Tick, Engine.GetFramesPerSecond()) +
+                    (_navigation ? Loc.Format("hud.navigation", _workers, frame.MovingCount, frame.NavigationWaitingCount, frame.NavigationQueueWaitingCount, frame.NavigationLocalSearches, frame.NavigationYields)
+                        : Loc.Text("hud.movement")) + Loc.Text("hud.camera") + (_notice.Length == 0 ? "" : Loc.Text("hud.last-rejection") + NoticeText());
             if (_verifyRamps) { VerifyRamps(frame); return; }
             if (_verifyUnderpass) { VerifyUnderpass(frame); return; }
             if (_verifyBridges) { VerifyBridges(frame); return; }
@@ -714,19 +721,19 @@ public partial class Sandbox : Node3D
             bool verifyReconnect = _verifyNetwork && _networkVerifyReconnect && _networkVerifyRole == "join" && !_networkReconnectAttempted &&
                 _networkResume is not null && error is System.IO.IOException;
             if (_managedPlaytest || (_verifyNetwork && !verifyReconnect) || _verifyReplayPath is not null || _verifySimulation || _verifyControls || _verifySkirmish || _verifyActions || _verifyMatchSetup || _verifyRamps || _verifyBridges || _verifyUnderpass) GetTree().Quit(1);
-            else if (replayFailed) ShowNetworkFailure(error.Message, "Ошибка повтора");
+            else if (replayFailed) ShowNetworkFailure(error.Message, Loc.Text("hud.replay-error"));
             else if (_networkMode != 0) ShowNetworkFailure(error.Message);
             else if (_label is not null)
             {
                 if (_diagnostics is not null) _diagnostics.Show();
-                _label.Text = "Ошибка симуляции\n" + error.Message;
+                _label.Text = Loc.Text("hud.simulation-error") + error.Message;
             }
         }
     }
 
     public override void _UnhandledInput(InputEvent input)
     {
-        if (_verifySimulation || _session is null || _matchSetup is not null) return;
+        if (_verifySimulation || _session is null || _matchSetup is not null || _matchChat?.Editing == true) return;
         try
         {
             if (input is InputEventKey { Pressed: true, Echo: false } key)
@@ -937,7 +944,7 @@ public partial class Sandbox : Node3D
         _camera = camera;
         _baseCameraSize = camera.Size;
         _mapWidth = groundSize.X; _mapDepth = groundSize.Y;
-        _label = AddOverlay("OpenWarfare RTS · запуск симуляции…");
+        _label = AddOverlay(Loc.Text("hud.openwarfare-rts-starting-simulation"));
         if (_assetShowcase) AddFootprintView();
         else if (_skirmish || _fogScenario) AddTerminalHud();
         else if (_showcase) AddShowcaseFooter();

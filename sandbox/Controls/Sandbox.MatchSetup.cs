@@ -1,3 +1,4 @@
+using OpenWarfareRTS.Godot.Controls;
 using System;
 using DeclarativeContent;
 using Godot;
@@ -53,7 +54,7 @@ public partial class Sandbox
                 choice.Path.EndsWith(".mapsource.json", StringComparison.OrdinalIgnoreCase)) &&
                 error is IOException or InvalidDataException or ContentException or System.Text.Json.JsonException)
             {
-                GD.PushWarning($"Карта {choice.Title} недоступна. {error.Message}");
+                GD.PushWarning(Loc.Format("lobby.map-unavailable", choice.Title, error.Message));
             }
         }
         if (_networkVerifyMapPath is { } verificationPath)
@@ -63,24 +64,39 @@ public partial class Sandbox
             availableMaps.Add((new MatchChoice { Path = verificationPath, Title = map.Map.Id }, map));
             _networkVerifyMapId = map.Map.Id;
         }
-        if (availableMaps.Count == 0) throw new InvalidDataException("Нет доступных карт матча.");
-        var maps = availableMaps.Select(item => (item.Choice.Title, item.Choice.Description, item.Compiled.Map)).ToArray();
-        if (maps.Any(choice => !choice.Item3.IsSkirmish)) throw new ArgumentException("Экран настройки принимает только skirmish-карты.");
-        var modes = setChoices.Select(choice => (choice.Title, Set(choice.Path))).ToArray();
+        if (availableMaps.Count == 0) throw new InvalidDataException(Loc.Text("lobby.no-maps-available"));
+        if (availableMaps.Any(item => !item.Compiled.Map.IsSkirmish)) throw new ArgumentException(Loc.Text("lobby.this-setup-screen-only-accepts-skirmish"));
+        var sets = setChoices.Select(choice => Set(choice.Path)).ToArray();
         _setupMaps = availableMaps.ToDictionary(item => item.Compiled.Map.Id, item => (item.Compiled, item.Choice.Path));
-        _setupSets = modes.ToDictionary(m => m.Item2.Id, m => m.Item2);
+        _setupSets = sets.ToDictionary(set => set.Id);
         try { _networkAdvertiser ??= new OpenWarfareRTS.Network.LanGames(() => System.Threading.Volatile.Read(ref _advertisement)?.Invoke()); }
         catch (System.Net.Sockets.SocketException error) { GD.PushWarning("LAN discovery: " + error.Message); }
         ListenForGameLists();
-        _matchSetup = new() { LocalRegistry = _lanRegistry, Lobby = _manifest.Settings.Lobby };
-        AddChild(_matchSetup);
-        _matchSetup.Build(TerminalTheme(), catalog.Locomotion!, maps, modes, AddSettingsControls, LocalAiUnavailable, _manifest.Settings.Simulation.TickRate,
-            availableMaps.FindIndex(item => item.Choice.Path == settings.DefaultMap),
-            Array.FindIndex(setChoices, choice => choice.Path == settings.DefaultStartSet), _manifest.Settings.Simulation.SpeedPerTick, _fogHoldTicks, catalog.Summary.Fingerprint);
-        _matchSetup.Launch += BeginMatchFromSetup;
-        _matchSetup.ReplayRequested += BeginReplay;
-        _matchSetup.ConfigurationChanged += previous => _pendingLobbySettings = (_matchSetup.Options, previous);
-        _matchSetup.CancelNetwork += () => { if (_session?.Network is not null || _session?.Replay is not null) MatchSetupFailed(new OperationCanceledException("Подключение отменено."), true); };
+        // A language change only rebuilds menu controls. Keep the compiled maps and the live background.
+        void RebuildMenu()
+        {
+            if (_matchSetup == null || !IsInsideTree()) return;
+            RemoveChild(_matchSetup);
+            _matchSetup.QueueFree();
+            CreateMenu();
+            _matchSetup.OpenSettings();
+        }
+        void CreateMenu()
+        {
+            var maps = availableMaps.Select(item => (Loc.Text(item.Choice.Title), Loc.Text(item.Choice.Description), item.Compiled.Map)).ToArray();
+            var modes = setChoices.Select((choice, i) => (Loc.Text(choice.Title), sets[i])).ToArray();
+            _matchSetup = new() { LocalRegistry = _lanRegistry, Lobby = _manifest.Settings.Lobby };
+            AddChild(_matchSetup);
+            _matchSetup.Build(TerminalTheme(), catalog.Locomotion!, maps, modes,
+                controls => AddSettingsControls(controls, RebuildMenu), LocalAiUnavailable, _manifest.Settings.Simulation.TickRate,
+                availableMaps.FindIndex(item => item.Choice.Path == settings.DefaultMap),
+                Array.FindIndex(setChoices, choice => choice.Path == settings.DefaultStartSet), _manifest.Settings.Simulation.SpeedPerTick, _fogHoldTicks, catalog.Summary.Fingerprint);
+            _matchSetup.Launch += BeginMatchFromSetup;
+            _matchSetup.ReplayRequested += BeginReplay;
+            _matchSetup.ConfigurationChanged += previous => _pendingLobbySettings = (_matchSetup.Options, previous);
+            _matchSetup.CancelNetwork += () => { if (_session?.Network is not null || _session?.Replay is not null) MatchSetupFailed(new OperationCanceledException(Loc.Text("lobby.connection-canceled")), true); };
+        }
+        CreateMenu();
         if (_activeManifestPath == ContentRoot + "isometric/game.yaml" &&
             !_verifyMatchSetup && !_verifyNetwork && _verifyReplayPath is null && _openReplayPath is null)
         {
@@ -88,10 +104,10 @@ public partial class Sandbox
             {
                 _menuBattle = new(this, _manifest, new MenuBattleScenario(_manifest), TeamColor) { ShadowsEnabled = _showUnitShadows };
             }
-            catch (Exception error) when (!_verifyMenu) { GD.PushWarning("Фоновый матч: " + error.Message); }
+            catch (Exception error) when (!_verifyMenu) { GD.PushWarning(Loc.Text("lobby.background-match") + error.Message); }
         }
         if (_verifyReplayPath is not null) { _ = VerifyReplayFlow(); }
-        else if (_openReplayPath is not null) { _matchSetup.OpenReplayPage(); BeginReplay(_openReplayPath); }
+        else if (_openReplayPath is not null) { _matchSetup!.OpenReplayPage(); BeginReplay(_openReplayPath); }
         else if (_verifyMenu) { _ = VerifyMenuFlow(); }
         else if (_verifyNetwork) SelectNetworkVerificationMatch();
         else if (_verifyAiMatch) SelectAiVerificationMatch();
@@ -107,7 +123,7 @@ public partial class Sandbox
             _networkMode = _matchSetup!.NetworkMode;
             _configuredOptions = _matchSetup.Options;
             if (_networkMode != 0 && _setupMaps[_configuredOptions.Map].Projection.Map.Slots.Count < 2)
-                throw new ArgumentException("Прямая игра требует хотя бы двух игровых сторон.");
+                throw new ArgumentException(Loc.Text("network.direct-play-requires-at-least-two"));
             _networkAddress = _matchSetup.NetworkAddress; _networkPort = _matchSetup.NetworkPort;
             _networkPin = _matchSetup.NetworkPin;
             _networkPlayer = _matchSetup.NetworkPlayer; _networkCapacity = _matchSetup.NetworkCapacity;
@@ -125,7 +141,7 @@ public partial class Sandbox
                 _mapMatch = BindLobby(_networkDocument).Placement;
             }
             _count = _mapMatch.UnitCount;
-            _matchSetup!.SetLaunching(true, "Подготовка поля боя…");
+            _matchSetup!.SetLaunching(true, Loc.Text("network.preparing-battlefield"));
             StartSession();
         }
         catch (Exception error) when (error is ContentException or ArgumentException or InvalidDataException or IOException or System.Security.Cryptography.CryptographicException or OpenWarfareRTS.Network.MatchDirectoryException)
@@ -145,7 +161,7 @@ public partial class Sandbox
             }
             catch (Exception error) when (!_verifyMenu)
             {
-                GD.PushWarning("Фоновый матч: " + error.Message);
+                GD.PushWarning(Loc.Text("lobby.background-match") + error.Message);
                 _matchSetup!.UseLiveBackground(false);
                 StopMenuBattle();
             }
@@ -242,6 +258,6 @@ public partial class Sandbox
         bool verification = _verifyMatchSetup || _verifyNetwork || _verifyReplayPath is not null;
         if (verification || !canRetry) GD.PushError(error.ToString());
         if (verification) GetTree().Quit(1);
-        else _matchSetup?.SetLaunching(!canRetry, "Матч не запущен. " + error.Message);
+        else _matchSetup?.SetLaunching(!canRetry, Loc.Text("network.match-failed-to-start") + Loc.Text(error.Message));
     }
 }

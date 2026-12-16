@@ -42,9 +42,9 @@ internal sealed class TerminalHud
     private ScrollContainer BuildScroll { get; }
     internal GridContainer BuildCards { get; }
 
-    internal TerminalHud(CanvasLayer layer, List<Control> panels, HudTiles tiles, Func<uint, Color> team,
+    internal TerminalHud(MatchText text, CanvasLayer layer, List<Control> panels, HudTiles tiles, Func<uint, Color> team,
         Control navigation, Action toggleLayout, Dictionary<UnitActionKind, Button> buttons,
-        Action<UnitActionKind, bool> activate, OrderActions actions,
+        Action<UnitActionKind, bool> activate, OrderActions actions, bool hasPings,
         TextureRect? portrait = null, bool northUp = false, Func<int, int>? fitCargo = null)
     {
         _fitCargo = fitCargo;
@@ -57,16 +57,22 @@ internal sealed class TerminalHud
         panels.Add(Radar);
         var radar = RadarContent = new VBoxContainer();
         Radar.AddChild(radar);
-        Resources = new Label { Text = "Кредиты · Энергия", TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
+        Resources = new Label { Text = Loc.Text("hud.credits-power"), TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
         radar.AddChild(Resources);
         Minimap = new TerminalMinimap { TeamColor = team, NorthUp = northUp, CustomMinimumSize = new(0, 144), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-        Minimap.TooltipText = "ЛКМ без модификаторов или перетаскивание · переместить камеру\nПКМ или ЛКМ с модификатором · приказ\nShift + клик · добавить в очередь";
+        text.Bind(() => Minimap.TooltipText = Loc.Text("hud.minimap-help") +
+            (hasPings ? Loc.Text("orders.alt-left-click-ping-allies") : ""));
         radar.AddChild(Minimap);
         var nav = Navigation = new HBoxContainer();
         radar.AddChild(nav);
         panels.Add(nav);
         nav.AddChild(navigation);
-        LayoutButton = TerminalButton("", "Переключить расположение панели (F10)", toggleLayout);
+        LayoutButton = TerminalButton("", "", toggleLayout);
+        text.Bind(() =>
+        {
+            LayoutButton.TooltipText = Loc.Text("hud.move-the-panel-f10");
+            UpdateLayoutLabel();
+        });
         nav.AddChild(LayoutButton);
 
         BottomResources = new PanelContainer { Name = "Resources", Visible = false };
@@ -115,16 +121,21 @@ internal sealed class TerminalHud
         controls.AddChild(Actions);
         Orders = new GridContainer { Columns = 5 };
         controls.AddChild(Orders);
-        tiles.AddOrders(Orders, buttons, activate);
+        tiles.AddOrders(text, Orders, buttons, activate);
         var stances = new GridContainer { Name = "Stances", Columns = 5 };
         controls.AddChild(stances);
         Stances = new(stances, binding =>
         {
-            var button = HudTile(tiles.Glyph(binding.Icon), binding.Label, $"Alt+{binding.Key}", 44, 18);
-            button.TooltipText = $"{binding.Label} · Alt/Cmd+{binding.Key}";
+            var button = HudTile(tiles.Glyph(binding.Icon), "", $"Alt+{binding.Key}", 44, 18);
+            text.Bind(() =>
+            {
+                button.AccessibilityName = binding.Label;
+                button.TooltipText = $"{binding.Label} · Alt/Cmd+{binding.Key}";
+            });
             return button;
         }, actions, ActiveColor);
-        MixedStances = new Label { Text = "Разные боевые режимы", Visible = false };
+        MixedStances = new Label { Visible = false };
+        text.Bind(() => MixedStances.Text = Loc.Text("hud.mixed-stances"));
         controls.AddChild(MixedStances);
 
         Production = new BoxContainer { Name = "ProductionHud",
@@ -147,7 +158,7 @@ internal sealed class TerminalHud
         panels.Add(BuildPanel);
         var catalogue = new VBoxContainer();
         BuildPanel.AddChild(catalogue);
-        BuildTitle = TerminalStyle.Heading("СТРОИТЕЛЬСТВО И УЛУЧШЕНИЯ");
+        BuildTitle = TerminalStyle.Heading(Loc.Text("hud.construction-and-upgrades"));
         catalogue.AddChild(BuildTitle);
         BuildScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         catalogue.AddChild(BuildScroll);
@@ -156,10 +167,13 @@ internal sealed class TerminalHud
         Root.Resized += Resize;
     }
 
+    private void UpdateLayoutLabel() =>
+        LayoutButton.Text = _rightHud ? Loc.Text("hud.move-panel-down") : Loc.Text("hud.move-panel-right");
+
     internal void ShowResources(PlayerPose player, string name)
     {
-        Resources.Text = $"{name}  ·  {player.Credits:N0} кр.  ·  ⚡ {player.EnergyProduced}/{player.EnergyConsumed}";
-        Resources.TooltipText = $"{name}\nКредиты: {player.Credits:N0}\nЭнергия: {player.EnergyProduced} / {player.EnergyConsumed}";
+        Resources.Text = Loc.Format("hud.resource-bar", name, player.Credits, player.EnergyProduced, player.EnergyConsumed);
+        Resources.TooltipText = Loc.Format("hud.resource-tooltip", name, player.Credits, player.EnergyProduced, player.EnergyConsumed);
         Resources.Modulate = player.LowPower ? new Color("#efbb60") : Colors.White;
     }
 
@@ -235,7 +249,7 @@ internal sealed class TerminalHud
         BuildCards.Columns = _rightHud ? 3 : Math.Clamp(((int)Root.Size.X - productionLeft - productionRight - 28) / 80, 3, 6);
         BuildPanel.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
         BuildPanel.CustomMinimumSize = new(_rightHud ? BuildWidth : 0, 0);
-        LayoutButton.Text = _rightHud ? "Панель вниз" : "Панель вправо";
+        UpdateLayoutLabel();
         FitProduction();
     }
 

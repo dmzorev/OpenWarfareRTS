@@ -26,7 +26,10 @@ public interface IUnitTrait
 }
 
 public sealed record UnitTraitFactory(int UnitType, string Module, int Version, string Key,
-    GameplayPhase Phases, Func<IUnitTrait> Create);
+    GameplayPhase Phases, Func<IUnitTrait> Create)
+{
+    public IReadOnlyList<TraitProjection> Views { get; init; } = [];
+}
 
 internal sealed class UnitTraitRuntime
 {
@@ -45,15 +48,17 @@ internal sealed class UnitTraitRuntime
     }
 
     private readonly UnitTraitFactory[][] _layouts;
+    private readonly UnitCommandSet? _commands;
     private readonly Dictionary<EntityId, Slot> _actors = [];
     private readonly List<Slot> _ordered = [];
     private bool _dirty;
+    internal bool HasViews { get; }
     internal GameplayPhase Phases { get; }
     private const int MaximumBytes = 1024 * 1024;
     private readonly SnapshotBuffer _buffer = new(MaximumBytes);
     private readonly BinaryWriter _section;
 
-    internal UnitTraitRuntime(int typeCount, IReadOnlyList<UnitTraitFactory> factories)
+    internal UnitTraitRuntime(int typeCount, IReadOnlyList<UnitTraitFactory> factories, UnitCommandSet? commands)
     {
         _section = new BinaryWriter(_buffer);
         _layouts = new UnitTraitFactory[typeCount][];
@@ -67,11 +72,14 @@ internal sealed class UnitTraitRuntime
                 if (string.IsNullOrWhiteSpace(f.Module) || f.Version <= 0 || string.IsNullOrWhiteSpace(f.Key) ||
                     f.Create == null || !keys.Add(f.Key)) throw new ArgumentException($"Invalid or duplicate unit trait '{f.Key}'.");
                 if (f.Phases != 0) IPhasedGameplayRule.Validate(f.Phases);
+                HasViews |= f.Views.Count != 0;
                 Phases |= f.Phases;
             }
             _layouts[group.Key] = group.OrderBy(f => f.Module, StringComparer.Ordinal)
                 .ThenBy(f => f.Key, StringComparer.Ordinal).ToArray();
         }
+        commands?.Validate(typeCount, _layouts);
+        _commands = commands;
     }
 
     internal bool TryGet<T>(EntityId id, string key, [NotNullWhen(true)] out T? trait) where T : class, IUnitTrait
@@ -86,7 +94,13 @@ internal sealed class UnitTraitRuntime
         if (layout.Length == 0) return null;
         var slot = new Slot(actor, layout);
         for (int i = 0; i < layout.Length; i++)
+        {
             slot.Instances[i] = layout[i].Create() ?? throw new InvalidOperationException($"Null unit trait '{layout[i].Key}'.");
+            foreach (var view in layout[i].Views)
+                if (!view.StateType.IsInstanceOfType(slot.Instances[i]))
+                    throw new InvalidOperationException($"View '{view.Id}' requires {view.StateType} for '{layout[i].Key}'.");
+            _commands?.ValidateState(actor.UnitType, layout[i].Key, slot.Instances[i]);
+        }
         _actors.Add(actor.Id, slot);
         _dirty = true;
         return slot;
@@ -125,17 +139,34 @@ internal sealed class UnitTraitRuntime
         foreach (var trait in slot.Instances) trait.OnRemoved(slot.Actor, reason, tick);
     }
 
-    internal void Advance(GameplayTick tick, CancellationToken cancellation)
+    private void EnsureOrdered()
     {
-        // Freeze membership for this phase. Spawns can participate from the next boundary.
         if (_dirty)
         {
             _ordered.Clear();
             foreach (var slot in _actors.Values)
-                if (Array.Exists(slot.Layout, static f => f.Phases != 0)) _ordered.Add(slot);
+                if (Array.Exists(slot.Layout, static f => f.Phases != 0 || f.Views.Count != 0)) _ordered.Add(slot);
             _ordered.Sort(static (a, b) => a.Actor.Id.Value.CompareTo(b.Actor.Id.Value));
             _dirty = false;
         }
+    }
+
+    internal void Project(TraitFrame frame, long tick)
+    {
+        EnsureOrdered();
+        foreach (var slot in _ordered)
+            for (int i = 0; i < slot.Layout.Length; i++)
+            {
+                var views = slot.Layout[i].Views;
+                for (int j = 0; j < views.Count; j++)
+                    views[j].Write(frame, slot.Instances[i], slot.Actor, tick);
+            }
+    }
+
+    internal void Advance(GameplayTick tick, CancellationToken cancellation)
+    {
+        // Freeze membership for this phase. Spawns can participate from the next boundary.
+        EnsureOrdered();
         foreach (var slot in _ordered)
         {
             cancellation.ThrowIfCancellationRequested();
