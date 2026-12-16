@@ -5,6 +5,7 @@ using DeclarativeContent;
 using Godot;
 using OpenWarfareRTS.Godot.Audio;
 using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Game;
 using OpenWarfareRTS.Godot;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Orders;
@@ -238,8 +239,15 @@ public partial class Sandbox : Node3D
                 if (_fogScenario && !_jammingScenario) text = FogScenario.AddVision(text);
                 return source with { Text = text };
             });
-            _catalog = _ramps ? LoadRampCatalog() : _manifest.LoadUnits(unitSources, _sensorScenario ?
-                _manifest.Weapons.Select(source => source with { Text = FogScenario.AddRadarWeapons(source.Text) }) : null);
+            if (!_ramps && !_sensorScenario && !_fogScenario)
+                _game = GameBuilder.Standard(_activeManifestPath switch
+                {
+                    ContentRoot + "isometric/game.yaml" => "isometric",
+                    ContentRoot + "topdown/game.yaml" => "topdown",
+                    _ => modPath is not null && !GameContent.LooksLikePath(modPath) ? modPath : "sandbox"
+                }).Build(_manifest);
+            _catalog = _game?.Catalog ?? (_ramps ? LoadRampCatalog() : _manifest.LoadUnits(unitSources, _sensorScenario ?
+                _manifest.Weapons.Select(source => source with { Text = FogScenario.AddRadarWeapons(source.Text) }) : null));
             _installedCatalog = _catalog;
             if (verifyDrive)
             {
@@ -279,6 +287,11 @@ public partial class Sandbox : Node3D
                 }
                 else if (_naval)
                     _mapMatch = NavalScenario.Load(_catalog, ReadMapSource(selectedPath));
+                else if (_game is not null && mapPath is not (AviationScenario.Map or InterceptionScenario.Map))
+                {
+                    _localMatch = PrepareDirectMatch(selectedPath, startSetPath);
+                    _mapMatch = _localMatch.Placement;
+                }
                 else _mapMatch = SceneMapBundle.IsPath(selectedPath)
                     ? MapScenario.PrepareDefault(LoadSceneMap(selectedPath, _catalog), ReadMapSource, startSetPath, _manifest.Settings.Match.DefaultStartSet)
                     : mapPath == AviationScenario.Map ? AviationScenario.Load(_catalog, ReadMapSource(mapPath)) : mapPath == InterceptionScenario.Map
@@ -407,14 +420,14 @@ public partial class Sandbox : Node3D
         BuildScene(_count, catalog);
     }
 
-    private SimulationWorld CreateDefaultMapWorld(MapMatch map, int workers, bool restrictPlayerCommands = false) =>
+    private SimulationWorld CreateDefaultMapWorld(MapMatch map, int workers) =>
         map.CreateWorld(new GameplayMechanics
         {
             FogCellSize = _matchFogMode == OpenWarfareRTS.Core.Visibility.FogMode.Visible ? null : 1024,
             FogMode = _matchFogMode,
             FogVisibilityHoldTicks = _fogHoldTicks
         }, speedPerTick: _manifest.Settings.Simulation.SpeedPerTick, workers: workers,
-            restrictPlayerCommands: restrictPlayerCommands, tickRate: _manifest.Settings.Simulation.TickRate);
+            tickRate: _manifest.Settings.Simulation.TickRate);
 
     private void StartSession()
     {
@@ -436,13 +449,19 @@ public partial class Sandbox : Node3D
         var map = _mapMatch;
         _opponent = null;
         if (_networkMode != 0) { StartNetworkSession(map!); return; }
-        var offlineAis = _configuredOptions is { } configured && map is not null && _opponentProfile is not null
-            ? configured.Seats.Select((seat, i) => (seat, i)).Where(p => p.seat.Controller == OpenWarfareRTS.Network.SlotController.Ai)
-                .Select(p => SkirmishAiScenario.Create(catalog, _opponentProfile, map.Map, (uint)p.i + 1, _opponentStarts, opponents: configured.Opponents((uint)p.i + 1))).ToArray() : [];
-        _opponent = offlineAis.FirstOrDefault();
+        if (_localMatch is { } local)
+        {
+            var session = local.StartLocal(new(Workers: _workers, EndTick: _verifySimulation ? _ticks : null,
+                Realtime: !_verifySimulation || _pacedVerification, MaximumEventBacklog: Math.Max(65536, _count + 1024),
+                PlaybackSpeed: _verifySimulation ? 1 : _playbackSpeed, StartPaused: !_verifySimulation && (_paused || _matchSetup is not null)),
+                out var bots);
+            _opponent = bots.FirstOrDefault();
+            _session = new SandboxSession(session);
+            return;
+        }
         var recorder = _recordPlaytest ? CreateLocalRecorder() : null;
         _session = new SandboxSession(new SimulationSession(() => _assetShowcase ? AssetShowcaseScenario.Create(catalog)
-            : _bridges ? CreateBridgeWorld(catalog) : _rampScenario is { } ramps ? ramps.CreateWorld(_workers) : _jammingScenario ? JammingScenario.Create(catalog) : _fogScenario && (!_sensorScenario || map is null) ? FogScenario.Create(catalog, _fogHoldTicks, _sensorScenario) : map is not null ? _configuredOptions is { } selectedOptions ? CreateConfiguredWorld(map, selectedOptions) : CreateDefaultMapWorld(map, _workers, restrictPlayerCommands: offlineAis.Length != 0) : _buildings ? BuildingScenario.Create(catalog, _workers) : _showcase ? ShowcaseScenario.Create(catalog) : _navigation ? NavigationScenario.Create(catalog, _count, _workers, _reverseJobs, globalRoutes: _navigationL2) : DiagnosticScenario.Create(catalog, _count),
+            : _bridges ? CreateBridgeWorld(catalog) : _rampScenario is { } ramps ? ramps.CreateWorld(_workers) : _jammingScenario ? JammingScenario.Create(catalog) : _fogScenario && (!_sensorScenario || map is null) ? FogScenario.Create(catalog, _fogHoldTicks, _sensorScenario) : map is not null ? _configuredOptions is { } selectedOptions ? CreateConfiguredWorld(map, selectedOptions) : CreateDefaultMapWorld(map, _workers) : _buildings ? BuildingScenario.Create(catalog, _workers) : _showcase ? ShowcaseScenario.Create(catalog) : _navigation ? NavigationScenario.Create(catalog, _count, _workers, _reverseJobs, globalRoutes: _navigationL2) : DiagnosticScenario.Create(catalog, _count),
             _verifySensors ? FogScenario.RadarCommands : _verifyFog ? FogScenario.Commands : _verifyAviation ? AviationScenario.Commands(catalog).Where(c => c.Tick <= _ticks).ToArray() :
                 map?.Map.Id == InterceptionScenario.Id ? InterceptionScenario.Commands.Where(c => !_verifySimulation || c.Tick <= _ticks).ToArray() :
                 _bridges || map is not null ? [] : _productionScenario ? ProductionScenario.Commands(catalog) : _buildings ? BuildingScenario.Commands(catalog) : _showcase ? (_verifyPresentation ? ShowcaseScenario.VerificationCommands(catalog) : []) : _navigation ? (_verifySimulation ? NavigationScenario.Commands(_count, _ticks) : [])
@@ -450,7 +469,6 @@ public partial class Sandbox : Node3D
             _verifySimulation ? _ticks : null, realtime: !_verifySimulation || _pacedVerification,
             maximumEventBacklog: Math.Max(65536, _count + 1024),
             playbackSpeed: _verifySimulation ? 1 : _playbackSpeed, startPaused: !_verifySimulation && (_paused || _matchSetup is not null),
-            collectCommands: offlineAis.Length == 0 ? null : world => offlineAis.SelectMany(ai => ai.Plan(world)).OrderBy(c => c.Issuer).ThenBy(c => c.Sequence).ToArray(),
             validateTurn: recorder is null ? null : recorder.ValidateTurn, observeTick: recorder is null ? null : recorder.ObserveTick), recorder);
     }
 
@@ -728,7 +746,7 @@ public partial class Sandbox : Node3D
                 }
                 if (HandleReplayKey(code)) return;
                 if (_networkMode != 0 && code is Key.R or Key.P or Key.N or Key.Period or Key.Comma or Key.Bracketleft or Key.Bracketright or Key.Equal or Key.Plus or Key.KpAdd or Key.Minus or Key.KpSubtract) return;
-                if (PlayerFog && code == Key.F8 && _opponentProfile is null && _networkMode == 0) SwitchFogViewer();
+                if (PlayerFog && code == Key.F8 && !HasOpponent && _networkMode == 0) SwitchFogViewer();
                 else if (PlayerFog && code == Key.F9) CycleFogStyle();
                 else if (_terminal is not null && code == Key.F10) ToggleTerminalLayout();
                 else if (_terminal is not null && code == Key.F11) SetTerminalFullscreen(!_exclusiveFullscreen);

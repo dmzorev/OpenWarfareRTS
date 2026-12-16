@@ -7,6 +7,7 @@ using OpenWarfareRTS.Godot.Authoring;
 using DeclarativeContent;
 using OpenWarfareRTS.AI;
 using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Game;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Visibility;
 using OpenWarfareRTS.Core.Combat;
@@ -45,6 +46,8 @@ public partial class Sandbox3D : Node3D
     private bool _verifyBase;
     private bool _verifyAi;
     private SkirmishAi? _opponent;
+    private PreparedMatch? _authoredMatch;
+    private bool HasOpponent => _opponent is not null || _baseMatch?.HasAuthoredBot == true;
     private uint _player = 1;
     private uint ObservationViewer => _ridgeCombat || _baseMatch?.HasLocalFog == true ? _player : 0;
     private Vector2 _mapSize;
@@ -98,23 +101,25 @@ public partial class Sandbox3D : Node3D
                 throw new ArgumentException("Skirmish AI requires a base match.");
             var bundle = mapPath is null ? null : SceneMapBundle.Read(Sandbox3DMap.Read(mapPath));
             var manifest = bundle is null ? null : Sandbox3DMap.LoadManifest(bundle.Mod);
-            var catalog = _orderCatalog = manifest?.LoadUnits() ?? LoadScenarioCatalog();
+            var game = manifest is null ? null : Sandbox3DMap.BuildGame(manifest);
+            var projection = bundle?.LoadMap(mapPath!, Sandbox3DMap.Read, game!.Catalog);
+            var catalog = _orderCatalog = projection?.Map.Catalog ?? LoadScenarioCatalog();
             var drive = driveLab ? new DriveScenario(catalog) : null;
             var wreckGrid = wreckLab || _verify ? new DriveScenario(catalog).Grid : null;
             var ground = GetNode<MeshInstance3D>("Ground");
             OpenRtsMap? mapScene = null;
             ShaderMaterial? grass = null;
-            if (bundle is not null)
+            if (projection is not null)
             {
-                var map = bundle.LoadMap(mapPath!, Sandbox3DMap.Read, catalog).Map;
-                var match = Sandbox3DMap.Prepare(map, manifest!);
-                _baseMatch = new(catalog, authored: match, simulation: manifest!.Settings.Simulation);
-                mapScene = Sandbox3DMap.Instantiate(bundle, map);
+                var map = projection.Map;
+                mapScene = Sandbox3DMap.Instantiate(bundle!, map);
                 if (mapScene.FindChildren("*", "WorldEnvironment", owned: false).Count > 0)
                     GetNode<WorldEnvironment>("Environment").Environment = null;
                 if (mapScene.FindChildren("*", "DirectionalLight3D", owned: false).Count > 0)
                     GetNode<DirectionalLight3D>("Sun").Visible = false;
                 AddChild(mapScene);
+                var authored = Sandbox3DMap.LoadInputs(game!, manifest!, projection, mapPath!, mapScene, aiMatch);
+                _baseMatch = new(catalog, authored: authored);
                 if (mapScene is Sandbox3DMapRoot { Vegetation: not null }) _clearings = new();
                 _terrain = Sandbox3DMap.CreateTerrain(map, mapScene, ground, out grass, out _perimeter, _clearings);
                 // Map reports compare with the unfiltered headless simulation.
@@ -140,19 +145,9 @@ public partial class Sandbox3D : Node3D
                 _baseMatch.Visibility = requestedFog ?? FogMode.Hidden;
                 _baseMatch.DownhillVision = downhill ?? true;
             }
-            if (aiMatch)
-            {
-                WorldPosition? rally = null;
-                if (mapScene is not null)
-                {
-                    if (mapScene is not Sandbox3DMapRoot { OpponentRally: { } marker })
-                        throw new ArgumentException("Set OpponentRally in the map scene to play against the skirmish AI.");
-                    var point = marker.GlobalPosition;
-                    rally = new WorldPosition(Mathf.RoundToInt(point.X * CellSize), Mathf.RoundToInt(point.Z * CellSize));
-                }
+            if (aiMatch && mapScene is null)
                 _opponent = _baseMatch!.CreateOpponent(SkirmishAiCatalog.Load(ReadContent("res://base-match-ai.yaml"),
-                    catalog, BaseMatchScenario.AiProfileId), rally);
-            }
+                    catalog, BaseMatchScenario.AiProfileId));
             var grid = drive?.Grid ?? _baseMatch?.Grid ?? (wreckLab ? wreckGrid! : destructionLab ? _scenario.DestructionGrid :
                 firingLab || _gunnerLab ? _scenario.FiringGrid : rocketLab ? _scenario.RocketGrid : _ridgeCombat ? _scenario.RidgeGrid : _scenario.Grid);
             _mapSize = new(grid.Width, grid.Height);
@@ -183,7 +178,6 @@ public partial class Sandbox3D : Node3D
                 _clearings ??= new();
                 _foundations = new(grid, ground, _fogView);
             }
-            if (_baseMatch?.Match is { Bridges.Count: > 0 } river) BuildBridges(river);
             if (driveLab || wreckLab) AddDriveWater();
             if (_ridgeCombat) AddWaterPlane(new(TerrainScenario.PondWidth, TerrainScenario.PondDepth), Display(_scenario.RidgePondCenter));
             var effects = EffectCatalog.Load(manifest?.Effects ?? [ReadContent("res://effects.yaml")]);
@@ -330,13 +324,12 @@ public partial class Sandbox3D : Node3D
                 if (_baseMatch!.MapName != "stone-gates") throw new ArgumentException("No AI verification for this map.");
                 VerifyMatchVisibility();
                 VerifyStoneGates();
-                GetTree().Quit();
-                return;
             }
             if (reportMap)
             {
-                if (_baseMatch!.MapName == "river-bend") VerifyRiverBend();
-                using var world = _baseMatch!.CreateWorld();
+                var prepared = PrepareMap();
+                if (prepared.Recipe.MapId == "river-bend") VerifyRiverBend(prepared);
+                using var world = prepared.CreateWorld();
                 for (int tick = 0; tick < 8; tick++) world.Step();
                 GD.Print("OPENRTS_SIMULATION:" + JsonSerializer.Serialize(world.Report()));
                 GetTree().Quit();
@@ -387,7 +380,7 @@ public partial class Sandbox3D : Node3D
                 GetTree().Quit();
                 return;
             }
-            Func<SimulationWorld> createWorld = drive is not null ? () => drive.CreateWorld() : _baseMatch is not null ? _baseMatch.CreateWorld :
+            Func<SimulationWorld> ScenarioFactory() => drive is not null ? () => drive.CreateWorld() : _baseMatch is not null ? _baseMatch.CreateWorld :
                 _ridgeCombat ? _scenario.CreateRidgeWorld : damageLab ? _scenario.CreateDamageWorld :
                 wreckLab ? () => _scenario.CreateWreckWorld(wreckGrid!) : destructionLab ? _scenario.CreateDestructionWorld :
                 turretLab ? _scenario.CreateTurretWorld : _gunnerLab ? _scenario.CreateHeavyInfantryWorld : firingLab ? _scenario.CreateFiringWorld : interceptionLab ? _scenario.CreateInterceptionWorld :
@@ -406,11 +399,24 @@ public partial class Sandbox3D : Node3D
                 StartSession();
             }
 
+            PreparedMatch PrepareMap()
+            {
+                var prepared = _baseMatch!.PrepareAuthored();
+                if (prepared.Placement.Bridges.Count > 0) BuildBridges(prepared.Placement);
+                return prepared;
+            }
+
             void StartSession()
             {
-                _session = new SimulationSession(createWorld, scriptedCommands: scripted, startPaused: _verify || _verifyBase || _verifyAi,
-                    collectCommands: _opponent is null ? null : _opponent.Plan,
-                    projectLaunchAim: _models.Any(model => model.Barrel is not null));
+                bool aim = _models.Any(model => model.Barrel is not null);
+                if (projection is not null)
+                {
+                    _authoredMatch = PrepareMap();
+                    _session = _authoredMatch.StartLocal(new(StartPaused: _verifyAi, ProjectLaunchAim: aim));
+                }
+                else
+                    _session = new SimulationSession(ScenarioFactory(), scriptedCommands: scripted, startPaused: _verify || _verifyBase || _verifyAi,
+                        collectCommands: _opponent is null ? null : _opponent.Plan, projectLaunchAim: aim);
                 UpdateStatus();
             }
 
@@ -484,7 +490,8 @@ public partial class Sandbox3D : Node3D
             }
             if (_verify) VerifyControls(frame);
             if (_verifyBase) VerifyBaseMatch(frame);
-            if (_verifyAi) VerifyAiMatch(frame);
+            if (_verifyAi && _authoredMatch is not null) VerifyStoneSession(frame, _authoredMatch);
+            else if (_verifyAi) VerifyAiMatch(frame);
         }
         catch (Exception error) { Fail(error); }
     }

@@ -71,13 +71,18 @@ public partial class Sandbox3D
         MatchMenu.AddRadarStyle(box, style, value => style = value);
         var launch = TerminalButton("Начать матч", "Правила фиксируются при старте", () =>
         {
-            shade.Hide();
-            layer.QueueFree();
             match.ColoredRadar = radar.ButtonPressed;
             match.RadarStyle = style;
             match.Visibility = (FogMode)visibility.Selected;
             match.DownhillVision = rules.Selected == 0;
-            start();
+            try { start(); }
+            catch (InvalidDataException error)
+            {
+                hint.Text = error.Message;
+                return;
+            }
+            shade.Hide();
+            layer.QueueFree();
         });
         launch.Name = "StartLocalMatch";
         box.AddChild(launch);

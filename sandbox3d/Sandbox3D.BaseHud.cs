@@ -31,9 +31,9 @@ public partial class Sandbox3D
         _baseTypes = catalog.Units.Select((type, index) => (type.Id, index)).ToDictionary(entry => entry.Id, entry => entry.index);
 
         _unitPortrait = new(PaintModel);
-        _switchSide = HudTiles.TerminalButton(_opponent is null ? "Сторона · F8" : "Красные · ИИ",
+        _switchSide = HudTiles.TerminalButton(!HasOpponent ? "Сторона · F8" : "Красные · ИИ",
             _baseMatch.MapName, SwitchSide);
-        _switchSide.Disabled = _opponent is not null;
+        _switchSide.Disabled = HasOpponent;
         var navigation = new HBoxContainer();
         navigation.AddChild(_menuButton);
         navigation.AddChild(_switchSide);
@@ -160,7 +160,7 @@ public partial class Sandbox3D
 
     private void SwitchSide()
     {
-        if (_opponent is not null) return;
+        if (HasOpponent) return;
         uint next = _player < _baseMatch!.PlayerCount ? _player + 1 : 1;
         using var frame = _session?.Frames.AcquireLatest(ObservationViewer != 0 ? next : 0);
         if (frame is null) return;

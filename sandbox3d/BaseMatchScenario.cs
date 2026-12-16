@@ -1,18 +1,21 @@
 using OpenWarfareRTS.AI;
 using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Game;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Navigation;
 using OpenWarfareRTS.Core.Visibility;
 
-internal sealed class BaseMatchScenario(UnitCatalog catalog, bool verification = false, MapMatch? authored = null,
-    SimulationSettings? simulation = null)
+internal sealed record AuthoredMap(GameDefinition Game, MatchInputs Inputs, bool WithBot);
+
+internal sealed class BaseMatchScenario(UnitCatalog catalog, bool verification = false, AuthoredMap? authored = null)
 {
     public const string Name = "Каменный водораздел";
     public const string AiProfileId = "ridge-skirmish";
     public const uint BotPlayer = 2;
-    public string MapName => authored?.Map.Id ?? Name;
-    public int PlayerCount => authored?.Map.Slots.Count ?? 2;
-    public MapMatch? Match => authored;
+    public GameMap? Map => authored?.Inputs.Map;
+    public string MapName => Map?.Id ?? Name;
+    public int PlayerCount => Map?.Slots.Count ?? 2;
+    public bool HasAuthoredBot => authored?.WithBot == true;
     public bool ColoredRadar { get; set; }
     public ContactDisplayStyle RadarStyle { get; set; } = ContactDisplayStyle.BuildingModels;
     public FogMode Visibility { get; set; } = FogMode.Hidden;
@@ -30,13 +33,13 @@ internal sealed class BaseMatchScenario(UnitCatalog catalog, bool verification =
         ("match-truck", 10, 8.5f), ("match-engineer", 13, 11), ("rifleman", 14.5f, 9.5f)
     ];
 
-    public NavigationGrid Grid { get; } = authored?.Map.Grid ?? MakeGrid(catalog.Locomotion!.TerrainIndex("construction-slope"));
+    public NavigationGrid Grid { get; } = authored?.Inputs.Map.Grid ?? MakeGrid(catalog.Locomotion!.TerrainIndex("construction-slope"));
 
     public WorldPosition Base(uint player)
     {
-        if (authored is null) return Point(player, 11, 12);
-        var point = authored.Map.IsSkirmish && player > 0 && player <= authored.Map.Slots.Count
-            ? authored.Map.StartPosition(authored.Map.Slots[(int)player - 1])
+        if (Map is not { } map) return Point(player, 11, 12);
+        var point = map.IsSkirmish && player > 0 && player <= map.Slots.Count
+            ? map.StartPosition(map.Slots[(int)player - 1])
             : new WorldPosition(Grid.Width * Grid.CellSize / 2, Grid.Height * Grid.CellSize / 2);
         return point with { Elevation = Grid.SurfaceElevationAt(point) };
     }
@@ -48,13 +51,24 @@ internal sealed class BaseMatchScenario(UnitCatalog catalog, bool verification =
         return point with { Elevation = Grid.SurfaceElevationAt(point) };
     }
 
-    public SkirmishAi CreateOpponent(SkirmishAiProfile profile, WorldPosition? rally = null)
+    public SkirmishAi CreateOpponent(SkirmishAiProfile profile) =>
+        new(BotPlayer, profile, catalog.Units, Base(BotPlayer), Point(BotPlayer, 20, 12), Base(1));
+
+    // Snapshot the menu only at launch. Verification can request independent worlds with different fog.
+    public PreparedMatch PrepareAuthored()
     {
-        if (authored is not null && (!authored.Map.IsSkirmish || authored.Map.Slots.Count != 2 || rally is null))
-            throw new ArgumentException("The skirmish AI requires two starts and a rally point.");
-        var point = rally ?? Point(BotPlayer, 20, 12);
-        return new(BotPlayer, profile, catalog.Units, Base(BotPlayer),
-            point with { Elevation = Grid.SurfaceElevationAt(point) }, Base(1));
+        if (authored is null) throw new InvalidOperationException("Expected an authored map.");
+        var seats = authored.Inputs.Map.Slots.Select((start, index) =>
+        {
+            uint player = (uint)index + 1;
+            return authored.WithBot && player == BotPlayer ? Seat.Bot(player, start) : Seat.Human(player, start);
+        }).ToArray();
+        return authored.Game.Prepare(authored.Inputs, new()
+        {
+            Seed = 1, Seats = seats, Authority = CommandAuthority.LocalSandbox, Fog = Visibility,
+            Vision = new(TerrainOccludesFog: true, TerrainOccludesVision: true, DownhillVision: DownhillVision,
+                ColoredRadar: ColoredRadar, RadarStyle: RadarStyle)
+        }).Require();
     }
 
     public SimulationWorld CreateTerrainWorld()
@@ -65,16 +79,14 @@ internal sealed class BaseMatchScenario(UnitCatalog catalog, bool verification =
             FogCellSize = HasLocalFog ? Cell : null, TerrainOccludesFog = HasLocalFog, TerrainOccludesVision = HasLocalFog,
             DownhillVision = HasLocalFog && DownhillVision
         };
-        if (authored is not null)
-            return authored.CreateWorld(mechanics, speedPerTick: simulation!.SpeedPerTick, tickRate: simulation.TickRate);
         return SimulationWorld.CreateWithMechanics(mechanics, catalog.Units, Width * Cell, Depth * Cell, navigationGrid: Grid,
             players: [new(1, "Синие"), new(2, "Красные")]);
     }
 
     public SimulationWorld CreateWorld()
     {
+        if (authored is not null) return PrepareAuthored().CreateWorld();
         var world = CreateTerrainWorld();
-        if (authored is not null) return world;
         try
         {
             world.RestrictCommandsToPlayers();

@@ -13,6 +13,7 @@ public partial class Sandbox3DMapRoot : OpenRtsMap
     [Export] public Godot.Collections.Array<Rect2I> NatureExclusions { get; set; } = [];
     [Export] public Marker3D? OpeningFocus { get; set; }
     [Export] public bool ShowMatchSetup { get; set; }
+    [Export] public OpenRtsMapStart? OpponentStart { get; set; }
     [Export] public Marker3D? OpponentRally { get; set; }
 
     [ExportGroup("Climate Overrides")]

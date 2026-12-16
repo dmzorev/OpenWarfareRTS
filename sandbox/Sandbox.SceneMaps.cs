@@ -7,7 +7,10 @@ public partial class Sandbox
     private string _activeManifestPath = "";
     private readonly Dictionary<GameMap, SceneMapBundle> _sceneMaps = new();
 
-    private GameMap LoadSceneMap(string path, UnitCatalog catalog, LocalMapPlaytest? playtest = null)
+    private GameMap LoadSceneMap(string path, UnitCatalog catalog, LocalMapPlaytest? playtest = null) =>
+        LoadSceneProjection(path, catalog, playtest).Map;
+
+    private CompiledMap LoadSceneProjection(string path, UnitCatalog catalog, LocalMapPlaytest? playtest = null)
     {
         var bundle = SceneMapBundle.Read(ReadMapSource(path));
         if (_activeManifestPath != bundle.Mod &&
@@ -18,7 +21,7 @@ public partial class Sandbox
         playtest?.CheckMap(compiled);
         var map = compiled.Map;
         _sceneMaps.Add(map, bundle);
-        return map;
+        return compiled;
     }
 
     private void CheckInstalledSceneMaps(UnitCatalog catalog)

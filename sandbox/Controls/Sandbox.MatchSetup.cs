@@ -3,13 +3,16 @@ using DeclarativeContent;
 using Godot;
 using OpenWarfareRTS.AI;
 using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Game;
 using OpenWarfareRTS.Core;
 
 public partial class Sandbox
 {
-    private System.Collections.Generic.Dictionary<string, GameMap> _setupMaps = new();
-    private Dictionary<string, string> _setupAiProfiles = new();
-    private System.Collections.Generic.Dictionary<string, StartingSet> _setupSets = new();
+    private GameDefinition _game = null!;
+    private PreparedMatch? _localMatch;
+    private MatchInputs? _botInputs;
+    private Dictionary<string, (CompiledMap Projection, string Path)> _setupMaps = new();
+    private Dictionary<string, StartingSet> _setupSets = new();
     private MatchSetupOptions? _configuredOptions;
     private string? _pendingLobbySettings;
     private MatchSetupScreen? _matchSetup;
@@ -18,8 +21,8 @@ public partial class Sandbox
     private bool _verifyAiMatch;
     private string? _aiProfileId;
     private SkirmishAiProfile? _opponentProfile;
-    private SkirmishAi? _opponent;
-    private string[]? _opponentStarts;
+    private BotStatus? _opponent;
+    private bool HasOpponent => _opponent is not null || _opponentProfile is not null;
 
     private double _registryRetry;
     private void ListenForGameLists()
@@ -36,12 +39,13 @@ public partial class Sandbox
 
     private void OpenMatchSetup(UnitCatalog catalog)
     {
-        GameMap Map(string path) => SceneMapBundle.IsPath(path) ? LoadSceneMap(path, catalog) : GameMap.Load(ReadMapSource(path), catalog);
+        CompiledMap Map(string path) => SceneMapBundle.IsPath(path)
+            ? LoadSceneProjection(path, catalog) : MapCompiler.Load(ReadMapSource(path), catalog);
         StartingSet Set(string path) => StartingSet.Load(ReadMapSource(path));
         var settings = _manifest.Settings.Match;
         var mapChoices = settings.Maps.Length == 0 ? [new MatchChoice { Path = settings.DefaultMap, Title = settings.DefaultMap }] : settings.Maps;
         var setChoices = settings.StartingSets.Length == 0 ? [new MatchChoice { Path = settings.DefaultStartSet, Title = settings.DefaultStartSet }] : settings.StartingSets;
-        var availableMaps = new List<(MatchChoice Choice, GameMap Map)>();
+        var availableMaps = new List<(MatchChoice Choice, CompiledMap Compiled)>();
         foreach (var choice in mapChoices)
         {
             try { availableMaps.Add((choice, Map(choice.Path))); }
@@ -55,23 +59,22 @@ public partial class Sandbox
         if (_networkVerifyMapPath is { } verificationPath)
         {
             var map = Map(verificationPath);
-            availableMaps.RemoveAll(item => item.Map.Id == map.Id);
-            availableMaps.Add((new MatchChoice { Path = verificationPath, Title = map.Id }, map));
-            _networkVerifyMapId = map.Id;
+            availableMaps.RemoveAll(item => item.Compiled.Map.Id == map.Map.Id);
+            availableMaps.Add((new MatchChoice { Path = verificationPath, Title = map.Map.Id }, map));
+            _networkVerifyMapId = map.Map.Id;
         }
         if (availableMaps.Count == 0) throw new InvalidDataException("Нет доступных карт матча.");
-        var maps = availableMaps.Select(item => (item.Choice.Title, item.Choice.Description, item.Map)).ToArray();
+        var maps = availableMaps.Select(item => (item.Choice.Title, item.Choice.Description, item.Compiled.Map)).ToArray();
         if (maps.Any(choice => !choice.Item3.IsSkirmish)) throw new ArgumentException("Экран настройки принимает только skirmish-карты.");
         var modes = setChoices.Select(choice => (choice.Title, Set(choice.Path))).ToArray();
-        _setupMaps = maps.ToDictionary(m => m.Item3.Id, m => m.Item3);
-        _setupAiProfiles = availableMaps.ToDictionary(item => item.Map.Id, item => item.Choice.AiProfile ?? settings.AiProfile);
+        _setupMaps = availableMaps.ToDictionary(item => item.Compiled.Map.Id, item => (item.Compiled, item.Choice.Path));
         _setupSets = modes.ToDictionary(m => m.Item2.Id, m => m.Item2);
         try { _networkAdvertiser ??= new OpenWarfareRTS.Network.LanGames(() => System.Threading.Volatile.Read(ref _advertisement)?.Invoke()); }
         catch (System.Net.Sockets.SocketException error) { GD.PushWarning("LAN discovery: " + error.Message); }
         ListenForGameLists();
         _matchSetup = new() { LocalRegistry = _lanRegistry };
         AddChild(_matchSetup);
-        _matchSetup.Build(TerminalTheme(), catalog.Locomotion!, maps, modes, AddSettingsControls,
+        _matchSetup.Build(TerminalTheme(), catalog.Locomotion!, maps, modes, AddSettingsControls, LocalAiUnavailable, _manifest.Settings.Simulation.TickRate,
             availableMaps.FindIndex(item => item.Choice.Path == settings.DefaultMap),
             Array.FindIndex(setChoices, choice => choice.Path == settings.DefaultStartSet), _manifest.Settings.Simulation.SpeedPerTick, _fogHoldTicks, catalog.Summary.Fingerprint);
         _matchSetup.Launch += BeginMatchFromSetup;
@@ -96,25 +99,31 @@ public partial class Sandbox
         else if (_verifyMatchSetup) SelectVerificationMatch();
     }
 
-    private void BeginMatchFromSetup(GameMap map, StartingSet set, string[] slots, bool aiOpponent)
+    private void BeginMatchFromSetup()
     {
         if (_session is not null) return;
         try
         {
             _networkMode = _matchSetup!.NetworkMode;
-            if (_networkMode != 0 && slots.Length < 2)
+            _configuredOptions = _matchSetup.Options;
+            if (_networkMode != 0 && _setupMaps[_configuredOptions.Map].Projection.Map.Slots.Count < 2)
                 throw new ArgumentException("Прямая игра требует хотя бы двух игровых сторон.");
             _networkAddress = _matchSetup.NetworkAddress; _networkPort = _matchSetup.NetworkPort;
             _networkPin = _matchSetup.NetworkPin; _networkDelay = _matchSetup.NetworkInputDelay;
             _networkPlayer = _matchSetup.NetworkPlayer; _networkAiPlayers = _matchSetup.NetworkAiPlayers; _networkCapacity = _matchSetup.NetworkCapacity;
             _fogViewer = _networkMode == 2 ? _networkPlayer : 1u;
             _matchFogMode = _matchSetup!.SelectedFog;
-            _configuredOptions = _matchSetup.Options;
-            _mapMatch = PrepareMap(_configuredOptions);
-            bool canPlanAi = aiOpponent || _networkMode != 0;
-            _opponentProfile = canPlanAi ? SkirmishAiCatalog.Load(ReadMapSource(_manifest.Settings.Match.AiConfig),
-                _mapMatch.Map.Catalog, _aiProfileId ?? _setupAiProfiles[_mapMatch.Map.Id]) : null;
-            _opponentStarts = canPlanAi ? slots : null;
+            if (_networkMode == 0)
+            {
+                _localMatch = PrepareLocal(_configuredOptions);
+                _mapMatch = _localMatch.Placement;
+            }
+            else
+            {
+                _mapMatch = PrepareMap(_configuredOptions);
+                _opponentProfile = SkirmishAiCatalog.Load(ReadMapSource(_manifest.Settings.Match.AiConfig),
+                    _mapMatch.Map.Catalog, _aiProfileId ?? _manifest.Settings.Match.AiProfileFor(_setupMaps[_mapMatch.Map.Id].Path));
+            }
             _count = _mapMatch.UnitCount;
             _matchSetup!.SetLaunching(true, "Подготовка поля боя…");
             StartSession();
@@ -178,7 +187,6 @@ public partial class Sandbox
                 _configuredOptions = MatchSetupOptions.Parse(joined.LobbySettings);
                 _mapMatch = PrepareMap(_configuredOptions); _matchFogMode = (OpenWarfareRTS.Core.Visibility.FogMode)_configuredOptions.Fog;
                 _fogViewer = joined.Player; _networkPlayer = joined.Player;
-                _opponentStarts = _configuredOptions.PlayerSlots(_mapMatch.Map);
             }
             _startedFromSetup = true;
             BuildBattleScene(_mapMatch?.Map.Catalog ?? _catalog!);
@@ -208,7 +216,7 @@ public partial class Sandbox
             throw new InvalidDataException($"Не установлена версия карты '{options.Map}' с отпечатком {options.MapFingerprint}.");
         if (!_setupSets.TryGetValue(options.Mode, out var set))
             throw new InvalidDataException($"Не установлена версия стартового набора '{options.Mode}' с отпечатком {options.StartingSetFingerprint}.");
-        return options.Prepare(map, set);
+        return options.Prepare(map.Projection.Map, set);
     }
     private SimulationWorld CreateConfiguredWorld(MapMatch map, MatchSetupOptions options)
     {
@@ -226,7 +234,7 @@ public partial class Sandbox
         _mapMatch = null;
         _opponentProfile = null;
         _opponent = null;
-        _opponentStarts = null;
+        _localMatch = null;
         bool verification = _verifyMatchSetup || _verifyNetwork || _verifyReplayPath is not null;
         if (verification || !canRetry) GD.PushError(error.ToString());
         if (verification) GetTree().Quit(1);

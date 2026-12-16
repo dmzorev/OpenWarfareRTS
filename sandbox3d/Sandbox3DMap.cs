@@ -3,7 +3,8 @@ using Godot;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Godot.Authoring;
 using OpenWarfareRTS.Godot.Rendering;
-using OpenWarfareRTS.Samples;
+using OpenWarfareRTS.Game;
+using OpenWarfareRTS.Core;
 
 internal static class Sandbox3DMap
 {
@@ -30,8 +31,24 @@ internal static class Sandbox3DMap
         return GameManifest.Load(files, path[6..]);
     }
 
-    public static MapMatch Prepare(GameMap map, GameManifest manifest) =>
-        MapScenario.PrepareDefault(map, manifest.Files.Read, null, manifest.Settings.Match.DefaultStartSet);
+    public static GameDefinition BuildGame(GameManifest manifest) => GameBuilder.Standard("sandbox3d").Build(manifest);
+
+    public static AuthoredMap LoadInputs(GameDefinition game, GameManifest manifest, CompiledMap projection,
+        string path, OpenRtsMap root, bool withBot)
+    {
+        var settings = manifest.Settings.Match;
+        var set = projection.Map.IsSkirmish ? StartingSet.Load(manifest.Files.Read(settings.DefaultStartSet)) : null;
+        var mapPath = path.StartsWith("res://", StringComparison.Ordinal) ? path[6..] : path;
+        var inputs = game.FromCompiled(projection, set, mapPath);
+        if (!withBot) return new(game, inputs, false);
+
+        if (root is not Sandbox3DMapRoot { OpponentStart: { } start, OpponentRally: { } marker })
+            throw new ArgumentException("Set OpponentStart and OpponentRally in the map scene to play against the skirmish AI.");
+        var p = marker.GlobalPosition;
+        const int cell = WorldPosition.UnitsPerCell;
+        var rally = new WorldPosition(Mathf.RoundToInt(p.X * cell), Mathf.RoundToInt(p.Z * cell));
+        return new(game, inputs.WithDefaultBotProfile().WithRally(start.StartId, rally), true);
+    }
 
     public static TerrainSurface CreateTerrain(GameMap map, OpenRtsMap root, MeshInstance3D ground,
         out ShaderMaterial? grass, out Vector3[] perimeter, TerrainClearings? clearings = null)

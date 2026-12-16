@@ -1,4 +1,13 @@
+using OpenWarfareRTS.Core;
+
 namespace OpenWarfareRTS.AI;
+
+public sealed record AiStartIssue(int MissingType, int? OpeningStep = null, bool RequiresEngineer = false)
+{
+    public string Describe(IReadOnlyList<UnitDefinition> types) => OpeningStep is int step
+        ? $"Opening step '{types[step].Id}' needs an earlier producer '{types[MissingType].Id}'."
+        : $"AI requires {(RequiresEngineer ? "a starting unit" : "a reachable producer")} '{types[MissingType].Id}'.";
+}
 
 public sealed record AiRecipe(int ProducerType, int ProductType, int Queue, string Action, int Cost, bool OnSite = false);
 public sealed record AiBuilding(AiRecipe Recipe, int Target, int Priority = 0);
@@ -38,4 +47,34 @@ public sealed class SkirmishAiProfile(string id, IEnumerable<int> opening, IEnum
     public int BlockedGoalTicks { get; } = blockedGoalTicks;
     public AiSupply? Supply { get; } = supply;
     public AiRecipe? ReplacementEngineer { get; } = replacementEngineer;
+
+    /// <summary>Check the producer chain without creating a world or advancing a planner.</summary>
+    public AiStartIssue? CheckStart(IEnumerable<int> initialTypes)
+    {
+        var reachable = initialTypes.ToHashSet();
+        if (EngineerType >= 0 && !reachable.Contains(EngineerType))
+            return new(EngineerType, RequiresEngineer: true);
+        foreach (int type in Opening)
+        {
+            if (reachable.Contains(type)) continue;
+            var recipe = Buildings.First(b => b.Recipe.ProductType == type).Recipe;
+            if (!reachable.Contains(recipe.ProducerType)) return new(recipe.ProducerType, type);
+            reachable.Add(type);
+        }
+        int previousCount;
+        do
+        {
+            previousCount = reachable.Count;
+            foreach (var building in Buildings)
+                if (reachable.Contains(building.Recipe.ProducerType)) reachable.Add(building.Recipe.ProductType);
+        } while (reachable.Count != previousCount);
+
+        foreach (var building in Buildings)
+            if (!reachable.Contains(building.Recipe.ProducerType)) return new(building.Recipe.ProducerType);
+        foreach (var member in Sergeants.SelectMany(rule => rule.Definition.Members))
+            if (!reachable.Contains(member.Recipe.ProducerType)) return new(member.Recipe.ProducerType);
+        if (Supply is { } supply && !reachable.Contains(supply.Truck.ProducerType)) return new(supply.Truck.ProducerType);
+        if (ReplacementEngineer is { } replacement && !reachable.Contains(replacement.ProducerType)) return new(replacement.ProducerType);
+        return null;
+    }
 }

@@ -1,4 +1,5 @@
 using DeclarativeContent;
+using OpenWarfareRTS.AI;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Visibility;
@@ -46,17 +47,18 @@ public sealed class GameDefinition
             throw new ArgumentException($"Map '{compiled.Map.Id}' has fixed placements and does not accept a starting set.");
         var set = compiled.Map.IsSkirmish ? StartingSet.Load(read(startSetPath ?? _settings.Match.DefaultStartSet)) : null;
         stop.ThrowIfCancellationRequested();
-        return FromCompiled(compiled, set);
+        return FromCompiled(compiled, set, mapPath);
     }
 
-    public MatchInputs FromCompiled(CompiledMap map, StartingSet? set = null)
+    public MatchInputs FromCompiled(CompiledMap map, StartingSet? set = null, string? mapPath = null)
     {
         ArgumentNullException.ThrowIfNull(map);
         if (map.ContentFingerprint != ContentFingerprint)
             throw new ArgumentException("Map was compiled for a different base catalog.", nameof(map));
         if (map.Map.IsSkirmish != (set is not null))
             throw new ArgumentException(map.Map.IsSkirmish ? "Select a starting set." : "Fixed placements do not accept a starting set.", nameof(set));
-        return new(map, set);
+        var settings = _settings.Match;
+        return new(map, set, _files, settings.AiConfig, mapPath is null ? settings.AiProfile : settings.AiProfileFor(mapPath));
     }
 
     public MatchResult Prepare(MatchInputs inputs, MatchRequest request, CancellationToken stop = default)
@@ -83,14 +85,14 @@ public sealed class GameDefinition
         if (request.Seats.Count > PlayerNames.Length)
             return MatchResult.Error("seats.capacity", "Seats", $"At most {PlayerNames.Length} seats are supported.");
         var seats = new ResolvedSeat[request.Seats.Count];
-        var players = new HashSet<uint>();
+        var players = new Dictionary<uint, (Seat Selection, int Index)>();
         var starts = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < seats.Length; i++)
         {
             var seat = request.Seats[i];
             if (seat is null || seat.PlayerId == 0 || seat.PlayerId > PlayerNames.Length || seat.Team > PlayerNames.Length)
                 return MatchResult.Error("seat.invalid", $"Seats[{i}]", "Invalid player or team.");
-            if (!players.Add(seat.PlayerId))
+            if (!players.TryAdd(seat.PlayerId, (seat, i)))
                 return MatchResult.Error("seat.duplicate", $"Seats[{i}].PlayerId", $"Duplicate player {seat.PlayerId}.");
             if (seat.StartId is { } start)
             {
@@ -105,7 +107,47 @@ public sealed class GameDefinition
             return MatchResult.Error("seat.start.missing", "Seats", inputs.Map.IsSkirmish
                 ? "Assign at least one player." : "Assign all fixed slots.");
         Array.Sort(seats, (a, b) => a.PlayerId.CompareTo(b.PlayerId));
-        return Bind(inputs, new(Id, inputs, request.Seed, tickRate, speed, request.Authority, fog, vision, seats), stop);
+        if (inputs.Compiled.ContentFingerprint != ContentFingerprint)
+            return Mismatch("content", nameof(ContentFingerprint), ContentFingerprint, inputs.Compiled.ContentFingerprint);
+        var plan = Plan(inputs, seats, request.Seed, stop, out var failure);
+        if (plan is null) return failure!;
+        for (int i = 0; i < seats.Length; i++)
+        {
+            var seat = seats[i];
+            var (selection, index) = players[seat.PlayerId];
+            if (!selection.IsBot) continue;
+            stop.ThrowIfCancellationRequested();
+            string field = $"Seats[{index}].Bot";
+            if (!inputs.Map.IsSkirmish || seat.PlayerId == 1)
+                return MatchResult.Error("ai.seat.invalid", field, "Local AI requires a skirmish seat after player 1.");
+            if (!inputs.TryProfile(selection.ProfileId, out var profile))
+                return MatchResult.Error("ai.profile.missing", field, $"Load AI profile '{selection.ProfileId ?? inputs.DefaultProfileId}' before preparation.");
+            var issue = profile.Definition.CheckStart(plan.InitialUnitTypes(seat.PlayerId));
+            if (issue is not null)
+                return MatchResult.Error(issue.RequiresEngineer ? "ai.engineer.missing" : "ai.producer.missing", field,
+                    issue.Describe(inputs.Map.Catalog.Units), inputs.Map.Catalog.Units[issue.MissingType].Id);
+            var enemies = seats.Where(other => other.StartId != null && other.PlayerId != seat.PlayerId &&
+                (seat.Team == 0 || seat.Team != other.Team)).Select(other => other.StartId!).ToArray();
+            try
+            {
+                SkirmishStart start;
+                if (inputs.Rallies.Count == 0)
+                    start = SkirmishStart.Resolve(inputs.Map, profile.Definition, seat.StartId!, enemies, stop);
+                else
+                {
+                    if (!inputs.Rallies.TryGetValue(seat.StartId!, out var rally))
+                        return MatchResult.Error("ai.rally.missing", field, $"No rally point for start '{seat.StartId}'.");
+                    if (enemies.Length != 1 || profile.Definition.Sergeants.Any(rule => rule.Definition.Naval))
+                        return MatchResult.Error("ai.rally.invalid", field, "Authored rally points require a land profile and one opposing side.");
+                    start = SkirmishStart.Authored(inputs.Map, seat.StartId!, rally, enemies[0]);
+                }
+                seats[i] = seat with { Bot = new(profile.Definition.Id, profile.Fingerprint, SkirmishAi.PolicyVersion, start) };
+            }
+            catch (ArgumentException error) { return MatchResult.Error("ai.route.invalid", field, error.Message); }
+        }
+        stop.ThrowIfCancellationRequested();
+        var recipe = new MatchRecipe(Id, inputs, request.Seed, tickRate, speed, request.Authority, fog, vision, seats);
+        return new(new PreparedMatch(plan, recipe, inputs));
     }
 
     /// <summary>Recreate the recorded plan exactly. Never fill gaps from current defaults or reopen files.</summary>
@@ -129,17 +171,29 @@ public sealed class GameDefinition
         if (recipe.StartSetFingerprint != inputs.StartSet?.Fingerprint)
             return Mismatch("set.fingerprint", nameof(recipe.StartSetFingerprint), recipe.StartSetFingerprint, inputs.StartSet?.Fingerprint);
 
-        var assignments = recipe.Seats.Where(s => s.StartId != null).ToDictionary(s => s.StartId!,
+        var plan = Plan(inputs, recipe.Seats, recipe.Seed, stop, out var failure);
+        return plan is null ? failure! : new(new PreparedMatch(plan, recipe, inputs));
+    }
+
+    private static MatchResult Mismatch(string code, string field, string? expected, string? actual) =>
+        MatchResult.Error(code + ".mismatch", field, $"Expected '{expected}', found '{actual}'.");
+
+    private static MapMatch? Plan(MatchInputs inputs, IReadOnlyList<ResolvedSeat> seats, ulong seed,
+        CancellationToken stop, out MatchResult? failure)
+    {
+        var assignments = seats.Where(s => s.StartId != null).ToDictionary(s => s.StartId!,
             s => new PlayerDefinition(s.PlayerId, s.WorldName!), StringComparer.Ordinal);
         try
         {
-            var plan = inputs.Map.Prepare(assignments, inputs.StartSet, recipe.Seed);
+            var plan = inputs.Map.Prepare(assignments, inputs.StartSet, seed);
             stop.ThrowIfCancellationRequested();
-            return new(new PreparedMatch(plan, recipe));
+            failure = null;
+            return plan;
         }
-        catch (ContentException error) { return MatchResult.Error("placement.invalid", "Map", error.Message); }
-
-        static MatchResult Mismatch(string code, string field, string? expected, string? actual) =>
-            MatchResult.Error(code + ".mismatch", field, $"Expected '{expected}', found '{actual}'.");
+        catch (ContentException error)
+        {
+            failure = MatchResult.Error("placement.invalid", "Map", error.Message);
+            return null;
+        }
     }
 }

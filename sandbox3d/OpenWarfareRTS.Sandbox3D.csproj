@@ -5,7 +5,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../src/OpenWarfareRTS.Content/OpenWarfareRTS.Content.csproj" />
+    <ProjectReference Include="../src/OpenWarfareRTS.Game/OpenWarfareRTS.Game.csproj" />
     <EmbeddedResource Include="../src/OpenWarfareRTS.Godot/Audio/gunner-*.wav" LogicalName="audio/%(Filename)%(Extension)" />
     <Compile Include="../src/OpenWarfareRTS.Godot/Audio/*.cs" Link="Audio/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../sandbox/resources/ui/radar-contacts.png" LogicalName="hud/radar-contacts.png" />
@@ -15,7 +15,6 @@
     <EmbeddedResource Include="../sandbox/assets/buildings/isometric/bridge/sections.png" LogicalName="bridge/sections.png" />
     <Compile Include="../sandbox/Scenarios/DriveScenario.cs" Link="Scenarios/DriveScenario.cs" />
     <Compile Include="../sandbox/Scenarios/DiagnosticScenario.cs" Link="Scenarios/DiagnosticScenario.cs" />
-    <Compile Include="../sandbox/Scenarios/MapScenario.cs" Link="Scenarios/MapScenario.cs" />
     <SharedMapScript Include="../sandbox/addons/openrts_editor/OpenRtsMap.cs;../sandbox/addons/openrts_editor/OpenRtsMapStart.cs;../sandbox/addons/openrts_editor/OpenRtsMapGroup.cs;../sandbox/addons/openrts_editor/OpenRtsMapObject.cs;../sandbox/addons/openrts_editor/OpenRtsHealthVariant.cs;../sandbox/addons/openrts_editor/OpenRtsTerrainData.cs;../sandbox/addons/openrts_editor/OpenRtsTerrainStroke.cs;../sandbox/addons/openrts_editor/OpenRtsTerrainBrush.cs;../sandbox/addons/openrts_editor/MapSceneExtractor.cs;../sandbox/addons/openrts_editor/MapTerrain.cs;../sandbox/addons/openrts_editor/SceneMapFiles.cs;../sandbox/addons/openrts_editor/OpenRtsMapGizmos.cs;../sandbox/addons/openrts_editor/MapPreviewGeometry.cs" />
     <Compile Remove="addons/map_authoring/Shared/*.cs" />
     <Compile Include="@(SharedMapScript->'addons/map_authoring/Shared/%(Filename)%(Extension)')" />

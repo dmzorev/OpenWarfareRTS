@@ -178,9 +178,9 @@ public partial class Sandbox : IOrderView
             return _session?.Network is { Player: > 0 } n && !n.Completion.IsCompleted &&
                 n.State.Phase is OpenWarfareRTS.Network.MatchPhase.Playing or OpenWarfareRTS.Network.MatchPhase.Paused &&
                 n.State.Slots[(int)n.Player - 1].Controller == OpenWarfareRTS.Network.SlotController.Human && owner == _fogViewer;
-        return PlayerFog ? owner == _fogViewer : owner == 1 || _opponentProfile is null && _mapMatch is not null && owner is >= 2 and <= MapScenario.MaximumPlayers;
+        return PlayerFog ? owner == _fogViewer : owner == 1 || !HasOpponent && _mapMatch is not null && owner is >= 2 and <= MapScenario.MaximumPlayers;
     }
-    private uint CommandOwner => _recordPlaytest ? 1 : _networkMode != 0 ? _fogViewer : PlayerFog ? _fogViewer : _opponentProfile is null ? Selected()?.Presentation.Owner ?? 1 : 1;
+    private uint CommandOwner => _recordPlaytest ? 1 : _networkMode != 0 ? _fogViewer : PlayerFog ? _fogViewer : !HasOpponent ? Selected()?.Presentation.Owner ?? 1 : 1;
     private bool SetupAllied(uint a, uint b) => a != 0 && b != 0 && (a == b || _configuredOptions is { } options &&
         a <= options.Seats.Length && b <= options.Seats.Length && options.Seats[a - 1].Team != 0 && options.Seats[a - 1].Team == options.Seats[b - 1].Team);
     private bool Ally(EntityPose pose) => pose.Presentation.Owner != 0 && pose.Presentation.Owner == CommandOwner;

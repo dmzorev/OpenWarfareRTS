@@ -1,5 +1,6 @@
 using Godot;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Game;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Presentation;
 using OpenWarfareRTS.Core.Visibility;
@@ -198,10 +199,14 @@ public partial class Sandbox3D
         GD.Print("Sandbox3D boundary verified: cursor, closest edge, corner, widening, order, placement, rotation and fade.");
     }
 
+    private const int StoneTicks = 1100;
+    private WorldCommand _stoneExpansion;
+    private int _stoneSteps;
+
     private void VerifyStoneGates()
     {
         const uint bot = BaseMatchScenario.BotPlayer;
-        const int ticks = 1100;
+        const int ticks = StoneTicks;
         VerifyBoundaryHint();
         VerifyStoneGatesPass();
         // The resource tests deliberately issue orders to distant targets on the first tick.
@@ -250,21 +255,50 @@ public partial class Sandbox3D
 
         // While the bot opens in the west, build a second supply centre at the eastern expansion.
         var site = _baseMatch.Base(1) with { Y = _baseMatch.Base(bot).Y };
-        var expand = new WorldCommand(1, 1, 1, CommandKind.PlanConstruction, Unit(1, "match-engineer").Id, site, Action: "site-depot");
-        world.Step([expand, .. _opponent!.Plan(world)]);
-        while (world.Tick < ticks) world.Step(_opponent.Plan(world));
-        var poses = new EntityPose[world.Count];
-        world.CopyPoses(poses);
+        _stoneExpansion = new WorldCommand(1, 1, 1, CommandKind.PlanConstruction, Unit(1, "match-engineer").Id, site, Action: "site-depot");
+    }
+
+    private void VerifyStoneSession(FrameExchange.FrameLease frame, PreparedMatch prepared)
+    {
+        const uint bot = BaseMatchScenario.BotPlayer;
+        var session = _session!;
+        if (frame.Tick < _stoneSteps) return;
+        Check(session.IsPaused && frame.Tick == _stoneSteps, "Stone Gates advanced beyond the requested tick.");
+        if (_stoneSteps == 0)
+        {
+            var seats = prepared.Recipe.Seats;
+            Check(_switchSide.Disabled && session.GetCommandLog().Length == 0 && seats[0].StartId == "east" &&
+                seats[1] is { StartId: "west", Bot: { ProfileId: "ridge-skirmish", Start.Rally: { X: 16896, Y: 17920 } } } &&
+                seats[1].Bot!.Start.Objective == _baseMatch!.Base(1), "Incorrect bot assignment, rally or initial orders.");
+            session.Submit(_stoneExpansion);
+        }
+        if (_stoneSteps < StoneTicks)
+        {
+            // The session limits the backlog of paused steps.
+            for (int i = 0; i < StoneTicks / 2; i++) session.StepOnce();
+            _stoneSteps += StoneTicks / 2;
+            return;
+        }
+
+        var log = session.GetCommandLog();
+        Check(log.Any(c => c.Issuer == bot), "No orders from the western bot.");
+        using var replay = prepared.CreateWorld();
+        DiagnosticScenario.Run(replay, StoneTicks, log);
+        var poses = new EntityPose[replay.Count];
+        replay.CopyPoses(poses);
+        Check(frame.Poses.SequenceEqual(poses), "Stone Gates command playback differs from the live session.");
+        uint Basin(EntityPose site) => site.Current.X < replay.Width / 2 ? bot : 1;
         int Completed(uint player, string type) => poses.Count(p => p.Presentation.Owner == player &&
             p.UnitType == FindType(type) && !p.Construction.Active);
         Check(Completed(1, "match-depot") == 2, "The eastern expansion did not accept a second supply centre.");
         Check(Completed(bot, "match-barracks") == 1 && Completed(bot, "match-workshop") == 1 &&
-            Completed(bot, "match-oil-derrick") == 1, $"The bot failed to develop its base. {_opponent.Diagnostics}");
-        int capacity = Unit(1, "match-truck").Supply.Capacity;
+            Completed(bot, "match-oil-derrick") == 1, "The bot failed to develop its base.");
+        int capacity = poses.First(p => p.UnitType == FindType("match-truck")).Supply.Capacity;
         var worked = poses.Where(p => p.UnitType == FindType("match-mine") &&
             p.Supply.Amount < p.Supply.Capacity - capacity).ToArray();
         Check(worked.Any(p => Basin(p) == bot) && worked.Any(p => Basin(p) == 1),
             "Trucks must haul more than one load in each basin.");
-        GD.Print($"OPENRTS_STONE_GATES_AI:PASS tick={ticks} summits={oil.Length} mines={mines.Length}");
+        GD.Print($"OPENRTS_STONE_GATES_AI:PASS tick={StoneTicks} orders={log.Length} replay verified");
+        GetTree().Quit();
     }
 }

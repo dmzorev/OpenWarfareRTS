@@ -15,7 +15,7 @@
     <SharedControl Include="../src/OpenWarfareRTS.Godot/Controls/RtsOverlay.cs;../src/OpenWarfareRTS.Godot/Controls/TerminalMinimap.cs" />
     <Compile Include="../src/OpenWarfareRTS.Godot/**/*.cs" Exclude="@(SharedControl)" />
     <Compile Include="@(SharedControl->'Controls/Shared/%(Filename)%(Extension)')" />
-    <ProjectReference Include="../src/OpenWarfareRTS.Content/OpenWarfareRTS.Content.csproj" />
+    <ProjectReference Include="../src/OpenWarfareRTS.Game/OpenWarfareRTS.Game.csproj" />
     <ProjectReference Include="../src/OpenWarfareRTS.Network/OpenWarfareRTS.Network.csproj" />
   </ItemGroup>
   <!-- Godot registers script resource paths for these Control classes. Exports need project-local paths. -->

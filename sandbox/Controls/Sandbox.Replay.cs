@@ -67,7 +67,8 @@ public partial class Sandbox
             if (_replayMapPath is { } artifact)
                 replayArtifact = map = SceneMapBundle.IsPath(artifact)
                     ? LoadSceneMap(artifact, _installedCatalog) : GameMap.Load(ReadMapSource(artifact), _installedCatalog);
-            else if (!_setupMaps.TryGetValue(options.Map, out map!))
+            else if (_setupMaps.TryGetValue(options.Map, out var installed)) map = installed.Projection.Map;
+            else
                 throw new InvalidDataException($"Не установлена версия карты '{options.Map}' с отпечатком {options.MapFingerprint}.");
             StartingSet? set = null;
             if (_replaySetPath is { } startSet) set = StartingSet.Load(ReadMapSource(startSet));

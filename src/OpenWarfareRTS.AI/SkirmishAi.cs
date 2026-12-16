@@ -96,29 +96,8 @@ public sealed class SkirmishAi
     {
         if (world.NavigationGrid is null || !new[] { _baseCenter, _rally, _attack }.All(p => p.X >= 0 && p.X <= world.Width && p.Y >= 0 && p.Y <= world.Depth))
             throw new ArgumentException("AI0 requires a navigation map with in-bounds scenario points.", nameof(world));
-        var reachable = own.Where(p => !p.Construction.Active).Select(p => p.UnitType).ToHashSet();
-        if (_profile.EngineerType >= 0 && !reachable.Contains(_profile.EngineerType))
-            throw new ArgumentException("AI0 requires its capture unit in the starting set.", nameof(world));
-        foreach (int type in _profile.Opening)
-        {
-            if (reachable.Contains(type)) continue;
-            var recipe = _profile.Buildings.First(b => b.Recipe.ProductType == type).Recipe;
-            if (!reachable.Contains(recipe.ProducerType))
-                throw new ArgumentException($"Opening step '{_types[type].Id}' needs an earlier producer.", nameof(world));
-            reachable.Add(type);
-        }
-        int previousCount;
-        do
-        {
-            previousCount = reachable.Count;
-            foreach (var building in _profile.Buildings)
-                if (reachable.Contains(building.Recipe.ProducerType)) reachable.Add(building.Recipe.ProductType);
-        } while (reachable.Count > previousCount);
-        if (_profile.Buildings.Any(b => !reachable.Contains(b.Recipe.ProducerType)) ||
-            _profile.Sergeants.SelectMany(rule => rule.Definition.Members).Any(m => !reachable.Contains(m.Recipe.ProducerType)) ||
-            _profile.Supply is { } supply && !reachable.Contains(supply.Truck.ProducerType) ||
-            _profile.ReplacementEngineer is { } replacement && !reachable.Contains(replacement.ProducerType))
-            throw new ArgumentException("AI0 profile requires a producer unreachable from the starting set.", nameof(world));
+        var issue = _profile.CheckStart(own.Where(p => !p.Construction.Active).Select(p => p.UnitType));
+        if (issue is not null) throw new ArgumentException(issue.Describe(_types), nameof(world));
     }
 
     private bool FreeBuilder(EntityPose actor) => actor.Id != _engineer && actor.Id != _mineBuilder &&

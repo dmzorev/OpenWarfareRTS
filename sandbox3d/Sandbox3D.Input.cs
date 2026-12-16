@@ -28,7 +28,7 @@ public partial class Sandbox3D : IOrderView
     bool IOrderView.Allied(uint left, uint right) => left != 0 && left == right;
     NavigationGrid? IOrderView.Ground => OrderGrid;
     NavigationGrid? IOrderView.Surface(EntityPose actor) =>
-        actor.UnderBridge ? _baseMatch?.Match?.Map.WaterBridgeFloor : _bridgeGrid ?? _baseMatch?.Grid;
+        actor.UnderBridge ? _baseMatch?.Map?.WaterBridgeFloor : _bridgeGrid ?? _baseMatch?.Grid;
     WeaponPose? IOrderView.Mounted(EntityPose actor, AbilityDefinition ability) =>
         _availability.Mounted(_orderCatalog.Units[actor.UnitType], actor, ability);
     void IOrderView.Submit(WorldCommand command) => SubmitCommand(command);

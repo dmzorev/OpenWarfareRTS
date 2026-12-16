@@ -9,7 +9,7 @@
 [ext_resource type="Resource" path="res://content/maps/stone-gates/roads.tres" id="roads"]
 [ext_resource type="Resource" path="res://content/maps/stone-gates/regions.tres" id="regions"]
 
-[node name="StoneGates" type="Node3D" node_paths=PackedStringArray("OpponentRally")]
+[node name="StoneGates" type="Node3D" node_paths=PackedStringArray("OpponentStart", "OpponentRally")]
 script = ExtResource("map")
 MapId = "stone-gates"
 Size = Vector2i(96, 56)
@@ -33,6 +33,7 @@ Groves = Array[Rect2]([
     Rect2(90, 11, 5, 6), Rect2(89, 19, 6, 7), Rect2(90, 34, 5, 8)
 ])
 ShowMatchSetup = true
+OpponentStart = NodePath("West")
 OpponentRally = NodePath("WestRally")
 ContentManifest = "res://game.yaml"
 CompiledPath = "res://artifacts/maps/stone-gates.ortmap.json"

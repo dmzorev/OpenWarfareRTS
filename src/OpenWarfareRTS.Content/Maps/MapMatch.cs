@@ -15,6 +15,11 @@ public sealed class MapMatch
     public GameMap Map { get; }
     public ulong Seed => _seed;
     public int UnitCount => _placements.Length;
+
+    /// <summary>Type indices in the effective catalog, in spawn order, including authored placements.</summary>
+    public IEnumerable<int> InitialUnitTypes(uint owner) =>
+        _placements.Where(placement => placement.Owner == owner).Select(placement => placement.Type);
+
     public IReadOnlyList<(EntityId Actor, MapBridgeDeck Deck)> Bridges { get; }
     public IReadOnlyDictionary<EntityId, double> ObjectScales { get; }
 

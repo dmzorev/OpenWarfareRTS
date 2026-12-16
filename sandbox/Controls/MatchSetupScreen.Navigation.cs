@@ -88,7 +88,7 @@ public sealed partial class MatchSetupScreen
         left.AddChild(_players);
         var fill = new Control { CustomMinimumSize = new(0, 150), SizeFlagsVertical = Control.SizeFlags.ExpandFill }; left.AddChild(fill);
         left.AddChild(new Label { Text = "Цвет следует за игроком при смене старта.\nИгроки одного альянса — союзники.", Modulate = new("#9ba98e") });
-        left.AddChild(_status);
+        left.AddChild(_aiHint); left.AddChild(_status);
         var right = new VBoxContainer { CustomMinimumSize = new(260, 0) }; body.AddChild(right);
         right.AddChild(_preview); _preview.GuiInput += input => { if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && Editable) ShowPage("maps"); };
         _mapButton = Button("Карта", () => ShowPage("maps"), "ChooseMap"); right.AddChild(_mapButton); right.AddChild(_details);
@@ -136,7 +136,7 @@ public sealed partial class MatchSetupScreen
             _address.Text = "0.0.0.0";
             NetworkCapacity = MapScenario.MaximumPlayers;
         }
-        ShowPage("lobby"); RefreshControls(); LaunchMatch();
+        ConfigureLobby(); ShowPage("lobby"); LaunchMatch();
     }
     private void EnterLobby(string address, int port, string pin, uint player, int capacity)
     {

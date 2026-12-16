@@ -1,2 +1,4 @@
 Match:
+  AiConfig: base-match-ai.yaml
+  AiProfile: ridge-skirmish
   DefaultStartSet: start-sets/ridge-patrol.yaml

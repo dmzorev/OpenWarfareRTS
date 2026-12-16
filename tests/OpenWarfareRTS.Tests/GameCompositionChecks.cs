@@ -14,6 +14,7 @@ internal static class GameCompositionChecks
         test("Game composition: rigger builds, repairs and fights in both sandboxes", Riggers);
         test("Game composition: exosuit plasma replaces only the selected operator's turret", TurretOperators);
         test("Game composition: authored 3D map with and without terrain fog", AuthoredMatch);
+        test("Game composition: authored 3D rally follows the start across restarts", AuthoredOpponent);
         test("Game composition: isometric recipe, swapped starts and independent restarts", Restart);
         test("Game composition: binding checks game, map, set and effective catalog", Identity);
         test("Game composition: binding ignores new defaults and uses no files", ChangedDefaults);
@@ -260,7 +261,7 @@ internal static class GameCompositionChecks
         var inputs = game.FromCompiled(compiled, StartingSet.Load(manifest.Files.Read(manifest.Settings.Match.DefaultStartSet)));
         foreach (var fog in new[] { FogMode.Visible, FogMode.Hidden })
         {
-            var scenario = new BaseMatchScenario(catalog, authored: start, simulation: manifest.Settings.Simulation) { Visibility = fog };
+            var scenario = new BaseMatchScenario(compiled.Map.Catalog, authored: new(game, inputs, false)) { Visibility = fog };
             using var original = scenario.CreateWorld();
             bool hidden = fog == FogMode.Hidden;
             using var reference = start.CreateWorld(new GameplayMechanics {
@@ -281,6 +282,68 @@ internal static class GameCompositionChecks
             using var actual = game.Bind(inputs, prepared.Recipe).Require().CreateWorld(4);
             Compare(expected, actual, restricted: false);
         }
+    }
+
+    private static void AuthoredOpponent()
+    {
+        var manifest = GameManifest.Load("sandbox3d/game.yaml");
+        var game = GameBuilder.Standard("sandbox3d").Build(manifest);
+        var layer = new MapLayer(["ground"], new int[48 * 32]);
+        var source = new MapSource("ridge-duel", true, 48, 32, layer, layer,
+            [new("west", new(10752, 9216)), new("east", new(38400, 23552), true)],
+            [new("scout", "rifleman", new(24064, 15872), "neutral", HealthVariant: new("guide", 180))],
+            surface: Enumerable.Repeat(new MapSurfaceCell(512), 48 * 32).ToArray());
+        var compiled = MapCompiler.Compile(source, game.Catalog);
+        var set = StartingSet.Load(manifest.Files.Read(manifest.Settings.Match.DefaultStartSet));
+        var inputs = game.FromCompiled(compiled, set);
+        var west = new WorldPosition(16896, 17920, 512);
+        var withBot = inputs.WithRally("west", west with { Elevation = 999 }).WithDefaultBotProfile();
+        var scenario = new BaseMatchScenario(compiled.Map.Catalog, authored: new(game, withBot, true))
+        {
+            Visibility = FogMode.Explored, DownhillVision = false, ColoredRadar = true,
+            RadarStyle = ContactDisplayStyle.IdentifiedModels
+        };
+        var match = scenario.PrepareAuthored();
+        var recipe = match.Recipe;
+        var bot = recipe.Seats[1].Bot!;
+        NavigationChecks.Check(recipe.Authority == CommandAuthority.LocalSandbox &&
+            recipe.Fog == FogMode.Explored && recipe.Vision is { DownhillVision: false, TerrainOccludesVision: true,
+                TerrainOccludesFog: true, ColoredRadar: true, RadarStyle: ContactDisplayStyle.IdentifiedModels } &&
+            bot.ProfileId == "ridge-skirmish" && bot.Start.Rally == west && bot.Start.Center == scenario.Base(2) &&
+            bot.Start.Objective == scenario.Base(1), "Authored start, elevation, permissions or fog changed.");
+        using var world = match.CreateWorld();
+        NavigationChecks.Check(compiled.Map.Catalog.Units[Poses(world).Single(p => p.Presentation.Owner == 0).UnitType].MaxHealth == 180,
+            "The 3D match lost its local health variant.");
+
+        var swapped = new MatchRequest { Seed = 1, Seats = [Seat.Human(1, "west"), Seat.Bot(2, "east")] };
+        Error(game.Prepare(withBot, swapped), "ai.rally.missing");
+        Error(game.Prepare(withBot, swapped with
+        {
+            Seats = [Seat.Human(1, "east", team: 1), Seat.Bot(2, "west", team: 1)]
+        }), "ai.rally.invalid");
+        NavigationChecks.Reject<ArgumentException>(() => inputs.WithRally("other", west));
+        NavigationChecks.Reject<ArgumentOutOfRangeException>(() => inputs.WithRally("west", new(-1, 0)));
+        var east = new WorldPosition(32256, 12800, 512);
+        var both = withBot.WithRally("east", east);
+        var reversed = game.Prepare(both, swapped).Require().Recipe.Seats[1].Bot!.Start;
+        NavigationChecks.Check(reversed.Rally == east && reversed.Center == scenario.Base(1) &&
+            reversed.Objective == scenario.Base(2), "The marker followed the player instead of the start.");
+
+        scenario.Visibility = FogMode.Visible;
+        var changed = scenario.PrepareAuthored();
+        NavigationChecks.Check(!changed.Recipe.Vision.TerrainOccludesFog && changed.Recipe.Vision.ColoredRadar &&
+            changed.Recipe.Vision.RadarStyle == recipe.Vision.RadarStyle && recipe.Fog == FogMode.Explored,
+            "Changing menu settings mutated an existing match or reset radar.");
+        var bound = game.Bind(withBot.WithRally("west", east), recipe).Require();
+        using var first = match.StartLocal(new(Realtime: false, EndTick: 100));
+        using var second = bound.StartLocal(new(Workers: 4, Realtime: false, EndTick: 100));
+        var report = first.Completion.WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
+        var restarted = second.Completion.WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
+        var log = first.GetCommandLog();
+        NavigationChecks.Check(bound.Recipe.Seats[1].Bot!.Start.Rally == west && report == restarted &&
+            log.Length > 0 && log.SequenceEqual(second.GetCommandLog()), "The bot reused state or re-read a changed marker.");
+        using var playback = game.Bind(inputs, recipe).Require().CreateWorld();
+        NavigationChecks.Check(DiagnosticScenario.Run(playback, 100, log) == report, "Playback required a scene or a planner.");
     }
 
     private static void Restart()

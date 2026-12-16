@@ -65,6 +65,10 @@ public partial class Sandbox
         CheckSkirmish(frame.Tick == 0 && _matchSetup is null && _terminal is not null, "The configured match did not replace the lobby at tick zero.");
         CheckSkirmish(map.Id == "riverside-station" && frame.Players.Length == 4 && _mapWidth == 88 && _mapDepth == 60,
             "The selected map, dimensions or player count did not reach the match.");
+        CheckSkirmish(_localMatch?.Recipe is { Authority: OpenWarfareRTS.Game.CommandAuthority.LocalSandbox } recipe &&
+            recipe.TickRate == _manifest.Settings.Simulation.TickRate && recipe.Seats.All(seat => seat.Bot is null) &&
+            recipe.Vision.RadarStyle == OpenWarfareRTS.Core.Visibility.ContactDisplayStyle.IdentifiedModels &&
+            !HasOpponent, "The human-only recipe retained a bot or lost the selected settings.");
         if (_verifyFogMatch)
         {
             int fogSide = _setupSets["infantry"].Units.Count;

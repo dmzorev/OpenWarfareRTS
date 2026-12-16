@@ -108,7 +108,8 @@ public partial class Sandbox
             Click("MainMultiplayer"); await CaptureMenu("multiplayer"); Back("browser"); Click("MainSkirmish");
             Click("Launch");
             for (int i = 0; i < 120 && _matchSetup is not null; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            CheckSkirmish(_matchSetup is null && _menuBattle is null && _session is not null && _configuredOptions!.Seats[2].Controller == OpenWarfareRTS.Network.SlotController.Ai, "Shell did not replace the spectator session with the selected match.");
+            CheckSkirmish(_matchSetup is null && _menuBattle is null && _session is not null && _localMatch?.Recipe.Seats is
+                [{ Team: 1, Bot: null }, { Team: 1, Bot: not null }, { Bot: not null }, { StartId: null }], "Shell did not replace the spectator session with the selected match.");
             ToggleMatchMenu();
             CheckSkirmish(_matchMenu!.FindChild("ProductionSelection", owned: false) is null && _session!.IsPaused,
                 "Settings controls appeared directly in the pause menu");

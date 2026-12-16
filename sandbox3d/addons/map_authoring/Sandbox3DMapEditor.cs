@@ -129,7 +129,7 @@ public partial class Sandbox3DMapEditor : EditorPlugin
     private void RefreshPreview()
     {
         if (OpenMap is not { } root) return;
-        var catalog = Sandbox3DMap.LoadManifest(root.ContentManifest).LoadUnits();
+        var catalog = Sandbox3DMap.BuildGame(Sandbox3DMap.LoadManifest(root.ContentManifest)).Catalog;
         var source = MapSceneExtractor.Extract(root);
         var map = MapCompiler.Compile(source, catalog).Map;
         ClearPreview();
@@ -144,7 +144,7 @@ public partial class Sandbox3DMapEditor : EditorPlugin
                 float level = map.Grid.SurfaceAt(map.Grid.Index(new(deck.X, deck.Y))).Elevation / (float)WorldPosition.UnitsPerCell;
                 foreach (var state in bridges.Build(deck, level, map.HasWaterUnderpass(deck))) _preview.AddChild(state);
             }
-        _gizmos.Catalog = catalog;
+        _gizmos.Catalog = map.Catalog;
         _grid = map.Grid;
         root.AddChild(_preview, @internal: Node.InternalMode.Back);
         foreach (var node in root.FindChildren("*", "Node3D").OfType<Node3D>())
@@ -360,9 +360,13 @@ public partial class Sandbox3DMapEditor : EditorPlugin
             throw new ArgumentException("CompiledPath должен быть путём res:// с расширением .ortmap.json.");
         var dependencies = SceneMapFiles.SceneDependencies(root.SceneFilePath);
         var manifest = Sandbox3DMap.LoadManifest(root.ContentManifest);
-        var compiled = MapCompiler.Compile(MapSceneExtractor.Extract(root), manifest.LoadUnits());
-        using (Sandbox3DMap.Prepare(compiled.Map, manifest).CreateWorld()) { }
+        var game = Sandbox3DMap.BuildGame(manifest);
+        var compiled = MapCompiler.Compile(MapSceneExtractor.Extract(root), game.Catalog);
         string output = root.CompiledPath[..^".ortmap.json".Length] + SceneMapBundle.Suffix;
+        var authored = Sandbox3DMap.LoadInputs(game, manifest, compiled, output, root, withBot: false);
+        var scenario = new BaseMatchScenario(compiled.Map.Catalog, authored: authored)
+            { Visibility = OpenWarfareRTS.Core.Visibility.FogMode.Visible };
+        using (scenario.PrepareAuthored().CreateWorld()) { }
         string absolute = ProjectSettings.GlobalizePath(output);
         Directory.CreateDirectory(Path.GetDirectoryName(absolute)!);
         SceneMapFiles.PublishBundle(root, absolute, compiled, dependencies, default);
@@ -389,7 +393,7 @@ public partial class Sandbox3DMapEditor : EditorPlugin
 
     private void VerifyAuthoring(OpenRtsMap root)
     {
-        var catalog = Sandbox3DMap.LoadManifest(root.ContentManifest).LoadUnits();
+        var catalog = Sandbox3DMap.BuildGame(Sandbox3DMap.LoadManifest(root.ContentManifest)).Catalog;
         var originalResource = root.TerrainData ?? throw new InvalidDataException("Для проверки нужен внешний ресурс рельефа.");
         var original = MapCompiler.Compile(MapSceneExtractor.Extract(root), catalog);
         VerifySurface(root, original.Map);

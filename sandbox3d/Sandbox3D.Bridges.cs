@@ -60,7 +60,7 @@ public partial class Sandbox3D
         }
     }
 
-    private NavigationGrid? OrderGrid => WaterOrder ? _baseMatch?.Match?.Map.WaterBridgeFloor : _bridgeGrid ?? _baseMatch?.Grid;
+    private NavigationGrid? OrderGrid => WaterOrder ? _baseMatch?.Map?.WaterBridgeFloor : _bridgeGrid ?? _baseMatch?.Grid;
 
     private WorldPosition? PickSurface(Vector2 pixel, out float depth, bool water = false)
     {

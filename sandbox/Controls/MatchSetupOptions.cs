@@ -36,6 +36,9 @@ public sealed record MatchSetupOptions(string Map, string Mode, int Fog, int Del
     private const string MapIdentityRules = "openrts-lobby-v4";
     public const int LegacySeatCount = 4;
 
+    // Frozen for v2–v5 journals and network peers. Offline setup uses GameDefinition.Prepare.
+    public static bool SupportsLegacyAi(StartingSet? set) => set?.Id == "supply";
+
     public static bool SupportsSeatCount(int count) => count is LegacySeatCount or MapScenario.MaximumPlayers;
 
     public MatchSetupOptions Bind(GameMap map, StartingSet? set) => this with
@@ -89,7 +92,7 @@ public sealed record MatchSetupOptions(string Map, string Mode, int Fog, int Del
         int capacity = Math.Min(map.Slots.Count, Seats.Length);
         if (Seats.Take(capacity).Any(seat => seat.Start >= map.Slots.Count) ||
             Seats.Skip(capacity).Any(seat => seat.Controller != SlotController.None) ||
-            (Local || set?.Id != "supply") && Seats.Any(seat => seat.Controller == SlotController.Ai))
+            (Local || !SupportsLegacyAi(set)) && Seats.Any(seat => seat.Controller == SlotController.Ai))
             throw new ArgumentException("Недоступные места или ИИ для этой карты/режима.");
         string[] slots = PlayerSlots(map);
         return MapScenario.Prepare(map, set, slots, Seats.Take(slots.Length).Select(s => s.Controller != SlotController.None).ToArray());

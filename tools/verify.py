@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -21,6 +22,34 @@ def report(output, prefix="OPENRTS_CONTENT:"):
     if len(lines) != 1:
         raise RuntimeError("Expected exactly one content report:\n" + output)
     return json.loads(lines[0])
+
+
+def verify_local_mod(godot):
+    content = ROOT / "sandbox" / "content"
+    with tempfile.TemporaryDirectory(prefix="openrts-local-") as directory:
+        root = Path(directory)
+        shutil.copyfile(content / "mods.yaml", root / "mods.yaml")
+        for folder in ("common", "isometric"):
+            shutil.copytree(content / folder, root / folder)
+        for path, old, new in [
+            ("isometric/start-sets/supply.yaml", "id: supply", "id: custom"),
+            ("common/settings/simulation.yaml", "TickRate: 25", "TickRate: 30"),
+        ]:
+            file = root / path
+            text = file.read_text(encoding="utf-8")
+            if old not in text:
+                raise RuntimeError(f"Missing fixture value {old} in {path}")
+            file.write_text(text.replace(old, new), encoding="utf-8")
+
+        launch = [godot, "--headless", "--path", str(ROOT / "sandbox"), "--", f"--mod={root / 'isometric/game.yaml'}"]
+        ai = run([*launch, "--verify-ai-match"])
+        if "OPENRTS_AI_MATCH:PASS" not in ai.stdout or "ERROR:" in ai.stderr:
+            raise RuntimeError("Custom AI start failed:\n" + ai.stdout + ai.stderr)
+        (root / "isometric/ai/skirmish-ai.yaml").unlink()
+        humans = run([*launch, "--verify-match-setup"])
+        if "OPENRTS_MATCH_SETUP:PASS" not in humans.stdout or "ERROR:" in humans.stderr:
+            raise RuntimeError("Human match without AI config failed:\n" + humans.stdout + humans.stderr)
+        print("PASS local mod with custom start at 30 Hz and human match without AI config", flush=True)
 
 
 def main():
@@ -160,6 +189,21 @@ def main():
         raise RuntimeError("Production/ability journal host parity failed:\n" + host.stdout + host.stderr)
     print("PASS custom hotkeys/cursors, type tabs, autocast/cooldowns, task stacks, production/rally/placement and journal host parity", flush=True)
 
+    verify_local_matches(godot, headless)
+
+    invalid = run([godot, "--headless", "--path", str(ROOT / "sandbox"), "--", "--verify", "--count=0"], expected=1)
+    if "лимит диагностического стенда" not in invalid.stderr:
+        raise RuntimeError("Missing invalid-count diagnostic")
+    with tempfile.TemporaryDirectory(prefix="openrts-verify-") as directory:
+        path = Path(directory) / "invalid.yaml"
+        path.write_text("unit: {Health: {HP: 0}}\n")
+        invalid = run(headless + [str(path)], expected=1)
+        if "HP" not in invalid.stderr:
+            raise RuntimeError("Missing invalid-content diagnostic")
+    print("PASS invalid content and preview arguments fail explicitly", flush=True)
+
+
+def verify_local_matches(godot, headless):
     skirmish = run([godot, "--headless", "--path", str(ROOT / "sandbox"), "--", "--verify-skirmish"])
     if "ERROR:" in skirmish.stderr or "OPENRTS_SKIRMISH:" not in skirmish.stdout:
         raise RuntimeError("Skirmish player/economy UI failed:\n" + skirmish.stdout + skirmish.stderr)
@@ -174,6 +218,7 @@ def main():
         raise RuntimeError("Match setup UI failed:\n" + setup.stdout + setup.stderr)
     print("PASS match setup UI and selected map/mode/player count/start assignments", flush=True)
 
+    verify_local_mod(godot)
     for profile in ("infantry-skirmish", "mechanized-skirmish"):
         ai = run([godot, "--headless", "--path", str(ROOT / "sandbox"), "--", "--verify-ai-match", f"--ai-profile={profile}"])
         if "ERROR:" in ai.stderr or "OPENRTS_AI_MATCH:PASS" not in ai.stdout:
@@ -194,17 +239,6 @@ def main():
         if direct["EntityCount"] != count or "ERROR:" in host.stderr or report(host.stdout, "OPENRTS_SIMULATION:") != direct:
             raise RuntimeError(f"File map {file} failed, expected {count} entities, headless reported {direct}:\n" + host.stdout + host.stderr)
     print("PASS file maps with fixed placements and alternate skirmish starts; host/worker parity", flush=True)
-
-    invalid = run([godot, "--headless", "--path", str(ROOT / "sandbox"), "--", "--verify", "--count=0"], expected=1)
-    if "лимит диагностического стенда" not in invalid.stderr:
-        raise RuntimeError("Missing invalid-count diagnostic")
-    with tempfile.TemporaryDirectory(prefix="openrts-verify-") as directory:
-        path = Path(directory) / "invalid.yaml"
-        path.write_text("unit: {Health: {HP: 0}}\n")
-        invalid = run(headless + [str(path)], expected=1)
-        if "HP" not in invalid.stderr:
-            raise RuntimeError("Missing invalid-content diagnostic")
-    print("PASS invalid content and preview arguments fail explicitly", flush=True)
 
 
 if __name__ == "__main__":

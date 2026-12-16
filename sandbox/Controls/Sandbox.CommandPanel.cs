@@ -121,7 +121,7 @@ public partial class Sandbox
     private void RefreshCommandSelection()
     {
         if (_typeRow is null || _catalog is null) return;
-        if (_panelRevision == _selection.Revision && (_opponentProfile is null ||
+        if (_panelRevision == _selection.Revision && (!HasOpponent ||
             Controlled().Where(id => _selectionPoses[id].UnitType == _activeType).SequenceEqual(_activeRecipients))) return;
         var types = _selection.Ids.ToArray().Where(_selectionPoses.ContainsKey).Select(id => _selectionPoses[id].UnitType).Distinct()
             .OrderByDescending(t => SelectedBindings(t).Any(b => !b.Binding.Hidden)).ThenBy(t => _catalog.Units[t].Id, StringComparer.Ordinal).ToArray();

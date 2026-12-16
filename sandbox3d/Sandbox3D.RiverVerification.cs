@@ -5,12 +5,12 @@ using OpenWarfareRTS.Core.Presentation;
 
 public partial class Sandbox3D
 {
-    private void VerifyRiverBend()
+    private void VerifyRiverBend(OpenWarfareRTS.Game.PreparedMatch prepared)
     {
         var scenario = _baseMatch!;
-        var match = scenario.Match!;
+        var match = prepared.Placement;
         var map = match.Map;
-        using var world = scenario.CreateWorld();
+        using var world = prepared.CreateWorld();
         Check(scenario.PlayerCount == 4 && match.Bridges.Count == 2 &&
             match.Bridges.All(b => map.HasWaterUnderpass(b.Deck) && _bridgeViews[b.Actor].Open),
             "River Bend needs four starts and two open spans with navigable water below.");

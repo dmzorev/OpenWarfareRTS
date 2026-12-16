@@ -10,7 +10,11 @@ public sealed partial class MatchSetupScreen : CanvasLayer
 {
     public event Action? CancelNetwork;
     public event Action? ConfigurationChanged;
-    public event Action<GameMap, StartingSet, string[], bool>? Launch;
+    public event Action? Launch;
+    private Func<GameMap, StartingSet, string?> _localAiUnavailable = null!;
+    private string? _aiUnavailable;
+    private readonly Label _aiHint = new() { Name = "AiHint", AutowrapMode = TextServer.AutowrapMode.WordSmart };
+    private int _localTickRate;
     private readonly OptionButton _network = new() { Name = "NetworkMode" };
     private readonly LineEdit _address = new() { Name = "NetworkAddress", Text = "127.0.0.1", PlaceholderText = "Адрес хоста" };
     private readonly SpinBox _port = new() { Name = "NetworkPort", MinValue = 1, MaxValue = 65535, Value = 17771 };
@@ -64,7 +68,7 @@ public sealed partial class MatchSetupScreen : CanvasLayer
     public SlotController[] Controllers => _seats.Select(s => s.Controller).ToArray();
     public OpenWarfareRTS.Core.Visibility.FogMode SelectedFog => (OpenWarfareRTS.Core.Visibility.FogMode)_fog.Selected;
     public MatchSetupOptions Options => new MatchSetupOptions(CurrentMap.Id, _modeChoices[_modes.Selected].Set.Id, _fog.Selected, (int)_delay.Value,
-        new[] { 15, 25, 40 }[_speed.Selected], _seats.Take(RecipeSeatCount).ToArray(), _simulationSpeed, _retentionTicks, ColorSeed: _colorSeed, ColoredRadar: _coloredRadar.ButtonPressed,
+        _speed.GetSelectedId(), _seats.Take(RecipeSeatCount).ToArray(), _simulationSpeed, _retentionTicks, ColorSeed: _colorSeed, ColoredRadar: _coloredRadar.ButtonPressed,
         RadarStyle: (ContactDisplayStyle)_radarStyle.Selected)
         .Bind(CurrentMap, _modeChoices[_modes.Selected].Set);
     private GameMap CurrentMap => _mapChoices[_maps.Selected].Map;
@@ -89,9 +93,12 @@ public sealed partial class MatchSetupScreen : CanvasLayer
     }
 
     public void Build(Theme theme, LocomotionCatalog terrain, (string Title, string Description, GameMap Map)[] maps,
-        (string Title, StartingSet Set)[] modes, Action<VBoxContainer> buildSettings, int defaultMap = 0, int defaultMode = 0, int speedPerTick = 128, int fogHoldTicks = 0, string contentFingerprint = "")
+        (string Title, StartingSet Set)[] modes, Action<VBoxContainer> buildSettings,
+        Func<GameMap, StartingSet, string?> localAiUnavailable, int tickRate, int defaultMap = 0, int defaultMode = 0, int speedPerTick = 128, int fogHoldTicks = 0, string contentFingerprint = "")
     {
         _directoryContent = contentFingerprint;
+        _localAiUnavailable = localAiUnavailable;
+        _localTickRate = tickRate;
         Name = "MatchSetup"; Layer = 10; _simulationSpeed = speedPerTick; _retentionTicks = fogHoldTicks; _mapChoices = maps; _modeChoices = modes; _terrain = terrain;
         _root = new Control { Theme = theme }; AddChild(_root); _root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _root.AddChild(_background); _background.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect); _background.SetMap(maps[Math.Min(1, maps.Length - 1)].Map, terrain);
@@ -110,14 +117,16 @@ public sealed partial class MatchSetupScreen : CanvasLayer
         foreach (var item in maps) _maps.AddItem(item.Title); foreach (var item in modes) _modes.AddItem(item.Title);
         _maps.Select(Math.Max(0, defaultMap)); _modes.Select(Math.Max(0, defaultMode));
         foreach (string s in new[] { "Скрыта", "Разведана", "Видима" }) _fog.AddItem(s);
-        foreach (string s in new[] { "Медленно · 15", "Обычно · 25", "Быстро · 40" }) _speed.AddItem(s); _speed.Select(1);
+        _speed.AddItem("Медленно · 15", 15); _speed.AddItem("Обычно · 25", 25); _speed.AddItem("Быстро · 40", 40);
+        if (tickRate is not (15 or 25 or 40)) _speed.AddItem($"Из настроек · {tickRate}", tickRate);
+        _speed.Select(_speed.GetItemIndex(tickRate));
         _joinRole.AddItem("Игрок"); _joinRole.AddItem("Зритель");
         // Hidden selectors keep diagnostic scenarios on the same public controls as the shell.
         foreach (Control c in new Control[] { _network, _maps, _networkAi, _opponent, _port, _pin, _networkPlayer, _joinRole, _address }) { _root.AddChild(c); c.Hide(); }
         BuildMain(); BuildBrowser(); BuildLobby(); BuildMaps(); BuildSettings(buildSettings); BuildReplays();
         _maps.ItemSelected += _ => { SelectMap(); Changed(); };
         _count.ItemSelected += _ => {
-            bool addAi = NetworkMode == 0 && Capacity > MatchSetupOptions.LegacySeatCount && _modeChoices[_modes.Selected].Set.Id == "supply";
+            bool addAi = NetworkMode == 0 && Capacity > MatchSetupOptions.LegacySeatCount && _aiUnavailable is null;
             int last = Math.Min(_count.Selected, Capacity - 1);
             for (int i = 1; i < _seats.Length; i++)
             {
@@ -132,23 +141,46 @@ public sealed partial class MatchSetupScreen : CanvasLayer
             }
             RebuildPlayers(); Changed();
         };
-        _network.ItemSelected += _ => { ShowPage("lobby"); RefreshControls(); };
-        _modes.ItemSelected += _ => { if (_modeChoices[_modes.Selected].Set.Id != "supply") for (int i = 1; i < _seats.Length; i++) if (_seats[i].Controller == SlotController.Ai) SetSeatController(i, SlotController.Human); RebuildPlayers(); Changed(); };
+        _network.ItemSelected += _ => { ConfigureLobby(); ShowPage("lobby"); };
+        _modes.ItemSelected += _ => { RefreshAiAvailability(); RebuildPlayers(); Changed(); };
         _coloredRadar.Toggled += _ => Changed();
-        _fog.ItemSelected += _ => { RefreshControls(); Changed(); }; _speed.ItemSelected += _ => Changed(); _delay.ValueChanged += _ => Changed();
+        _fog.ItemSelected += _ => { RefreshControls(); Changed(); }; _speed.ItemSelected += _ => { if (NetworkMode == 0) _localTickRate = _speed.GetSelectedId(); Changed(); }; _delay.ValueChanged += _ => Changed();
         _networkAi.ValueChanged += value => { for (int i = 1; i < Capacity; i++) SetSeatController(i, i >= Capacity - (int)value ? SlotController.Ai : SlotController.Human); RebuildPlayers(); Changed(); };
         _opponent.Toggled += enabled => { SetSeatController(1, enabled ? SlotController.Ai : SlotController.Human); RebuildPlayers(); };
         _launch.Pressed += LaunchMatch; _readyNetwork.Pressed += () => _networkSession?.Ready(_networkSession.State.Revision); _startNetwork.Pressed += () => _networkSession?.Start();
         SelectMap(); ShowPage("main");
     }
-    private void LaunchMatch() => Launch?.Invoke(CurrentMap, _modeChoices[_modes.Selected].Set, AssignedSlots(), _seats.Any(s => s.Controller == SlotController.Ai));
-    private string[] AssignedSlots() => Options.PlayerSlots(CurrentMap);
+    private void LaunchMatch() => Launch?.Invoke();
+
+    private void RefreshAiAvailability()
+    {
+        var set = _modeChoices[_modes.Selected].Set;
+        _aiUnavailable = NetworkMode == 0 ? _localAiUnavailable(CurrentMap, set)
+            : MatchSetupOptions.SupportsLegacyAi(set) ? null : "Сетевой режим не поддерживает ИИ с этим набором.";
+        _aiHint.Visible = _aiUnavailable is not null;
+        _aiHint.Text = _aiUnavailable ?? "";
+        if (_aiUnavailable is null) return;
+        for (int i = 1; i < _seats.Length; i++)
+            if (_seats[i].Controller == SlotController.Ai) SetSeatController(i, SlotController.Human);
+    }
+
+    private void ConfigureLobby()
+    {
+        // Network recipes only support the three standard rates.
+        if (_speed.ItemCount > 3) _speed.SetItemDisabled(3, NetworkMode != 0);
+        int rate = NetworkMode == 0 || _localTickRate is 15 or 25 or 40 ? _localTickRate : 25;
+        _speed.Select(_speed.GetItemIndex(rate));
+        RefreshAiAvailability();
+        if (NetworkMode == 0 && Capacity >= 2 && _aiUnavailable is null) SetSeatController(1, SlotController.Ai);
+        RebuildPlayers();
+    }
+
     public void OpenSkirmish()
     {
         _network.Select(0); _busy = false;
-        if (_modeChoices[_modes.Selected].Set.Id == "supply") SetSeatController(1, SlotController.Ai);
-        RebuildPlayers(); ShowPage("lobby");
+        ConfigureLobby(); ShowPage("lobby");
     }
+
     private void SelectMap()
     {
         int capacity = Capacity;
@@ -156,12 +188,13 @@ public sealed partial class MatchSetupScreen : CanvasLayer
         for (int i = 0; i < _seats.Length; i++) _seats[i] = _seats[i] with { Start = i % capacity, Controller = i >= capacity ? SlotController.None : _seats[i].Controller };
         _details.Text = $"{_mapChoices[_maps.Selected].Title}   ·   {CurrentMap.Grid.Width} × {CurrentMap.Grid.Height}\n{_mapChoices[_maps.Selected].Description}";
         _mapButton.Text = _mapChoices[_maps.Selected].Title + "  ↗";
-        _preview.SetMap(CurrentMap, _terrain); RebuildPlayers();
+        _preview.SetMap(CurrentMap, _terrain); RefreshAiAvailability(); RebuildPlayers();
     }
     private void Changed() { if (!_applying && Editable && _networkSession is { IsHost: true }) ConfigurationChanged?.Invoke(); }
 
     private void SetSeatController(int row, SlotController controller)
     {
+        if (controller == SlotController.Ai && _aiUnavailable is not null) controller = SlotController.Human;
         var seat = _seats[row];
         int color = seat.ColorFor(row);
         if (controller != SlotController.None && !MatchSeat.ColorAvailable(_seats, row, color))
@@ -250,7 +283,7 @@ public sealed partial class MatchSetupScreen : CanvasLayer
     {
         _publicationStatus.Visible = NetworkMode == 1;
         _playerCountRow.Visible = NetworkMode == 0 && Capacity > MatchSetupOptions.LegacySeatCount;
-        _opponent.Disabled = NetworkMode != 0 || _modeChoices[_modes.Selected].Set.Id != "supply";
+        _opponent.Disabled = NetworkMode != 0 || _aiUnavailable is not null;
         _opponent.SetPressedNoSignal(_seats[1].Controller == SlotController.Ai);
         _title.Text = NetworkMode == 0 ? "Skirmish" : NetworkMode == 1 ? "Лобби · Host" : NetworkPlayer == 0 ? "Лобби · Зритель" : "Лобби · Игрок " + NetworkPlayer;
         _maps.Disabled = _modes.Disabled = _count.Disabled = _fog.Disabled = _coloredRadar.Disabled = _radarStyle.Disabled = _speed.Disabled = _mapButton.Disabled = !Editable;
@@ -260,7 +293,7 @@ public sealed partial class MatchSetupScreen : CanvasLayer
         {
             bool connected = _networkSession?.State.Slots[i].Connected == true;
             _roles[i].Disabled = !Editable || i == 0 || connected;
-            _roles[i].SetItemDisabled(1, _modeChoices[_modes.Selected].Set.Id != "supply");
+            _roles[i].SetItemDisabled(1, _aiUnavailable is not null);
             _starts[i].Disabled = _teams[i].Disabled = !Editable || _seats[i].Controller == SlotController.None;
             _colors[i].Disabled = !CanEditColor(i);
             _readyLabels[i].Text = _seats[i].Controller == SlotController.None ? "—" : _seats[i].Controller == SlotController.Ai ? "✓" : NetworkMode == 0 ? "•" : _networkSession?.State.Slots[i].Ready == true ? "✓" : "…";
@@ -283,10 +316,10 @@ public sealed partial class MatchSetupScreen : CanvasLayer
             int map = Array.FindIndex(_mapChoices, m => m.Map.Id == options.Map), mode = Array.FindIndex(_modeChoices, m => m.Set.Id == options.Mode);
             if (map < 0 || mode < 0) throw new ArgumentException("Карта или стартовый набор не установлены.");
             bool changedMap = _maps.Selected != map; _maps.Select(map); _modes.Select(mode);
-            if (changedMap) SelectMap();
+            if (changedMap) SelectMap(); else RefreshAiAvailability();
             _coloredRadar.SetPressedNoSignal(options.ColoredRadar);
             _radarStyle.Select((int)(options.RadarStyle ?? ContactDisplayStyle.BuildingModels));
-            _fog.Select(options.Fog); _delay.Value = options.Delay; _speed.Select(Array.IndexOf(new[] { 15, 25, 40 }, options.TickRate));
+            _fog.Select(options.Fog); _delay.Value = options.Delay; _speed.Select(_speed.GetItemIndex(options.TickRate));
             Array.Copy(options.Seats, _seats, options.Seats.Length);
             for (int i = options.Seats.Length; i < _seats.Length; i++)
                 _seats[i] = _seats[i] with { Controller = SlotController.None };

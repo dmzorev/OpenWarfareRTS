@@ -21,11 +21,26 @@ public partial class Sandbox
         var modes = (OptionButton)setup.FindChild("Modes", owned: false);
         modes.Select(1);
         modes.EmitSignal(OptionButton.SignalName.ItemSelected, 1);
-        CheckSkirmish(option.Disabled, "AI was offered with an incompatible starting set.");
+        var hint = (Label)setup.FindChild("AiHint", owned: false);
+        CheckSkirmish(option.Disabled && hint.Visible && hint.Text.Contains("construction-engineer"),
+            "Missing engineer was not explained for the incompatible set.");
         modes.Select(0);
         modes.EmitSignal(OptionButton.SignalName.ItemSelected, 0);
-        CheckSkirmish(!option.Disabled, "AI was not offered for the selected map and supply start.");
+        CheckSkirmish(!option.Disabled && !hint.Visible, "AI was not offered for the compatible set.");
+        CheckSkirmish(setup.Options.TickRate == _manifest.Settings.Simulation.TickRate, "Local menu ignored the configured tick rate.");
         option.ButtonPressed = true;
+        if (_aiProfileId is null && _setupMaps.ContainsKey("open-sea"))
+        {
+            var maps = (OptionButton)setup.FindChild("Maps", owned: false);
+            int land = maps.Selected;
+            int sea = Array.IndexOf(_setupMaps.Keys.ToArray(), "open-sea");
+            maps.Select(sea);
+            maps.EmitSignal(OptionButton.SignalName.ItemSelected, sea);
+            CheckSkirmish(!option.Disabled && PrepareLocal(setup.Options).Recipe.Seats[1].Bot is
+                { ProfileId: "naval-skirmish", Start.NavalRoute: not null }, "Switching maps lost the naval profile.");
+            maps.Select(land);
+            maps.EmitSignal(OptionButton.SignalName.ItemSelected, land);
+        }
         // Exchange physical starts while keeping the human as player 1.
         var starts = (GridContainer)setup.FindChild("Players", owned: false);
         var blue = (OptionButton)starts.FindChild("Start1", owned: false);
@@ -43,7 +58,9 @@ public partial class Sandbox
         {
             CheckSkirmish(session.IsPaused && frame.Tick == 0 && session.GetCommandLog().Length == 0 &&
                 _opponent?.Diagnostics == "start", "AI planned while the match was paused at tick zero.");
-            CheckSkirmish(_opponentProfile?.Id == (_aiProfileId ?? _manifest!.Settings.Match.AiProfile), "The selected AI profile was not loaded.");
+            CheckSkirmish(_localMatch?.Recipe.Seats[1].Bot?.ProfileId == (_aiProfileId ?? _manifest.Settings.Match.AiProfileFor(_setupMaps[_mapMatch!.Map.Id].Path)), "The selected AI profile was not loaded.");
+            CheckSkirmish(_localMatch!.Recipe.TickRate == _manifest.Settings.Simulation.TickRate &&
+                _localMatch.Recipe.StartSetId == _configuredOptions!.Mode, "Menu choices were lost in the recipe.");
             var yards = frame.Poses.ToArray().Where(p => _catalog!.Units[p.UnitType].Id == "supply-center").ToArray();
             var own = yards.Single(p => p.Presentation.Owner == 1);
             var enemy = yards.Single(p => p.Presentation.Owner == 2);
@@ -85,7 +102,7 @@ public partial class Sandbox
 
         if (frame.Tick < verificationTicks) return;
         CheckSkirmish(frame.Tick == verificationTicks && session.IsPaused, "AI advanced past the requested paused steps.");
-        var botStart = _mapMatch!.Map.StartPosition(_opponentStarts![1]);
+        var botStart = _localMatch!.Recipe.Seats[1].Bot!.Start.Center;
         var bot = frame.Poses.ToArray().Where(p => p.Presentation.Owner == 2).ToArray();
         CheckSkirmish(bot.Any(p => Math.Abs(p.Current.X - botStart.X) <= 16384 && Math.Abs(p.Current.Y - botStart.Y) <= 16384 &&
             _catalog!.Units[p.UnitType].Id == "barracks" && !p.Construction.Active),
@@ -97,7 +114,7 @@ public partial class Sandbox
         var log = session.GetCommandLog();
         CheckSkirmish(log.Any(c => c.Issuer == 2 && c.Kind == CommandKind.PlanConstruction),
             "The bot's construction command was not journaled with its own issuer.");
-        using var replay = CreateConfiguredWorld(_mapMatch!, _configuredOptions!);
+        using var replay = _localMatch.CreateWorld(_workers);
         DiagnosticScenario.Run(replay, verificationTicks, log);
         var frames = new FrameExchange();
         frames.TryPublish(replay);
