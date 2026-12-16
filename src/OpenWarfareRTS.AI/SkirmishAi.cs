@@ -4,8 +4,16 @@ using OpenWarfareRTS.Core.Presentation;
 
 namespace OpenWarfareRTS.AI;
 
+/// <summary>One command source per player. Read the world only during Plan on its owner thread.</summary>
+/// <remarks>Return orders for this player at world.Tick + 1, numbered from one in array order. Diagnostics may be read concurrently.</remarks>
+public interface ISkirmishPlanner
+{
+    string Diagnostics { get; }
+    WorldCommand[] Plan(SimulationWorld world);
+}
+
 /// <summary>Skirmish policy for an exclusively controlled player. Call once per completed world tick.</summary>
-public sealed class SkirmishAi
+public sealed class SkirmishAi : ISkirmishPlanner
 {
     public const int PolicyVersion = 8;
 

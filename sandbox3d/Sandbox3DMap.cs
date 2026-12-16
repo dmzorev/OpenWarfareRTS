@@ -4,50 +4,28 @@ using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Godot.Authoring;
 using OpenWarfareRTS.Godot.Rendering;
 using OpenWarfareRTS.Game;
-using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Godot;
 
 internal static class Sandbox3DMap
 {
     public const string ManifestPath = "res://game.yaml";
 
-    public static ContentSource Read(string path)
-    {
-        using var file = Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Read);
-        if (file is null) throw new IOException($"Cannot open {path}: {Godot.FileAccess.GetOpenError()}");
-        return new(path, file.GetAsText());
-    }
-
-    public static GameManifest LoadManifest(string path)
-    {
-        if (!SceneMapBundle.ResourcePath(path, ".yaml"))
-            throw new ArgumentException($"Expected a project game manifest: {path}.");
-        var files = new ContentFiles(name => Read("res://" + name).Text, name =>
-        {
-            string directory = "res://" + name;
-            if (!DirAccess.DirExistsAbsolute(directory)) return null;
-            return DirAccess.GetFilesAt(directory).Concat(DirAccess.GetDirectoriesAt(directory))
-                .Select(entry => name + "/" + entry).ToArray();
-        });
-        return GameManifest.Load(files, path[6..]);
-    }
+    private static readonly GodotContent Content = new("res://");
+    public static ContentSource Read(string path) => GodotContent.Read(path);
+    public static GameManifest LoadManifest(string path) => Content.LoadManifest(path);
 
     public static GameDefinition BuildGame(GameManifest manifest) => GameBuilder.Standard("sandbox3d").Build(manifest);
 
-    public static AuthoredMap LoadInputs(GameDefinition game, GameManifest manifest, CompiledMap projection,
+    public static BaseMatchScenario LoadScenario(GameDefinition game, CompiledMap projection,
         string path, OpenRtsMap root, bool withBot)
     {
-        var settings = manifest.Settings.Match;
-        var set = projection.Map.IsSkirmish ? StartingSet.Load(manifest.Files.Read(settings.DefaultStartSet)) : null;
-        var mapPath = path.StartsWith("res://", StringComparison.Ordinal) ? path[6..] : path;
-        var inputs = game.FromCompiled(projection, set, mapPath);
-        if (!withBot) return new(game, inputs, false);
-
-        if (root is not Sandbox3DMapRoot { OpponentStart: { } start, OpponentRally: { } marker })
-            throw new ArgumentException("Set OpponentStart and OpponentRally in the map scene to play against the skirmish AI.");
-        var p = marker.GlobalPosition;
-        const int cell = WorldPosition.UnitsPerCell;
-        var rally = new WorldPosition(Mathf.RoundToInt(p.X * cell), Mathf.RoundToInt(p.Z * cell));
-        return new(game, inputs.WithDefaultBotProfile().WithRally(start.StartId, rally), true);
+        var inputs = Content.LoadMatch(game, projection, path);
+        if (withBot)
+        {
+            var scene = root as Sandbox3DMapRoot;
+            inputs = inputs.WithOpponent(scene?.OpponentStart?.StartId, scene?.OpponentRally);
+        }
+        return new(game, inputs, withBot);
     }
 
     public static TerrainSurface CreateTerrain(GameMap map, OpenRtsMap root, MeshInstance3D ground,

@@ -1,0 +1,9 @@
+version: 1
+id: watershed
+credits: 0
+units:
+  - { type: match-depot, offset: [-512, 1024], reverseQuarterTurns: 2 }
+  - { type: match-mine, offset: [-4608, -3584], reverseQuarterTurns: 2 }
+  - { type: match-truck, offset: [-1024, -3584] }
+  - { type: match-engineer, offset: [2048, -1024] }
+  - { type: rifleman, offset: [3584, -2560] }

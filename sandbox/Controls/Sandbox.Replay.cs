@@ -3,6 +3,7 @@ using System.IO;
 using Godot;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Game;
 using OpenWarfareRTS.Network;
 
 public partial class Sandbox
@@ -23,27 +24,31 @@ public partial class Sandbox
         return Path.Combine(directory, $"{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.journal");
     }
 
-    private void BindLocalRecording(LocalMapPlaytest receipt)
+    private void PreparePlaytest(LocalMapPlaytest receipt, CompiledMap compiled)
     {
-        var map = _mapMatch!.Map;
+        var map = compiled.Map;
         var set = receipt.ReadStartingSet(_manifest);
-        if (receipt.Slots.Length == 0) throw new ArgumentException("Для записи нужен хотя бы один активный игрок.");
+        if (_recordPlaytest && receipt.Slots.Length == 0) throw new ArgumentException("Для записи нужен хотя бы один активный игрок.");
         string[] slots = map.Slots.ToArray();
         int seatCount = receipt.Slots.Length > MatchSetupOptions.LegacySeatCount ? MapScenario.MaximumPlayers : MatchSetupOptions.LegacySeatCount;
         var seats = Enumerable.Range(0, seatCount).Select(i => i < receipt.Slots.Length
             ? new MatchSeat(SlotController.Human, Array.IndexOf(slots, receipt.Slots[i]))
             : new MatchSeat(SlotController.None, 0)).ToArray();
-        _configuredOptions = new MatchSetupOptions(map.Id, set?.Id ?? "", (int)OpenWarfareRTS.Core.Visibility.FogMode.Visible,
-            1, receipt.TickRate, seats, receipt.SpeedPerTick, Local: true).Bind(map, set);
-        _configuredOptions.RequireIdentity();
+        if (seats.Any(s => s.Start < 0)) throw new InvalidDataException("Unknown playtest start.");
+        var options = new MatchSetupOptions(map.Id, set?.Id ?? "", (int)_matchFogMode,
+            1, receipt.TickRate, seats, receipt.SpeedPerTick, _fogHoldTicks, Local: true).Bind(map, set);
+        _localMatch = _game.Prepare(_game.FromCompiled(compiled, set), MatchDocument.Request(options, map,
+            authority: _recordPlaytest ? CommandAuthority.Players : CommandAuthority.LocalSandbox)).Require();
+        _mapMatch = _localMatch.Placement;
+        if (_recordPlaytest) _configuredOptions = options;
     }
 
     private LocalReplayRecorder CreateLocalRecorder()
     {
         var options = _configuredOptions!;
         _localJournalPath = NewJournalPath();
-        return new(_localJournalPath, options.Describe(_installedCatalog.Summary.Fingerprint, _mapMatch!.Seed),
-            options.Serialize(), options.Seats.Select(seat => seat.Controller).ToArray());
+        var document = new MatchDocument(options, _localMatch!.Recipe);
+        return new(_localJournalPath, document.Describe(), document.Write(), options.Seats.Select(seat => seat.Controller).ToArray());
     }
 
     private void SaveLocalReplay()
@@ -62,29 +67,32 @@ public partial class Sandbox
         try
         {
             using var input = File.OpenRead(path); var info = StarJournal.ReadInfo(input);
-            var options = MatchSetupOptions.ReadReplay(info, _installedCatalog.Summary.Fingerprint);
-            GameMap map;
+            var document = MatchDocument.ReadReplay(info, _installedCatalog.Summary.Fingerprint);
+            var options = document.Options;
+            CompiledMap map;
             if (_replayMapPath is { } artifact)
-                replayArtifact = map = SceneMapBundle.IsPath(artifact)
-                    ? LoadSceneMap(artifact, _installedCatalog) : GameMap.Load(ReadMapSource(artifact), _installedCatalog);
-            else if (_setupMaps.TryGetValue(options.Map, out var installed)) map = installed.Projection.Map;
+            {
+                map = SceneMapBundle.IsPath(artifact)
+                    ? LoadSceneProjection(artifact, _installedCatalog) : MapCompiler.Load(ReadMapSource(artifact), _installedCatalog);
+                replayArtifact = map.Map;
+            }
+            else if (_setupMaps.TryGetValue(options.Map, out var installed)) map = installed.Projection;
             else
                 throw new InvalidDataException($"Не установлена версия карты '{options.Map}' с отпечатком {options.MapFingerprint}.");
             StartingSet? set = null;
             if (_replaySetPath is { } startSet) set = StartingSet.Load(ReadMapSource(startSet));
             else if (options.Mode.Length != 0 && !_setupSets.TryGetValue(options.Mode, out set))
                 throw new InvalidDataException($"Не установлена версия стартового набора '{options.Mode}' с отпечатком {options.StartingSetFingerprint}.");
-            var match = options.Prepare(map, set);
-            if (match.Seed != info.Descriptor.Seed) throw new InvalidDataException("Seed повтора не совпадает с фабрикой карты.");
-            _configuredOptions = options; _mapMatch = match;
-            _networkMode = 0; _fogViewer = 0; _constructionViewer = 0; _opponentProfile = null; _opponent = null;
+            var prepared = document.Bind(_game, _game.FromCompiled(map, set));
+            _configuredOptions = options; _mapMatch = prepared.Placement;
+            _networkMode = 0; _fogViewer = 0; _constructionViewer = 0; _opponent = null;
             _matchFogMode = (OpenWarfareRTS.Core.Visibility.FogMode)_configuredOptions.Fog;
-            _count = match.UnitCount; _paused = true; _playbackSpeed = 1;
+            _count = _mapMatch.UnitCount; _paused = true; _playbackSpeed = 1;
             _session = new SandboxSession(new ReplaySession(path, actual =>
             {
                 if (actual.Descriptor != info.Descriptor || actual.Recipe != info.Recipe || actual.InitialHash != info.InitialHash ||
                     actual.InitialState.Match != info.InitialState.Match) throw new InvalidDataException("Файл повтора изменился.");
-                return options.CreateWorld(match, _workers, restrict: true);
+                return prepared.CreateWorld(_workers);
             }));
             _matchSetup!.SetLaunching(true, "Проверка и загрузка повтора…");
         }

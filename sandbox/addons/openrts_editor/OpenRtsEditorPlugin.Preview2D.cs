@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Godot;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Game;
 
 namespace OpenWarfareRTS.Godot.Authoring;
 
@@ -17,7 +18,8 @@ public partial class OpenRtsEditorPlugin
     private OpenRtsMap2D? _map2D;
     private MapEditorPreview2D? _preview2D;
     private GameManifest? _manifest2D;
-    private UnitCatalog? _catalog2D;
+    private GameDefinition? _game2D;
+    private UnitCatalog? _catalog2D => _game2D?.Catalog;
     private ModelCatalog? _models2D;
     private MapReliefDiagnostics.Edge[] _edges2D = [];
     private readonly List<TileMapLayer> _watchedLayers = [];
@@ -65,7 +67,7 @@ public partial class OpenRtsEditorPlugin
         _preview2D = null;
         foreach (var layer in _watchedLayers) if (GodotObject.IsInstanceValid(layer)) layer.Changed -= PreviewTerrainChanged;
         _watchedLayers.Clear();
-        _map2D = null; _manifest2D = null; _catalog2D = null; _models2D = null;
+        _map2D = null; _manifest2D = null; _game2D = null; _models2D = null;
         _transforms2D.Clear(); _selectedPreviewStarts = null; _focusedCell = null; _edges2D = [];
     }
 
@@ -127,7 +129,7 @@ public partial class OpenRtsEditorPlugin
             if (_manifest2D is null)
             {
                 var manifest = GameManifest.Load(ProjectFile(root.ContentManifest, ".yaml"));
-                _catalog2D = manifest.LoadUnits();
+                _game2D = GameBuilder.Standard("editor").Build(manifest);
                 _models2D = manifest.LoadModels();
                 _manifest2D = manifest;
                 FillPreviewStartSets(manifest);
@@ -164,7 +166,7 @@ public partial class OpenRtsEditorPlugin
             _preview2D.Apply(source, grid, effective, _models2D!, set, _selectedPreviewStarts);
             var compiled = MapCompiler.Compile(source, _catalog2D);
             if (set is not null && _selectedPreviewStarts is { Count: > 0 } starts)
-                LocalMapPlaytest.Validate(compiled, _manifest2D, starts.Order(StringComparer.Ordinal).ToArray(), setPath);
+                LocalMapPlaytest.Validate(compiled, _game2D!, _manifest2D, starts.Order(StringComparer.Ordinal).ToArray(), setPath);
             else ValidateObjects(compiled, _catalog2D, default);
         }
         catch (Exception error)

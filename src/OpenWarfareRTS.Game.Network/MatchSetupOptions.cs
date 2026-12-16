@@ -7,10 +7,12 @@ using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Visibility;
 using OpenWarfareRTS.Network;
-using OpenWarfareRTS.Samples;
+
+namespace OpenWarfareRTS.Game.Networking;
 
 public sealed record MatchSeat(SlotController Controller, int Start, uint Team = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Color = 0)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Color = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FactionId = null)
 {
     public const int ColorCount = 16;
     public const int RandomColor = 255;
@@ -36,10 +38,10 @@ public sealed record MatchSetupOptions(string Map, string Mode, int Fog, int Del
     private const string MapIdentityRules = "openrts-lobby-v4";
     public const int LegacySeatCount = 4;
 
-    // Frozen for v2–v5 journals and network peers. Offline setup uses GameDefinition.Prepare.
+    // Only the legacy v2–v5 journal adapter requires this particular starting set.
     public static bool SupportsLegacyAi(StartingSet? set) => set?.Id == "supply";
 
-    public static bool SupportsSeatCount(int count) => count is LegacySeatCount or MapScenario.MaximumPlayers;
+    public static bool SupportsSeatCount(int count) => count is LegacySeatCount or GameDefinition.MaximumPlayers;
 
     public MatchSetupOptions Bind(GameMap map, StartingSet? set) => this with
     {
@@ -81,7 +83,7 @@ public sealed record MatchSetupOptions(string Map, string Mode, int Fog, int Del
     public string[] PlayerSlots(GameMap map) =>
         Seats.Take(map.Slots.Count).Select(s => map.Slots[s.Start]).ToArray();
 
-    public MapMatch Prepare(GameMap map, StartingSet? set)
+    public void ValidateMap(GameMap map, StartingSet? set, bool legacy)
     {
         if (map.Id != Map || MapFingerprint is not null && map.GameplayFingerprint != MapFingerprint)
             throw new InvalidDataException($"Не установлена версия карты '{Map}' с отпечатком {MapFingerprint}.");
@@ -92,30 +94,36 @@ public sealed record MatchSetupOptions(string Map, string Mode, int Fog, int Del
         int capacity = Math.Min(map.Slots.Count, Seats.Length);
         if (Seats.Take(capacity).Any(seat => seat.Start >= map.Slots.Count) ||
             Seats.Skip(capacity).Any(seat => seat.Controller != SlotController.None) ||
-            (Local || !SupportsLegacyAi(set)) && Seats.Any(seat => seat.Controller == SlotController.Ai))
+            (Local || legacy && !SupportsLegacyAi(set)) && Seats.Any(seat => seat.Controller == SlotController.Ai))
             throw new ArgumentException("Недоступные места или ИИ для этой карты/режима.");
-        string[] slots = PlayerSlots(map);
-        return MapScenario.Prepare(map, set, slots, Seats.Take(slots.Length).Select(s => s.Controller != SlotController.None).ToArray());
     }
 
-    public SimulationWorld CreateWorld(MapMatch map, int workers, bool restrict)
+    public MatchSetupOptions? WithPlayerChoice(uint player, LobbyChoice choice, GameMap map, LobbySettings lobby)
     {
-        var fog = (FogMode)Fog;
-        var world = map.CreateWorld(new GameplayMechanics
+        int count = Math.Min(map.Slots.Count, Seats.Length);
+        if (Map != map.Id || player == 0 || player > count || Seats[player - 1].Controller != SlotController.Human)
+            return null;
+        int row = (int)player - 1;
+        var seats = (MatchSeat[])Seats.Clone();
+        var seat = seats[row];
+        switch (choice.Field)
         {
-            ColoredRadar = ColoredRadar, RadarStyle = RadarStyle ?? ContactDisplayStyle.BuildingModels,
-            FogCellSize = fog == FogMode.Visible ? null : 1024, FogMode = fog, FogVisibilityHoldTicks = FogHoldTicks
-        }, speedPerTick: SpeedPerTick, workers: workers, restrictPlayerCommands: restrict, tickRate: TickRate);
-        try
-        {
-            world.SetInitialTeams(Seats.Select((s, i) => (s, i)).Where(p => p.s.Controller != SlotController.None)
-                .ToDictionary(p => (uint)p.i + 1, p => p.s.Team));
-            return world;
+            case LobbyField.Color: return WithPlayerColor(player, choice.Value);
+            case LobbyField.Team when choice.Value is >= 0 and <= GameDefinition.MaximumPlayers:
+                seats[row] = seat with { Team = (uint)choice.Value };
+                break;
+            case LobbyField.Faction when lobby.Factions.Any(f => f.Id == choice.FactionId):
+                seats[row] = seat with { FactionId = choice.FactionId };
+                break;
+            case LobbyField.Start when choice.Value >= 0 && choice.Value < map.Slots.Count:
+                int other = Array.FindIndex(seats, 0, count, s => s.Start == choice.Value);
+                if (other >= 0) seats[other] = seats[other] with { Start = seat.Start };
+                seats[row] = seat with { Start = choice.Value };
+                break;
+            default: return null;
         }
-        catch { world.Dispose(); throw; }
+        return seats[row] == seat ? null : this with { Seats = seats };
     }
-    public System.Collections.Generic.IReadOnlySet<uint> Opponents(uint player) => Seats.Select((s, i) => (s, i)).Where(p => p.s.Controller != SlotController.None && p.i + 1 != player &&
-        (Seats[player - 1].Team == 0 || Seats[player - 1].Team != p.s.Team)).Select(p => (uint)p.i + 1).ToHashSet();
 
     public MatchSetupOptions? WithPlayerColor(uint player, int color)
     {
@@ -148,13 +156,18 @@ public sealed record MatchSetupOptions(string Map, string Mode, int Fog, int Del
     public static MatchSetupOptions Parse(string data)
     {
         var options = JsonSerializer.Deserialize<MatchSetupOptions>(data) ?? throw new ArgumentException("Нет настроек матча.");
+        return Validate(options);
+    }
+
+    public static MatchSetupOptions Validate(MatchSetupOptions options)
+    {
         if (options.RadarStyle is { } style && !Enum.IsDefined(style) ||
             string.IsNullOrWhiteSpace(options.Map) || options.Mode is null ||
             (options.Mode.Length != 0 ? string.IsNullOrWhiteSpace(options.Mode) : !options.Local) || options.Fog is < 0 or > 2 ||
             options.Delay is < 1 or > 16 || (options.Local ? options.TickRate is < 1 or > 1000 : options.TickRate is not (15 or 25 or 40)) ||
             options.Seats is null || !SupportsSeatCount(options.Seats.Length) ||
             options.Seats.Any(s => s is null || !Enum.IsDefined(s.Controller) || s.Start is < 0 or >= MapCompiler.MaximumSlots ||
-                s.Team > MapScenario.MaximumPlayers || (s.Color == MatchSeat.RandomColor ? options.ColorSeed == 0 : s.Color is < 0 or > MatchSeat.ColorCount)) ||
+                s.Team > GameDefinition.MaximumPlayers || (s.Color == MatchSeat.RandomColor ? options.ColorSeed == 0 : s.Color is < 0 or > MatchSeat.ColorCount)) ||
             options.Seats[0].Controller != SlotController.Human || options.SpeedPerTick is < 1 or > 1024 || options.FogHoldTicks is < 0 or > 250)
             throw new ArgumentException("Неверные настройки матча.");
         for (int i = 0; i < options.Seats.Length; i++)

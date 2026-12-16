@@ -5,6 +5,7 @@ using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Presentation;
 using OpenWarfareRTS.Network;
+using OpenWarfareRTS.Game;
 using OpenWarfareRTS.Samples;
 
 internal static class ReplayChecks
@@ -112,6 +113,51 @@ internal static class ReplayChecks
             Check(colors.SequenceEqual((options with { Seats = seats.Select((seat, i) => seat with { Start = 7 - i }).ToArray() }).ResolveColors()));
             Reject(() => MatchSetupOptions.Parse((options with { ColorSeed = 0 }).Serialize()));
         });
+        test("Lobby factions survive network settings and replay binding", () =>
+        {
+            var game = GameBuilder.Standard("isometric").Build(GameManifest.Load(TestContent.Files, "isometric/game.yaml"));
+            var inputs = game.LoadDefaultMatch().WithDefaultBotProfile();
+            var options = new MatchSetupOptions(inputs.Map.Id, inputs.StartSet!.Id, 0, 3, 25,
+                [new(SlotController.Human, 0, FactionId: "standard"), new(SlotController.Ai, 1, FactionId: "classic"),
+                    new(SlotController.None, 0), new(SlotController.None, 0)]).Bind(inputs.Map, inputs.StartSet);
+            var match = game.Prepare(inputs, MatchDocument.Request(options, inputs.Map)).Require();
+            var document = new MatchDocument(options, match.Recipe);
+            var decoded = MatchDocument.Read(document.Write());
+            Check(decoded.Options.Seats.SequenceEqual(options.Seats));
+            using var live = match.CreateWorld();
+            using var replay = decoded.Bind(game, game.LoadDefaultMatch()).CreateWorld();
+            Check(live.Report() == replay.Report() && document.Describe() == decoded.Describe());
+            Reject(() => MatchDocument.Read(document.Write().Replace("classic", "standard")).Bind(game, inputs));
+        });
+        test("Lobby v6 binds the exact recipe and verifies layout, timing and initial controllers", () =>
+        {
+            var game = GameBuilder.Standard("isometric").Build(TestContent.Manifest("isometric/game.yaml"));
+            var inputs = game.LoadDefaultMatch().WithDefaultBotProfile();
+            var options = new MatchSetupOptions(inputs.Map.Id, inputs.StartSet!.Id, 2, 6, 25,
+                [new(SlotController.Human, 1, Color: 7), new(SlotController.Ai, 0), new(SlotController.None, 0), new(SlotController.None, 0)])
+                .Bind(inputs.Map, inputs.StartSet);
+            var match = game.Prepare(inputs, MatchDocument.Request(options, inputs.Map)).Require();
+            var document = new MatchDocument(options, match.Recipe);
+            var state = new MatchState(Guid.NewGuid(), 1, 0, MatchPhase.Playing,
+                options.Seats.Select((s, i) => new MatchSlot((uint)i + 1, s.Controller, true, true)).ToArray(), "start");
+            var info = new ReplayInfo(document.Describe(), document.Write(), "", state);
+            var read = MatchDocument.ReadReplay(info, game.ContentFingerprint);
+            using var a = match.CreateWorld();
+            using var b = read.Bind(game, game.LoadDefaultMatch()).CreateWorld();
+            Check(a.Report() == b.Report() && read.Recipe!.Seats[1].Bot != null && read.Options.Seats.SequenceEqual(options.Seats));
+            Reject(() => MatchDocument.ReadReplay(info with { Recipe = info.Recipe.Replace("[1,7]", "[1,8]") }, game.ContentFingerprint));
+            Reject(() => MatchDocument.ReadReplay(info with { Descriptor = info.Descriptor with { InputDelay = 5 } }, game.ContentFingerprint));
+            Reject(() => MatchDocument.Read(info.Recipe.Replace("[1,7]", "[0,7]")).Bind(game, inputs));
+            Reject(() => MatchDocument.Read(info.Recipe.Replace("players", "local")));
+            Reject(() => MatchDocument.Read(info.Recipe + " "));
+            Reject(() => MatchDocument.Read(new string(' ', MatchRecipe.MaximumBytes + 1)));
+            var wrong = new MatchState(state.Match, 1, 0, MatchPhase.Playing,
+                state.Slots.Select(s => s.Player == 2 ? s with { Controller = SlotController.Human } : s), "start");
+            Reject(() => MatchDocument.ReadReplay(info with { InitialState = wrong }, game.ContentFingerprint));
+            var color = document with { Options = options.WithPlayerColor(1, 8)! };
+            Check(color.Describe().ScenarioHash != document.Describe().ScenarioHash &&
+                MatchDocument.Read(color.Write()).Recipe!.Digest == match.Recipe.Digest);
+        });
         test("B6 gameplay recipe binds a compiled map, starting set and committed local playtest", () =>
         {
             var terrain = LocomotionCatalog.Load([new("terrain.yaml", """
@@ -173,7 +219,7 @@ internal static class ReplayChecks
                 using var complete = File.OpenRead(journal);
                 Check(StarJournal.Replay(complete, info =>
                 {
-                    var replayOptions = MatchSetupOptions.ReadReplay(info, catalog.Summary.Fingerprint);
+                    var replayOptions = MatchDocument.ReadReplay(info, catalog.Summary.Fingerprint).Options;
                     Check(replayOptions.Seats[0].ColorFor(0) == 15, "The replay lost the player's color.");
                     return replayOptions.CreateWorld(options.Prepare(restyled.Map, set), 2, restrict: true);
                 }) == recorded);
@@ -209,7 +255,7 @@ internal static class ReplayChecks
                     oldHistory.Position = 0;
                     Check(StarJournal.Replay(oldHistory, info =>
                     {
-                        var old = MatchSetupOptions.ReadReplay(info, catalog.Summary.Fingerprint);
+                        var old = MatchDocument.ReadReplay(info, catalog.Summary.Fingerprint).Options;
                         Check(old.Seats[0].ColorFor(0) == 1, "A replay without custom colors lost its defaults.");
                         return old.CreateWorld(old.Prepare(compiled.Map, set), 1, restrict: true);
                     }) == initial.Report());

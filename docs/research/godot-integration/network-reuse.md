@@ -32,7 +32,7 @@ Snapshot требует той же tick-zero фабрики: definitions, callb
 
 ## Существенное ограничение текущей идентификации
 
-В `Sandbox.Network` descriptor получает `ContentHash` из `catalog.Summary.Fingerprint`, а `ScenarioHash` — как SHA-256 от `MatchSetupOptions.Serialize()`. В options есть Map/Mode по именам и настройки сторон/fog/скорости, но **нет digest содержимого карты**. Initial world hash дополнительно сравнивается при старте; это существующая защита совпадения исходного мира, но имя карты не обеспечивает поиск точного артефакта старого replay. [Network bootstrap](../../../sandbox/Controls/Sandbox.Network.cs), [options](../../../sandbox/Controls/MatchSetupOptions.cs), [descriptor](../../../src/OpenWarfareRTS.Network/DirectMatch.cs).
+В `Sandbox.Network` descriptor получает `ContentHash` из `catalog.Summary.Fingerprint`, а `ScenarioHash` — как SHA-256 от `MatchSetupOptions.Serialize()`. В options есть Map/Mode по именам и настройки сторон/fog/скорости, но **нет digest содержимого карты**. Initial world hash дополнительно сравнивается при старте; это существующая защита совпадения исходного мира, но имя карты не обеспечивает поиск точного артефакта старого replay. [Network bootstrap](../../../sandbox/Controls/Sandbox.Network.cs), [options](../../../src/OpenWarfareRTS.Game.Network/MatchSetupOptions.cs), [descriptor](../../../src/OpenWarfareRTS.Network/DirectMatch.cs).
 
 Для compiled maps требуется game-owned resolver: recipe новой версии хранит map ID **и digest**, starting set identity, content/rules и значимые simulation settings. Scenario identity строится из этих данных по определённому кодированию. При недоступном digest не выбирается «новейшая карта с таким именем». Reader прежних recipe остаётся для старых файлов со своей семантикой.
 

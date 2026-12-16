@@ -51,10 +51,20 @@ public partial class Sandbox
         Choose(count, 2);
         Choose(FindOption("Modes"), 1);
         var players = (GridContainer)_matchSetup!.FindChild("Players", owned: false);
+        if (_manifest.Settings.Lobby.Factions.Length >= 2)
+        {
+            var faction = FindOption("Faction1");
+            Choose(faction, 1);
+            CheckSkirmish(_matchSetup.Options.Seats[0].FactionId == _manifest.Settings.Lobby.Factions[1].Id,
+                "The lobby did not record the selected faction.");
+        }
         var blue = (OptionButton)players.FindChild("Start1", owned: false);
         var red = (OptionButton)players.FindChild("Start2", owned: false);
-        Choose(blue, 1);
-        CheckSkirmish(red.Selected == 0, "Selecting an occupied start did not exchange slots.");
+        var preview = (MatchSetupPreview)_matchSetup.FindChild("SelectedMap", owned: false);
+        preview.Size = preview.CustomMinimumSize;
+        using var click = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = preview.StartCenter(1) };
+        preview._GuiInput(click);
+        CheckSkirmish(blue.Selected == 1 && red.Selected == 0, "Selecting an occupied start did not exchange slots.");
         ((Button)_matchSetup.FindChild("Launch", owned: false)).EmitSignal(Button.SignalName.Pressed);
         CheckSkirmish(_session is { IsPaused: true }, "The match was not prepared while the lobby was visible.");
     }
@@ -66,6 +76,7 @@ public partial class Sandbox
         CheckSkirmish(map.Id == "riverside-station" && frame.Players.Length == 4 && _mapWidth == 88 && _mapDepth == 60,
             "The selected map, dimensions or player count did not reach the match.");
         CheckSkirmish(_localMatch?.Recipe is { Authority: OpenWarfareRTS.Game.CommandAuthority.LocalSandbox } recipe &&
+            (_manifest.Settings.Lobby.Factions.Length < 2 || recipe.Seats[0].Faction?.Id == _manifest.Settings.Lobby.Factions[1].Id) &&
             recipe.TickRate == _manifest.Settings.Simulation.TickRate && recipe.Seats.All(seat => seat.Bot is null) &&
             recipe.Vision.RadarStyle == OpenWarfareRTS.Core.Visibility.ContactDisplayStyle.IdentifiedModels &&
             !HasOpponent, "The human-only recipe retained a bot or lost the selected settings.");

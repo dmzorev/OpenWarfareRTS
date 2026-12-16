@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Game;
+using OpenWarfareRTS.Samples;
 using System.Net;
 using System.Net.Sockets;
 using OpenWarfareRTS.Core;
@@ -43,7 +46,7 @@ internal static class StarChecks
             using var world = World(); world.RestrictCommandsToPlayers();
             Send(Wire.Pack(w => { w.Write(StarProtocol.Hello); w.Write(protocol); w.Write(player); w.Write(4);
                 Wire.Text(w, Wire.Hash(DirectMatch.Descriptor(Descriptor))); Wire.Text(w, world.Report().StateHash);
-                Wire.Text(w, Descriptor.Rules); Wire.Text(w, Descriptor.ContentHash); w.Write(false); w.Write((ushort)0); }));
+                Wire.Text(w, Descriptor.Rules); Wire.Text(w, Descriptor.ContentHash); w.Write(false); w.Write((ushort)0); Wire.Text(w, ""); }));
         }
         internal void Send(byte[] frame) => Wire.Send(_tls, frame, default).GetAwaiter().GetResult();
         internal void OversizedFrame() => _tls.Write(new byte[] { 1, 0, 4, 0 });
@@ -123,7 +126,7 @@ internal static class StarChecks
             Wait(() => match.Host.Status.StartsWith("Подключение отклонено", StringComparison.Ordinal), match.Host);
             Check(!match.Host.State.Slots[2].Connected && match.Host.State.Phase == MatchPhase.Lobby && !match.Host.Completion.IsCompleted);
         });
-        foreach (string violation in new[] { "spectator control", "guest control", "chat spoof", "invalid UTF8", "frame quota", "chat rate", "sequence gap" })
+        foreach (string violation in new[] { "spectator control", "guest control", "chat spoof", "name spoof", "invalid UTF8", "frame quota", "chat rate", "sequence gap" })
             test("NET3 isolates peer protocol violation: " + violation, () => {
                 using var match = new Match(); var host = match.Host; var two = match.Join(2);
                 bool spectator = violation is not ("guest control" or "sequence gap");
@@ -141,6 +144,7 @@ internal static class StarChecks
                 {
                     case "spectator control": raw.Send(StarProtocol.RequestFrame(StarProtocol.Operation.Ready, host.State.Revision)); break;
                     case "guest control": raw.Send(StarProtocol.RequestFrame(StarProtocol.Operation.Stop, host.State.Revision)); break;
+                    case "name spoof": raw.Send(StarProtocol.ChatFrame(0, "hello", "Host")); break;
                     case "chat spoof": raw.Send(StarProtocol.ChatFrame(2, "spoof")); break;
                     case "invalid UTF8": raw.Send(Wire.Pack(w => { w.Write(StarProtocol.Chat); w.Write(0u); w.Write((ushort)1); w.Write((byte)255); })); break;
                     case "frame quota": raw.OversizedFrame(); break;
@@ -351,14 +355,22 @@ internal static class StarChecks
             foreach (var session in match.Sessions) { Check(session.Completion.Result == host.Completion.Result); match.Replay(session); }
             Check(File.ReadAllBytes(host.JournalPath).AsSpan().SequenceEqual(File.ReadAllBytes(three.JournalPath)));
         });
-        test("Lobby synchronizes guest colors, ready state and the recipe through reconnect", () => {
+        test("Player names are single-line, bounded and support non-Latin characters", () => {
+            Check(PlayerNames.Clean("  Звезда\n\u202e✨  ") == "Звезда✨");
+            Check(PlayerNames.Clean(new string('я', 100)).Length == PlayerNames.Limit);
+            Check(PlayerNames.Label(2, PlayerNames.Clean("  ")) == "Игрок 2");
+            Check(PlayerNames.Label(0, "") == "Зритель");
+        });
+        test("Lobby synchronizes guest seat choices, ready state and the recipe through reconnect", () => {
             string directory = Path.Combine(Path.GetTempPath(), "openrts-lobby-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
             int port = Port();
             MatchSetupOptions Setup(string map) => new(map, "supply", 2, 1, 25,
                 [new(SlotController.Human, 0), new(SlotController.Human, 1), new(SlotController.Ai, 2), new(SlotController.None, 3)], ColorSeed: 42);
+            var game = GameBuilder.Standard("isometric").Build(GameManifest.Load(TestContent.Files, "isometric/game.yaml"));
+            var map = game.LoadDefaultMatch().Map;
             var options = Setup("host");
             string initial = options.Serialize();
-            var revised = options with { Map = "host-revised", Seats = [options.Seats[0] with { Start = 1 }, options.Seats[1] with { Start = 0 }, options.Seats[2], options.Seats[3]] };
+            var revised = options with { Map = map.Id, Seats = [options.Seats[0] with { Start = 1 }, options.Seats[1] with { Start = 0 }, options.Seats[2], options.Seats[3]] };
             string updated = revised.Serialize(), randomized = revised.WithPlayerColor(2, MatchSeat.RandomColor)!.Serialize(),
                 colored = revised.WithPlayerColor(2, 16)!.Serialize();
             string guestDefaults = Setup("different-local-map").Serialize();
@@ -366,26 +378,48 @@ internal static class StarChecks
             (MatchDescriptor Descriptor, SimulationWorld World) Prepare(string data)
             {
                 var world = World();
-                if (MatchSetupOptions.Parse(data).Map == "host-revised") world.SetInitialTeams(new Dictionary<uint, uint> { [1] = 1, [2] = 1 });
+                if (data == "bad-candidate") return (Describe(data) with { Rules = "incompatible" }, world);
+                if (MatchSetupOptions.Parse(data).Map == map.Id) world.SetInitialTeams(new Dictionary<uint, uint> { [1] = 1, [2] = 1 });
                 return (Describe(data), world);
             }
             try
             {
                 using var host = new StarSession(true, "127.0.0.1", port, null, Describe(initial), () => World(), Path.Combine(directory, "host"),
                     playerCount: 4, aiPlayers: [3], closedPlayers: [4], planAi: (_, _) => [], lobbySettings: initial, prepareSettings: Prepare,
-                    applyLobbyColor: (data, player, color) => MatchSetupOptions.Parse(data).WithPlayerColor(player, color)?.Serialize());
+                    playerName: "  Север  ", applyLobbyChoice: (data, player, choice) => MatchSetupOptions.Parse(data).WithPlayerChoice(player, choice, map, game.Lobby)?.Serialize());
                 Wait(() => host.Status.StartsWith("Лобби", StringComparison.Ordinal), host);
                 using var guest = new StarSession(false, "127.0.0.1", port, host.Fingerprint, Describe(guestDefaults), () => World(), Path.Combine(directory, "guest"),
-                    playerCount: 4, player: 2, lobbySettings: guestDefaults, prepareSettings: Prepare);
+                    playerCount: 4, player: 2, lobbySettings: guestDefaults, prepareSettings: Prepare, playerName: "Юг");
                 using var spectator = new StarSession(false, "127.0.0.1", port, host.Fingerprint, Describe(guestDefaults), () => World(), Path.Combine(directory, "spectator"),
-                    playerCount: 4, player: 0, lobbySettings: guestDefaults, prepareSettings: Prepare);
+                    playerCount: 4, player: 0, lobbySettings: guestDefaults, prepareSettings: Prepare, playerName: "Наблюдатель");
                 Wait(() => guest.LobbySettings == initial && spectator.LobbySettings == initial && host.State.Spectators == 1, host, guest, spectator);
+                Wait(() => guest.State.Revision == host.State.Revision && spectator.State.Revision == host.State.Revision, host, guest, spectator);
+                foreach (var session in new[] { host, guest, spectator })
+                    Check(session.State.Slots[0].DisplayName == "Север" && session.State.Slots[1].DisplayName == "Юг");
+                void CheckChat(StarSession sender, string name)
+                {
+                    sender.SendChat("Тест");
+                    foreach (var receiver in new[] { host, guest, spectator })
+                    {
+                        MatchChat received = null!;
+                        Wait(() => receiver.TryReadChat(out received), host, guest, spectator);
+                        Check(received.DisplayName == name && received.Text == "Тест" && received.Player == sender.Player);
+                    }
+                }
+                CheckChat(host, "Север");
+                CheckChat(guest, "Юг");
+                CheckChat(spectator, "Наблюдатель");
+                long revision = host.State.Revision;
+                host.ConfigureLobby("bad-candidate", [SlotController.Human, SlotController.Human, SlotController.None, SlotController.None]);
+                Wait(() => host.RejectedLobbyChanges == 1, host, guest, spectator);
+                Check(host.LobbySettings == initial && host.State.Revision == revision && host.State.Slots[2].Controller == SlotController.Ai);
                 host.ConfigureLobby(updated, [SlotController.Human, SlotController.Human, SlotController.Ai, SlotController.None]);
                 Wait(() => guest.LobbySettings == updated && spectator.LobbySettings == updated && guest.State.Revision == host.State.Revision, host, guest, spectator);
                 void Reject(Action action) { try { action(); } catch (InvalidOperationException) { return; } throw new Exception("Expected role rejection"); }
                 Reject(() => guest.ConfigureLobby("foreign", [SlotController.Human, SlotController.Human, SlotController.Ai, SlotController.None]));
                 Reject(() => spectator.Ready(spectator.State.Revision)); Reject(() => spectator.Pause(true));
                 Reject(() => spectator.SelectLobbyColor(14));
+                Reject(() => spectator.SelectLobby(new(LobbyField.Team, 1)));
                 Reject(() => spectator.Submit(new(0, 0, 0, CommandKind.Stop, new(1))));
                 host.Ready(host.State.Revision); guest.Ready(guest.State.Revision);
                 Wait(() => host.State.Slots.Take(2).All(p => p.Ready), host, guest, spectator);
@@ -399,6 +433,25 @@ internal static class StarChecks
                 Wait(() => guest.LobbySettings == colored && spectator.LobbySettings == colored &&
                     host.State.Revision > oldRevision && guest.State.Revision == host.State.Revision, host, guest, spectator);
                 Check(host.LobbySettings == colored && host.State.Slots.Take(2).All(p => !p.Ready), "A color change kept Ready or altered another setting.");
+                void Select(LobbyChoice choice)
+                {
+                    var before = MatchSetupOptions.Parse(colored);
+                    colored = before.WithPlayerChoice(2, choice, map, game.Lobby)!.Serialize();
+                    guest.SelectLobby(choice);
+                    Wait(() => guest.LobbySettings == colored && spectator.LobbySettings == colored &&
+                        guest.State.Revision == host.State.Revision, host, guest, spectator);
+                }
+                Select(new(LobbyField.Faction, FactionId: "classic"));
+                host.ConfigureLobby(updated, [SlotController.Human, SlotController.Human, SlotController.Ai, SlotController.None], randomized);
+                Wait(() => host.RejectedLobbyChanges == 2, host, guest, spectator);
+                Check(host.LobbySettings == colored, "A stale host edit overwrote a guest choice.");
+                Select(new(LobbyField.Team, 2));
+                Select(new(LobbyField.Start, 1));
+                var seats = MatchSetupOptions.Parse(host.LobbySettings).Seats;
+                Check(seats[0] == options.Seats[0] && seats[1] == (options.Seats[1] with { FactionId = "classic", Team = 2, Color = 16 }));
+                guest.SelectLobby(new(LobbyField.Start, map.Slots.Count));
+                guest.SelectLobby(new(LobbyField.Faction, FactionId: "unknown"));
+                guest.SelectLobby(new(LobbyField.Team, 9));
                 guest.SelectLobbyColor(1);
                 guest.SelectLobbyColor(17);
                 host.Ready(host.State.Revision); guest.Ready(guest.State.Revision);
@@ -406,11 +459,13 @@ internal static class StarChecks
                 Check(host.LobbySettings == colored, "An occupied or invalid color replaced the guest's choice.");
                 host.Start();
                 Wait(() => Tick(spectator) >= 12 && guest.ResumeCredential is not null, host, guest, spectator);
+                CheckChat(guest, "Юг");
                 var credential = guest.ResumeCredential!; guest.Dispose();
                 Wait(() => host.State.Phase == MatchPhase.Paused && !host.State.Slots[1].Connected, host, spectator);
                 using var returned = new StarSession(false, "127.0.0.1", port, host.Fingerprint, Describe(guestDefaults), () => World(), Path.Combine(directory, "returned"),
-                    playerCount: 4, player: 2, lobbySettings: guestDefaults, prepareSettings: Prepare, resumeCredential: credential);
+                    playerCount: 4, player: 2, lobbySettings: guestDefaults, prepareSettings: Prepare, resumeCredential: credential, playerName: "Юг");
                 Wait(() => returned.ResumeCredential?.Epoch == 2 && returned.State.Revision == host.State.Revision, host, returned, spectator);
+                Check(returned.State.Slots[1].Name == "Юг" && host.State.Slots[1].Name == "Юг");
                 Check(returned.LobbySettings == colored, "Rejoin lost authoritative recipe and colors");
                 long boundary = Tick(host); host.Pause(false); Wait(() => Tick(returned) >= boundary + 8, host, returned, spectator); host.Stop();
                 Wait(() => host.Completion.IsCompleted && returned.Completion.IsCompleted && spectator.Completion.IsCompleted, host, returned, spectator);
@@ -500,7 +555,7 @@ internal static class StarChecks
                 tls.AuthenticateAsClient("openrts.local");
                 using var initial = World(); initial.RestrictCommandsToPlayers();
                 Wire.Send(tls, Wire.Pack(w => { w.Write(StarProtocol.Hello); w.Write(StarProtocol.Version); w.Write(2u); w.Write(4);
-                    Wire.Text(w, Wire.Hash(DirectMatch.Descriptor(Descriptor))); Wire.Text(w, initial.Report().StateHash); Wire.Text(w, Descriptor.Rules); Wire.Text(w, Descriptor.ContentHash); w.Write(false); w.Write((ushort)0); }), cancel.Token).GetAwaiter().GetResult();
+                    Wire.Text(w, Wire.Hash(DirectMatch.Descriptor(Descriptor))); Wire.Text(w, initial.Report().StateHash); Wire.Text(w, Descriptor.Rules); Wire.Text(w, Descriptor.ContentHash); w.Write(false); w.Write((ushort)0); Wire.Text(w, ""); }), cancel.Token).GetAwaiter().GetResult();
                 long revision = 0;
                 while (revision == 0)
                 {

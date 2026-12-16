@@ -54,34 +54,54 @@ internal readonly record struct ActorDimensions(Vector3.Axis Axis, float Cells)
 internal sealed class ActorScenes
 {
     private readonly Dictionary<(string Path, float Units), PackedScene> _prepared = [];
-    private readonly Dictionary<(ArrayMesh Mesh, float Units), ArrayMesh> _meshes = [];
+    private readonly Dictionary<string, Vector3> _sizes = [];
 
     internal PackedScene Load(string path, ActorDimensions target, out float units)
     {
-        var scene = GD.Load<PackedScene>(path) ?? throw new InvalidOperationException(path);
-        var root = scene.Instantiate<Node3D>();
+        if (_sizes.TryGetValue(path, out var size))
+        {
+            units = Scale(size);
+            return Load(path, units);
+        }
+
+        using var source = OpenSource(path);
+        var root = source.Instantiate<Node3D>();
         try
         {
-            float extent = ActorDimensions.Measure(root).Size[(int)target.Axis];
-            if (extent <= 0) throw new InvalidOperationException($"Missing {target.Axis} extent in {path}.");
-            units = target.Cells / extent;
+            _sizes[path] = size = ActorDimensions.Measure(root).Size;
+            units = Scale(size);
             return Prepare(path, root, units);
         }
         finally { root.Free(); }
+
+        float Scale(Vector3 bounds)
+        {
+            float extent = bounds[(int)target.Axis];
+            if (extent <= 0) throw new InvalidOperationException($"Missing {target.Axis} extent in {path}.");
+            return target.Cells / extent;
+        }
     }
 
     internal PackedScene Load(string path, float units)
     {
         if (_prepared.TryGetValue((path, units), out var scene)) return scene;
-        var source = GD.Load<PackedScene>(path) ?? throw new InvalidOperationException(path);
+        using var source = OpenSource(path);
         var root = source.Instantiate<Node3D>();
         try { return Prepare(path, root, units); }
         finally { root.Free(); }
     }
 
+    // The global cache can re-reference an imported subresource while its C# wrapper is
+    // being finalized (godotengine/godot#126551). Own the entire temporary import, including
+    // nested GLBs, and release the source scene on the scene thread. Only share prepared scenes.
+    private static PackedScene OpenSource(string path) =>
+        ResourceLoader.Load<PackedScene>(path, cacheMode: ResourceLoader.CacheMode.IgnoreDeep)
+        ?? throw new InvalidOperationException(path);
+
     private PackedScene Prepare(string path, Node3D root, float units)
     {
         if (_prepared.TryGetValue((path, units), out var scene)) return scene;
+        var meshes = new Dictionary<ArrayMesh, ArrayMesh>();
         // Flatten nested instances before packing so they cannot reload their original dimensions.
         root.SceneFilePath = "";
         foreach (var child in root.FindChildren("*", owned: false))
@@ -91,8 +111,8 @@ internal sealed class ActorScenes
             if (child is Node3D part) part.Position *= units;
             if (child is MeshInstance3D { Mesh: ArrayMesh mesh } instance)
             {
-                if (!_meshes.TryGetValue((mesh, units), out var result))
-                    _meshes[(mesh, units)] = result = Resize(mesh, units);
+                if (!meshes.TryGetValue(mesh, out var result))
+                    meshes[mesh] = result = Resize(mesh, units);
                 instance.Mesh = result;
                 if (instance.Skin is { } skin)
                 {

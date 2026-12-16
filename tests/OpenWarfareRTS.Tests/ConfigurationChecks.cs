@@ -91,6 +91,10 @@ internal static class ConfigurationChecks
         {
             foreach (string text in new[]
             {
+                "Lobby: {InputDelay: 0}",
+                "Lobby: {DefaultFaction: unknown}",
+                "Lobby: {DefaultFaction: a, Factions: [{Id: a, Name: A}, {Id: a, Name: B}]}",
+                "Lobby: {DefaultFaction: a, Factions: [{Id: a}]}",
                 "Simulation: {TickRate: 0}", "Simulation: {SpeedPerTick: 1025}",
                 "Simulation: {Tickrate: 25}", "Unknown: {}", "Match: {DefaultMap: ../outside.yaml}",
                 "SensorRanges: {Radar: {Owners: [Enemy]}}",

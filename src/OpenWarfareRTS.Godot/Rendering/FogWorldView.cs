@@ -4,8 +4,6 @@ using OpenWarfareRTS.Core.Visibility;
 
 namespace OpenWarfareRTS.Godot.Rendering;
 
-public enum FogDisplayStyle { Exact, Circles, Compare, Soft }
-
 internal partial class FogCircleCanvas : Node2D
 {
     internal VisionSource[] Sources = [];

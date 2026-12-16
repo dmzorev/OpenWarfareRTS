@@ -21,6 +21,7 @@ public static class AssetShowcaseScenario
         try
         {
             // The camera looks along X+Y. Keep comparable silhouettes on the same screen row.
+            AddRow(-19, 5, "classic-barracks", "classic-factory");
             AddRow(-14, 4, "civilian-community", "civilian-station", "civilian-apartments", "civilian-library",
                 "civilian-market", "civilian-house", "civilian-clinic");
             AddRow(-9, 5, "airfield", "helipad", "headquarters", "power-plant", "crane", "supply-center", "barracks", "factory");

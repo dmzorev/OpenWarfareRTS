@@ -6,25 +6,37 @@ namespace OpenWarfareRTS.Network;
 public sealed partial class StarSession
 {
     private readonly Func<string, (MatchDescriptor Descriptor, SimulationWorld World)>? _prepare;
-    private readonly Func<string, uint, int, string?>? _applyLobbyColor;
-    private readonly System.Collections.Concurrent.ConcurrentQueue<(string Data, SlotController[] Slots)> _configuration = new();
+    private readonly Func<string, uint, LobbyChoice, string?>? _applyLobbyChoice;
+    private readonly HashSet<string> _lobbyContentHashes;
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(string Data, SlotController[] Slots, string Expected)> _configuration = new();
     private string _settings = "", _initialHash = "";
     private SimulationWorld? _ownedWorld;
     private MatchDescriptor _descriptor = null!;
+    private int _rejectedSettings;
+    public int RejectedLobbyChanges => Volatile.Read(ref _rejectedSettings);
+    private void RejectSettings(string message)
+    {
+        Volatile.Write(ref _status, message);
+        Interlocked.Increment(ref _rejectedSettings);
+    }
+
     public string LobbySettings => Volatile.Read(ref _settings);
 
-    public void SelectLobbyColor(int color)
+    public void SelectLobbyColor(int color) => SelectLobby(new(LobbyField.Color, color));
+
+    public void SelectLobby(LobbyChoice choice)
     {
         RequirePlayer();
         var state = State;
         if (_prepare is null || state.Match == Guid.Empty || state.Phase != MatchPhase.Lobby)
-            throw new InvalidOperationException("Выбор цвета доступен в лобби.");
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(color);
-        Enqueue(StarProtocol.RequestFrame(StarProtocol.Operation.LobbyColor, state.Revision, (uint)color));
+            throw new InvalidOperationException("Изменение места доступно в лобби.");
+        if (!choice.Valid) throw new ArgumentOutOfRangeException(nameof(choice));
+        Enqueue(StarProtocol.ChoiceFrame(state.Revision, choice));
     }
 
     /// <summary>Game-owned bounded recipe. Only the host can change it, only before Start.</summary>
-    public void ConfigureLobby(string settings, IReadOnlyList<SlotController> slots)
+    /// <param name="expectedSettings">Document displayed while editing, to avoid overwriting a concurrent guest choice.</param>
+    public void ConfigureLobby(string settings, IReadOnlyList<SlotController> slots, string? expectedSettings = null)
     {
         RequireHost();
         if (State.Phase != MatchPhase.Lobby || _prepare is null) throw new InvalidOperationException("Lobby configuration is unavailable.");
@@ -32,7 +44,7 @@ public sealed partial class StarSession
         if (slots.Count != State.Slots.Count || slots[0] != SlotController.Human || slots.Any(s => !Enum.IsDefined(s)))
             throw new ArgumentException("Invalid lobby controllers.");
         if (!_configuration.IsEmpty) throw new InvalidOperationException("A configuration update is pending.");
-        _configuration.Enqueue((settings, slots.ToArray()));
+        _configuration.Enqueue((settings, slots.ToArray(), expectedSettings ?? LobbySettings));
     }
     private static void ValidateSettings(string data)
     {
@@ -57,7 +69,7 @@ public sealed partial class StarSession
         try
         {
             _ = DirectMatch.Descriptor(prepared.Descriptor);
-            if (prepared.Descriptor.Rules != Descriptor.Rules || prepared.Descriptor.ContentHash != Descriptor.ContentHash ||
+            if (prepared.Descriptor.Rules != Descriptor.Rules || !_lobbyContentHashes.Contains(prepared.Descriptor.ContentHash) ||
                 prepared.World.Tick != 0 || prepared.World.TickRate != prepared.Descriptor.TickRate)
                 throw new InvalidDataException("Lobby rules/content/world mismatch.");
             prepared.World.RestrictCommandsToPlayers();

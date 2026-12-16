@@ -1,0 +1,117 @@
+using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Orders;
+using OpenWarfareRTS.Core.Production;
+using OpenWarfareRTS.Game;
+using OpenWarfareRTS.Game.Networking;
+using OpenWarfareRTS.Network;
+
+var files = new Dictionary<string, string>
+{
+    ["game.yaml"] = """
+        Version: 1
+        Title: Path
+        Rules: [units.yaml]
+        Terrain: [terrain.yaml]
+        Settings: [settings.yaml]
+        Mechanics: [clock.yaml]
+        """,
+    ["clock.yaml"] = "clock: {Counter: {Increment: 3}}",
+    ["settings.yaml"] = "Match: {DefaultMap: field.yaml, DefaultStartSet: start.yaml}",
+    ["terrain.yaml"] = """
+        grass: {Terrain: {Default: true}}
+        wheels: {Locomotor: {Terrain: {grass: {}}}}
+        """,
+    ["units.yaml"] = "rover: {Health: {HP: 100}, Body: {Radius: 256}, Movement: {Locomotor: wheels}, Signal: {Increment: 2}}",
+    ["start.yaml"] = """
+        version: 1
+        id: survey
+        credits: 0
+        units: [{type: rover, offset: [0, 0]}]
+        """,
+    ["field.yaml"] = """
+        version: 1
+        id: field
+        kind: skirmish
+        size: [8, 4]
+        cellSize: 1024
+        terrain:
+          palette: { G: grass }
+          rows: [GGGGGGGG, GGGGGGGG, GGGGGGGG, GGGGGGGG]
+        starts: [{id: west, position: [1536, 1536]}, {id: east, position: [6656, 2560]}]
+        objects: []
+        """
+};
+GameDefinition Build() => GameBuilder.Standard("path").AddModule(new PowerModule()).Build(GameManifest.Load(new ContentFiles(path => files[path], _ => null)));
+var game = Build();
+var inputs = game.LoadDefaultMatch();
+var options = new MatchSetupOptions(inputs.Map.Id, inputs.StartSet!.Id, 2, 1, 25,
+    [new(SlotController.Human, 0), new(SlotController.Human, 1), new(SlotController.None, 0), new(SlotController.None, 0)],
+    Local: true).Bind(inputs.Map, inputs.StartSet);
+var match = game.Prepare(inputs, MatchDocument.Request(options, inputs.Map)).Require();
+if (match.Recipe.Version != 2 || !match.Recipe.Rules.Select(r => r.Operation).SequenceEqual(["production.wrap", "traits", "mechanics"]))
+    throw new InvalidDataException("The external rule was not recorded.");
+var document = new MatchDocument(options, match.Recipe);
+using var recorder = new LocalReplayRecorder("match.journal", document.Describe(), document.Write(),
+    options.Seats.Select(s => s.Controller).ToArray());
+using var session = new SimulationSession(() => match.CreateWorld(), startPaused: true,
+    validateTurn: recorder.ValidateTurn, observeTick: recorder.ObserveTick);
+session.Submit(CommandKind.Move, new(4608, 1536), new(1));
+for (int i = 0; i < 8; i++) session.StepOnce();
+if (!SpinWait.SpinUntil(() =>
+    {
+        using var frame = session.Frames.AcquireLatest();
+        return frame?.Tick == 8 || session.Completion.IsCompleted;
+    }, TimeSpan.FromSeconds(10))) throw new TimeoutException();
+if (session.Completion.IsCompleted) await session.Completion;
+var recorded = recorder.Complete();
+var fresh = Build();
+using var journal = File.OpenRead("match.journal");
+var replay = StarJournal.Replay(journal, info =>
+    MatchDocument.ReadReplay(info, fresh.ContentFingerprint).Bind(fresh, fresh.LoadDefaultMatch()).CreateWorld());
+if (replay != recorded || replay.Tick != 8 || session.GetCommandLog().Length != 1)
+    throw new InvalidDataException("Local match and replay diverged.");
+Console.WriteLine($"PASS isolated package match and replay {replay.StateHash}");
+
+internal sealed class PowerModule : IGameModule
+{
+    public string Id => "example.power";
+    public int RulesVersion => 1;
+    public void Register(GameRegistration game)
+    {
+        game.DecorateProductionRate(rate => rate with { LowPower = ProductionRate.Paused });
+        game.AddUnitTrait<CounterOptions>("Signal", static (_, options) => () => new Signal(options.Increment),
+            GameplayPhase.AfterMovement, requires: ["Movement"]);
+        game.AddMechanic<CounterOptions>("Counter", GameplayPhase.AfterMovement | GameplayPhase.EndOfTick,
+            static (context, options) => new Counter(options.Increment,
+                context.Placement.InitialActors.First().Actor));
+    }
+
+    private sealed class CounterOptions
+    {
+        public int Increment { get; set; }
+    }
+
+    private sealed class Signal(int increment) : IUnitTrait
+    {
+        public int Value { get; private set; }
+        public void Advance(UnitActor self, GameplayTick tick) => Value += increment;
+        public void WriteState(BinaryWriter writer) => writer.Write(Value);
+        public void ReadState(BinaryReader reader) => Value = reader.ReadInt32();
+    }
+
+    private sealed class Counter(int increment, EntityId actor) : IGameMechanic
+    {
+        private int _total;
+        public void Advance(GameplayTick tick)
+        {
+            if (!tick.TryGetTrait<Signal>(actor, "Signal", out var signal) || signal.Value != tick.Tick * 2)
+                throw new InvalidDataException("Unit trait did not run before the world mechanic.");
+            _total += tick.Phase == GameplayPhase.AfterMovement ? 2 : increment;
+            if (tick.Phase == GameplayPhase.EndOfTick && _total != tick.Tick * 5)
+                throw new InvalidDataException("Trait or phase was lost.");
+        }
+        public void WriteState(BinaryWriter writer) => writer.Write(_total);
+        public void ReadState(BinaryReader reader) => _total = reader.ReadInt32();
+    }
+}

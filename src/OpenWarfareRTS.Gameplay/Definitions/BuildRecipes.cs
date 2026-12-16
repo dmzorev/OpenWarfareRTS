@@ -8,8 +8,11 @@ internal sealed class BuildRecipes
     private readonly UnitDefinition[] _types;
     private readonly BuildRecipe[][] _recipes;
 
-    internal BuildRecipes(UnitDefinition[] types)
+    private readonly BuildingVariants _buildings;
+
+    internal BuildRecipes(UnitDefinition[] types, BuildingVariants? buildings = null)
     {
+        _buildings = buildings ?? BuildingVariants.Empty;
         _types = types;
         _recipes = new BuildRecipe[types.Length][];
         for (int type = 0; type < types.Length; type++)
@@ -32,6 +35,13 @@ internal sealed class BuildRecipes
     }
 
     internal BuildRecipe this[int type, int product] => _recipes[type][product];
+
+    internal BuildRecipe ForPlayer(uint player, int type, int product)
+    {
+        var recipe = this[type, product];
+        return recipe.Build.Kind == ProductionKind.PlaceBuilding
+            ? recipe with { UnitType = _buildings.Resolve(player, recipe.UnitType) } : recipe;
+    }
 
     internal int FindProduct(int type, string? id)
     {

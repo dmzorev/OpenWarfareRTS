@@ -68,6 +68,8 @@ public sealed class GameplayMechanics
     public IReadOnlyList<GameplayRegistration<ICargoTransferMode>> CargoTransfers { get; init; } = [];
     public GameplayRegistration<IConstructionMechanic>? Construction { get; init; } = BuiltInConstruction;
     public GameplayRegistration<IEndOfTickRule>? EndOfTick { get; init; }
+    public IReadOnlyList<UnitTraitFactory> UnitTraits { get; init; } = [];
+    public BuildingVariants Buildings { get; init; } = BuildingVariants.Empty;
     public ProductionRateRule? ProductionRate { get; init; }
     public IReadOnlyList<ActorTransformation> Transformations { get; init; } = [];
     /// <summary>Optional distance fields for unweighted individual routes that need a detour.</summary>
@@ -84,30 +86,73 @@ public interface IEndOfTickRule
     void WriteState(BinaryWriter writer);
 }
 
+/// <summary>Combine flags at registration. During Advance exactly one phase is active.</summary>
+[Flags]
+public enum GameplayPhase
+{
+    AfterCommands = 1,
+    AfterMovement = 2,
+    AfterCombat = 4,
+    BeforeSupply = 8,
+    AfterProduction = 16,
+    EndOfTick = 32
+}
+
+/// <summary>Opt in to additional boundaries using the existing state and snapshot slot.</summary>
+public interface IPhasedGameplayRule : IEndOfTickRule
+{
+    GameplayPhase Phases { get; }
+
+    public static void Validate(GameplayPhase phases)
+    {
+        const GameplayPhase all = GameplayPhase.AfterCommands | GameplayPhase.AfterMovement | GameplayPhase.AfterCombat |
+            GameplayPhase.BeforeSupply | GameplayPhase.AfterProduction | GameplayPhase.EndOfTick;
+        if (phases == 0 || (phases & ~all) != 0) throw new ArgumentOutOfRangeException(nameof(phases));
+    }
+}
+
 /// <summary>Access valid during the rule's Advance call.</summary>
 public readonly ref struct GameplayTick
 {
     private readonly SimulationWorld _world;
-    internal GameplayTick(SimulationWorld world) => _world = world;
+    internal GameplayTick(SimulationWorld world, GameplayPhase phase) => (_world, Phase) = (world, phase);
+    public GameplayPhase Phase { get; }
+    public bool CanSpawnOrTransform => Phase is GameplayPhase.AfterProduction or GameplayPhase.EndOfTick;
+    private SimulationWorld StructuralWorld => CanSpawnOrTransform ? _world :
+        throw new InvalidOperationException($"Spawning and transformation are unavailable during {Phase}.");
     public long Tick => _world.Tick;
     /// <summary>Finish reading before calling operations that may append events.</summary>
     public ReadOnlySpan<WorldEvent> Events => _world.Events;
+    public bool TryGetUnitType(EntityId entity, out int unitType) => _world.TryGetGameplayType(entity, out unitType);
     public bool TryGetOwner(EntityId entity, out uint owner) => _world.TryGetGameplayOwner(entity, out owner);
+    /// <summary>Use the instance only during this callback. The key includes any @suffix.</summary>
+    public bool TryGetTrait<T>(EntityId entity, string key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out T? trait)
+        where T : class, IUnitTrait => _world.TryGetTrait(entity, key, out trait);
+    public bool TryGetSupplySource(EntityId entity, out SupplySourcePose pose) => _world.TryGetSupplySource(entity, out pose);
     public void CopySupplySources(List<SupplySourcePose> destination) => _world.CopySupplySources(destination);
     public int ReplenishSupply(EntityId source, int amount) => _world.ReplenishSupply(source, amount);
     public bool TrySpawnSupplySource(int unitType, WorldPosition position, out EntityId created) =>
-        _world.TrySpawnSupplySource(unitType, position, out created);
+        StructuralWorld.TrySpawnSupplySource(unitType, position, out created);
     /// <summary>Schedules the same named transition used by player commands.</summary>
     public bool TryTransform(EntityId source, string action, WorldPosition? position = null, int quarterTurns = 0) =>
-        _world.TryStartTransformation(source, action, position, quarterTurns);
+        StructuralWorld.TryStartTransformation(source, action, position, quarterTurns);
     public bool TrySpawnAtExit(EntityId source, int unitType, int radius, out EntityId created) =>
-        _world.TrySpawnAtExit(source, unitType, radius, out created);
+        StructuralWorld.TrySpawnAtExit(source, unitType, radius, out created);
 }
 
 public sealed partial class SimulationWorld
 {
+    internal bool TryGetTrait<T>(EntityId entity, string key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out T? trait)
+        where T : class, IUnitTrait
+    {
+        trait = null;
+        return _unitTraits != null && _unitTraits.TryGet(entity, key, out trait);
+    }
+
     private void WriteMechanics(BinaryWriter writer)
     {
+        _mechanics.Buildings.Write(writer);
+        _unitTraits?.WriteIdentity(writer);
         if (_mechanics.ColoredRadar) writer.Write(-79);
         if (_mechanics.RadarStyle != ContactDisplayStyle.BuildingModels)
         {
@@ -175,6 +220,11 @@ public sealed partial class SimulationWorld
         _capture?.WriteState(writer);
         writer.Write(_endOfTick is not null);
         _mechanics.EndOfTick?.WriteIdentity(writer);
+        if (_phaseMask != 0 && _phaseMask != GameplayPhase.EndOfTick)
+        {
+            writer.Write("phases.v1");
+            writer.Write((int)_phaseMask);
+        }
         _endOfTick?.WriteState(writer);
         if (!customTransportOrConstruction && !customNavigation) return;
 

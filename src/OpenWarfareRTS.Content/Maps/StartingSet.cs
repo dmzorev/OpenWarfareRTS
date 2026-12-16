@@ -9,6 +9,9 @@ public sealed class StartingSet
 {
     public sealed record Entry(string Type, WorldPosition Offset, Source Source)
     {
+        public int ReverseQuarterTurns { get; init; }
+        public int QuarterTurns(bool reverse) => reverse ? ReverseQuarterTurns : 0;
+
         public WorldPosition At(WorldPosition anchor, bool reverse)
         {
             int sign = reverse ? -1 : 1;
@@ -27,7 +30,9 @@ public sealed class StartingSet
         Units = Array.AsReadOnly(units);
         using var data = new MemoryStream();
         using var writer = new BinaryWriter(data, Encoding.UTF8, leaveOpen: true);
-        writer.Write(1);
+        // Preserve the fingerprint of every existing set without a reverse rotation.
+        bool rotated = units.Any(entry => entry.ReverseQuarterTurns != 0);
+        writer.Write(rotated ? 2 : 1);
         writer.Write(id);
         writer.Write(credits);
         writer.Write(units.Length);
@@ -36,6 +41,7 @@ public sealed class StartingSet
             writer.Write(entry.Type);
             writer.Write(entry.Offset.X);
             writer.Write(entry.Offset.Y);
+            if (rotated) writer.Write(entry.ReverseQuarterTurns);
         }
         writer.Flush();
         Fingerprint = Convert.ToHexString(SHA256.HashData(data.GetBuffer().AsSpan(0, (int)data.Length)));
@@ -55,11 +61,15 @@ public sealed class StartingSet
         return new(id, credits, units.Select((node, i) =>
         {
             string path = $"units[{i}]";
-            var entry = yaml.Fields(node, path, "type", "offset");
+            var entry = yaml.Fields(node, path, "type", "offset", "reverseQuarterTurns");
             string type = yaml.Text(yaml.Required(entry, "type", node, path), path + ".type");
             var offset = yaml.Pair(yaml.Required(entry, "offset", node, path), path + ".offset",
                 -WorldPosition.MaximumExtent, WorldPosition.MaximumExtent);
-            return new Entry(type, offset, yaml.Location(node));
+            return new Entry(type, offset, yaml.Location(node))
+            {
+                ReverseQuarterTurns = entry.TryGetValue("reverseQuarterTurns", out var turns)
+                    ? (int)yaml.Integer(turns, path + ".reverseQuarterTurns", 0, 3) : 0
+            };
         }).ToArray());
     }
 }

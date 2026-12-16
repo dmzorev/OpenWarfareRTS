@@ -51,7 +51,7 @@ internal sealed class RiggerBeams(Node3D root, bool sprites = false)
     internal void Clear() => _batch?.Clear();
     internal void Publish() => _batch?.Publish();
 
-    internal void Draw(RiggerWork work, Vector3 start, Vector3 target, float scale)
+    internal void Draw(RiggerWork work, Vector3 start, Vector3 target, float scale, bool exactTarget = false)
     {
         if (_batch is null)
         {
@@ -66,7 +66,8 @@ internal sealed class RiggerBeams(Node3D root, bool sprites = false)
         bool scan = work.Clip == "Scan";
         Color color = work.Clip == "Weld" ? new(1, .53f, .14f) : new(.15f, .91f, 1);
         var side = (target - start).Cross(Vector3.Up).Normalized() * scale;
-        var end = target + Vector3.Up * (.47f * scale) + side * (.24f * MathF.Sin((float)work.Phase * MathF.Tau * 2));
+        var end = exactTarget ? target :
+            target + Vector3.Up * (.47f * scale) + side * (.24f * MathF.Sin((float)work.Phase * MathF.Tau * 2));
         Segment(start, end, scan ? .013f : .033f);
         if (scan)
         {

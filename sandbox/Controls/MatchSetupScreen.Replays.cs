@@ -31,7 +31,7 @@ public sealed partial class MatchSetupScreen
                 if (file.Length > 64 * 1024 * 1024) throw new InvalidDataException("Превышен лимит размера.");
                 using var input = file.OpenRead(); var info = StarJournal.ReadInfo(input);
                 if (info.Recipe.Length == 0) throw new InvalidDataException("Нет параметров исходного сценария.");
-                var options = MatchSetupOptions.Parse(info.Recipe);
+                var options = MatchDocument.ReadReplay(info, info.Descriptor.ContentHash).Options;
                 title = _mapChoices.FirstOrDefault(m => m.Map.Id == options.Map).Title ?? options.Map;
                 detail = $"{file.LastWriteTime:dd.MM.yyyy HH:mm} · {info.Descriptor.TickRate} Гц · {info.InitialState.Slots.Count(s => s.Controller != SlotController.None)} стороны";
             }

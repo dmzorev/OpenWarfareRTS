@@ -62,6 +62,7 @@ Test("Invalid concrete and abstract definitions fail before use", () =>
 });
 ConfigurationChecks.Run(Test);
 GameCompositionChecks.Run(Test);
+GameModuleChecks.Run(Test);
 LocalMatchChecks.Run(Test);
 FogChecks.Run(Test);
 SensorChecks.Run(Test);

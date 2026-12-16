@@ -70,7 +70,7 @@ public partial class Sandbox3D
             journal.Any(c => c is { Issuer: bot, Kind: CommandKind.EnqueueTask, Action: "infantry" }),
             "The bot overrode automatic hauling or failed to issue its construction and troop commands.");
 
-        using var replay = _baseMatch!.CreateWorld();
+        using var replay = _preparedMatch!.CreateWorld();
         DiagnosticScenario.Run(replay, verificationTicks, journal);
         var frames = new FrameExchange();
         frames.TryPublish(replay);

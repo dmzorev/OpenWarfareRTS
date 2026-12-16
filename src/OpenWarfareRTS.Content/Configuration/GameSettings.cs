@@ -34,17 +34,19 @@ public sealed class MatchChoice
 /// <summary>Prepared settings. Runtime worlds receive typed values and never read YAML.</summary>
 public sealed record GameSettings(SimulationSettings Simulation, MatchSettings Match)
 {
+    public LobbySettings Lobby { get; init; } = new();
     public SensorRangeSettings SensorRanges { get; init; } = new();
     public PresentationSettings Presentation { get; init; } = new();
     public static GameSettings Load(IEnumerable<ContentSource> sources)
     {
         var definitions = DefinitionSet.Load(sources);
         foreach (var (id, node) in definitions.All)
-            if (id is not ("Simulation" or "Match" or "SensorRanges" or "Presentation"))
-                throw node.Error(id, "Unknown settings section. Expected Simulation, Match, SensorRanges or Presentation.");
+            if (id is not ("Simulation" or "Match" or "SensorRanges" or "Presentation" or "Lobby"))
+                throw node.Error(id, "Unknown settings section. Expected Simulation, Match, Lobby, SensorRanges or Presentation.");
         T Read<T>(string id) where T : new() => definitions.All.TryGetValue(id, out var node) ? Options.Bind<T>(node, id) : new();
         var result = new GameSettings(Read<SimulationSettings>("Simulation"), Read<MatchSettings>("Match"))
         {
+            Lobby = Read<LobbySettings>("Lobby"),
             SensorRanges = Read<SensorRangeSettings>("SensorRanges"),
             Presentation = Read<PresentationSettings>("Presentation")
         };
@@ -61,6 +63,10 @@ public sealed record GameSettings(SimulationSettings Simulation, MatchSettings M
             if (choices.Length != 0 && !choices.Any(choice => choice.Path == defaultPath))
                 throw definitions.All["Match"].Error("Match", $"Default '{defaultPath}' must be present in its choice list.");
         }
+        var lobby = result.Lobby;
+        if (lobby.Factions.Length > 32 || lobby.Factions.DistinctBy(f => f.Id).Count() != lobby.Factions.Length ||
+            (lobby.Factions.Length == 0 ? lobby.DefaultFaction != null : !lobby.Factions.Any(f => f.Id == lobby.DefaultFaction)))
+            throw definitions.All["Lobby"].Error("Lobby.Factions", "Expected unique factions (up to 32) and a known DefaultFaction.");
         return result;
     }
 }

@@ -20,7 +20,7 @@ public sealed partial class StarSession
             if (ResumeCredential is { } credential) { byte[] data = CredentialFrame(credential); w.Write(data.Length); w.Write(data); }
             byte[] ticket = _joinGrant is null ? [] : System.Text.Encoding.UTF8.GetBytes(_joinGrant.Ticket);
             if (ticket.Length > 8192) throw new InvalidDataException("Admission ticket size limit.");
-            w.Write((ushort)ticket.Length); w.Write(ticket);
+            w.Write((ushort)ticket.Length); w.Write(ticket); Wire.Text(w, _playerName);
         }));
         var clock = Stopwatch.StartNew(); double lastSeen = 0, lastTurn = 0, finishAt = 0; long sentSequence = 0, sealedTick = -1;
         long[] sequences = new long[State.Slots.Count];

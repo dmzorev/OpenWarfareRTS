@@ -1,8 +1,60 @@
+using System.Globalization;
+using System.Text;
+
 namespace OpenWarfareRTS.Network;
+
+public static class PlayerNames
+{
+    public const int Limit = 24;
+
+    public static string Clean(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "";
+        var text = new StringBuilder();
+        int count = 0;
+        foreach (var rune in value.Trim().EnumerateRunes())
+        {
+            if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format or
+                UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator) continue;
+            text.Append(rune);
+            if (++count == Limit) break;
+        }
+        return text.ToString().Trim().Normalize();
+    }
+
+    internal static string Read(BinaryReader reader)
+    {
+        var name = Wire.Text(reader);
+        if (name != Clean(name)) throw new InvalidDataException("Invalid player name.");
+        return name;
+    }
+
+    public static string Label(uint player, string name) =>
+        name.Length != 0 ? name : player == 0 ? "Зритель" : $"Игрок {player}";
+}
+
+public enum LobbyField : byte { Color, Team, Start, Faction }
+
+/// <summary>One field of the sender's seat. Starts are zero-based, factions use stable content IDs.</summary>
+public readonly record struct LobbyChoice(LobbyField Field, int Value = 0, string? FactionId = null)
+{
+    internal bool Valid => Field switch
+    {
+        LobbyField.Faction => Value == 0 && FactionId is { Length: > 0 and <= 64 } &&
+            FactionId.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.'),
+        LobbyField.Color => Value > 0 && FactionId == null,
+        LobbyField.Team or LobbyField.Start => Value >= 0 && FactionId == null,
+        _ => false
+    };
+}
 
 public enum MatchPhase : byte { Lobby, Playing, Paused, Finished }
 public enum SlotController : byte { Human, Ai, None }
-public sealed record MatchSlot(uint Player, SlotController Controller, bool Connected, bool Ready);
+public sealed record MatchSlot(uint Player, SlotController Controller, bool Connected, bool Ready)
+{
+    public string Name { get; init; } = "";
+    public string DisplayName => PlayerNames.Label(Player, Name);
+}
 
 /// <summary>Immutable coordinator publication. Revision binds Ready to the exact lobby composition.</summary>
 public sealed class MatchState
@@ -21,11 +73,15 @@ public sealed class MatchState
     }
 }
 
-public sealed record MatchChat(uint Player, string Text);
+public sealed record MatchChat(uint Player, string Text)
+{
+    public string Name { get; init; } = "";
+    public string DisplayName => PlayerNames.Label(Player, Name);
+}
 
 internal static class StarProtocol
 {
-    internal const int Version = 11;
+    internal const int Version = 13;
     internal const byte PasswordChallenge = 42, PasswordProof = 43, SeatAssigned = 44;
     internal const uint AnySeat = uint.MaxValue;
     internal const byte Waiting = 39, Pong = 41;
@@ -55,12 +111,15 @@ internal static class StarProtocol
     internal const byte Settings = 30, SettingsAck = 31;
     internal const byte State = 20, Hello = 21, Request = 22, Chat = 23, Turn = 24,
         Hash = 25, Finish = 26, Ack = 27, Complete = 28, Ping = 29;
-    internal enum Operation : byte { Ready, Start, Pause, Leave, Ai, Stop, LobbyColor }
+    internal enum Operation : byte { Ready, Start, Pause, Leave, Ai, Stop, LobbyChoice }
     internal static byte[] WriteState(MatchState s) => Wire.Pack(w => {
         w.Write(State); w.Write(s.Match.ToByteArray()); w.Write(s.Revision); w.Write(s.Tick); w.Write((byte)s.Phase);
         w.Write((byte)s.Slots.Count);
         foreach (var p in s.Slots) { w.Write((byte)p.Controller); w.Write(p.Connected); w.Write(p.Ready); }
         w.Write((byte)s.Spectators); Wire.Text(w, s.Reason);
+        // Older journals end immediately after the reason.
+        if (s.Slots.Any(slot => slot.Name.Length != 0))
+            foreach (var slot in s.Slots) Wire.Text(w, slot.Name);
     });
     internal static MatchState ReadState(byte[] bytes) => Wire.Unpack(bytes, r => {
         if (r.ReadByte() != State) throw new InvalidDataException("Expected match state.");
@@ -80,16 +139,31 @@ internal static class StarProtocol
         if (slots[0].Controller != SlotController.Human || !slots[0].Connected)
             throw new InvalidDataException("Missing coordinator.");
         int spectators = r.ReadByte(); if (spectators > 8) throw new InvalidDataException("Spectator limit.");
-        return new MatchState(id, revision, tick, phase, slots, Wire.Text(r), spectators);
+        string reason = Wire.Text(r);
+        if (r.BaseStream.Position < r.BaseStream.Length)
+            for (int i = 0; i < count; i++) slots[i] = slots[i] with { Name = PlayerNames.Read(r) };
+        return new MatchState(id, revision, tick, phase, slots, reason, spectators);
     });
     internal static byte[] RequestFrame(Operation op, long revision, uint value = 0, bool enabled = false) =>
         Wire.Pack(w => { w.Write(Request); w.Write((byte)op); w.Write(revision); w.Write(value); w.Write(enabled); });
-    internal static (Operation Op, long Revision, uint Value, bool Enabled) ReadRequest(byte[] bytes) => Wire.Unpack(bytes, r => {
+    internal static byte[] ChoiceFrame(long revision, LobbyChoice choice) => Wire.Pack(w => {
+        w.Write(Request); w.Write((byte)Operation.LobbyChoice); w.Write(revision); w.Write((uint)choice.Value);
+        w.Write(false); w.Write((byte)choice.Field);
+        if (choice.Field == LobbyField.Faction) Wire.Text(w, choice.FactionId!);
+    });
+    internal static (Operation Op, long Revision, uint Value, bool Enabled, LobbyChoice Choice) ReadRequest(byte[] bytes) => Wire.Unpack(bytes, r => {
         if (r.ReadByte() != Request) throw new InvalidDataException("Expected request.");
         var op = (Operation)r.ReadByte(); long revision = r.ReadInt64(); uint value = r.ReadUInt32(); byte enabled = r.ReadByte();
-        if (!Enum.IsDefined(op) || revision < 1 || enabled > 1 || op is not (Operation.Ai or Operation.LobbyColor) && value != 0 ||
+        if (!Enum.IsDefined(op) || revision < 1 || enabled > 1 || op is not (Operation.Ai or Operation.LobbyChoice) && value != 0 ||
             op is not (Operation.Ai or Operation.Pause) && enabled != 0) throw new InvalidDataException("Invalid request.");
-        return (op, revision, value, enabled != 0);
+        LobbyChoice choice = default;
+        if (op == Operation.LobbyChoice)
+        {
+            var field = (LobbyField)r.ReadByte();
+            choice = new(field, (int)value, field == LobbyField.Faction ? Wire.Text(r) : null);
+            if (!choice.Valid) throw new InvalidDataException("Invalid lobby choice.");
+        }
+        return (op, revision, value, enabled != 0, choice);
     });
     internal static byte[] Check(byte kind, long tick, string hash) => Wire.Pack(w => { w.Write(kind); w.Write(tick); Wire.Text(w, hash); });
     internal static (long Tick, string Hash) ReadCheck(byte[] frame, byte kind) => Wire.Unpack(frame, r => {
@@ -104,14 +178,15 @@ internal static class StarProtocol
             throw new InvalidDataException("Turn/control order mismatch.");
         return tick;
     });
-    internal static byte[] ChatFrame(uint player, string text) => Wire.Pack(w => {
-        if (string.IsNullOrWhiteSpace(text) || System.Text.Encoding.UTF8.GetByteCount(text) > 256)
+    internal static byte[] ChatFrame(uint player, string text, string name = "") => Wire.Pack(w => {
+        if (string.IsNullOrWhiteSpace(text) || text.Any(char.IsControl) || text.Contains('\u2028') || text.Contains('\u2029') ||
+            Encoding.UTF8.GetByteCount(text) > 256)
             throw new ArgumentException("Chat accepts 1..256 UTF-8 bytes.");
-        w.Write(Chat); w.Write(player); Wire.Text(w, text);
+        w.Write(Chat); w.Write(player); Wire.Text(w, text); Wire.Text(w, name);
     });
     internal static MatchChat ReadChat(byte[] bytes) => Wire.Unpack(bytes, r => {
         if (r.ReadByte() != Chat) throw new InvalidDataException("Expected chat.");
         uint player = r.ReadUInt32(); string text = Wire.Text(r);
-        _ = ChatFrame(player, text); return new MatchChat(player, text);
+        _ = ChatFrame(player, text); return new MatchChat(player, text) { Name = PlayerNames.Read(r) };
     });
 }

@@ -12,27 +12,29 @@ namespace OpenWarfareRTS.Game;
 public sealed class MatchInputs
 {
     internal sealed record Profile(SkirmishAiProfile Definition, string Fingerprint);
-    private readonly Dictionary<string, Profile> _profiles;
+    private readonly Dictionary<(string Id, string? Faction), Profile> _profiles;
     internal IReadOnlyDictionary<string, WorldPosition> Rallies { get; }
     private readonly ContentFiles _files;
     private readonly string _aiConfig;
     private readonly string _configuredProfileId;
+    internal IReadOnlyDictionary<string, Faction> Factions { get; }
     internal CompiledMap Compiled { get; }
     public GameMap Map => Compiled.Map;
     public StartingSet? StartSet { get; }
     public string DefaultProfileId { get; }
 
-    internal MatchInputs(CompiledMap compiled, StartingSet? startSet, ContentFiles files, string config,
-        string configuredProfileId, Dictionary<string, Profile>? profiles = null, string? selectedProfileId = null,
+    internal MatchInputs(CompiledMap compiled, StartingSet? startSet, ContentFiles files, string config, IReadOnlyDictionary<string, Faction> factions,
+        string configuredProfileId, Dictionary<(string Id, string? Faction), Profile>? profiles = null, string? selectedProfileId = null,
         IReadOnlyDictionary<string, WorldPosition>? rallies = null)
     {
+        Factions = factions;
         Compiled = compiled;
         StartSet = startSet;
         _files = files;
         _aiConfig = config;
         _configuredProfileId = configuredProfileId;
         DefaultProfileId = selectedProfileId ?? configuredProfileId;
-        _profiles = profiles ?? new(StringComparer.Ordinal);
+        _profiles = profiles ?? new();
         Rallies = rallies ?? new Dictionary<string, WorldPosition>(StringComparer.Ordinal);
     }
 
@@ -41,14 +43,16 @@ public sealed class MatchInputs
     /// <summary>Bind the profile to this map's unit indices. The latest selection is the default for bots without a profile ID.</summary>
     public MatchInputs WithBotProfile(ContentSource source, string profileId)
     {
-        var definition = SkirmishAiCatalog.Load(source, Map.Catalog, profileId);
-        // Hash only the resolved profile, independent of YAML formatting and other profiles in the file.
-        string fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition)));
-        var profiles = new Dictionary<string, Profile>(_profiles, StringComparer.Ordinal)
+        var profiles = new Dictionary<(string Id, string? Faction), Profile>(_profiles);
+        Profile Compile(Faction? faction)
         {
-            [profileId] = new(definition, fingerprint)
-        };
-        return new(Compiled, StartSet, _files, _aiConfig, _configuredProfileId, profiles, profileId, Rallies);
+            var definition = SkirmishAiCatalog.Load(source, Map.Catalog, profileId, faction?.Buildings);
+            return new(definition, Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition))));
+        }
+        var standard = profiles[(profileId, null)] = Compile(null);
+        foreach (var (id, faction) in Factions)
+            profiles[(profileId, id)] = faction.Buildings.Count == 0 ? standard : Compile(faction);
+        return new(Compiled, StartSet, _files, _aiConfig, Factions, _configuredProfileId, profiles, profileId, Rallies);
     }
 
     /// <summary>Use authored rally points for a two-start land map. Every bot must then have its own start marker.</summary>
@@ -63,9 +67,9 @@ public sealed class MatchInputs
         {
             [startId] = point with { Elevation = grid.SurfaceElevationAt(point) }
         };
-        return new(Compiled, StartSet, _files, _aiConfig, _configuredProfileId, _profiles, DefaultProfileId, rallies);
+        return new(Compiled, StartSet, _files, _aiConfig, Factions, _configuredProfileId, _profiles, DefaultProfileId, rallies);
     }
 
-    internal bool TryProfile(string? id, [NotNullWhen(true)] out Profile? profile) =>
-        _profiles.TryGetValue(id ?? DefaultProfileId, out profile);
+    internal bool TryProfile(string? id, string? faction, [NotNullWhen(true)] out Profile? profile) =>
+        _profiles.TryGetValue((id ?? DefaultProfileId, faction), out profile);
 }

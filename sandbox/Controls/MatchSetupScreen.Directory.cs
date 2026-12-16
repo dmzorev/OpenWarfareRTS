@@ -88,7 +88,7 @@ public sealed partial class MatchSetupScreen
         try
         {
             using var client = new MatchDirectoryClient(CatalogueUrl(source), "Игрок");
-            var games = await client.FindAsync(MatchSetupOptions.Rules, _directoryContent, ct);
+            var games = await client.FindAsync(MatchDocument.Rules, _directoryContent, ct);
             return new(games, lan, $"{source} · связь установлена · игр {games.Length + lan.Length}");
         }
         catch (Exception e) when (!ct.IsCancellationRequested)

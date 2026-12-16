@@ -1,6 +1,7 @@
 using DeclarativeContent;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Game;
 
 namespace OpenWarfareRTS.Samples;
 
@@ -8,12 +9,9 @@ public static class MapScenario
 {
 	public const string InfantryStartSet = "topdown/start-sets/infantry.yaml";
 	public const string DroneMap = "labs/maps/drones.yaml";
-	public const int MaximumPlayers = 8;
+	public const int MaximumPlayers = GameDefinition.MaximumPlayers;
 
-	private static readonly string[] PlayerNames =
-		["Синий", "Красный", "Зелёный", "Золотой", "Бирюзовый", "Фиолетовый", "Оранжевый", "Розовый"];
-
-	public static string PlayerName(int index) => PlayerNames[index];
+	public static string PlayerName(int index) => GameDefinition.DefaultPlayerName((uint)index + 1);
 
 	public static MapMatch Prepare(GameMap map, StartingSet? startingSet, IReadOnlyList<string> playerSlots, IReadOnlyList<bool>? activePlayers = null)
 	{
@@ -22,7 +20,7 @@ public static class MapScenario
 		if (activePlayers is not null && activePlayers.Count != playerSlots.Count) throw new ArgumentException("Active slot count mismatch.");
 		var players = new Dictionary<string, PlayerDefinition>(StringComparer.Ordinal);
 		for (int i = 0; i < playerSlots.Count; i++)
-			if ((activePlayers is null || activePlayers[i]) && !players.TryAdd(playerSlots[i], new((uint)i + 1, PlayerNames[i])))
+			if ((activePlayers is null || activePlayers[i]) && !players.TryAdd(playerSlots[i], new((uint)i + 1, PlayerName(i))))
 				throw new ArgumentException($"Start '{playerSlots[i]}' is assigned more than once.");
 		return map.Prepare(players, startingSet);
 	}

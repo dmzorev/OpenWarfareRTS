@@ -26,7 +26,7 @@ public partial class Sandbox
         async System.Threading.Tasks.Task Publish()
         {
             await _publications[0].Client.RegisterAsync(new(Guid.NewGuid(), 1, OpenWarfareRTS.Network.StarSession.ProtocolVersion, 2,
-                network.Descriptor.Rules, network.Descriptor.ContentHash, "Capacity fixture 2", MatchSetupOptions.Parse(network.LobbySettings).Map,
+                network.Descriptor.Rules, network.Descriptor.ContentHash, "Capacity fixture 2", MatchDocument.Read(network.LobbySettings).Options.Map,
                 network.Fingerprint, OpenWarfareRTS.Network.MatchPhase.Lobby, [2], 1, 0, [new(OpenWarfareRTS.Network.MatchEndpointKind.Direct, "127.0.0.1", _networkPort)]));
         }
     }
@@ -45,12 +45,70 @@ public partial class Sandbox
     private string? _networkVerifyMapPath, _networkVerifyMapId;
     private int _networkVerifyPort = 17771;
     private double _networkVerifyElapsed;
+    private bool _lobbyChatSent;
+    private long _verifiedRosterRevision;
+    private bool VerifyLobbyNames(OpenWarfareRTS.Network.StarSession network)
+    {
+        if (!network.State.Slots[1].Connected) return false;
+        string Read(string id) => ((Label)_matchSetup!.FindChild(id, owned: false)).Text;
+        if (_verifiedRosterRevision != network.State.Revision)
+        {
+            _verifiedRosterRevision = network.State.Revision;
+            GD.Print($"OPENRTS_LOBBY_NAMES:{Read("PlayerLabel1")}/{Read("PlayerLabel2")} revision {_verifiedRosterRevision}");
+        }
+        if (Read("PlayerLabel1") != "Север" || Read("PlayerLabel2") != "Юг") return false;
+        if (!_lobbyChatSent)
+        {
+            var field = (LineEdit)_matchSetup!.FindChild("LobbyChat", owned: false);
+            field.EmitSignal(LineEdit.SignalName.TextSubmitted, network.IsHost ? "Привет" : "На связи");
+            _lobbyChatSent = true;
+            GD.Print("OPENRTS_LOBBY_CHAT:sent");
+        }
+        string messages = Read("LobbyMessages");
+        return messages.Contains("Север: Привет") && messages.Contains("Юг: На связи");
+    }
+
+    private long _choiceRevision = -1;
+    private bool VerifyGuestChoices(OpenWarfareRTS.Network.StarSession network)
+    {
+        if (_choiceRevision == network.State.Revision) return false;
+        OptionButton Field(string name) => (OptionButton)_matchSetup!.FindChild(name, owned: false);
+        foreach (var field in new[] { "Faction", "Team", "Color", "Start" })
+            CheckSkirmish(Field(field + "1").Disabled && !Field(field + "2").Disabled, "Guest permissions for " + field);
+        foreach (var (name, value) in new[] { ("Faction2", 0), ("Team2", 2), ("Color2", 6), ("Start2", 0) })
+        {
+            var option = Field(name);
+            if (option.Selected == value) continue;
+            _choiceRevision = network.State.Revision;
+            if (name == "Start2")
+            {
+                var preview = (MatchSetupPreview)_matchSetup!.FindChild("SelectedMap", owned: false);
+                using var click = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = preview.StartCenter(value) };
+                preview._GuiInput(click);
+            }
+            else
+            {
+                option.Select(value);
+                option.EmitSignal(OptionButton.SignalName.ItemSelected, value);
+            }
+            return false;
+        }
+        CheckSkirmish(Field("Start1").Selected == 1, "Guest did not exchange positions with the host.");
+        return true;
+    }
+
     private void SelectNetworkVerificationMatch()
     {
         void Choose(string name, int value)
         {
             var button = (OptionButton)_matchSetup!.FindChild(name, owned: false);
             button.Select(value); button.EmitSignal(OptionButton.SignalName.ItemSelected, value);
+        }
+        if (_networkVerifyLan != null)
+        {
+            var field = (LineEdit)_matchSetup!.FindChild("PlayerName", owned: false);
+            field.Text = _networkVerifyRole == "host" ? "Север" : "Юг";
+            field.EmitSignal(LineEdit.SignalName.TextSubmitted, field.Text);
         }
         Choose("NetworkMode", _networkVerifyRole == "host" ? 1 : 2);
         if (_networkVerifyMapId is { } mapId && _networkVerifyRole == "host")
@@ -233,7 +291,7 @@ public partial class Sandbox
             if (network.Latencies.Count == 0 || _networkLabel?.Text.Contains("RTT", StringComparison.Ordinal) != true)
                 throw new InvalidOperationException("Measured RTT did not reach the native status label.");
             using var log = File.OpenRead(network.JournalPath);
-            var replay = OpenWarfareRTS.Network.StarJournal.Replay(log, network.Descriptor, () => CreateNetworkWorld(_mapMatch!));
+            var replay = OpenWarfareRTS.Network.StarJournal.Replay(log, network.Descriptor, () => BindLobby(_networkDocument!).CreateWorld(_workers));
             if (replay != network.Completion.Result) throw new InvalidOperationException("Godot match replay differs.");
             GD.Print("OPENRTS_NETWORK_JOURNAL:" + network.JournalPath);
             GD.Print($"OPENRTS_NETWORK_MAP:{_mapMatch!.Map.Id}:{_mapMatch.Map.GameplayFingerprint}");

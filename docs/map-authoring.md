@@ -8,6 +8,8 @@ YAML позволяет задать карту непосредственно �
 
 Штатный skirmish читает [исходник карты «Долина»](../sandbox/content/isometric/maps/skirmish.mapsource.json) и [стартовый набор](../sandbox/content/isometric/start-sets/supply.yaml). Карта задаёт грунт, нейтральные объекты и точки старта. Набор задаёт кредиты игроков и состав сил с точными смещениями от стартовой точки. Для карты с готовой расстановкой используйте `kind: fixture` и именованные слоты владельцев.
 
+В [стартовом наборе «Каменного водораздела»](../sandbox3d/start-sets/watershed.yaml) у зданий задано `reverseQuarterTurns: 2`. На старте с `reverse: true` меняется знак смещения и здание дополнительно поворачивается на 180°. Поле принимает от 0 до 3 поворотов по 90° по часовой стрелке. По умолчанию ориентация сохраняется. Ненулевое значение допустимо для типов с `Footprint`.
+
 ```sh
 ./tools/dev.sh run --map=test/maps/fixture.yaml
 ./tools/dev.sh run --skirmish --start-set=isometric/start-sets/infantry.yaml

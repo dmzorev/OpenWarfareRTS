@@ -1,4 +1,5 @@
 using System;
+using OpenWarfareRTS.Network;
 using Godot;
 using OpenWarfareRTS.Godot.Rendering;
 using OpenWarfareRTS.Godot.Controls;
@@ -6,6 +7,7 @@ using OpenWarfareRTS.Godot.Controls;
 public partial class Sandbox
 {
     private const string TerminalSettingsPath = "user://terminal.cfg";
+    private string _playerName = "";
     private bool _followProductionSelection = true;
     private OrderLineStyle _orderLineStyle = OrderLineStyle.Dashed;
     private bool _showUnitShadows = true;
@@ -22,6 +24,7 @@ public partial class Sandbox
         if (IsSettingsCheck) return;
         var settings = new ConfigFile();
         settings.Load(TerminalSettingsPath);
+        _playerName = PlayerNames.Clean(settings.GetValue("network", "player_name", "").AsString());
         _rightHud = (bool)settings.GetValue("hud", "right", true);
         _edgeScroll = (bool)settings.GetValue("camera", "edge_scroll", true);
         _edgeSpeed = Mathf.Clamp((float)settings.GetValue("camera", "edge_speed", 0.7f), 0.2f, 1.4f);
@@ -56,6 +59,7 @@ public partial class Sandbox
 
     private void WriteTerminalSettings(ConfigFile settings)
     {
+        settings.SetValue("network", "player_name", _playerName);
         settings.SetValue("hud", "right", _rightHud);
         settings.SetValue("hud", "all_health", _allHealth);
         settings.SetValue("camera", "edge_scroll", _edgeScroll);
@@ -78,6 +82,12 @@ public partial class Sandbox
 
     private void AddSettingsControls(VBoxContainer controls)
     {
+        MatchMenu.AddPlayerName(controls, _playerName, PlayerNames.Limit, value =>
+        {
+            _playerName = PlayerNames.Clean(value);
+            if (!_verifyNetwork) SaveTerminalSettings();
+            return _playerName;
+        });
         controls.AddChild(TerminalHeading("УПРАВЛЕНИЕ"));
         MatchMenu.AddChoice(controls, "Панель строительства при смене выделения", "ProductionSelection",
             ["Сохранять выбор Quick Selector", "Открывать меню выделенного объекта"],

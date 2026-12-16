@@ -30,12 +30,14 @@ public sealed partial class UnitCatalog
 {
     public ReadOnlyCollection<UnitDefinition> Units { get; }
     public ReadOnlyCollection<EntityDefinition> Definitions { get; }
+    public UnitTraits Traits { get; }
     public CatalogSummary Summary { get; }
     public ReadOnlyCollection<UnitPresentationBinding> Presentations { get; }
     public LocomotionCatalog? Locomotion { get; }
 
-    private UnitCatalog(UnitDefinition[] units, UnitPresentationBinding[] presentations, LocomotionCatalog? locomotion)
+    private UnitCatalog(UnitDefinition[] units, UnitPresentationBinding[] presentations, LocomotionCatalog? locomotion, UnitTraits traits)
     {
+        Traits = traits;
         Units = Array.AsReadOnly(units);
         Definitions = Array.AsReadOnly(units.Select(u => u.Definition).ToArray());
         Locomotion = locomotion;
@@ -56,11 +58,16 @@ public sealed partial class UnitCatalog
             {
                 unit.WriteState(writer);
             }
+            traits.WriteIdentity(writer);
         }
         Summary = new(units.Length, Convert.ToHexString(SHA256.HashData(stream.GetBuffer().AsSpan(0, (int)stream.Length))));
     }
 
-    public static UnitCatalog Load(IEnumerable<ContentSource> sources, LocomotionCatalog? locomotion = null, WeaponCatalog? weapons = null, ArmorCatalog? armor = null)
+    public static UnitCatalog Load(IEnumerable<ContentSource> sources, LocomotionCatalog? locomotion = null, WeaponCatalog? weapons = null, ArmorCatalog? armor = null) =>
+        Load(sources, locomotion, weapons, armor, null);
+
+    internal static UnitCatalog Load(IEnumerable<ContentSource> sources, LocomotionCatalog? locomotion,
+        WeaponCatalog? weapons, ArmorCatalog? armor, UnitTraitRegistry? extensions)
     {
         armor ??= ArmorCatalog.Empty;
         var definitions = DefinitionSet.Load(sources);
@@ -97,6 +104,7 @@ public sealed partial class UnitCatalog
             .Register<GlobalActionPanelOptions>("GlobalActionPanel", (_, _, options) => options)
             .Register<QuickSelectorOptions>("QuickSelector", (_, _, options) => options)
             .Register<PresentationOptions>("Presentation", (_, _, options) => options);
+        extensions?.Install(registry);
         registry.ValidateTemplates(definitions);
         foreach (var (id, definition) in definitions.All)
             foreach (var (key, trait) in definition.Map(id))
@@ -107,8 +115,9 @@ public sealed partial class UnitCatalog
         var entries = definitions.Concrete.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToArray();
         var compiled = entries.Select(entry =>
         {
-            var traits = registry.Compile(entry.Key, entry.Value).Create(entry.Key);
-            try { return (Id: entry.Key, Node: entry.Value, Traits: traits, Build: traits.All<BuildOptions>().SingleOrDefault()?.Compile()); }
+            var node = extensions?.OrderOptions(entry.Value) ?? entry.Value;
+            var traits = registry.Compile(entry.Key, node).Create(entry.Key);
+            try { return (Id: entry.Key, Node: node, Traits: traits, Build: traits.All<BuildOptions>().SingleOrDefault()?.Compile()); }
             catch (ArgumentException error) { throw entry.Value.Error(entry.Key + ".Buildable", error.Message); }
         }).ToArray();
         var buildDefaults = compiled.ToDictionary(e => e.Id, e => e.Build, StringComparer.Ordinal);
@@ -230,7 +239,8 @@ public sealed partial class UnitCatalog
             foreach (var escort in units[i].Upgrades.Select(u => u.DroneEscort).Prepend(units[i].DroneEscort).OfType<DroneEscortDefinition>())
                 if (!targets.TryGetValue(escort.Unit, out var drone) || !escort.CanUse(drone))
                     throw compiled[i].Node.Error(units[i].Id + ".DroneEscort.Unit", $"The escort unit must match the {escort.Role} role.");
-        return new(units, bindings, locomotion);
+        return new(units, bindings, locomotion, new UnitTraits(registry.OptionTypes, units.Length,
+            extensions == null ? null : compiled.Select(e => (e.Id, e.Node, e.Traits))));
     }
 
     private sealed class QuickSelectorOptions
@@ -353,7 +363,17 @@ public sealed partial class UnitCatalog
         public int Capacity { get; set; }
         public int? InitialAmount { get; set; }
         public bool RemoveWhenEmpty { get; set; }
-        public SupplyDefinition Compile() => new(Role, Capacity, InitialAmount, RemoveWhenEmpty);
+        public ContainerOptions? Container { get; set; }
+        public string? DropUnit { get; set; }
+        public SupplyDefinition Compile() => new(Role, Capacity, InitialAmount, RemoveWhenEmpty,
+            Container is { } c ? new(c.Size, c.ProductionTicks, c.LoadTicks, c.LifetimeTicks) : null, DropUnit);
+    }
+    private sealed class ContainerOptions
+    {
+        public int Size { get; set; }
+        public int ProductionTicks { get; set; }
+        public int LoadTicks { get; set; }
+        public int LifetimeTicks { get; set; }
     }
     private sealed class PassengerOptions
     {

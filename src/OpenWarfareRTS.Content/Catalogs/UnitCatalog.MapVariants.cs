@@ -50,6 +50,7 @@ public sealed partial class UnitCatalog
             units.Add(new UnitDefinition(Units[index].Definition.WithMaxHealth(id, maxHealth)));
             presentations.Add(Presentations[index] with { UnitId = id });
         }
-        return new UnitCatalog(units.ToArray(), presentations.ToArray(), Locomotion);
+        return new UnitCatalog(units.ToArray(), presentations.ToArray(), Locomotion,
+            Traits.WithVariants(variants.Values.Select(v => v.Base)));
     }
 }

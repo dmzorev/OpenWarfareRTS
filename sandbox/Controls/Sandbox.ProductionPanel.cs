@@ -53,6 +53,13 @@ public partial class Sandbox
             ProductionCard.Offers(_catalog!.Units[actor.UnitType], actor, recipe);
     }
 
+    private string FactionProduct(string unit)
+    {
+        uint owner = CommandOwner;
+        return _configuredOptions is { } options && owner > 0 && owner <= options.Seats.Length
+            ? _manifest.Settings.Lobby.Product(options.Seats[owner - 1].FactionId, unit) : unit;
+    }
+
     private void RebuildProductionPanel()
     {
         if (_customRow is null || _catalog is null) return;
@@ -74,7 +81,8 @@ public partial class Sandbox
 
         foreach (var (binding, recipe) in ProductionCard.ForTypes(_catalog, ProductionTypes()))
         {
-            int target = _catalog.Units.ToList().FindIndex(type => type.Id == recipe.Unit);
+            string unit = FactionProduct(recipe.Unit);
+            int target = _catalog.Units.ToList().FindIndex(type => type.Id == unit);
             var icon = binding.Icon is null ? UnitIcon(target) : GD.Load<Texture2D>(binding.Icon);
             var button = _terminal is null ? IconButton(binding.Label, icon, 120) : CatalogueTile(binding.Label, icon);
             BindProduct(button, (repeat, batch) => ActivateProduction(recipe, repeat, batch));
@@ -107,7 +115,8 @@ public partial class Sandbox
         if (recipe.OnSite)
         {
             if (right) return;
-            int target = _catalog!.Units.ToList().FindIndex(u => u.Id == recipe.Unit);
+            string unit = FactionProduct(recipe.Unit);
+            int target = _catalog!.Units.ToList().FindIndex(u => u.Id == unit);
             _sitePlacement = (recipe.Id, target);
             _notice = "Выберите место строительства. Shift сохраняет режим и добавляет приказ в очередь.";
             return;
@@ -142,7 +151,8 @@ public partial class Sandbox
         foreach (var card in _productCards)
         {
             var (binding, recipe, button) = card;
-            var target = _catalog!.Units.First(u => u.Id == recipe.Unit);
+            string unit = FactionProduct(recipe.Unit);
+            var target = _catalog!.Units.First(u => u.Id == unit);
             var build = recipe.Override ?? target.Build!;
             bool ready = ReadyProduct(recipe) is not null;
             string key = ProductionHotkey(card);

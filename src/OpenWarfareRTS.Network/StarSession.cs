@@ -16,6 +16,7 @@ public sealed partial class StarSession : IDisposable
 {
     private readonly CancellationTokenSource _stop = new();
     private readonly Thread _owner;
+    private readonly string _playerName;
     private readonly ConcurrentQueue<WorldCommand> _input = new();
     private readonly ConcurrentQueue<byte[]> _requests = new();
     private readonly ConcurrentQueue<WorldEvent> _events = new();
@@ -57,14 +58,17 @@ public sealed partial class StarSession : IDisposable
         Func<string, (MatchDescriptor Descriptor, SimulationWorld World)>? prepareSettings = null,
         IReadOnlyList<uint>? closedPlayers = null, MatchResumeCredential? resumeCredential = null, MatchAdmissionPolicy? admissionPolicy = null,
         MatchJoinGrant? admission = null, DirectoryIdentity? accountIdentity = null, IReadOnlyList<MatchEndpoint>? endpoints = null, string password = "", bool requestSeat = false,
-        Func<string, uint, int, string?>? applyLobbyColor = null)
+        Func<string, uint, int, string?>? applyLobbyColor = null,
+        Func<string, uint, LobbyChoice, string?>? applyLobbyChoice = null,
+        IReadOnlyCollection<string>? lobbyContentHashes = null, string? playerName = null)
     {
         if (password.Length > 64 || password.Any(char.IsControl)) throw new ArgumentException("Пароль матча — до 64 символов.");
         if (requestSeat && (host || player == 0 || resumeCredential is not null || admission is not null))
             throw new ArgumentException("Новое место запрашивает только подключающийся игрок.");
-        if (applyLobbyColor is not null && (!host || prepareSettings is null))
-            throw new ArgumentException("Цвета утверждаются хостом в лобби с настраиваемыми параметрами.");
+        if ((applyLobbyColor != null || applyLobbyChoice != null) && (!host || prepareSettings is null))
+            throw new ArgumentException("Параметры игроков утверждаются хостом в лобби с настраиваемыми параметрами.");
         _requestSeat = requestSeat;
+        _playerName = PlayerNames.Clean(playerName);
         _password = password;
         playerCount = admission?.PlayerCount ?? playerCount;
         if (port is < 1 or > 65535 || playerCount is < 2 or > 8 || !host && player != 0 && (player < 2 || player > playerCount))
@@ -91,10 +95,19 @@ public sealed partial class StarSession : IDisposable
         _admissionGate = admissionPolicy is null ? null : new(admissionPolicy); _joinGrant = admission; _accountIdentity = accountIdentity;
         _resumeCredential = resumeCredential;
         IsHost = host; _player = host ? 1u : player; _descriptor = descriptor; _prepare = prepareSettings; _settings = lobbySettings;
-        _applyLobbyColor = applyLobbyColor;
+        _applyLobbyChoice = applyLobbyChoice;
+        if (applyLobbyColor != null)
+        {
+            if (applyLobbyChoice != null) throw new ArgumentException("Specify one lobby choice handler.");
+            _applyLobbyChoice = (data, player, choice) => choice.Field == LobbyField.Color
+                ? applyLobbyColor(data, player, choice.Value) : null;
+        }
+        _lobbyContentHashes = lobbyContentHashes?.ToHashSet(StringComparer.Ordinal) ?? [];
+        _lobbyContentHashes.Add(descriptor.ContentHash);
         if (prepareSettings is not null) ValidateSettings(lobbySettings); JournalPath = journalPath; _planAi = planAi;
         _state = new(host ? Guid.NewGuid() : Guid.Empty, 1, 0, MatchPhase.Lobby,
-            Enumerable.Range(1, playerCount).Select(p => new MatchSlot((uint)p, closedPlayers?.Contains((uint)p) == true ? SlotController.None : ai.Contains((uint)p) ? SlotController.Ai : SlotController.Human, host && p == 1, false)), "Лобби");
+            Enumerable.Range(1, playerCount).Select(p => new MatchSlot((uint)p, closedPlayers?.Contains((uint)p) == true ? SlotController.None : ai.Contains((uint)p) ? SlotController.Ai : SlotController.Human, host && p == 1, false)
+            { Name = host && p == 1 ? _playerName : "" }), "Лобби");
         X509Certificate2? certificate = null;
         if (host)
         {
@@ -206,7 +219,7 @@ public sealed partial class StarSession : IDisposable
         Volatile.Write(ref _waiting, null);
         Volatile.Write(ref _state, state);
         Volatile.Write(ref _status, state.Phase switch {
-            MatchPhase.Lobby => "Лобби · " + string.Join(" · ", state.Slots.Select(p => $"{p.Player}: {(p.Controller == SlotController.Ai ? "ИИ" : p.Controller == SlotController.None ? "нет ввода" : !p.Connected ? "ожидание" : p.Ready ? "готов" : "подключён" )}")),
+            MatchPhase.Lobby => "Лобби · " + string.Join(" · ", state.Slots.Select(p => $"{(p.Connected ? p.DisplayName : p.Player.ToString())}: {(p.Controller == SlotController.Ai ? "ИИ" : p.Controller == SlotController.None ? "нет ввода" : !p.Connected ? "ожидание" : p.Ready ? "готов" : "подключён" )}")),
             MatchPhase.Paused => "Общая пауза · " + state.Reason,
             MatchPhase.Finished => "Матч завершён", _ => "Игра" });
     }

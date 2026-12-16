@@ -112,6 +112,8 @@ internal static class LocalMatchChecks
         }
         var sea = game.LoadMatch("isometric/maps/open-sea.mapsource.json").WithDefaultBotProfile();
         var naval = game.Prepare(sea, new() { Seed = 1, Seats = [Seat.Human(1, sea.Map.Slots[0]), Seat.Bot(2, sea.Map.Slots[1])] }).Require();
+        var rebound = game.Bind(sea, MatchRecipe.Read(naval.Recipe.Write())).Require();
+        NavigationChecks.Check(rebound.Recipe.Seats.SequenceEqual(naval.Recipe.Seats), "Naval route changed in transit.");
         NavigationChecks.Check(naval.Recipe.Seats[1].Bot is { ProfileId: "naval-skirmish", Start.NavalRoute: not null },
             "Naval match retained the previous land profile.");
     }

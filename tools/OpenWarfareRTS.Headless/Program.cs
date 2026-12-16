@@ -187,11 +187,11 @@ try
         modPath = Path.Combine("sandbox", modPath[6..]);
     var manifest = hasPath ? null : GameContent.LoadManifest(ContentRoot, modPath);
     var settings = manifest?.Settings ?? GameSettings.Load([]);
-    // Scripted scenarios, playtest receipts and experimental navigation still own their specific rules.
+    // Scripted scenarios and experimental navigation still own their specific rules.
     bool standardMap = simulate && mapRequested && compileMapPath is null && localPlaytest is null &&
         !skirmish && !skirmishAi && !naval && !aviation && !fog && !coarseCorridors && !globalRoutes &&
         mapPath != AviationScenario.Map && mapPath != InterceptionScenario.Map;
-    var game = standardMap && manifest is not null ? GameBuilder.Standard("headless").Build(manifest) : null;
+    var game = (standardMap || localPlaytest is not null) && manifest is not null ? GameBuilder.Standard("headless").Build(manifest) : null;
     UnitCatalog catalog;
     if (game is not null) catalog = game.Catalog;
     else if (manifest is not null)
@@ -240,16 +240,18 @@ try
             compiled.DataFingerprint, compiled.ContentFingerprint, Path = Path.GetFullPath(compileMapPath) }));
         return 0;
     }
-    if (game is not null)
+    var prepared = localPlaytest?.Load(mapPath!, ReadMapSource, game!, manifest!);
+    if (standardMap && game is not null)
     {
         var inputs = game.LoadMatch(mapPath ?? settings.Match.DefaultMap, startSetPath, ReadMapSource);
-        var match = game.Prepare(inputs, new MatchRequest
+        prepared = game.Prepare(inputs, MatchRequest.ForMap(inputs.Map, seed: 1) with
         {
-            Seed = 1,
-            Seats = inputs.Map.Slots.Select((start, i) => Seat.Human((uint)i + 1, start)).ToArray(),
             Authority = CommandAuthority.LocalSandbox
         }).Require();
-        using var world = match.CreateWorld(workers);
+    }
+    if (prepared is not null && !coarseCorridors && !globalRoutes)
+    {
+        using var world = prepared.CreateWorld(workers);
         Console.WriteLine("OPENRTS_SIMULATION:" + JsonSerializer.Serialize(DiagnosticScenario.Run(world, ticks, [])));
         return 0;
     }
@@ -257,7 +259,7 @@ try
     {
         bool assetShowcase = showcase && !verifyPresentation && settings.Presentation.Camera == GameCamera.Isometric;
         bool interception = mapPath == InterceptionScenario.Map;
-        var map = localPlaytest is not null ? localPlaytest.Load(mapPath!, ReadMapSource, catalog, manifest!)
+        var map = prepared is not null ? prepared.Placement
             : naval ? NavalScenario.Load(catalog, ReadMapSource(mapPath!))
             : mapPath == AviationScenario.Map ? AviationScenario.Load(catalog, ReadMapSource(mapPath))
             : interception ? InterceptionScenario.Load(catalog, ReadMapSource)

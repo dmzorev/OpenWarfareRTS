@@ -10,7 +10,8 @@
     <PackageReference Include="Frent" Version="[0.9.1-beta]" />
     <None Include="../../docs/vendor/frent-license.txt" Link="licenses/Frent.txt" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="licenses/Frent.txt" />
   </ItemGroup>
-  <Target Name="RequireCoreBoundary" BeforeTargets="CollectPackageReferences;ResolveProjectReferences">
+  <!-- Pack can resolve Frent.dll before ResolveProjectReferences. Check declarations before that expansion. -->
+  <Target Name="RequireCoreBoundary" BeforeTargets="CollectPackageReferences;ResolveLockFileReferences;ResolveProjectReferences">
     <Error Condition="'@(ProjectReference)' != '' Or '@(Reference)' != '' Or '@(PackageReference)' != 'Frent'" Text="OpenWarfareRTS.Core may depend only on the .NET runtime and Frent." />
   </Target>
 </Project>

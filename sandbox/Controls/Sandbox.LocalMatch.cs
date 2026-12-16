@@ -13,19 +13,14 @@ public partial class Sandbox
         {
             // Validate Godot dependencies and retain the scene for presentation.
             var projection = LoadSceneProjection(path, _game.Catalog);
-            if (!projection.Map.IsSkirmish && startSetPath is not null)
-                throw new ArgumentException($"Map '{projection.Map.Id}' has fixed placements and does not accept a starting set.");
-            var set = projection.Map.IsSkirmish
-                ? StartingSet.Load(ReadMapSource(startSetPath ?? _manifest.Settings.Match.DefaultStartSet)) : null;
-            inputs = _game.FromCompiled(projection, set, path);
+            inputs = _game.LoadCompiledMatch(projection, path, startSetPath, ReadMapSource);
         }
         else inputs = _game.LoadMatch(path, startSetPath, ReadMapSource);
 
-        return _game.Prepare(inputs, new()
+        return _game.Prepare(inputs, MatchRequest.ForMap(inputs.Map, seed: 1) with
         {
-            Seed = 1, Authority = CommandAuthority.LocalSandbox, Fog = _matchFogMode,
-            Vision = new(FogVisibilityHoldTicks: _fogHoldTicks),
-            Seats = inputs.Map.Slots.Select((start, index) => Seat.Human((uint)index + 1, start)).ToArray()
+            Authority = CommandAuthority.LocalSandbox, Fog = _matchFogMode,
+            Vision = new(FogVisibilityHoldTicks: _fogHoldTicks)
         }).Require();
     }
 
@@ -71,20 +66,8 @@ public partial class Sandbox
         var set = _setupSets[options.Mode];
         bool hasBots = options.Seats.Any(s => s.Controller == SlotController.Ai);
         var inputs = hasBots ? BotInputs(projection.Map, set) : _game.FromCompiled(projection, set, path);
-        var seats = options.Seats.Select((seat, index) =>
-        {
-            uint player = (uint)index + 1;
-            if (seat.Controller == SlotController.None) return Seat.Closed(player);
-            string start = inputs.Map.Slots[seat.Start];
-            return seat.Controller == SlotController.Ai ? Seat.Bot(player, start, seat.Team) : Seat.Human(player, start, seat.Team);
-        }).ToArray();
-        var result = _game.Prepare(inputs, new()
-        {
-            Seed = 1, Seats = seats, TickRate = options.TickRate, SpeedPerTick = options.SpeedPerTick,
-            Authority = hasBots ? CommandAuthority.Players : CommandAuthority.LocalSandbox,
-            Fog = (FogMode)options.Fog, Vision = new(FogVisibilityHoldTicks: options.FogHoldTicks,
-                ColoredRadar: options.ColoredRadar, RadarStyle: options.RadarStyle ?? ContactDisplayStyle.BuildingModels)
-        });
+        var result = _game.Prepare(inputs, MatchDocument.Request(options, inputs.Map,
+            authority: hasBots ? CommandAuthority.Players : CommandAuthority.LocalSandbox));
         return result.Value ?? throw new InvalidDataException(ExplainLocalError(result.Diagnostics[0]));
     }
 }

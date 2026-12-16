@@ -1,0 +1,14 @@
+Lobby:
+  Fog: Hidden
+  ColoredRadar: false
+  InputDelay: 6
+  LocalAi: true
+  DefaultFaction: standard
+  Factions:
+    - Id: standard
+      Name: Базовая
+      Description: Изометрические бараки и завод.
+    - Id: classic
+      Name: Классика
+      Description: Бараки и завод классической серии.
+      Buildings: { barracks: classic-barracks, factory: classic-factory }

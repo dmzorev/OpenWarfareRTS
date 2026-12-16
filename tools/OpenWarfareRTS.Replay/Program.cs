@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DeclarativeContent;
 using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Game;
 using OpenWarfareRTS.Network;
 
 try
@@ -18,29 +19,34 @@ try
     if (mod is not null && mod.StartsWith("res://", StringComparison.Ordinal))
         mod = Path.Combine("sandbox", mod[6..]);
     var manifest = GameContent.LoadManifest("sandbox/content", mod);
-    var catalog = manifest.LoadUnits();
+    var relative = mod != null && GameContent.LooksLikePath(mod)
+        ? Path.GetRelativePath("sandbox/content", mod).Replace(Path.DirectorySeparatorChar, '/')
+        : GameContent.ResolveManifest(ContentFiles.FromDirectory("sandbox/content"), mod);
+    var game = GameBuilder.Standard(MatchDocument.GameId(relative, mod)).Build(manifest);
+    var catalog = game.Catalog;
     ContentSource Read(string file) => Path.IsPathRooted(file)
         ? new(file, File.ReadAllText(file))
         : manifest.Files.Read(file.StartsWith("res://", StringComparison.Ordinal) ? file[6..] : file);
-    GameMap LoadMap(string file)
+    CompiledMap LoadMap(string file)
     {
         var input = Read(file);
-        return SceneMapBundle.IsPath(file) ? SceneMapBundle.Read(input).LoadMap(file, Read, catalog).Map : GameMap.Load(input, catalog);
+        return SceneMapBundle.IsPath(file) ? SceneMapBundle.Read(input).LoadMap(file, Read, catalog) : MapCompiler.Load(input, catalog);
     }
     using var history = File.OpenRead(journal);
     var report = StarJournal.Replay(history, info =>
     {
-        var options = MatchSetupOptions.ReadReplay(info, catalog.Summary.Fingerprint);
+        var document = MatchDocument.ReadReplay(info, game.ContentFingerprint);
+        var options = document.Options;
         var settings = manifest.Settings.Match;
-        GameMap? map = mapPath is null ? null : LoadMap(mapPath);
+        CompiledMap? map = mapPath is null ? null : LoadMap(mapPath);
         if (map is null)
         {
             foreach (string candidate in settings.Maps.Select(m => m.Path).Prepend(settings.DefaultMap).Distinct(StringComparer.Ordinal))
             {
-                GameMap installed;
+                CompiledMap installed;
                 try { installed = LoadMap(candidate); }
                 catch (Exception e) when (e is IOException or InvalidDataException or ContentException or JsonException) { continue; }
-                if (installed.Id != options.Map || options.MapFingerprint is not null && installed.GameplayFingerprint != options.MapFingerprint) continue;
+                if (installed.Map.Id != options.Map || options.MapFingerprint is not null && installed.GameplayFingerprint != options.MapFingerprint) continue;
                 map = installed;
                 break;
             }
@@ -55,9 +61,7 @@ try
                     (options.StartingSetFingerprint is null || candidate.Fingerprint == options.StartingSetFingerprint));
             if (set is null) throw new InvalidDataException($"Starting set '{options.Mode}' with fingerprint {options.StartingSetFingerprint} is unavailable. Supply --start-set.");
         }
-        var match = options.Prepare(map, set);
-        if (match.Seed != info.Descriptor.Seed) throw new InvalidDataException("Replay seed does not match its map factory.");
-        return options.CreateWorld(match, workers: 1, restrict: true);
+        return document.Bind(game, game.FromCompiled(map, set)).CreateWorld();
     });
     Console.WriteLine("OPENRTS_REPLAY:" + JsonSerializer.Serialize(report));
     return 0;

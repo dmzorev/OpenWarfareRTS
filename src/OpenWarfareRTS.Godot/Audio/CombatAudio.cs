@@ -96,7 +96,7 @@ internal sealed class CombatAudio
         if (weapon.Effect != WeaponEffect.Damage) return;
         if (value.Kind == WorldEventKind.ProjectileImpact)
         {
-            var cue = FiringEffectsView.SurfaceOf(_catalog, value.Impact) switch
+            var cue = ImpactMaterials.SurfaceOf(_catalog, value.Impact) switch
             {
                 _ when plasma => CombatCue.PlasmaImpact,
                 ImpactSurface.Water => CombatCue.Water,
@@ -113,7 +113,7 @@ internal sealed class CombatAudio
             Queue(shot, Position(value.SourcePosition), value.Tick, (long)value.Entity.Value + value.Outlet, tailTick);
         if (shot != CombatCue.Flame && weapon.Projectile == ProjectileKind.Hitscan && value.Impact is { } contact)
         {
-            var cue = FiringEffectsView.SurfaceOf(_catalog, contact) switch
+            var cue = ImpactMaterials.SurfaceOf(_catalog, contact) switch
             {
                 ImpactSurface.Metal => CombatCue.Metal,
                 ImpactSurface.SoftTarget or ImpactSurface.Air => (CombatCue?)null,

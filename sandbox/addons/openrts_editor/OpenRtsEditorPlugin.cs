@@ -3,6 +3,7 @@ using static OpenWarfareRTS.Godot.Authoring.SceneMapFiles;
 using Godot;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Game;
 
 namespace OpenWarfareRTS.Godot.Authoring;
 
@@ -270,7 +271,8 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
             var dependencies = bundle ? SceneDependencies(root!.SceneFilePath) : null;
             string output = ProjectFile(outputPath, ".ortmap.json");
             var manifest = Manifest();
-            var catalog = manifest.LoadUnits();
+            var game = GameBuilder.Standard("editor").Build(manifest);
+            var catalog = game.Catalog;
             var source = Extract(edited);
             int decorationSeed = map2D?.DecorationSeed ?? -1;
             var terrainArtwork = decorationSeed < 0 ? null : manifest.ReadTerrainArtwork();
@@ -302,7 +304,7 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
                     palette, lockedArtwork);
                 var result = MapCompiler.Compile(prepared, catalog, stop.Token);
                 LocalMapPlaytest? receipt = null;
-                if (play || verify) receipt = LocalMapPlaytest.Validate(result, manifest, selectedStarts, selectedStartSet);
+                if (play || verify) receipt = LocalMapPlaytest.Validate(result, game, manifest, selectedStarts, selectedStartSet);
                 else if (!sourceOnly) ValidateObjects(result, catalog, stop.Token);
                 stop.Token.ThrowIfCancellationRequested(); return (result, receipt);
             }, stop.Token);
@@ -338,7 +340,7 @@ public partial class OpenRtsEditorPlugin : EditorPlugin
             if (staged is not null)
             {
                 _status.Text = "Verifying in Godot and headless…";
-                verification = await VerifyMap(staged, contentPath, receipt!, manifest, catalog, stop.Token);
+                verification = await VerifyMap(staged, contentPath, receipt!, manifest, game, stop.Token);
                 CheckInputs();
                 CheckContent();
                 if (bundle) SceneMapFiles.CheckSceneMapDependencies(SceneMapBundle.Read(new(staged, File.ReadAllText(staged))));

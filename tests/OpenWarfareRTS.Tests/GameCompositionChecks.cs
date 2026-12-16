@@ -1,5 +1,7 @@
+using OpenWarfareRTS.AI;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Navigation;
 using OpenWarfareRTS.Core.Visibility;
 using OpenWarfareRTS.Game;
 
@@ -7,7 +9,10 @@ internal static class GameCompositionChecks
 {
     public static void Run(Action<string, Action> test)
     {
+        test("Game composition: YAML lobby factions and production", Factions);
+        test("Game composition: canonical MatchRecipe bytes and strict decoding", Codec);
         test("Game composition: built-in 3D base match and game manifest", BaseMatch);
+        test("Game composition: built-in 3D AI commands and replay", WatershedOpponent);
         test("Game composition: 3D and isometric gunners share scatter and hit adjacent cells", Gunners);
         test("Game composition: both barracks train Graphite heavy infantry", Flamethrowers);
         test("Game composition: exosuit AttackMove engages on the way in both sandboxes", ExosuitAttackMove);
@@ -19,7 +24,55 @@ internal static class GameCompositionChecks
         test("Game composition: binding checks game, map, set and effective catalog", Identity);
         test("Game composition: binding ignores new defaults and uses no files", ChangedDefaults);
         test("Game composition: fixed slots, teams, diagnostics and cancellation", Validation);
+        test("Game composition: compiled map, custom set and seat assignment", CompiledInputs);
         test("Game composition: M1, MapSource, compiled artifact and scene bundle", MapFormats);
+    }
+
+    private static void Factions()
+    {
+        var game = GameBuilder.Standard("iso").Build(LiveContent.Manifest("isometric/game.yaml"));
+        var inputs = game.LoadDefaultMatch().WithDefaultBotProfile();
+        var lobby = game.Lobby;
+        NavigationChecks.Check(lobby.FactionFor(0) == "standard" && lobby.FactionFor(1) == "classic" &&
+            lobby.LocalAi && lobby.InputDelay == 6, "Missing lobby defaults.");
+        var request = new MatchRequest
+        {
+            Seed = 1, Seats = [Seat.Human(1, inputs.Map.Slots[0]) with { FactionId = "standard" },
+                Seat.Bot(2, inputs.Map.Slots[1]) with { FactionId = "classic" }]
+        };
+        var match = game.Prepare(inputs, request).Require();
+        var recipe = MatchRecipe.Read(match.Recipe.Write());
+        var bound = game.Bind(inputs, recipe).Require();
+        NavigationChecks.Check(recipe.Seats[1].Faction?.Id == "classic" && recipe.Digest == match.Recipe.Digest,
+            "Faction missing in recipe.");
+        var units = inputs.Map.Catalog.Units.ToList();
+        foreach (var id in new[] { "barracks", "factory" })
+        {
+            int original = units.FindIndex(u => u.Id == id);
+            int variant = bound.Buildings.Resolve(2, original);
+            NavigationChecks.Check(bound.Buildings.Resolve(1, original) == original && units[variant].Id == "classic-" + id &&
+                units[original].Build == units[variant].Build &&
+                inputs.Map.Catalog.Presentations[original].Model != inputs.Map.Catalog.Presentations[variant].Model,
+                "Invalid faction building " + id);
+        }
+        using var a = bound.CreateWorld();
+        using var b = match.CreateWorld();
+        var ai = bound.CreateBot(2);
+        var other = match.CreateBot(2);
+        for (int i = 0; i < 30; i++) { a.Step(ai.Plan(a)); b.Step(other.Plan(b)); }
+        NavigationChecks.Check(a.Report() == b.Report(), "Faction AI diverged after binding.");
+        byte[] snapshot = a.CaptureSnapshot();
+        using var resumed = SimulationWorld.RestoreSnapshot(snapshot, () => bound.CreateWorld());
+        NavigationChecks.Check(resumed.Report() == a.Report(), "Faction snapshot mismatch.");
+        var different = game.Prepare(inputs, request with
+        {
+            Seats = [request.Seats[0], request.Seats[1] with { FactionId = "standard" }]
+        }).Require();
+        NavigationChecks.Reject<InvalidDataException>(() => SimulationWorld.RestoreSnapshot(snapshot, () => different.CreateWorld()));
+        Error(game.Prepare(inputs, request with { Seats = [request.Seats[0] with { FactionId = "missing" }] }),
+            "seat.faction.invalid");
+        Error(game.Prepare(inputs, request with { Seats = [request.Seats[0], Seat.Closed(2) with { FactionId = "classic" }] }),
+            "seat.faction.invalid");
     }
 
     private static void Gunners()
@@ -216,6 +269,76 @@ internal static class GameCompositionChecks
         }
     }
 
+    // Independent pre-migration factory for the built-in scenario, including its original navigation grid.
+    private static SimulationWorld OriginalWatershed(UnitCatalog catalog, bool verification)
+    {
+        const int Cell = WorldPosition.UnitsPerCell, Width = 64, Depth = 44;
+        var grid = MakeGrid(catalog.Locomotion!.TerrainIndex("construction-slope"));
+        (string Type, float X, float Y)[] start =
+        [
+            ("match-depot", 10.5f, 13), ("match-mine", 6.5f, 8.5f),
+            ("match-truck", 10, 8.5f), ("match-engineer", 13, 11), ("rifleman", 14.5f, 9.5f)
+        ];
+
+        WorldPosition Point(uint player, float westX, float westY)
+        {
+            int x = (int)(westX * Cell), y = (int)(westY * Cell);
+            var point = player == 1 ? new WorldPosition(x, y) : new(Width * Cell - x, Depth * Cell - y);
+            return point with { Elevation = grid.SurfaceElevationAt(point) };
+        }
+
+        var world = SimulationWorld.CreateWithMechanics(new()
+        {
+            FogMode = FogMode.Hidden, FogCellSize = Cell, TerrainOccludesFog = true,
+            TerrainOccludesVision = true, DownhillVision = true
+        }, catalog.Units, Width * Cell, Depth * Cell, navigationGrid: grid, players: [new(1, "Синие"), new(2, "Красные")]);
+        try
+        {
+            world.RestrictCommandsToPlayers();
+            var types = catalog.Units.Select((type, index) => (type.Id, index)).ToDictionary(pair => pair.Id, pair => pair.index);
+            for (uint player = 1; player <= 2; player++)
+                foreach (var (type, x, y) in start)
+                {
+                    int index = types[type];
+                    world.AddInitialMapUnit(index, Point(player, x, y), player, isStart: true,
+                        quarterTurns: catalog.Units[index].Footprint is null ? 0 : player == 1 ? 0 : 2,
+                        initialHealth: verification && type == "match-truck" ? catalog.Units[index].MaxHealth / 2 : null);
+                }
+            // Flat ground along both approaches to the ridge, outside the starting yards.
+            for (uint side = 1; side <= 2; side++)
+            {
+                world.AddInitialMapUnit(types["civilian-house"], Point(side, 15.5f, 20.5f), 0, false);
+                world.AddInitialMapUnit(types["civilian-clinic"], Point(side, 32, 13), 0, false);
+            }
+            if (verification)
+                world.AddInitialMapUnit(types["match-power-plant"], Point(1, 47, 8), 2, isStart: false);
+            return world;
+        }
+        catch { world.Dispose(); throw; }
+
+        static NavigationGrid MakeGrid(byte constructionSlope)
+        {
+            var samples = new SurfaceSample[Width * Depth];
+            var rises = new SurfaceRise[samples.Length];
+            var terrain = new byte[samples.Length];
+            const int supportRise = Cell / 4;
+            for (int y = 0; y < Depth; y++)
+                for (int x = 0; x < Width; x++)
+                {
+                    int west = Ridge(x), east = Ridge(x + 1), north = Basin(y), south = Basin(y + 1);
+                    int cell = y * Width + x;
+                    samples[cell] = new((west + east + north + south) / 2);
+                    rises[cell] = new(east - west, south - north);
+                    int dx = east - west, dy = south - north;
+                    if (dx * dx + dy * dy > supportRise * supportRise) terrain[cell] = constructionSlope;
+                }
+            return new(Width, Depth, terrain: terrain, surface: samples, rises: rises);
+
+            static int Ridge(int x) => Math.Clamp(14 - Math.Abs(Width / 2 - x), 0, 12) * Cell / 4;
+            static int Basin(int y) => -Math.Clamp(7 - Math.Abs(Depth / 2 - y), 0, 5) * Cell / 8;
+        }
+    }
+
     private static void BaseMatch()
     {
         var manifest = GameManifest.Load("sandbox3d/game.yaml");
@@ -224,10 +347,17 @@ internal static class GameCompositionChecks
         var manual = UnitCatalog.Load([files.Read("units.yaml"), files.Read("base-match-units.yaml")],
             LocomotionCatalog.Load([files.Read("terrain.yaml")]),
             WeaponCatalog.Load([files.Read("weapons.yaml")], armor), armor);
-        var catalog = GameBuilder.Standard("sandbox3d").Build(manifest).Catalog;
+        var game = GameBuilder.Standard("sandbox3d").Build(manifest);
+        var catalog = game.Catalog;
         if (manual.Summary != catalog.Summary) throw new Exception("3D catalog drifted from LoadScenarioCatalog.");
-        using var original = new BaseMatchScenario(manual).CreateWorld();
-        using var migrated = new BaseMatchScenario(catalog).CreateWorld();
+        using var original = OriginalWatershed(manual, false);
+        var scenario = BaseMatchScenario.Watershed(game, manifest);
+        var match = scenario.Prepare();
+        var recipe = match.Recipe;
+        NavigationChecks.Check(recipe.MapId == "watershed" && recipe.StartSetId == "watershed" &&
+            recipe.Seats is [{ WorldName: "Синие", StartId: "blue" }, { WorldName: "Красные", StartId: "red" }] &&
+            recipe.Authority == CommandAuthority.Players, "Built-in recipe lost player identity.");
+        using var migrated = match.CreateWorld();
         var poses = Poses(original);
         var players = new PlayerPose[original.PlayerCount];
         original.CopyPlayers(players);
@@ -237,12 +367,63 @@ internal static class GameCompositionChecks
         var expected = new List<(uint Owner, string Type)>();
         foreach (uint player in new uint[] { 1, 2 })
             expected.AddRange(initial.Select(type => (player, type)));
-        // Cover both the original base catalog and its revision with civilian buildings.
-        if (manual.Units.Any(type => type.Id == "civilian-house"))
-            expected.AddRange([(0, "civilian-house"), (0, "civilian-clinic"), (0, "civilian-house"), (0, "civilian-clinic")]);
+        expected.AddRange([(0, "civilian-house"), (0, "civilian-clinic"), (0, "civilian-house"), (0, "civilian-clinic")]);
         if (!poses.Select(p => (p.Presentation.Owner, manual.Units[p.UnitType].Id)).SequenceEqual(expected))
             throw new Exception("Unexpected spawn order, types or ownership in the built-in 3D match.");
         Compare(original, migrated, restricted: true);
+        using var fixture = OriginalWatershed(manual, true);
+        using var hud = BaseMatchScenario.Watershed(game, manifest, verification: true).CreateWorld();
+        Compare(fixture, hud, restricted: true);
+
+        Error(game.Prepare(scenario.Inputs, new()
+        {
+            Seed = 1, Seats = [Seat.Human(1, "blue") with { WorldName = " " }]
+        }), "seat.name.invalid");
+        var yaml = files.Read("start-sets/watershed.yaml");
+        var straight = StartingSet.Load(new(yaml.Name, yaml.Text.Replace(", reverseQuarterTurns: 2", "")));
+        NavigationChecks.Check(straight.Fingerprint != recipe.StartSetFingerprint, "Reverse rotation was not hashed.");
+        var explicitZero = StartingSet.Load(new(yaml.Name, yaml.Text.Replace("reverseQuarterTurns: 2", "reverseQuarterTurns: 0")));
+        NavigationChecks.Check(straight.Fingerprint == explicitZero.Fingerprint, "Zero rotation changed the set fingerprint.");
+        var invalid = StartingSet.Load(new(yaml.Name, yaml.Text.Replace("type: match-depot", "type: match-truck")));
+        NavigationChecks.Reject<DeclarativeContent.ContentException>(() =>
+            scenario.Map.Prepare(new Dictionary<string, PlayerDefinition> { ["red"] = new(2, "Red") }, invalid));
+        NavigationChecks.Reject<DeclarativeContent.ContentException>(() =>
+            StartingSet.Load(new(yaml.Name, yaml.Text.Replace("reverseQuarterTurns: 2", "reverseQuarterTurns: 4"))));
+    }
+
+    private static void WatershedOpponent()
+    {
+        var manifest = GameManifest.Load("sandbox3d/game.yaml");
+        var game = GameBuilder.Standard("sandbox3d").Build(manifest);
+        var scenario = BaseMatchScenario.Watershed(game, manifest);
+        var opponent = BaseMatchScenario.Watershed(game, manifest, withBot: true).Prepare();
+        var bot = opponent.Recipe.Seats[1].Bot!;
+        NavigationChecks.Check(bot.Start.Center == scenario.Base(2) && bot.Start.Rally == scenario.Point(2, 20, 12) &&
+            bot.Start.Objective == scenario.Base(1), "Watershed AI route changed.");
+        using var session = opponent.StartLocal(new(Realtime: false, EndTick: 650));
+        var report = session.Completion.WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+        var orders = session.GetCommandLog();
+        using var legacy = OriginalWatershed(game.Catalog, false);
+        var planner = new SkirmishAi(2, SkirmishAiCatalog.Load(manifest.Files.Read("base-match-ai.yaml"), game.Catalog, "ridge-skirmish"),
+            game.Catalog.Units, new(53 * 1024, 32 * 1024), new(44 * 1024, 32 * 1024), new(11 * 1024, 12 * 1024));
+        int offset = 0;
+        while (legacy.Tick < 650)
+        {
+            var commands = planner.Plan(legacy);
+            foreach (var command in commands)
+            {
+                NavigationChecks.Check(offset < orders.Length, $"Missing bot command at tick {legacy.Tick + 1}.");
+                var actual = orders[offset++];
+                NavigationChecks.Check(command == actual with { Recipients = command.Recipients } &&
+                    (command.Recipients?.Ids.ToArray() ?? []).SequenceEqual(actual.Recipients?.Ids.ToArray() ?? []),
+                    $"Watershed bot commands changed at tick {legacy.Tick + 1}.");
+            }
+            legacy.Step(commands);
+        }
+        NavigationChecks.Check(offset == orders.Length && legacy.Report() == report, "Watershed AI simulation changed.");
+        using var replay = game.Bind(scenario.Inputs, opponent.Recipe).Require().CreateWorld(workers: 4);
+        NavigationChecks.Check(orders.Length > 0 && DiagnosticScenario.Run(replay, 650, orders) == report,
+            "Watershed replay diverged without the AI profile.");
     }
 
     private static void AuthoredMatch()
@@ -261,7 +442,7 @@ internal static class GameCompositionChecks
         var inputs = game.FromCompiled(compiled, StartingSet.Load(manifest.Files.Read(manifest.Settings.Match.DefaultStartSet)));
         foreach (var fog in new[] { FogMode.Visible, FogMode.Hidden })
         {
-            var scenario = new BaseMatchScenario(compiled.Map.Catalog, authored: new(game, inputs, false)) { Visibility = fog };
+            var scenario = new BaseMatchScenario(game, inputs, false) { Visibility = fog };
             using var original = scenario.CreateWorld();
             bool hidden = fog == FogMode.Hidden;
             using var reference = start.CreateWorld(new GameplayMechanics {
@@ -298,12 +479,12 @@ internal static class GameCompositionChecks
         var inputs = game.FromCompiled(compiled, set);
         var west = new WorldPosition(16896, 17920, 512);
         var withBot = inputs.WithRally("west", west with { Elevation = 999 }).WithDefaultBotProfile();
-        var scenario = new BaseMatchScenario(compiled.Map.Catalog, authored: new(game, withBot, true))
+        var scenario = new BaseMatchScenario(game, withBot, true)
         {
             Visibility = FogMode.Explored, DownhillVision = false, ColoredRadar = true,
             RadarStyle = ContactDisplayStyle.IdentifiedModels
         };
-        var match = scenario.PrepareAuthored();
+        var match = scenario.Prepare();
         var recipe = match.Recipe;
         var bot = recipe.Seats[1].Bot!;
         NavigationChecks.Check(recipe.Authority == CommandAuthority.LocalSandbox &&
@@ -330,7 +511,7 @@ internal static class GameCompositionChecks
             reversed.Objective == scenario.Base(2), "The marker followed the player instead of the start.");
 
         scenario.Visibility = FogMode.Visible;
-        var changed = scenario.PrepareAuthored();
+        var changed = scenario.Prepare();
         NavigationChecks.Check(!changed.Recipe.Vision.TerrainOccludesFog && changed.Recipe.Vision.ColoredRadar &&
             changed.Recipe.Vision.RadarStyle == recipe.Vision.RadarStyle && recipe.Fog == FogMode.Explored,
             "Changing menu settings mutated an existing match or reset radar.");
@@ -342,8 +523,50 @@ internal static class GameCompositionChecks
         var log = first.GetCommandLog();
         NavigationChecks.Check(bound.Recipe.Seats[1].Bot!.Start.Rally == west && report == restarted &&
             log.Length > 0 && log.SequenceEqual(second.GetCommandLog()), "The bot reused state or re-read a changed marker.");
-        using var playback = game.Bind(inputs, recipe).Require().CreateWorld();
+        using var playback = game.Bind(inputs, MatchRecipe.Read(recipe.Write())).Require().CreateWorld();
         NavigationChecks.Check(DiagnosticScenario.Run(playback, 100, log) == report, "Playback required a scene or a planner.");
+    }
+
+    private static void Codec()
+    {
+        var manifest = GameManifest.Load("sandbox3d/game.yaml");
+        var game = GameBuilder.Standard("игра").Build(manifest);
+        var inputs = BaseMatchScenario.Watershed(game, manifest, withBot: true).Inputs;
+        var seats = new[] { Seat.Human(1, inputs.Map.Slots[0], 4) with { WorldName = "Синий" },
+            Seat.Bot(2, inputs.Map.Slots[1]), Seat.Closed(3), Seat.Closed(4), Seat.Closed(5),
+            Seat.Closed(6), Seat.Closed(7), Seat.Closed(8) };
+        var request = new MatchRequest { Seed = ulong.MaxValue, Seats = seats, Fog = FogMode.Explored,
+            Vision = new(512, 7, true, true, true, true, ContactDisplayStyle.IdentifiedModels) };
+        var prepared = game.Prepare(inputs, request).Require();
+        var bytes = prepared.Recipe.Write();
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        MatchRecipe recipe;
+        try
+        {
+            var alternate = (System.Globalization.CultureInfo)culture.Clone();
+            alternate.NumberFormat.NumberGroupSeparator = "_";
+            alternate.NumberFormat.NegativeSign = "−";
+            System.Globalization.CultureInfo.CurrentCulture = alternate;
+            recipe = MatchRecipe.Read(bytes);
+            NavigationChecks.Check(bytes.SequenceEqual(recipe.Write()), "Recipe changed with culture.");
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = culture; }
+        var reversed = game.Prepare(inputs, request with { Seats = seats.Reverse().ToArray() }).Require();
+        NavigationChecks.Check(bytes.SequenceEqual(reversed.Recipe.Write()) && recipe.Digest == prepared.Recipe.Digest &&
+            recipe.Seats.SequenceEqual(prepared.Recipe.Seats) && recipe.Vision == request.Vision, "Unstable canonical recipe.");
+        using var a = prepared.CreateWorld();
+        using var b = game.Bind(inputs, recipe).Require().CreateWorld();
+        NavigationChecks.Check(a.Report() == b.Report(), "Initial state differs after decoding.");
+        var utf8 = System.Text.Encoding.UTF8;
+        string data = utf8.GetString(bytes);
+        foreach (string changed in new[] { data + " ", data[..^1], data.Insert(1, "\"unknown\":1,"),
+            data.Insert(1, "\"version\":1,"), data.Replace("\"version\":1", "\"version\":2"),
+            data.Replace("\"player\":2", "\"player\":1"), data.Replace("identified", "invalid") })
+            NavigationChecks.Reject<InvalidDataException>(() => MatchRecipe.Read(utf8.GetBytes(changed)));
+        NavigationChecks.Reject<InvalidDataException>(() => MatchRecipe.Read(new byte[MatchRecipe.MaximumBytes + 1]));
+        var center = recipe.Seats[1].Bot!.Start.Center;
+        var tampered = data.Replace($"\"center\":[{center.X},", "\"center\":[0,");
+        Error(game.Bind(inputs, MatchRecipe.Read(utf8.GetBytes(tampered))), "ai.route.invalid");
     }
 
     private static void Restart()
@@ -442,7 +665,7 @@ internal static class GameCompositionChecks
         var request = new MatchRequest { Seed = 42, Seats = [Seat.Human(1, "north")] };
         var recorded = original.Prepare(inputs, request).Require();
         using var fresh = updated.Prepare(inputs, request).Require().CreateWorld();
-        using var bound = updated.Bind(inputs, recorded.Recipe).Require().CreateWorld();
+        using var bound = updated.Bind(inputs, MatchRecipe.Read(recorded.Recipe.Write())).Require().CreateWorld();
         NavigationChecks.Check(fresh.TickRate == 40 && fresh.SpeedPerTick == 200 && bound.TickRate == 30 &&
             bound.SpeedPerTick == 150, "Bind reapplied new defaults.");
         using var expected = recorded.CreateWorld();
@@ -461,7 +684,7 @@ internal static class GameCompositionChecks
         NavigationChecks.Reject<ArgumentException>(() => game.LoadMatch("test/maps/fixture.yaml", manifest.Settings.Match.DefaultStartSet));
         var request = new MatchRequest { Seed = 1, Seats = [Seat.Human(1, "blue", 1), Seat.Closed(2), Seat.Human(3, "red", 1)] };
         var match = game.Prepare(inputs, request).Require();
-        using var world = match.CreateWorld();
+        using var world = game.Bind(inputs, MatchRecipe.Read(match.Recipe.Write())).Require().CreateWorld();
         NavigationChecks.Check(world.AreAllied(1, 3) && Poses(world)[1].Presentation.Owner == 3 && match.Recipe.StartSetId == null,
             "Missing fixed slot, team or player renumbered.");
         MatchResult Seats(params Seat[] seats) => game.Prepare(inputs, request with { Seats = seats });
@@ -484,6 +707,33 @@ internal static class GameCompositionChecks
     {
         NavigationChecks.Check(result.Value is null && result.Diagnostics.Single().Code == code, $"Expected {code}, got {result.Diagnostics.FirstOrDefault()}.");
         NavigationChecks.Reject<InvalidDataException>(() => result.Require());
+    }
+
+    private static void CompiledInputs()
+    {
+        var manifest = TestContent.Manifest("isometric/game.yaml");
+        var game = GameBuilder.Standard("test").Build(manifest);
+        var settings = manifest.Settings.Match;
+        var compiled = MapCompiler.Load(manifest.Files.Read(settings.DefaultMap), game.Catalog);
+        var normal = game.LoadCompiledMatch(compiled, settings.DefaultMap);
+        var defaults = MatchRequest.ForMap(normal.Map, 17);
+        NavigationChecks.Check(defaults.Seed == 17 && defaults.Authority == CommandAuthority.Players &&
+            defaults.Seats.Select(s => s.StartId).SequenceEqual(normal.Map.Slots) &&
+            defaults.Seats.All(s => !s.IsBot) && normal.StartSet!.Fingerprint == game.LoadDefaultMatch().StartSet!.Fingerprint,
+            "The default request must preserve the manifest set, map order and player authority.");
+
+        var set = manifest.Files.Read(settings.DefaultStartSet);
+        var custom = game.LoadCompiledMatch(compiled, settings.DefaultMap, "other.yaml", name =>
+            name == "other.yaml" ? set with { Text = set.Text.Replace("id: supply", "id: alternate") }
+                : throw new InvalidOperationException(name));
+        var request = MatchRequest.ForMap(custom.Map, 17, (id, start) =>
+            id == 1 ? Seat.Closed(id) : Seat.Human(id, start, 2));
+        var recipe = game.Prepare(custom, request).Require().Recipe;
+        NavigationChecks.Check(recipe.StartSetId == "alternate" && recipe.Seats[0].StartId is null &&
+            recipe.Seats[1] is { PlayerId: 2, Team: 2 } && recipe.Seats[1].StartId == custom.Map.Slots[1],
+            "A custom set or the player numbering was lost.");
+        NavigationChecks.Reject<OperationCanceledException>(() =>
+            game.LoadCompiledMatch(compiled, settings.DefaultMap, read: _ => throw new Exception(), stop: new(true)));
     }
 
     private static void MapFormats()

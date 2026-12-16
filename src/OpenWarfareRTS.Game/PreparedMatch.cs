@@ -28,29 +28,63 @@ public sealed record LocalRunOptions(int Workers = 1, bool StartPaused = false, 
 /// <summary>Read-only access to the diagnostics of one running bot.</summary>
 public sealed class BotStatus
 {
-    private readonly SkirmishAi _planner;
+    private readonly ISkirmishPlanner _planner;
     public uint PlayerId { get; }
     public string Diagnostics => _planner.Diagnostics;
-    internal BotStatus(uint playerId, SkirmishAi planner) => (PlayerId, _planner) = (playerId, planner);
+    internal BotStatus(uint playerId, ISkirmishPlanner planner) => (PlayerId, _planner) = (playerId, planner);
 }
 
 public sealed class PreparedMatch
 {
+    private sealed class CheckedPlanner(uint player, ISkirmishPlanner inner) : ISkirmishPlanner
+    {
+        public string Diagnostics => inner.Diagnostics;
+
+        public WorldCommand[] Plan(SimulationWorld world)
+        {
+            var commands = inner.Plan(world) ?? throw new InvalidOperationException("Bot returned a null command batch.");
+            for (int i = 0; i < commands.Length; i++)
+            {
+                ref readonly var command = ref commands[i];
+                if (command.Issuer != player || command.Tick != world.Tick + 1 || command.Sequence != i + 1)
+                    throw new InvalidOperationException($"Invalid command stamp from bot {player} at tick {world.Tick}.");
+            }
+            return commands;
+        }
+    }
+
     private readonly Dictionary<uint, SkirmishAiProfile> _profiles = [];
     public MapMatch Placement { get; }
     private readonly Dictionary<uint, uint> _teams;
     public MatchRecipe Recipe { get; }
+    public BuildingVariants Buildings { get; }
 
-    internal PreparedMatch(MapMatch plan, MatchRecipe recipe, MatchInputs inputs)
+    private readonly GameExtensions _extensions;
+
+    internal PreparedMatch(MapMatch plan, MatchRecipe recipe, MatchInputs inputs, GameExtensions extensions)
     {
+        _extensions = extensions;
         Placement = plan;
         Recipe = recipe;
+        Buildings = Faction.Resolve(recipe.Seats, inputs);
         _teams = recipe.Seats.Where(s => s.StartId != null).ToDictionary(s => s.PlayerId, s => s.Team);
         // Journal playback needs only the recorded commands. A live restart requires the exact planners.
+        if (!recipe.Rules.SequenceEqual(extensions.Rules)) return;
         foreach (var seat in recipe.Seats)
             if (seat.Bot is { } bot && bot.PolicyVersion == SkirmishAi.PolicyVersion &&
-                inputs.TryProfile(bot.ProfileId, out var profile) && profile.Fingerprint == bot.ProfileFingerprint)
+                inputs.TryProfile(bot.ProfileId, seat.Faction?.Id, out var profile) && profile.Fingerprint == bot.ProfileFingerprint)
                 _profiles.Add(seat.PlayerId, profile.Definition);
+    }
+
+    /// <summary>Create an independent planner on the world owner, including after a handover.</summary>
+    public ISkirmishPlanner CreateBot(uint player, long initialTick = 0)
+    {
+        if (!_profiles.TryGetValue(player, out var profile))
+            throw new InvalidDataException($"Player {player} requires the recorded AI profile and policy version.");
+        var bot = Recipe.Seats.Single(s => s.PlayerId == player).Bot!;
+        var planner = _extensions.CreateBot(new(Placement.Map, profile, bot.Start, player, initialTick))
+            ?? throw new InvalidOperationException($"Bot factory returned null for player {player}.");
+        return Recipe.Rules.Any(r => r.IsBot) ? new CheckedPlanner(player, planner) : planner;
     }
 
     public SimulationSession StartLocal(LocalRunOptions? options = null) => StartLocal(options, out _);
@@ -58,14 +92,12 @@ public sealed class PreparedMatch
     public SimulationSession StartLocal(LocalRunOptions? options, out IReadOnlyList<BotStatus> bots)
     {
         options ??= new();
-        var planners = new List<SkirmishAi>();
+        var planners = new List<ISkirmishPlanner>();
         var status = new List<BotStatus>();
         foreach (var seat in Recipe.Seats)
         {
-            if (seat.Bot is not { } bot) continue;
-            if (!_profiles.TryGetValue(seat.PlayerId, out var profile))
-                throw new InvalidDataException($"Player {seat.PlayerId} requires the recorded AI profile '{bot.ProfileId}' and policy version {bot.PolicyVersion}.");
-            var planner = bot.Start.Create(Placement.Map.Catalog, Placement.Map.Grid, profile, seat.PlayerId);
+            if (seat.Bot is null) continue;
+            var planner = CreateBot(seat.PlayerId);
             planners.Add(planner);
             status.Add(new(seat.PlayerId, planner));
         }
@@ -86,6 +118,11 @@ public sealed class PreparedMatch
         var vision = Recipe.Vision;
         var mechanics = new GameplayMechanics
         {
+            UnitTraits = _extensions.Behaviors.Compile(Placement, _extensions.Declarations),
+            Transformations = _extensions.Behaviors.Transformations,
+            EndOfTick = _extensions.Declarations.ForWorld(Placement),
+            Buildings = Buildings,
+            ProductionRate = _extensions.Production,
             FogMode = Recipe.Fog,
             FogCellSize = Recipe.Fog == FogMode.Visible ? null : vision.FogCellSize,
             FogVisibilityHoldTicks = vision.FogVisibilityHoldTicks,

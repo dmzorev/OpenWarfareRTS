@@ -20,6 +20,10 @@ public sealed class MapMatch
     public IEnumerable<int> InitialUnitTypes(uint owner) =>
         _placements.Where(placement => placement.Owner == owner).Select(placement => placement.Type);
 
+    /// <summary>Domain IDs and effective types in the same spawn order as CreateWorld.</summary>
+    public IEnumerable<(EntityId Actor, uint Owner, int Type)> InitialActors =>
+        _placements.Select((placement, i) => (new EntityId((uint)i + 1), placement.Owner, placement.Type));
+
     public IReadOnlyList<(EntityId Actor, MapBridgeDeck Deck)> Bridges { get; }
     public IReadOnlyDictionary<EntityId, double> ObjectScales { get; }
 

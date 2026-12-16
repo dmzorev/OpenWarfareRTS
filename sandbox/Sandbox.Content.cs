@@ -1,7 +1,7 @@
 using System;
 using System.Linq;
 using DeclarativeContent;
-using Godot;
+using OpenWarfareRTS.Godot;
 using OpenWarfareRTS.Content;
 
 public partial class Sandbox
@@ -11,22 +11,7 @@ public partial class Sandbox
     private GameManifest _manifest = null!;
     private UnitCatalog _installedCatalog = null!;
 
-    private static ContentFiles ContentFilesAt(string root)
-    {
-        if (!root.EndsWith("/", StringComparison.Ordinal)) root += "/";
-        return new ContentFiles(file =>
-        {
-            using var resource = Godot.FileAccess.Open(root + file, Godot.FileAccess.ModeFlags.Read)
-                ?? throw new System.IO.IOException($"Не удалось открыть {root + file}: {Godot.FileAccess.GetOpenError()}.");
-            return resource.GetAsText();
-        }, directory =>
-        {
-            using var dir = DirAccess.Open(root + directory);
-            return dir is null ? null : dir.GetDirectories().Concat(dir.GetFiles())
-                .Where(entry => !dir.IsLink(entry))
-                .Select(entry => directory.Length == 0 ? entry : directory + "/" + entry).ToArray();
-        });
-    }
+    private static readonly GodotContent Content = new(ContentRoot);
 
     private static string ResolveManifestPath(ContentFiles files, string? mod)
     {
@@ -40,11 +25,11 @@ public partial class Sandbox
     private static GameManifest LoadManifest(string path)
     {
         if (path.StartsWith(ContentRoot, StringComparison.Ordinal))
-            return GameManifest.Load(ContentFilesAt(ContentRoot), path[ContentRoot.Length..]);
+            return Content.LoadManifest(path);
         if (path.StartsWith("res://", StringComparison.Ordinal))
         {
             string root = path[..(path.LastIndexOf('/') + 1)];
-            return GameManifest.Load(ContentFilesAt(root), path[(path.LastIndexOf('/') + 1)..]);
+            return new GodotContent(root).LoadManifest(path);
         }
         return GameManifest.Load(path);
     }
@@ -56,10 +41,5 @@ public partial class Sandbox
         return ReadFile(path);
     }
 
-    private static ContentSource ReadFile(string path)
-    {
-        using var file = Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Read)
-            ?? throw new System.IO.IOException($"Не удалось открыть {path}: {Godot.FileAccess.GetOpenError()}.");
-        return new(path, file.GetAsText());
-    }
+    private static ContentSource ReadFile(string path) => GodotContent.Read(path);
 }

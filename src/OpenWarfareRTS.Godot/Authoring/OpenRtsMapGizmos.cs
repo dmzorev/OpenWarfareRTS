@@ -9,8 +9,8 @@ namespace OpenWarfareRTS.Godot.Authoring;
 [Tool]
 public partial class OpenRtsMapGizmos : EditorNode3DGizmoPlugin
 {
-    internal UnitCatalog? Catalog;
-    internal Func<Node3D, float>? MarkerHeight;
+    internal UnitCatalog? Catalog { get; set; }
+    internal Func<Node3D, float>? MarkerHeight { get; set; }
     public OpenRtsMapGizmos()
     {
         CreateMaterial("object", new Color(0.3f, 0.8f, 1));

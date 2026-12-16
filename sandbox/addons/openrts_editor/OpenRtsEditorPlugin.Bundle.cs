@@ -4,6 +4,7 @@ using System.Text.Json;
 using Godot;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Game;
 
 namespace OpenWarfareRTS.Godot.Authoring;
 
@@ -14,15 +15,15 @@ public partial class OpenRtsEditorPlugin
             "--local-playtest=" + receipt.Write()];
 
     private static async Task<SimulationReport> VerifyMap(string path, string mod, LocalMapPlaytest receipt,
-        GameManifest manifest, UnitCatalog catalog, CancellationToken stop)
+        GameManifest manifest, GameDefinition game, CancellationToken stop)
     {
         const int ticks = 8;
         var (expected, decorationCount) = await Task.Run(() =>
         {
-            var match = receipt.Load(path, file => new(file, File.ReadAllText(file)), catalog, manifest);
-            using var world = match.CreateWorld(new(), speedPerTick: receipt.SpeedPerTick, tickRate: receipt.TickRate);
+            var match = receipt.Load(path, file => new(file, File.ReadAllText(file)), game, manifest);
+            using var world = match.CreateWorld();
             for (int tick = 0; tick < ticks; tick++) { stop.ThrowIfCancellationRequested(); world.Step(); }
-            return (world.Report(), match.Map.Decorations.Count);
+            return (world.Report(), match.Placement.Map.Decorations.Count);
         }, stop);
 
         stop.ThrowIfCancellationRequested();

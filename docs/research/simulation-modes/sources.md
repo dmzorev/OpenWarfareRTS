@@ -8,7 +8,7 @@
 
 ### S001
 
-Сцену B2–B5 сопровождают собственные маркеры и terrain resource. `Extract` собирает transform вдоль сцены, формирует ID вложенных групп, сортирует игровые размещения и возвращает `MapSource`. В B4 loader проверяет тип корня, ID карты, манифест мода и зависимости сцены. [MapSceneExtractor](../../../sandbox/addons/openrts_editor/MapSceneExtractor.cs#L19) · [Кисть B3](../../../sandbox/addons/openrts_editor/OpenRtsEditorPlugin.Terrain.cs#L183) · [Загрузка сцены](../../../sandbox/Sandbox.SceneMaps.cs#L46) · [B4](../../decisions/050-godot-scene-map-bundle.md) · [B5](../../decisions/051-map-initial-properties.md).
+Сцену B2–B5 сопровождают собственные маркеры и terrain resource. `Extract` собирает transform вдоль сцены, формирует ID вложенных групп, сортирует игровые размещения и возвращает `MapSource`. В B4 loader проверяет тип корня, ID карты, манифест мода и зависимости сцены. [MapSceneExtractor](../../../src/OpenWarfareRTS.Godot/Authoring/MapSceneExtractor.cs#L19) · [Кисть B3](../../../sandbox/addons/openrts_editor/OpenRtsEditorPlugin.Terrain.cs#L183) · [Загрузка сцены](../../../sandbox/Sandbox.SceneMaps.cs#L46) · [B4](../../decisions/050-godot-scene-map-bundle.md) · [B5](../../decisions/051-map-initial-properties.md).
 
 ### S002
 

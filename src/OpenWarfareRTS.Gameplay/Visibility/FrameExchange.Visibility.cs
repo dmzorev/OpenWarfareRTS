@@ -120,6 +120,9 @@ public sealed partial class FrameExchange
             if ((source.PreviousObservers[i] & bit) == 0) p = p with { Previous = p.Current,
                 Submergence = p.Submergence with { PreviousDepth = p.Submergence.Depth },
                 Presentation = p.Presentation with { PreviousBodyFacing = p.Presentation.BodyFacing, PreviousWeaponFacing = p.Presentation.WeaponFacing } };
+            var supply = mine || states && source.ResourceIds.Contains(p.Id) ? p.Supply : default;
+            if (supply.Container.Loader != default && !visible.Contains(supply.Container.Loader))
+                supply = supply with { Container = supply.Container with { Loader = default, Loading = 0 } };
             p = p with { Emitter = mine ? p.Emitter : p.Emitter with { JamRange = 0, StealthRange = 0 }, WeaponOffset = start,
                 Stance = mine ? p.Stance : default,
                 Order = mine ? p.Order with { Target = visible.Contains(p.Order.Target) || ownProjects.Contains(p.Order.Target) ? p.Order.Target : default } : default,
@@ -133,7 +136,7 @@ public sealed partial class FrameExchange
                 DroneController = mine ? p.DroneController : default, EscortArmed = mine && p.EscortArmed,
                 HasRally = mine && p.HasRally, Rally = mine ? p.Rally : default,
                 RallyTarget = mine && visible.Contains(p.RallyTarget) ? p.RallyTarget : default,
-                Supply = mine || states && source.ResourceIds.Contains(p.Id) ? p.Supply : default,
+                Supply = supply,
                 Capture = mine || states ? p.Capture : default, AutoBuild = mine && p.AutoBuild,
                 Transformation = mine ? p.Transformation : default,
                 Upgrade = mine || p.Upgrade.Payer == viewer ? p.Upgrade : states ? p.Upgrade with { Project = null, Work = 0, Required = 0, Payer = 0 } : default,

@@ -26,7 +26,9 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
     private readonly ConstructionSystem? _construction;
     private readonly TransportSystem? _transport;
     private readonly ICombatTargetRule? _combatTargetRule;
+    private readonly UnitTraitRuntime? _unitTraits;
     private readonly IEndOfTickRule? _endOfTick;
+    private readonly GameplayPhase _phaseMask;
     private readonly NavigationMap? _navigation;
     private readonly MotionIndex? _motion;
     private readonly GroundMovement _groundMovement;
@@ -80,6 +82,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         if (_types.Length == 0 || _types.Any(t => t is null) || _types.Select(t => t.Id).Distinct(StringComparer.Ordinal).Count() != _types.Length)
             throw new ArgumentException("Unit definitions must be nonempty, nonnull and uniquely named.", nameof(unitTypes));
         CompileEscortTypes();
+        CompileSupplyDrops();
         _mechanics = mechanics;
         ArgumentNullException.ThrowIfNull(mechanics.Stances);
         var handlers = mechanics.Orders.Count == 0 ? OrderHandlers.Standard : new(mechanics.Orders);
@@ -115,7 +118,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             // Trusted diagnostic worlds without observers do not maintain player knowledge.
             if (hasSensors && viewers.Length > 0) _sensors = new(_types, viewers);
         }
-        _buildRecipes = new(_types);
+        mechanics.Buildings.Validate(_types);
+        _buildRecipes = new(_types, mechanics.Buildings);
         _production = new(this, _types, _buildRecipes, _economy, mechanics.ProductionRate, StorageGate);
         SpeedPerTick = speedPerTick;
         int maximumGroundStep = Math.Max(speedPerTick, _types.Max(type => type.Locomotor.Drive?.ForwardSpeed ?? 0));
@@ -144,7 +148,13 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             handlers, mechanics.Stances, _capture, _transport, _construction);
         _orderCommands = new(_orders, this);
         _combatTargetRule = mechanics.CombatTargeting?.Create();
+        if (mechanics.UnitTraits.Count > 0) _unitTraits = new(_types.Length, mechanics.UnitTraits);
         _endOfTick = mechanics.EndOfTick?.Create();
+        if (_endOfTick != null)
+        {
+            _phaseMask = (_endOfTick as IPhasedGameplayRule)?.Phases ?? GameplayPhase.EndOfTick;
+            IPhasedGameplayRule.Validate(_phaseMask);
+        }
     }
 
     public EntityId AddInitialUnit(int unitType, WorldPosition position, uint owner = 0, uint states = 0)
@@ -208,6 +218,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
 
     protected override void Update(CancellationToken cancellationToken)
     {
+        RunPhase(GameplayPhase.AfterCommands);
         AdvanceRecon();
         CapturePreviousFacings();
         CompleteTransformations();
@@ -225,6 +236,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         if (phaseStart != 0) NavigationPhaseTicks = Stopwatch.GetTimestamp() - phaseStart;
         UpdateFlights();
         AdvanceTransit();
+        RunPhase(GameplayPhase.AfterMovement);
         SynchronizeVisibility(cancellationToken);
         ForgetHiddenTargets();
         phaseStart = MeasureNavigationTick ? Stopwatch.GetTimestamp() : 0;
@@ -236,21 +248,41 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             foreach (uint id in _lostEscortControllers) RemoveEscortLinks(new(id), wreck: false, removingController: false);
             _lostEscortControllers.Clear();
         }
+        RunPhase(GameplayPhase.AfterCombat);
         UpdateAmmoRequests();
         AdvanceAirService();
         AdvanceTransformations();
         _construction?.Advance();
+        RunPhase(GameplayPhase.BeforeSupply);
         AdvanceSupply();
         _economy.AdvanceIncome(ExistingStorage, Tick);
         _production.Advance(ExistingStorage, StepCancellation);
         DeployEscorts();
         ClearStoppedPassages();
+        RunPhase(GameplayPhase.AfterProduction);
         SynchronizeVisibility(cancellationToken);
         ForgetHiddenTargets();
         UpdatePresentation();
         if (_transformations.Count != 0) ApplyTransformationFacings();
-        _endOfTick?.Advance(new(this));
+        RunPhase(GameplayPhase.EndOfTick);
         SynchronizeVisibility(cancellationToken);
+    }
+
+    private void RunPhase(GameplayPhase phase)
+    {
+        bool actors = _unitTraits != null && (_unitTraits.Phases & phase) != 0;
+        if (!actors && (_phaseMask & phase) == 0) return;
+        StepCancellation.ThrowIfCancellationRequested();
+        var tick = new GameplayTick(this, phase);
+        if (actors) _unitTraits!.Advance(tick, StepCancellation);
+        if ((_phaseMask & phase) != 0) _endOfTick!.Advance(tick);
+    }
+
+    internal bool TryGetGameplayType(EntityId id, out int unitType)
+    {
+        if (TryGetEntity(id, out var entity)) { unitType = entity.Get<EntityIdentity>().Type; return true; }
+        unitType = -1;
+        return false;
     }
 
     internal bool TryGetGameplayOwner(EntityId id, out uint owner)
@@ -493,6 +525,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 ConstructionSystem.WriteFoundation(_construction, writer, entity);
                 WriteSupply(writer, entity);
                 WriteUpgrade(writer, entity);
+                _unitTraits?.WriteState(writer, entityIdentity.Id, entityIdentity.Type);
                 if (IsAircraft(entity)) entity.Get<FlightState>().Write(writer);
                 if (_types[entityIdentity.Type].Ammo is not null)
                 {
@@ -698,7 +731,10 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         if (!replacing) _sensors?.Grants.Remove(id);
         _fieldDeployment.Remove(id);
         if (_underpassNavigation is not null) _lowerRoutes.Remove(id);
+        var drop = wreck && !replacing ? SupplyLoss(actor) : default;
+        if (!replacing) _unitTraits?.Remove(id, wreck ? UnitRemoval.Destroyed : UnitRemoval.Removed, Tick);
         DeleteEntity(index);
+        if (drop.Amount > 0) DropSupply(drop.Type, drop.Position, drop.Amount);
         _orderDirty = true;
         if (!replacing && stamped && _baseGrid is not null) CommitGrid(ComposeFootprints(_baseGrid));
     }
@@ -777,7 +813,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
     void ICaptureWorld.ChangeOwner(EntityId target, uint owner) => ChangeOwner(_indices[target], owner);
 
     private EntityId Spawn(int unitType, WorldPosition position, uint owner = 0, uint states = 0,
-        EntityId id = default, int? initialHealth = null, Action<Frent.Entity>? initialize = null, int quarterTurns = 0)
+        EntityId id = default, int? initialHealth = null, Action<Frent.Entity>? initialize = null, int quarterTurns = 0,
+        bool notifyTraits = true)
     {
         ValidateVisionOwner(owner);
         if (_types[unitType].Flight is not null) InitializeFlightTerrain();
@@ -833,6 +870,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         if (type.Transit is not null) { _transitEndpoints.Add(id.Value); _transitTopology++; }
         if (producer is not null) _production.InvalidateProducerOrder();
         for (int a = 0; a < type.Abilities.Count; a++) if (type.Abilities[a].Kind == AbilityKind.Weapon) _entityHandles[_indices[id]].Get<CombatState>().Weapons[AbilityMount(unitType, a)].AutoCast = type.Abilities[a].AutoCast;
+        if (notifyTraits) _unitTraits?.Spawn(new(id, unitType, owner), Tick);
         _orderDirty = true;
         return id;
     }

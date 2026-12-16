@@ -6,7 +6,7 @@ namespace OpenWarfareRTS.Content;
 
 public static class SkirmishAiCatalog
 {
-    public static SkirmishAiProfile Load(ContentSource source, UnitCatalog catalog, string id)
+    public static SkirmishAiProfile Load(ContentSource source, UnitCatalog catalog, string id, IReadOnlyDictionary<int, int>? buildingsForFaction = null)
     {
         var definitions = DefinitionSet.Load([source]);
         if (!definitions.All.TryGetValue(id, out var node) || id.StartsWith('^'))
@@ -14,7 +14,7 @@ public static class SkirmishAiCatalog
         var data = Options.Bind<ProfileOptions>(node, id);
         var types = catalog.Units.Select((type, index) => (type.Id, index)).ToDictionary(x => x.Id, x => x.index, StringComparer.Ordinal);
         ContentException Error(string field, string message) => node.Error(id + "." + field, message);
-        int Type(string name, string field) => types.TryGetValue(name, out int index) ? index : throw Error(field, $"Unknown unit type '{name}'.");
+        int Type(string name, string field) => types.TryGetValue(name, out int index) ? buildingsForFaction?.GetValueOrDefault(index, index) ?? index : throw Error(field, $"Unknown unit type '{name}'.");
 
         if (data.Version is not (1 or 2)) throw Error("Version", "Expected version 1 or 2.");
         if (data.Version == 1 && data.Sergeants.Count != 0 || data.Version == 2 && data.Group.Count != 0)

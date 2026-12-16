@@ -6,14 +6,6 @@ using OpenWarfareRTS.Godot.Rendering;
 
 namespace OpenWarfareRTS.Godot.Controls;
 
-public enum RtsCursor
-{
-    Default, Select, Inspect, Move, AdjustedMove, Attack, AttackMove, Unavailable,
-    Repair, Enter, Unload, Defend, ForceFire, Rally, Patrol, Follow, Build, Harvest,
-    Upgrade, Capture, Grenade, Ability, BlockedMove, AdjustedAttackMove, Place, Land, UnloadAt, AirService,
-    EdgeScroll, EdgeBlocked, CameraPan
-}
-
 /// <summary>Sprites for the cursor and world annotations. UI time continues while the match is paused.</summary>
 public partial class RtsOverlay : Control
 {

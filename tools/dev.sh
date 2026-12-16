@@ -62,6 +62,7 @@ esac
 case "$action" in
   build) build ;;
   test) run_tests "$@" ;;
+  verify-sdk) exec python3 tools/verify_sdk.py ;;
   match-directory) build tools/OpenWarfareRTS.MatchDirectory/OpenWarfareRTS.MatchDirectory.csproj; exec dotnet run --project tools/OpenWarfareRTS.MatchDirectory --no-build --no-launch-profile -- "$@" ;;
   headless) build; dotnet run --project tools/OpenWarfareRTS.Headless --no-build --no-launch-profile -- "$@" ;;
   replay) build tools/OpenWarfareRTS.Replay/OpenWarfareRTS.Replay.csproj; exec dotnet run --project tools/OpenWarfareRTS.Replay --no-build --no-launch-profile -- "$@" ;;
@@ -131,5 +132,5 @@ case "$action" in
     ;;
   verify-network) build; import_assets; python3 tools/verify_network.py "$godot_bin" "$@" ;;
   verify) run_tests --all; import_assets; python3 tools/verify.py "$godot_bin" ;;
-  *) echo 'Usage: tools/dev.sh [build|test|headless|replay|benchmark|run|editor|run3d|editor3d|verify3d|map-build|map-build3d|verify-map3d|map-images|scene-map|scene-map-pack|verify|verify-authoring|verify-map-export|verify-network|verify-menu|verify-replay|verify-wan|match-directory|verify-directory]' >&2; exit 2 ;;
+  *) echo 'Usage: tools/dev.sh [build|test|verify-sdk|headless|replay|benchmark|run|editor|run3d|editor3d|verify3d|map-build|map-build3d|verify-map3d|map-images|scene-map|scene-map-pack|verify|verify-authoring|verify-map-export|verify-network|verify-menu|verify-replay|verify-wan|match-directory|verify-directory]' >&2; exit 2 ;;
 esac

@@ -1,7 +1,7 @@
 using System;
 using DeclarativeContent;
 using Godot;
-using OpenWarfareRTS.AI;
+using OpenWarfareRTS.Network;
 using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Game;
 using OpenWarfareRTS.Core;
@@ -14,15 +14,15 @@ public partial class Sandbox
     private Dictionary<string, (CompiledMap Projection, string Path)> _setupMaps = new();
     private Dictionary<string, StartingSet> _setupSets = new();
     private MatchSetupOptions? _configuredOptions;
-    private string? _pendingLobbySettings;
+    private (MatchSetupOptions Options, string Expected)? _pendingLobbySettings;
     private MatchSetupScreen? _matchSetup;
     private MenuBattle? _menuBattle;
     private bool _startedFromSetup, _verifyMatchSetup;
     private bool _verifyAiMatch;
     private string? _aiProfileId;
-    private SkirmishAiProfile? _opponentProfile;
+    private bool _canHandOver;
     private BotStatus? _opponent;
-    private bool HasOpponent => _opponent is not null || _opponentProfile is not null;
+    private bool HasOpponent => _opponent is not null || _networkMode != 0;
 
     private double _registryRetry;
     private void ListenForGameLists()
@@ -72,14 +72,14 @@ public partial class Sandbox
         try { _networkAdvertiser ??= new OpenWarfareRTS.Network.LanGames(() => System.Threading.Volatile.Read(ref _advertisement)?.Invoke()); }
         catch (System.Net.Sockets.SocketException error) { GD.PushWarning("LAN discovery: " + error.Message); }
         ListenForGameLists();
-        _matchSetup = new() { LocalRegistry = _lanRegistry };
+        _matchSetup = new() { LocalRegistry = _lanRegistry, Lobby = _manifest.Settings.Lobby };
         AddChild(_matchSetup);
         _matchSetup.Build(TerminalTheme(), catalog.Locomotion!, maps, modes, AddSettingsControls, LocalAiUnavailable, _manifest.Settings.Simulation.TickRate,
             availableMaps.FindIndex(item => item.Choice.Path == settings.DefaultMap),
             Array.FindIndex(setChoices, choice => choice.Path == settings.DefaultStartSet), _manifest.Settings.Simulation.SpeedPerTick, _fogHoldTicks, catalog.Summary.Fingerprint);
         _matchSetup.Launch += BeginMatchFromSetup;
         _matchSetup.ReplayRequested += BeginReplay;
-        _matchSetup.ConfigurationChanged += () => _pendingLobbySettings = _matchSetup.Options.Serialize();
+        _matchSetup.ConfigurationChanged += previous => _pendingLobbySettings = (_matchSetup.Options, previous);
         _matchSetup.CancelNetwork += () => { if (_session?.Network is not null || _session?.Replay is not null) MatchSetupFailed(new OperationCanceledException("Подключение отменено."), true); };
         if (_activeManifestPath == ContentRoot + "isometric/game.yaml" &&
             !_verifyMatchSetup && !_verifyNetwork && _verifyReplayPath is null && _openReplayPath is null)
@@ -109,8 +109,8 @@ public partial class Sandbox
             if (_networkMode != 0 && _setupMaps[_configuredOptions.Map].Projection.Map.Slots.Count < 2)
                 throw new ArgumentException("Прямая игра требует хотя бы двух игровых сторон.");
             _networkAddress = _matchSetup.NetworkAddress; _networkPort = _matchSetup.NetworkPort;
-            _networkPin = _matchSetup.NetworkPin; _networkDelay = _matchSetup.NetworkInputDelay;
-            _networkPlayer = _matchSetup.NetworkPlayer; _networkAiPlayers = _matchSetup.NetworkAiPlayers; _networkCapacity = _matchSetup.NetworkCapacity;
+            _networkPin = _matchSetup.NetworkPin;
+            _networkPlayer = _matchSetup.NetworkPlayer; _networkCapacity = _matchSetup.NetworkCapacity;
             _fogViewer = _networkMode == 2 ? _networkPlayer : 1u;
             _matchFogMode = _matchSetup!.SelectedFog;
             if (_networkMode == 0)
@@ -120,9 +120,9 @@ public partial class Sandbox
             }
             else
             {
-                _mapMatch = PrepareMap(_configuredOptions);
-                _opponentProfile = SkirmishAiCatalog.Load(ReadMapSource(_manifest.Settings.Match.AiConfig),
-                    _mapMatch.Map.Catalog, _aiProfileId ?? _manifest.Settings.Match.AiProfileFor(_setupMaps[_mapMatch.Map.Id].Path));
+                _networkInputs.Clear();
+                _networkDocument = PrepareLobby(_configuredOptions);
+                _mapMatch = BindLobby(_networkDocument).Placement;
             }
             _count = _mapMatch.UnitCount;
             _matchSetup!.SetLaunching(true, "Подготовка поля боя…");
@@ -165,8 +165,19 @@ public partial class Sandbox
         {
             if (network.IsHost && _pendingLobbySettings is { } pending)
             {
-                try { network.ConfigureLobby(pending, MatchSetupOptions.Parse(pending).Seats.Select(s => s.Controller).ToArray()); _pendingLobbySettings = null; }
-                catch (InvalidOperationException) { }
+                try
+                {
+                    var document = PrepareLobby(pending.Options);
+                    network.ConfigureLobby(document.Write(), document.Recipe!.Seats.Select(MatchDocument.Controller).ToArray(), pending.Expected);
+                    _pendingLobbySettings = null;
+                }
+                catch (InvalidOperationException) { } // An earlier change is still pending.
+                catch (Exception e) when (e is ContentException or ArgumentException or IOException or InvalidDataException)
+                {
+                    _pendingLobbySettings = null;
+                    _matchSetup!.ApplyOptions(network.LobbySettings);
+                    GD.PushWarning(e.Message);
+                }
             }
             if (_publications.Count != 0) _matchSetup!.ShowDirectoryPublication(string.Join("\n", _publications.Select(p => p.Publication.Status).Distinct()));
             _matchSetup!.SetNetworkStatus(NetworkStatusText(network), network.Fingerprint);
@@ -174,6 +185,7 @@ public partial class Sandbox
             if (_verifyNetwork && network.State.Match != Guid.Empty && network.State.Phase == OpenWarfareRTS.Network.MatchPhase.Lobby)
             {
                 VerifyDirectoryCapacities(network);
+                if (_networkVerifyLan != null && (!VerifyLobbyNames(network) || network.Player == 2 && !VerifyGuestChoices(network))) return;
                 if (network.Player != 0 && _networkReadyRevision != network.State.Revision) { network.Ready(network.State.Revision); _networkReadyRevision = network.State.Revision; }
                 if (network.IsHost && network.State.Spectators == _networkVerifySpectators && network.State.Slots.All(p => p.Controller != OpenWarfareRTS.Network.SlotController.Human || p.Connected && p.Ready)) network.Start();
             }
@@ -184,8 +196,11 @@ public partial class Sandbox
         {
             if (_session.Network is { } joined)
             {
-                _configuredOptions = MatchSetupOptions.Parse(joined.LobbySettings);
-                _mapMatch = PrepareMap(_configuredOptions); _matchFogMode = (OpenWarfareRTS.Core.Visibility.FogMode)_configuredOptions.Fog;
+                _networkDocument = MatchDocument.Read(joined.LobbySettings);
+                _configuredOptions = _networkDocument.Options;
+                _mapMatch = BindLobby(_networkDocument).Placement;
+                _canHandOver = joined.IsHost && Standby(_configuredOptions) != null;
+                _matchFogMode = (OpenWarfareRTS.Core.Visibility.FogMode)_configuredOptions.Fog;
                 _fogViewer = joined.Player; _networkPlayer = joined.Player;
             }
             _startedFromSetup = true;
@@ -210,19 +225,6 @@ public partial class Sandbox
         _menuBattle = null;
     }
 
-    private MapMatch PrepareMap(MatchSetupOptions options)
-    {
-        if (!_setupMaps.TryGetValue(options.Map, out var map))
-            throw new InvalidDataException($"Не установлена версия карты '{options.Map}' с отпечатком {options.MapFingerprint}.");
-        if (!_setupSets.TryGetValue(options.Mode, out var set))
-            throw new InvalidDataException($"Не установлена версия стартового набора '{options.Mode}' с отпечатком {options.StartingSetFingerprint}.");
-        return options.Prepare(map.Projection.Map, set);
-    }
-    private SimulationWorld CreateConfiguredWorld(MapMatch map, MatchSetupOptions options)
-    {
-        return options.CreateWorld(map, _workers, _networkMode != 0 || options.Local || options.Seats.Any(s => s.Controller == OpenWarfareRTS.Network.SlotController.Ai));
-    }
-
     private void MatchSetupFailed(Exception error, bool canRetry)
     {
         _session?.Dispose();
@@ -232,7 +234,9 @@ public partial class Sandbox
         _pendingLobbySettings = null;
         _networkMode = 0;
         _mapMatch = null;
-        _opponentProfile = null;
+        _canHandOver = false;
+        _networkDocument = null;
+        _networkInputs.Clear();
         _opponent = null;
         _localMatch = null;
         bool verification = _verifyMatchSetup || _verifyNetwork || _verifyReplayPath is not null;

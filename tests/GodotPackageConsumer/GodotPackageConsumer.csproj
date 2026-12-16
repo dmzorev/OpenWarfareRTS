@@ -1,0 +1,18 @@
+<Project Sdk="Godot.NET.Sdk/4.7.2">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Profile Condition="'$(Profile)' == ''">Full</Profile>
+    <DefineConstants>$(DefineConstants);$(Profile)</DefineConstants>
+    <OpenWarfareRendering Condition="'$(Profile)' == 'Rendering' Or '$(Profile)' == 'Full'">3D</OpenWarfareRendering>
+    <OpenWarfareControls Condition="'$(Profile)' == 'Controls' Or '$(Profile)' == 'Full'">Controls/Shared</OpenWarfareControls>
+    <OpenWarfareMapScripts Condition="'$(Profile)' == 'Maps' Or '$(Profile)' == 'Full'">Maps/Shared</OpenWarfareMapScripts>
+    <OpenWarfareAudio Condition="'$(Profile)' == 'Rendering'">false</OpenWarfareAudio>
+    <OpenWarfareAudio Condition="'$(Profile)' == 'Audio'">true</OpenWarfareAudio>
+    <OpenWarfareVerification Condition="'$(Profile)' == 'Full'">true</OpenWarfareVerification>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="OpenWarfareRTS.Godot" Version="$(OpenWarfareVersion)" />
+  </ItemGroup>
+</Project>

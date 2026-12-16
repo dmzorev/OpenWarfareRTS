@@ -215,7 +215,7 @@ public partial class Sandbox : Node3D
             if (_verifyBuildings) { _verifySimulation = true; _ticks = BuildingScenario.VerificationTicks; }
             if (_verifyPresentation) { _verifySimulation = true; _ticks = 12; }
             if ((verify ? 1 : 0) + (_verifySimulation ? 1 : 0) + (_verifyControls ? 1 : 0) > 1) throw new ArgumentException("Выберите один режим проверки.");
-            var contentFiles = ContentFilesAt(ContentRoot);
+            var contentFiles = Content.Files;
             string? manifestPath = modPath is null ? null : ResolveManifestPath(contentFiles, modPath);
             if ((mapPath ?? _replayMapPath) is { } bundleMap && SceneMapBundle.IsPath(bundleMap))
             {
@@ -240,12 +240,9 @@ public partial class Sandbox : Node3D
                 return source with { Text = text };
             });
             if (!_ramps && !_sensorScenario && !_fogScenario)
-                _game = GameBuilder.Standard(_activeManifestPath switch
-                {
-                    ContentRoot + "isometric/game.yaml" => "isometric",
-                    ContentRoot + "topdown/game.yaml" => "topdown",
-                    _ => modPath is not null && !GameContent.LooksLikePath(modPath) ? modPath : "sandbox"
-                }).Build(_manifest);
+                _game = GameBuilder.Standard(MatchDocument.GameId(
+                    _activeManifestPath.StartsWith(ContentRoot, StringComparison.Ordinal)
+                        ? _activeManifestPath[ContentRoot.Length..] : _activeManifestPath, modPath)).Build(_manifest);
             _catalog = _game?.Catalog ?? (_ramps ? LoadRampCatalog() : _manifest.LoadUnits(unitSources, _sensorScenario ?
                 _manifest.Weapons.Select(source => source with { Text = FogScenario.AddRadarWeapons(source.Text) }) : null));
             _installedCatalog = _catalog;
@@ -275,15 +272,11 @@ public partial class Sandbox : Node3D
                 string selectedPath = mapPath ?? _manifest.Settings.Match.DefaultMap;
                 if (localPlaytest is not null)
                 {
-                    GameMap playable;
-                    if (SceneMapBundle.IsPath(selectedPath)) playable = LoadSceneMap(selectedPath, _catalog, localPlaytest);
-                    else
-                    {
-                        var compiled = MapCompiler.Read(ReadMapSource(selectedPath), _catalog);
-                        localPlaytest.CheckMap(compiled);
-                        playable = compiled.Map;
-                    }
-                    _mapMatch = localPlaytest.Prepare(playable, _manifest);
+                    var compiled = SceneMapBundle.IsPath(selectedPath)
+                        ? LoadSceneProjection(selectedPath, _catalog, localPlaytest)
+                        : MapCompiler.Read(ReadMapSource(selectedPath), _catalog);
+                    localPlaytest.CheckMap(compiled);
+                    PreparePlaytest(localPlaytest, compiled);
                 }
                 else if (_naval)
                     _mapMatch = NavalScenario.Load(_catalog, ReadMapSource(selectedPath));
@@ -297,7 +290,7 @@ public partial class Sandbox : Node3D
                     : mapPath == AviationScenario.Map ? AviationScenario.Load(_catalog, ReadMapSource(mapPath)) : mapPath == InterceptionScenario.Map
                         ? InterceptionScenario.Load(_catalog, ReadMapSource) : MapScenario.Load(_catalog, ReadMapSource, mapPath ?? _manifest.Settings.Match.DefaultMap, startSetPath, _manifest.Settings.Match.DefaultStartSet);
                 if (_sensorScenario || mapPath == InterceptionScenario.Map) _matchFogMode = OpenWarfareRTS.Core.Visibility.FogMode.Hidden;
-                if (_recordPlaytest) BindLocalRecording(localPlaytest!);
+                ArgumentNullException.ThrowIfNull(_mapMatch);
                 _skirmish = _naval || _mapMatch.Map.IsSkirmish || mapPath is AviationScenario.Map or MapScenario.DroneMap or InterceptionScenario.Map;
                 if (_mapMatch.Map.Grid.HasSurface && !_skirmish) _buildings = false;
                 if (_verifyRamps && !_mapMatch.Map.Grid.HasSlopedSurface)
@@ -448,8 +441,8 @@ public partial class Sandbox : Node3D
         _reconLine = null;
         var map = _mapMatch;
         _opponent = null;
-        if (_networkMode != 0) { StartNetworkSession(map!); return; }
-        if (_localMatch is { } local)
+        if (_networkMode != 0) { StartNetworkSession(); return; }
+        if (!_recordPlaytest && _localMatch is { } local)
         {
             var session = local.StartLocal(new(Workers: _workers, EndTick: _verifySimulation ? _ticks : null,
                 Realtime: !_verifySimulation || _pacedVerification, MaximumEventBacklog: Math.Max(65536, _count + 1024),
@@ -461,7 +454,7 @@ public partial class Sandbox : Node3D
         }
         var recorder = _recordPlaytest ? CreateLocalRecorder() : null;
         _session = new SandboxSession(new SimulationSession(() => _assetShowcase ? AssetShowcaseScenario.Create(catalog)
-            : _bridges ? CreateBridgeWorld(catalog) : _rampScenario is { } ramps ? ramps.CreateWorld(_workers) : _jammingScenario ? JammingScenario.Create(catalog) : _fogScenario && (!_sensorScenario || map is null) ? FogScenario.Create(catalog, _fogHoldTicks, _sensorScenario) : map is not null ? _configuredOptions is { } selectedOptions ? CreateConfiguredWorld(map, selectedOptions) : CreateDefaultMapWorld(map, _workers) : _buildings ? BuildingScenario.Create(catalog, _workers) : _showcase ? ShowcaseScenario.Create(catalog) : _navigation ? NavigationScenario.Create(catalog, _count, _workers, _reverseJobs, globalRoutes: _navigationL2) : DiagnosticScenario.Create(catalog, _count),
+            : _bridges ? CreateBridgeWorld(catalog) : _rampScenario is { } ramps ? ramps.CreateWorld(_workers) : _jammingScenario ? JammingScenario.Create(catalog) : _fogScenario && (!_sensorScenario || map is null) ? FogScenario.Create(catalog, _fogHoldTicks, _sensorScenario) : map is not null ? _recordPlaytest ? _localMatch!.CreateWorld(_workers) : CreateDefaultMapWorld(map, _workers) : _buildings ? BuildingScenario.Create(catalog, _workers) : _showcase ? ShowcaseScenario.Create(catalog) : _navigation ? NavigationScenario.Create(catalog, _count, _workers, _reverseJobs, globalRoutes: _navigationL2) : DiagnosticScenario.Create(catalog, _count),
             _verifySensors ? FogScenario.RadarCommands : _verifyFog ? FogScenario.Commands : _verifyAviation ? AviationScenario.Commands(catalog).Where(c => c.Tick <= _ticks).ToArray() :
                 map?.Map.Id == InterceptionScenario.Id ? InterceptionScenario.Commands.Where(c => !_verifySimulation || c.Tick <= _ticks).ToArray() :
                 _bridges || map is not null ? [] : _productionScenario ? ProductionScenario.Commands(catalog) : _buildings ? BuildingScenario.Commands(catalog) : _showcase ? (_verifyPresentation ? ShowcaseScenario.VerificationCommands(catalog) : []) : _navigation ? (_verifySimulation ? NavigationScenario.Commands(_count, _ticks) : [])
@@ -519,7 +512,7 @@ public partial class Sandbox : Node3D
         {
             if (_session.Network is { } network && _networkLabel is not null)
             {
-                _networkLabel.Text = $"{(network.Player == 0 ? "Зритель" : "Игрок " + network.Player)} · {NetworkStatusText(network)}" + (_publications.Count == 0 ? "" : " · " + _publications[0].Publication.Status);
+                _networkLabel.Text = $"{(network.Player == 0 ? "Зритель" : network.State.Slots[(int)network.Player - 1].DisplayName)} · {NetworkStatusText(network)}" + (_publications.Count == 0 ? "" : " · " + _publications[0].Publication.Status);
                 UpdateNetworkChat(network);
             }
             UpdateReplayControls();

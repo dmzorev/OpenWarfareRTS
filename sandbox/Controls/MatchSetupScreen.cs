@@ -8,8 +8,10 @@ using OpenWarfareRTS.Network;
 
 public sealed partial class MatchSetupScreen : CanvasLayer
 {
+    public LobbySettings Lobby { get; init; } = new();
+    private readonly List<OptionButton> _factions = [];
     public event Action? CancelNetwork;
-    public event Action? ConfigurationChanged;
+    public event Action<string>? ConfigurationChanged;
     public event Action? Launch;
     private Func<GameMap, StartingSet, string?> _localAiUnavailable = null!;
     private string? _aiUnavailable;
@@ -53,6 +55,7 @@ public sealed partial class MatchSetupScreen : CanvasLayer
     private ulong _colorSeed = (ulong)Random.Shared.NextInt64(1, long.MaxValue);
     private StarSession? _networkSession;
     private MatchState? _shownState;
+    private int _rejectedChanges;
     private (string Title, string Description, GameMap Map)[] _mapChoices = [];
     private (string Title, StartingSet Set)[] _modeChoices = [];
     private LocomotionCatalog _terrain = null!;
@@ -60,12 +63,8 @@ public sealed partial class MatchSetupScreen : CanvasLayer
     public string NetworkAddress => _address.Text.Trim();
     public int NetworkPort => (int)_port.Value;
     public string NetworkPin => _pin.Text;
-    public int NetworkInputDelay => (int)_delay.Value;
     public uint NetworkPlayer => _networkSession?.Player ?? (_joinRole.Selected == 1 ? 0 : (uint)_networkPlayer.Value);
     public int NetworkCapacity { get; private set; } = MapScenario.MaximumPlayers;
-    public uint[] NetworkAiPlayers => _seats.Select((s, i) => (s, i)).Where(p => p.s.Controller == SlotController.Ai).Select(p => (uint)p.i + 1).ToArray();
-    public uint[] ClosedPlayers => _seats.Select((s, i) => (s, i)).Where(p => p.s.Controller == SlotController.None).Select(p => (uint)p.i + 1).ToArray();
-    public SlotController[] Controllers => _seats.Select(s => s.Controller).ToArray();
     public OpenWarfareRTS.Core.Visibility.FogMode SelectedFog => (OpenWarfareRTS.Core.Visibility.FogMode)_fog.Selected;
     public MatchSetupOptions Options => new MatchSetupOptions(CurrentMap.Id, _modeChoices[_modes.Selected].Set.Id, _fog.Selected, (int)_delay.Value,
         _speed.GetSelectedId(), _seats.Take(RecipeSeatCount).ToArray(), _simulationSpeed, _retentionTicks, ColorSeed: _colorSeed, ColoredRadar: _coloredRadar.ButtonPressed,
@@ -117,6 +116,11 @@ public sealed partial class MatchSetupScreen : CanvasLayer
         foreach (var item in maps) _maps.AddItem(item.Title); foreach (var item in modes) _modes.AddItem(item.Title);
         _maps.Select(Math.Max(0, defaultMap)); _modes.Select(Math.Max(0, defaultMode));
         foreach (string s in new[] { "Скрыта", "Разведана", "Видима" }) _fog.AddItem(s);
+        _fog.Select((int)Lobby.Fog);
+        _delay.Value = Lobby.InputDelay;
+        _coloredRadar.SetPressedNoSignal(Lobby.ColoredRadar);
+        for (int i = 0; i < _seats.Length; i++)
+            _seats[i] = _seats[i] with { FactionId = Lobby.FactionFor(i) };
         _speed.AddItem("Медленно · 15", 15); _speed.AddItem("Обычно · 25", 25); _speed.AddItem("Быстро · 40", 40);
         if (tickRate is not (15 or 25 or 40)) _speed.AddItem($"Из настроек · {tickRate}", tickRate);
         _speed.Select(_speed.GetItemIndex(tickRate));
@@ -155,8 +159,7 @@ public sealed partial class MatchSetupScreen : CanvasLayer
     private void RefreshAiAvailability()
     {
         var set = _modeChoices[_modes.Selected].Set;
-        _aiUnavailable = NetworkMode == 0 ? _localAiUnavailable(CurrentMap, set)
-            : MatchSetupOptions.SupportsLegacyAi(set) ? null : "Сетевой режим не поддерживает ИИ с этим набором.";
+        _aiUnavailable = NetworkMode == 2 ? null : _localAiUnavailable(CurrentMap, set);
         _aiHint.Visible = _aiUnavailable is not null;
         _aiHint.Text = _aiUnavailable ?? "";
         if (_aiUnavailable is null) return;
@@ -171,7 +174,7 @@ public sealed partial class MatchSetupScreen : CanvasLayer
         int rate = NetworkMode == 0 || _localTickRate is 15 or 25 or 40 ? _localTickRate : 25;
         _speed.Select(_speed.GetItemIndex(rate));
         RefreshAiAvailability();
-        if (NetworkMode == 0 && Capacity >= 2 && _aiUnavailable is null) SetSeatController(1, SlotController.Ai);
+        if (Lobby.LocalAi && NetworkMode == 0 && Capacity >= 2 && _aiUnavailable is null) SetSeatController(1, SlotController.Ai);
         RebuildPlayers();
     }
 
@@ -187,10 +190,10 @@ public sealed partial class MatchSetupScreen : CanvasLayer
         _count.Clear(); for (int i = 1; i <= capacity; i++) _count.AddItem(i.ToString());
         for (int i = 0; i < _seats.Length; i++) _seats[i] = _seats[i] with { Start = i % capacity, Controller = i >= capacity ? SlotController.None : _seats[i].Controller };
         _details.Text = $"{_mapChoices[_maps.Selected].Title}   ·   {CurrentMap.Grid.Width} × {CurrentMap.Grid.Height}\n{_mapChoices[_maps.Selected].Description}";
-        _mapButton.Text = _mapChoices[_maps.Selected].Title + "  ↗";
+        _mapButton.Text = NetworkMode == 2 ? _mapChoices[_maps.Selected].Title : "Выбрать карту…";
         _preview.SetMap(CurrentMap, _terrain); RefreshAiAvailability(); RebuildPlayers();
     }
-    private void Changed() { if (!_applying && Editable && _networkSession is { IsHost: true }) ConfigurationChanged?.Invoke(); }
+    private void Changed() { if (!_applying && Editable && _networkSession is { IsHost: true }) ConfigurationChanged?.Invoke(_lastSettings); }
 
     private void SetSeatController(int row, SlotController controller)
     {
@@ -202,23 +205,45 @@ public sealed partial class MatchSetupScreen : CanvasLayer
         _seats[row] = seat with { Controller = controller, Color = color == row + 1 ? 0 : color };
     }
 
-    private bool CanEditColor(int row) => _seats[row].Controller != SlotController.None &&
+    private bool CanEditSeat(int row) => _seats[row].Controller != SlotController.None &&
         (Editable || _networkSession is { IsHost: false, Player: > 0 } guest && guest.Player == row + 1 &&
             guest.State is { Phase: MatchPhase.Lobby } state && state.Match != Guid.Empty && state.Slots[row].Connected);
+
+    private bool SubmitGuestChoice(int row, LobbyChoice choice)
+    {
+        if (!CanEditSeat(row)) return true;
+        if (_networkSession is not { IsHost: false } guest) return false;
+        try { guest.SelectLobby(choice); }
+        catch (InvalidOperationException error) { _status.Text = error.Message; }
+        return true;
+    }
+
+    private void SelectStart(int row, int start)
+    {
+        int old = _seats[row].Start;
+        if (old == start || SubmitGuestChoice(row, new(LobbyField.Start, start)))
+        {
+            _starts[row].Select(old);
+            return;
+        }
+        int other = Array.FindIndex(_seats, 0, Capacity, s => s.Start == start);
+        if (other >= 0)
+        {
+            _seats[other] = _seats[other] with { Start = old };
+            _starts[other].Select(old);
+        }
+        _seats[row] = _seats[row] with { Start = start };
+        _starts[row].Select(start);
+        _preview.SetAssignments(_seats, Capacity);
+        Changed();
+    }
 
     private void SelectColor(int row, int color)
     {
         int previous = _seats[row].ColorFor(row);
         var option = _colors[row];
-        if (!CanEditColor(row) || !MatchSeat.ColorAvailable(_seats, row, color))
+        if (!MatchSeat.ColorAvailable(_seats, row, color) || SubmitGuestChoice(row, new(LobbyField.Color, color)))
         { option.Select(option.GetItemIndex(previous)); return; }
-        if (_networkSession is { IsHost: false } guest)
-        {
-            option.Select(option.GetItemIndex(previous));
-            try { guest.SelectLobbyColor(color); }
-            catch (InvalidOperationException error) { _status.Text = error.Message; }
-            return;
-        }
         _seats[row] = _seats[row] with { Color = color == row + 1 ? 0 : color };
         RefreshColors(); Changed();
     }
@@ -244,22 +269,59 @@ public sealed partial class MatchSetupScreen : CanvasLayer
     {
         foreach (var child in _players.GetChildren()) { _players.RemoveChild(child); child.QueueFree(); }
         _starts.Clear(); _roles.Clear(); _teams.Clear(); _colors.Clear(); _readyLabels.Clear();
-        foreach (string label in new[] { "СТОРОНА", "УЧАСТНИК", "ЦВЕТ", "АЛЬЯНС", "СТАРТ", "ГОТОВ" }) _players.AddChild(new Label { Text = label });
+        _factions.Clear();
+        bool factions = Lobby.Factions.Length != 0;
+        _players.Columns = factions ? 7 : 6;
+        foreach (string label in new[] { "СТОРОНА", "УЧАСТНИК", "ФРАКЦИЯ", "ЦВЕТ", "АЛЬЯНС", "СТАРТ", "ГОТОВ" })
+            if (factions || label != "ФРАКЦИЯ") _players.AddChild(new Label { Text = label });
         for (int i = 0; i < Capacity; i++)
         {
             int row = i;
-            var name = new Label { Text = $"Игрок {i + 1}", CustomMinimumSize = new(82, 36), VerticalAlignment = VerticalAlignment.Center };
+            var peer = _networkSession?.State.Slots[i];
+            string side = peer is { Connected: true } ? peer.DisplayName : NetworkMode == 0 ? $"Игрок {i + 1}" : $"№ {i + 1}";
+            var name = new Label { Name = "PlayerLabel" + (i + 1), Text = side, TooltipText = side, ClipText = true,
+                CustomMinimumSize = new(NetworkMode == 0 ? 82 : 144, 36), VerticalAlignment = VerticalAlignment.Center };
             _players.AddChild(name);
             var role = new OptionButton { Name = "Role" + (i + 1), CustomMinimumSize = new(110, 36) };
-            role.AddItem(i == 0 ? "Игрок · Host" : NetworkMode == 0 || _networkSession?.State.Slots[i].Connected == true ? "Игрок " + (i + 1) : "Открыто", (int)SlotController.Human);
+            role.AddItem(NetworkMode == 0 ? "Игрок " + (i + 1) : i == 0 ? "Хост" : peer?.Connected != true ? "Открыто" :
+                NetworkPlayer == i + 1 ? "Вы" : "Игрок", (int)SlotController.Human);
             role.AddItem("ИИ · Skirmish", (int)SlotController.Ai); role.AddItem("Закрыто", (int)SlotController.None);
             role.Select((int)_seats[i].Controller); _players.AddChild(role); _roles.Add(role);
-            var color = new OptionButton { Name = "Color" + (i + 1), CustomMinimumSize = new(120, 36), TooltipText = "Цвет построек, техники и меток игрока." };
-            color.AddIconItem(PlayerPalette.Swatch(MatchSeat.RandomColor), PlayerPalette.Name(MatchSeat.RandomColor), MatchSeat.RandomColor);
-            for (int id = 1; id <= MatchSeat.ColorCount; id++) color.AddIconItem(PlayerPalette.Swatch(id), PlayerPalette.Name(id), id);
+            if (factions)
+            {
+                var faction = new OptionButton { Name = "Faction" + (row + 1), CustomMinimumSize = new(115, 36) };
+                foreach (var choice in Lobby.Factions)
+                {
+                    faction.AddItem(choice.Name);
+                    faction.GetPopup().SetItemTooltip(faction.ItemCount - 1, choice.Description);
+                }
+                var id = _seats[row].FactionId ?? Lobby.FactionFor(row);
+                _seats[row] = _seats[row] with { FactionId = id };
+                faction.Select(Array.FindIndex(Lobby.Factions, f => f.Id == id));
+                faction.ItemSelected += index =>
+                {
+                    string selected = Lobby.Factions[index].Id;
+                    if (SubmitGuestChoice(row, new(LobbyField.Faction, FactionId: selected)))
+                    {
+                        faction.Select(Array.FindIndex(Lobby.Factions, f => f.Id == _seats[row].FactionId));
+                        return;
+                    }
+                    _seats[row] = _seats[row] with { FactionId = selected };
+                    Changed();
+                };
+                _players.AddChild(faction);
+                _factions.Add(faction);
+            }
+            var color = new OptionButton { Name = "Color" + (i + 1), CustomMinimumSize = new(64, 36), TooltipText = "Цвет построек, техники и меток игрока." };
+            color.AddIconItem(PlayerPalette.Swatch(MatchSeat.RandomColor), "", MatchSeat.RandomColor);
+            for (int id = 1; id <= MatchSeat.ColorCount; id++) color.AddIconItem(PlayerPalette.Swatch(id), "", id);
             var popup = color.GetPopup();
             popup.AddThemeColorOverride("font_disabled_color", new("#a3a89d"));
-            for (int item = 0; item < color.ItemCount; item++) popup.SetItemAsRadioCheckable(item, false);
+            for (int item = 0; item < color.ItemCount; item++)
+            {
+                popup.SetItemAsRadioCheckable(item, false);
+                popup.SetItemTooltip(item, PlayerPalette.Name(color.GetItemId(item)));
+            }
             _players.AddChild(color); _colors.Add(color);
             var team = new OptionButton { Name = "Team" + (i + 1), CustomMinimumSize = new(64, 36), TooltipText = "Одинаковый альянс: без атак друг на друга. Обзор и управление раздельные." };
             team.AddItem("Нет"); for (int t = 1; t <= MapScenario.MaximumPlayers; t++) team.AddItem(t.ToString()); team.Select((int)_seats[i].Team); _players.AddChild(team); _teams.Add(team);
@@ -268,24 +330,28 @@ public sealed partial class MatchSetupScreen : CanvasLayer
             var ready = new Label { HorizontalAlignment = HorizontalAlignment.Center }; _players.AddChild(ready); _readyLabels.Add(ready);
             role.ItemSelected += value => { SetSeatController(row, (SlotController)value); RebuildPlayers(); Changed(); };
             color.ItemSelected += value => SelectColor(row, color.GetItemId((int)value));
-            team.ItemSelected += value => { _seats[row] = _seats[row] with { Team = (uint)value }; Changed(); };
-            start.ItemSelected += value => {
-                int old = _seats[row].Start;
-                int other = Array.FindIndex(_seats, 0, Capacity, s => s.Start == (int)value);
-                if (other >= 0 && other != row) { _seats[other] = _seats[other] with { Start = old }; if (other < _starts.Count) _starts[other].Select(old); }
-                _seats[row] = _seats[row] with { Start = (int)value }; _preview.SetAssignments(_seats, Capacity); Changed();
+            team.ItemSelected += value =>
+            {
+                if (SubmitGuestChoice(row, new(LobbyField.Team, (int)value)))
+                { team.Select((int)_seats[row].Team); return; }
+                _seats[row] = _seats[row] with { Team = (uint)value };
+                Changed();
             };
+            start.ItemSelected += value => SelectStart(row, (int)value);
         }
         _count.Select(_seats.Take(Capacity).Count(s => s.Controller != SlotController.None) - 1);
         RefreshColors(); RefreshControls();
     }
     private void RefreshControls()
     {
+        _lobbyMessages.Visible = _lobbyChat.Visible = NetworkMode != 0;
+        _lobbyChat.Editable = _networkSession != null && _networkSession.State.Match != Guid.Empty;
         _publicationStatus.Visible = NetworkMode == 1;
         _playerCountRow.Visible = NetworkMode == 0 && Capacity > MatchSetupOptions.LegacySeatCount;
         _opponent.Disabled = NetworkMode != 0 || _aiUnavailable is not null;
         _opponent.SetPressedNoSignal(_seats[1].Controller == SlotController.Ai);
-        _title.Text = NetworkMode == 0 ? "Skirmish" : NetworkMode == 1 ? "Лобби · Host" : NetworkPlayer == 0 ? "Лобби · Зритель" : "Лобби · Игрок " + NetworkPlayer;
+        _title.Text = NetworkMode == 0 ? "Skirmish" : NetworkMode == 1 ? "Лобби · Host" : NetworkPlayer == 0 ? "Лобби · Зритель" :
+            "Лобби · " + (_networkSession?.State.Slots[(int)NetworkPlayer - 1].DisplayName ?? $"Игрок {NetworkPlayer}");
         _maps.Disabled = _modes.Disabled = _count.Disabled = _fog.Disabled = _coloredRadar.Disabled = _radarStyle.Disabled = _speed.Disabled = _mapButton.Disabled = !Editable;
         _delay.Editable = Editable;
         if (_fogStyle is not null) _fogStyle.Disabled = _fog.Selected == 2;
@@ -294,8 +360,9 @@ public sealed partial class MatchSetupScreen : CanvasLayer
             bool connected = _networkSession?.State.Slots[i].Connected == true;
             _roles[i].Disabled = !Editable || i == 0 || connected;
             _roles[i].SetItemDisabled(1, _aiUnavailable is not null);
-            _starts[i].Disabled = _teams[i].Disabled = !Editable || _seats[i].Controller == SlotController.None;
-            _colors[i].Disabled = !CanEditColor(i);
+            if (_factions.Count != 0) _factions[i].Disabled = !CanEditSeat(i);
+            _starts[i].Disabled = _teams[i].Disabled = !CanEditSeat(i);
+            _colors[i].Disabled = !CanEditSeat(i);
             _readyLabels[i].Text = _seats[i].Controller == SlotController.None ? "—" : _seats[i].Controller == SlotController.Ai ? "✓" : NetworkMode == 0 ? "•" : _networkSession?.State.Slots[i].Ready == true ? "✓" : "…";
         }
         _launch.Visible = NetworkMode == 0 || _networkSession is null;
@@ -310,7 +377,7 @@ public sealed partial class MatchSetupScreen : CanvasLayer
     }
     public void ApplyOptions(string data)
     {
-        var options = MatchSetupOptions.Parse(data); _simulationSpeed = options.SpeedPerTick; _retentionTicks = options.FogHoldTicks; _colorSeed = options.ColorSeed; _applying = true;
+        var options = MatchDocument.Read(data).Options; _simulationSpeed = options.SpeedPerTick; _retentionTicks = options.FogHoldTicks; _colorSeed = options.ColorSeed; _applying = true;
         try
         {
             int map = Array.FindIndex(_mapChoices, m => m.Map.Id == options.Map), mode = Array.FindIndex(_modeChoices, m => m.Set.Id == options.Mode);
@@ -330,8 +397,23 @@ public sealed partial class MatchSetupScreen : CanvasLayer
     public void SetNetworkStatus(string status, string fingerprint) { if (NetworkMode == 1) _pin.Text = fingerprint; _status.Text = status; }
     public void UpdateNetworkLobby(StarSession network)
     {
+        if (_networkSession != network)
+        {
+            _lobbyMessages.Text = "";
+            _lobbyChat.Clear();
+        }
         _networkSession = network;
-        if (network.LobbySettings != "" && network.LobbySettings != _lastSettings) { _lastSettings = network.LobbySettings; ApplyOptions(_lastSettings); }
+        if (network.State.Phase == MatchPhase.Lobby)
+            while (network.TryReadChat(out var message))
+                _lobbyMessages.Text = string.Join("\n", _lobbyMessages.Text.Split('\n').TakeLast(3).Append($"{message.DisplayName}: {message.Text}"));
+        var settings = network.LobbySettings;
+        int rejected = network.RejectedLobbyChanges;
+        if (settings != "" && (settings != _lastSettings || rejected != _rejectedChanges))
+        {
+            _lastSettings = settings;
+            _rejectedChanges = rejected;
+            ApplyOptions(settings);
+        }
         if (!ReferenceEquals(_shownState, network.State))
         {
             _shownState = network.State;

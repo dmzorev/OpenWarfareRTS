@@ -57,7 +57,7 @@ public partial class Sandbox
             var colors = (OptionButton)screen.FindChild("Color1", owned: false);
             var popup = colors.GetPopup();
             CheckSkirmish(colors.Selected == 0 && colors.GetItemId(0) == MatchSeat.RandomColor &&
-                colors.ItemCount == 17 && colors.GetItemText(PlayerPalette.Black) == "Чёрный" &&
+                colors.ItemCount == 17 && colors.GetItemText(PlayerPalette.Black) == "" && popup.GetItemTooltip(PlayerPalette.Black) == "Чёрный" &&
                 Enumerable.Range(0, colors.ItemCount).All(i => colors.GetItemIcon(i) is not null &&
                     !popup.IsItemRadioCheckable(i) && !popup.IsItemCheckable(i) && !colors.IsItemDisabled(i)),
                 "The lobby palette should default to Random and show swatches without radio buttons.");
@@ -93,6 +93,9 @@ public partial class Sandbox
             radar.ButtonPressed = false;
             await CaptureMenu("advanced"); Back("advanced"); Back("lobby");
             Click("MainSettings");
+            var playerName = (LineEdit)screen.FindChild("PlayerName", owned: false);
+            playerName.Text = "  Сокол  ";
+            playerName.EmitSignal(LineEdit.SignalName.TextSubmitted, playerName.Text);
             var productionOption = (OptionButton)screen.FindChild("ProductionSelection", owned: false);
             CheckSkirmish(productionOption.Selected == 1 && ReadFollowProductionSelection(new ConfigFile()),
                 "New games must follow production selection by default");
@@ -102,6 +105,8 @@ public partial class Sandbox
             menuShadows.ButtonPressed = false;
             var preferences = new ConfigFile();
             WriteTerminalSettings(preferences);
+            CheckSkirmish(preferences.GetValue("network", "player_name").AsString() == "Сокол",
+                "The player name was not saved with terminal settings.");
             CheckSkirmish(!ReadFollowProductionSelection(preferences), "Production selection preference was not saved in settings");
             CheckSkirmish(!ReadUnitShadows(preferences), "Unit shadows preference was not saved in settings.");
             await CaptureMenu("settings"); Back("settings");

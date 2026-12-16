@@ -639,7 +639,8 @@ internal static class MapEditorChecks
         var manifest = GameManifest.Load(ProjectSettings.GlobalizePath(map.ContentManifest));
         string path = ProjectSettings.GlobalizePath(map.CompiledPath);
         string previous = File.ReadAllText(path);
-        var original = MapCompiler.Read(new(path, previous), manifest.LoadUnits());
+        var game = OpenWarfareRTS.Game.GameBuilder.Standard("editor").Build(manifest);
+        var original = MapCompiler.Read(new(path, previous), game.Catalog);
         var west = map.GetNode<OpenRtsMapStart2D>("West");
         var candidates = Enumerable.Range(1, 5).Select(i => new OpenRtsMapStart2D
             { Name = $"Candidate{i}", StartId = $"candidate-{i}", Position = west.Position }).ToArray();
@@ -651,11 +652,12 @@ internal static class MapEditorChecks
             check(validated is not null && validated.Slots.SequenceEqual(["west"]) && validated.StartSetPath == set,
                 "Selecting one of more than four starts did not validate: " + plugin.Status);
             string good = File.ReadAllText(path);
-            var published = MapCompiler.Read(new(path, good), manifest.LoadUnits());
+            var published = MapCompiler.Read(new(path, good), game.Catalog);
             check(published.Source.Slots.Count == 7, "A playtest removed unused candidates from the artifact.");
             var receipt = LocalMapPlaytest.Read(validated!.Write());
             receipt.CheckMap(published);
-            check(receipt.Prepare(published.Map, manifest).UnitCount == published.Source.Objects.Count + 3,
+            var prepared = receipt.Load(path, file => new(file, good), game, manifest);
+            check(prepared.Placement.UnitCount == published.Source.Objects.Count + 3,
                 "The launch receipt did not reproduce the selected starting set or active slots.");
             bool staleRejected = false;
             try { receipt.CheckMap(original); }

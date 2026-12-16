@@ -23,6 +23,56 @@ public sealed partial class SimulationWorld
         public int Remaining = remaining;
     }
 
+    private struct ContainerState
+    {
+        public int Production, Loading;
+        public EntityId Loader;
+        public long Expires;
+    }
+
+    private readonly Dictionary<int, int> _supplyDrops = [];
+    private readonly SortedSet<uint> _containerSources = [];
+    private readonly List<EntityId> _expiredCargo = [];
+
+    private void CompileSupplyDrops()
+    {
+        for (int i = 0; i < _types.Length; i++)
+        {
+            if (_types[i].Supply is not { DropUnit: { } unit } truck) continue;
+            int index = Array.FindIndex(_types, t => t.Id == unit);
+            if (index < 0 || _types[index].Footprint != null ||
+                _types[index].Supply?.Container is not { LifetimeTicks: > 0 } cargo || cargo.Size < truck.Capacity)
+                throw new ArgumentException($"Missing or incompatible cargo {unit} for {_types[i].Id}.");
+            _supplyDrops.Add(i, index);
+        }
+    }
+
+    private (int Type, WorldPosition Position, int Amount) SupplyLoss(Entity actor)
+    {
+        int type = actor.Get<EntityIdentity>().Type;
+        if (!_supplyDrops.TryGetValue(type, out int cargoType) || !IsOnMap(actor) || actor.Get<TruckState>().Cargo == 0)
+            return default;
+        var origin = actor.Get<SpatialState>().Position;
+        // Put the load beside the wreck. Keep the original point in a narrow passage.
+        ReadOnlySpan<(int X, int Y)> offsets = [(0, 1), (1, 0), (0, -1), (-1, 0)];
+        int margin = Math.Max(_types[type].Body.HalfWidth, _types[type].Body.HalfHeight);
+        foreach (var (x, y) in offsets)
+        {
+            var p = origin with { X = origin.X + x * WorldPosition.UnitsPerCell, Y = origin.Y + y * WorldPosition.UnitsPerCell };
+            if (p.X < margin || p.Y < margin || p.X > Width - margin || p.Y > Depth - margin ||
+                !StopAllowed(type, p) || _navigation != null &&
+                !TerrainGeometry.Clear(GroundGrid(origin), origin, p, _types[type].Body, _types[type].Locomotor)) continue;
+            return (cargoType, p, actor.Get<TruckState>().Cargo);
+        }
+        return (cargoType, origin, actor.Get<TruckState>().Cargo);
+    }
+
+    private void DropSupply(int type, WorldPosition position, int amount)
+    {
+        var cargo = SpawnFromRule(type, position, 0);
+        _entityHandles[_indices[cargo]].Get<MineState>().Remaining = amount;
+    }
+
     private readonly SortedSet<uint> _supplyMines = [], _supplyDepots = [];
     private readonly SortedDictionary<uint, (EntityId Truck, long Arrival)> _supplyDocks = new();
     private readonly List<WorldPosition> _dockPoints = [];
@@ -37,6 +87,11 @@ public sealed partial class SimulationWorld
             case SupplyRole.Mine:
                 actor.Add(new MineState(type.Supply.InitialAmount));
                 _supplyMines.Add(id.Value);
+                if (type.Supply.Container is { } spec)
+                {
+                    _containerSources.Add(id.Value);
+                    actor.Add(new ContainerState { Expires = spec.LifetimeTicks > 0 ? Tick + spec.LifetimeTicks : 0 });
+                }
                 break;
             case SupplyRole.Depot:
                 _supplyDepots.Add(id.Value);
@@ -50,6 +105,7 @@ public sealed partial class SimulationWorld
         {
             case SupplyRole.Mine:
                 _supplyMines.Remove(identity.Id.Value);
+                _containerSources.Remove(identity.Id.Value);
                 break;
             case SupplyRole.Depot:
                 _supplyDepots.Remove(identity.Id.Value);
@@ -73,7 +129,8 @@ public sealed partial class SimulationWorld
             uint stationOwner = station.Get<OwnershipState>().Owner;
             switch (TypeOf(station).Supply?.Role)
             {
-                case SupplyRole.Mine when (stationOwner == 0 || stationOwner == owner) && station.Get<MineState>().Remaining > 0:
+                case SupplyRole.Mine when (stationOwner == 0 || stationOwner == owner) && station.Get<MineState>().Remaining > 0
+                    && CanCarryContainer(actor, station):
                     truck.Mine = command.TargetEntity;
                     break;
                 case SupplyRole.Depot when stationOwner == owner && TypeOf(actor).DroneEscort?.Role != DroneEscortRole.Supply:
@@ -89,6 +146,10 @@ public sealed partial class SimulationWorld
         truck.Arrival = 0;
         return true;
     }
+
+    private bool CanCarryContainer(Entity actor, Entity source) =>
+        !source.Has<ContainerState>() || Math.Min(source.Get<MineState>().Remaining, TypeOf(source).Supply!.Container!.Size)
+            <= TypeOf(actor).Supply!.Capacity;
 
     private bool TrySupplyStation(EntityId id, uint owner, bool returning, out Entity station, EntityId mobileDepot = default)
     {
@@ -111,6 +172,8 @@ public sealed partial class SimulationWorld
         {
             var id = new EntityId(value);
             if (!TrySupplyStation(id, owner, returning, out var station)) continue;
+            if (!returning && (!CanCarryContainer(actor, station) ||
+                station.Has<ContainerState>() && station.Get<ContainerState>().Expires != 0 && !IsVisible(owner, id))) continue;
             long candidate = ActorDistanceSquared(actor, station);
             if (candidate > maxDistance || candidate >= distance) continue;
             if (TypeOf(actor).Flight is null && (candidate > (long)DockRange * DockRange || !StopAllowed(identity.Type, position)))
@@ -251,10 +314,38 @@ public sealed partial class SimulationWorld
             _supplyDocks[truck.Station.Value] = (actor.Get<EntityIdentity>().Id, truck.Arrival);
     }
 
+    // A package remains part of the mine stock until the handoff. No second
+    // package can be started or reserved while the output slot is occupied.
+    private void AdvanceContainers()
+    {
+        _expiredCargo.Clear();
+        foreach (uint value in _containerSources)
+        {
+            var id = new EntityId(value);
+            var station = _entityHandles[_indices[id]];
+            ref var box = ref station.Get<ContainerState>();
+            if (box.Expires != 0 && Tick >= box.Expires)
+            {
+                _expiredCargo.Add(id);
+                continue;
+            }
+            bool active = station.Get<MineState>().Remaining > 0 && !IsConstructing(station) && !IsUpgrading(station);
+            if (active && box.Production < TypeOf(station).Supply!.Container!.ProductionTicks) box.Production++;
+            if (box.Loader == default) continue;
+            if (active && _supplyDocks.TryGetValue(value, out var dock) && dock.Truck == box.Loader &&
+                TryGetEntity(dock.Truck, out var loader) && IsOnMap(loader) &&
+                TrySupplyStation(id, loader.Get<OwnershipState>().Owner, false, out _)) continue;
+            box.Loader = default;
+            box.Loading = 0;
+        }
+        foreach (var id in _expiredCargo) DestroyIndex(_indices[id], wreck: false);
+    }
+
     private void AdvanceSupply()
     {
-        if (_supplyDocks.Count == 0) return;
-        bool removedSource = false;
+        if (_containerSources.Count == 0 && _supplyDocks.Count == 0) return;
+        AdvanceContainers();
+        bool removedSource = _expiredCargo.Count != 0;
         foreach (var (id, dock) in _supplyDocks)
         {
             if (!TryGetEntity(dock.Truck, out var actor) || !IsOnMap(actor) || IsConstructing(actor)) continue;
@@ -266,7 +357,7 @@ public sealed partial class SimulationWorld
             actor.Get<OrderState>().OrderPhase = OrderPhase.Engaging;
             if (truck.Returning)
             {
-                int transfer = Math.Min(4, truck.Cargo);
+                int transfer = TypeOf(actor).Supply!.DropUnit != null ? truck.Cargo : Math.Min(4, truck.Cargo);
                 _economy.Credit(owner, transfer);
                 truck.Cargo -= transfer;
                 if (truck.Cargo > 0) continue;
@@ -276,11 +367,35 @@ public sealed partial class SimulationWorld
             {
                 ref var mine = ref station.Get<MineState>();
                 int capacity = TypeOf(actor).Supply!.Capacity;
-                int rate = station.Get<OwnershipState>().Owner == 0 ? 1 : 2;
-                int transfer = Math.Min(rate, Math.Min(mine.Remaining, capacity - truck.Cargo));
-                mine.Remaining -= transfer;
-                truck.Cargo += transfer;
-                if (truck.Cargo == capacity) SwitchSupplyLeg(ref truck);
+                if (TypeOf(station).Supply!.Container is { } spec)
+                {
+                    ref var box = ref station.Get<ContainerState>();
+                    if (box.Production < spec.ProductionTicks)
+                    {
+                        actor.Get<OrderState>().OrderPhase = OrderPhase.Waiting;
+                        continue;
+                    }
+                    int amount = Math.Min(spec.Size, mine.Remaining);
+                    if (capacity - truck.Cargo < amount)
+                    {
+                        if (truck.Cargo > 0) SwitchSupplyLeg(ref truck);
+                        continue;
+                    }
+                    box.Loader = dock.Truck;
+                    if (++box.Loading < spec.LoadTicks) continue;
+                    mine.Remaining -= amount;
+                    truck.Cargo += amount;
+                    box = default;
+                    SwitchSupplyLeg(ref truck);
+                }
+                else
+                {
+                    int rate = station.Get<OwnershipState>().Owner == 0 ? 1 : 2;
+                    int transfer = Math.Min(rate, Math.Min(mine.Remaining, capacity - truck.Cargo));
+                    mine.Remaining -= transfer;
+                    truck.Cargo += transfer;
+                    if (truck.Cargo == capacity) SwitchSupplyLeg(ref truck);
+                }
                 if (mine.Remaining == 0 && TypeOf(station).Supply!.RemoveWhenEmpty)
                 {
                     DestroyIndex(_indices[new(id)], wreck: false);
@@ -296,6 +411,18 @@ public sealed partial class SimulationWorld
         truck.Returning = !truck.Returning;
         truck.Station = default;
         truck.Arrival = 0;
+    }
+
+    internal bool TryGetSupplySource(EntityId id, out SupplySourcePose pose)
+    {
+        if (!TryGetEntity(id, out var source) || !source.Has<MineState>())
+        {
+            pose = default;
+            return false;
+        }
+        pose = new(id, source.Get<EntityIdentity>().Type, source.Get<SpatialState>().Position,
+            source.Get<MineState>().Remaining, TypeOf(source).Supply!.Capacity);
+        return true;
     }
 
     internal void CopySupplySources(List<SupplySourcePose> destination)
@@ -344,7 +471,10 @@ public sealed partial class SimulationWorld
             int capacity = type.DroneEscort?.Role == DroneEscortRole.Supply ? 0 : type.Supply!.Capacity;
             return new(truck.Cargo, capacity, truck.Automatic, truck.Mine, truck.Depot, truck.Station);
         }
-        return actor.Has<MineState>() ? new(actor.Get<MineState>().Remaining, type.Supply!.Capacity, false, default, default, default) : default;
+        if (!actor.Has<MineState>()) return default;
+        var box = actor.Has<ContainerState>() ? actor.Get<ContainerState>() : default;
+        return new(actor.Get<MineState>().Remaining, type.Supply!.Capacity, false, default, default, default)
+            { Container = new(box.Production, box.Loader, box.Loading) };
     }
 
     private static void WriteSupply(BinaryWriter writer, Entity actor)
@@ -355,6 +485,14 @@ public sealed partial class SimulationWorld
             writer.Write(truck.Automatic); writer.Write(truck.Returning); writer.Write(truck.Cargo);
             writer.Write(truck.Mine.Value); writer.Write(truck.Depot.Value); writer.Write(truck.Station.Value); writer.Write(truck.Arrival);
         }
-        else if (actor.Has<MineState>()) writer.Write(actor.Get<MineState>().Remaining);
+        else if (actor.Has<MineState>())
+        {
+            writer.Write(actor.Get<MineState>().Remaining);
+            if (actor.Has<ContainerState>())
+            {
+                var box = actor.Get<ContainerState>();
+                writer.Write(box.Production); writer.Write(box.Loader.Value); writer.Write(box.Loading); writer.Write(box.Expires);
+            }
+        }
     }
 }

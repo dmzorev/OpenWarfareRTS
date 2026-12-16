@@ -40,7 +40,7 @@ public sealed partial class StarSession
         if (peer.Admission is { } receipt) { _admitted.Enqueue(receipt); while (_admitted.Count > MaximumAdmissionReceipts) _admitted.TryDequeue(out _); }
     }
     private sealed record HelloData(uint Player, int Count, string Digest, string Hash, string Rules, string Content,
-        MatchResumeCredential? Resume, string? Ticket);
+        MatchResumeCredential? Resume, string? Ticket, string Name);
     private static HelloData ReadHello(byte[] frame) => Wire.Unpack(frame, r => {
         if (r.ReadByte() != StarProtocol.Hello || r.ReadInt32() != StarProtocol.Version) throw new InvalidDataException("Несовместимая версия сетевого протокола.");
         uint player = r.ReadUInt32(); int count = r.ReadInt32();
@@ -52,7 +52,7 @@ public sealed partial class StarSession
         byte[] bytes = r.ReadBytes(length); if (bytes.Length != length) throw new EndOfStreamException();
         string? ticket = length == 0 ? null : new UTF8Encoding(false, true).GetString(bytes);
         if (resume is not null && ticket is not null) throw new InvalidDataException("Resume и новый допуск нельзя совмещать.");
-        return new HelloData(player, count, digest, hash, rules, content, resume, ticket);
+        return new HelloData(player, count, digest, hash, rules, content, resume, ticket, PlayerNames.Read(r));
     });
     private void ProveAdmission(HelloData hello, PeerPipeline pipe)
     {

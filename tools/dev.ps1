@@ -94,6 +94,7 @@ try {
     switch -Regex ($Action) {
         '^build$' { Build-Project }
         '^test$' { Invoke-Tests $forwarded }
+        '^verify-sdk$' { Invoke-Python @('tools/verify_sdk.py') }
         '^(match-directory|replay)$' {
             $project = if ($Action -eq 'replay') { 'OpenWarfareRTS.Replay' } else { 'OpenWarfareRTS.MatchDirectory' }
             Build-Project "tools/$project/$project.csproj"
@@ -187,7 +188,7 @@ try {
             Invoke-Python @('tools/verify.py', $godot)
         }
         default {
-            [Console]::Error.WriteLine('Usage: tools/dev.ps1 [build|test|headless|replay|benchmark|run|editor|run3d|editor3d|verify3d|map-build|map-build3d|verify-map3d|map-images|scene-map|scene-map-pack|verify|verify-authoring|verify-map-export|verify-network|verify-menu|verify-replay|verify-wan|match-directory|verify-directory]')
+            [Console]::Error.WriteLine('Usage: tools/dev.ps1 [build|test|verify-sdk|headless|replay|benchmark|run|editor|run3d|editor3d|verify3d|map-build|map-build3d|verify-map3d|map-images|scene-map|scene-map-pack|verify|verify-authoring|verify-map-export|verify-network|verify-menu|verify-replay|verify-wan|match-directory|verify-directory]')
             exit 2
         }
     }

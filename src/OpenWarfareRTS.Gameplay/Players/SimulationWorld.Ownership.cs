@@ -61,6 +61,7 @@ public sealed partial class SimulationWorld
         entity.Get<OwnershipState>().Owner = owner;
         EconomySystem.ResetIncome(entity, _types[identity.Type].Economy, Tick);
         _capture?.OwnerChanged(entity, Tick);
+        _unitTraits?.ChangeOwner(identity.Id, owner, Tick);
         _economy.InvalidatePower();
         EmitEvent(new(Tick, WorldEventKind.OwnerChanged, identity.Id, entity.Get<SpatialState>().Position,
             identity.Type, Owner: owner, PreviousOwner: previous));

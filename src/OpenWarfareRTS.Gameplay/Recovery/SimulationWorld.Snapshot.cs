@@ -120,9 +120,10 @@ public sealed partial class SimulationWorld
         int count = a.Count(Count);
         if (a.Reading)
         {
+            _unitTraits?.BeginRestore();
             _motion?.Clear(0); _combatIndex?.Clear(0); _airIndex?.Clear(0);
             _capture?.BeginSnapshotRestore();
-            _footprints.Clear(); _supplyMines.Clear(); _supplyDepots.Clear(); _upgradeProjects.Clear();
+            _footprints.Clear(); _supplyMines.Clear(); _containerSources.Clear(); _supplyDepots.Clear(); _upgradeProjects.Clear();
             _ammoPolicies.Clear(); _ammoSuppliers.Clear(); _policyOrder = _supplierOrder = null;
             _aircraft.Clear(); _airbases.Clear(); _flightOrder = null;
             _escorts.Clear(); _droneControllers.Clear(); _escortsNeedDeployment = false;
@@ -142,7 +143,7 @@ public sealed partial class SimulationWorld
                 ValidateType(identity.Type);
                 if (rotation is < 0 or > 3) throw new InvalidDataException("Invalid actor orientation.");
                 ReserveRestoredEntityId(identity.Id);
-                Spawn(identity.Type, default, id: identity.Id, quarterTurns: rotation);
+                Spawn(identity.Type, default, id: identity.Id, quarterTurns: rotation, notifyTraits: false);
                 entity = _entityHandles[_indices[identity.Id]];
             }
             a.Component<SpatialState>(entity); a.Component<HealthState>(entity); a.Component<OrderState>(entity);
@@ -188,6 +189,16 @@ public sealed partial class SimulationWorld
                     throw new InvalidDataException("Invalid ammo service state.");
             }
             a.Component<TruckState>(entity); a.Component<MineState>(entity); a.Component<UpgradeState>(entity);
+            if (entity.Has<ContainerState>())
+            {
+                a.Component<ContainerState>(entity);
+                var state = entity.Get<ContainerState>();
+                var spec = _types[identity.Type].Supply!.Container!;
+                if ((uint)state.Production > spec.ProductionTicks || (uint)state.Loading >= spec.LoadTicks ||
+                    (state.Loader == default) != (state.Loading == 0) || state.Expires < 0 ||
+                    (spec.LifetimeTicks > 0 ? state.Expires <= Tick : state.Expires != 0))
+                    throw new InvalidDataException("Invalid supply container state.");
+            }
             if (orderVersion >= 21 && entity.Has<SubmergenceState>())
             {
                 ref var submergence = ref entity.Get<SubmergenceState>();
@@ -207,6 +218,8 @@ public sealed partial class SimulationWorld
             _capture?.SnapshotEntity(a, entity);
             _transport?.SnapshotEntity(a, entity);
             _construction?.SnapshotEntity(a, entity);
+            if (a.Reading) _unitTraits?.ReadState(a.Reader!, new(identity.Id, identity.Type, entity.Get<OwnershipState>().Owner), Tick);
+            else _unitTraits?.WriteState(a.Writer!, identity.Id, identity.Type);
             if (a.Reading && entity.Has<UpgradeState>() && entity.Get<UpgradeState>().Project >= 0) _upgradeProjects.Add(identity.Id.Value);
         }
         a.Fields(this, "_airSlots", "_runways");
@@ -348,6 +361,7 @@ public sealed partial class SimulationWorld
         if (serviceResume) flight = [.. flight, "ServiceResume"];
         a.LayoutOmitting<FlightState>(new[] { "ServiceResume" }.Except(flight).ToArray(), flight);
         a.Layout<TruckState>("Automatic", "Returning", "Mine", "Depot", "Station", "Cargo", "Arrival"); a.Layout<MineState>("Remaining");
+        a.Layout<ContainerState>("Production", "Loader", "Loading", "Expires");
         a.Layout<UpgradeState>("Completed", "Project", "Work", "Support", "Payer");
         a.Layout<ProjectileDeparture>("Tick", "Source", "Origin", "BodyFacing", "MountFacing");
         a.Layout<ProjectileLaunch>("Origin", "Distance", "Observers");

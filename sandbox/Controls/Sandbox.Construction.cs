@@ -101,7 +101,7 @@ public partial class Sandbox
         {
             var builder = _selectionPoses[id];
             var definition = _catalog!.Units[builder.UnitType];
-            if (builder.Construction.Active || !definition.Products.Any(p => p.OnSite && p.Id == action && p.Unit == building) ||
+            if (builder.Construction.Active || !definition.Products.Any(p => p.OnSite && p.Id == action && FactionProduct(p.Unit) == building) ||
                 !definition.ProductEnabled(action, builder.Upgrade.Completed)) continue;
             if (point is not { } position || definition.Movable || WithinConstructionRadius(builder, position, definition.ConstructionRange)) yield return id;
         }

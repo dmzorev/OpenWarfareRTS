@@ -4,8 +4,6 @@ using OpenWarfareRTS.Core.Combat;
 
 namespace OpenWarfareRTS.Godot.Rendering;
 
-internal enum ImpactSurface { Suppressed, Neutral, Air, Dust, Mud, Stone, Water, Metal, SoftTarget }
-
 internal sealed partial class FiringEffectsView
 {
     private const int FragmentBudget = 4096;
@@ -27,34 +25,8 @@ internal sealed partial class FiringEffectsView
             """ }
     });
 
-    internal static ImpactSurface SurfaceOf(UnitCatalog catalog, ImpactContact? contact)
-    {
-        if (contact is not { } hit) return ImpactSurface.Neutral;
-        if (hit.UnitType is { } unit && (uint)unit < (uint)catalog.Units.Count)
-        {
-            var target = catalog.Units[unit];
-            return target.Armor switch
-            {
-                "Light" or "Mechanical" or "Missile" => ImpactSurface.Metal,
-                "Building" => ImpactSurface.Stone,
-                "Living" => ImpactSurface.SoftTarget,
-                _ when target.Flight is not null || target.Locomotor.Id is "vehicle" or "wheeled" or "tracked" or "tracked-tank"
-                    || target.Locomotor.Id.StartsWith("naval", StringComparison.Ordinal) => ImpactSurface.Metal,
-                _ when target.Footprint is not null => ImpactSurface.Stone,
-                _ => ImpactSurface.SoftTarget
-            };
-        }
-        if (hit.Airborne) return ImpactSurface.Air;
-        var names = catalog.Locomotion?.Terrains;
-        var terrain = hit.Terrain is { } index && names is not null && index < names.Count ? names[index] : null;
-        return terrain switch
-        {
-            "water" => ImpactSurface.Water,
-            "mud" or "swamp" => ImpactSurface.Mud,
-            "road" or "concrete" or "mountains" or "very-steep-slope" => ImpactSurface.Stone,
-            _ => ImpactSurface.Dust
-        };
-    }
+    internal static ImpactSurface SurfaceOf(UnitCatalog catalog, ImpactContact? contact) =>
+        ImpactMaterials.SurfaceOf(catalog, contact);
 
     private void SurfaceResponse(Vector3 point, Vector3 incoming, Basis screen, ImpactSurface surface, float size, float phase)
     {

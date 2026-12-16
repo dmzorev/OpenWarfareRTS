@@ -1,0 +1,7 @@
+classic-barracks:
+  Inherits: barracks
+  Presentation: { Model: classic-barracks }
+
+classic-factory:
+  Inherits: factory
+  Presentation: { Model: classic-factory }

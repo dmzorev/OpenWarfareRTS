@@ -150,7 +150,7 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
             }
             var identity = chosen.Get<EntityIdentity>();
             uint payer = chosen.Get<OwnershipState>().Owner;
-            var recipe = recipes[identity.Type, product];
+            var recipe = recipes.ForPlayer(payer, identity.Type, product);
             bool upfront = types[identity.Type].TaskQueues[queue].Payment == PaymentPolicy.Upfront;
             if (upfront && !economy.Spend(payer, recipe.Build.Cost))
             {
@@ -205,7 +205,7 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
                 if (tasks.Count == 0) continue;
                 var task = tasks[0];
                 if (!task.Ready || command.TaskId != task.Id || type.Products[task.Product].Id != command.Action) continue;
-                var recipe = recipes[identity.Type, task.Product];
+                var recipe = recipes.ForPlayer(actor.Get<OwnershipState>().Owner, identity.Type, task.Product);
                 if (recipe.Build.Kind != ProductionKind.PlaceBuilding ||
                     ObjectGeometry.DistanceSquared(world.TypeOf(actor), actor.Get<SpatialState>().Position, types[recipe.UnitType].WithRotation(command.QuarterTurns), command.Position, out _, out _) >
                     (long)recipe.Build.PlacementRadius * recipe.Build.PlacementRadius ||
@@ -360,7 +360,7 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
             for (int q = 0; q < queues.Length; q++)
                 foreach (var task in queues[q])
                 {
-                    var recipe = recipes[type, task.Product];
+                    var recipe = recipes.ForPlayer(actor.Get<OwnershipState>().Owner, type, task.Product);
                     destination[at++] = new(id, q, task.Id, task.Product, recipe.UnitType, task.Progress,
                         recipe.Build.Ticks, recipe.Build.Cost, task.Repeat, task.Ready)
                     { Payer = task.Payer, UnpaidCost = recipe.Build.Cost - task.Paid };

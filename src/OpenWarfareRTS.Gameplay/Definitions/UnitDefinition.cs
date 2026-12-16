@@ -248,13 +248,20 @@ public sealed record UnitDefinition
         {
             // Keep the original bytes for definitions that use the default stock and depletion policy.
             bool extended = supply.RemoveWhenEmpty || supply.InitialAmount != supply.Capacity;
-            writer.Write((int)supply.Role | (extended ? 0x100 : 0));
+            writer.Write((int)supply.Role | (extended ? 0x100 : 0) |
+                (supply.Container != null ? 0x200 : 0) | (supply.DropUnit != null ? 0x400 : 0));
             writer.Write(supply.Capacity);
             if (extended)
             {
                 writer.Write(supply.InitialAmount);
                 writer.Write(supply.RemoveWhenEmpty);
             }
+            if (supply.Container is { } container)
+            {
+                writer.Write(container.Size); writer.Write(container.ProductionTicks);
+                writer.Write(container.LoadTicks); writer.Write(container.LifetimeTicks);
+            }
+            if (supply.DropUnit != null) writer.Write(supply.DropUnit);
         }
     }
     internal TransportDefinition? TransportFor(int upgrade) => upgrade < 0 ? Transport : _variantTransport[upgrade];

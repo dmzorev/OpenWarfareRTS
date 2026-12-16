@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using DeclarativeContent;
 using OpenWarfareRTS.Content;
-using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Game;
 
 namespace OpenWarfareRTS.Samples;
 
@@ -17,13 +17,13 @@ internal sealed record LocalMapPlaytest(string MapFingerprint, string CatalogFin
     {
         if (argument.Length > 32 * 1024) throw new ArgumentException("Local playtest settings are too large.");
         var result = JsonSerializer.Deserialize<LocalMapPlaytest>(Convert.FromBase64String(argument));
-        if (result is null || result.Slots is null || result.Slots.Length > MapScenario.MaximumPlayers ||
+        if (result is null || result.Slots is null || result.Slots.Length > GameDefinition.MaximumPlayers ||
             result.Slots.Any(string.IsNullOrWhiteSpace) || (result.StartSetPath is null) != (result.StartSetFingerprint is null))
             throw new ArgumentException("Invalid local playtest settings.");
         return result;
     }
 
-    internal static LocalMapPlaytest Validate(CompiledMap compiled, GameManifest manifest,
+    internal static LocalMapPlaytest Validate(CompiledMap compiled, GameDefinition game, GameManifest manifest,
         IReadOnlyList<string>? selectedSlots, string? selectedSet)
     {
         var map = compiled.Map;
@@ -37,8 +37,8 @@ internal sealed record LocalMapPlaytest(string MapFingerprint, string CatalogFin
         var result = new LocalMapPlaytest(compiled.DataFingerprint, compiled.ContentFingerprint,
             (selectedSlots ?? map.Slots).ToArray(), path, source is null ? null : Fingerprint(source),
             simulation.TickRate, simulation.SpeedPerTick);
-        var match = MapScenario.Prepare(map, source is null ? null : StartingSet.Load(source), result.Slots);
-        using var world = match.CreateWorld(new(), speedPerTick: result.SpeedPerTick, tickRate: result.TickRate);
+        var match = result.Prepare(game, compiled, source is null ? null : StartingSet.Load(source));
+        using var world = match.CreateWorld();
         return result;
     }
 
@@ -48,17 +48,22 @@ internal sealed record LocalMapPlaytest(string MapFingerprint, string CatalogFin
             throw new InvalidDataException("The validated playtest map or content has changed. Rebuild it in the editor.");
     }
 
-    internal MapMatch Prepare(GameMap map, GameManifest manifest) =>
-        MapScenario.Prepare(map, ReadStartingSet(manifest), Slots);
+    private PreparedMatch Prepare(GameDefinition game, CompiledMap map, StartingSet? set) =>
+        game.Prepare(game.FromCompiled(map, set), new MatchRequest
+        {
+            Seed = 1, Authority = CommandAuthority.LocalSandbox,
+            Seats = Slots.Select((start, i) => Seat.Human((uint)i + 1, start)).ToArray()
+        }).Require();
 
-    internal MapMatch Load(string path, Func<string, ContentSource> read, UnitCatalog catalog, GameManifest manifest)
+    internal PreparedMatch Load(string path, Func<string, ContentSource> read, GameDefinition game, GameManifest manifest)
     {
+        var catalog = game.Catalog;
         var source = read(path);
         var compiled = SceneMapBundle.IsPath(path)
             ? SceneMapBundle.Read(source).LoadMap(path, read, catalog)
             : MapCompiler.Read(source, catalog);
         CheckMap(compiled);
-        return Prepare(compiled.Map, manifest);
+        return Prepare(game, compiled, ReadStartingSet(manifest));
     }
 
     internal StartingSet? ReadStartingSet(GameManifest manifest)

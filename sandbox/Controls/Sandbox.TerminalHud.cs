@@ -122,10 +122,10 @@ public partial class Sandbox
             }));
             if (network.IsHost)
             {
-                foreach (var slot in network.State.Slots.Where(s => s.Player != 1 && _configuredOptions?.Seats[s.Player - 1].Controller != OpenWarfareRTS.Network.SlotController.None))
-                    menu.AddChild(TerminalButton($"ИИ стороны {slot.Player}: включить / выключить", "На паузе можно передать отключённую сторону ИИ (режим Снабжение)", () => {
+                foreach (var slot in network.State.Slots.Where(s => _canHandOver && s.Player != 1 && _configuredOptions?.Seats[s.Player - 1].Controller != OpenWarfareRTS.Network.SlotController.None))
+                    menu.AddChild(TerminalButton($"ИИ стороны {slot.Player}: включить / выключить", "На паузе можно передать отключённую сторону ИИ", () => {
                         if (!network.Completion.IsCompleted && network.State.Phase == OpenWarfareRTS.Network.MatchPhase.Paused &&
-                            !network.State.Slots[(int)slot.Player - 1].Connected && _opponentProfile is not null)
+                            !network.State.Slots[(int)slot.Player - 1].Connected)
                             network.SetAi(slot.Player, network.State.Slots[(int)slot.Player - 1].Controller != OpenWarfareRTS.Network.SlotController.Ai);
                     }));
                 menu.AddChild(TerminalButton("Завершить матч", "Согласованно завершить матч для всех", () => { if (!network.Completion.IsCompleted) network.Stop(); }));
@@ -135,7 +135,7 @@ public partial class Sandbox
                 if (!network.Completion.IsCompleted && !string.IsNullOrWhiteSpace(text))
                 {
                     try { network.SendChat(text); message.Clear(); }
-                    catch (InvalidOperationException error) { _notice = error.Message; }
+                    catch (Exception error) when (error is InvalidOperationException or ArgumentException) { _notice = error.Message; }
                 }
             };
             menu.AddChild(message);

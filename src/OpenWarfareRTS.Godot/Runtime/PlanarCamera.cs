@@ -2,7 +2,15 @@ using Godot;
 
 namespace OpenWarfareRTS.Godot.Controls;
 
-internal static class PlanarCamera
+public enum RtsCursor
+{
+    Default, Select, Inspect, Move, AdjustedMove, Attack, AttackMove, Unavailable,
+    Repair, Enter, Unload, Defend, ForceFire, Rally, Patrol, Follow, Build, Harvest,
+    Upgrade, Capture, Grenade, Ability, BlockedMove, AdjustedAttackMove, Place, Land, UnloadAt, AirService,
+    EdgeScroll, EdgeBlocked, CameraPan
+}
+
+public static class PlanarCamera
 {
     public static Vector3? GroundPoint(Camera3D camera, Vector2 pixel, float elevation = 0)
     {

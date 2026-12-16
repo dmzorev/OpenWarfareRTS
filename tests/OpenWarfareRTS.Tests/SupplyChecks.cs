@@ -52,8 +52,65 @@ internal static class SupplyChecks
             $"Expected three loads, got {Credits(world, 1) - start} credits. Truck at {Pose(world, truck).Current}.");
     }
 
+    private static SimulationWorld ContainerWorld()
+    {
+        UnitDefinition[] types = [
+            new("truck", 100, abilities: [new("harvest", "", AutoCast: true, Kind: AbilityKind.Harvest)],
+                supply: new(SupplyRole.Truck, 96, dropUnit: "crate")),
+            new("mine", 100, movable: false, footprint: Dock, destruction: DestructionPolicy.Neutralize,
+                supply: new(SupplyRole.Mine, 123, container: new(96, 7, 4))),
+            Depot(),
+            new("crate", 100, movable: false, supply: new(SupplyRole.Mine, 96, removeWhenEmpty: true,
+                container: new(96, 0, 4, LifetimeTicks: 150)))
+        ];
+        var world = new SimulationWorld(types, 24000, 16000, players: [new(1, "Blue", 0), new(2, "Red", 0)]);
+        world.AddInitialUnit(1, new(6144, 8192), 1);
+        world.AddInitialUnit(2, new(16384, 8192), 2);
+        return world;
+    }
+
+    private static void ContainerRoundTrip()
+    {
+        using var world = ContainerWorld();
+        EntityId mine = new(1), first = new(3), second = new(4);
+        for (int i = 0; i < 30; i++) world.Step();
+        NavigationChecks.Check(Pose(world, mine).Supply is { Amount: 123, Container.Production: 7 }, "Mine accumulated extra packages.");
+        world.Step([new(31, 0, 1, CommandKind.Spawn, Position: new(8192, 8192), UnitType: 0, Owner: 1),
+            new(31, 0, 2, CommandKind.Spawn, Position: new(6144, 10240), UnitType: 0, Owner: 1)]);
+        NavigationChecks.Check(Pose(world, mine).Supply.Container.Loader == first, "Dock tie did not resolve by ID.");
+        world.Step([new(32, 0, 1, CommandKind.Destroy, first)]);
+        NavigationChecks.Check(world.Count == 3 && Pose(world, mine).Supply.Amount == 123, "An interrupted lift duplicated or lost ore.");
+        world.Step();
+        using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), ContainerWorld);
+        void Step(params WorldCommand[] orders)
+        {
+            world.Step(orders);
+            restored.Step(orders);
+            NavigationChecks.Check(world.Report().StateHash == restored.Report().StateHash, "Container snapshot diverged.");
+        }
+        Step(); Step();
+        NavigationChecks.Check(Pose(world, second).Supply.Amount == 96 && Pose(world, mine).Supply is { Amount: 27, Container.Production: 0 },
+            "Expected one indivisible load and a newly empty output slot.");
+        Step(new WorldCommand(36, 0, 1, CommandKind.Destroy, second));
+        var drop = Poses(world).Single(p => p.UnitType == 3);
+        NavigationChecks.Check(drop.Supply.Amount == 96 && drop.Presentation.Owner == 0, "Cargo failed to survive its truck.");
+        using var expired = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), ContainerWorld);
+        for (int i = 0; i < 149; i++) expired.Step();
+        NavigationChecks.Check(Pose(expired, drop.Id).Supply.Amount == 96, "Cargo expired early.");
+        expired.Step();
+        NavigationChecks.Check(expired.Count == 2, "Loose cargo did not expire.");
+        Step(new WorldCommand(37, 0, 1, CommandKind.Spawn, Position: new(7168, 10240), UnitType: 0, Owner: 2));
+        for (int i = 0; i < 120 && Credits(world, 2) == 0; i++) Step();
+        NavigationChecks.Check(Credits(world, 2) == 96 && !Poses(world).Any(p => p.UnitType == 3), "Rival failed to recover and deliver cargo.");
+        Step(new WorldCommand(world.Tick + 1, 0, 1, CommandKind.Spawn, Position: new(8192, 8192), UnitType: 0, Owner: 1));
+        Step(); Step(); Step();
+        NavigationChecks.Check(Pose(world, mine).Supply.Amount == 0 && Poses(world).Any(p => p.Supply.Amount == 27 && p.UnitType == 0),
+            "Final partial load was lost or rounded up.");
+    }
+
     public static void Run(Action<string, Action> test)
     {
+        test("Supply: container handoff, interrupted lift, rival salvage, expiry and snapshot", ContainerRoundTrip);
         test("Drive: both automatic trucks keep delivering on the default skirmish map", () =>
         {
             var manifest = LiveContent.Manifest("isometric/game.yaml");

@@ -17,6 +17,7 @@ public sealed partial class StarSession
         internal readonly TcpClient Socket = socket;
         internal readonly PeerPipeline Pipe = pipeline;
         internal TickInbox Inbox = inbox;
+        internal string Name = "";
         internal string? SettingsDigest;
         internal MatchResumeCredential? ResumeWith;
         internal MatchAdmissionReceipt? Admission;
@@ -68,7 +69,13 @@ public sealed partial class StarSession
         }
         void ChangeSettings(string data, string reason, SlotController[]? controllers = null)
         {
-            world = PrepareSettings(data);
+            // Preparation validates the candidate before taking ownership. Never roll back a published revision.
+            try { world = PrepareSettings(data); }
+            catch (Exception error) when (error is InvalidDataException or ArgumentException or IOException)
+            {
+                RejectSettings($"Настройки отклонены. {error.Message}");
+                return;
+            }
             window = 2 * Descriptor.InputDelay + Descriptor.HashInterval;
             if (controllers is not null)
                 for (int i = 0; i < count; i++) slots[i] = slots[i] with { Controller = controllers[i] };
@@ -112,10 +119,11 @@ public sealed partial class StarSession
                 finally { peer.Dispose(); }
                 return;
             }
-            slots[player - 1] = slots[player - 1] with { Connected = false, Ready = false,
+            string departed = slots[player - 1].DisplayName;
+            slots[player - 1] = slots[player - 1] with { Connected = false, Ready = false, Name = "",
                 Controller = phase == MatchPhase.Lobby ? SlotController.Human : SlotController.None };
             if (phase != MatchPhase.Lobby) phase = MatchPhase.Paused;
-            Change($"Игрок {player}: {reason}", resetReady: phase == MatchPhase.Lobby);
+            Change($"{departed}: {reason}", resetReady: phase == MatchPhase.Lobby);
             peers.Remove(player); lost.Remove(player); PublishLatencies(); pending[player - 1].Clear();
             try { if (graceful && log is not null) FinishPeer(player, peer); }
             catch (Exception e) when (PeerFailure(e)) { /* The surviving peers retain the same committed prefix. */ }
@@ -127,8 +135,13 @@ public sealed partial class StarSession
             {
                 if (player != 1) peers[player].Limit(true);
                 var message = StarProtocol.ReadChat(bytes);
-                if (message.Player != (player > 8 ? 0 : player)) throw new InvalidDataException("Chat sender spoof.");
-                Chat(message); Broadcast(bytes); return;
+                if (message.Player != (player > 8 ? 0 : player) || message.Name != "")
+                    throw new InvalidDataException("Chat sender spoof.");
+                // Only the coordinator stamps the admitted sender, including spectators sharing player ID 0.
+                message = message with { Name = player == 1 ? _playerName : peers[player].Name };
+                Chat(message);
+                Broadcast(StarProtocol.ChatFrame(message.Player, message.Text, message.Name));
+                return;
             }
             if (bytes[0] == 3 && player is > 1 and <= 8 && phase != MatchPhase.Lobby)
             {
@@ -171,11 +184,11 @@ public sealed partial class StarSession
             if (request.Revision != revision) return; // A stale Ready/config/pause cannot authorize the current revision.
             switch (request.Op)
             {
-                case StarProtocol.Operation.LobbyColor when phase == MatchPhase.Lobby && request.Value is > 0 and <= int.MaxValue:
+                case StarProtocol.Operation.LobbyChoice when phase == MatchPhase.Lobby:
                     if (slots[player - 1] is { Connected: true, Controller: SlotController.Human } &&
                         (player == 1 || peers[player].SettingsDigest == SettingsDigest) &&
-                        _applyLobbyColor?.Invoke(LobbySettings, player, (int)request.Value) is { } settings)
-                        ChangeSettings(settings, $"Игрок {player}: выбран цвет");
+                        _applyLobbyChoice?.Invoke(LobbySettings, player, request.Choice) is { } settings && settings != LobbySettings)
+                        ChangeSettings(settings, $"{slots[player - 1].DisplayName} изменил настройки");
                     break;
                 case StarProtocol.Operation.Ready when phase == MatchPhase.Lobby:
                     if (_prepare is not null && player != 1 && peers[player].SettingsDigest != SettingsDigest) break;
@@ -189,7 +202,7 @@ public sealed partial class StarSession
                     break;
                 case StarProtocol.Operation.Pause when recovering.Count == 0 && phase is (MatchPhase.Playing or MatchPhase.Paused):
                     var desired = request.Enabled ? MatchPhase.Paused : MatchPhase.Playing;
-                    if (phase != desired) { phase = desired; Change($"Игрок {player}"); nextDue = clock.Elapsed.TotalMilliseconds + 1000.0 / Descriptor.TickRate; }
+                    if (phase != desired) { phase = desired; Change(slots[player - 1].DisplayName); nextDue = clock.Elapsed.TotalMilliseconds + 1000.0 / Descriptor.TickRate; }
                     break;
                 case StarProtocol.Operation.Ai:
                     uint target = request.Value;
@@ -231,8 +244,10 @@ public sealed partial class StarSession
             while (_configuration.TryDequeue(out var configuration))
             {
                 if (phase != MatchPhase.Lobby) continue;
+                if (configuration.Expected != LobbySettings)
+                { RejectSettings("Параметры лобби изменились. Повторите выбор."); continue; }
                 if (configuration.Slots.Where((controller, i) => slots[i].Connected && controller != SlotController.Human).Any())
-                { Volatile.Write(ref _status, "Сначала освободите занятый слот."); continue; }
+                { RejectSettings("Сначала освободите занятый слот."); continue; }
                 ChangeSettings(configuration.Data, "Хост изменил настройки", configuration.Slots);
             }
             int requests = Interlocked.CompareExchange(ref _requestCount, 0, 0);
@@ -274,7 +289,7 @@ public sealed partial class StarSession
                         var credential = NewCredential(State.Match, player, checked(credentials[player].Epoch + 1));
                         unconfirmedCredentials[player] = recovery.Peer.ResumeWith ?? credentials[player];
                         credentials[player] = credential; recovery.Peer.Pipe.Send(CredentialFrame(credential));
-                        slots[player - 1] = slots[player - 1] with { Controller = SlotController.Human, Connected = true, Ready = true };
+                        slots[player - 1] = slots[player - 1] with { Controller = SlotController.Human, Connected = true, Ready = true, Name = recovery.Peer.Name };
                         pending[player - 1].Clear();
                         recovery.Peer.Ack = world.Tick - world.Tick % Descriptor.HashInterval;
                         for (long t = world.Tick + 1; t < world.Tick + Descriptor.InputDelay; t++)
@@ -282,7 +297,7 @@ public sealed partial class StarSession
                     }
                     peers.Add(player, recovery.Peer); pingAt = 0; recovering.Remove(player); Admitted(recovery.Peer);
                     recovery.Peer.LastSeen = Stopwatch.GetTimestamp(); prepared = -1;
-                    Change(player <= 8 ? $"Игрок {player} вернулся · новая эпоха соединения" : "Зритель подключён к текущему матчу");
+                    Change(player <= 8 ? $"{slots[player - 1].DisplayName} вернулся · новая эпоха соединения" : "Зритель подключён к текущему матчу");
                 }
                 catch (Exception e) when (e is IOException or InvalidDataException or TimeoutException or OperationCanceledException or SocketException)
                 { recovering.Remove(player); recovery.Peer.Dispose(); Volatile.Write(ref _status, "Возврат отклонён: " + e.Message); }
@@ -325,7 +340,9 @@ public sealed partial class StarSession
                         p = slots.Where(s => s.Player > 1 && s.Controller == SlotController.Human && !s.Connected).Select(s => s.Player).FirstOrDefault();
                         if (p == 0) throw new InvalidDataException("Свободных мест больше нет.");
                     }
-                    if (phase != MatchPhase.Lobby && recovering.Count >= 2 || credential is not null && credential.Player != p || n != count || rules != Descriptor.Rules || content != Descriptor.ContentHash ||
+                    if (rules != Descriptor.Rules)
+                        throw new InvalidDataException("Версия правил матча не совпадает. Обновите игру до версии хоста.");
+                    if (phase != MatchPhase.Lobby && recovering.Count >= 2 || credential is not null && credential.Player != p || n != count || content != Descriptor.ContentHash ||
                             p != 0 && (p < 2 || p > count || slots[p - 1].Connected || recovering.ContainsKey(p)) ||
                             phase != MatchPhase.Lobby && p == 0 && phase != MatchPhase.Paused ||
                             p == 0 && peers.Keys.Concat(recovering.Keys).Count(k => k > 8) >= 8 ||
@@ -335,7 +352,7 @@ public sealed partial class StarSession
                             throw new InvalidDataException("Slot, resume credential, descriptor or initial world mismatch.");
                     uint assigned = p == 0 ? Enumerable.Range(9, 8).Select(i => (uint)i).First(i => !peers.ContainsKey(i) && !recovering.ContainsKey(i)) : p;
                     uint player = assigned;
-                    var peer = new Peer(socket, pipe, new TickInbox(State.Match, player, Descriptor.InputDelay, window)) { ResumeWith = credential };
+                    var peer = new Peer(socket, pipe, new TickInbox(State.Match, player, Descriptor.InputDelay, window)) { ResumeWith = credential, Name = hello.Name };
                     if (hello.Ticket is not null) peer.Admission = _admissionGate!.Redeem(hello.Ticket, State.Match, p, Fingerprint, Descriptor.Rules, Descriptor.ContentHash, count);
                     if (assignSeat) peer.Pipe.Send(Wire.Pack(w => { w.Write(StarProtocol.SeatAssigned); w.Write(player); }));
                     if (_prepare is not null) peer.Pipe.Send(SettingsFrame());
@@ -346,9 +363,9 @@ public sealed partial class StarSession
                         {
                             credentials[player] = NewCredential(State.Match, player, 1);
                             peer.Pipe.Send(CredentialFrame(credentials[player]));
-                            slots[player - 1] = slots[player - 1] with { Connected = true };
+                            slots[player - 1] = slots[player - 1] with { Connected = true, Name = peer.Name };
                         }
-                        Change($"Подключён игрок {player}", resetReady: true); Admitted(peer);
+                        Change($"Подключён {PlayerNames.Label(p, peer.Name)}", resetReady: true); Admitted(peer);
                     }
                     else
                     {

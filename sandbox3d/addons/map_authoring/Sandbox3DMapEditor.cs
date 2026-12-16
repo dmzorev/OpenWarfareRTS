@@ -363,10 +363,9 @@ public partial class Sandbox3DMapEditor : EditorPlugin
         var game = Sandbox3DMap.BuildGame(manifest);
         var compiled = MapCompiler.Compile(MapSceneExtractor.Extract(root), game.Catalog);
         string output = root.CompiledPath[..^".ortmap.json".Length] + SceneMapBundle.Suffix;
-        var authored = Sandbox3DMap.LoadInputs(game, manifest, compiled, output, root, withBot: false);
-        var scenario = new BaseMatchScenario(compiled.Map.Catalog, authored: authored)
-            { Visibility = OpenWarfareRTS.Core.Visibility.FogMode.Visible };
-        using (scenario.PrepareAuthored().CreateWorld()) { }
+        var scenario = Sandbox3DMap.LoadScenario(game, compiled, output, root, withBot: false);
+        scenario.Visibility = OpenWarfareRTS.Core.Visibility.FogMode.Visible;
+        using (scenario.CreateWorld()) { }
         string absolute = ProjectSettings.GlobalizePath(output);
         Directory.CreateDirectory(Path.GetDirectoryName(absolute)!);
         SceneMapFiles.PublishBundle(root, absolute, compiled, dependencies, default);

@@ -152,14 +152,15 @@ internal partial class MapEditorPreview2D : Node2D
                 var point = unit.At(anchor, slot.Reverse);
                 startPositions.Add(point);
                 startElevations.Add(InBounds(point) ? grid.SurfaceElevationAt(point) : 0);
-                objects.Add((unit.Type, point, 0, true, owners[slot.Id], 1));
+                objects.Add((unit.Type, point, unit.QuarterTurns(slot.Reverse), true, owners[slot.Id], 1));
             }
         }
         StartPositions = startPositions.ToArray();
         StartElevations = startElevations.ToArray();
         foreach (var (id, point, turns, start, paint, scale) in objects.OrderBy(entry => _projection.Project(entry.Point).Y))
         {
-            if (!types.TryGetValue(id, out int index) || turns is < 0 or > 3)
+            if (!types.TryGetValue(id, out int index) || turns is < 0 or > 3 ||
+                turns != 0 && catalog.Units[index].Footprint is null)
             {
                 Cross(point, Colors.OrangeRed);
                 continue;

@@ -83,7 +83,7 @@ public sealed class GameMap
     public static GameMap Load(ContentSource source, UnitCatalog catalog, IEnumerable<ContentSource>? brushSources = null) =>
         MapCompiler.Load(source, catalog, brushSources).Map;
 
-    public MapMatch Prepare(IReadOnlyDictionary<string, PlayerDefinition> assignments, StartingSet? startingSet = null, ulong seed = 1)
+    public MapMatch Prepare(IReadOnlyDictionary<string, PlayerDefinition> assignments, StartingSet? startingSet = null, ulong seed = 1, BuildingVariants? buildings = null)
     {
         if (IsSkirmish != (startingSet is not null))
             throw new ContentException(_source, Id, IsSkirmish ? "Select a starting set." : "Fixture maps do not use starting sets.");
@@ -117,10 +117,14 @@ public sealed class GameMap
                 string label = $"{path}/{startingSet.Id}.units[{i}]";
                 if (!_types.TryGetValue(unit.Type, out int type))
                     throw new ContentException(unit.Source, label, $"Unknown unit '{unit.Type}'.");
+                type = buildings?.Resolve(player.Id, type) ?? type;
+                if (unit.ReverseQuarterTurns != 0 && _catalog.Units[type].Footprint is null)
+                    throw new ContentException(unit.Source, label + ".reverseQuarterTurns", "A nonzero turn requires a footprint.");
                 var point = unit.At(anchor.Position, anchor.Reverse);
                 if (point.X < 0 || point.X >= Grid.Width * Grid.CellSize || point.Y < 0 || point.Y >= Grid.Height * Grid.CellSize)
                     throw new ContentException(unit.Source, label, $"Unit '{unit.Type}' at ({point.X}, {point.Y}) is outside the map.");
-                placements.Add(new(label, type, OnGround(point), player.Id, unit.Source, IsStart: true));
+                placements.Add(new(label, type, OnGround(point), player.Id, unit.Source, IsStart: true,
+                    QuarterTurns: unit.QuarterTurns(anchor.Reverse)));
             }
         }
 

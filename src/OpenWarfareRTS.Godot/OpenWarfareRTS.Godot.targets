@@ -1,0 +1,55 @@
+<Project>
+  <!-- Godot registers project-local script paths for scene exports. Preserve paths chosen by each game. -->
+  <PropertyGroup>
+    <_OwGodot>$(MSBuildThisFileDirectory)</_OwGodot>
+    <_OwAssets Condition="Exists('$(_OwGodot)Shared')">$(_OwGodot)Shared/</_OwAssets>
+    <_OwAssets Condition="'$(_OwAssets)' == ''">$(_OwGodot)../../sandbox/</_OwAssets>
+    <!-- Keep the stage 6 rendering profile compatible. Audio can now be selected independently. -->
+    <OpenWarfareAudio Condition="'$(OpenWarfareAudio)' == '' And '$(OpenWarfareRendering)' != ''">true</OpenWarfareAudio>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(OpenWarfareMapScripts)' != '' Or '$(OpenWarfarePack)' == 'true'">
+    <_OwMapNodes Include="$(_OwAssets)addons/openrts_editor/OpenRtsMap.cs;$(_OwAssets)addons/openrts_editor/OpenRtsMapStart.cs;$(_OwAssets)addons/openrts_editor/OpenRtsMapGroup.cs;$(_OwAssets)addons/openrts_editor/OpenRtsMapObject.cs;$(_OwAssets)addons/openrts_editor/OpenRtsHealthVariant.cs;$(_OwAssets)addons/openrts_editor/OpenRtsTerrainData.cs;$(_OwAssets)addons/openrts_editor/OpenRtsTerrainStroke.cs;$(_OwAssets)addons/openrts_editor/OpenRtsTerrainBrush.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(OpenWarfareMapScripts)' != ''">
+    <_OwMapScripts Include="@(_OwMapNodes);$(_OwGodot)Authoring/*.cs" />
+    <Compile Remove="$(OpenWarfareMapScripts)/*.cs" />
+    <Compile Include="@(_OwMapScripts->'$(OpenWarfareMapScripts)/%(Filename)%(Extension)')" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(OpenWarfareControls)' != ''">
+    <_OwControls Include="$(_OwGodot)Controls/RtsOverlay.cs;$(_OwGodot)Controls/TerminalMinimap.cs" />
+    <Compile Include="$(_OwGodot)Controls/*.cs" Exclude="@(_OwControls)" Link="Controls/%(Filename)%(Extension)" />
+    <Compile Remove="$(OpenWarfareControls)/*.cs" />
+    <Compile Include="@(_OwControls->'$(OpenWarfareControls)/%(Filename)%(Extension)')" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(OpenWarfareControls)' != '' And '$(OpenWarfareRendering)' != 'Isometric'">
+    <EmbeddedResource Include="$(_OwAssets)resources/ui/radar-contacts.png" LogicalName="hud/radar-contacts.png" />
+    <EmbeddedResource Include="$(_OwAssets)resources/ui/hud/*.svg" LogicalName="hud/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(OpenWarfareAudio)' == 'true'">
+    <Compile Include="$(_OwGodot)Audio/*.cs" Link="Audio/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(_OwGodot)Audio/gunner-*.wav" LogicalName="audio/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(OpenWarfareRendering)' == 'Isometric' Or '$(OpenWarfareVerification)' == 'true'">
+    <Compile Include="$(_OwGodot)Verification/RiggerVerification.cs" Link="Verification/RiggerVerification.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(OpenWarfareRendering)' == 'Isometric'">
+    <Compile Include="$(_OwGodot)Rendering/*.cs;$(_OwGodot)Authoring/*.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(OpenWarfareRendering)' == '3D'">
+    <Compile Include="$(_OwGodot)Rendering/RiggerWork.cs;$(_OwGodot)Rendering/TerrainSurface.cs;$(_OwGodot)Rendering/ColoredMeshBatch.cs;$(_OwGodot)Rendering/FiringEffectsView*.cs;$(_OwGodot)Rendering/RocketSmokeView.cs;$(_OwGodot)Rendering/BattleDamageView.cs;$(_OwGodot)Rendering/BridgeArtwork.cs" Link="Rendering/%(Filename)%(Extension)" />
+    <Compile Include="$(_OwGodot)Rendering/TeamPaint.cs;$(_OwGodot)Rendering/AircraftBank.cs;$(_OwGodot)Rendering/ProjectileMesh.cs;$(_OwGodot)Rendering/BattleTracesView.cs" Link="Rendering/%(Filename)%(Extension)" />
+    <Compile Include="$(_OwGodot)Rendering/FogWorldView.cs;$(_OwGodot)Rendering/SoftFogMask.cs;$(_OwGodot)Rendering/TemporalSight.cs" Link="Rendering/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(_OwAssets)assets/buildings/isometric/bridge/sections.png" LogicalName="bridge/sections.png" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(OpenWarfareVerification)' == 'true'">
+    <Compile Include="$(_OwAssets)Scenarios/DriveScenario.cs;$(_OwAssets)Scenarios/DiagnosticScenario.cs" Link="Scenarios/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Target Name="OpenWarfareCopyScripts" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(OpenWarfareRendering)' != '' And '$(OpenWarfareRendering)' != 'Isometric' And '$(OpenWarfareRendering)' != '3D'"
+           Text="Unknown OpenWarfareRendering profile: $(OpenWarfareRendering)." />
+    <Error Condition="'$(OpenWarfareAudio)' != '' And '$(OpenWarfareAudio)' != 'true' And '$(OpenWarfareAudio)' != 'false'"
+           Text="OpenWarfareAudio must be true or false." />
+    <Copy SourceFiles="@(_OwControls)" DestinationFolder="$(OpenWarfareControls)" SkipUnchangedFiles="true" Condition="'@(_OwControls)' != ''" />
+    <Copy SourceFiles="@(_OwMapScripts)" DestinationFolder="$(OpenWarfareMapScripts)" SkipUnchangedFiles="true" Condition="'@(_OwMapScripts)' != ''" />
+  </Target>
+</Project>

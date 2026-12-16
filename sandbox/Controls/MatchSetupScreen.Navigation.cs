@@ -4,6 +4,9 @@ using OpenWarfareRTS.Network;
 
 public sealed partial class MatchSetupScreen
 {
+    private readonly Label _lobbyMessages = new() { Name = "LobbyMessages", AutowrapMode = TextServer.AutowrapMode.WordSmart,
+        MaxLinesVisible = 4, VerticalAlignment = VerticalAlignment.Bottom, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+    private readonly LineEdit _lobbyChat = new() { Name = "LobbyChat", MaxLength = 64, PlaceholderText = "Чат лобби · Enter для отправки" };
     private readonly OptionButton _joinRole = new() { Name = "JoinRole" };
     private readonly LineEdit _gameName = new() { Text = "Игра OpenWarfare RTS", MaxLength = 64, PlaceholderText = "Название игры", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
     public string NetworkGameName => _gameName.Text.Trim().Length == 0 ? "Игра OpenWarfare RTS" : _gameName.Text.Trim();
@@ -86,12 +89,27 @@ public sealed partial class MatchSetupScreen
         _playerCountRow.AddChild(new Label { Text = "Число участников" });
         _playerCountRow.AddChild(_count);
         left.AddChild(_players);
-        var fill = new Control { CustomMinimumSize = new(0, 150), SizeFlagsVertical = Control.SizeFlags.ExpandFill }; left.AddChild(fill);
+        var fill = new VBoxContainer { CustomMinimumSize = new(0, 150), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+        left.AddChild(fill);
+        fill.AddChild(_lobbyMessages);
+        fill.AddChild(_lobbyChat);
+        _lobbyChat.TextSubmitted += text =>
+        {
+            if (_networkSession == null || string.IsNullOrWhiteSpace(text)) return;
+            try { _networkSession.SendChat(text); _lobbyChat.Clear(); }
+            catch (Exception e) when (e is InvalidOperationException or ArgumentException) { _lobbyMessages.Text = e.Message; }
+        };
         left.AddChild(new Label { Text = "Цвет следует за игроком при смене старта.\nИгроки одного альянса — союзники.", Modulate = new("#9ba98e") });
         left.AddChild(_aiHint); left.AddChild(_status);
         var right = new VBoxContainer { CustomMinimumSize = new(260, 0) }; body.AddChild(right);
-        right.AddChild(_preview); _preview.GuiInput += input => { if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && Editable) ShowPage("maps"); };
-        _mapButton = Button("Карта", () => ShowPage("maps"), "ChooseMap"); right.AddChild(_mapButton); right.AddChild(_details);
+        right.AddChild(_preview);
+        _preview.TooltipText = "Нажмите на номер, чтобы выбрать старт.";
+        _preview.StartSelected += start =>
+        {
+            int row = _networkSession == null ? 0 : (int)_networkSession.Player - 1;
+            if (row >= 0 && row < Capacity && CanEditSeat(row)) SelectStart(row, start);
+        };
+        _mapButton = Button("Выбрать карту", () => ShowPage("maps"), "ChooseMap"); right.AddChild(_mapButton); right.AddChild(_details);
         Field(right, "Стартовый набор", _modes); Field(right, "Видимость карты", _fog); Field(right, "Темп игры", _speed);
         right.AddChild(Button("Расширенные настройки…", () => ShowPage("advanced"), "AdvancedOptions"));
         box.AddChild(new HSeparator());
@@ -175,7 +193,7 @@ public sealed partial class MatchSetupScreen
         foreach (var game in lan)
         {
             bool compatible = MatchSetupOptions.SupportsSeatCount(game.Capacity) && game.Protocol == StarSession.ProtocolVersion &&
-                (game.Rules is null || game.Rules == MatchSetupOptions.Rules) && (game.Content is null || game.Content == _directoryContent);
+                (game.Rules is null || game.Rules == MatchDocument.Rules) && (game.Content is null || game.Content == _directoryContent);
             AddGameRow(game.Title, game.Map, game.Players, game.OpenSlots, game.Spectators, game.PasswordRequired, compatible ? PhaseLabel(game.Phase) : "Несовместимая версия игры или контента",
                 compatible && game.Phase == MatchPhase.Lobby, compatible && game.Spectators < 8 && game.Phase is MatchPhase.Lobby or MatchPhase.Paused, watch => {
                     SelectedEndpoints = null;

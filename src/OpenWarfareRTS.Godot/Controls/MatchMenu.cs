@@ -78,6 +78,27 @@ internal sealed class MatchMenu
         SettingsPage.Visible = open;
     }
 
+    internal static void AddPlayerName(VBoxContainer controls, string current, int limit, Func<string, string> save)
+    {
+        var row = new HBoxContainer();
+        controls.AddChild(row);
+        row.AddChild(new Label { Text = "Имя игрока", VerticalAlignment = VerticalAlignment.Center });
+        var field = new LineEdit
+        {
+            Name = "PlayerName", Text = current, MaxLength = limit, PlaceholderText = "По номеру места",
+            TooltipText = $"До {limit} символов. Имя появится в лобби и чате при следующем подключении.",
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ClearButtonEnabled = true
+        };
+        row.AddChild(field);
+        void Commit()
+        {
+            if (field.Text != current) field.Text = current = save(field.Text);
+        }
+        field.TextSubmitted += _ => Commit();
+        field.FocusExited += Commit;
+        field.VisibilityChanged += () => { if (!field.IsVisibleInTree()) Commit(); };
+    }
+
     internal static CheckButton AddCheck(VBoxContainer controls, string label, bool current, Action<bool> change)
     {
         var button = new CheckButton { Text = label, ButtonPressed = current, FocusMode = Control.FocusModeEnum.None };

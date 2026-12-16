@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../OpenWarfareRTS.Game/OpenWarfareRTS.Game.csproj" />
+    <Compile Include="../../sandbox/Scenarios/*.cs" Link="Scenarios/%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="OpenWarfareRTS.Sandbox" />
+    <InternalsVisibleTo Include="OpenWarfareRTS.Headless" />
+    <InternalsVisibleTo Include="OpenWarfareRTS.Tests" />
+  </ItemGroup>
+</Project>

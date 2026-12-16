@@ -11,6 +11,9 @@ public sealed record Seat
     public uint PlayerId { get; }
     public string? StartId { get; }
     public uint Team { get; }
+    /// <summary>Optional simulation name, included in the world hash. Defaults to the player colour.</summary>
+    public string? WorldName { get; init; }
+    public string? FactionId { get; init; }
     public bool IsBot { get; private init; }
     public string? ProfileId { get; private init; }
 
@@ -30,6 +33,14 @@ public sealed record Seat
 
 public sealed record MatchRequest
 {
+    /// <summary>One seat per map start. Player numbers begin at one. Defaults to humans with restricted commands.</summary>
+    public static MatchRequest ForMap(OpenWarfareRTS.Content.GameMap map, ulong seed, Func<uint, string, Seat>? assign = null)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        assign ??= (player, start) => Seat.Human(player, start);
+        return new() { Seed = seed, Seats = map.Slots.Select((start, i) => assign((uint)i + 1, start)).ToArray() };
+    }
+
     public required ulong Seed { get; init; }
     public required IReadOnlyList<Seat> Seats { get; init; }
     public int? TickRate { get; init; }
@@ -44,11 +55,12 @@ public sealed record VisionOptions(int FogCellSize = WorldPosition.UnitsPerCell,
     bool ColoredRadar = false, ContactDisplayStyle RadarStyle = ContactDisplayStyle.BuildingModels);
 
 public sealed record BotRecipe(string ProfileId, string ProfileFingerprint, int PolicyVersion, SkirmishStart Start);
-public sealed record ResolvedSeat(uint PlayerId, string? StartId, uint Team, string? WorldName, BotRecipe? Bot = null);
+public sealed record ResolvedSeat(uint PlayerId, string? StartId, uint Team, string? WorldName, BotRecipe? Bot = null, FactionRecipe? Faction = null);
 
 /// <summary>Resolved in-memory start. No paths, content providers or mutable world state.</summary>
-public sealed class MatchRecipe
+public sealed partial class MatchRecipe
 {
+    public IReadOnlyList<MatchRule> Rules { get; }
     public string GameId { get; }
     public string ContentFingerprint { get; }
     public string MapId { get; }
@@ -65,15 +77,23 @@ public sealed class MatchRecipe
     public IReadOnlyList<ResolvedSeat> Seats { get; }
 
     internal MatchRecipe(string gameId, MatchInputs inputs, ulong seed, int tickRate, int speedPerTick,
-        CommandAuthority authority, FogMode fog, VisionOptions vision, ResolvedSeat[] seats)
+        CommandAuthority authority, FogMode fog, VisionOptions vision, ResolvedSeat[] seats, MatchRule[] rules)
+        : this(gameId, inputs.Compiled.ContentFingerprint, inputs.Map.Id, inputs.Compiled.GameplayFingerprint,
+            inputs.Compiled.EffectiveContentFingerprint, inputs.StartSet?.Id, inputs.StartSet?.Fingerprint,
+            seed, tickRate, speedPerTick, authority, fog, vision, seats, rules) { }
+
+    private MatchRecipe(string gameId, string content, string map, string gameplay, string effective,
+        string? set, string? setFingerprint, ulong seed, int tickRate, int speedPerTick,
+        CommandAuthority authority, FogMode fog, VisionOptions vision, ResolvedSeat[] seats, MatchRule[] rules)
     {
+        Rules = Array.AsReadOnly(rules);
         GameId = gameId;
-        ContentFingerprint = inputs.Compiled.ContentFingerprint;
-        MapId = inputs.Map.Id;
-        GameplayFingerprint = inputs.Compiled.GameplayFingerprint;
-        EffectiveContentFingerprint = inputs.Compiled.EffectiveContentFingerprint;
-        StartSetId = inputs.StartSet?.Id;
-        StartSetFingerprint = inputs.StartSet?.Fingerprint;
+        ContentFingerprint = content;
+        MapId = map;
+        GameplayFingerprint = gameplay;
+        EffectiveContentFingerprint = effective;
+        StartSetId = set;
+        StartSetFingerprint = setFingerprint;
         Seed = seed;
         TickRate = tickRate;
         SpeedPerTick = speedPerTick;

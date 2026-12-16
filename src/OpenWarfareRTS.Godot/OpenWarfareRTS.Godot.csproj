@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <Version>0.1.0</Version>
+    <PackageLicenseExpression>MIT AND CC-BY-4.0</PackageLicenseExpression>
+    <Description>Godot .NET content, authored maps and optional presentation modules for OpenWarfare.</Description>
+    <OpenWarfarePack>true</OpenWarfarePack>
+  </PropertyGroup>
+  <Import Project="OpenWarfareRTS.Godot.targets" />
+  <ItemGroup>
+    <ProjectReference Include="../OpenWarfareRTS.Game/OpenWarfareRTS.Game.csproj" />
+    <PackageReference Include="GodotSharp" Version="4.7.2" PrivateAssets="all" />
+    <Compile Include="Runtime/*.cs" />
+    <None Include="OpenWarfareRTS.Godot.targets" Pack="true" PackagePath="build/" />
+    <None Include="**/*.cs" Exclude="Runtime/**;bin/**;obj/**" Pack="true" PackagePath="build/" />
+    <None Include="Audio/gunner-*.wav" Pack="true" PackagePath="build/Audio/" />
+    <None Include="@(_OwMapNodes)" Pack="true" PackagePath="build/Shared/addons/openrts_editor/" />
+    <None Include="$(_OwAssets)Scenarios/DriveScenario.cs;$(_OwAssets)Scenarios/DiagnosticScenario.cs" Pack="true" PackagePath="build/Shared/Scenarios/" />
+    <None Include="$(_OwAssets)resources/ui/radar-contacts.png" Pack="true" PackagePath="build/Shared/resources/ui/" />
+    <None Include="$(_OwAssets)resources/ui/hud/*.svg" Pack="true" PackagePath="build/Shared/resources/ui/hud/" />
+    <None Include="$(_OwAssets)assets/buildings/isometric/bridge/sections.png" Pack="true" PackagePath="build/Shared/assets/buildings/isometric/bridge/" />
+    <None Include="../../ASSET-LICENSE.md;../../LICENSE" Pack="true" PackagePath="" />
+    <None Include="../../docs/assets/cc-by-4.0-files.txt" Pack="true" PackagePath="docs/assets/" />
+  </ItemGroup>
+</Project>

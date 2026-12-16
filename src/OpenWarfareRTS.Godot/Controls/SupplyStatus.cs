@@ -14,7 +14,13 @@ internal static class SupplyStatus
             return "Автодобыча";
         if (view.Catalog.Units[actor.UnitType].DroneEscort?.Role == DroneEscortRole.Supply)
             return actor.Supply.Station != default ? "Дроны работают" : "Поиск позиции";
-        bool unloading = view.Catalog.Units[station.UnitType].Supply?.Role == SupplyRole.Depot;
+        var supply = view.Catalog.Units[station.UnitType].Supply;
+        bool unloading = supply?.Role == SupplyRole.Depot;
+        if (actor.Order.Phase == OrderPhase.Approaching && supply?.Container?.LifetimeTicks > 0)
+            return "Едет к контейнеру";
+        if (actor.Order.Phase == OrderPhase.Waiting && supply?.Container is { } spec &&
+            station.Supply.Container.Production < spec.ProductionTicks)
+            return "Ожидает контейнер";
         return actor.Order.Phase switch
         {
             OrderPhase.Approaching => unloading ? "Едет к центру снабжения" : "Едет к шахте",

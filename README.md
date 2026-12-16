@@ -10,7 +10,7 @@ OpenWarfare RTS — движок для desktop RTS на C# с независи�
 
 ## Быстрый старт
 
-Понадобятся Bash на macOS и Linux или PowerShell 7.3+ на Windows, а также .NET SDK 10.0.105 или более новый patch той же feature band. Для графического запуска и редактора нужен Godot 4.7.2 .NET. [Настройка окружения](docs/development.md#окружение).
+Понадобятся Bash на macOS и Linux или PowerShell 7.3+ на Windows, а также .NET SDK 10.0.400 или совместимая более новая версия 10.0. Для графического запуска и редактора нужен Godot 4.7.2 .NET. [Настройка окружения](docs/development.md#окружение).
 
 Команды для macOS и Linux.
 
@@ -33,6 +33,8 @@ pwsh -File .\tools\dev.ps1 test
 
 ## Документация
 
+- [Расширения на C#](src/OpenWarfareRTS.Game/README.md) — свои варианты запуска, правила производства и планировщики ИИ.
+- [Подключение движка к своей игре на Godot .NET](src/OpenWarfareRTS.Godot/README.md) — локальные пакеты, первый матч и общие скрипты.
 - [Создание и запуск карт](docs/map-authoring.md) — YAML, сцены Godot, компиляция и проверка.
 - [Игровые полигоны](docs/sandbox.md) — управление, Skirmish с ИИ и примеры 2D и 3D.
 - [Сборка и проверки](docs/development.md) — окружение, сквозные проверки и замеры.

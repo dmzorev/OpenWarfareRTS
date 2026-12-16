@@ -37,7 +37,7 @@ public sealed partial class SimulationWorld
         var identity = actor.Get<EntityIdentity>();
         int product = _buildRecipes.FindProduct(identity.Type, action);
         if (product < 0) return false;
-        var recipe = _buildRecipes[identity.Type, product];
+        var recipe = _buildRecipes.ForPlayer(actor.Get<OwnershipState>().Owner, identity.Type, product);
         long radius = recipe.Build.PlacementRadius;
         return ObjectGeometry.DistanceSquared(TypeOf(actor), actor.Get<SpatialState>().Position,
             _types[recipe.UnitType].WithRotation(quarterTurns), position, out _, out _) <= radius * radius;

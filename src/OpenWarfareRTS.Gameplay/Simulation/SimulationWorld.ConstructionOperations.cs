@@ -21,7 +21,7 @@ public sealed partial class SimulationWorld
         if (!IsConstructing(builder) && product >= 0 && _types[builderType].Products[product].OnSite &&
             _types[builderType].ProductEnabled(product, CompletedUpgrade(builder)))
         {
-            var resolved = _buildRecipes[builderType, product];
+            var resolved = _buildRecipes.ForPlayer(builder.Get<OwnershipState>().Owner, builderType, product);
             target = resolved.UnitType;
             recipe = resolved.Build;
             return true;

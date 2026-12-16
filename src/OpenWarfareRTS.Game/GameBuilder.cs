@@ -6,6 +6,7 @@ namespace OpenWarfareRTS.Game;
 public sealed class GameBuilder
 {
     private readonly string _gameId;
+    private readonly List<(string Id, int Version, IGameModule Module)> _modules = [];
     private bool _built;
 
     private GameBuilder(string gameId)
@@ -16,14 +17,36 @@ public sealed class GameBuilder
 
     public static GameBuilder Standard(string gameId) => new(gameId);
 
+    public GameBuilder AddModule(IGameModule module)
+    {
+        if (_built) throw new InvalidOperationException("This builder is closed.");
+        ArgumentNullException.ThrowIfNull(module);
+        string id = module.Id;
+        int version = module.RulesVersion;
+        if (!MatchRule.ValidId(id) || version <= 0 || _modules.Any(m => m.Id == id))
+            throw new ArgumentException($"Invalid or duplicate module '{id}' (version {version}).", nameof(module));
+        _modules.Add((id, version, module));
+        return this;
+    }
+
     public GameDefinition Build(GameManifest manifest, CancellationToken stop = default)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         if (_built) throw new InvalidOperationException("This game has already been built.");
         stop.ThrowIfCancellationRequested();
-        var catalog = manifest.LoadUnits();
-        stop.ThrowIfCancellationRequested();
         _built = true;
-        return new(_gameId, manifest, catalog);
+        var extensions = new ExtensionBuilder();
+        foreach (var (id, version, module) in _modules)
+        {
+            stop.ThrowIfCancellationRequested();
+            var registration = new GameRegistration(extensions, id, version);
+            try { module.Register(registration); }
+            finally { registration.Close(); }
+        }
+        stop.ThrowIfCancellationRequested();
+        var catalog = extensions.UnitTraits == null ? manifest.LoadUnits() : manifest.LoadUnitsWithTraits(extensions.UnitTraits);
+        var resolved = extensions.Build(manifest.Mechanics, catalog.Traits);
+        stop.ThrowIfCancellationRequested();
+        return new(_gameId, manifest, catalog, resolved);
     }
 }

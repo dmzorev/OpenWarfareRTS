@@ -424,7 +424,7 @@ public partial class Sandbox3D
                 _overlay.RadarContacts.Any(c => c.Contact.Id == 0 && c.Contact.Position == far) &&
                 blue.Contacts.ToArray().All(c => c.Knowledge.Id == 0), "Lost radar kept live contacts or forgot the building.");
         }
-        var coloredMatch = new BaseMatchScenario(_baseCatalog, verification: true);
+        var coloredMatch = match.NewSetup();
         var setup = ShowMatchSetup(coloredMatch, () => { });
         var option = (CheckButton)setup.FindChild("ColoredRadar", owned: false);
         Check(!option.ButtonPressed && _menu.Root.FindChild("ColoredRadar", owned: false) is null, "Colored radar should be opt-in before start.");

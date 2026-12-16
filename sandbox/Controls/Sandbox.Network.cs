@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using Godot;
 using OpenWarfareRTS.Content;
+using OpenWarfareRTS.Game;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Network;
 using OpenWarfareRTS.AI;
@@ -12,10 +13,9 @@ public partial class Sandbox
     private int _networkMode;
     private MatchResumeCredential? _networkResume;
     private string _networkAddress = "127.0.0.1", _networkPin = "";
-    private int _networkPort = 17771, _networkDelay = 6;
+    private int _networkPort = 17771;
     private uint _networkPlayer = 2;
     private int _networkCapacity = MapScenario.MaximumPlayers;
-    private uint[] _networkAiPlayers = [];
     private Label? _networkLabel;
     private Label? _networkChatLabel;
     private readonly System.Collections.Generic.Queue<string> _networkMessages = new();
@@ -31,7 +31,7 @@ public partial class Sandbox
             if (_verifyNetwork && message.Text == "verify-menu-seen") { _networkMenuSeen.Add(message.Player); continue; }
             if (_verifyNetwork && _networkVerifyReconnect && message.Player == 2 && message.Text == "verify-rejoined") { _networkReconnectConfirmed = true; continue; }
             if (_verifyNetwork && _networkVerifyNet3 && message.Text == "verify-pause-seen") { _networkPauseSeen.Add(message.Player); continue; }
-            _networkMessages.Enqueue($"{(message.Player == 0 ? "Зритель" : message.Player.ToString())}: {message.Text}");
+            _networkMessages.Enqueue($"{message.DisplayName}: {message.Text}");
             while (_networkMessages.Count > 4) _networkMessages.Dequeue();
         }
         if (_networkChatLabel is not null) _networkChatLabel.Text = string.Join("\n", _networkMessages);
@@ -52,48 +52,113 @@ public partial class Sandbox
     }
     private Func<LanGame?>? _advertisement;
     private NetworkLobby? _networkLobby;
-    private void StartNetworkSession(MapMatch map)
+    private MatchDocument? _networkDocument;
+    // Only the UI thread reads Godot files. The network owner gets already bound, map-specific profiles.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Map, string Set), MatchInputs> _networkInputs = new();
+
+    private MatchDocument PrepareLobby(MatchSetupOptions options)
+    {
+        MatchSetupOptions.Validate(options);
+        var (projection, path) = _setupMaps[options.Map];
+        var set = _setupSets[options.Mode];
+        options.ValidateMap(projection.Map, set, legacy: false);
+        var inputs = _game.FromCompiled(projection, set, path);
+        if (_networkMode == 1)
+        {
+            if (LocalAiUnavailable(projection.Map, set) == null)
+                inputs = BotInputs(projection.Map, set);
+            _networkInputs[(options.Map, options.Mode)] = inputs;
+        }
+        // A guest's placeholder is replaced by the host document before Ready.
+        var request = MatchDocument.Request(options, inputs.Map, commandsOnly: _networkMode != 1);
+        var prepared = _game.Prepare(inputs, request).Require();
+        return new(options, prepared.Recipe);
+    }
+
+    private PreparedMatch BindLobby(MatchDocument document)
+    {
+        var options = document.Options;
+        if (options.Local || options.Seats.Length != _networkCapacity ||
+            !_setupMaps.TryGetValue(options.Map, out var map) || !_setupSets.TryGetValue(options.Mode, out var set))
+            throw new InvalidDataException("Несовместимая карта, стартовый набор или вместимость лобби.");
+        var inputs = _networkInputs.TryGetValue((options.Map, options.Mode), out var cached)
+            ? cached : _game.FromCompiled(map.Projection, set, map.Path);
+        return document.Bind(_game, inputs);
+    }
+
+    private PreparedMatch? Standby(MatchSetupOptions options)
+    {
+        if (!_networkInputs.TryGetValue((options.Map, options.Mode), out var inputs)) return null;
+        return _game.Prepare(inputs, MatchDocument.Request(options, inputs.Map, standby: true)).Value;
+    }
+
+    private sealed class HostBots(PreparedMatch match, PreparedMatch? standby)
+    {
+        private readonly Dictionary<uint, (ISkirmishPlanner Ai, long Tick, WorldCommand[] Commands)> _policies = new();
+
+        public WorldCommand[] Plan(SimulationWorld world, uint player)
+        {
+            _policies.TryGetValue(player, out var previous);
+            if (previous.Ai is not null && previous.Tick == world.Tick) return previous.Commands;
+            var plan = match.Recipe.Seats[(int)player - 1].Bot != null ? match : standby
+                ?? throw new InvalidDataException("No compatible AI for this seat.");
+            var ai = previous.Ai is not null && previous.Tick + 1 == world.Tick ? previous.Ai :
+                plan.CreateBot(player, world.Tick);
+            var commands = ai.Plan(world);
+            _policies[player] = (ai, world.Tick, commands);
+            return commands;
+        }
+    }
+
+    private void StartNetworkSession()
     {
         var path = NewJournalPath();
-        var ownerOptions = _configuredOptions!; var ownerMap = map;
-        var policies = new System.Collections.Generic.Dictionary<uint, (SkirmishAi Ai, long Tick, WorldCommand[] Commands)>();
-        MatchDescriptor Descriptor(MatchSetupOptions options, MapMatch match) => options.Describe(_installedCatalog.Summary.Fingerprint, match.Seed);
+        var initial = _networkDocument!;
+        bool host = _networkMode == 1;
+        var seats = initial.Recipe!.Seats;
+        var policies = new System.Runtime.CompilerServices.ConditionalWeakTable<SimulationWorld, HostBots>();
+        SimulationWorld Create(MatchDocument document)
+        {
+            var match = BindLobby(document);
+            var bots = host ? new HostBots(match, Standby(document.Options)) : null;
+            var world = match.CreateWorld(_workers);
+            if (bots != null) policies.Add(world, bots);
+            return world;
+        }
         (MatchDescriptor, SimulationWorld) Prepare(string data)
         {
-            var options = MatchSetupOptions.Parse(data);
-            options.RequireIdentity();
-            if (options.Local) throw new InvalidDataException("Локальная запись не является сетевым матчем.");
-            if (options.Seats.Length != _networkCapacity) throw new InvalidDataException("Число мест не совпадает с вместимостью сетевого лобби.");
-            if (data != options.Serialize()) throw new InvalidDataException("Неверное кодирование параметров матча.");
-            var preparedMap = PrepareMap(options);
-            var world = CreateConfiguredWorld(preparedMap, options);
-            ownerOptions = options; ownerMap = preparedMap; policies.Clear();
-            return (Descriptor(options, preparedMap), world);
+            var document = MatchDocument.Read(data);
+            try { return (document.Describe(), Create(document)); }
+            catch (DeclarativeContent.ContentException error) { throw new InvalidDataException(error.Message, error); }
         }
-        System.Collections.Generic.IReadOnlyList<WorldCommand> Plan(SimulationWorld world, uint player)
+        IReadOnlyList<WorldCommand> Plan(SimulationWorld world, uint player) =>
+            policies.TryGetValue(world, out var bots) ? bots.Plan(world, player) :
+                throw new InvalidOperationException("No host plan for this world.");
+        string? Select(string data, uint player, LobbyChoice choice)
         {
-            policies.TryGetValue(player, out var previous);
-            if (previous.Ai is not null && previous.Tick == world.Tick) return previous.Commands;
-            var ai = previous.Ai is not null && previous.Tick + 1 == world.Tick ? previous.Ai :
-                SkirmishAiScenario.Create(ownerMap.Map.Catalog, _opponentProfile!, ownerMap.Map, player,
-                    ownerOptions.PlayerSlots(ownerMap.Map), initialTick: world.Tick, opponents: ownerOptions.Opponents(player));
-            var commands = ai.Plan(world); policies[player] = (ai, world.Tick, commands); return commands;
+            var current = MatchDocument.Read(data).Options;
+            if (!_networkInputs.TryGetValue((current.Map, current.Mode), out var inputs)) return null;
+            var options = current.WithPlayerChoice(player, choice, inputs.Map, _game.Lobby);
+            if (options == null) return null;
+            // Recompute AI objectives and seat assignments on the network owner with preloaded inputs.
+            var result = _game.Prepare(inputs, MatchDocument.Request(options, inputs.Map));
+            return result.Value is { } match ? new MatchDocument(options, match.Recipe).Write() : null;
         }
         if (_matchSetup is { } setup)
             _networkLobby = new(setup.NetworkGameName, setup.AdvertiseHost, setup.MatchPassword,
                 setup.NetworkMode == 1 ? setup.PublicationSources() : [], setup.SelectedEndpoints, setup.RequestSeat);
         var lobby = _networkLobby ?? throw new InvalidOperationException("Нет параметров подключения к матчу.");
-        bool host = _networkMode == 1;
-        var network = new StarSession(host, _networkAddress, _networkPort, _networkPin, Descriptor(ownerOptions, map),
-            () => CreateConfiguredWorld(map, ownerOptions), path, playerCount: _networkCapacity, player: _networkPlayer,
-            aiPlayers: host ? _networkAiPlayers : null, planAi: Plan, lobbySettings: ownerOptions.Serialize(), prepareSettings: Prepare,
-            closedPlayers: host ? ownerOptions.Seats.Select((s, i) => (s, i)).Where(p => p.s.Controller == SlotController.None).Select(p => (uint)p.i + 1).ToArray() : null,
+        var network = new StarSession(host, _networkAddress, _networkPort, _networkPin, initial.Describe(),
+            () => Create(initial), path, playerCount: _networkCapacity, player: _networkPlayer,
+            aiPlayers: host ? seats.Where(s => s.Bot != null).Select(s => s.PlayerId).ToArray() : null,
+            planAi: host ? Plan : null, lobbySettings: initial.Write(), prepareSettings: Prepare,
+            closedPlayers: host ? seats.Where(s => s.StartId == null).Select(s => s.PlayerId).ToArray() : null,
             resumeCredential: _networkResume,
             endpoints: lobby.Endpoints, password: lobby.Password, requestSeat: _networkResume is null && lobby.RequestSeat,
-            applyLobbyColor: host ? (settings, player, color) => MatchSetupOptions.Parse(settings).WithPlayerColor(player, color)?.Serialize() : null);
+            applyLobbyChoice: host ? Select : null, playerName: _playerName);
         _session = new SandboxSession(network);
         ClosePublications();
-        string Map() => MatchSetupOptions.Parse(network.LobbySettings).Map;
+        string Map() => MatchDocument.Read(network.LobbySettings).Options.Map;
         System.Threading.Volatile.Write(ref _advertisement, network.IsHost ? () => LanGames.Advertisement(network, _networkPort, lobby.Name, Map) : null);
         if (network.IsHost)
         {
@@ -107,7 +172,6 @@ public partial class Sandbox
             }
         }
     }
-    private SimulationWorld CreateNetworkWorld(MapMatch map) => CreateConfiguredWorld(map, _configuredOptions!);
     private void ShowNetworkFailure(string reason, string heading = "Соединение прервано")
     {
         var layer = new CanvasLayer { Layer = 40 }; AddChild(layer);

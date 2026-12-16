@@ -339,6 +339,7 @@ public sealed partial class SimulationWorld
         var facing = actor.Get<PresentationState>().BodyFacing;
         var created = AllocateEntityId();
         _transformations.Remove(id.Value);
+        var previous = new UnitActor(id, actor.Get<EntityIdentity>().Type, owner);
         DestroyIndex(_indices[id], wreck: false, replacing: true);
         bool finishing = plan.Recipe.After.Ticks > 0;
         if (finishing)
@@ -347,7 +348,8 @@ public sealed partial class SimulationWorld
             plan.UntilTick = Tick + plan.Recipe.After.Ticks;
             _transformations.Add(created.Value, plan);
         }
-        Spawn(plan.Recipe.Target, plan.Position, owner, id: created, initialHealth: hp, quarterTurns: plan.Turns);
+        Spawn(plan.Recipe.Target, plan.Position, owner, id: created, initialHealth: hp, quarterTurns: plan.Turns, notifyTraits: false);
+        _unitTraits?.Transform(previous, new(created, plan.Recipe.Target, owner), Tick);
         if (target.Footprint is null)
         {
             ref var visual = ref _entityHandles[_indices[created]].Get<PresentationState>();

@@ -28,13 +28,39 @@ public sealed partial class MatchSetupPreview : Control
         QueueRedraw();
     }
 
+    public event Action<int>? StartSelected;
+
+    private Rect2 TerrainRect()
+    {
+        var textureSize = _texture!.GetSize();
+        float scale = Mathf.Min(Size.X / textureSize.X, Size.Y / textureSize.Y);
+        return new((Size - textureSize * scale) / 2, textureSize * scale);
+    }
+
+    private Rect2 Badge(Rect2 map, int start) =>
+        new(map.Position + _points[start] * map.Size - new Vector2(15, 11), new(30, 22));
+
+    internal Vector2 StartCenter(int index) => Badge(TerrainRect(), index).GetCenter();
+
+    public override void _GuiInput(InputEvent input)
+    {
+        if (_texture == null || StartSelected == null ||
+            input is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click) return;
+        var map = TerrainRect();
+        for (int i = 0; i < _points.Length; i++)
+            if (Badge(map, i).HasPoint(click.Position))
+            {
+                AcceptEvent();
+                StartSelected(i);
+                return;
+            }
+    }
+
     public override void _Draw()
     {
         DrawRect(new Rect2(Vector2.Zero, Size), new("#090e09"));
         if (_texture is null) return;
-        var textureSize = _texture.GetSize();
-        float scale = Mathf.Min(Size.X / textureSize.X, Size.Y / textureSize.Y);
-        var map = new Rect2((Size - textureSize * scale) / 2, textureSize * scale);
+        var map = TerrainRect();
         DrawTextureRect(_texture, map, false);
         DrawRect(map, new("#71815a"), filled: false);
         foreach (var obj in _objects)
@@ -46,9 +72,9 @@ public sealed partial class MatchSetupPreview : Control
         for (int i = 0; i < _points.Length; i++)
         {
             int color = _assigned[i];
-            var center = map.Position + _points[i] * map.Size;
+            var badge = Badge(map, i);
+            var center = badge.GetCenter();
             var label = (i + 1).ToString("00");
-            var badge = new Rect2(center - new Vector2(15, 11), new(30, 22));
             var ink = color is 0 or MatchSeat.RandomColor ? PlayerPalette.NeutralMarker : PlayerPalette.Marker(color);
             DrawRect(badge, new("#121a13"));
             DrawRect(badge, ink, filled: false, width: 1.5f);
