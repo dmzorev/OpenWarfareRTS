@@ -5,8 +5,8 @@ namespace OpenWarfareRTS.Core.Navigation;
 
 public sealed partial class GroundMovement
 {
-    // Headless experiments only. The host chooses the same mode on both sides of a snapshot.
-    internal enum RecoveryMode { Normal, ImmediateExchange, Retreat, Refill, Fine, Chain, LocalChain, RepeatChain, RowChain }
+    // The game uses Automatic. Headless also replays the historical fixed-window experiments.
+    internal enum RecoveryMode { Automatic, Normal, ImmediateExchange, Retreat, Refill, Fine, Chain, LocalChain, RepeatChain, RowChain }
 
     // The benchmark renews the schedule each tick. A single cancellation
     // revokes all simultaneous moves, including helpers waiting for a turn.
@@ -80,6 +80,8 @@ public sealed partial class GroundMovement
     }
 
     internal RecoveryMode Recovery { get; set; }
+    internal int RouteRefreshes { get; private set; }
+    internal int QueueSteps { get; private set; }
     internal int Retreats { get; private set; }
     internal int Refills { get; private set; }
     private List<EntityId>? _nearSlots;
@@ -87,7 +89,11 @@ public sealed partial class GroundMovement
     private readonly ref partial struct MovementTick
     {
         private const int StalledTicks = 128;
-        private const int SlotReach = 2 * WorldPosition.UnitsPerCell;
+        private const int RecoveryStart = 2 * StalledTicks;
+        private const int QueueProbe = RecoveryStart + 3 * StalledTicks;
+        private const int RecoveryEnd = QueueProbe + StalledTicks;
+        private const int RetryStride = 8;
+        private int SlotReach => 2 * _navigation.Grid.CellSize;
 
         private bool TryPrepareReservation(ReservedStep step)
         {
@@ -160,8 +166,22 @@ public sealed partial class GroundMovement
             motion.Moving = true;
         }
 
+        // Bound retries by actual progress. Swapping two goals resets the wait
+        // counter, but does not by itself earn another recovery window.
+        private int RecoveryAge(Entity actor)
+        {
+            ref var agent = ref actor.Get<NavigationAgentState>();
+            if (!agent.GroupMember || agent.WaitTicks < StalledTicks || agent.YieldFor != default ||
+                _lower is not null || _state.HasBridgePassages || _state.PassageGate is not null || _state.BaseAlley is not null ||
+                _state._profiles[actor.Get<EntityIdentity>().Type].Locomotor.Drive is not { PivotTurnRate: > 0 } ||
+                _state._rules.GroupMoveStarted(actor) is not { } issued) return 0;
+            long age = Tick - Math.Max(issued, agent.LastProgressTick);
+            return age is >= RecoveryStart and < RecoveryEnd ? (int)age : 0;
+        }
+
         private int LocalSample(Entity actor) =>
-            _state.Recovery == RecoveryMode.Fine && actor.Get<NavigationAgentState>().WaitTicks >= StalledTicks &&
+            (_state.Recovery == RecoveryMode.Automatic ? RecoveryAge(actor) != 0 :
+                _state.Recovery == RecoveryMode.Fine && actor.Get<NavigationAgentState>().WaitTicks >= StalledTicks) &&
             DistanceSquared(actor.Get<SpatialState>().Position, actor.Get<MotionState>().Target) <= (long)SlotReach * SlotReach
                 ? MotionIndex.BodyRadius / 2 : MotionIndex.BodyRadius;
 
@@ -169,7 +189,22 @@ public sealed partial class GroundMovement
         {
             var actor = _entityHandles[index];
             ref var agent = ref actor.Get<NavigationAgentState>();
-            if (!agent.GroupMember || agent.WaitTicks < StalledTicks || agent.YieldFor != default ||
+            if (_state.Recovery == RecoveryMode.Automatic)
+            {
+                int age = RecoveryAge(actor);
+                if (age == 0) return false;
+                // Called on the normal staggered local-search cadence. Give a
+                // distant queue one fresh route from its actual position.
+                long reach = 4L * SlotReach;
+                if (age < RecoveryStart + RetryStride &&
+                    DistanceSquared(actor.Get<SpatialState>().Position, actor.Get<MotionState>().Target) > reach * reach)
+                {
+                    agent.Route = null;
+                    _state.RouteRefreshes++;
+                    return true;
+                }
+            }
+            else if (!agent.GroupMember || agent.WaitTicks < StalledTicks || agent.YieldFor != default ||
                 _lower is not null || _state.HasBridgePassages || _state.PassageGate is not null || _state.BaseAlley is not null)
                 return false;
 
@@ -184,6 +219,37 @@ public sealed partial class GroundMovement
             return true;
         }
 
+        // A stale local waypoint can keep both drivers steering into each
+        // other. Try a short clear leg before falling back to the usual search.
+        private bool TryPassQueue(int index, int obstacle)
+        {
+            var actor = _entityHandles[index];
+            var other = _entityHandles[obstacle];
+            ref var agent = ref actor.Get<NavigationAgentState>();
+            ref var blocker = ref other.Get<NavigationAgentState>();
+            if (!blocker.GroupMember || agent.OrderGroup != blocker.OrderGroup || blocker.WaitTicks < StalledTicks ||
+                blocker.YieldFor != default || !other.Get<MotionState>().Moving || !_state._rules.SameOwner(actor, other)) return false;
+            var p = actor.Get<SpatialState>().Position;
+            var grid = RoutePlanner(actor).Grid;
+            var target = actor.Get<MotionState>().Target;
+            if (DistanceSquared(p, target) < 144L * grid.CellSize * grid.CellSize) return false;
+            var ahead = MovementMath.StepTowards(p, target, 2 * grid.CellSize);
+            foreach (int side in (ReadOnlySpan<int>)[0, -1, 1])
+            {
+                var step = ahead with { X = ahead.X - side * (ahead.Y - p.Y) / 2, Y = ahead.Y + side * (ahead.X - p.X) / 2 };
+                if ((uint)step.X >= grid.Width * grid.CellSize || (uint)step.Y >= grid.Height * grid.CellSize) continue;
+                step = GroundPosition(step, p.Elevation, grid);
+                if (!StopAllowed(actor, step) || !ClearTerrain(index, p, step) ||
+                    !_motion.ClearSegment(_motion.Resolve(actor.Get<EntityIdentity>().Id), p, step)) continue;
+                Path(index)[0] = step;
+                agent.PathCursor = 0;
+                agent.PathLength = 1;
+                _state.QueueSteps++;
+                return true;
+            }
+            return false;
+        }
+
         // A trapped member can take another stalled member's reachable slot even when
         // the total distance increases. Keep occupied slots and ongoing yields intact.
         private bool TryRefill(int index)
@@ -191,7 +257,7 @@ public sealed partial class GroundMovement
             var actor = _entityHandles[index];
             var position = actor.Get<SpatialState>().Position;
             var target = actor.Get<MotionState>().Target;
-            const int radius = 6 * WorldPosition.UnitsPerCell;
+            int radius = 6 * _navigation.Grid.CellSize;
             if (DistanceSquared(position, target) > (long)(radius + SlotReach) * (radius + SlotReach)) return false;
             var id = actor.Get<EntityIdentity>().Id;
             var token = _motion.Resolve(id);
@@ -235,7 +301,7 @@ public sealed partial class GroundMovement
             var neighbour = other.Get<EntityIdentity>();
             var start = actor.Get<SpatialState>().Position;
             var origin = other.Get<SpatialState>().Position;
-            const int reach = WorldPosition.UnitsPerCell / 2;
+            int reach = _navigation.Grid.CellSize / 2;
             var toward = MovementMath.StepTowards(start, actor.Get<MotionState>().Target, reach);
             var towardOther = MovementMath.StepTowards(origin, other.Get<MotionState>().Target, reach);
             var first = _state._profiles[requester.Type];
@@ -249,8 +315,8 @@ public sealed partial class GroundMovement
             var token = _motion.Resolve(neighbour.Id);
             var grid = RoutePlanner(other).Grid;
             ReadOnlySpan<(int X, int Y)> directions = [(0, -1), (-1, 0), (1, 0), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)];
-            const int increment = WorldPosition.UnitsPerCell / 8;
-            for (int d = increment; d <= WorldPosition.UnitsPerCell; d += increment)
+            int increment = Math.Max(1, grid.CellSize / 8);
+            for (int d = increment; d <= grid.CellSize; d += increment)
                 foreach (var (x, y) in directions)
                 {
                     var pocket = origin with { X = origin.X + x * d, Y = origin.Y + y * d };

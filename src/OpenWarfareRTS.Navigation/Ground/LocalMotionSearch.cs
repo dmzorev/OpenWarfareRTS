@@ -24,6 +24,8 @@ internal sealed class LocalMotionSearch
         internal int Count;
     }
 
+    internal bool MeasureSearch { get; set; }
+    internal long SearchTicks { get; private set; }
     internal int Attempts { get; private set; }
     internal int Searches { get; private set; }
     internal int ExpandedNodes { get; private set; }
@@ -61,7 +63,9 @@ internal sealed class LocalMotionSearch
         }
 
         Searches++;
+        long before = MeasureSearch ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         int length = Search(grid, bodies, token, body, start, goal, path, yieldFor, locomotor, requesterBody, sample, out var region);
+        if (before != 0) SearchTicks += System.Diagnostics.Stopwatch.GetTimestamp() - before;
         if (length != 0) return length;
         int count = bodies.CopyCollisionWindow(token, region, _collisionWindow);
         if (count < 0) return 0;

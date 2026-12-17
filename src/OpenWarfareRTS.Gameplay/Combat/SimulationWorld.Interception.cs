@@ -53,7 +53,7 @@ public sealed partial class SimulationWorld
         for (int i = 0; i < Count; i++)
         {
             var source = _entityHandles[i];
-            if (!IsOnMap(source) || IsConstructing(source)) continue;
+            if (!IsOnMap(source) || IsConstructing(source) || Systems(source.Get<EntityIdentity>().Id)?.RadarDisabled(Tick) == true) continue;
             int slot = sensors.PlayerSlot(source.Get<OwnershipState>().Owner);
             if (slot < 0) continue;
             var position = source.Get<SpatialState>().Position;

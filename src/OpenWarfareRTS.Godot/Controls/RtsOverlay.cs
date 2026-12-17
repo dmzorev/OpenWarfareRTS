@@ -67,8 +67,11 @@ public partial class RtsOverlay : Control
         QueueRedraw();
     }
 
+    internal bool HideOrbitalModels { get; set; }
+    private bool ShowModel(ContactKnowledge contact) => contact.ShowsModel && !(HideOrbitalModels && contact.Orbital);
+
     internal void UpdateRadarContacts(ReadOnlySpan<ContactPose> contacts, Camera3D camera, Rect2 field,
-        List<ContactPose>? identifiedInView = null)
+        List<ContactPose>? identifiedInView = null, Func<ContactKnowledge, Vector3>? project = null)
     {
         RadarContacts.Clear();
         identifiedInView?.Clear();
@@ -76,12 +79,12 @@ public partial class RtsOverlay : Control
         {
             var contact = pose.Knowledge;
             var p = contact.Position;
-            var center = new Vector3(p.X, p.Elevation, p.Y) / WorldPosition.UnitsPerCell;
+            var center = project?.Invoke(contact) ?? new Vector3(p.X, p.Elevation, p.Y) / WorldPosition.UnitsPerCell;
             if (camera.IsPositionBehind(center)) continue;
             var point = camera.UnprojectPosition(center);
             if (!field.HasPoint(point)) continue;
             RadarContacts.Add((contact, point));
-            if (contact.ShowsModel) identifiedInView?.Add(pose);
+            if (ShowModel(contact)) identifiedInView?.Add(pose);
         }
     }
 
@@ -94,6 +97,12 @@ public partial class RtsOverlay : Control
         canvas.DrawCircle(center, r + 1, new Color("#0a121ada"));
         switch (kind)
         {
+            case ContactClass.UnknownOrbital:
+            case ContactClass.Orbital:
+                canvas.DrawArc(center, r * .8f, -.3f, 4.65f, 24, color, width, true);
+                canvas.DrawCircle(At(.64f, -.55f), r * .23f, color);
+                if (kind == ContactClass.Orbital) canvas.DrawCircle(center, r * .32f, color);
+                break;
             case ContactClass.UnknownAir:
                 canvas.DrawPolyline([At(-0.75f, 0.4f), At(0, -0.5f), At(0.75f, 0.4f)], color, width, true);
                 break;
@@ -211,7 +220,7 @@ public partial class RtsOverlay : Control
                         world.DrawLine(position + axis * 8, position + axis * 13, tint, 1, true);
                     continue;
                 }
-                bool model = contact.ShowsModel;
+                bool model = ShowModel(contact);
                 var color = contact.Team is uint team ? TeamColor(team) : new Color("#ffcc6e");
                 if (model || contact.Class < ContactClass.Ship)
                 {

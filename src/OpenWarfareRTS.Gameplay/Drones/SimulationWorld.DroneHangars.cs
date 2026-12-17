@@ -58,15 +58,42 @@ public sealed partial class SimulationWorld
 
         var type = TypeOf(drone);
         var point = ClampEscortPoint(EscortPosition(host), type);
-        int altitude = Math.Max(EscortReloadAltitude, point.Elevation - GroundHeight(point) + 128);
-        var launchFlight = type.Flight!.Motion with { CruiseAltitude = altitude };
-        point = point with { Elevation = FlightRelief.CruiseAt(point, type.Body, launchFlight) };
-        if (!FlightPlacementAllowed(type, point, drone.Get<OwnershipState>().Owner)) return;
+        bool orbital = _mechanics.Orbits != null && EscortProfile(host)!.Role == DroneEscortRole.Supply;
+        if (!orbital)
+        {
+            int altitude = Math.Max(EscortReloadAltitude, point.Elevation - GroundHeight(point) + 128);
+            var launchFlight = type.Flight!.Motion with { CruiseAltitude = altitude };
+            point = point with { Elevation = FlightRelief.CruiseAt(point, type.Body, launchFlight) };
+            if (!FlightPlacementAllowed(type, point, drone.Get<OwnershipState>().Owner)) return;
+        }
 
         _dockedDrones.Remove(id);
         drone.Get<SpatialState>() = new(point);
-        drone.Get<FlightState>().Phase = FlightPhase.TakingOff;
+        drone.Get<FlightState>().Phase = orbital ? FlightPhase.Flying : FlightPhase.TakingOff;
         _motionIndexDirty = true;
+    }
+
+    // Signed orbital lanes have no terrain cruise floor. Supply and cargo still use the normal dock scheduler.
+    private bool FlyOrbitalSupplyDrone(int index, EntityId carrier, int slot)
+    {
+        var host = _entityHandles[_indices[carrier]];
+        var profile = EscortProfile(host)!;
+        if (profile.Role != DroneEscortRole.Supply) return false;
+        var drone = _entityHandles[index];
+        var type = TypeOf(drone);
+        var point = EscortPosition(host);
+        bool returning = !DroneDeploymentNeeded(index, host);
+        if (!returning && TryGetEntity(drone.Get<TruckState>().Station, out var station) && station != host)
+        {
+            point = station.Get<SpatialState>().Position;
+            int lane = (2 * slot + 1 - profile.Count) * 1024 / profile.Count;
+            point = ClampEscortPoint(point with { X = point.X + lane, Y = point.Y - lane }, type);
+        }
+        ref var spatial = ref drone.Get<SpatialState>();
+        spatial.Position = SpatialStep(spatial.Position, point, type.Flight!.Speed);
+        if (returning && spatial.Position == point && profile.Deployment != DroneDeployment.Airborne)
+            DockDrone(index, drone, point, profile.ReloadTicks);
+        return true;
     }
 
     private bool ReturnDroneToHangar(int index, EntityId carrier)

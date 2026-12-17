@@ -21,6 +21,7 @@ internal static partial class LocalNavigationBenchmark
     private const int RecoveryWindow = 512;
     private static readonly Dictionary<string, RecoveryMode> StoneModes = new()
     {
+        ["stone-game"] = RecoveryMode.Automatic,
         ["stone-sweep"] = RecoveryMode.Normal,
         ["stone-immediate"] = RecoveryMode.ImmediateExchange,
         ["stone-retreat"] = RecoveryMode.Retreat,
@@ -37,6 +38,35 @@ internal static partial class LocalNavigationBenchmark
         bool admission = passageBatch.HasValue;
         if (!admission && selected.StartsWith("stone-", StringComparison.Ordinal))
         {
+            if (selected is "stone-irregular" or "stone-reactive" or "stone-stress" or "stone-stress-reactive")
+            {
+                foreach (var pattern in TrafficPattern.Cases(selected.StartsWith("stone-stress", StringComparison.Ordinal)))
+                    RunCase(InterruptionCase, ticks ?? 7200, workers, reverseJobs, forecastMinGroup, null, RecoveryMode.RowChain,
+                        probe: Interruption.Crossing, waves: WaveTrial.Triple, pattern: pattern with { Predict = selected is "stone-irregular" or "stone-stress" });
+                return;
+            }
+            if (selected is "stone-waves" or "stone-window")
+            {
+                foreach (var waves in Enum.GetValues<WaveTrial>())
+                {
+                    if (selected == "stone-waves" && waves is WaveTrial.Divert or WaveTrial.LateDivert) continue;
+                    RunCase(InterruptionCase, ticks ?? 6800, workers, reverseJobs, forecastMinGroup, null, RecoveryMode.RowChain,
+                        probe: waves == WaveTrial.Parked ? Interruption.Occupied : Interruption.Crossing, waves: waves);
+                }
+                return;
+            }
+            if (selected == "stone-resume")
+            {
+                foreach (var trial in Enum.GetValues<TrafficTrial>())
+                    RunCase(InterruptionCase, ticks, workers, reverseJobs, forecastMinGroup, null, RecoveryMode.RowChain,
+                        probe: trial switch
+                        {
+                            TrafficTrial.Occupied => Interruption.Occupied,
+                            TrafficTrial.Alongside => Interruption.Alongside,
+                            _ => Interruption.Crossing
+                        }, trial: trial);
+                return;
+            }
             if (selected == "stone-cancel")
             {
                 foreach (var probe in Enum.GetValues<Interruption>())
@@ -86,10 +116,10 @@ internal static partial class LocalNavigationBenchmark
     }
 
     private static void RunCase(string name, int? tickLimit, int workers, bool reverseJobs, int forecastMinGroup, int? requestedBatch,
-        RecoveryMode mode = RecoveryMode.Normal, SideTraffic? side = null, Interruption? probe = null)
+        RecoveryMode mode = RecoveryMode.Automatic, SideTraffic? side = null, Interruption? probe = null, TrafficTrial? trial = null, WaveTrial? waves = null, TrafficPattern? pattern = null)
     {
         bool mapBridge = name.StartsWith("map-", StringComparison.Ordinal) && MapBridgeCases.Contains(name[4..]);
-        var scenario = Create(mapBridge ? name[4..] : name, workers, reverseJobs, mapBridge);
+        var scenario = pattern?.Scenario(workers, reverseJobs) ?? Create(mapBridge ? name[4..] : name, workers, reverseJobs, mapBridge);
         using var world = scenario.World;
         var passage = scenario.Passage;
         if (scenario.Bridge != default)
@@ -137,10 +167,16 @@ internal static partial class LocalNavigationBenchmark
 
         bool stone = StoneCases.ContainsKey(name);
         var movement = world.NavigationMovementDiagnostics;
-        if (mode == RecoveryMode.ImmediateExchange) movement.Recovery = mode;
+        if (stone) movement.Recovery = mode is RecoveryMode.Automatic or RecoveryMode.ImmediateExchange ? mode : RecoveryMode.Normal;
+        var zone = stone && side is null ? new ArrivalZone(scenario.Legs[0].Goal, world.NavigationGrid!.CellSize, poses.Length) : null;
+        if (zone is not null) movement.LocalSearchDiagnostics.MeasureSearch = true;
+        long allocated = 0, searchNodes = 0;
+        int initialRequests = 0;
+        double initialRoutes = 0, laterRoutes = 0;
         HashSet<WorldPosition>? slots = null;
         object? checkpoint = null;
         ChainPlan? chain = null, firstPlan = null;
+        TrafficRetry? traffic = null;
         int retryTick = 0;
         bool useChain = mode is RecoveryMode.Chain or RecoveryMode.LocalChain or RecoveryMode.RepeatChain or RecoveryMode.RowChain;
         long planningTicks = 0, peakPlanning = 0, peakCombined = 0;
@@ -191,7 +227,7 @@ internal static partial class LocalNavigationBenchmark
             int previousDirection = gate?.ActiveDirection ?? 0;
             // Give stranded vehicles one intervention window. Let normal motion finish
             // the manoeuvre and expose any new deadlock or repeated exchange.
-            if (stone && mode != RecoveryMode.ImmediateExchange)
+            if (stone && mode is not (RecoveryMode.Automatic or RecoveryMode.ImmediateExchange))
             {
                 if (tick == StoneCheckpoint + 1) movement.Recovery = useChain ? RecoveryMode.Fine : mode;
                 if (tick == StoneCheckpoint + RecoveryWindow + 1) movement.Recovery = RecoveryMode.Normal;
@@ -228,17 +264,32 @@ internal static partial class LocalNavigationBenchmark
             if (probe is { } test && reserved && chain != firstPlan)
             {
                 movement.ObserveLocalNavigation = null;
-                CheckInterruption(test, scenario, chain!, ticks, workers, reverseJobs);
+                CheckInterruption(test, scenario, chain!, ticks, workers, reverseJobs, trial, waves, pattern, zone!);
                 return;
             }
             chain?.Issue(world);
+            traffic?.Issue(world, scenario.Types, poses, ticks);
+            long bytes = zone is null ? 0 : GC.GetAllocatedBytesForCurrentThread();
             long before = Stopwatch.GetTimestamp();
             world.Step(commands);
             durations[tick - 1] = Stopwatch.GetTimestamp() - before;
+            if (zone is not null)
+            {
+                allocated += GC.GetAllocatedBytesForCurrentThread() - bytes;
+                searchNodes += movement.LocalSearchDiagnostics.ExpandedNodes;
+                if (tick == 1)
+                {
+                    initialRequests = movement.WeightedGroupRequests;
+                    initialRoutes = world.GroupRouteBuildMilliseconds;
+                }
+                else laterRoutes += world.GroupRouteBuildMilliseconds;
+            }
             if (chain is not null)
             {
                 peakCombined = Math.Max(peakCombined, slice + durations[tick - 1]);
                 chain.CheckStep(world);
+                if (reserved && mode == RecoveryMode.RowChain && chain.Cancellation is not null)
+                    traffic = TrafficRetry.AfterCancellation(movement, chain);
 
                 if (mode is RecoveryMode.RepeatChain or RecoveryMode.RowChain && reserved && !chain.Executing && chain.Cancellation is null && chain == firstPlan && world.MovingCount > 0)
                     retryTick = tick + StableBlockTicks + 1;
@@ -271,10 +322,12 @@ internal static partial class LocalNavigationBenchmark
             forecast?.ObserveResult(tick, world.NavigationMovementDiagnostics.NavigationForecastTicks, poses);
             CheckSweeps(world, scenario.Types, poses);
             trace?.Read(world, poses);
+            traffic?.Read(world, poses);
             if (side is not null && tick >= ChainCheckpoint)
                 side.Observe(poses[poseIndices[side.Actor]], tick, mode, reserved, chain);
             if (stone)
             {
+                zone?.Read(poses, tick);
                 if (tick == 1) slots = poses.Select(p => p.Order.Destination).ToHashSet();
                 if (tick == StoneCheckpoint)
                     checkpoint = new { Tick = tick, world.Report().StateHash, world.MovingCount, Pairs = trace!.Pairs(tick, poseIndices) };
@@ -311,8 +364,16 @@ internal static partial class LocalNavigationBenchmark
             ["p95"] = Milliseconds(Percentile(ordered, 95)),
             ["max"] = Milliseconds(ordered[^1])
         };
+        if (zone is not null)
+        {
+            times["total"] = Milliseconds(durations.Sum());
+            times["initialRoutes"] = initialRoutes;
+            times["laterRoutes"] = laterRoutes;
+            times["localSearch"] = Milliseconds(movement.LocalSearchDiagnostics.SearchTicks);
+        }
         if (side is not null && mode == RecoveryMode.LocalChain && ticks >= ChainCheckpoint + 1600)
             side.Verify();
+        traffic?.Dispose();
         chain?.Dispose();
         if (chain is not null)
         {
@@ -335,10 +396,12 @@ internal static partial class LocalNavigationBenchmark
             Relief = trace?.Result(world, poses, stone ? new
             {
                 Mode = mode.ToString(), Checkpoint = checkpoint, Pairs = trace!.Pairs(ticks, poseIndices),
-                movement.Retreats, movement.Refills
+                movement.Retreats, movement.Refills, movement.RouteRefreshes, movement.QueueSteps,
+                InitialRequests = initialRequests, LaterRequests = movement.WeightedGroupRequests - initialRequests,
+                SearchNodes = searchNodes, Zone = zone?.Result()
             } : null, firstPlan?.Result(), retry),
             Guards = guards?.Result(world.NavigationGrid.CellSize),
-            Supply = supply?.Result(poses),
+            Supply = supply?.Result(poses, ticks, world.TickRate),
             Forecast = forecast?.Result(),
             PassageAdmission = gate is null ? null : new { BatchSize = passageBatch, WaitTicks = admissionWaits, ExitWaitTicks = exitWaits, DirectionChanges = turns },
             LateWave = lateWave?.Result(ticks, gate is not null),
@@ -356,7 +419,7 @@ internal static partial class LocalNavigationBenchmark
                         entry.Value.Yields, entry.Value.MovingYields
                     })
             },
-            StepMilliseconds = times,
+            AllocatedStepBytesOnThread = allocated, StepMilliseconds = times,
             world.Report().StateHash
         };
         Console.WriteLine($"OPENRTS_NAVIGATION_LOCAL {JsonSerializer.Serialize(result, Json)}");

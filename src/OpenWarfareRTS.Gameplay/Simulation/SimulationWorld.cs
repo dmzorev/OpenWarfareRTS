@@ -101,6 +101,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             throw new ArgumentException("Unit definitions require a construction mechanic.", nameof(mechanics));
         if (mechanics.GridPathfinder is not null && navigationGrid is null)
             throw new ArgumentException("A registered grid pathfinder requires a navigation grid.", nameof(navigationGrid));
+        if (mechanics.Orbits != null && !mechanics.SpatialMovement)
+            throw new ArgumentException("An orbital field requires spatial movement.", nameof(mechanics));
         if (mechanics.SpatialMovement && navigationGrid is not null)
             throw new ArgumentException("Spatial movement requires a world without a navigation grid.", nameof(navigationGrid));
         _economy = new(players, StorageGate, IsConstructing, mechanics.Buildings);
@@ -572,7 +574,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
     protected override void ApplyCommand(WorldCommand command)
     {
         if ((_totals != null || command.Kind == CommandKind.Surrender) && !ApplyParticipation(command)) return;
-        if (!CommandTargetVisible(command))
+        if (Systems(command.Entity)?.Autonomous == true || !CommandTargetVisible(command))
         {
             EmitEvent(new(Tick, WorldEventKind.CommandDenied, command.Entity, Owner: command.Issuer));
             return;

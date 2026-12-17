@@ -30,6 +30,9 @@ public partial class TerminalMinimap : Control
     public required Func<uint, Color> TeamColor { get; init; }
     public bool NorthUp { get; init; }
 
+    /// <summary>Optional scenario artwork in map coordinates, used instead of the terrain raster.</summary>
+    public Texture2D? MapTexture { get; set; }
+
     public void UpdateMap(NavigationGrid grid, LocomotionCatalog locomotion, ReadOnlySpan<EntityPose> poses, long tick, Camera3D camera,
         ReadOnlySpan<ContactPose> contacts = default)
     {
@@ -37,7 +40,7 @@ public partial class TerminalMinimap : Control
         if (changed)
         {
             _grid = grid;
-            _terrain = CreateTerrainTexture(grid, locomotion, shadeRelief: NorthUp);
+            _terrain = MapTexture ?? CreateTerrainTexture(grid, locomotion, shadeRelief: NorthUp);
         }
         if (changed || _tick != tick)
         {

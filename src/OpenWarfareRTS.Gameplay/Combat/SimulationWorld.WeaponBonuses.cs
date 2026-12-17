@@ -66,7 +66,7 @@ public sealed partial class SimulationWorld
                 rule.SourceMoving is bool moving && source.Get<MotionState>().Moving != moving ||
                 rule.TargetMoving is bool mobile && (target < 0 || victim.Get<MotionState>().Moving != mobile) ||
                 !AllowsCondition(source, rule.SourceCondition) ||
-                rule.TargetCondition != null && (target < 0 || !AllowsCondition(victim, rule.TargetCondition))) continue;
+                rule.TargetCondition != null && (target < 0 || !AllowsCondition(victim, rule.TargetCondition, RadarLevel(owner, tracked)))) continue;
             if (rule.RadarTracked is bool locked && (radar ??= AlliedRadarTrack(owner, tracked, munition)) != locked) continue;
             if (rule.SourceJammed is bool jammed &&
                 (sourceJammed ??= HostileJamming(owner, source.Get<SpatialState>().Position)) != jammed) continue;

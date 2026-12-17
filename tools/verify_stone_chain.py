@@ -16,6 +16,7 @@ def load(path, mode):
         if name in runs or run["ticks"] != 6000 or run["relief"]["stone"]["mode"] != mode:
             raise ValueError(f"{path} contains a duplicate or unexpected run for {name}")
         del run["stepMilliseconds"]
+        run.pop("allocatedStepBytesOnThread", None)
         runs[name] = run
     if len(runs) != 72:
         raise ValueError(f"Expected 72 runs in {path}, got {len(runs)}")

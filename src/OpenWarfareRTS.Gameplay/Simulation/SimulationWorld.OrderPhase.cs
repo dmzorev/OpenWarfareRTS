@@ -18,6 +18,11 @@ public sealed partial class SimulationWorld
             var entityIdentity = entity.Get<EntityIdentity>();
             ref var entityOrders = ref entity.Get<OrderState>();
             ref var entityMotion = ref entity.Get<MotionState>();
+            if (Systems(entityIdentity.Id) is { } systems && (systems.Offline(Tick) || systems.Autonomous))
+            {
+                Halt(i);
+                continue;
+            }
             _stances.UpdateMemory(i, ref entityOrders);
             if (_droneControllers.TryGetValue(entityIdentity.Id, out var link))
             {

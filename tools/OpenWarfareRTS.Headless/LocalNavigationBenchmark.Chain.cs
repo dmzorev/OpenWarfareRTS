@@ -47,7 +47,8 @@ internal static partial class LocalNavigationBenchmark
 
     // Both controls plan on an isolated index. The local variant yields at
     // deterministic work boundaries, never according to the wall clock.
-    private sealed partial class ChainPlan(NavigationGrid grid, bool local, int? retryDeadline = null, bool allowRow = false) : IDisposable
+    private sealed partial class ChainPlan(NavigationGrid grid, bool local, int? retryDeadline = null, bool allowRow = false,
+        TrafficGroup? trafficGroup = null) : IDisposable
     {
         private const int Cell = WorldPosition.UnitsPerCell;
         // A second pass may be trying the same expensive dead end late in the fixture.
@@ -79,12 +80,14 @@ internal static partial class LocalNavigationBenchmark
         private IEnumerator<int>? _work;
         private GroundMovement.ReservationScope? _scope;
         private readonly HashSet<EntityId> _requests = [];
-        private long _cohort;
+        private long _cohort = trafficGroup?.Cohort ?? 0;
         private int _planningTicks;
         private bool _stale;
         public bool BudgetExhausted { get; private set; }
         public bool TooLate { get; private set; }
+        public bool Stale => _stale;
         public bool Planning => _work is not null;
+        public GroundMovement.ReservationScope? Scope => _scope;
         public GroundMovement.ReservationCancellation? Cancellation => _scope?.Cancellation;
         public bool Executing => !Planning && Cancellation is null && _leg < _legs.Count;
         public bool Contains(EntityId id) => Cancellation is null && (_scope?.Goals.ContainsKey(id) ?? !local);
@@ -118,6 +121,9 @@ internal static partial class LocalNavigationBenchmark
             int before = _search.ExpandedNodes;
             // Each yield follows at most one Travel or a bounded sequence of pushes.
             int budget = local ? 12 : int.MaxValue;
+            // A late traffic retry gets at most three row operations (each
+            // schedule operation compares at most eight intervals) per tick.
+            int rowBudget = trafficGroup is null ? 1 : 3;
             while (budget-- > 0)
             {
                 if (!_work.MoveNext())
@@ -138,7 +144,11 @@ internal static partial class LocalNavigationBenchmark
                     }
                     return;
                 }
-                if (_row) return;
+                if (_row)
+                {
+                    if (--rowBudget == 0) return;
+                    continue;
+                }
                 if (!local) continue;
                 if (_search.ExpandedNodes >= (retryDeadline.HasValue ? RetryNodeLimit : NodeLimit))
                 {
@@ -236,6 +246,8 @@ internal static partial class LocalNavigationBenchmark
 
         private bool Append(Member m, WorldPosition[] path, ActionKind kind)
         {
+            // Other orders still occupy space in the preview, but cannot be enlisted.
+            if (trafficGroup is not null && !trafficGroup.Members.Contains(m.Id)) return false;
             var facing = m.Facing;
             var from = m.At;
             List<WorldPosition>? samples = _row ? [from] : null;

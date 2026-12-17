@@ -27,6 +27,54 @@ internal static class LocalNavigationChecks
                     $"Convoy failed to occupy its original slots in {name}.");
             }
         });
+        test("LOCAL Stone Gates: a queued convoy reaches the goal area across snapshot and job order", () =>
+        {
+            var run = ReliefNavigationScenario.StoneRuns.Single(r => r.Name == "stone-west-48-near-center");
+            ReliefNavigationScenario.Fixture Create(int workers, bool reverse) =>
+                ReliefNavigationScenario.Create(false, false, true, false, workers, reverse, run);
+            var fixture = Create(4, false);
+            using var world = fixture.World;
+            world.Step(fixture.Moves);
+            var goal = fixture.Moves.Single().Position;
+            long radius = 5L * world.NavigationGrid!.CellSize;
+            while (world.Tick < 600) world.Step();
+            using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), () => Create(1, true).World);
+            var poses = new EntityPose[world.Count];
+            while (world.Tick < 6000)
+            {
+                world.Step();
+                restored.Step();
+                if (world.Tick % 64 == 0 || world.Tick == 6000)
+                    NavigationChecks.Check(world.Report() == restored.Report(), $"Queue diverged at {world.Tick}.");
+                if (world.Tick < 4200) continue;
+                world.CopyPoses(poses);
+                foreach (var pose in poses)
+                {
+                    long x = pose.Current.X - goal.X, y = pose.Current.Y - goal.Y;
+                    NavigationChecks.Check(x * x + y * y <= radius * radius, $"Vehicle {pose.Id} outside the goal area at {world.Tick}.");
+                }
+            }
+            NavigationChecks.Check(poses.Length == run.Count, "Lost a convoy member.");
+        });
+        test("LOCAL Stone Gates: a later HoldPosition supersedes queue recovery", () =>
+        {
+            var run = ReliefNavigationScenario.StoneRuns.Single(r => r.Name == "stone-west-48-near-center");
+            var f = ReliefNavigationScenario.Create(false, false, true, false, 4, false, run);
+            using var world = f.World;
+            world.Step(f.Moves);
+            while (world.Tick < 600) world.Step();
+            var id = new EntityId(15);
+            var poses = Poses(world);
+            int index = Array.FindIndex(poses, p => p.Id == id);
+            var before = poses[index].Current;
+            world.Step([new(601, 0, 2, CommandKind.HoldPosition, id)]);
+            while (world.Tick < 1600)
+            {
+                world.CopyPoses(poses);
+                NavigationChecks.Check(poses[index].Id == id && poses[index].Current == before, "Queue recovery moved a held vehicle.");
+                world.Step();
+            }
+        });
         test("LOCAL River Bend: opposing vehicles cross the elevated span twice after snapshot restore", VerifyRiverTraffic);
         test("LOCAL River Bend: one convoy keeps its unobstructed crossing time", () =>
         {

@@ -74,6 +74,9 @@ public readonly ref struct OrderExecution
         return false;
     }
 
+    public bool TargetHasEquipment(string equipment) =>
+        TryGetTarget(out _, out _, out _) && Systems.Actors.HasEquipment(Order.Target, equipment);
+
     public void Complete()
     {
         ref var orders = ref Entity.Get<OrderState>();

@@ -106,7 +106,7 @@ public sealed partial class BaseConstructionPlanner
             foreach (var producer in own)
             {
                 if (producer.UnitType != recipe.ProducerType || producer.Construction.Active ||
-                    !_types[producer.UnitType].ProductEnabled(recipe.Action, producer.Upgrade.Completed)) continue;
+                    !_types[producer.UnitType].ProductEnabled(recipe.Action, producer.Upgrade)) continue;
                 if (!recipe.OnSite)
                 {
                     if (tasks.Any(t => t.Producer == producer.Id && t.Queue == recipe.Queue)) continue;

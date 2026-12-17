@@ -91,6 +91,25 @@ internal static class UpgradeChecks
                 "The completed upgrade did not extend capacity or lost an existing passenger");
         });
 
+        test("Upgrades: independent equipment slots retain previously unlocked products", () =>
+        {
+            UnitDefinition[] types =
+            [
+                new("base", 100, states: ["yard", "mill"], movable: false, taskQueues: [new("assembly")],
+                    products: [new("ship", "ship", "assembly")],
+                    upgrades: [new("yard", 0, 1, products: ["ship"], group: "industry"), new("mill", 0, 1, group: "ore")]),
+                new("ship", 100, build: new(20))
+            ];
+            using var world = new SimulationWorld(types, 8192, 8192);
+            var site = world.AddInitialUnit(0, new(4096,4096), owner: 1);
+            bool Offered() => types[0].ProductEnabled("ship", Pose(world, site).Upgrade);
+            NavigationChecks.Check(!Offered(), "Product available without its equipment");
+            world.Step([new(1,0,1,CommandKind.StartUpgrade,site,TargetEntity:site,Action:"yard")]);
+            world.Step([new(2,0,2,CommandKind.StartUpgrade,site,TargetEntity:site,Action:"mill")]);
+            world.Step([new(3,0,3,CommandKind.EnqueueTask,site,Action:"ship")]);
+            NavigationChecks.Check(Offered() && world.TaskCount == 1 && types[0].HasEquipment("mill",Pose(world,site).Upgrade),
+                "Additional equipment removed the unlocked product");
+        });
         test("Upgrades: the factory pauses a live queue and unlocks production on completion", () =>
         {
             UnitDefinition[] types =

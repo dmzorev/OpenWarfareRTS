@@ -37,6 +37,8 @@ public sealed class GameplayMechanics
 {
     /// <summary>Use signed elevation for direct movement, spatial weapon range, docking and production exits in worlds without a navigation grid.</summary>
     public bool SpatialMovement { get; init; }
+    public OrbitalField? Orbits { get; init; }
+    public string? OrbitalSystemsKey { get; init; }
     /// <summary>Use experimental addressed clearance and coarse corridors for long, individual ground routes.</summary>
     public bool UseCoarseCorridors { get; init; }
     /// <summary>Use the two-level follower for player ground Move and MoveGroup commands.</summary>
@@ -115,7 +117,7 @@ public interface IPhasedGameplayRule : IEndOfTickRule
 }
 
 /// <summary>Access valid during the rule's Advance call.</summary>
-public readonly ref struct GameplayTick
+public readonly ref partial struct GameplayTick
 {
     private readonly SimulationWorld _world;
     internal GameplayTick(SimulationWorld world, GameplayPhase phase) => (_world, Phase) = (world, phase);
@@ -135,6 +137,15 @@ public readonly ref struct GameplayTick
     /// <summary>Use the instance only during this callback. The key includes any @suffix.</summary>
     public bool TryGetTrait<T>(EntityId entity, string key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out T? trait)
         where T : class, IUnitTrait => _world.TryGetTrait(entity, key, out trait);
+    public bool HasEquipment(EntityId entity, string equipment) => _world.HasEquipment(entity, equipment);
+
+    /// <summary>Resolve surface combat before supply and production. Only surviving attackers can act.</summary>
+    public bool TryCaptureSurfaceBase(EntityId ship, EntityId site) =>
+        Phase == GameplayPhase.AfterCombat && _world.ResolveSurfaceAction(ship, site, null);
+    public bool TryDestroySurfaceEquipment(EntityId ship, EntityId site, string equipment) =>
+        Phase == GameplayPhase.AfterCombat && !string.IsNullOrEmpty(equipment) &&
+        _world.ResolveSurfaceAction(ship, site, equipment);
+
     public bool TryGetSupplySource(EntityId entity, out SupplySourcePose pose) => _world.TryGetSupplySource(entity, out pose);
     public void CopySupplySources(List<SupplySourcePose> destination) => _world.CopySupplySources(destination);
     public int ReplenishSupply(EntityId source, int amount) => _world.ReplenishSupply(source, amount);
@@ -191,6 +202,12 @@ public sealed partial class SimulationWorld
         WriteTransformations(writer);
         writer.Write(28); // Includes named target categories, spatial weapons and flight state.
         if (_mechanics.SpatialMovement) writer.Write(36);
+        if (_mechanics.OrbitalSystemsKey is string key) { writer.Write(-87); writer.Write(key); }
+        if (_mechanics.Orbits is { } field)
+        {
+            writer.Write(-86);
+            field.WriteConfiguration(writer);
+        }
         if (_capture is not null && ReferenceEquals(_mechanics.Capture, GameplayMechanics.BuiltInCapture))
         {
             writer.Write(24);

@@ -65,6 +65,21 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
         producer.RallyTarget = default;
     }
 
+    internal void CancelUnavailableProducts(Entity actor)
+    {
+        if (!TryGetProducer(actor, out var producer)) return;
+        var identity = actor.Get<EntityIdentity>();
+        foreach (var queue in producer.Queues)
+        for (int i = queue.Count - 1; i >= 0; i--)
+        {
+            var task = queue[i];
+            if (world.ProductEnabled(actor, task.Product)) continue;
+            Refund(task, recipes[identity.Type, task.Product].Build);
+            queue.RemoveAt(i);
+            world.Emit(new(world.Tick, WorldEventKind.TaskCancelled, identity.Id));
+        }
+    }
+
     internal bool TryHandleMoveAsRally(Entity actor, WorldPosition point)
     {
         var identity = actor.Get<EntityIdentity>();

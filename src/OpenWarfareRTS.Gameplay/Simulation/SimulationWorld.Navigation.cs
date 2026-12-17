@@ -24,6 +24,7 @@ public sealed partial class SimulationWorld
             _movementOrder.AsSpan(0, Count), _indices, Tick, SpeedPerTick, token);
     }
 
+    int IGroundMovementRules.SpatialSpeedFactor(WorldPosition position) => _mechanics.Orbits?.SpeedFactor(position) ?? 1024;
     bool IGroundMovementRules.HasReservations => _construction?.HasReservations == true;
     bool IGroundMovementRules.IsOnMap(Entity actor) => IsOnMap(actor);
     bool IGroundMovementRules.UsesLowerRoute(Entity actor) => RoutePlanner(actor) == _underpassNavigation;
@@ -59,6 +60,16 @@ public sealed partial class SimulationWorld
     {
         var identity = actor.Get<EntityIdentity>();
         EmitEvent(new(Tick, WorldEventKind.NoRoute, identity.Id, target, identity.Type));
+    }
+
+    long? IGroundMovementRules.GroupMoveStarted(Entity actor)
+    {
+        ref var state = ref actor.Get<OrderState>();
+        // An arrived member can be moving again after an exchange within
+        // the same cohort. A new order still takes priority over that return.
+        return !state.HasOrder || state.ActiveOrder is
+            { Kind: UnitActionKind.Move, Group: true, GlobalRoute: false, GroupAnchor: not null }
+            ? state.OrderStarted : null;
     }
 
     WorldPosition? IGroundMovementRules.GroupAnchor(Entity actor) => actor.Get<OrderState>().ActiveOrder.GroupAnchor;

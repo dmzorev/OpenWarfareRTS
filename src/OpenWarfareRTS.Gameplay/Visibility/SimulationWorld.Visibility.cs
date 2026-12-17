@@ -32,7 +32,7 @@ public sealed partial class SimulationWorld
         for (int i = 0; i < Count; i++)
         {
             var e = _entityHandles[i]; var type = TypeOf(e);
-            if (type.VisionRadius == 0 || !IsOnMap(e) || IsConstructing(e)) continue;
+            if (type.VisionRadius == 0 || Offline(e.Get<EntityIdentity>().Id) || !IsOnMap(e) || IsConstructing(e)) continue;
             if (type.Transport is not null && !type.Movable && type.Weapons.Count == 0 && _transport?.HasPassengers(e) != true) continue;
             var p = e.Get<SpatialState>().Position;
             _nextVisionSources.Add(new(e.Get<EntityIdentity>().Id, e.Get<OwnershipState>().Owner, p.X, p.Y, type.VisionRadius)

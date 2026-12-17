@@ -57,7 +57,7 @@ internal static partial class LocalNavigationBenchmark
             }
         }
 
-        public object Result(EntityPose[] poses)
+        public object Result(EntityPose[] poses, int ticks, int tickRate)
         {
             var trucks = _trucks.SelectMany(group => group).ToArray();
             var mines = _trucks.Select((group, i) => new
@@ -71,7 +71,7 @@ internal static partial class LocalNavigationBenchmark
                 throw new InvalidOperationException("Extracted stock differs from delivered credits plus cargo.");
             return new
             {
-                Credits = _credits, FirstCreditTick = _firstCreditTick, LastUnloadTick = _lastUnloadTick, Mines = mines,
+                Credits = _credits, CreditsPerSecond = (double)_credits * tickRate / ticks, FirstCreditTick = _firstCreditTick, LastUnloadTick = _lastUnloadTick, Mines = mines,
                 CreditsAfterStandardHorizon = _credits - _creditsAtStandardHorizon, UnloadsAfterStandardHorizon = _unloadsAfterStandardHorizon,
                 MainEastbound = trucks.Sum(truck => truck.Main[0]), MainWestbound = trucks.Sum(truck => truck.Main[1]),
                 DetourEastbound = trucks.Sum(truck => truck.Detour[0]), DetourWestbound = trucks.Sum(truck => truck.Detour[1]),

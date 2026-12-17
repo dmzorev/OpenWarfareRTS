@@ -46,7 +46,7 @@ internal static class ReliefNavigationScenario
     }
 
     internal static Fixture Create(bool river, bool flat, bool drive, bool headOn, int workers, bool reverse,
-        StoneRun? stone = null)
+        StoneRun? stone = null, int trafficSpeed = 0)
     {
         var map = LoadMap(river, flat);
         var grid = map.Grid;
@@ -60,6 +60,13 @@ internal static class ReliefNavigationScenario
         }
         UnitDefinition[] types = [Vehicle("apc"), Vehicle("radar-buggy"),
             new("bridge", 100, movable: false, body: BodyShape.None, locomotor: catalog.Locomotion!.Profiles["vehicle"])];
+        if (trafficSpeed > 0)
+        {
+            var apc = types[0].Locomotor;
+            var traffic = new Locomotor("traffic", apc.Rules, apc.Body, apc.MaximumDepth, apc.Pathfinding,
+                apc.Drive!.Value with { ForwardSpeed = trafficSpeed });
+            types = [.. types, new("traffic", 100, body: apc.Body, locomotor: traffic)];
+        }
         var world = new SimulationWorld(types, grid.Width * grid.CellSize, grid.Height * grid.CellSize,
             speedPerTick: 128, navigationGrid: grid, navigationWorkers: workers, reverseNavigationJobs: reverse,
             players: [new(1, "Allied")]);

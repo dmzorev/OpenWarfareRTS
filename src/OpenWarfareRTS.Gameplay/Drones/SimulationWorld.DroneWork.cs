@@ -113,16 +113,19 @@ public sealed partial class SimulationWorld
         var host = _entityHandles[index];
         var identity = host.Get<EntityIdentity>();
         var position = host.Get<SpatialState>().Position;
-        if (WithinDroneWorkRange(position, site, radius) && StopAllowed(identity.Type, position))
+        bool matchAltitude = _mechanics.Orbits != null && TypeOf(host).DroneEscort?.Role == DroneEscortRole.Supply;
+        bool InRange(WorldPosition p) => (!matchAltitude || p.Elevation == site.Elevation) && WithinDroneWorkRange(p, site, radius);
+        if (InRange(position) && StopAllowed(identity.Type, position))
         {
             Halt(index);
             return OrderPhase.Engaging;
         }
         ref var motion = ref host.Get<MotionState>();
-        if (motion.Moving && WithinDroneWorkRange(motion.Target, site, radius)) return OrderPhase.Approaching;
+        if (motion.Moving && InRange(motion.Target)) return OrderPhase.Approaching;
         if ((Tick + identity.Id.Value) % 4 == 0)
         {
-            if (TryDroneWorkPosition(host, site, radius, out var point) && SetTarget(index, point, requireMove: true))
+            if (TryDroneWorkPosition(host, site, radius, out var point) &&
+                SetTarget(index, matchAltitude ? point with { Elevation = site.Elevation } : point, requireMove: true))
                 return OrderPhase.Approaching;
             Halt(index);
         }

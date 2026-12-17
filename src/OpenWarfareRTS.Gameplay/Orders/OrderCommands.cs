@@ -9,6 +9,7 @@ internal interface IOrderGroups
     int Depth { get; }
     bool HasAircraft { get; }
     bool HasNavigation { get; }
+    bool OrbitalFormation { get; }
     void StopTransit(WorldCommand command);
     bool TryRally(Entity actor, WorldPosition point);
     void SetGroupTarget(WorldPosition goal, int[] members, UnitActionKind kind, bool queued);
@@ -84,6 +85,12 @@ internal sealed class OrderCommands(OrderSystem orders, IOrderGroups groups)
             members = members.Where(i => !orders.Actors[i].Has<FlightState>()).ToArray();
         }
         if (members.Length == 0) return;
+        if (groups.OrbitalFormation && members.Length > 1 &&
+            action is UnitActionKind.Move or UnitActionKind.AttackMove or UnitActionKind.Patrol)
+        {
+            AssignFleet(command.Position, members, action, command.Queued);
+            return;
+        }
         if (groups.HasNavigation && (command.Kind is CommandKind.MoveGroup or CommandKind.MoveSelected ||
             action is UnitActionKind.AttackMove or UnitActionKind.Patrol && members.Length > 1))
         {
@@ -93,6 +100,33 @@ internal sealed class OrderCommands(OrderSystem orders, IOrderGroups groups)
         bool global = command.Kind == CommandKind.Move && orders.Movement.UsesGlobalMoveRoutes;
         foreach (int member in members)
             orders.IssueOrder(member, new(action, command.Position, command.TargetEntity) { GlobalRoute = global }, command.Queued);
+    }
+
+    // Direct spatial movement has no grid planner. Keep the whole rectangle in
+    // bounds, then fill it in stable recipient order, centering the last row.
+    private void AssignFleet(WorldPosition goal, int[] members, UnitActionKind kind, bool queued)
+    {
+        int columns = 1 + (int)IntegerMath.SquareRoot((ulong)(members.Length - 1));
+        int rows = (members.Length + columns - 1) / columns;
+        int radius = 0;
+        foreach (int member in members)
+        {
+            var body = orders.Actors.TypeOf(orders.Actors[member]).Body;
+            radius = Math.Max(radius, Math.Max(body.HalfWidth, body.HalfHeight));
+        }
+        int span = Math.Min(groups.Width, groups.Depth);
+        radius = Math.Min(radius, span / 2);
+        int spacing = Math.Min(2 * radius + WorldPosition.UnitsPerCell, (span - 2 * radius) / (columns - 1));
+        int halfX = (columns - 1) * spacing / 2, halfY = (rows - 1) * spacing / 2;
+        int x = Math.Clamp(goal.X, radius + halfX, groups.Width - radius - halfX);
+        int y = Math.Clamp(goal.Y, radius + halfY, groups.Depth - radius - halfY);
+        for (int i = 0; i < members.Length; i++)
+        {
+            int row = i / columns, count = Math.Min(columns, members.Length - row * columns);
+            var position = new WorldPosition(x + (2 * (i % columns) - count + 1) * spacing / 2,
+                y + row * spacing - halfY, goal.Elevation);
+            orders.IssueOrder(members[i], new(kind, position), queued);
+        }
     }
 
     private void ApplyContactAttack(WorldCommand command)

@@ -18,6 +18,45 @@ internal static class ExactMovementChecks
     }
     public static void Run(Action<string, Action> test)
     {
+        test("Spatial orbital drag is local, height dependent and deterministic", () =>
+        {
+            var field = new OrbitalField(-1, new GravityWell(2048, 2048, 2048, 512));
+            SimulationWorld Create(OrbitalField? rules)
+            {
+                var world = SimulationWorld.CreateWithMechanics(new GameplayMechanics { SpatialMovement = true, Orbits = rules },
+                    [new("ship", 100)], 16384, 8192, speedPerTick: 256);
+                world.AddInitialUnit(0, new(2048, 2048, -1024));
+                world.AddInitialUnit(0, new(2048, 2048, 1024));
+                world.AddInitialUnit(0, new(8192, 2048, -1024));
+                return world;
+            }
+            using var fleet = Create(field);
+            using var empty = Create(null);
+            NavigationChecks.Check(fleet.Report() != empty.Report(), "Orbital rules absent from hash");
+            fleet.Step([new(1, 0, 1, CommandKind.Move, new(1), new(6144, 2048, -1024)),
+                        new(1, 0, 2, CommandKind.Move, new(2), new(6144, 2048, 1024)),
+                        new(1, 0, 3, CommandKind.Move, new(3), new(12288, 2048, -1024))]);
+            var poses = Poses(fleet);
+            NavigationChecks.Check(poses[0].Current.X == 2176 && poses[1].Current.X == 2304 &&
+                poses[2].Current.X == 8448, "Unexpected local speed budget");
+            using var restored = SimulationWorld.RestoreSnapshot(fleet.CaptureSnapshot(), () => Create(field));
+            for (int i = 0; i < 32; i++) { fleet.Step(); restored.Step(); }
+            NavigationChecks.Check(fleet.Report() == restored.Report() && fleet.MovingCount == 0, "Restored orbital route diverged");
+        });
+        test("Spatial fleet moves as a single command and spreads at map edges", () =>
+        {
+            using var fleet = SimulationWorld.CreateWithMechanics(new GameplayMechanics
+                { SpatialMovement = true, Orbits = new OrbitalField(-1) },
+                [new("ship", 100)], 16384, 8192, speedPerTick: 256);
+            for (int i = 1; i <= 5; i++) fleet.AddInitialUnit(0, new(i * 1024, 2048));
+            var group = new EntitySet([new(5), new(4), new(3), new(2), new(1)]);
+            fleet.Step([new(1, 0, 1, CommandKind.MoveSelected, new(1), new(16384, 0, -2048), Recipients: group)]);
+            for (int i = 0; i < 80; i++) fleet.Step();
+            var slots = Poses(fleet).Select(p => p.Current).ToArray();
+            NavigationChecks.Check(slots.Distinct().Count() == 5 && slots.All(p =>
+                p.Elevation == -2048 && p.X <= fleet.Width && p.Y >= 0) && slots[0].X < slots[1].X,
+                "Invalid or unstable orbital formation");
+        });
         test("Spatial direct movement reaches signed elevation and survives snapshot restore", () =>
         {
             UnitDefinition[] types = [new("ship", 100)];

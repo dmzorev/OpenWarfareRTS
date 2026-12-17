@@ -366,6 +366,7 @@ public sealed partial class SimulationWorld
             ref var motion = ref actor.Get<MotionState>(); motion.Moving = f.MovementRequested;
             if (!f.ReturnRequested && _droneControllers.TryGetValue(id, out var escort))
             {
+                if (_mechanics.Orbits != null && FlyOrbitalSupplyDrone(_indices[id], escort.Controller, escort.Slot)) continue;
                 if (ReturnDroneToHangar(_indices[id], escort.Controller)) continue;
                 UpdateEscortOrder(_indices[id], escort.Controller, escort.Slot);
             }

@@ -174,6 +174,7 @@ public sealed partial class SimulationWorld
         RefreshInterceptionIndex();
         _projectileRadar.Clear();
         if (_sensors is not { } sensors) return;
+        _radarLevels.Clear();
         sensors.Pending.Clear();
         sensors.Targets.Clear();
         bool builtIndex = false;
@@ -202,6 +203,8 @@ public sealed partial class SimulationWorld
             foreach (var detector in recipe.Detectors)
             {
                 if (!HasEquipment(source, detector.RequiredEquipment) || !AllowsCondition(source, detector.Condition)) continue;
+                bool orbitalRadar = _mechanics.OrbitalSystemsKey != null && detector.Channel == sensors.BonusRadar;
+                if (orbitalRadar && Systems(source.Get<EntityIdentity>().Id)?.RadarDisabled(Tick) == true) continue;
                 ObserveMunitions(sensors, player, detector, from);
                 long bins = 2L * detector.Range / 1024 + 3;
                 var candidates = sensors.Targets;
@@ -223,6 +226,14 @@ public sealed partial class SimulationWorld
                         !SignatureDetected(sensors, target, detector.Signature, detector.Channel, detector.Counters))
                         continue;
                     var key = new SensorState.Key(player, id);
+                    if (orbitalRadar)
+                    {
+                        var mark = (sensors.Players[player], id);
+                        long distance = ProjectileDistanceSquared(from, to, true);
+                        if (distance > rangeSquared) continue;
+                        int strength = distance <= rangeSquared / 9 ? 3 : distance <= rangeSquared / 3 ? 2 : 1;
+                        _radarLevels[mark] = Math.Min(3, _radarLevels.GetValueOrDefault(mark) + strength);
+                    }
                     var result = new SensorState.Observation(detector.Display, detector.Fields, detector.Channel == sensors.BonusRadar);
                     if (sensors.Pending.TryGetValue(key, out var prior))
                         result = new(prior.Display > result.Display ? prior.Display : result.Display, prior.Fields | result.Fields, prior.Radar || result.Radar);

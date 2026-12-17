@@ -95,7 +95,7 @@ public sealed partial class SimulationWorld
             var state = _escorts[entry.Controller];
             state.Replacements![entry.Slot] = 0;
             var controller = _entityHandles[_indices[new(entry.Controller)]];
-            if (!TryDeployEscort(controller, state, entry.Slot))
+            if (Offline(new(entry.Controller)) || !TryDeployEscort(controller, state, entry.Slot))
                 ScheduleEscortReplacement(entry.Controller, state, entry.Slot, Tick + 1);
         }
         if (!_escortsNeedDeployment) return;
@@ -108,7 +108,7 @@ public sealed partial class SimulationWorld
             var controller = _entityHandles[_indices[id]];
             uint owner = controller.Get<OwnershipState>().Owner;
             if (owner == 0) continue;
-            if (!EscortActive(controller)) { _escortsNeedDeployment = true; continue; }
+            if (Offline(id) || !EscortActive(controller)) { _escortsNeedDeployment = true; continue; }
             while (state.NextSlot < state.Drones.Length)
             {
                 if (!TryDeployEscort(controller, state, state.NextSlot)) break;

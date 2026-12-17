@@ -15,7 +15,8 @@ public sealed class ConditionRequirement
             throw new ArgumentException("Expected a nonempty condition with no name both required and excluded.");
     }
 
-    internal bool Allows(string[] active, bool submerged = false, bool activeSonar = false)
+    internal bool Allows(string[] active, bool submerged = false, bool activeSonar = false,
+        IOrbitalSystems? systems = null, long tick = 0, int lockLevel = 0)
     {
         foreach (string name in _required)
             if (!Has(name)) return false;
@@ -23,7 +24,8 @@ public sealed class ConditionRequirement
             if (Has(name)) return false;
         return true;
 
-        bool Has(string name) => submerged && name == "submerged" ||
+        bool Has(string name) => systems?.HasCondition(name, tick) == true ||
+            lockLevel >= 2 && name == "radar-2" || lockLevel >= 3 && name == "radar-3" || submerged && name == "submerged" ||
             activeSonar && name == "active-sonar" || Array.BinarySearch(active, name, StringComparer.Ordinal) >= 0;
     }
 
@@ -76,9 +78,10 @@ public sealed class TerrainConditionDefinition
 
 public sealed partial class SimulationWorld
 {
-    private bool AllowsCondition(Frent.Entity entity, ConditionRequirement? requirement) =>
+    private bool AllowsCondition(Frent.Entity entity, ConditionRequirement? requirement, int lockLevel = 0) =>
         requirement is null || requirement.Allows(ReadNamedConditions(entity), IsSubmerged(entity),
-            entity.Has<SubmergenceState>() && entity.Get<SubmergenceState>().ActiveSonar);
+            entity.Has<SubmergenceState>() && entity.Get<SubmergenceState>().ActiveSonar,
+            Systems(entity.Get<EntityIdentity>().Id), Tick, lockLevel);
 
     private string[] ReadNamedConditions(Frent.Entity entity)
     {

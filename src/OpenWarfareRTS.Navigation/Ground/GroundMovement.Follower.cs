@@ -45,7 +45,7 @@ public sealed partial class GroundMovement
             }
             if (!_state.GroupTranslating && _state.ObserveNavigationForecast is not null) CaptureNavigationForecast(bulk: false);
             long movementStarted = _navigation.ObserveWeightedRoute is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
-            int driveSearches = 0;
+            int driveSearches = 0, queueProbes = 0;
             int startTurnBudget = StartTurnPreviewsPerTick;
             int previewSteps = StartTurnPreviewsPerTick * StartTurnPreviewTicks;
             for (int order = 0; order < Count; order++)
@@ -366,6 +366,13 @@ public sealed partial class GroundMovement
                     int oldCursor = blockedRoute.Cursor; blockedRoute.HasWaypoint = false;
                     if (TryWaypoint(index, out _) && blockedRoute.Cursor > oldCursor) { _state.NavigationWaitingCount++; continue; }
                 }
+                if (blocker >= 0 && _state.Recovery == RecoveryMode.Automatic && entityNavigation.WaitTicks >= StalledTicks &&
+                    queueProbes < LocalSearchBudget && (Tick + entityIdentity.Id.Value) % RetryStride == 0 &&
+                    RecoveryAge(entity) is >= QueueProbe and < QueueProbe + RetryStride)
+                {
+                    queueProbes++;
+                    if (TryPassQueue(index, blocker)) { _state.NavigationWaitingCount++; continue; }
+                }
                 if (blocker >= 0 && TryExchangeGoals(index, blocker)) { _state.NavigationWaitingCount++; continue; }
                 if (blocker >= 0 && IsFollowing(index, blocker))
                 {
@@ -377,7 +384,7 @@ public sealed partial class GroundMovement
                 {
                     if (entityNavigation.WaitTicks >= 8) entityNavigation.PathLength = entityNavigation.PathCursor = 0;
                 }
-                else if (entityNavigation.WaitTicks >= 4 && (Tick + entityIdentity.Id.Value) % 8 == 0 && _state._localSearch.Attempts < LocalSearchBudget)
+                else if (entityNavigation.WaitTicks >= 4 && (Tick + entityIdentity.Id.Value) % RetryStride == 0 && _state._localSearch.Attempts < LocalSearchBudget)
                 {
                     var horizon = MovementMath.StepTowards(entitySpatial.Position, waypoint, 2048);
                     // Before asking a neighbour to yield, a large vehicle can try a wider detour
@@ -568,7 +575,7 @@ public sealed partial class GroundMovement
             ref var blockerMotion = ref blocker.Get<MotionState>();
             if (!_state._rules.CanYield(requester, blocker) || blockerNavigation.YieldFor.Value != 0 || IsFollowing(requesterIndex, blockerIndex) ||
                 !requesterNavigation.GroupMember && requesterMotion.Target == blockerSpatial.Position) return;
-            if (_state.Recovery is RecoveryMode.Retreat or RecoveryMode.Refill or RecoveryMode.Fine &&
+            if (_state.Recovery is RecoveryMode.Automatic or RecoveryMode.Retreat or RecoveryMode.Refill or RecoveryMode.Fine &&
                 TryRecover(requesterIndex, blockerIndex)) return;
             if (blockerMotion.Moving && blockerIdentity.Id.Value < requesterIdentity.Id.Value) return;
             BeginYield(requesterIndex, blockerIndex);

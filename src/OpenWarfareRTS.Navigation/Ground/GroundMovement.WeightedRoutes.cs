@@ -65,6 +65,9 @@ public sealed partial class GroundMovement
         }
     }
 
+    internal int WeightedGroupRequests { get; private set; }
+    internal LocalMotionSearch LocalSearchDiagnostics => _localSearch;
+
     private readonly ref partial struct MovementTick
     {
         private const int MinimumCorridorDistance = 32 * WorldPosition.UnitsPerCell;
@@ -116,6 +119,7 @@ public sealed partial class GroundMovement
                 { RejectRoute(entity); continue; }
                 if (entityNavigation.GroupMember)
                 {
+                    _state.WeightedGroupRequests++;
                     long before = Stopwatch.GetTimestamp();
                     WorldPosition[]? points;
                     bool ready;

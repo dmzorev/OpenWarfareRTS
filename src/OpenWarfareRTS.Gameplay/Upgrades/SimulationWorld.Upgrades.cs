@@ -17,12 +17,61 @@ public sealed partial class SimulationWorld
     private readonly List<uint> _upgradePass = [];
 
     private static int CompletedUpgrade(Entity actor) => actor.Has<UpgradeState>() ? actor.Get<UpgradeState>().Completed : -1;
+    internal bool HasEquipment(EntityId id, string equipment) =>
+        TryGetEntity(id, out var actor) && HasEquipment(actor, equipment);
+
     private bool HasEquipment(Entity actor, string? equipment)
     {
         if (equipment is null) return true;
         int installed = UnitDefinition.EquipmentOf(CompletedUpgrade(actor));
         return installed != 0 && TypeOf(actor).UpgradeIndex(equipment) is >= 0 and var index &&
             (installed & (1 << index)) != 0;
+    }
+
+    /// <summary>Scenario setup for a surface base, using the same slots as paid installations.</summary>
+    public void AddInitialSurfaceEquipment(EntityId site, string equipment)
+    {
+        ThrowIfDisposed();
+        if (Tick != 0 || !TryGetEntity(site, out var actor) || TypeOf(actor).Id != _mechanics.Orbits?.Surface?.Unit)
+            throw new InvalidOperationException("Expected a surface base during scenario setup.");
+        var type = TypeOf(actor);
+        int slot = type.UpgradeIndex(equipment);
+        uint states = 0;
+        if (slot < 0 || type.Upgrades[slot].Group == null || !type.CanInstall(type.Upgrades[slot], ReadUpgrade(actor, type, ref states)))
+            throw new ArgumentException("Invalid or occupied equipment slot.", nameof(equipment));
+        ref var state = ref actor.Get<UpgradeState>();
+        state.Completed = UnitDefinition.EncodeEquipment(UnitDefinition.EquipmentOf(state.Completed) | (1 << slot));
+    }
+
+    internal bool ResolveSurfaceAction(EntityId ship, EntityId site, string? equipment)
+    {
+        if (_mechanics.Orbits is not { Surface: { } surface } field ||
+            !TryGetEntity(ship, out var attacker) || !IsOnMap(attacker) || !TypeOf(attacker).Movable ||
+            !field.CanDock(attacker.Get<SpatialState>().Position) ||
+            !TryGetEntity(site, out var actor) || !IsOnMap(actor) || TypeOf(actor).Id != surface.Unit) return false;
+        uint owner = attacker.Get<OwnershipState>().Owner;
+        if (owner == 0 || AreAllied(owner, actor.Get<OwnershipState>().Owner)) return false;
+        if (equipment == null)
+        {
+            ChangeOwner(_indices[site], owner);
+            return true;
+        }
+
+        return RemoveInstallation(site, equipment, owner);
+    }
+
+    internal bool RemoveInstallation(EntityId site, string equipment, uint attacker)
+    {
+        if (attacker == 0 || !TryGetEntity(site, out var actor) || TypeOf(actor).Id != _mechanics.Orbits?.Surface?.Unit ||
+            AreAllied(attacker, actor.Get<OwnershipState>().Owner) || !HasEquipment(actor, equipment)) return false;
+        var type = TypeOf(actor);
+        int slot = type.UpgradeIndex(equipment);
+        ref var state = ref actor.Get<UpgradeState>();
+        int remaining = UnitDefinition.EquipmentOf(state.Completed) & ~(1 << slot);
+        state.Completed = remaining == 0 ? -1 : UnitDefinition.EncodeEquipment(remaining);
+        if (type.Upgrades[slot].Mounts.Count > 0) CancelWindups(_indices[site]);
+        if (type.Upgrades[slot].Products.Count > 0) _production.CancelUnavailableProducts(actor);
+        return true;
     }
 
     private int ActiveMounts(Entity actor)

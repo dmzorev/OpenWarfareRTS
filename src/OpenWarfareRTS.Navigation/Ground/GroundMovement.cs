@@ -12,6 +12,7 @@ public readonly record struct MovementProfile(Locomotor Locomotor, bool Aircraft
 public interface IGroundMovementRules
 {
     bool HasReservations { get; }
+    int SpatialSpeedFactor(WorldPosition position) => 1024;
     bool IsOnMap(Entity actor);
     bool UsesLowerRoute(Entity actor);
     bool CanYield(Entity requester, Entity blocker);
@@ -23,6 +24,8 @@ public interface IGroundMovementRules
     void RouteRejected(Entity actor, WorldPosition target);
     void GroupGoalChanged(Entity actor, WorldPosition goal);
     WorldPosition? GroupAnchor(Entity actor) => null;
+    // Reject superseding orders while allowing an idle cohort member to reclaim a slot.
+    long? GroupMoveStarted(Entity actor) => null;
 }
 
 /// <summary>Plans and advances ground movement over the simulation's existing ECS components.</summary>
@@ -313,6 +316,8 @@ public sealed partial class GroundMovement(MovementProfile[] profiles, IGroundMo
             motion.Moving = spatial.Position != motion.Target;
             return;
         }
+        if (spatialMovement && factor > 0)
+            factor = Math.Max(1, (int)((long)factor * _rules.SpatialSpeedFactor(spatial.Position) / 1024));
         if (factor != 1024) speed = SpeedBudget(speed, factor, ref motion.MovementRemainder);
         var from = spatial.Position;
         var next = speed <= 0 ? from : spatialMovement ? SpatialStep(from, motion.Target, speed) : StepTowards(from, motion.Target, speed);

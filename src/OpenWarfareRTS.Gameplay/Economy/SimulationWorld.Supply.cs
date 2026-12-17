@@ -147,7 +147,7 @@ public sealed partial class SimulationWorld
             switch (TypeOf(station).Supply?.Role)
             {
                 case SupplyRole.Mine when (stationOwner == 0 || stationOwner == owner) && station.Get<MineState>().Remaining > 0
-                    && CanCarryContainer(actor, station):
+                    && MineEnabled(station) && CanCarryContainer(actor, station):
                     truck.Mine = command.TargetEntity;
                     break;
                 case SupplyRole.Depot when stationOwner == owner && TypeOf(actor).DroneEscort?.Role != DroneEscortRole.Supply:
@@ -168,6 +168,10 @@ public sealed partial class SimulationWorld
         !source.Has<ContainerState>() || Math.Min(source.Get<MineState>().Remaining, TypeOf(source).Supply!.Container!.Size)
             <= TypeOf(actor).Supply!.Capacity;
 
+    private bool MineEnabled(Entity station) =>
+        _mechanics.Orbits?.Surface is not { } surface || TypeOf(station).Id != surface.Unit ||
+        HasEquipment(station, surface.MineEquipment);
+
     private bool TrySupplyStation(EntityId id, uint owner, bool returning, out Entity station, EntityId mobileDepot = default)
     {
         if (!TryGetEntity(id, out station) || IsConstructing(station)) return false;
@@ -176,7 +180,8 @@ public sealed partial class SimulationWorld
             return stationOwner == owner &&
                 (mobileDepot == default ? TypeOf(station).Supply?.Role == SupplyRole.Depot : id == mobileDepot && IsOnMap(station));
         return station.Has<MineState>() && (stationOwner == 0 || stationOwner == owner) &&
-            station.Get<MineState>().Remaining > 0 && !IsUpgrading(station);
+            station.Get<MineState>().Remaining > 0 && MineEnabled(station) &&
+            (!IsUpgrading(station) || _mechanics.Orbits?.Surface?.Unit == TypeOf(station).Id);
     }
 
     private EntityId NearestSupplyStation(Entity actor, uint owner, bool returning, long maxDistance = long.MaxValue)
@@ -331,7 +336,8 @@ public sealed partial class SimulationWorld
             DriveThrough(index, station);
             return;
         }
-        if (!PrepareAirWork(actor, station.Get<SpatialState>().Position) ||
+        bool orbitalDrone = mobileDepot != default && _mechanics.Orbits != null;
+        if ((!orbitalDrone && !PrepareAirWork(actor, station.Get<SpatialState>().Position)) ||
             ActorDistanceSquared(actor, station) > (long)DockRange * DockRange ||
             !StopAllowed(actor.Get<EntityIdentity>().Type, actor.Get<SpatialState>().Position))
         {
@@ -388,6 +394,7 @@ public sealed partial class SimulationWorld
             uint owner = actor.Get<OwnershipState>().Owner;
             var host = UtilityDroneController(dock.Truck);
             var mobileDepot = host == default ? default : host.Get<EntityIdentity>().Id;
+            if (mobileDepot != default && Offline(mobileDepot)) continue;
             if (owner == 0 || !TrySupplyStation(new(id), owner, truck.Returning, out var station, mobileDepot)) continue;
             actor.Get<OrderState>().OrderPhase = OrderPhase.Engaging;
             if (truck.Returning)

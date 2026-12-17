@@ -21,7 +21,7 @@ internal readonly record struct ProductionCard(ActionButtonBinding Binding, Prod
 
     internal static bool Offers(UnitDefinition type, EntityPose actor, ProductionDefinition recipe) =>
         !actor.Construction.Active && type.Products.Any(product => Key(product) == Key(recipe)) &&
-        type.ProductEnabled(recipe.Id, actor.Upgrade.Completed);
+        type.ProductEnabled(recipe.Id, actor.Upgrade);
 
     internal static bool IsRallyProducer(UnitDefinition type) => !type.Movable && type.TaskQueues.Count > 0;
 

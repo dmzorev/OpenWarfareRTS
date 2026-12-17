@@ -17,6 +17,7 @@ public readonly ref struct UnitActionContext
     internal UnitActionContext(IOrderActors actors, UnitActor self, WorldPosition position, WorldPosition destination, UnitActor? target)
         => (_actors, Self, Position, Destination, Target) = (actors, self, position, destination, target);
 
+    public bool Purchase(int price, string? pool = null) => _actors.Purchase(Self.Id, price, pool);
     public void Emit<T>(SimulationEvent<T> channel, T payload) where T : unmanaged =>
         _actors.EmitCustom(channel, Self.Id, payload);
 }

@@ -8,6 +8,7 @@ namespace OpenWarfareRTS.Core.Orders;
 internal interface IOrderActors
 {
     long Tick { get; }
+    bool Purchase(EntityId actor, int price, string? pool);
     int TickRate { get; }
     int Count { get; }
     bool HasObservers { get; }
@@ -16,6 +17,7 @@ internal interface IOrderActors
     bool TryIndex(EntityId id, out int index);
     bool TryGetEntity(EntityId id, out Entity entity);
     UnitDefinition TypeOf(Entity actor);
+    bool HasEquipment(EntityId id, string equipment);
     bool IsOnMap(Entity entity);
     bool IsVisible(uint viewer, EntityId id);
     bool Locate(uint viewer, EntityId target, long reference, out ContactKnowledge contact, out EntityId visible);

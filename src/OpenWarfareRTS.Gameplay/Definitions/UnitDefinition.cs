@@ -332,14 +332,27 @@ public sealed record UnitDefinition
         return extra | (replace ? 0 : _baseMounts);
     }
 
-    internal bool ProductEnabled(int product, int upgrade) =>
-        ((_baseProducts | (upgrade < 0 ? 0 : _variantProducts[upgrade])) & (1ul << product)) != 0;
+    internal bool ProductEnabled(int product, int upgrade)
+    {
+        ulong bit = 1ul << product;
+        if ((_baseProducts & bit) != 0) return true;
+        if (upgrade >= 0) return (_variantProducts[upgrade] & bit) != 0;
+        int equipment = EquipmentOf(upgrade);
+        for (int i = 0; equipment != 0 && i < _variantProducts.Length; i++, equipment >>= 1)
+            if ((equipment & 1) != 0 && (_variantProducts[i] & bit) != 0) return true;
+        return false;
+    }
 
-    public bool ProductEnabled(string product, string? upgrade)
+    public bool ProductEnabled(string product, string? upgrade) => ProductEnabled(product, UpgradeIndex(upgrade));
+
+    public bool ProductEnabled(string product, UpgradePose upgrade) =>
+        ProductEnabled(product, upgrade.Equipment == 0 ? UpgradeIndex(upgrade.Completed) : EncodeEquipment(upgrade.Equipment));
+
+    private bool ProductEnabled(string product, int upgrade)
     {
         int index = 0;
         while (index < Products.Count && Products[index].Id != product) index++;
-        return index < Products.Count && ProductEnabled(index, UpgradeIndex(upgrade));
+        return index < Products.Count && ProductEnabled(index, upgrade);
     }
 
     internal int UpgradeIndex(string? id)

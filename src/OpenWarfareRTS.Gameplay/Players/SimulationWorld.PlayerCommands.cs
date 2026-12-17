@@ -15,7 +15,8 @@ public sealed partial class SimulationWorld
 
     private bool CanApplyPlayerCommand(WorldCommand command)
     {
-        bool Owns(EntityId id) => TryGetGameplayOwner(id, out uint owner) && owner == command.Issuer;
+        bool Owns(EntityId id) => TryGetGameplayOwner(id, out uint owner) && owner == command.Issuer &&
+            (_mechanics.OrbitalSystemsKey == null || (Systems(id)?.Autonomous != true && !_droneControllers.ContainsKey(id)));
         if (command.Kind == CommandKind.StartUpgrade && command.Entity == command.TargetEntity && command.Recipients is null)
             return command.Owner == 0 ? Owns(command.Entity) : command.Owner == command.Issuer && TryGetGameplayOwner(command.Entity, out uint targetOwner) &&
                 (targetOwner == 0 || targetOwner == command.Issuer);

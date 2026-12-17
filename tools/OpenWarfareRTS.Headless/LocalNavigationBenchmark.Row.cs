@@ -11,10 +11,11 @@ internal static partial class LocalNavigationBenchmark
         private bool BeginRow()
         {
             if (!allowRow || _row || _requests.Count is < 2 or > 8) return false;
-            // Only try a shared aisle for one settled component. A separate
-            // queue or moving outsider could invalidate the concurrent preview.
+            // On a fresh traffic retry, keep unrelated moving bodies in the
+            // index and revalidate the resulting corridors before starting.
             if (grid.CellSize != Cell || _members.Values.Any(m => m.At != m.Goal &&
-                (!_requests.Contains(m.Id) || DistanceSquared(m.At, m.Goal) > (long)MaxDistance * MaxDistance))) return false;
+                (_requests.Contains(m.Id) ? DistanceSquared(m.At, m.Goal) > (long)MaxDistance * MaxDistance :
+                    trafficGroup is null))) return false;
             _row = true;
             _work = PlanRow().GetEnumerator();
             return true;
@@ -75,7 +76,8 @@ internal static partial class LocalNavigationBenchmark
                 if (!OnMap(p)) return null;
                 if (_index.ClearPlacement(p, out var id)) return run;
                 var m = _members[id];
-                if (m.At != m.Goal || m.At.X != p.X || m.At.Y != p.Y) return null;
+                if (m.At != m.Goal || m.At.X != p.X || m.At.Y != p.Y ||
+                    trafficGroup is not null && !trafficGroup.Members.Contains(id)) return null;
                 run.Add(m);
             }
             return null;
@@ -192,13 +194,20 @@ internal static partial class LocalNavigationBenchmark
                 return false;
             }
 
-            foreach (var other in waiting.OrderBy(n => Math.Abs(lane.Across(n.At) - lane.Axis)).ThenBy(n => n.Id.Value))
+            // After a crossing the queue can be tight against the entrance.
+            // Make room for the inner waiter by moving the outside one first.
+            var order = trafficGroup is null
+                ? waiting.OrderBy(n => Math.Abs(lane.Across(n.At) - lane.Axis))
+                : waiting.OrderByDescending(n => Math.Abs(lane.Across(n.At) - lane.Axis));
+            foreach (var other in order.ThenBy(n => n.Id.Value))
             {
                 if (!Blocks(other, other.At)) continue;
                 if (other.At != other.Position) return false;
+                int reach = trafficGroup is null ? 1 : 3;
+                for (int d = 1; d <= reach && other.At == other.Position; d++)
                 foreach (int dx in new[] { 0, -side, side })
                 {
-                    var p = lane.Point(lane.Across(other.At) + dx * Cell, lane.Depth(other.At) - Cell);
+                    var p = lane.Point(lane.Across(other.At) + dx * Cell, lane.Depth(other.At) - d * Cell);
                     if (!OnMap(p) || Blocks(other, p)) continue;
                     p = Ground(p);
                     if (CanStop(other, p) && Clear(other, p) && Append(other, [p], ActionKind.Retreat)) break;

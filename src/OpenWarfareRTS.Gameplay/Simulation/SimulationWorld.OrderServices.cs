@@ -8,6 +8,7 @@ namespace OpenWarfareRTS.Core;
 public sealed partial class SimulationWorld : IOrderActors, IOrderMovement, IOrderWeapons, IOrderActivities, IOrderEscorts, IOrderGroups
 {
     bool IOrderGroups.HasAircraft => _aircraft.Count > 0;
+    bool IOrderGroups.OrbitalFormation => _mechanics.Orbits != null;
     bool IOrderGroups.HasNavigation => _navigation is not null;
     void IOrderGroups.StopTransit(WorldCommand command) => StopTransit(command);
     bool IOrderGroups.TryRally(Entity actor, WorldPosition point) => _production.TryHandleMoveAsRally(actor, point);
@@ -20,6 +21,17 @@ public sealed partial class SimulationWorld : IOrderActors, IOrderMovement, IOrd
     bool IOrderActors.TryIndex(EntityId id, out int index) => _indices.TryGetValue(id, out index);
     bool IOrderActors.TryGetEntity(EntityId id, out Entity entity) => TryGetEntity(id, out entity);
     UnitDefinition IOrderActors.TypeOf(Entity actor) => TypeOf(actor);
+    bool IOrderActors.HasEquipment(EntityId id, string equipment) => HasEquipment(id, equipment);
+    bool IOrderActors.Purchase(EntityId id, int price, string? pool)
+    {
+        if (price <= 0 || !TryGetEntity(id, out var actor) || Offline(id)) return false;
+        if (pool != null && (TypeOf(actor).Ammo?.Pools.FirstOrDefault(p => p.Id == pool) is not { } recipe ||
+            actor.Get<AmmoState>().Remaining(pool) >= recipe.Capacity)) return false;
+        if (!_economy.Spend(actor.Get<OwnershipState>().Owner, price)) return false;
+        if (pool != null) actor.Get<AmmoState>().Refill(pool, 1);
+        return true;
+    }
+
     bool IOrderActors.IsOnMap(Entity entity) => IsOnMap(entity);
     long IOrderActors.ActorDistanceSquared(Entity actor, Entity target) => ActorDistanceSquared(actor, target);
     void IOrderActors.EmitCustom<T>(SimulationEvent<T> channel, EntityId source, T payload) => EmitCustom(channel, source, payload);

@@ -131,10 +131,11 @@ public sealed partial class SkirmishAi : ISavableSkirmishPlanner
                 if (plannedQueues.Contains(key)) continue;
                 if (_tasks.Any(t => t.Producer == producer.Id && t.Queue == recipe.Queue)) continue;
                 var definition = _types[producer.UnitType];
-                if (!definition.ProductEnabled(recipe.Action, producer.Upgrade.Completed))
+                if (!definition.ProductEnabled(recipe.Action, producer.Upgrade))
                 {
                     if (producer.Upgrade is not { Completed: null, Project: null } || plannedUpgrades.Contains(producer.Id)) continue;
-                    var upgrade = definition.Upgrades.Where(u => !u.Support && u.Products.Contains(recipe.Action))
+                    var upgrade = definition.Upgrades.Where(u => !u.Support && u.Products.Contains(recipe.Action) &&
+                            definition.CanInstall(u, producer.Upgrade))
                         .OrderBy(u => u.Cost).ThenBy(u => u.Id, StringComparer.Ordinal).FirstOrDefault();
                     if (upgrade is null || credits < upgrade.Cost) continue;
                     _commands.Add(new(0, 0, 0, CommandKind.StartUpgrade, producer.Id, TargetEntity: producer.Id, Action: upgrade.Id));

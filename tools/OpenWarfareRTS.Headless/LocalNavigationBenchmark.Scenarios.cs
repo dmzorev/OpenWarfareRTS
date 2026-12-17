@@ -42,14 +42,14 @@ internal static partial class LocalNavigationBenchmark
         "merge-minority-alone" or "merge-main-alone" or "merge-competing" => Merge(name, workers, reverseJobs),
         "exit-clear" or "exit-spillback" => Exit(name == "exit-spillback", workers, reverseJobs, mapBridge),
         "passing-no-bay" or "passing-bay" or "passing-bay-scripted" => Passing(name, workers, reverseJobs),
-        _ => throw new ArgumentException($"Unknown local navigation case '{name}'. Cases: {string.Join(", ", Cases)}, map-bridges, relief, stone-sweep, stone-immediate, stone-retreat, stone-refill, stone-recovery, stone-chain, stone-local, stone-repeat, stone-row, stone-cancel, stone-local-side, {string.Join(", ", ReliefCases)}.")
+        _ => throw new ArgumentException($"Unknown local navigation case '{name}'. Cases: {string.Join(", ", Cases)}, map-bridges, relief, stone-game, stone-sweep, stone-immediate, stone-retreat, stone-refill, stone-recovery, stone-chain, stone-local, stone-repeat, stone-row, stone-cancel, stone-resume, stone-waves, stone-window, stone-irregular, stone-reactive, stone-stress, stone-stress-reactive, stone-local-side, {string.Join(", ", ReliefCases)}.")
     };
 
-    private static Scenario Relief(string name, int workers, bool reverse, ReliefNavigationScenario.StoneRun? stone = null)
+    private static Scenario Relief(string name, int workers, bool reverse, ReliefNavigationScenario.StoneRun? stone = null, int trafficSpeed = 0)
     {
         bool river = name.StartsWith("river-", StringComparison.Ordinal);
         var f = ReliefNavigationScenario.Create(river, name.EndsWith("-flat", StringComparison.Ordinal),
-            !name.EndsWith("-no-drive", StringComparison.Ordinal), name.Contains("head-on") || name == "river-return", workers, reverse, stone);
+            !name.EndsWith("-no-drive", StringComparison.Ordinal), name.Contains("head-on") || name == "river-return", workers, reverse, stone, trafficSpeed);
         var grid = f.World.NavigationGrid!;
         var passage = f.Deck is { } deck ? Gate(grid, deck.X, deck.X + deck.Columns, deck.Y, deck.Y + deck.Rows)
             : Gate(grid, 23, 34, 9, 14);

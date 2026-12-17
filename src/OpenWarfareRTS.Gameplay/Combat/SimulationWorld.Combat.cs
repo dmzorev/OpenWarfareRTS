@@ -22,6 +22,10 @@ public sealed partial class SimulationWorld
                 WeaponAccepts(weapon, _entityHandles[target]);
         if (!_indices.TryGetValue(id, out target) || index == target || !IsOnMap(_entityHandles[target])) return false;
         var source = _entityHandles[index];
+        var systems = Systems(source.Get<EntityIdentity>().Id);
+        if (systems != null && !systems.CanFire(weapon.Id, id, RadarLevel(source.Get<OwnershipState>().Owner, id), Tick)) return false;
+        if (_mechanics.Orbits is { Surface: { } surface } field && TypeOf(source).Id == surface.Unit &&
+            (systems?.RequiresLowOrbit(weapon.Id) ?? true) && !field.CanDock(_entityHandles[target].Get<SpatialState>().Position)) return false;
         if (_droneControllers.Count != 0 && IsAircraft(source) &&
             _droneControllers.TryGetValue(source.Get<EntityIdentity>().Id, out var link) &&
             !InEscortRadius(_entityHandles[_indices[link.Controller]], _entityHandles[target].Get<SpatialState>().Position))
@@ -162,7 +166,7 @@ public sealed partial class SimulationWorld
             return ProjectileDistanceSquared(from, to, spatial);
         }
         horizontalSquared = WeaponContacts(TypeOf(source), origin, target, out from, out to);
-        spatial = !weapon.HasFlightProfile && (_mechanics.SpatialMovement && weapon.SpatialTrajectory ||
+        spatial = (!weapon.HasFlightProfile || _mechanics.Orbits != null) && (_mechanics.SpatialMovement && weapon.SpatialTrajectory ||
             TracesCliffRelief(weapon) || (IsAircraft(source) || IsAircraft(other)) &&
             !(weapon.Effect == WeaponEffect.Repair && TypeOf(source).Flight is { Mode: FlightMode.Hover }));
         long dz = spatial ? (long)from.Elevation - to.Elevation : 0;
@@ -334,7 +338,7 @@ public sealed partial class SimulationWorld
             ref var entityMotion = ref carrier.Get<MotionState>();
             bool canFireInFlight = FlightCanFire(entity) &&
                 (!OrderTraits.IsAmbushDrone(type) || !entity.Get<FlightState>().LandRequested);
-            bool weaponsDisabled = WeaponsDisabled(entityIdentity.Id) ||
+            bool weaponsDisabled = Offline(entityIdentity.Id) || WeaponsDisabled(entityIdentity.Id) ||
                 sourceType.DisableWeaponsOnLowPower && ReadConditions(sourceType, entityOwnership.Owner).HasFlag(GameplayConditions.LowPower);
             entityCombat.WeaponReadyTick = 0;
             for (int mountIndex = 0; mountIndex < type.Weapons.Count; mountIndex++)
@@ -409,7 +413,7 @@ public sealed partial class SimulationWorld
                             !InWeaponRange(origin, target, weapon.Range, weapon)) target = -1;
                     }
                     else if (weapon.TrackRadar && automaticRadar && !stored && !contactOrder && !manual &&
-                        (!entityOrders.HasOrder || entityOrders.ActiveOrder.Kind != UnitActionKind.Attack) &&
+                        (_mechanics.OrbitalSystemsKey != null || !entityOrders.HasOrder || entityOrders.ActiveOrder.Kind != UnitActionKind.Attack) &&
                         (intercept = AcquireMunition(origin, weapon, out point)) != 0) ground = true;
                     else if (droneController != default && TryEscortContact(i, droneController, weapon, out var escortPoint))
                     {
@@ -543,6 +547,7 @@ public sealed partial class SimulationWorld
                         { state.ChargingTarget = state.Target; state.FireAtTick = Tick + (state.BurstRemaining == 0 ? weapon.WindupTicks : 0); }
                         if (Tick >= state.FireAtTick)
                         {
+                            if (ground && Systems(entityIdentity.Id) is { } systems && !systems.CanFire(weapon.Id, default, 0, Tick)) continue;
                             bool startsBurst = state.BurstRemaining == 0;
                             if (startsBurst) state.BurstRemaining = weapon.Burst;
                             if (!prepaid && mount.AmmoPool is { } debit)

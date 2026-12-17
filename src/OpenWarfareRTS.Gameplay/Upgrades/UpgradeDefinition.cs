@@ -45,7 +45,6 @@ public sealed class UpgradeDefinition
         PassengerFire = passengerFire;
         DroneEscort = droneEscort;
         Group = group; ReloadRate = reloadRate;
-        if (group is not null && Products.Count != 0) throw new ArgumentException("Equipment upgrades cannot unlock products.");
     }
 
     internal void Write(BinaryWriter writer)
