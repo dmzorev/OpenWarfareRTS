@@ -132,6 +132,15 @@ MainTest("canonical codec, large selection, all supported intents, unsupported f
     {
         var c = new WorldCommand(2, 1, 1, kind, new(1), new(2000, 3000, 4), TargetEntity: new(2),
             Recipients: new EntitySet(Enumerable.Range(1, 10000).Select(n => new EntityId((uint)n))), Queued: true);
+        if (kind == CommandKind.Surrender)
+        {
+            Reject(() => Wire.Batch(id, 1, 2, [c]));
+            var surrender = WorldCommand.Surrender().WithStamp(2, 1, 1);
+            Reject(() => Wire.Batch(id, 2, 2, [surrender]));
+            Reject(() => Wire.Batch(id, 1, 2, [surrender with { Owner = 2 }]));
+            Check(Wire.ReadBatch(Wire.Batch(id, 1, 2, [surrender])).Commands.Single() == surrender);
+            continue;
+        }
         if (kind == CommandKind.SetStance)
             c = SimulationSession.StanceCommand(c.Recipients!, UnitStance.ReturnFire).WithStamp(2, 1, 1);
         if (kind == CommandKind.Custom) c = c with { Action = "example.order", TargetEntity = default };
@@ -356,6 +365,27 @@ IntegrationTest("two operating-system processes connect and independently replay
         Check(ho == jo && ho.StartsWith("RESULT 20 "));
     }
     finally { if (!host.HasExited) host.Kill(true); if (join is { HasExited: false }) join.Kill(true); join?.Dispose(); Directory.Delete(dir, true); }
+});
+MainTest("Direct peers finish on surrender before the next checkpoint", () =>
+{
+    SimulationWorld Duel()
+    {
+        var victory = new VictorySetup(new("duel", [0], _ => VictoryDecision.Continue), [new(1, 0), new(2, 0)], 1);
+        var world = SimulationWorld.CreateWithMechanics(new() { Victory = victory }, [new("unit", 100)], 65536, 65536, seed: 42);
+        world.AddInitialUnit(0, new(2048, 2048), 1);
+        world.AddInitialUnit(0, new(4096, 4096), 2);
+        return world;
+    }
+    using var a = new MemoryStream();
+    using var b = new MemoryStream();
+    var d = descriptor with { EndTick = 0, InputDelay = 4 };
+    var peers = Pair(d, d, a, b, Duel, Duel, input: (player, tick) =>
+        player == 2 && tick == 5 ? [WorldCommand.Surrender()] : []);
+    Task.WaitAll(peers);
+    var result = peers[0].Result;
+    a.Position = 0;
+    Check(result.Outcome is { Tick: 5, Reason: "surrender", WinningPlayer: 1 } &&
+        result == peers[1].Result && result == MatchJournal.Replay(a, d, Duel));
 });
 IntegrationTest("TLS live peers pace ticks, submit complete player intents, leave and replay", () => {
     var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();

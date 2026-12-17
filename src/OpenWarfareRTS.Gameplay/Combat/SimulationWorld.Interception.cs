@@ -92,7 +92,7 @@ public sealed partial class SimulationWorld
         var at = actor.Get<SpatialState>().Position;
         uint owner = actor.Get<OwnershipState>().Owner;
         long best = 0, distance = long.MaxValue;
-        _interceptionIndex.Query(at, at, weapon.AcquireRange, _interceptionCandidates);
+        _interceptionIndex.Query(at, at, weapon.SearchRadius(weapon.AcquireRange), _interceptionCandidates);
         foreach (var token in _interceptionCandidates)
         {
             var shot = _projectiles[(int)token.Value - 1];
@@ -100,7 +100,7 @@ public sealed partial class SimulationWorld
             if (squared > distance || squared == distance && shot.Id > best || AreAllied(owner, shot.Owner) ||
                 !MunitionWeapon(weapon, shot.Id) || !MunitionContact(owner, MunitionContactBase + shot.Id, out var mark) ||
                 !weapon.CanAttackContact(mark) ||
-                !ContactInRange(index, shot.Position, weapon, out _)) continue;
+                !ContactInRange(index, shot.Position, weapon, out _, contact: mark)) continue;
             best = shot.Id; distance = squared; point = shot.Position;
         }
         return best;
@@ -145,7 +145,7 @@ public sealed partial class SimulationWorld
                 var impact = SpatialInterpolate(shot.Position, next, hit);
                 EmitEvent(new(Tick, WorldEventKind.ProjectileImpact, shot.Source, impact, shot.UnitType, Mount: shot.Mount,
                     SourcePosition: shot.Previous, ProjectileId: shot.Id) { Impact = new(impact, Airborne: true) });
-                int damage = (int)Math.Min(int.MaxValue, (long)shot.Weapon.Damage * shot.Weapon.Modifier(victim.Weapon.Interceptable.Armor) / 100);
+                int damage = (int)Math.Min(int.MaxValue, (long)(shot.DamageOverride ?? shot.Weapon.Damage) * shot.Weapon.Modifier(victim.Weapon.Interceptable.Armor) / 100);
                 victim.Health = Math.Max(0, victim.Health - damage);
                 _projectiles[target] = victim;
                 if (victim.Health == 0)

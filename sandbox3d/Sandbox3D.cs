@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using OpenWarfareRTS.Godot.Rendering;
+using OpenWarfareRTS.Godot;
 using Godot;
 using OpenWarfareRTS.Godot.Audio;
 using OpenWarfareRTS.Godot.Authoring;
@@ -24,6 +25,12 @@ public partial class Sandbox3D : Node3D
     private readonly List<EntityId> _removed = [];
     private readonly List<WorldEvent> _baseNoticeEvents = [];
     private SimulationSession? _session;
+    private LocalSaveControls? _saves;
+    private (LocalMatchSession Session, BaseMatchScenario Scenario)? _restore;
+
+    private void RestoreLocal(LocalMatchSession loaded) =>
+        LocalSaveControls.ReloadScene(this, next => next._restore = (loaded, _baseMatch!));
+
     private TerrainScenario _scenario = null!;
     private TerrainSurface _terrain = null!;
     private TerrainClearings? _clearings;
@@ -141,6 +148,7 @@ public partial class Sandbox3D : Node3D
                 _baseMatch.Visibility = requestedFog ?? FogMode.Hidden;
                 _baseMatch.DownhillVision = downhill ?? true;
             }
+            if (_restore is { } saved) _baseMatch = saved.Scenario;
             var grid = drive?.Grid ?? _baseMatch?.Grid ?? (wreckLab ? wreckGrid! : destructionLab ? _scenario.DestructionGrid :
                 firingLab || _gunnerLab ? _scenario.FiringGrid : rocketLab ? _scenario.RocketGrid : _ridgeCombat ? _scenario.RidgeGrid : _scenario.Grid);
             _mapSize = new(grid.Width, grid.Height);
@@ -383,18 +391,18 @@ public partial class Sandbox3D : Node3D
                 airStrikeLab ? TerrainScenario.AirStrikeCommands :
                 interceptionLab ? TerrainScenario.InterceptionCommands : dropLab ? TerrainScenario.DropCommands :
                 rocketLab ? TerrainScenario.RocketCommands : null;
-            if (_fogView is not null && requestedFog is null && downhill is null && !_verifyBase && !_verifyAi && DisplayServer.GetName() != "headless" &&
+            if (_restore == null && _fogView is not null && requestedFog is null && downhill is null && !_verifyBase && !_verifyAi && DisplayServer.GetName() != "headless" &&
                 !args.Contains("--colored-radar") && !args.Contains("--standard-radar"))
                 ShowMatchSetup(_baseMatch!, StartSession);
             else
             {
-                if (_baseMatch is not null) _baseMatch.ColoredRadar = args.Contains("--colored-radar");
+                if (_restore == null && _baseMatch is not null) _baseMatch.ColoredRadar = args.Contains("--colored-radar");
                 StartSession();
             }
 
             PreparedMatch PrepareMap()
             {
-                var prepared = _baseMatch!.Prepare();
+                var prepared = _restore?.Session.Match ?? _baseMatch!.Prepare();
                 if (prepared.Placement.Bridges.Count > 0) BuildBridges(prepared.Placement);
                 return prepared;
             }
@@ -405,8 +413,12 @@ public partial class Sandbox3D : Node3D
                 if (_baseMatch is not null)
                 {
                     _preparedMatch = PrepareMap();
-                    _session = _preparedMatch.StartLocal(new(StartPaused: _verifyBase || _verifyAi, ProjectLaunchAim: aim), out var bots);
-                    _opponent = bots.SingleOrDefault();
+                    var local = _restore?.Session ?? _preparedMatch.StartLocal(new(StartPaused: _verifyBase || _verifyAi, ProjectLaunchAim: aim));
+                    _session = local;
+                    _restore = null;
+                    _opponent = local.Bots.SingleOrDefault();
+                    if (!_verifyBase && !_verifyAi)
+                        _saves = new(this, () => _session as LocalMatchSession, RestoreLocal);
                 }
                 else
                     _session = new SimulationSession(ScenarioFactory(), scriptedCommands: scripted, startPaused: _verify,
@@ -451,6 +463,7 @@ public partial class Sandbox3D : Node3D
             if (!verifying) PanCamera(delta);
             using var frame = _session.Frames.AcquireLatest(ObservationViewer);
             if (frame is null) return;
+            _saves?.Update(frame.Tick);
 
             float alpha = verifying ? 1 : RenderAlpha(frame, Stopwatch.GetTimestamp());
             _combatAudio?.BeginFrame(_camera, ViewRect, frame.Tick, frame.TickRate);
@@ -638,6 +651,7 @@ public partial class Sandbox3D : Node3D
     {
         GetWindow().FocusExited -= CancelCameraInput;
         if (_overlay is { ShowCursor: true }) Input.MouseMode = Input.MouseModeEnum.Visible;
+        _restore?.Session.Dispose();
         _session?.Dispose();
         _session = null;
     }

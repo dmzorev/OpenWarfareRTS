@@ -244,25 +244,52 @@ public partial class Sandbox
             CheckSkirmish(_followProductionSelection && !MatchSettingsOpen && _matchMenu.Visible && _session!.IsPaused,
                 "Closing settings did not return to the paused match menu");
             ToggleMatchMenu();
-            using var frame = _session!.Frames.AcquireLatest();
-            CheckSkirmish(frame is not null && !frame.Poses.ToArray().Any(p => p.Presentation.Owner == 4) && frame.Poses.ToArray().Any(p => p.Presentation.Owner == 3), "Closed slot spawned units or the third AI was lost.");
-            var expectedPaint = PlayerPalette.Paint(PlayerPalette.Black);
-            CheckSkirmish(TeamMarkerColor(1) == PlayerPalette.Marker(PlayerPalette.Black) && _configuredOptions!.Seats[0].Start == 1 &&
-                ConfiguredColor(3) is >= 1 and <= MatchSeat.ColorCount and not (2 or PlayerPalette.Black),
-                "The match lost the selected color or start, or reused an occupied color.");
-            foreach (string unit in new[] { "supply-center", "supply-truck" })
+            using (var frame = _session!.Frames.AcquireLatest())
             {
-                var pose = frame!.Poses.ToArray().Single(p => p.Presentation.Owner == 1 && _catalog!.Units[p.UnitType].Id == unit);
-                _sprites!.Apply([pose], 1, frame.Tick, frame.TickRate);
-                CheckSkirmish(_sprites.Node.GetChildren().OfType<MultiMeshInstance3D>().Any(batch =>
+                CheckSkirmish(frame is not null && !frame.Poses.ToArray().Any(p => p.Presentation.Owner == 4) && frame.Poses.ToArray().Any(p => p.Presentation.Owner == 3), "Closed slot spawned units or the third AI was lost.");
+                var expectedPaint = PlayerPalette.Paint(PlayerPalette.Black);
+                CheckSkirmish(TeamMarkerColor(1) == PlayerPalette.Marker(PlayerPalette.Black) && _configuredOptions!.Seats[0].Start == 1 &&
+                    ConfiguredColor(3) is >= 1 and <= MatchSeat.ColorCount and not (2 or PlayerPalette.Black),
+                    "The match lost the selected color or start, or reused an occupied color.");
+                foreach (string unit in new[] { "supply-center", "supply-truck" })
                 {
-                    if (batch.Multimesh.VisibleInstanceCount == 0 || !batch.Multimesh.UseCustomData) return false;
-                    var buffer = batch.Multimesh.Buffer;
-                    return buffer.Length >= 20 && SameChannel(buffer[16], expectedPaint.R) &&
-                        SameChannel(buffer[17], expectedPaint.G) && SameChannel(buffer[18], expectedPaint.B);
-                }), "Sprite instances lost the selected color for " + unit);
+                    var pose = frame!.Poses.ToArray().Single(p => p.Presentation.Owner == 1 && _catalog!.Units[p.UnitType].Id == unit);
+                    _sprites!.Apply([pose], 1, frame.Tick, frame.TickRate);
+                    CheckSkirmish(_sprites.Node.GetChildren().OfType<MultiMeshInstance3D>().Any(batch =>
+                    {
+                        if (batch.Multimesh.VisibleInstanceCount == 0 || !batch.Multimesh.UseCustomData) return false;
+                        var buffer = batch.Multimesh.Buffer;
+                        return buffer.Length >= 20 && SameChannel(buffer[16], expectedPaint.R) &&
+                            SameChannel(buffer[17], expectedPaint.G) && SameChannel(buffer[18], expectedPaint.B);
+                    }), "Sprite instances lost the selected color for " + unit);
+                }
             }
             static bool SameChannel(float actual, float expected) => Mathf.Abs(actual - expected) <= 1f / 255;
+            void Press(string name)
+            {
+                if (FindChild(name, owned: false) is not Button button || !button.IsVisibleInTree())
+                    throw new InvalidOperationException("Missing match control " + name);
+                button.EmitSignal(Button.SignalName.Pressed);
+            }
+            _paused = true;
+            ToggleMatchMenu();
+            Press("QuickSave");
+            while (_saves!.Busy) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            ToggleMatchMenu();
+            Press("QuickLoad");
+            while (_saves.Busy) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            CheckSkirmish(_session != activeSession && _session.IsPaused && _session.Local!.Bots.Count > 0,
+                "Quick load did not replace the paused match with its bots.");
+            GD.Print("OPENRTS_LOCAL_SAVE:passed");
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            Press("MatchAction");
+            Press("ConfirmSurrender");
+            _session!.SetPlayback(1, false);
+            for (int i = 0; i < 180 && _progress?.IsActive(1) != false; i++)
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            CheckSkirmish(_progress is { Outcome: null } && !_progress.IsActive(1) && _progress.IsActive(2),
+                "Surrender should keep the allied match running.");
+            GD.Print("OPENRTS_ALLY_SURRENDER:passed");
             GD.Print("OPENRTS_MENU_PASS: main, skirmish, multiplayer, map catalog, palette, shared settings, independent starts, painted buildings and vehicles, AI and closed slots");
             GetTree().Quit();
         }

@@ -92,12 +92,41 @@ public sealed partial class SimulationWorld
                 _underpassCells.Add(cell, new(id, level));
             }
             _underpassDecks.Add(id.Value, (level, bounds));
+            if (IsLongBridge(_baseGrid, bounds, cells.Length, level, out bool alongY))
+                _groundMovement.AddBridgePassage(id, bounds, lower.CellSize, alongY);
         }
         _underpassBase = lower;
         _underpassNavigation = planner;
         _bridgeCombatTerrain = null;
         _motion!.EnableElevationSeparation();
         RefreshUnderpassGrid();
+    }
+
+    // Open water next to the upper deck is traversable for ships. Identify the two banks
+    // by elevation and leave spans with additional side entrances to ordinary movement.
+    private static bool IsLongBridge(NavigationGrid grid, WorldBox bounds, int count, int level, out bool alongY)
+    {
+        int size = grid.CellSize;
+        int x = bounds.MinX / size, y = bounds.MinY / size;
+        int columns = (bounds.MaxX - bounds.MinX) / size, rows = (bounds.MaxY - bounds.MinY) / size;
+        alongY = rows > columns;
+        int width = Math.Min(columns, rows), length = Math.Max(columns, rows);
+        if (width != 4 || length < 4 * width || length * width != count) return false;
+
+        bool vertical = alongY;
+        bool Bank(int distance, int lateral)
+        {
+            int u = x + (vertical ? lateral : distance), v = y + (vertical ? distance : lateral);
+            if ((uint)u >= grid.Width || (uint)v >= grid.Height) return false;
+            int cell = v * grid.Width + u;
+            return !grid.IsBlocked(cell) && !grid.IsCliff(cell) &&
+                Math.Abs(grid.SurfaceAt(cell).Elevation - level) < MinimumUnderpassHeight;
+        }
+        // The end cells can touch the banks at the corners.
+        for (int i = 1; i < length - 1; i++)
+            if (Bank(i, -1) || Bank(i, width)) return false;
+        return Enumerable.Range(0, width).Any(i => Bank(-1, i)) &&
+            Enumerable.Range(0, width).Any(i => Bank(length, i));
     }
 
     private bool TryGetUnderpass(WorldPosition point, out UnderpassCell cell)

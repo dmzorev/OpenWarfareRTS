@@ -9,6 +9,40 @@ internal static class CaptureMechanicChecks
 {
     public static void Run(Action<string, Action> test)
     {
+        test("Victory: capture of the final headquarters changes sides in the same tick", () =>
+        {
+            var types = Types();
+            using var world = SimulationWorld.CreateWithMechanics(new() { Victory = GameModuleChecks.Objective(types.Length, 1) },
+                types, 16384, 16384, navigationGrid: new(16, 16), players: [new(1, "blue"), new(2, "red")]);
+            var engineer = world.AddInitialUnit(0, new(1024, 1024), 1);
+            var factory = world.AddInitialUnit(1, new(3072, 1024), 2);
+            world.AddInitialUnit(1, new(8192, 8192), 1);
+            world.Step([new(1, 0, 1, CommandKind.CaptureTarget, engineer, TargetEntity: factory, Action: "capture")]);
+            while (!world.IsFinished && world.Tick < 30) world.Step();
+            Check(world.Match!.Outcome?.WinningPlayer == 1 && world.Match.Statistics!.Players[0].Captured == 1 && world.Events.ToArray().Any(e =>
+                e.Kind == WorldEventKind.OwnerChanged && e.Entity == factory), "Capture victory was not immediate.");
+        });
+
+        test("Victory: surrender cancels production and queued orders before the next tick", () =>
+        {
+            var types = Types();
+            using var world = SimulationWorld.CreateWithMechanics(new() { Victory = GameModuleChecks.Objective(types.Length, 1) },
+                types, 16384, 16384, navigationGrid: new(16, 16), players: [new(1, "blue"), new(2, "red", 100)]);
+            var engineer = world.AddInitialUnit(0, new(1024, 1024), 2);
+            var factory = world.AddInitialUnit(1, new(3072, 1024), 2);
+            world.AddInitialUnit(3, new(8192, 8192), 2);
+            world.AddInitialUnit(1, new(12288, 12288), 1);
+            world.Step([new(1, 2, 1, CommandKind.EnqueueTask, factory, Action: "make"),
+                new(1, 2, 2, CommandKind.Move, engineer, new(12000, 8000)),
+                new(1, 2, 3, CommandKind.Move, engineer, new(10000, 8000), Queued: true)]);
+            Check(world.TaskCount == 1 && Pose(world, 1).Order.QueuedCount == 1, "Missing initial orders.");
+            world.Step([WorldCommand.Surrender().WithStamp(2, 2, 4),
+                new(2, 2, 5, CommandKind.EnqueueTask, factory, Action: "make")]);
+            Check(world.TaskCount == 0 && Pose(world, 1).Order.QueuedCount == 0 && Pose(world, 2).Presentation.Owner == 0 &&
+                world.Match!.Statistics!.Players[1] is { Surrendered: true, Commands: 3, Produced: 0 } &&
+                world.Events.ToArray().Any(e => e.Kind == WorldEventKind.CommandDenied), "Orders survived surrender.");
+        });
+
         foreach (var kind in new[] { CommandKind.CaptureTarget, CommandKind.UseAbility })
         test($"Capture mechanics: replacement, queued {kind} and a separate scoring rule", () =>
         {

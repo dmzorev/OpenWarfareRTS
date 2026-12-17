@@ -9,7 +9,37 @@ public readonly record struct WorldPosition(int X, int Y, int Elevation = 0)
     public const int MaximumExtent = 1 << 29;
 }
 
-public sealed record SimulationReport(long Tick, int EntityCount, string StateHash);
+/// <summary>Both winner IDs are zero for a draw. A team win sets only WinningTeam.</summary>
+public sealed record MatchOutcome(long Tick, string Reason, uint WinningPlayer, uint WinningTeam)
+{
+    public bool IsDraw => WinningPlayer == 0 && WinningTeam == 0;
+    public bool Won(uint player, uint team) => WinningTeam != 0 ? team == WinningTeam : player != 0 && player == WinningPlayer;
+}
+
+public sealed record SimulationReport(long Tick, int EntityCount, string StateHash)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MatchOutcome? Outcome { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MatchStatistics? Statistics { get; init; }
+}
+
+/// <summary>Final totals. Commands exclude surrender and count submitted orders, not successful actions.</summary>
+public readonly record struct PlayerStatistics(uint PlayerId, uint Team, long Commands, long Produced, long Lost,
+    long Captured, long? EliminatedAt, bool Surrendered);
+
+public sealed class MatchStatistics(IReadOnlyList<PlayerStatistics> players) : IEquatable<MatchStatistics>
+{
+    public IReadOnlyList<PlayerStatistics> Players { get; } = Array.AsReadOnly(players.ToArray());
+    public bool Equals(MatchStatistics? other) => other != null && Players.SequenceEqual(other.Players);
+    public override bool Equals(object? obj) => obj is MatchStatistics other && Equals(other);
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        foreach (var player in Players) hash.Add(player);
+        return hash.ToHashCode();
+    }
+}
 
 /// <summary>SplitMix64 with explicitly wrapping arithmetic; state is part of the authoritative world.</summary>
 public struct DeterministicRandom(ulong seed)

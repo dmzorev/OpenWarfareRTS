@@ -39,6 +39,14 @@ public partial class Sandbox
             var speed = (OptionButton)FindChild("ReplaySpeed", owned: false); speed.Select(5); speed.EmitSignal(OptionButton.SignalName.ItemSelected, 5);
             ((Button)FindChild("ReplayPause", owned: false)).EmitSignal(Button.SignalName.Pressed);
             await Wait(() => replay.Status == "Конец повтора"); CheckSkirmish(replay.Position == replay.Info.EndTick && replay.IsPaused, "Replay did not validate/pause at its end.");
+            bool hasOutcome;
+            using (var last = replay.Frames.AcquireLatest(_fogViewer)) hasOutcome = last?.Match?.Outcome != null;
+            if (hasOutcome)
+            {
+                await Wait(() => _results?.Modal == true);
+                ((Button)FindChild("ReviewMap", owned: false)).EmitSignal(Button.SignalName.Pressed);
+                CheckSkirmish(!_results!.Modal, "The results panel blocked review of the final map.");
+            }
             ((Button)FindChild("ReplayRestart", owned: false)).EmitSignal(Button.SignalName.Pressed);
             await Wait(() => replay.Position == 0 && !replay.IsSeeking && _replayGeneration == replay.Generation);
             timeline.Value = middle; seek.EmitSignal(Button.SignalName.Pressed); await Wait(() => replay.Position == middle && !replay.IsSeeking);

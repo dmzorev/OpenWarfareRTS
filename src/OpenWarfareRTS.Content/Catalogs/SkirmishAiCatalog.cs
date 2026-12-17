@@ -44,7 +44,7 @@ public static class SkirmishAiCatalog
             int producer = Type(recipe.Producer, field + ".Producer");
             var definition = catalog.Units[producer];
             var action = definition.Products.FirstOrDefault(a => a.Id == recipe.Action);
-            if (action is null || action.Unit != name)
+            if (action is null || Type(action.Unit, field + ".Action") != product)
                 throw Error(field + ".Action", "Expected a recipe producing the declared unit.");
             int queue = definition.TaskQueues.ToList().FindIndex(q => q.Id == action.Queue);
             var build = action.Override ?? catalog.Units[product].Build;

@@ -22,6 +22,8 @@ public sealed record UnitPresentationBinding(string UnitId, string? Model, strin
     bool Selectable = true, int SelectionPriority = 0, string? SelectionType = null, ReadOnlyCollection<RangeOverlaySettings>? Ranges = null)
 {
     public QuickSelectorType QuickSelector { get; init; }
+    /// <summary>Maximum visual draft in world cells. Independent of navigation and diving.</summary>
+    public double WaterDraft { get; init; }
     public ReadOnlyCollection<ActionButtonBinding> Production { get; init; } = Array.AsReadOnly(Array.Empty<ActionButtonBinding>());
     public ReadOnlyCollection<ActionButtonBinding> GlobalActions { get; init; } = Array.AsReadOnly(Array.Empty<ActionButtonBinding>());
     public ReadOnlyCollection<ActionButtonBinding> UpgradeButtons { get; init; } = Array.AsReadOnly(Array.Empty<ActionButtonBinding>());
@@ -224,6 +226,7 @@ public sealed partial class UnitCatalog
                     visual?.SelectionPriority ?? 0, visual?.SelectionType, Array.AsReadOnly(ranges))
                 {
                     QuickSelector = traits.All<QuickSelectorOptions>().SingleOrDefault()?.Type ?? QuickSelectorType.None,
+                    WaterDraft = visual?.WaterDraft ?? 0,
                     Production = Array.AsReadOnly(productButtons), GlobalActions = Array.AsReadOnly(globalButtons),
                     UpgradeButtons = Array.AsReadOnly(upgradeButtons),
                     OrderLines = visual?.CompileOrderLines(abilities) ?? ReadOnlyDictionary<string, uint?>.Empty
@@ -274,6 +277,7 @@ public sealed partial class UnitCatalog
     private sealed class PresentationOptions
     {
         [Required] public string Model { get; set; } = "";
+        [Range(0.0, float.MaxValue)] public double WaterDraft { get; set; }
         public string? Name { get; set; }
         public bool Selectable { get; set; } = true;
         public int SelectionPriority { get; set; }

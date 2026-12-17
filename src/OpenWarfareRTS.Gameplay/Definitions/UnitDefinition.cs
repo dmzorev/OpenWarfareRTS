@@ -15,6 +15,14 @@ public sealed record UnitDefinition
     public AmmoDepletion OnAmmoDepleted => Definition.OnAmmoDepleted;
     public AmmoSupplierDefinition? AmmoSupplier => Definition.AmmoSupplier;
     public FlightDefinition? Flight => Definition.Flight;
+    public int AltitudeSpan { get; }
+    public bool OrbitalCruise { get; }
+    // The full transition is exposed. Turning around mid-flight never grants instant protection.
+    public bool InOrbit(int descent) => OrbitalCruise && descent == 0;
+    public bool FlightWeaponsEnabled(int descent, bool lowerFlight) =>
+        !OrbitalCruise || lowerFlight && descent == AltitudeSpan;
+    public TargetCategories AirborneCategories(int descent) =>
+        InOrbit(descent) ? TargetCategories.Orbital : Flight!.Categories;
     public AirbaseDefinition? Airbase => Definition.Airbase;
     public DroneEscortDefinition? DroneEscort => Definition.DroneEscort;
     public bool CanSwitchDrones => DefaultUpgrade?.DroneEscort is not null;
@@ -75,6 +83,13 @@ public sealed record UnitDefinition
         if (definition.Health is null || definition.Spatial is null || definition.Presentation is null)
             throw new ArgumentException("The current unit simulation requires health, spatial and semantic presentation capabilities.", nameof(definition));
         Definition = definition;
+        if (Abilities.FirstOrDefault(a => a.Kind == AbilityKind.ChangeAltitude) is { LowerAltitude: int lower } change)
+        {
+            if (Flight is not { Mode: FlightMode.Hover } flight || lower >= flight.CruiseAltitude)
+                throw new ArgumentException("ChangeAltitude requires hover flight and a level below cruise altitude.");
+            AltitudeSpan = flight.CruiseAltitude - lower;
+            OrbitalCruise = change.OrbitalCruise;
+        }
         Footprint = definition.Spatial.Footprint;
         if (Footprint is { } footprint)
             _orientations = new(() =>
@@ -234,11 +249,24 @@ public sealed record UnitDefinition
         {
             writer.Write(a.Id); writer.Write(a.Mount); writer.Write(a.GroundTarget); writer.Write(a.AutoCast); writer.Write((int)a.Kind); writer.Write(a.Range);
             if (a.AmmoPool is not null) { writer.Write(-61); writer.Write(a.AmmoPool); writer.Write(a.AmmoCost); }
+            if (a.Kind == AbilityKind.ChangeAltitude) writer.Write(a.OrbitalCruise ? -a.LowerAltitude!.Value : a.LowerAltitude!.Value);
             if (a.Kind == AbilityKind.Deploy) { writer.Write(a.DeployUnit!); writer.Write(a.Cost); }
             if (a.Kind == AbilityKind.Recon) { writer.Write(a.DurationTicks); writer.Write(a.CooldownTicks); }
             if (a.Kind == AbilityKind.Submerge) { writer.Write(a.SubmergeTerrain!.Value); writer.Write(a.DurationTicks); }
         }
-        writer.Write(TaskQueues.Count); foreach (var q in TaskQueues) { writer.Write(q.Id); writer.Write(q.Capacity); writer.Write((int)q.Payment); writer.Write(q.Exit.X); writer.Write(q.Exit.Y); writer.Write(q.ExitSearchRadius); writer.Write(q.WorkingState is not null); if (q.WorkingState is not null) writer.Write(q.WorkingState); writer.Write(q.ExitAnimation is not null); if (q.ExitAnimation is not null) writer.Write(q.ExitAnimation); writer.Write(q.ExitAnimationTicks); }
+        writer.Write(TaskQueues.Count);
+        foreach (var q in TaskQueues)
+        {
+            writer.Write(q.Id);
+            // Capacity is positive. Keep existing fingerprints byte-identical for ordinary queues.
+            if (q.DeliveryAircraft != null) { writer.Write(int.MinValue); writer.Write(q.DeliveryAircraft); }
+            if (q.DeliveryTicks > 0) writer.Write(-q.DeliveryTicks);
+            writer.Write(q.Capacity); writer.Write((int)q.Payment);
+            writer.Write(q.Exit.X); writer.Write(q.Exit.Y); writer.Write(q.ExitSearchRadius);
+            writer.Write(q.WorkingState is not null); if (q.WorkingState is not null) writer.Write(q.WorkingState);
+            writer.Write(q.ExitAnimation is not null); if (q.ExitAnimation is not null) writer.Write(q.ExitAnimation);
+            writer.Write(q.ExitAnimationTicks);
+        }
         writer.Write(Products.Count); foreach (var p in Products) { writer.Write(p.Id); writer.Write(p.Unit); writer.Write(p.Queue); writer.Write(p.Override is not null); p.Override?.Write(writer); writer.Write(p.OnSite); }
         writer.Write(Animations.Count); foreach (var name in Animations) writer.Write(name);
         writer.Write(States.Count); foreach (var name in States) writer.Write(name);
@@ -271,6 +299,9 @@ public sealed record UnitDefinition
     internal TransportDefinition? TransportFor(int upgrade) => upgrade < 0 ? Transport : _variantTransport[upgrade];
     public TransportDefinition? TransportFor(string? upgrade) => TransportFor(UpgradeIndex(upgrade));
     public bool MountEnabled(int mount, string? upgrade) => (EnabledMounts(UpgradeIndex(upgrade)) & (1 << mount)) != 0;
+    public bool MountEnabled(int mount, in EntityPose pose) =>
+        FlightWeaponsEnabled(pose.Flight.Descent, pose.Flight.LowerFlight) &&
+        MountEnabled(mount, pose.Upgrade, pose.Submergence.Depth >= 0.75f);
     public bool MountEnabled(int mount, UpgradePose upgrade, bool submerged = false) =>
         (!submerged || !Weapons[mount].SurfaceOnly) &&
         (EnabledMounts(upgrade.Equipment == 0 ? UpgradeIndex(upgrade.Completed) : EncodeEquipment(upgrade.Equipment)) & (1 << mount)) != 0;

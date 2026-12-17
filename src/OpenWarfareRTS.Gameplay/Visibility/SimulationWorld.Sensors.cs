@@ -223,9 +223,9 @@ public sealed partial class SimulationWorld
                         !SignatureDetected(sensors, target, detector.Signature, detector.Channel, detector.Counters))
                         continue;
                     var key = new SensorState.Key(player, id);
-                    var result = new SensorState.Observation(detector.Display, detector.Fields);
+                    var result = new SensorState.Observation(detector.Display, detector.Fields, detector.Channel == sensors.BonusRadar);
                     if (sensors.Pending.TryGetValue(key, out var prior))
-                        result = new(prior.Display > result.Display ? prior.Display : result.Display, prior.Fields | result.Fields);
+                        result = new(prior.Display > result.Display ? prior.Display : result.Display, prior.Fields | result.Fields, prior.Radar || result.Radar);
                     sensors.Pending[key] = result;
                 }
             }
@@ -297,6 +297,14 @@ public sealed partial class SimulationWorld
                 ? ClassifyContact(_types[type]) : knowledge.Anonymous
                     ? Airborne(entity) ? ContactClass.UnknownAir : ContactClass.Unknown
                     : knowledge.Class;
+            if (_types[type].OrbitalCruise)
+            {
+                bool anonymous = classification is ContactClass.Unknown or ContactClass.UnknownAir or ContactClass.UnknownOrbital;
+                if (_types[type].InOrbit(entity.Get<FlightState>().Descent) && Airborne(entity))
+                    classification = anonymous ? ContactClass.UnknownOrbital : ContactClass.Orbital;
+                else if (classification is ContactClass.Orbital or ContactClass.UnknownOrbital)
+                    classification = anonymous ? ContactClass.UnknownAir : ClassifyContact(_types[type]);
+            }
             int? knownType = identified ? type : classification == knowledge.Class ? knowledge.UnitType : null;
             sensors.Knowledge[key] = knowledge with
             {

@@ -83,7 +83,8 @@ public sealed class GameMap
     public static GameMap Load(ContentSource source, UnitCatalog catalog, IEnumerable<ContentSource>? brushSources = null) =>
         MapCompiler.Load(source, catalog, brushSources).Map;
 
-    public MapMatch Prepare(IReadOnlyDictionary<string, PlayerDefinition> assignments, StartingSet? startingSet = null, ulong seed = 1, BuildingVariants? buildings = null)
+    public MapMatch Prepare(IReadOnlyDictionary<string, PlayerDefinition> assignments, StartingSet? startingSet = null, ulong seed = 1, BuildingVariants? buildings = null,
+        IReadOnlyDictionary<uint, StartingSet>? playerSets = null)
     {
         if (IsSkirmish != (startingSet is not null))
             throw new ContentException(_source, Id, IsSkirmish ? "Select a starting set." : "Fixture maps do not use starting sets.");
@@ -107,14 +108,16 @@ public sealed class GameMap
             if (player.Id == 0 || !playerIds.Add(player.Id) || string.IsNullOrWhiteSpace(player.Name)
                 || player.Credits is < 0 or > SimulationWorld.MaximumCredits)
                 throw new ContentException(_source, path, "Expected a unique nonzero player ID, a name and bounded credits.");
-            players.Add(startingSet is null ? player : player with { Credits = startingSet.Credits });
+            var set = playerSets?.GetValueOrDefault(player.Id) ?? startingSet;
+            if (set != null && !IsSkirmish) throw new ContentException(_source, path, "Fixed map cannot use player sets.");
+            players.Add(set is null ? player : player with { Credits = set.Credits });
 
-            if (startingSet is null) continue;
+            if (set is null) continue;
             var anchor = _slots[slot];
-            for (int i = 0; i < startingSet.Units.Count; i++)
+            for (int i = 0; i < set.Units.Count; i++)
             {
-                var unit = startingSet.Units[i];
-                string label = $"{path}/{startingSet.Id}.units[{i}]";
+                var unit = set.Units[i];
+                string label = $"{path}/{set.Id}.units[{i}]";
                 if (!_types.TryGetValue(unit.Type, out int type))
                     throw new ContentException(unit.Source, label, $"Unknown unit '{unit.Type}'.");
                 type = buildings?.Resolve(player.Id, type) ?? type;
@@ -123,7 +126,14 @@ public sealed class GameMap
                 var point = unit.At(anchor.Position, anchor.Reverse);
                 if (point.X < 0 || point.X >= Grid.Width * Grid.CellSize || point.Y < 0 || point.Y >= Grid.Height * Grid.CellSize)
                     throw new ContentException(unit.Source, label, $"Unit '{unit.Type}' at ({point.X}, {point.Y}) is outside the map.");
-                placements.Add(new(label, type, OnGround(point), player.Id, unit.Source, IsStart: true,
+                point = OnGround(point);
+                if (unit.Airborne)
+                {
+                    if (_catalog.Units[type].Flight is not { } flight)
+                        throw new ContentException(unit.Source, label + ".airborne", "Airborne starts require an aircraft.");
+                    point = point with { Elevation = point.Elevation + flight.CruiseAltitude };
+                }
+                placements.Add(new(label, type, point, player.Id, unit.Source, IsStart: true,
                     QuarterTurns: unit.QuarterTurns(anchor.Reverse)));
             }
         }
@@ -134,6 +144,6 @@ public sealed class GameMap
                 obj.Source, QuarterTurns: obj.QuarterTurns, InitialHealth: obj.InitialHealth, Bridge: obj.Bridge, TransitNetwork: obj.TransitNetwork,
                 Scale: obj.Scale));
 
-        return new(this, _catalog, players.ToArray(), placements.ToArray(), seed);
+        return new(this, _catalog, players.ToArray(), placements.ToArray(), seed, buildings ?? BuildingVariants.Empty);
     }
 }

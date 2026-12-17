@@ -1,7 +1,7 @@
 namespace OpenWarfareRTS.Core;
 
 /// <summary>Built-in RTS session with gameplay command helpers and its typed frame exchange.</summary>
-public sealed class SimulationSession : SimulationSession<SimulationWorld, WorldCommand, WorldEvent>
+public class SimulationSession : SimulationSession<SimulationWorld, WorldCommand, WorldEvent>
 {
     public FrameExchange Frames { get; }
 
@@ -9,18 +9,35 @@ public sealed class SimulationSession : SimulationSession<SimulationWorld, World
         long? endTick = null, bool realtime = true, int maximumEventBacklog = 65536, double playbackSpeed = 1, bool startPaused = false,
         Func<SimulationWorld, WorldCommand[]>? collectCommands = null,
         Action<SimulationWorld, IReadOnlyList<WorldCommand>>? validateTurn = null, Action<SimulationWorld>? observeTick = null,
-        bool projectLaunchAim = false)
+        bool projectLaunchAim = false, SessionRecording<WorldCommand>? playback = null,
+        SessionBoundary<WorldCommand>? resume = null)
         : this(new FrameExchange(projectLaunchAim), createWorld, scriptedCommands, endTick, realtime, maximumEventBacklog, playbackSpeed, startPaused,
-            collectCommands, validateTurn, observeTick) { }
+            collectCommands, validateTurn, observeTick, playback, resume) { }
 
     private SimulationSession(FrameExchange frames, Func<SimulationWorld> createWorld, IEnumerable<WorldCommand>? scriptedCommands,
         long? endTick, bool realtime, int maximumEventBacklog, double playbackSpeed, bool startPaused,
         Func<SimulationWorld, WorldCommand[]>? collectCommands, Action<SimulationWorld, IReadOnlyList<WorldCommand>>? validateTurn,
-        Action<SimulationWorld>? observeTick)
+        Action<SimulationWorld>? observeTick, SessionRecording<WorldCommand>? playback, SessionBoundary<WorldCommand>? resume)
         : base(createWorld, scriptedCommands, endTick, realtime, maximumEventBacklog, playbackSpeed, startPaused,
-            observeTick is null ? frames.TryPublish : world => { observeTick(world); return frames.TryPublish(world); }, collectCommands, validateTurn)
+            Publisher(frames, observeTick), collectCommands, validateTurn, playback, resume)
     {
         Frames = frames;
+    }
+
+    private static Func<SimulationWorld, bool> Publisher(FrameExchange frames, Action<SimulationWorld>? observe)
+    {
+        if (observe == null) return frames.TryPublish;
+        // The last frame may have to be retried while every slot is leased.
+        long observed = -1;
+        return world =>
+        {
+            if (world.Tick != observed)
+            {
+                observe(world);
+                observed = world.Tick;
+            }
+            return frames.TryPublish(world);
+        };
     }
 
     public long Submit(CommandKind kind, WorldPosition position = default, EntityId entity = default, int unitType = 0,

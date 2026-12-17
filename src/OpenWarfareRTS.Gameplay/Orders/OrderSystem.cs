@@ -77,7 +77,8 @@ internal sealed class OrderSystem : IOrderActivation
     private bool CanReceiveOrders(Frent.Entity actor, bool escortCommand)
     {
         var id = actor.Get<EntityIdentity>().Id;
-        return Actors.IsOnMap(actor) && Actors.TypeOf(actor).TerrainSeeker is null && (!Escorts.IsDrone(id) || escortCommand);
+        return Actors.IsOnMap(actor) && (!actor.Has<FlightState>() || actor.Get<FlightState>().Delivery == null) &&
+            Actors.TypeOf(actor).TerrainSeeker is null && (!Escorts.IsDrone(id) || escortCommand);
     }
 
     internal void IssueOrder(int index, UnitOrder order, bool queued)

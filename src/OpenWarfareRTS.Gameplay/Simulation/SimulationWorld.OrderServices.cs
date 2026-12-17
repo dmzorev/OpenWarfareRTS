@@ -70,7 +70,7 @@ public sealed partial class SimulationWorld : IOrderActors, IOrderMovement, IOrd
     bool IOrderWeapons.ContactInRange(int index, WorldPosition point, WeaponDefinition weapon, out bool tooClose) =>
         ContactInRange(index, point, weapon, out tooClose);
     bool IOrderWeapons.AbilityInRange(int index, UnitOrder order, WeaponDefinition weapon, out bool tooClose) =>
-        AbilityInRange(index, order, weapon, out tooClose);
+        AbilityInRange(index, order, weapon, out tooClose, out _);
     int IOrderWeapons.AbilityMount(int type, int ability) => AbilityMount(type, ability);
 
     bool IOrderActivities.AssignHarvest(int index, EntityId target) =>

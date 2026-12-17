@@ -33,6 +33,7 @@ public abstract class Simulation<TCommand, TEvent> : IDisposable where TCommand 
     public int Depth { get; }
     public int TickRate { get; }
     public long Tick { get; private set; }
+    public virtual bool IsFinished => false;
     public int Count { get; private set; }
     public ReadOnlySpan<TEvent> Events => CollectionsMarshal.AsSpan(_events);
     public ReadOnlySpan<TCommand> AppliedCommands => _commands.Applied;
@@ -56,6 +57,7 @@ public abstract class Simulation<TCommand, TEvent> : IDisposable where TCommand 
     {
         ThrowIfDisposed();
         if (_failed) throw new InvalidOperationException("An interrupted world cannot be advanced.");
+        if (IsFinished) throw new InvalidOperationException("The match has ended.");
         if (_stepping) throw new InvalidOperationException("A simulation step cannot be nested.");
         cancellationToken.ThrowIfCancellationRequested();
         _stepping = true;

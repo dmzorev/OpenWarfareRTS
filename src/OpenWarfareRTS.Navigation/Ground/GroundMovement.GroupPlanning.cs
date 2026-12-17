@@ -22,6 +22,8 @@ public sealed partial class GroundMovement
         }
     }
 
+    // Headless experiment for equal-speed vehicles approaching a compact goal in rows.
+    internal bool AssignByRow { get; set; }
     internal long GroupSlotSearchTicks { get; private set; }
 
     public IEnumerable<GroupPlan?> PlanGroup(NavigationMap map, WorldPosition requested, NavigationGroupMember[] members,
@@ -93,7 +95,9 @@ public sealed partial class GroundMovement
         if (!plan.Members.Any(member => _profiles[member.UnitType].Body != firstBody)) return false;
         var speeds = plan.Members.Select(member => member.UnitType).Distinct()
             .ToDictionary(type => type, type => _profiles[type].Locomotor.Rules.Max(rule => rule.Speed));
-        if (speeds.Values.Min() == speeds.Values.Max()) return false;
+        bool rows = speeds.Values.Min() == speeds.Values.Max();
+        if (rows && (!AssignByRow || !plan.Members.All(member =>
+            _profiles[member.UnitType].Locomotor.Drive is { PivotTurnRate: > 0 }))) return false;
 
         long dx = (long)plan.Anchor.X * plan.Members.Length - plan.Members.Sum(member => (long)member.Position.X);
         long dy = (long)plan.Anchor.Y * plan.Members.Length - plan.Members.Sum(member => (long)member.Position.Y);
@@ -116,6 +120,7 @@ public sealed partial class GroundMovement
 
         long ArrivalRank(NavigationGroupMember member)
         {
+            if (rows) return -Depth(member.Position);
             long speed = speeds[member.UnitType];
             return DistanceSquared(member.Position, plan.Anchor) / (speed * speed);
         }

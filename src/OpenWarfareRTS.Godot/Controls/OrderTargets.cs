@@ -49,7 +49,7 @@ internal sealed class OrderTargets(IOrderView view)
         for (int i = 0; i < type.Weapons.Count; i++)
         {
             var mount = type.Weapons[i];
-            if (type.MountEnabled(i, actor.Upgrade, actor.Submergence.Depth >= 0.75f) && Enabled(actor, mount) &&
+            if (type.MountEnabled(i, actor) && Enabled(actor, mount) &&
                 (mount.Weapon.Effect == WeaponEffect.Damage || actor.EscortArmed && mount.Weapon.Effect == WeaponEffect.Designate))
                 return true;
         }
@@ -83,7 +83,7 @@ internal sealed class OrderTargets(IOrderView view)
             for (int i = 0; i < type.Weapons.Count; i++)
             {
                 var mount = type.Weapons[i];
-                if (fromTransport && !mount.FireFromTransport || !fromTransport && !Enabled(source, mount) || !type.MountEnabled(i, source.Upgrade, source.Submergence.Depth >= 0.75f)) continue;
+                if (fromTransport && !mount.FireFromTransport || !fromTransport && !Enabled(source, mount) || !type.MountEnabled(i, source)) continue;
                 var weapon = mount.Weapon;
                 if (weapon.Effect == WeaponEffect.Designate && source.EscortArmed && type.EscortFor(source.Upgrade.Completed) is { } escort)
                     weapon = view.Catalog.Units.First(unit => unit.Id == escort.Unit).Weapon!;
@@ -104,7 +104,7 @@ internal sealed class OrderTargets(IOrderView view)
     {
         var type = view.Catalog.Units[pose.UnitType];
         return SubmergedPose(pose) ? TargetCategories.Submerged :
-            pose.Flight.Airborne && type.Flight is { } flight ? flight.Categories : type.TargetCategories;
+            pose.Flight.Airborne && type.Flight != null ? type.AirborneCategories(pose.Flight.Descent) : type.TargetCategories;
     }
 
     private bool WeaponTerrainMatches(WeaponDefinition weapon, EntityPose target) => weapon.RequiredTerrain is not byte terrain ||
@@ -122,7 +122,7 @@ internal sealed class OrderTargets(IOrderView view)
     {
         uint targetOwner = target.Presentation.Owner;
         bool own = targetOwner != 0 && targetOwner == commander;
-        if (ability.Kind is AbilityKind.Recon or AbilityKind.Submerge or AbilityKind.ActiveSonar or AbilityKind.Deploy) return false;
+        if (ability.Kind is AbilityKind.Recon or AbilityKind.Submerge or AbilityKind.ChangeAltitude or AbilityKind.ActiveSonar or AbilityKind.Deploy) return false;
         if (ability.Kind == AbilityKind.Capture)
             return !view.Allied(targetOwner, commander) && view.Catalog.Units[target.UnitType].Capturable is not null;
         if (ability.Kind == AbilityKind.Build) return own && target.Construction.Active;
@@ -171,7 +171,7 @@ internal sealed class OrderTargets(IOrderView view)
             {
                 var mount = unit.Weapons[i];
                 var weapon = mount.Weapon;
-                if (!unit.MountEnabled(i, pose.Upgrade, pose.Submergence.Depth >= 0.75f) || weapon.Effect != WeaponEffect.Damage ||
+                if (!unit.MountEnabled(i, pose) || weapon.Effect != WeaponEffect.Damage ||
                     fromTransport && (!mount.FireFromTransport || weapon.ConsumesSource) ||
                     categories is not null && !weapon.CanTarget(categories) || ground.HasValue && weapon.Damage == 0 ||
                     ground is { } point && weapon.RequiredTerrain is byte terrain &&

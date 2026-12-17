@@ -356,6 +356,26 @@ internal static class MapCompilationChecks
             NavigationChecks.Reject<ContentException>(() => MapCompiler.Read(new("v2 bad effective fingerprint", bad.ToJsonString()), catalog));
         });
 
+        test("Maps compiled: airborne starts use cruise clearance over the spawn surface", () =>
+        {
+            var catalog = units.Value;
+            var grass = new MapLayer(["grass"], new int[64]);
+            var map = MapCompiler.Compile(new MapSource("airborne", true, 8, 8, grass, grass,
+                [new("west", new(2048, 2048))], [], surface: Enumerable.Repeat(new MapSurfaceCell(1280, 0, 0), 64).ToArray()), catalog).Map;
+            var slots = new Dictionary<string, PlayerDefinition> { ["west"] = new(1, "West") };
+            static StartingSet Load(string type, string flag) => StartingSet.Load(new("flight-start.yaml",
+                $"version: 1\nid: flight\ncredits: 0\nunits: [{{type: {type}, offset: [0, 512], airborne: {flag}}}]"));
+            var set = Load("tiltrotor", "true");
+            using var world = map.Prepare(slots, set).CreateWorld();
+            var poses = new EntityPose[1];
+            world.CopyPoses(poses);
+            int cruise = catalog.Units[poses[0].UnitType].Flight!.CruiseAltitude;
+            NavigationChecks.Check(poses[0].Flight.Airborne && poses[0].Current == new WorldPosition(2048, 2560, 1280 + cruise) &&
+                set.Fingerprint != Load("tiltrotor", "false").Fingerprint, "Invalid airborne placement or fingerprint.");
+            NavigationChecks.Reject<ContentException>(() => map.Prepare(slots, Load("rifleman", "true")));
+            NavigationChecks.Reject<ContentException>(() => Load("tiltrotor", "maybe"));
+        });
+
         test("Maps compiled: v3 diagonal relief preserves exact start and object heights", () =>
         {
             var catalog = units.Value;

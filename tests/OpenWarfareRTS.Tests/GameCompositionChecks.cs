@@ -5,11 +5,14 @@ using OpenWarfareRTS.Core.Navigation;
 using OpenWarfareRTS.Core.Visibility;
 using OpenWarfareRTS.Game;
 
-internal static class GameCompositionChecks
+internal static partial class GameCompositionChecks
 {
     public static void Run(Action<string, Action> test)
     {
         test("Game composition: YAML lobby factions and production", Factions);
+        test("Faction: per-seat starts, map profiles, closed seats and random resolution", FactionStarts);
+        test("Faction: all skirmish starts, replay without AI files and changed sets", FactionFiles);
+        test("Faction: producing variants and losing requirements", FactionProduction);
         test("Game composition: canonical MatchRecipe bytes and strict decoding", Codec);
         test("Game composition: built-in 3D base match and game manifest", BaseMatch);
         test("Game composition: built-in 3D AI commands and replay", WatershedOpponent);

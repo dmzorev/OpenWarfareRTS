@@ -14,8 +14,8 @@ public sealed partial class MatchSetupScreen : CanvasLayer
     public event Action? CancelNetwork;
     public event Action<string>? ConfigurationChanged;
     public event Action? Launch;
-    private Func<GameMap, StartingSet, string?> _localAiUnavailable = null!;
-    private string? _aiUnavailable;
+    private Func<GameMap, StartingSet, MatchSeat, MatchSeat, string?> _localAiUnavailable = null!;
+    private readonly string?[] _aiUnavailable = new string?[MapScenario.MaximumPlayers];
     private readonly Label _aiHint = new() { Name = "AiHint", AutowrapMode = TextServer.AutowrapMode.WordSmart };
     private int _localTickRate;
     private readonly OptionButton _network = new() { Name = "NetworkMode" };
@@ -94,7 +94,7 @@ public sealed partial class MatchSetupScreen : CanvasLayer
 
     public void Build(Theme theme, LocomotionCatalog terrain, (string Title, string Description, GameMap Map)[] maps,
         (string Title, StartingSet Set)[] modes, Action<VBoxContainer> buildSettings,
-        Func<GameMap, StartingSet, string?> localAiUnavailable, int tickRate, int defaultMap = 0, int defaultMode = 0, int speedPerTick = 128, int fogHoldTicks = 0, string contentFingerprint = "")
+        Func<GameMap, StartingSet, MatchSeat, MatchSeat, string?> localAiUnavailable, int tickRate, int defaultMap = 0, int defaultMode = 0, int speedPerTick = 128, int fogHoldTicks = 0, string contentFingerprint = "")
     {
         _directoryContent = contentFingerprint;
         _localAiUnavailable = localAiUnavailable;
@@ -131,7 +131,7 @@ public sealed partial class MatchSetupScreen : CanvasLayer
         BuildMain(); BuildBrowser(); BuildLobby(); BuildMaps(); BuildSettings(buildSettings); BuildReplays();
         _maps.ItemSelected += _ => { SelectMap(); Changed(); };
         _count.ItemSelected += _ => {
-            bool addAi = NetworkMode == 0 && Capacity > MatchSetupOptions.LegacySeatCount && _aiUnavailable is null;
+            bool addAi = NetworkMode == 0 && Capacity > MatchSetupOptions.LegacySeatCount;
             int last = Math.Min(_count.Selected, Capacity - 1);
             for (int i = 1; i < _seats.Length; i++)
             {
@@ -160,12 +160,17 @@ public sealed partial class MatchSetupScreen : CanvasLayer
     private void RefreshAiAvailability()
     {
         var set = _modeChoices[_modes.Selected].Set;
-        _aiUnavailable = NetworkMode == 2 ? null : _localAiUnavailable(CurrentMap, set);
-        _aiHint.Visible = _aiUnavailable is not null;
-        _aiHint.Text = _aiUnavailable ?? "";
-        if (_aiUnavailable is null) return;
-        for (int i = 1; i < _seats.Length; i++)
-            if (_seats[i].Controller == SlotController.Ai) SetSeatController(i, SlotController.Human);
+        Array.Clear(_aiUnavailable);
+        if (NetworkMode != 2)
+            for (int i = 1; i < Capacity; i++)
+            {
+                _aiUnavailable[i] = _localAiUnavailable(CurrentMap, set, _seats[0], _seats[i]);
+                if (_aiUnavailable[i] != null && _seats[i].Controller == SlotController.Ai)
+                    SetSeatController(i, SlotController.Human);
+            }
+        var hint = _aiUnavailable.FirstOrDefault(issue => issue != null);
+        _aiHint.Visible = hint != null;
+        _aiHint.Text = hint ?? "";
     }
 
     private void ConfigureLobby()
@@ -175,7 +180,7 @@ public sealed partial class MatchSetupScreen : CanvasLayer
         int rate = NetworkMode == 0 || _localTickRate is 15 or 25 or 40 ? _localTickRate : 25;
         _speed.Select(_speed.GetItemIndex(rate));
         RefreshAiAvailability();
-        if (Lobby.LocalAi && NetworkMode == 0 && Capacity >= 2 && _aiUnavailable is null) SetSeatController(1, SlotController.Ai);
+        if (Lobby.LocalAi && NetworkMode == 0 && Capacity >= 2 && _aiUnavailable[1] is null) SetSeatController(1, SlotController.Ai);
         RebuildPlayers();
     }
 
@@ -200,7 +205,7 @@ public sealed partial class MatchSetupScreen : CanvasLayer
 
     private void SetSeatController(int row, SlotController controller)
     {
-        if (controller == SlotController.Ai && _aiUnavailable is not null) controller = SlotController.Human;
+        if (controller == SlotController.Ai && _aiUnavailable[row] is not null) controller = SlotController.Human;
         var seat = _seats[row];
         int color = seat.ColorFor(row);
         if (controller != SlotController.None && !MatchSeat.ColorAvailable(_seats, row, color))
@@ -238,6 +243,8 @@ public sealed partial class MatchSetupScreen : CanvasLayer
         _seats[row] = _seats[row] with { Start = start };
         _starts[row].Select(start);
         _preview.SetAssignments(_seats, Capacity);
+        RefreshAiAvailability();
+        RefreshControls();
         Changed();
     }
 
@@ -299,18 +306,25 @@ public sealed partial class MatchSetupScreen : CanvasLayer
                     faction.AddItem(Loc.Text(choice.Name));
                     faction.GetPopup().SetItemTooltip(faction.ItemCount - 1, Loc.Text(choice.Description));
                 }
+                faction.AddItem(Loc.English ? "Random" : "Случайная");
+                int Index(string? value) => value == LobbySettings.RandomFaction
+                    ? Lobby.Factions.Length : Array.FindIndex(Lobby.Factions, f => f.Id == value);
                 var id = _seats[row].FactionId ?? Lobby.FactionFor(row);
                 _seats[row] = _seats[row] with { FactionId = id };
-                faction.Select(Array.FindIndex(Lobby.Factions, f => f.Id == id));
+                faction.Select(Index(id));
                 faction.ItemSelected += index =>
                 {
-                    string selected = Lobby.Factions[index].Id;
+                    string selected = index == Lobby.Factions.Length
+                        ? Lobby.RollFaction((ulong)Random.Shared.NextInt64(), (uint)row + 1) : Lobby.Factions[index].Id;
+                    faction.Select(Index(selected));
                     if (SubmitGuestChoice(row, new(LobbyField.Faction, FactionId: selected)))
                     {
-                        faction.Select(Array.FindIndex(Lobby.Factions, f => f.Id == _seats[row].FactionId));
+                        faction.Select(Index(_seats[row].FactionId));
                         return;
                     }
                     _seats[row] = _seats[row] with { FactionId = selected };
+                    RefreshAiAvailability();
+                    RefreshControls();
                     Changed();
                 };
                 _players.AddChild(faction);
@@ -352,7 +366,7 @@ public sealed partial class MatchSetupScreen : CanvasLayer
         _lobbyChat.Editable = _networkSession != null && _networkSession.State.Match != Guid.Empty;
         _publicationStatus.Visible = NetworkMode == 1;
         _playerCountRow.Visible = NetworkMode == 0 && Capacity > MatchSetupOptions.LegacySeatCount;
-        _opponent.Disabled = NetworkMode != 0 || _aiUnavailable is not null;
+        _opponent.Disabled = NetworkMode != 0 || Capacity < 2 || _aiUnavailable[1] is not null;
         _opponent.SetPressedNoSignal(_seats[1].Controller == SlotController.Ai);
         _title.Text = NetworkMode == 0 ? Loc.Text("lobby.skirmish") : NetworkMode == 1 ? Loc.Text("lobby.host-title") : NetworkPlayer == 0 ? Loc.Text("lobby.spectator-title") :
             Loc.Text("lobby.title-prefix") + (Loc.Player(NetworkPlayer, _networkSession?.State.Slots[(int)NetworkPlayer - 1].Name ?? ""));
@@ -363,7 +377,9 @@ public sealed partial class MatchSetupScreen : CanvasLayer
         {
             bool connected = _networkSession?.State.Slots[i].Connected == true;
             _roles[i].Disabled = !Editable || i == 0 || connected;
-            _roles[i].SetItemDisabled(1, _aiUnavailable is not null);
+            _roles[i].Select((int)_seats[i].Controller);
+            _roles[i].SetItemDisabled(1, _aiUnavailable[i] != null);
+            _roles[i].GetPopup().SetItemTooltip(1, _aiUnavailable[i] ?? "");
             if (_factions.Count != 0) _factions[i].Disabled = !CanEditSeat(i);
             _starts[i].Disabled = _teams[i].Disabled = !CanEditSeat(i);
             _colors[i].Disabled = !CanEditSeat(i);

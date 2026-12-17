@@ -59,18 +59,25 @@ internal static class StarChecks
         internal readonly List<StarSession> Sessions = [];
         internal readonly StarSession Host;
         private readonly IReadOnlyDictionary<uint, uint>? _teams;
+        private readonly PreparedMatch? _prepared;
+        private readonly MatchDescriptor _descriptor;
         private SimulationWorld CreateWorld(int workers = 1)
         {
-            var world = World(workers);
+            var world = _prepared?.CreateWorld(workers) ?? World(workers);
             if (_teams != null) world.SetInitialTeams(_teams);
             return world;
         }
         internal Match(Func<SimulationWorld, uint, IReadOnlyList<WorldCommand>>? ai = null, string password = "",
-            IReadOnlyDictionary<uint, uint>? teams = null)
+            IReadOnlyDictionary<uint, uint>? teams = null, PreparedMatch? prepared = null)
         {
             _teams = teams;
+            _prepared = prepared;
+            _descriptor = prepared == null ? Descriptor : Descriptor with
+            {
+                ContentHash = prepared.Recipe.ContentFingerprint, ScenarioHash = prepared.Recipe.Digest
+            };
             System.IO.Directory.CreateDirectory(Directory);
-            Host = new(true, "127.0.0.1", Port, null, Descriptor, () => CreateWorld(), Path.Combine(Directory, "1.journal"),
+            Host = new(true, "127.0.0.1", Port, null, _descriptor, () => CreateWorld(), Path.Combine(Directory, "1.journal"),
                 playerCount: 4, aiPlayers: [4], planAi: ai ?? ((_, _) => []), password: password);
             Sessions.Add(Host);
             // The listener is started before the owner's lobby publication.
@@ -78,7 +85,7 @@ internal static class StarChecks
         }
         internal StarSession Join(uint player, string? pin = null, int? relayPort = null, MatchResumeCredential? resume = null, string password = "")
         {
-            var session = new StarSession(false, "127.0.0.1", relayPort ?? Port, pin ?? Host.Fingerprint, Descriptor, () => CreateWorld(2),
+            var session = new StarSession(false, "127.0.0.1", relayPort ?? Port, pin ?? Host.Fingerprint, _descriptor, () => CreateWorld(2),
                 Path.Combine(Directory, player + (resume is null ? "" : "-resume-" + Guid.NewGuid().ToString("N")) + ".journal"), playerCount: 4, player: player,
                 planAi: (_, _) => throw new Exception("A client attempted to run AI"), resumeCredential: resume, password: password);
             Sessions.Add(session); return session;
@@ -94,12 +101,141 @@ internal static class StarChecks
         internal void Replay(StarSession session)
         {
             using var input = File.OpenRead(session.JournalPath);
-            Check(StarJournal.Replay(input, Descriptor, () => CreateWorld()) == session.Completion.GetAwaiter().GetResult(), "NET3 offline replay differs");
+            Check(StarJournal.Replay(input, _descriptor, () => CreateWorld()) == session.Completion.GetAwaiter().GetResult(), "NET3 offline replay differs");
         }
         public void Dispose() { foreach (var session in Sessions.AsEnumerable().Reverse()) session.Dispose(); System.IO.Directory.Delete(Directory, true); }
     }
+    private sealed class Counter : IUnitTrait
+    {
+        public int Value;
+        public void WriteState(BinaryWriter writer) => writer.Write(Value);
+        public void ReadState(BinaryReader reader) => Value = reader.ReadInt32();
+    }
+
+    private sealed class CounterModule : IGameModule
+    {
+        internal static readonly TraitView<int> View = new("counter.value");
+        public string Id => "test.counter";
+        public int RulesVersion => 1;
+        private sealed class Options { }
+        public void Register(GameRegistration game)
+        {
+            game.AddUnitTrait<Options>("Counter", static (_, _) => static () => new Counter());
+            game.AddTraitView<Counter, int>(View, "Counter", static (counter, _, _) => counter.Value);
+            game.AddUnitAction<Counter>("counter.add", "Counter", UnitActionTarget.None,
+                static (counter, _) => { counter.Value++; return true; });
+        }
+    }
+
+    private static void SurrenderRejoin()
+    {
+        var game = GameBuilder.Standard("isometric").Build(TestContent.Manifest("isometric/game.yaml"));
+        var inputs = game.LoadMatch("test/maps/crossroads.yaml");
+        var prepared = game.Prepare(inputs, MatchRequest.ForMap(inputs.Map, 42,
+            (id, slot) => Seat.Human(id, slot, id is 1 or 4 ? 1u : 2u)) with { Headquarters = "supply-center" }).Require();
+        using var match = new Match(prepared: prepared);
+        var host = match.Host;
+        var two = match.Join(2);
+        var three = match.Join(3);
+        match.Start(two, three);
+        two.Submit(WorldCommand.Surrender());
+        static bool Eliminated(StarSession session)
+        {
+            using var frame = session.Frames.AcquireLatest(2);
+            return frame?.Match?.IsActive(2) == false;
+        }
+        Wait(() => Eliminated(two) && Eliminated(host) && three.ResumeCredential != null, host, two, three);
+        try { two.Submit(WorldCommand.Surrender()); throw new Exception("Eliminated player still active."); }
+        catch (InvalidOperationException) { }
+        var token = three.ResumeCredential!;
+        three.Dispose();
+        Wait(() => host.State.Phase == MatchPhase.Paused && !host.State.Slots[2].Connected, host, two);
+        var returned = match.Join(3, resume: token);
+        Wait(() => returned.ResumeCredential?.Epoch == 2 && Eliminated(returned) &&
+            returned.State.Revision == host.State.Revision, host, returned, two);
+        host.Pause(false);
+        Wait(() => returned.State.Phase == MatchPhase.Playing, host, returned, two);
+        returned.Submit(WorldCommand.Surrender());
+        StarSession[] active = [host, two, returned];
+        Wait(() => active.All(s => s.Completion.IsCompleted), active);
+        foreach (var session in active)
+        {
+            var report = session.Completion.GetAwaiter().GetResult();
+            Check(report == host.Completion.Result && report.Outcome is { WinningTeam: 1, Reason: "surrender" } &&
+                report.Statistics!.Players.Count(p => p.Surrendered) == 2);
+            match.Replay(session);
+            Check(File.ReadAllBytes(host.JournalPath).SequenceEqual(File.ReadAllBytes(session.JournalPath)));
+        }
+        var bytes = File.ReadAllBytes(host.JournalPath);
+        using var incomplete = new MemoryStream(bytes[..^5]);
+        try { StarJournal.Inspect(incomplete); throw new Exception("Uncommitted journal accepted."); }
+        catch (Exception e) when (e is InvalidDataException or EndOfStreamException) { }
+        using var replay = new ReplaySession(host.JournalPath, _ => prepared.CreateWorld());
+        Wait(() => replay.Info != null);
+        var final = host.Completion.Result;
+        Check(replay.Info!.EndTick == final.Tick && replay.Info.FinalHash == final.StateHash);
+        foreach (long target in new[] { final.Tick, 0, final.Tick })
+        {
+            replay.Seek(target);
+            Wait(() => replay.Position == target && !replay.IsSeeking);
+            using var frame = replay.Frames.AcquireLatest(2)!;
+            Check(frame.Match!.Outcome == (target == 0 ? null : final.Outcome) &&
+                Equals(frame.Match.Statistics, target == 0 ? null : final.Statistics));
+        }
+    }
+
+    private static void CustomOrderRejoin()
+    {
+        var files = new Dictionary<string, string>
+        {
+            ["game.yaml"] = "Version: 1\nTitle: Counter\nRules: [units.yaml]\nTerrain: [terrain.yaml]",
+            ["units.yaml"] = "unit: {Health: {HP: 100}, Counter: {}}",
+            ["terrain.yaml"] = "land: {Terrain: {Default: true}}\nfoot: {Locomotor: {Terrain: {land: {}}}}"
+        };
+        var game = GameBuilder.Standard("counter").AddModule(new CounterModule())
+            .Build(GameManifest.Load(new ContentFiles(path => files[path], _ => null)));
+        var layer = new MapLayer(["land"], new int[64]);
+        var inputs = game.FromCompiled(MapCompiler.Compile(new("network", false, 8, 8, layer, layer,
+            [new("p1"), new("p2"), new("p3"), new("p4")],
+            [new("counter", "unit", new(1536, 1536), "p2")]), game.Catalog));
+        var prepared = game.Prepare(inputs, MatchRequest.ForMap(inputs.Map, 42)).Require();
+        using var match = new Match(prepared: prepared);
+        var host = match.Host;
+        var client = match.Join(2);
+        var third = match.Join(3);
+        match.Start(client, third);
+        var command = SimulationSession.ToCommand(new(UnitActionKind.Custom, new([new(1)]), Action: "counter.add"));
+        static bool Value(StarSession session, int expected)
+        {
+            using var frame = session.Frames.AcquireLatest(2);
+            return frame != null && frame.TryGetTraitView(CounterModule.View, new(1), out var value) && value == expected;
+        }
+        using (var frame = client.Frames.AcquireLatest(2)!)
+            Check(frame.Poses.Length == 1 && frame.Poses[0].Presentation.Owner == 2 && Value(client, 0),
+                "Expected an initial counter for player 2.");
+        client.Submit(command);
+        Wait(() => Value(client, 1) && client.ResumeCredential != null, host, client, third);
+        var token = client.ResumeCredential!;
+        client.Dispose();
+        Wait(() => host.State.Phase == MatchPhase.Paused && !host.State.Slots[1].Connected, host, third);
+        var returned = match.Join(2, resume: token);
+        Wait(() => returned.ResumeCredential?.Epoch == 2 && Value(returned, 1) &&
+            returned.State.Revision == host.State.Revision, host, returned, third);
+        host.Pause(false);
+        Wait(() => returned.State.Phase == MatchPhase.Playing, host, returned, third);
+        returned.Submit(command);
+        Wait(() => Value(returned, 2), host, returned, third);
+        host.Stop();
+        Wait(() => host.Completion.IsCompleted && returned.Completion.IsCompleted && third.Completion.IsCompleted, host, returned, third);
+        match.Replay(host);
+        match.Replay(returned);
+        Check(File.ReadAllBytes(host.JournalPath).SequenceEqual(File.ReadAllBytes(returned.JournalPath)));
+    }
+
     internal static void Run(Action<string, Action> test)
     {
+        test("NET5 surrender and automatic finish after rejoin", SurrenderRejoin);
+        test("NET4.3 client module action survives rejoin and offline replay", CustomOrderRejoin);
         test("NET3 RTT accepts only matching probes and diagnostics reject malformed frames", () => {
             var clock = new ProbeClock(); var probe = new LatencyProbe(clock); long first = probe.Start();
             Check(probe.Pending && probe.Receive(first + 1) is null); clock.Advance(37);

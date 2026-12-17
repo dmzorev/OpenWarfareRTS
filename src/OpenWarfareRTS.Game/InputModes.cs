@@ -187,7 +187,9 @@ public sealed partial class ActionInput(PreparedMatch match) : IDisposable
         if (!choice.Valid) return null;
         var result = _mode!.Confirm(context, choice);
         if (!result.Continue) Cancel();
-        return result.Action is { } action ? SimulationSession.ToCommand(action) : null;
+        if (result.Action is not { } action) return null;
+        _indices.Begin();
+        return ResolveCommand(action, frame, player);
     }
 
     private TargetChoice Resolve(TargetContext context)

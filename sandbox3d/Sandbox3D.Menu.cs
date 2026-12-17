@@ -95,7 +95,7 @@ public partial class Sandbox3D
     private void CreateMatchMenu(CanvasLayer layer)
     {
         var theme = TerminalStyle.CreateTheme();
-        _menu = new MatchMenu(_matchText, this, theme, ToggleMatchMenu, AddSettings);
+        _menu = new MatchMenu(_matchText, this, theme, ToggleMatchMenu, AddSettings, () => _saves);
         _menu.Menu.AddChild(TerminalButton("Перезапустить матч", "Сбросить текущий матч",
             () => GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene)));
         _menu.Menu.AddChild(TerminalButton("Выйти", "Закрыть Sandbox3D", () => GetTree().Quit()));

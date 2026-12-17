@@ -5,7 +5,7 @@ internal sealed partial class EconomySystem
 {
     internal void Snapshot(RuntimeArchive a)
     {
-        a.Layout<Account>("Id", "Name", "Credits", "Produced", "Consumed");
+        a.LayoutOmitting<Account>(["Unlocked"], "Id", "Name", "Credits", "Produced", "Consumed");
         a.Fields(this, "_players");
     }
     internal void SnapshotEntity(RuntimeArchive a, Entity entity)

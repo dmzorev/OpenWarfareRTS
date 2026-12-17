@@ -85,13 +85,21 @@ public partial class Sandbox
         var inputs = _game.FromCompiled(projection, set, path);
         if (_networkMode == 1)
         {
-            if (LocalAiUnavailable(projection.Map, set) == null)
-                inputs = BotInputs(projection.Map, set);
+            // Standby bots are optional for a human lobby. Validate each selected bot in Prepare below.
+            try { inputs = BotInputs(projection.Map, set); }
+            catch (Exception error) when (!options.Seats.Any(s => s.Controller == SlotController.Ai) &&
+                error is DeclarativeContent.ContentException or IOException or ArgumentException or InvalidDataException)
+            {
+                // No compatible planner available for takeover.
+            }
             _networkInputs[(options.Map, options.Mode)] = inputs;
         }
         // A guest's placeholder is replaced by the host document before Ready.
         var request = MatchDocument.Request(options, inputs.Map, commandsOnly: _networkMode != 1);
-        var prepared = _game.Prepare(inputs, request).Require();
+        var prepared = _game.Prepare(inputs, SkirmishRules(inputs, request)).Require();
+        if (_networkMode != 1)
+            options = options with { Seats = options.Seats.Select((s, i) =>
+                s with { Controller = MatchDocument.Controller(prepared.Recipe.Seats[i]) }).ToArray() };
         return new(options, prepared.Recipe);
     }
 
@@ -109,7 +117,7 @@ public partial class Sandbox
     private PreparedMatch? Standby(MatchSetupOptions options)
     {
         if (!_networkInputs.TryGetValue((options.Map, options.Mode), out var inputs)) return null;
-        return _game.Prepare(inputs, MatchDocument.Request(options, inputs.Map, standby: true)).Value;
+        return _game.Prepare(inputs, SkirmishRules(inputs, MatchDocument.Request(options, inputs.Map, standby: true))).Value;
     }
 
     private sealed class HostBots(PreparedMatch match, PreparedMatch? standby)
@@ -161,7 +169,7 @@ public partial class Sandbox
             var options = current.WithPlayerChoice(player, choice, inputs.Map, _game.Lobby);
             if (options == null) return null;
             // Recompute AI objectives and seat assignments on the network owner with preloaded inputs.
-            var result = _game.Prepare(inputs, MatchDocument.Request(options, inputs.Map));
+            var result = _game.Prepare(inputs, SkirmishRules(inputs, MatchDocument.Request(options, inputs.Map)));
             return result.Value is { } match ? new MatchDocument(options, match.Recipe).Write() : null;
         }
         if (_matchSetup is { } setup)

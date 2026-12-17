@@ -1,10 +1,18 @@
+using System.Text.Json.Serialization;
+
 namespace OpenWarfareRTS.Core;
 
 internal sealed class FlightState
 {
     internal FlightPhase Phase;
     internal int Heading, Speed;
-    internal FlightSnapshot Snapshot(bool airborne) => new(Phase, Base, Slot, airborne);
+    internal DeliveryFlight? Delivery;
+    internal bool LowerFlight;
+    internal int Descent;
+    internal FlightSnapshot Snapshot(bool airborne) => new(Phase, Delivery?.Terminal ?? Base, Slot, airborne)
+    {
+        DeliveryTick = Delivery?.Time, LowerFlight = LowerFlight, Descent = Descent
+    };
     internal EntityId Base;
     internal int Slot = -1;
     internal bool ReturnRequested, LandRequested, MovementRequested;
@@ -27,9 +35,22 @@ internal sealed class FlightState
         w.Write(BoardingRevision);
         w.Write(WorkTarget.Value); w.Write(WorkStart);
         w.Write(WorkAnchor.X); w.Write(WorkAnchor.Y); w.Write(WorkAnchor.Elevation);
+        if (LowerFlight || Descent != 0) { w.Write(-44); w.Write(LowerFlight); w.Write(Descent); }
+        if (Delivery != null) { w.Write(-43); Delivery.Write(w); }
         if (ServiceResume is { } point)
         { w.Write(-42); w.Write(point.X); w.Write(point.Y); w.Write(point.Elevation); }
     }
 }
 
-public readonly record struct FlightSnapshot(FlightPhase Phase, EntityId Airbase, int Slot, bool Airborne = false);
+public readonly record struct FlightSnapshot(FlightPhase Phase, EntityId Airbase, int Slot, bool Airborne = false)
+{
+    /// <summary>Negative on approach, zero at handoff, positive on departure. Airbase identifies the visible terminal.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int? DeliveryTick { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LowerFlight { get; init; }
+    /// <summary>Requested clearance reduction in world units, independent of terrain avoidance.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Descent { get; init; }
+}

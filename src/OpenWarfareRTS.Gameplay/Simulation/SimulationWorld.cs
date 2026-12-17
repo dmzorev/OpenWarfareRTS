@@ -103,7 +103,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             throw new ArgumentException("A registered grid pathfinder requires a navigation grid.", nameof(navigationGrid));
         if (mechanics.SpatialMovement && navigationGrid is not null)
             throw new ArgumentException("Spatial movement requires a world without a navigation grid.", nameof(navigationGrid));
-        _economy = new(players, StorageGate, IsConstructing);
+        _economy = new(players, StorageGate, IsConstructing, mechanics.Buildings);
         bool hasFog = mechanics.FogCellSize.HasValue && mechanics.FogMode != OpenWarfareRTS.Core.Visibility.FogMode.Visible;
         bool hasSensors = _types.Any(t => t.Sensors is not null);
         if (hasFog || hasSensors)
@@ -151,6 +151,10 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
             handlers, mechanics.Stances, _capture, _transport, _construction);
         _orderCommands = new(_orders, this);
         _combatTargetRule = mechanics.CombatTargeting?.Create();
+        if (mechanics.Victory is { } victory && victory.Matches.Length != _types.Length)
+            throw new ArgumentException("Victory setup does not match the unit catalog.", nameof(mechanics));
+        Match = mechanics.Victory?.Initial;
+        if (mechanics.Victory is { Legacy: false }) _totals = new PlayerStatistics[9];
         _endOfTick = mechanics.EndOfTick?.Create();
         if (_endOfTick != null)
         {
@@ -203,6 +207,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         }
         catch { _failed = true; throw; }
     }
+
+    internal void RequirePublishableFrame() => RequireCompletedBoundary();
 
     protected override void PrepareStep()
     {
@@ -268,6 +274,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         if (_transformations.Count != 0) ApplyTransformationFacings();
         RunPhase(GameplayPhase.EndOfTick);
         SynchronizeVisibility(cancellationToken);
+        if (_mechanics.Victory is { } victory) ResolveVictory(victory, cancellationToken);
     }
 
     private void RunPhase(GameplayPhase phase)
@@ -294,11 +301,16 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         return false;
     }
 
+    /// <summary>Check the shape of a recorded command before accepting a saved session.</summary>
+    public void ValidateRecordedCommand(WorldCommand command) => ValidateCommand(command);
+
     protected override void ValidateCommand(WorldCommand command)
     {
         const string batchArgument = "commands";
         if (!Enum.IsDefined(command.Kind))
             throw new ArgumentException("Commands must have a known kind.", batchArgument);
+        if (command.Kind == CommandKind.Surrender && !command.IsValidSurrender())
+            throw new ArgumentException("Only a player may surrender their own seat.", batchArgument);
         if (command.Kind == CommandKind.Custom && !command.IsValidCustomAction())
             throw new ArgumentException("Invalid custom action.", batchArgument);
         if (!command.HasValidContactTarget())
@@ -486,6 +498,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 { writer.Write(id.Value); writer.Write(state.Position.X); writer.Write(state.Position.Y); writer.Write(state.Position.Elevation); writer.Write(state.StoppedAt); }
             }
             WriteTeams(writer);
+            if (_mechanics.Victory is { } victory) WriteVictory(writer, victory);
             WriteMechanics(writer);
             WriteBridges(writer);
             WriteTransit(writer);
@@ -553,11 +566,12 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 _groundMovement.WriteGroupState(writer, _navigation, _entityHandles.AsSpan(0, Count));
             }
         }
-        return new(Tick, Count, Convert.ToHexString(SHA256.HashData(stream.GetBuffer().AsSpan(0, (int)stream.Length))));
+        return new(Tick, Count, Convert.ToHexString(SHA256.HashData(stream.GetBuffer().AsSpan(0, (int)stream.Length)))) { Outcome = Match?.Outcome, Statistics = Match?.Statistics };
     }
 
     protected override void ApplyCommand(WorldCommand command)
     {
+        if ((_totals != null || command.Kind == CommandKind.Surrender) && !ApplyParticipation(command)) return;
         if (!CommandTargetVisible(command))
         {
             EmitEvent(new(Tick, WorldEventKind.CommandDenied, command.Entity, Owner: command.Issuer));
@@ -692,7 +706,12 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         _journeys.Remove(id.Value);
         _reconCooldowns.Remove(id);
         RemoveAmmo(id);
-        if (IsAircraft(actor)) ReleaseAirAssignment(id, actor.Get<FlightState>(), true);
+        if (IsAircraft(actor))
+        {
+            var flight = actor.Get<FlightState>();
+            if (flight.Delivery is { Time: <= 0 } delivery) _production.LoseDelivery(delivery, id);
+            ReleaseAirAssignment(id, flight, true);
+        }
         if (_airbases.Contains(id)) DetachAirbase(id);
         _aircraft.Remove(id); _flightOrder = null; _airbases.Remove(id);
         if (!replacing) CancelTransformation(id);

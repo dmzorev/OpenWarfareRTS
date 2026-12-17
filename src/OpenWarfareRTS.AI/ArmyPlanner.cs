@@ -4,7 +4,7 @@ using OpenWarfareRTS.Core.Presentation;
 
 namespace OpenWarfareRTS.AI;
 
-internal sealed class ArmyPlanner(SkirmishAiProfile profile, WorldPosition rally, WorldPosition objective,
+internal sealed partial class ArmyPlanner(SkirmishAiProfile profile, WorldPosition rally, WorldPosition objective,
     (WorldPosition Rally, WorldPosition Objective)? navalRoute)
 {
     private sealed class Slot(AiSergeantRule rule, int number)

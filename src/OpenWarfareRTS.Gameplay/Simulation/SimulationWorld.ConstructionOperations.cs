@@ -112,5 +112,10 @@ public sealed partial class SimulationWorld
         foreach (var queue in TypeOf(entity).TaskQueues) ClearExit(entity, ProductionExit(entity, queue.Exit));
     }
 
-    void IConstructionWorld.Emit(WorldEvent value) => EmitEvent(value);
+    void IConstructionWorld.Emit(WorldEvent value)
+    {
+        // Upgrades also publish ConstructionCompleted but do not add a new building.
+        if (_totals != null && value.Kind == WorldEventKind.ConstructionCompleted) CountMatchEvent(value);
+        EmitEvent(value);
+    }
 }

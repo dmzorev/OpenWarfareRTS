@@ -20,6 +20,56 @@ internal static partial class GameModuleChecks
         public void Dispose() => closed();
     }
 
+    private sealed class Redirect(Func<UnitAction> resolve) : IInputMode
+    {
+        public TargetChoice Preview(TargetContext context) => context.DefaultTarget;
+        public InputResult Confirm(TargetContext context, TargetChoice choice) => new(resolve(), Continue: true);
+    }
+
+    private static void ReturnedAction()
+    {
+        UnitAction result = default;
+        var match = ActionMatch(ActionGame(extra: r =>
+        {
+            r.AddInputMode(new("pick", "Pick", null, "", ""), "Signal@east",
+                UnitActionTarget.Entity, () => new Redirect(() => result));
+            r.AddContextOrder("pick.context", _ => result);
+            r.AddHotkey("pick.key", _ => result);
+        }));
+        using var world = match.CreateWorld();
+        var type = match.Placement.InitialActors.Single().Type;
+        var foreign = world.AddInitialUnit(type, new(2048, 4096), 2);
+        var other = world.AddInitialUnit(type, new(4096, 4096), 1);
+        var frames = new FrameExchange();
+        frames.TryPublish(world);
+        using var frame = frames.AcquireLatest(1)!;
+        var own = frame.Poses[0];
+        var id = own.Id;
+        var hit = new TargetHit(Entity: id);
+        using var input = new ActionInput(match);
+        var button = match.Actions.ForType(own.UnitType).Single(c => c.Binding.Id == "pick");
+        void CheckAction(UnitAction action, bool accepted)
+        {
+            result = action;
+            var key = input.ResolveShortcut(frame, 1, [id], "pick.key", default, hit);
+            var context = input.ResolveContextOrder(frame, 1, [id], hit)?.Command;
+            input.Begin(1, button, new([id]));
+            var mode = input.Confirm(frame, 1, hit);
+            NavigationChecks.Check(input.Active && mode.HasValue == accepted && key == mode && context == mode,
+                "Returned action validated inconsistently.");
+            input.Cancel();
+        }
+        var move = new UnitAction(UnitActionKind.Move, new([id]), own.Current);
+        CheckAction(move, true);
+        CheckAction(move with { Recipients = new([other]) }, true);
+        CheckAction(move with { Recipients = new([id, foreign]) }, false);
+        CheckAction(move with { Position = new(-1, 0) }, false);
+        CheckAction(new(UnitActionKind.Follow, new([id]), Target: new(999)), false);
+        CheckAction(new(UnitActionKind.Custom, new([id]), Action: "missing"), false);
+        CheckAction(new(UnitActionKind.Custom, new([id]), Action: "charge", Queued: true), false);
+        CheckAction(move with { Recipients = new([new(999)]) }, false);
+    }
+
     private static void InputModes()
     {
         int closed = 0;

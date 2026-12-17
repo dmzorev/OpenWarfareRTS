@@ -10,10 +10,11 @@
 
 ## Устройство и ближайшие работы
 
-[Архитектура](architecture.md) описывает действующие границы и потоки данных. [Ближайшие работы](plan.md) ведут к профильным планам навигации и Godot. У каждой работы в общем плане указан проверяемый результат.
+[Архитектура](architecture.md) описывает действующие границы и потоки данных. [Ближайшие работы](plan.md) объединяют подготовку SDK 1.0, навигацию и интеграцию Godot. У каждой работы в общем плане указан проверяемый результат.
 
 | Тема | Контракты и состояние |
 | --- | --- |
+| Подготовка 1.0 | [Срез после этапа 15](research/release-1.0/status-after-15.md) · [Проверки этапа 15](verification/after-stage-15.md) · [Внешние модули и повторы](verification/stage-16.md) · [Исход партии](verification/stage-17.md) · [Сдача и реванш](verification/stage-18.md) · [Сохранения](verification/stage-19.md) · [Фракции](verification/stage-20.md) · [План с этапа 16](research/release-1.0/roadmap.md) · [Регистрация расширений](../src/OpenWarfareRTS.Game/README.md) |
 | Симуляция | [Тик и команды](decisions/002-simulation.md) · [Core и Gameplay](decisions/023-core-and-gameplay.md) · [ECS](decisions/019-ecs-integration.md) |
 | Правила игры | [Приказы](decisions/010-orders-and-controls.md) · [Бой](decisions/011-weapons-and-projectiles.md) · [Способности и производство](decisions/013-actions-and-production.md) · [Экономика](decisions/020-players-economy-capture.md) |
 | Навигация | [Граница модуля](decisions/057-navigation-module.md) · [Состояние и план](research/navigation-layers/roadmap.md) · [Геометрия](decisions/012-buildings-and-geometry.md) · [Мосты и транзит](decisions/056-tunnels-and-portals.md) · [Исследование и проект локомоторов](research/locomotors/README.md) |

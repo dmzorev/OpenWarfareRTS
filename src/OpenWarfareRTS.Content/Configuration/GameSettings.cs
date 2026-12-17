@@ -64,6 +64,15 @@ public sealed record GameSettings(SimulationSettings Simulation, MatchSettings M
                 throw definitions.All["Match"].Error("Match", $"Default '{defaultPath}' must be present in its choice list.");
         }
         var lobby = result.Lobby;
+        foreach (var faction in lobby.Factions)
+        {
+            if (faction.Id == LobbySettings.RandomFaction ||
+                faction.StartingSets.Concat(faction.AiProfiles).Any(p => string.IsNullOrWhiteSpace(p.Key) || string.IsNullOrWhiteSpace(p.Value)))
+                throw definitions.All["Lobby"].Error("Lobby.Factions", "Reserve 'random' for selection and use non-empty set/profile mappings.");
+            foreach (var path in faction.StartingSets.Values)
+                try { ContentFiles.Normalize(path); }
+                catch (ArgumentException error) { throw definitions.All["Lobby"].Error("Lobby.Factions.StartingSets", error.Message); }
+        }
         if (lobby.Factions.Length > 32 || lobby.Factions.DistinctBy(f => f.Id).Count() != lobby.Factions.Length ||
             (lobby.Factions.Length == 0 ? lobby.DefaultFaction != null : !lobby.Factions.Any(f => f.Id == lobby.DefaultFaction)))
             throw definitions.All["Lobby"].Error("Lobby.Factions", "Expected unique factions (up to 32) and a known DefaultFaction.");

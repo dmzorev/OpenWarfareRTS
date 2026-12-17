@@ -20,6 +20,93 @@ internal static class AviationChecks
     private static void Step(SimulationWorld w, int ticks) { for (int i = 0; i < ticks; i++) w.Step(); }
     public static void Run(Action<string, Action> test)
     {
+        test("Aviation: altitude change reverses while moving and survives a snapshot", () =>
+        {
+            var action = new AbilityDefinition("altitude", "", Kind: AbilityKind.ChangeAltitude) { LowerAltitude = 1200 };
+            NavigationChecks.Reject<ArgumentException>(() => new UnitDefinition("ground", 10, abilities: [action]));
+            NavigationChecks.Reject<ArgumentException>(() => new UnitDefinition("low", 10, flight: new(cruiseAltitude: 1200), abilities: [action]));
+            SimulationWorld Create()
+            {
+                var sim = new SimulationWorld([new("ship", 200, flight: new(cruiseAltitude: 4200, verticalSpeed: 20),
+                    abilities: [action])], 65536, 65536);
+                sim.AddInitialUnit(0, new(16000, 48000, 4200), 1);
+                return sim;
+            }
+            using var world = Create();
+            var id = new EntityId(1);
+            WorldCommand Toggle(int tick) => new(tick, 0, tick + 1, CommandKind.UseAbility, id, Action: "altitude");
+            world.Step([new(1, 0, 1, CommandKind.Move, id, new(16000, 6000)), Toggle(1)]);
+            Step(world, 74);
+            var half = Pose(world, id);
+            NavigationChecks.Check(half.Current.Y < 48000 && half.Current.Elevation == 2700 && half.Flight is { LowerFlight: true, Descent: 1500 },
+                "Descent must preserve horizontal movement.");
+            using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
+            foreach (var sim in new[] { world, restored })
+            {
+                sim.Step([Toggle(76)]);
+                NavigationChecks.Check(Pose(sim, id).Current.Elevation == 2720, "Mid-flight reversal jumped.");
+                Step(sim, 74);
+                NavigationChecks.Check(Pose(sim, id).Current.Elevation == 4200 && Pose(sim, id).Flight.Descent == 0, "Return to cruise failed.");
+                sim.Step([Toggle(151)]);
+                Step(sim, 159);
+                NavigationChecks.Check(Pose(sim, id).Current.Elevation == 1200 && Pose(sim, id).Flight.Airborne, "Lower level must hold in hover.");
+            }
+            NavigationChecks.Check(world.Report().StateHash == restored.Report().StateHash, "Restored flight diverged.");
+        });
+        test("Aviation: orbital cruise blocks air attacks and only a completed descent enables ground fire", () =>
+        {
+            var action = new AbilityDefinition("altitude", "", Kind: AbilityKind.ChangeAltitude)
+                { LowerAltitude = 1200, OrbitalCruise = true };
+            var shipType = new UnitDefinition("corvette", 1000, ["idle", "move", "fire"],
+                flight: new(cruiseAltitude: 3200, verticalSpeed: 100), abilities: [action],
+                weapons: [new("main", new(8192, 8192, 10, 4, windupTicks: 1))]);
+            // Both levels are in reach. Range alone must never protect the ship in this test.
+            var aa = new WeaponDefinition(8192, 8192, 10, 4, windupTicks: 1, targets: new(["air"]));
+            var defender = new UnitDefinition("defender", 1000, ["idle", "move", "fire"], movable: false,
+                weapons: [new("main", aa)]);
+            SimulationWorld Create()
+            {
+                var sim = new SimulationWorld([shipType, defender], 32768, 32768);
+                sim.AddInitialUnit(0, new(16000, 16000, 3200), 1);
+                sim.AddInitialUnit(1, new(16000, 13000), 2);
+                return sim;
+            }
+            var ship = new EntityId(1);
+            var ground = new EntityId(2);
+            WorldCommand Change(int tick) => new(tick, 1, tick, CommandKind.UseAbility, ship, Action: "altitude");
+            WorldCommand Attack(int tick) => new(tick, 1, tick, CommandKind.AttackTarget, ship, TargetEntity: ground);
+            using var world = Create();
+            world.Step([Attack(1), new(1, 2, 1, CommandKind.AttackTarget, ground, TargetEntity: ship)]);
+            Step(world, 19);
+            NavigationChecks.Check(Pose(world, ship).Health == 1000 && Pose(world, ground).Health == 1000 &&
+                Pose(world, ship).Order.Phase == OrderPhase.Idle && Pose(world, ground).Order.Phase == OrderPhase.Idle,
+                "Orbital attacks were accepted.");
+            world.Step([Change(21)]);
+            Step(world, 18);
+            NavigationChecks.Check(Pose(world, ship).Health < 1000 && Pose(world, ground).Health == 1000, "Unsafe descent or premature return fire.");
+            world.Step();
+            world.Step([Attack(41)]);
+            Step(world, 8);
+            int after = Pose(world, ground).Health;
+            NavigationChecks.Check(after < 1000, "Ground fire was disabled at the lower level.");
+            world.Step([Change(50)]);
+            Step(world, 6);
+            using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), Create);
+            foreach (var sim in new[] { world, restored })
+            {
+                Step(sim, 13);
+                int health = Pose(sim, ship).Health;
+                Step(sim, 25);
+                NavigationChecks.Check(Pose(sim, ship).Flight.Descent == 0 && Pose(sim, ship).Health == health &&
+                    Pose(sim, ship).Order.Phase == OrderPhase.Idle && Pose(sim, ground).Health == after,
+                    "Combat continued after the return to orbit.");
+            }
+            NavigationChecks.Check(restored.Report().StateHash == world.Report().StateHash, "Restored orbital battle diverged.");
+            var track = new OpenWarfareRTS.Core.Visibility.ContactKnowledge(1, default, 0, 0, 0,
+                OpenWarfareRTS.Core.Visibility.ContactClass.Orbital) { Team = 1 };
+            NavigationChecks.Check(!aa.CanAttackContact(track) && !aa.MatchesContactType(shipType, track.Orbital),
+                "Known orbital contacts must not attract AA.");
+        });
         test("Aviation: strike aircraft alternate wing stores, strafe and regain cruise height", () =>
         {
             NavigationChecks.Reject<ArgumentException>(() => new FlightDefinition(attackAltitude: 800));

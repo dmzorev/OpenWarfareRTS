@@ -1,6 +1,7 @@
 version: 1
 id: supply
 credits: 5000
+headquarters: supply-center
 units:
   - { type: supply-center, offset: [0, 0] }
   - { type: construction-engineer, offset: [3584, 3072] }

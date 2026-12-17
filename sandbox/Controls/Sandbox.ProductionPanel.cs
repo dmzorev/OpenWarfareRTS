@@ -47,6 +47,8 @@ public partial class Sandbox
             _quick!.ClearProduction(rebuild: false);
     }
 
+    private ProductionAccess _productionAccess;
+
     private bool OffersProduct(EntityId id, ProductionDefinition recipe)
     {
         return _selectionPoses.TryGetValue(id, out var actor) &&
@@ -56,6 +58,9 @@ public partial class Sandbox
     private string FactionProduct(string unit)
     {
         uint owner = CommandOwner;
+        var seats = (_localMatch?.Recipe ?? _networkDocument?.Recipe)?.Seats;
+        if (seats?.FirstOrDefault(s => s.PlayerId == owner) is { } seat)
+            return _manifest.Settings.Lobby.Product(seat.Faction?.Id, unit);
         return _configuredOptions is { } options && owner > 0 && owner <= options.Seats.Length
             ? _manifest.Settings.Lobby.Product(options.Seats[owner - 1].FactionId, unit) : unit;
     }
@@ -154,6 +159,8 @@ public partial class Sandbox
             var (binding, recipe, button) = card;
             string unit = FactionProduct(recipe.Unit);
             var target = _catalog!.Units.First(u => u.Id == unit);
+            string label = Loc.Text(unit != recipe.Unit && target.Footprint == null
+                ? _catalog.Presentations[_catalog.Units.IndexOf(target)].Name : binding.Label);
             var build = recipe.Override ?? target.Build!;
             bool ready = ReadyProduct(recipe) is not null;
             string key = Hotkeys.Label(ProductionShortcut(card));
@@ -161,11 +168,16 @@ public partial class Sandbox
             string hotkey = key.Length == 0 ? "" : $" [{key}]";
             string status = ready ? " ✓" : "";
             string work = Loc.Format("orders.duration", build.Ticks / (double)rate);
-            button.Text = _terminal is not null ? $"{Loc.Text(binding.Label)}{status}\n{build.Cost:N0}" : $"{Loc.Text(binding.Label)}{hotkey}{status} · {work}";
-            button.TooltipText = Loc.Format("orders.production-cost", Loc.Text(binding.Label), hotkey, build.Cost, work) + (recipe.OnSite
+            button.Text = _terminal is not null ? $"{label}{status}\n{build.Cost:N0}" : $"{label}{hotkey}{status} · {work}";
+            button.TooltipText = Loc.Format("orders.production-cost", label, hotkey, build.Cost, work) + (recipe.OnSite
                 ? Loc.Text("orders.place-help")
                 : Loc.Text("orders.production-help"));
             button.Disabled = !ids.Any(id => OffersProduct(id, recipe));
+            if (_productionAccess.MissingBuilding(_catalog.Units.IndexOf(target)) is { } building)
+            {
+                button.Disabled = true;
+                button.TooltipText += (Loc.English ? "\nRequires " : "\nНужно здание ") + Loc.Text(_catalog.Presentations[building].Name);
+            }
             bool armed = _sitePlacement?.Action == recipe.Id ||
                 _productionPlacement is { } task && ids.Contains(task.Producer) &&
                 ProductionCard.Key(_catalog.Units[_selectionPoses[task.Producer].UnitType].Products[task.Product]) == ProductionCard.Key(recipe);

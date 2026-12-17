@@ -10,12 +10,12 @@ internal sealed partial class SensorState
         LiveObservationFields Fields, int[] Counters, string? RequiredEquipment, ConditionRequirement? Condition);
     internal sealed record Recipe(int[] Signatures, ConcealmentRule[] Concealments, Detector[] Detectors);
     internal readonly record struct Grant(long Token, long ExpiresAt, int Signature, bool Suppress, Concealment? Concealment);
-    internal readonly record struct Observation(SensorDisplay Display, LiveObservationFields Fields);
+    internal readonly record struct Observation(SensorDisplay Display, LiveObservationFields Fields, bool Radar);
     internal readonly record struct Key(int Player, EntityId Entity);
 
     internal readonly Dictionary<string, int> Names;
     internal readonly Recipe[] Recipes;
-    internal readonly int Optical, Visual, RadarAir;
+    internal readonly int Optical, Visual, RadarAir, BonusRadar;
     internal readonly IReadOnlyList<uint> Players;
     internal readonly Dictionary<EntityId, List<Grant>> Grants = [];
     internal readonly MotionIndex Index = new(0);
@@ -51,6 +51,8 @@ internal sealed partial class SensorState
         Names = names.Select((name, id) => (name, id)).ToDictionary(p => p.name, p => p.id, StringComparer.Ordinal);
         Optical = Names[SensorDefinition.Optical];
         Visual = Names[SensorDefinition.Visual];
+        BonusRadar = types.Any(t => t.Weapons.Any(m => m.Weapon.Bonuses.Any(b => b.RadarTracked.HasValue)))
+            ? Names.GetValueOrDefault("radar", -1) : -1;
         RadarAir = Names.GetValueOrDefault("radar.air", -1);
         Recipes = types.Select(type => type.Sensors is not { } s
             ? new Recipe([Visual], [], [])
@@ -117,6 +119,7 @@ internal sealed partial class SensorState
             writer.Write(value.ObservedTick);
             writer.Write(value.IdentifiedTick);
             writer.Write((byte)value.Class);
+            if (BonusRadar >= 0) writer.Write(Current[key].Radar);
             if (value.Team is uint team) { writer.Write(-80); writer.Write(team); }
         }
         if (Buildings.Count > 0)

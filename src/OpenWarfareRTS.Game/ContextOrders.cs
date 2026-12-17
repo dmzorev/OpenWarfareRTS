@@ -143,7 +143,7 @@ public sealed partial class ActionInput
         ReadOnlySpan<EntityId> selection, TargetHit hit, InputModifiers modifiers = InputModifiers.None)
     {
         var rules = match.Actions.Registry.ContextOrders;
-        if (rules.Count == 0 || selection.IsEmpty || !Prepare(frame, player, selection, ref hit) || hit == default)
+        if (rules.Count == 0 || selection.IsEmpty || hit == default || !Prepare(frame, player, selection, ref hit) || hit == default)
             return null;
         var context = new OrderContext(frame, match.Placement.Map, player, selection, hit, modifiers, _indices);
         foreach (var rule in rules)
@@ -192,16 +192,21 @@ public sealed partial class ActionInput
 
     private WorldCommand? ResolveCommand(Shortcut rule, OrderContext context)
     {
-        var poses = context.Frame.Poses;
-        if (rule.Resolve(context) is not { } action || action.Recipients == null ||
-            !TargetContext.Contains(context.Map, action.Position) ||
+        return rule.Resolve(context) is { } action ? ResolveCommand(action, context.Frame, context.Player) : null;
+    }
+
+    // Local tools may redirect a command to another controlled actor (e.g. picking a truck for a mine).
+    private WorldCommand? ResolveCommand(UnitAction action, FrameExchange.FrameLease frame, uint player)
+    {
+        var poses = frame.Poses;
+        if (action.Recipients == null || !TargetContext.Contains(match.Placement.Map, action.Position) ||
             action.Target != default && _indices.Find(poses, action.Target) < 0) return null;
         foreach (var id in action.Recipients.Ids)
         {
             int index = _indices.Find(poses, id);
             if (index < 0) return null;
             ref readonly var pose = ref poses[index];
-            if (pose.Presentation.Owner != context.Player) return null;
+            if (pose.Presentation.Owner != player) return null;
             if (action.Kind == UnitActionKind.Custom && !match.Actions.Accepts(action, pose)) return null;
         }
         return SimulationSession.ToCommand(action);

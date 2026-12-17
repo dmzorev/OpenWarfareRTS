@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using DeclarativeContent;
+using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Core.Combat;
 using OpenWarfareRTS.Core.Visibility;
 
@@ -37,13 +38,14 @@ public sealed class WeaponCatalog
                 o.TrajectoryHeight, o.Homing, o.ScatterRadius, o.LaunchFan, o.MinRange, o.ConsumesSource, o.Versus,
                 o.Interceptable?.Compile(armor, node, id), o.TrackRadar,
                 o.RequiredTerrain is { } terrain ? (locomotion ?? throw new ArgumentException("RequiredTerrain needs a terrain catalog.")).TerrainIndex(terrain) : null,
-                o.VerticalLaunchTicks, o.SeeksOnTerrain, o.BowLaunch, o.StrafeLength)); }
+                o.VerticalLaunchTicks, o.SeeksOnTerrain, o.BowLaunch, o.StrafeLength, o.Bonuses.Select(b => b.Value.Compile(b.Key)))); }
             catch (ArgumentException error) { throw node.Error(id + ".Weapon", error.Message); }
         }
         return new(weapons);
     }
     private sealed class WeaponOptions
     {
+        public Dictionary<string, BonusOptions> Bonuses { get; set; } = new();
         public string[] Targets { get; set; } = ["ground"];
         public string[] ExcludedTargets { get; set; } = [];
         public bool? SpatialTrajectory { get; set; }
@@ -79,6 +81,28 @@ public sealed class WeaponCatalog
         public int PassengerDamage { get; set; }
         public bool PassengerDamageSpill { get; set; }
         public Dictionary<string, int> Versus { get; set; } = new();
+    }
+
+    private sealed class BonusOptions
+    {
+        public string[]? Targets { get; set; }
+        public bool? RadarTracked { get; set; }
+        public bool? SourceJammed { get; set; }
+        public bool? TargetJammed { get; set; }
+        public bool? SourceMoving { get; set; }
+        public bool? TargetMoving { get; set; }
+        public string[]? SourceRequiresCondition { get; set; }
+        public string[]? TargetRequiresCondition { get; set; }
+        public int RangePercent { get; set; } = 100;
+        public int ScatterPercent { get; set; } = 100;
+        public int DamagePercent { get; set; } = 100;
+        public int ReloadPercent { get; set; } = 100;
+
+        public WeaponBonus Compile(string id) => new(id, Targets == null ? null : new(Targets),
+            RadarTracked, SourceJammed, TargetJammed, SourceMoving, TargetMoving,
+            SourceRequiresCondition == null ? null : new ConditionRequirement(SourceRequiresCondition),
+            TargetRequiresCondition == null ? null : new ConditionRequirement(TargetRequiresCondition),
+            RangePercent, ScatterPercent, DamagePercent, ReloadPercent);
     }
 
     private sealed class InterceptableOptions

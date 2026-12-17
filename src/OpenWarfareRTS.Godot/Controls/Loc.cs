@@ -15,6 +15,7 @@ internal static class Loc
     private static string _language = StandaloneHud;
     private static LocalizedText? _catalog;
     private static LocalizedText Catalog => _catalog ??= Load(StandaloneHud, null);
+    internal static bool English => _language == "en";
     internal static string Voice { get; private set; } = Tones;
 
     internal static string Text(string key) => ExpandKeys(Catalog.Text(key));

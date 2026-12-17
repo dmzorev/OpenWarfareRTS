@@ -8,7 +8,7 @@ namespace OpenWarfareRTS.AI;
 public readonly record struct BaseConstructionDecision(WorldCommand Command, int CreditCost = 0, int Queue = -1);
 
 /// <summary>One base plan. Returns a proposal while the host retains control of budgets and commands.</summary>
-public sealed class BaseConstructionPlanner
+public sealed partial class BaseConstructionPlanner
 {
     private const int SearchBudget = 256;
     private readonly uint _player;
@@ -129,6 +129,7 @@ public sealed class BaseConstructionPlanner
             if (_candidates is null || _searchKey != key)
             {
                 _candidates?.Dispose();
+                _candidateIndex = 0;
                 _searchKey = key;
                 _candidates = _strategy.Candidates(grid, _center, _types[recipe.ProductType]).GetEnumerator();
             }
@@ -145,6 +146,7 @@ public sealed class BaseConstructionPlanner
                     return fallback;
                 }
                 var candidate = _candidates.Current;
+                _candidateIndex++;
                 CandidatesChecked++;
                 if (candidate.QuarterTurns is < 0 or > 3 || !TerrainAllows(grid, recipe.ProductType, candidate)) continue;
                 var footprint = _types[recipe.ProductType].WithRotation(candidate.QuarterTurns).Footprint!;

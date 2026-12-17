@@ -63,6 +63,7 @@ public sealed class StarJournal : IDisposable
     }
     internal static void Apply(SimulationWorld world, RecordedTurn turn, CancellationToken cancellationToken)
     {
+        if (world.IsFinished) throw new InvalidDataException("Journal advances beyond the match outcome.");
         world.Step(turn.Commands, cancellationToken);
         string hash = world.Report().StateHash;
         if (hash != turn.Hash) throw new DesyncException(turn.Tick, hash, turn.Hash);

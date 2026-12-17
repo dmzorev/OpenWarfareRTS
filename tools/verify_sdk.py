@@ -7,7 +7,7 @@ import tempfile
 from xml.sax.saxutils import quoteattr
 
 root = Path(__file__).resolve().parents[1]
-version = '0.1.0-preview.15'
+version = '0.1.0-preview.20'
 feed = root / 'artifacts' / 'packages'
 projects = ['libs/DeclarativeContent'] + ['src/OpenWarfareRTS.' + module for module in
     ('Core', 'Navigation', 'Gameplay', 'AI', 'Content', 'Game', 'Network', 'Game.Network', 'Godot')]

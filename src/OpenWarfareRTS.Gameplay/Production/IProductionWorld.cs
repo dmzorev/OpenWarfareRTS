@@ -21,6 +21,7 @@ internal interface IProductionWorld
     bool TryPlaceBuilding(int type, WorldPosition position, uint owner, int quarterTurns, out EntityId created);
     EntityId SpawnUnit(Entity producer, int type, WorldPosition position);
     bool TryProduceAircraft(Entity producer, int type, out EntityId created);
+    void DispatchAircraft(EntityId terminal, int queue, long order, int carrier, int duration);
     void PlayExitAnimation(EntityId actor, int animation, int duration);
     void IssueRallyOrder(EntityId actor, WorldPosition point, EntityId target);
     void Emit(WorldEvent value);

@@ -42,6 +42,10 @@ public sealed record MatchRequest
     }
 
     public required ulong Seed { get; init; }
+    /// <summary>Select LastHeadquarters for a lobby with a single headquarters type and no manifest victory condition.</summary>
+    public string? Headquarters { get; init; }
+    public bool HasOpponents => Seats.Where(s => s.StartId != null)
+        .Select(s => s.Team == 0 ? (int)s.PlayerId : -(int)s.Team).Distinct().Skip(1).Any();
     public required IReadOnlyList<Seat> Seats { get; init; }
     public int? TickRate { get; init; }
     public int? SpeedPerTick { get; init; }

@@ -138,6 +138,13 @@ internal static partial class GameModuleChecks
         {
             recipients = new(ids.Take(size));
             for (int i = 0; i < 10; i++) input.ResolveContextOrder(frame, 1, recipients.Ids, hit);
+            long emptyStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            long emptyBefore = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++)
+                NavigationChecks.Check(input.ResolveContextOrder(frame, 1, recipients.Ids, default) == null, "Empty click issued a command.");
+            long emptyBytes = GC.GetAllocatedBytesForCurrentThread() - emptyBefore;
+            double emptyMs = System.Diagnostics.Stopwatch.GetElapsedTime(emptyStart).TotalMilliseconds;
+            Console.WriteLine($"OPENRTS_CONTEXT_EMPTY: selected={size} calls=100 ms={emptyMs:F3} allocated={emptyBytes}");
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 100; i++)

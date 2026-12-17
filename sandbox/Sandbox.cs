@@ -427,8 +427,52 @@ public partial class Sandbox : Node3D
         }, speedPerTick: _manifest.Settings.Simulation.SpeedPerTick, workers: workers,
             tickRate: _manifest.Settings.Simulation.TickRate);
 
-    private void StartSession()
+    private static (string? Settings, string? Journal)? _afterMatch;
+    private MatchResults? _results;
+    private MatchProgress? _progress;
+    private bool _localPlayback;
+
+    private void ReturnToMenu() => GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene);
+
+    private void Rematch()
     {
+        if (_session?.Network is { } network)
+        {
+            _afterMatch = (network.IsHost ? network.LobbySettings : null, null);
+            ReturnToMenu();
+            return;
+        }
+        _paused = false;
+        StartSession();
+    }
+
+    private void WatchJournal()
+    {
+        if (_session!.Network is { } network)
+        {
+            _afterMatch = (null, network.JournalPath);
+            ReturnToMenu();
+        }
+        else
+        {
+            _paused = false;
+            StartSession(_session.RecordCompletedMatch());
+        }
+    }
+
+    private void Surrender(uint player)
+    {
+        try { _session!.Submit(WorldCommand.Surrender(), player); }
+        catch (InvalidOperationException e) { _notice = e.Message; }
+    }
+
+    private LocalSaveControls? _saves;
+
+    private void StartSession(SessionRecording<WorldCommand>? playback = null, LocalMatchSession? restored = null)
+    {
+        _localPlayback = playback != null;
+        _results?.Reset();
+        _progress = null;
         _session?.Dispose();
         _session = null;
         if (_networkMode == 0) { _eventLog?.Clear(); _mapPings?.Clear(); }
@@ -450,11 +494,20 @@ public partial class Sandbox : Node3D
         if (_networkMode != 0) { StartNetworkSession(); return; }
         if (!_recordPlaytest && _localMatch is { } local)
         {
-            var session = local.StartLocal(new(Workers: _workers, EndTick: _verifySimulation ? _ticks : null,
+            if (playback != null)
+            {
+                _session = new SandboxSession(new SimulationSession(() => local.CreateWorld(_workers), playback: playback,
+                    playbackSpeed: _playbackSpeed, maximumEventBacklog: Math.Max(65536, _count + 1024)));
+                _notice = Loc.Text("menu.replay-is-view-only");
+                return;
+            }
+            var session = restored ?? local.StartLocal(new(Workers: _workers, EndTick: _verifySimulation ? _ticks : null,
                 Realtime: !_verifySimulation || _pacedVerification, MaximumEventBacklog: Math.Max(65536, _count + 1024),
-                PlaybackSpeed: _verifySimulation ? 1 : _playbackSpeed, StartPaused: !_verifySimulation && (_paused || _matchSetup is not null)),
-                out var bots);
-            _opponent = bots.FirstOrDefault();
+                PlaybackSpeed: _verifySimulation ? 1 : _playbackSpeed, StartPaused: !_verifySimulation && (_paused || _matchSetup is not null)));
+            if (!_verifySimulation)
+                _saves ??= new(this, () => _session?.Local, loaded => StartSession(restored: loaded), Loc.English,
+                    _verifyMenu ? "user://verify-saves" : "user://saves");
+            _opponent = session.Bots.FirstOrDefault();
             _session = new SandboxSession(session);
             return;
         }
@@ -512,7 +565,7 @@ public partial class Sandbox : Node3D
             _pointer = pixel;
             UpdateRtsCursorVisibility();
         }
-        if (!_verifySimulation && !_verifyRamps && _matchChat?.Editing != true) PanCamera(delta, pixel);
+        if (!_verifySimulation && !_verifyRamps && _results?.Modal != true && _matchChat?.Editing != true) PanCamera(delta, pixel);
         if (_session is null || _view is null && _sprites is null || _verificationDone) return;
         try
         {
@@ -528,6 +581,19 @@ public partial class Sandbox : Node3D
             if (_session.Completion.IsFaulted) _session.Completion.GetAwaiter().GetResult();
             using var frame = _session.Frames.AcquireLatest(PlayerFog ? _fogViewer : 0);
             if (frame is null) return;
+            if (_saves != null) { _saves.English = Loc.English; _saves.Update(frame.Tick); }
+            _productionAccess = default;
+            foreach (var owner in frame.Players)
+                if (owner.Id == CommandOwner) { _productionAccess = owner.Production; break; }
+            _progress = frame.Match;
+            if (_progress != null && _startedFromSetup && (_progress.Outcome == null || completed || _session.Replay != null))
+            {
+                bool replay = _session.Replay != null;
+                _results ??= new(this, replay ? null : Surrender, replay ? null : Rematch,
+                    replay ? null : WatchJournal, ReturnToMenu, _networkMode != 0, Loc.English);
+                _results.Update(_progress, replay || _localPlayback ? 0 : _networkMode != 0 ? _networkPlayer : CommandOwner,
+                    frame.TickRate, _matchMenu?.Visible != true, Loc.English);
+            }
             VerifyNetworkFrame(frame);
             float alpha = completed ? 1 : _session.GetInterpolationAlpha(frame.Tick);
             _view?.Apply(frame.Poses, alpha);
@@ -735,7 +801,7 @@ public partial class Sandbox : Node3D
 
     public override void _UnhandledInput(InputEvent input)
     {
-        if (_verifySimulation || _session is null || _matchSetup is not null || _matchChat?.Editing == true) return;
+        if (_verifySimulation || _session is null || _matchSetup is not null || _matchChat?.Editing == true || _results?.Modal == true) return;
         try
         {
             if (input is InputEventKey { Pressed: true, Echo: false } key)

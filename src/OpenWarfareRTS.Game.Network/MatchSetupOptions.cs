@@ -112,7 +112,7 @@ public sealed record MatchSetupOptions(string Map, string Mode, int Fog, int Del
             case LobbyField.Team when choice.Value is >= 0 and <= GameDefinition.MaximumPlayers:
                 seats[row] = seat with { Team = (uint)choice.Value };
                 break;
-            case LobbyField.Faction when lobby.Factions.Any(f => f.Id == choice.FactionId):
+            case LobbyField.Faction when lobby.CanSelect(choice.FactionId):
                 seats[row] = seat with { FactionId = choice.FactionId };
                 break;
             case LobbyField.Start when choice.Value >= 0 && choice.Value < map.Slots.Count:
@@ -159,13 +159,15 @@ public sealed record MatchSetupOptions(string Map, string Mode, int Fog, int Del
         return Validate(options);
     }
 
-    public static MatchSetupOptions Validate(MatchSetupOptions options)
+    public static MatchSetupOptions Validate(MatchSetupOptions options) => Validate(options, localDuel: false);
+
+    internal static MatchSetupOptions Validate(MatchSetupOptions options, bool localDuel)
     {
         if (options.RadarStyle is { } style && !Enum.IsDefined(style) ||
             string.IsNullOrWhiteSpace(options.Map) || options.Mode is null ||
             (options.Mode.Length != 0 ? string.IsNullOrWhiteSpace(options.Mode) : !options.Local) || options.Fog is < 0 or > 2 ||
             options.Delay is < 1 or > 16 || (options.Local ? options.TickRate is < 1 or > 1000 : options.TickRate is not (15 or 25 or 40)) ||
-            options.Seats is null || !SupportsSeatCount(options.Seats.Length) ||
+            options.Seats is null || !SupportsSeatCount(options.Seats.Length) && !(localDuel && options.Local && options.Seats.Length == 2) ||
             options.Seats.Any(s => s is null || !Enum.IsDefined(s.Controller) || s.Start is < 0 or >= MapCompiler.MaximumSlots ||
                 s.Team > GameDefinition.MaximumPlayers || (s.Color == MatchSeat.RandomColor ? options.ColorSeed == 0 : s.Color is < 0 or > MatchSeat.ColorCount)) ||
             options.Seats[0].Controller != SlotController.Human || options.SpeedPerTick is < 1 or > 1024 || options.FogHoldTicks is < 0 or > 250)

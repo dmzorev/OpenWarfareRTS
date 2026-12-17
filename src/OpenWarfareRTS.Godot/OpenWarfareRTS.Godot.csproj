@@ -16,6 +16,7 @@
     <EmbeddedResource Include="Localization/**/*.yaml" WithCulture="false" LogicalName="localization/%(RecursiveDir)%(Filename)%(Extension)" />
     <None Include="OpenWarfareRTS.Godot.targets" Pack="true" PackagePath="build/" />
     <None Include="**/*.cs" Exclude="Runtime/**;bin/**;obj/**" Pack="true" PackagePath="build/" />
+    <None Include="Authoring/3D/*.gdshaderinc" Pack="true" PackagePath="build/Authoring/3D/" />
     <None Include="Audio/gunner-*.wav" Pack="true" PackagePath="build/Audio/" />
     <None Include="@(_OwMapNodes)" Pack="true" PackagePath="build/Shared/addons/openrts_editor/" />
     <None Include="$(_OwAssets)Scenarios/DriveScenario.cs;$(_OwAssets)Scenarios/DiagnosticScenario.cs" Pack="true" PackagePath="build/Shared/Scenarios/" />

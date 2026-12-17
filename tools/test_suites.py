@@ -30,6 +30,7 @@ NAVIGATION_INPUTS = (
     'libs/DeclarativeContent/',
     'src/OpenWarfareRTS.Samples/',
     'sandbox/Scenarios/NavigationScenario.cs',
+    'sandbox/Scenarios/ReliefNavigationScenario.cs',
     'sandbox/content/test/',
     'tools/OpenWarfareRTS.Headless/',
     f'{ENGINE_TESTS}/Fixtures/',
@@ -67,7 +68,7 @@ def affected_modules(paths):
         if path in COMMON_INPUTS:
             return {'navigation', 'network'}
         engine_test = path.removeprefix(f'{ENGINE_TESTS}/')
-        if path.startswith(NAVIGATION_INPUTS) or (
+        if path.startswith(NAVIGATION_INPUTS) or (path.startswith('sandbox3d/') and path.endswith('.yaml')) or (
             engine_test != path and ('Navigation' in engine_test or engine_test in {
                 'LocomotionChecks.cs', 'GlobalUsings.cs', 'Program.cs', 'OpenWarfareRTS.Tests.csproj',
             })

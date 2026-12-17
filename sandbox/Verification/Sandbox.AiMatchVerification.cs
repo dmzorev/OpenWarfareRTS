@@ -58,7 +58,8 @@ public partial class Sandbox
         {
             CheckSkirmish(session.IsPaused && frame.Tick == 0 && session.GetCommandLog().Length == 0 &&
                 _opponent?.Diagnostics == "start", "AI planned while the match was paused at tick zero.");
-            CheckSkirmish(_localMatch?.Recipe.Seats[1].Bot?.ProfileId == (_aiProfileId ?? _manifest.Settings.Match.AiProfileFor(_setupMaps[_mapMatch!.Map.Id].Path)), "The selected AI profile was not loaded.");
+            var seat = _localMatch!.Recipe.Seats[1];
+            CheckSkirmish(seat.Bot?.ProfileId == _botInputs!.ProfileFor(seat.Faction?.Id), "The selected AI profile was not loaded.");
             CheckSkirmish(_localMatch!.Recipe.TickRate == _manifest.Settings.Simulation.TickRate &&
                 _localMatch.Recipe.StartSetId == _configuredOptions!.Mode, "Menu choices were lost in the recipe.");
             var yards = frame.Poses.ToArray().Where(p => _catalog!.Units[p.UnitType].Id == "supply-center").ToArray();
@@ -105,7 +106,7 @@ public partial class Sandbox
         var botStart = _localMatch!.Recipe.Seats[1].Bot!.Start.Center;
         var bot = frame.Poses.ToArray().Where(p => p.Presentation.Owner == 2).ToArray();
         CheckSkirmish(bot.Any(p => Math.Abs(p.Current.X - botStart.X) <= 16384 && Math.Abs(p.Current.Y - botStart.Y) <= 16384 &&
-            _catalog!.Units[p.UnitType].Id == "barracks" && !p.Construction.Active),
+            _catalog!.Units[p.UnitType].Id == _game.Lobby.Product(_localMatch.Recipe.Seats[1].Faction?.Id, "barracks") && !p.Construction.Active),
             $"The bot did not finish its barracks near {botStart}. {_opponent?.Diagnostics}. " +
             string.Join(", ", bot.Select(p => $"{_catalog!.Units[p.UnitType].Id}@({p.Current.X},{p.Current.Y}) {p.Order.Kind}/{p.Order.Phase}")));
         if (mechanized)

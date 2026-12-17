@@ -9,6 +9,7 @@ using OpenWarfareRTS.Network;
 internal sealed class SandboxSession : IDisposable
 {
     private readonly SimulationSession? _offline;
+    internal OpenWarfareRTS.Game.LocalMatchSession? Local => _offline as OpenWarfareRTS.Game.LocalMatchSession;
     internal StarSession? Network { get; }
     internal ReplaySession? Replay { get; }
     internal LocalReplayRecorder? Recorder { get; }
@@ -21,6 +22,7 @@ internal sealed class SandboxSession : IDisposable
     public bool IsPaused => Replay is { } r ? r.IsPaused : Network is { } n ? n.State.Phase == MatchPhase.Paused : _offline!.IsPaused;
     public long Submit(WorldCommand command, uint localPlayer = 1)
     {
+        if (_offline?.IsFinished == true || Network?.Completion.IsCompleted == true) return 0;
         if (Replay is not null) throw new InvalidOperationException(Loc.Text("menu.replay-is-view-only"));
         if (Recorder is not null) LocalReplayRecorder.ValidateInput(command);
         return Network?.Submit(command) ?? _offline!.SubmitForPlayer(localPlayer, command);
@@ -36,6 +38,7 @@ internal sealed class SandboxSession : IDisposable
     public bool TryReadEvent(out WorldEvent e) { if (Replay is { } replay) return replay.TryReadEvent(out e); if (Network is { } n) return n.TryReadEvent(out e); return _offline!.TryReadEvent(out e); }
     public void SetPlayback(double speed, bool paused) { if (Replay is not null) Replay.SetPlayback(speed, paused); else if (_offline is not null) _offline.SetPlayback(speed,paused); }
     public void StepOnce() { if (Replay is not null) Replay.StepOnce(); else if (_offline is not null) _offline.StepOnce(); }
+    internal SessionRecording<WorldCommand> RecordCompletedMatch() => _offline!.RecordCompletedMatch();
     public WorldCommand[] GetCommandLog() => _offline?.GetCommandLog() ?? throw new InvalidOperationException(Loc.Text("menu.network-log-saved-to-the-match"));
     public void Dispose() { try { Replay?.Dispose(); Network?.Dispose(); _offline?.Dispose(); } finally { Recorder?.Dispose(); } }
 }

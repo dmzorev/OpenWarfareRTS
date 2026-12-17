@@ -148,6 +148,14 @@ public sealed partial class MatchSetupScreen
         _passwordDialog.Confirmed += () => { _joinPassword = _passwordEntry.Text; _passwordEntry.Clear(); var action = _afterPassword; _afterPassword = null; action?.Invoke(); };
         _passwordDialog.Canceled += () => { _afterPassword = null; _passwordEntry.Clear(); };
     }
+    private string? _rematchSettings;
+
+    internal void OpenRematch(string? settings)
+    {
+        _rematchSettings = settings;
+        ShowPage(settings == null ? "browser" : "create");
+    }
+
     private void BeginNetworkLobby(bool host)
     {
         _network.Select(host ? 1 : 2); _busy = false; _networkSession = null; _shownState = null; _lastSettings = "";
@@ -156,7 +164,11 @@ public sealed partial class MatchSetupScreen
             _address.Text = "0.0.0.0";
             NetworkCapacity = MapScenario.MaximumPlayers;
         }
-        ConfigureLobby(); ShowPage("lobby"); LaunchMatch();
+        ConfigureLobby();
+        if (host && _rematchSettings != null) ApplyOptions(_rematchSettings);
+        _rematchSettings = null;
+        ShowPage("lobby");
+        LaunchMatch();
     }
     private void EnterLobby(string address, int port, string pin, uint player, int capacity)
     {

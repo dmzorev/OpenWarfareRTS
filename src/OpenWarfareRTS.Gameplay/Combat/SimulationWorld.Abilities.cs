@@ -1,3 +1,4 @@
+using OpenWarfareRTS.Core.Visibility;
 using OpenWarfareRTS.Core.Simulation;
 namespace OpenWarfareRTS.Core;
 
@@ -45,6 +46,29 @@ public sealed partial class SimulationWorld
             }
             var ammo = action.AmmoPool is null ? null : e.Get<AmmoState>();
             if (ammo is not null && ammo.Remaining(action.AmmoPool!) < action.AmmoCost) continue;
+            if (action.Kind == AbilityKind.ChangeAltitude)
+            {
+                var flight = e.Get<FlightState>();
+                if (!toggling && !command.Queued && command.TargetEntity == default && command.Position == default &&
+                    flight.Phase is FlightPhase.Flying or FlightPhase.Hovering &&
+                    !flight.ReturnRequested && !flight.LandRequested && flight.Delivery == null)
+                {
+                    flight.LowerFlight = !flight.LowerFlight;
+                    if (action.OrbitalCruise && !flight.LowerFlight)
+                    {
+                        // Release combat orders, but keep a regular move and queued waypoints.
+                        eOrders.CombatTarget = default;
+                        _orders.Combat.ClearAutomaticAim(i);
+                        if (!eOrders.HasOrder || eOrders.ActiveOrder.Kind is UnitActionKind.Attack or
+                            UnitActionKind.AttackContact or UnitActionKind.ForceFire or UnitActionKind.Repair)
+                            _orders.Targets.EndContactOrder(i);
+                        else if (eOrders.ActiveOrder.Kind == UnitActionKind.AttackMove)
+                            _orders.Combat.ResumeAttackMove(i);
+                    }
+                    issuedOrder = true;
+                }
+                continue;
+            }
             if (action.Kind == AbilityKind.Submerge)
             {
                 if (!toggling && command.TargetEntity == default && TryToggleSubmergence(e, action.SubmergeTerrain!.Value))
@@ -117,8 +141,10 @@ public sealed partial class SimulationWorld
         }
         if (!toggling && !issuedOrder) RejectAction(issuer: command.Issuer);
     }
-    private bool AbilityInRange(int index, UnitOrder order, WeaponDefinition weapon, out bool tooClose)
+    private bool AbilityInRange(int index, UnitOrder order, WeaponDefinition weapon, out bool tooClose,
+        out ContactKnowledge? shotContact)
     {
+        shotContact = null;
         tooClose = false;
         if (order.Target.Value != 0)
         {
@@ -127,12 +153,20 @@ public sealed partial class SimulationWorld
             return !tooClose && InWeaponRange(index, target, weapon.Range, weapon);
         }
         var e = _entityHandles[index];
+        if (order.ContactId != 0 && weapon.Bonuses.Count != 0)
+        {
+            if (!TryGetContact(e.Get<OwnershipState>().Owner, order.ContactId, out var mark) ||
+                !CanEngageContact(index, weapon, mark)) return false;
+            shotContact = mark;
+            return ContactInRange(index, mark.Position, weapon, out tooClose, contact: mark);
+        }
         var closest = ObjectGeometry.ClosestPoint(TypeOf(e), e.Get<SpatialState>().Position, order.Position);
         var muzzle = WeaponMuzzle(closest, weapon, Airborne(e));
         bool relief = TracesCliffRelief(weapon) || _underpassNavigation is not null;
         long distance = ProjectileDistanceSquared(muzzle, order.Position, relief && !weapon.HasFlightProfile);
         tooClose = weapon.BelowMinimum(distance);
-        return !tooClose && distance <= (long)weapon.Range * weapon.Range && !BridgeOccludes(closest, order.Position) &&
+        int range = weapon.ModifiesRange ? ModifiersFor(index, weapon, rangeOnly: true).Range(weapon.Range) : weapon.Range;
+        return !tooClose && distance <= (long)range * range && !BridgeOccludes(closest, order.Position) &&
             (weapon.HasFlightProfile || CombatTerrain() is not { } grid || (relief ? SpatialTerrainClear(muzzle, order.Position)
                 : TerrainGeometry.Clear(grid, closest, order.Position, 0)));
     }

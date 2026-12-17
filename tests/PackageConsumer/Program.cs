@@ -87,8 +87,10 @@ if (activated != 1) throw new InvalidDataException("Expected one private activat
 var recorded = recorder.Complete();
 var fresh = Build();
 using var journal = File.OpenRead("match.journal");
-var replay = StarJournal.Replay(journal, info =>
-    MatchDocument.ReadReplay(info, fresh.ContentFingerprint).Bind(fresh, fresh.LoadDefaultMatch()).CreateWorld());
+var replay = MatchReplay.Replay(journal, fresh, path => new(path, files[path]));
+if (match.RunHeadless(8, session.GetCommandLog()) != replay ||
+    MatchReplay.Record("headless.journal", match, 8, session.GetCommandLog()) != replay)
+    throw new InvalidDataException("Headless module diverged from the session.");
 if (replay != recorded || replay.Tick != 8 || session.GetCommandLog().Length != 2)
     throw new InvalidDataException("Local match and replay diverged.");
 Console.WriteLine($"PASS isolated package match and replay {replay.StateHash}");

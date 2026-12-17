@@ -10,5 +10,9 @@ Lobby:
       Description: Изометрические бараки и завод.
     - Id: classic
       Name: Классика
-      Description: Бараки и завод классической серии.
+      Description: Усиленные автоматчики. Пулемётчики доступны после постройки завода.
+      StartingSets: { supply: isometric/start-sets/classic-supply.yaml }
+      AiProfiles: { combined-arms-skirmish: classic-skirmish }
+      Units: { rifleman: classic-rifleman }
+      Requires: { heavy-gunner: factory }
       Buildings: { barracks: classic-barracks, factory: classic-factory }

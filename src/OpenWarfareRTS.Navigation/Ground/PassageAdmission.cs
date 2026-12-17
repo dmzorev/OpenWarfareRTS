@@ -6,7 +6,7 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
 {
     internal const int DefaultBatchSize = 32;
     private readonly int _batchSize = batchSize > 0 ? batchSize : throw new ArgumentOutOfRangeException(nameof(batchSize));
-    private readonly int _westHold = bounds.MinX - HoldDistance(bounds, cellSize), _eastHold = bounds.MaxX + HoldDistance(bounds, cellSize);
+    private readonly int _westHold = bounds.MinX - HoldDistance(bounds, cellSize, clearApproaches), _eastHold = bounds.MaxX + HoldDistance(bounds, cellSize, clearApproaches);
     private readonly int _westExit = bounds.MinX - cellSize / 2, _eastExit = bounds.MaxX + cellSize / 2;
     private int WestApproach => _westHold - 4 * cellSize;
     private int EastApproach => _eastHold + 4 * cellSize;
@@ -21,12 +21,13 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
     {
         get
         {
-            int margin = HoldDistance(bounds, cellSize) + 4 * cellSize;
+            int margin = HoldDistance(bounds, cellSize, clearApproaches) + 4 * cellSize;
             return new(Bounds.MinX - margin, Bounds.MinY - margin, Bounds.MaxX + margin, Bounds.MaxY + margin);
         }
     }
     internal bool IsOneCellWide => bounds.MaxY - bounds.MinY <= cellSize;
-    internal bool ClearsApproaches => clearApproaches && IsOneCellWide;
+    internal bool IsWideBridge => clearApproaches && bounds.MaxY - bounds.MinY == 4 * cellSize;
+    internal bool ClearsApproaches => clearApproaches && IsOneCellWide || IsWideBridge;
     internal int Waits { get; private set; }
     internal int ExitWaits { get; private set; }
     internal Action<EntityId, bool>? ObserveEntry { get; set; }
@@ -98,8 +99,9 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
 
         // Incoming traffic waits on its own side of the apron, leaving the other side for departures.
         int left = position.X - body.HalfWidth, right = position.X + body.HalfWidth;
-        int sideY = direction > 0 ? Math.Max(position.Y, bounds.MaxY + 2 * cellSize) :
-            Math.Min(position.Y, bounds.MinY - 2 * cellSize);
+        int offset = IsOneCellWide ? 2 * cellSize : bounds.MaxY - bounds.MinY;
+        int sideY = direction > 0 ? Math.Max(position.Y, bounds.MaxY + offset) :
+            Math.Min(position.Y, bounds.MinY - offset);
         bool approaching = direction > 0 ? right >= WestApproach && right <= bounds.MinX :
             left <= EastApproach && left >= bounds.MaxX;
         if (approaching && _direction != 0 && _direction != direction)
@@ -108,6 +110,8 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
             return true;
         }
 
+        // On wide decks the ordinary exit is sufficient unless the far bank has an opposing queue.
+        if (!IsOneCellWide && !(direction > 0 ? _westWaiting : _eastWaiting)) return false;
         // Guide a departure past the waiting area, without carrying it past its destination.
         int exitEast = Math.Min(target.X, EastApproach + 2 * cellSize);
         int exitWest = Math.Max(target.X, WestApproach - 2 * cellSize);
@@ -214,8 +218,13 @@ internal sealed class PassageAdmission(WorldBox bounds, int cellSize, int batchS
             direction < 0 && position.X <= _westExit && other.X <= _westExit;
     }
 
-    private static int HoldDistance(WorldBox bounds, int cellSize) =>
-        bounds.MaxY - bounds.MinY <= cellSize ? cellSize : 3 * (bounds.MaxY - bounds.MinY);
+    private static int HoldDistance(WorldBox bounds, int cellSize, bool clearApproaches)
+    {
+        int width = bounds.MaxY - bounds.MinY;
+        // A queue that moves aside only needs one deck width of longitudinal clearance.
+        if (width <= cellSize) return cellSize;
+        return clearApproaches && width == 4 * cellSize ? width : 3 * width;
+    }
 
     private int Direction(WorldPosition target) => target.X >= _eastExit ? 1 : target.X <= _westExit ? -1 : 0;
 

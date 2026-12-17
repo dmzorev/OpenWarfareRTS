@@ -129,6 +129,7 @@ public sealed partial class SimulationWorld
             long radius = Math.Min(range, OrderDesignationRange(index, weapon, _entityHandles[target].Get<EntityIdentity>().Id));
             return radius > 0 && distanceSquared <= radius * radius;
         }
+        if (weapon.ModifiesRange) range = ModifiersFor(index, weapon, target, rangeOnly: true).Range(range);
         long distance = WeaponDistance(index, target, weapon, out var from, out var to, out bool spatial, out distanceSquared, sourcePosition);
         if (weapon.SeeksOnTerrain)
             return distanceSquared <= (long)range * range &&
@@ -210,6 +211,7 @@ public sealed partial class SimulationWorld
         WorldPosition? sourcePosition = null)
     {
         if (weapon.Effect == WeaponEffect.Designate) return InWeaponRange(index, target, range, weapon, out distance, sourcePosition);
+        if (weapon.ModifiesRange) range = ModifiersFor(index, weapon, target, rangeOnly: true).Range(range);
         long squared = WeaponDistance(index, target, weapon, out _, out _, out _, out distance, sourcePosition);
         return range != 0 && squared <= (long)range * range && !weapon.BelowMinimum(squared);
     }
@@ -238,7 +240,9 @@ public sealed partial class SimulationWorld
             position = center;
             x = y = 0;
         }
-        (_combatIndex ?? _motion)!.Query(new(position.X - x, position.Y - y), new(position.X + x, position.Y + y), range, _combatCandidates);
+        // Expand only the broad phase. Escort and defend anchors impose their own leash.
+        int search = escort == default && guardCenter == null ? weapon.SearchRadius(range) : range;
+        (_combatIndex ?? _motion)!.Query(new(position.X - x, position.Y - y), new(position.X + x, position.Y + y), search, _combatCandidates);
         var rule = _stances.Targeting(origin) ?? _combatTargetRule;
         var query = new CombatTargetQuery(identity.Id, owner, type, weapon, range);
         int best = -1;
@@ -270,6 +274,8 @@ public sealed partial class SimulationWorld
                     ModelObservation(owner, candidateId).GetValueOrDefault().HasFlag(LiveObservationFields.Health);
                 var target = new CombatTargetCandidate(candidateId, actor.Get<OwnershipState>().Owner, TypeOf(actor),
                     healthKnown ? actor.Get<HealthState>().Current : 0, distance);
+                if (weapon.ModifiesRange && escort == default && guardCenter == null)
+                    query = query with { Range = ModifiersFor(index, weapon, candidate, rangeOnly: true).Range(range) };
                 if (rule.Score(in query, in target) is not { } priority) continue;
                 if (!guardCenter.HasValue || escort != default) score = priority;
             }
@@ -380,6 +386,7 @@ public sealed partial class SimulationWorld
                 int target = -1; bool ground = false; WorldPosition point = default;
                 long intercept = 0;
                 int radarAircraft = -1;
+                ContactKnowledge? shotContact = null;
                 if (allowed && (!ordinaryMove || mount.FireWhileMoving) && (!entityMotion.Moving || mount.FireWhileMoving) &&
                     (weapon.Effect != WeaponEffect.Repair || repairOrder || manual || state.AutoCast && !ordinaryMove))
                 {
@@ -415,9 +422,10 @@ public sealed partial class SimulationWorld
                     else if (contactOrder)
                     {
                         if (!stored && TryGetContact(entityOwnership.Owner, entityOrders.ActiveOrder.ContactId, out var contact) &&
-                            CanEngageContact(origin, weapon, contact) && ContactInRange(origin, contact.Position, weapon, out _))
+                            CanEngageContact(origin, weapon, contact) && ContactInRange(origin, contact.Position, weapon, out _, contact: contact))
                         {
                             ground = true;
+                            shotContact = contact;
                             if (contact.Class == ContactClass.Munition) intercept = contact.Id - MunitionContactBase;
                             else if (TryRadarAircraft(origin, contact.Id, weapon, out int tracked)) radarAircraft = tracked;
                             point = intercept != 0 || radarAircraft >= 0 ? contact.Position : ContactWeaponPoint(contact.Position, weapon);
@@ -427,7 +435,7 @@ public sealed partial class SimulationWorld
                     else if (manual)
                     {
                         var order = entityOrders.ActiveOrder;
-                        if (AbilityInRange(i, order, weapon, out _))
+                        if (AbilityInRange(i, order, weapon, out _, out shotContact))
                         {
                             ground = order.Target.Value == 0; point = order.Position;
                             if (!ground && !ValidTarget(i, order.Target, weapon, out target)) target = -1;
@@ -471,6 +479,7 @@ public sealed partial class SimulationWorld
                                     AcquireContact(origin, range, weapon, out var mark, center, guardRange))
                                 {
                                     ground = contactOrder = true;
+                                    shotContact = mark;
                                     if (TryRadarAircraft(origin, mark.Id, weapon, out int tracked)) radarAircraft = tracked;
                                     point = radarAircraft >= 0 ? mark.Position : ContactWeaponPoint(mark.Position, weapon);
                                 }
@@ -543,7 +552,13 @@ public sealed partial class SimulationWorld
                                 if (droneController != default)
                                     EscortGrenadeReleased(entityIdentity.Id, aim, entitySpatial.Position, ammo.Remaining(debit));
                             }
-                            state.BurstRemaining--; state.ReadyTick = Tick + (state.BurstRemaining > 0 ? weapon.BurstIntervalTicks : WeaponCooldown(entity, weapon));
+                            if (intercept != 0 && !shotContact.HasValue && weapon.Bonuses.Count != 0)
+                                shotContact = new ContactKnowledge(MunitionContactBase + intercept, point, null, Tick, -1, ContactClass.Munition);
+                            var modifiers = weapon.Bonuses.Count == 0 ? default : ModifiersFor(origin, weapon, ground ? -1 : target, shotContact);
+                            int damage = modifiers.Damage(weapon.Damage);
+                            int scatter = modifiers.Scatter(weapon.ScatterRadius);
+                            state.BurstRemaining--;
+                            state.ReadyTick = Tick + (state.BurstRemaining > 0 ? weapon.BurstIntervalTicks : modifiers.Reload(WeaponCooldown(entity, weapon)));
                             state.ChargingTarget = default; state.FireAtTick = 0;
                             bool sharedOutlet = mount.OutletCycle == OutletCycle.PerBurst && mount.Outlets is { Count: > 0 };
                             int animation = type.AnimationIndex(mount.OutletAnimation(state.NextOutlet));
@@ -595,7 +610,7 @@ public sealed partial class SimulationWorld
                                 var victim = _entityHandles[target];
                                 impactPoint = WeaponPoint(TargetContact(target, muzzle), weapon, Airborne(victim));
                             }
-                            bool traceShot = weapon.ScatterRadius > 0 || weapon.StrafeLength > 0;
+                            bool traceShot = scatter > 0 || weapon.StrafeLength > 0;
                             if (traceShot)
                             {
                                 ulong shotKey = weapon.Projectile == ProjectileKind.Hitscan
@@ -606,9 +621,9 @@ public sealed partial class SimulationWorld
                                     _entityHandles[target].Get<SpatialState>().Position, weapon, airborneAim);
                                 if (weapon.StrafeLength > 0)
                                     center = StrafePoint(center, departure.BodyFacing, weapon, state.BurstRemaining);
-                                impactPoint = ScatterImpact(center, weapon, shotKey, entityIdentity.Id, airborneAim);
+                                impactPoint = ScatterImpact(center, weapon, scatter, shotKey, entityIdentity.Id, airborneAim);
                             }
-                            var launchCourse = weapon.Homing && weapon.ScatterRadius > 0
+                            var launchCourse = weapon.Homing && scatter > 0
                                 ? new FacingDirection(impactPoint.X - muzzle.X, impactPoint.Y - muzzle.Y) : launchFacing;
                             var fan = weapon.LaunchFan > 0 ? FanDirection(weapon, state.BurstRemaining, launchCourse) :
                                 weapon.Homing || weapon.BowLaunch ? launchCourse : default;
@@ -637,14 +652,14 @@ public sealed partial class SimulationWorld
                                     fired = fired with { Impact = CaptureImpact(impactPoint, hit, terrainHit) };
                                 EmitEvent(fired);
                                 Impact(weapon, entityOwnership.Owner, hit, impactPoint, entityIdentity.Id, muzzle,
-                                    forcedTarget: forceFire ? state.Target : default);
+                                    forcedTarget: forceFire ? state.Target : default, damageOverride: damage);
                             }
                             else
                             {
                                 EmitEvent(fired);
                                 Launch(origin, radarAircraft >= 0 ? radarAircraft : target, mountIndex, weapon, muzzle, impactPoint,
                                     entityIdentity.Type, hover, departure, fan, _events[^1].Visibility?.Entities ?? 0, intercept,
-                                    forced: forceFire && !ground);
+                                    forced: forceFire && !ground, damageOverride: damage == weapon.Damage ? null : damage);
                             }
                             if (weapon.ConsumesSource)
                             {
@@ -717,7 +732,7 @@ public sealed partial class SimulationWorld
         if (_dead.Count > 0 || _disabledTransports.Count > 0) RebuildMotionIndex();
     }
     private void Impact(WeaponDefinition weapon, uint owner, EntityId target, WorldPosition position, EntityId source, WorldPosition approach,
-        EntityId forcedTarget = default)
+        EntityId forcedTarget = default, int? damageOverride = null)
     {
         bool directBridge = IsBridge(target);
         if (weapon.SplashRadius == 0) { ApplyEffect(target); return; }
@@ -750,7 +765,7 @@ public sealed partial class SimulationWorld
             if (_types[_entityHandles[i].Get<EntityIdentity>().Type].Destruction == DestructionPolicy.Invulnerable) return;
             int modifier = weapon.Modifier(_types[entityIdentity.Type].Armor);
             if (modifier == 0) return;
-            long value = (long)weapon.Damage * modifier / 100;
+            long value = (long)(damageOverride ?? weapon.Damage) * modifier / 100;
             if (value > 0)
             {
                 if (repair) _healing[id] = _healing.GetValueOrDefault(id) + value;

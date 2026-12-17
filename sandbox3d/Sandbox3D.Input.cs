@@ -41,6 +41,7 @@ public partial class Sandbox3D : IOrderView
     public override void _Input(InputEvent input)
     {
         if (_session is null) return;
+        if (!MenuOpen && _saves?.HandleKey(input) == true) return;
         if (MenuOpen)
         {
             if (input is InputEventKey { Pressed: true, Echo: false } key &&

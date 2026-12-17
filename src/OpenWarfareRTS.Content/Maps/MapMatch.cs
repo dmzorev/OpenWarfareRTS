@@ -14,6 +14,11 @@ public sealed class MapMatch
     private readonly ulong _seed;
     public GameMap Map { get; }
     public ulong Seed => _seed;
+    public BuildingVariants Products { get; }
+
+    /// <summary>Base type and its equivalents among the participants, including captured variants.</summary>
+    public IEnumerable<int> ProductTypes(int type) =>
+        _players.Select(player => Products.Resolve(player.Id, type)).Prepend(type).Distinct();
     public int UnitCount => _placements.Length;
 
     /// <summary>Type indices in the effective catalog, in spawn order, including authored placements.</summary>
@@ -27,13 +32,14 @@ public sealed class MapMatch
     public IReadOnlyList<(EntityId Actor, MapBridgeDeck Deck)> Bridges { get; }
     public IReadOnlyDictionary<EntityId, double> ObjectScales { get; }
 
-    internal MapMatch(GameMap map, UnitCatalog catalog, PlayerDefinition[] players, Placement[] placements, ulong seed)
+    internal MapMatch(GameMap map, UnitCatalog catalog, PlayerDefinition[] players, Placement[] placements, ulong seed, BuildingVariants products)
     {
         Map = map;
         _catalog = catalog;
         _players = players;
         _placements = placements;
         _seed = seed;
+        Products = products;
         Bridges = Array.AsReadOnly(placements.Select((placement, i) => (placement.Bridge, Id: new EntityId((uint)i + 1)))
             .Where(item => item.Bridge.HasValue).Select(item => (item.Id, item.Bridge!.Value)).ToArray());
         ObjectScales = new ReadOnlyDictionary<EntityId, double>(placements
@@ -42,7 +48,7 @@ public sealed class MapMatch
     }
 
     public SimulationWorld CreateWorld(int workers = 1, bool restrictPlayerCommands = false) =>
-        CreateWorld(new(), workers: workers, restrictPlayerCommands: restrictPlayerCommands);
+        CreateWorld(new() { Buildings = Products }, workers: workers, restrictPlayerCommands: restrictPlayerCommands);
 
     public SimulationWorld CreateWorld(GameplayMechanics mechanics, int speedPerTick = 128, int workers = 1,
         bool restrictPlayerCommands = false, int tickRate = 25)

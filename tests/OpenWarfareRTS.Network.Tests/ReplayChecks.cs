@@ -66,6 +66,12 @@ internal static class ReplayChecks
         using var restored = ReplayCheckpoint.Restore(input, info => World(info.Recipe, 2));
         Console.WriteLine($"RESTORED {restored.World.Tick} {restored.World.Report().StateHash}"); return true;
     }
+    private sealed record RateModule(string Id) : IGameModule
+    {
+        public int RulesVersion => 1;
+        public void Register(GameRegistration game) => game.DecorateProductionRate(rate => rate);
+    }
+
     internal static void Run(Action<string, Action> test)
     {
         test("Lobby recipe keeps active seats and teams through player eight", () =>
@@ -76,11 +82,20 @@ internal static class ReplayChecks
             var source = new MapSource("eight-seats", true, 96, 16, ground, ground, slots, []);
             var map = GameMap.Load(new("eight-seats.mapsource.json", source.Write()), catalog);
             var set = StartingSet.Load(Read("topdown/start-sets/supply.yaml"));
+            var builder = GameBuilder.Standard("topdown");
+            for (int i = 0; i < 32; i++) builder.AddModule(new RateModule($"rate-{i}"));
+            var game = builder.Build(TestContent.Manifest("topdown/game.yaml"));
+            var inputs = game.FromCompiled(MapCompiler.Compile(source, game.Catalog), set);
             foreach (int active in new[] { 6, 8 })
             {
                 var seats = Enumerable.Range(0, 8).Select(i => new MatchSeat(
                     i >= active ? SlotController.None : SlotController.Human, i, i == active - 1 ? 8u : 0u)).ToArray();
                 var options = new MatchSetupOptions(map.Id, set.Id, 2, 1, 25, seats).Bind(map, set);
+                var recipe = game.Prepare(inputs, MatchDocument.Request(options, inputs.Map)).Require().Recipe;
+                var encoded = new MatchDocument(options, recipe).Write();
+                var decoded = MatchDocument.Read(encoded);
+                Check(recipe.Rules.Count == 32 && decoded.Write() == encoded &&
+                    decoded.Bind(game, inputs).Recipe.Digest == recipe.Digest);
                 var restored = MatchSetupOptions.Parse(options.Serialize());
                 Check(restored.Seats.SequenceEqual(seats) && restored.PlayerSlots(map).SequenceEqual(map.Slots));
                 Check(restored.Prepare(map, set).UnitCount == active * set.Units.Count);
@@ -128,6 +143,41 @@ internal static class ReplayChecks
             using var replay = decoded.Bind(game, game.LoadDefaultMatch()).CreateWorld();
             Check(live.Report() == replay.Report() && document.Describe() == decoded.Describe());
             Reject(() => MatchDocument.Read(document.Write().Replace("classic", "standard")).Bind(game, inputs));
+        });
+        test("Lobby v6 validates canonical byte budgets, authority and controller layout before recording", () =>
+        {
+            var game = GameBuilder.Standard("isometric").Build(TestContent.Manifest("isometric/game.yaml"));
+            var inputs = game.LoadDefaultMatch().WithDefaultBotProfile();
+            var options = new MatchSetupOptions(inputs.Map.Id, inputs.StartSet!.Id, 2, 1, 25,
+                [new(SlotController.Human, 0), new(SlotController.Ai, 1), new(SlotController.None, 0), new(SlotController.None, 0)])
+                .Bind(inputs.Map, inputs.StartSet);
+            var request = MatchDocument.Request(options, inputs.Map);
+            var seats = request.Seats.ToArray();
+            var named = request with { Seats = seats };
+            MatchResult Prepare(int padding)
+            {
+                seats[0] = seats[0] with { WorldName = "Ё\"🌊" + new string('x', padding) };
+                return game.Prepare(inputs, named);
+            }
+            var minimal = new MatchDocument(options, Prepare(0).Require().Recipe);
+            int room = MatchRecipe.MaximumBytes - System.Text.Encoding.UTF8.GetByteCount(minimal.Write());
+            foreach (int padding in new[] { room - 1, room })
+            {
+                var document = minimal with { Recipe = Prepare(padding).Require().Recipe };
+                Check(MatchDocument.Read(document.Write()).Write() == document.Write());
+            }
+            Reject(() => (minimal with { Recipe = Prepare(room + 1).Require().Recipe }).Describe());
+            int limit = MatchRecipe.MaximumBytes - minimal.Recipe!.Write().Length;
+            var exact = Prepare(limit).Require().Recipe;
+            Check(exact.Write().Length == MatchRecipe.MaximumBytes && MatchRecipe.Read(exact.Write()).Digest == exact.Digest);
+            Check(Prepare(limit + 1).Diagnostics.Single().Code == "recipe.too-large");
+            var sandbox = game.Prepare(inputs, request with { Authority = CommandAuthority.LocalSandbox }).Require();
+            Reject(() => (minimal with { Recipe = sandbox.Recipe }).Write());
+            Reject(() => (minimal with { Options = options with { Local = true } }).Write());
+            Reject(() => (minimal with { Options = options with { Delay = 0 } }).Write());
+            Reject(() => (minimal with { Options = options with { Seats = options.Seats[..2] } }).Write());
+            var human = game.Prepare(inputs, MatchDocument.Request(options, inputs.Map, commandsOnly: true)).Require();
+            Reject(() => (minimal with { Recipe = human.Recipe }).Write());
         });
         test("Lobby v6 binds the exact recipe and verifies layout, timing and initial controllers", () =>
         {

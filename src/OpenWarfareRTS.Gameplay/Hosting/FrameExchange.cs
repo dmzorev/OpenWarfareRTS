@@ -32,6 +32,7 @@ public sealed partial class FrameExchange(bool projectLaunchAim)
 
     internal sealed class Slot
     {
+        public MatchProgress? Match;
         public TraitFrame? Traits;
         public EntityPose[] Poses = [];
         public readonly OrderGuideBuffer PendingOrderGuides = new();
@@ -70,6 +71,7 @@ public sealed partial class FrameExchange(bool projectLaunchAim)
 
     public bool TryPublish(SimulationWorld world)
     {
+        world.RequirePublishableFrame();
         lock (_gate)
         {
             int index = -1;
@@ -99,6 +101,7 @@ public sealed partial class FrameExchange(bool projectLaunchAim)
             world.CopyWeaponPoses(slot.Weapons, projectLaunchAim); world.CopyProjectilePoses(slot.Projectiles);
             slot.Count = world.Count;
             slot.Tick = world.Tick;
+            slot.Match = world.Match;
             slot.TickRate = world.TickRate;
             slot.Timestamp = Stopwatch.GetTimestamp();
             slot.Grid = world.NavigationGrid;
@@ -187,6 +190,7 @@ public sealed partial class FrameExchange(bool projectLaunchAim)
         public int FogWidth => Data.FogWidth;
         public int FogDepth => Data.FogDepth;
         public ReadOnlySpan<OpenWarfareRTS.Core.Visibility.CellVisibility> FogStates => Data.FogStates;
+        public MatchProgress? Match => Data.Match;
         public long Tick => Data.Tick;
         public int TickRate => Data.TickRate;
         public long Timestamp => Data.Timestamp;

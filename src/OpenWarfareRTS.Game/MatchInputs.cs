@@ -38,20 +38,27 @@ public sealed class MatchInputs
         Rallies = rallies ?? new Dictionary<string, WorldPosition>(StringComparer.Ordinal);
     }
 
+    public string ProfileFor(string? factionId) => factionId != null && Factions.TryGetValue(factionId, out var faction)
+        ? faction.ProfileFor(DefaultProfileId) : DefaultProfileId;
+
     public MatchInputs WithDefaultBotProfile() => WithBotProfile(_files.Read(_aiConfig), _configuredProfileId);
 
     /// <summary>Bind the profile to this map's unit indices. The latest selection is the default for bots without a profile ID.</summary>
     public MatchInputs WithBotProfile(ContentSource source, string profileId)
     {
         var profiles = new Dictionary<(string Id, string? Faction), Profile>(_profiles);
-        Profile Compile(Faction? faction)
+        Profile Compile(string id, Faction? faction)
         {
-            var definition = SkirmishAiCatalog.Load(source, Map.Catalog, profileId, faction?.Buildings);
+            var definition = SkirmishAiCatalog.Load(source, Map.Catalog, id, faction?.Products);
             return new(definition, Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition))));
         }
-        var standard = profiles[(profileId, null)] = Compile(null);
+        var standard = profiles[(profileId, null)] = Compile(profileId, null);
         foreach (var (id, faction) in Factions)
-            profiles[(profileId, id)] = faction.Buildings.Count == 0 ? standard : Compile(faction);
+        {
+            profiles[(profileId, id)] = faction.Products.Count == 0 ? standard : Compile(profileId, faction);
+            string selected = faction.ProfileFor(profileId);
+            if (selected != profileId) profiles[(selected, id)] = Compile(selected, faction);
+        }
         return new(Compiled, StartSet, _files, _aiConfig, Factions, _configuredProfileId, profiles, profileId, Rallies);
     }
 

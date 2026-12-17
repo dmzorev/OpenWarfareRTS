@@ -35,6 +35,7 @@ public sealed record MatchRule(string Module, int Version, string Operation, str
     internal static bool ValidId(string? id) => id is { Length: > 0 and <= 96 } &&
         id.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_');
 
+    internal bool IsElimination => Operation == "elimination";
     internal bool IsBot => Operation is "bot" or "bot.wrap";
 
     internal static void Write(Utf8JsonWriter writer, IReadOnlyList<MatchRule> rules)
@@ -79,7 +80,13 @@ public sealed record MatchRule(string Module, int Version, string Operation, str
                 !slots.Add((r.Module, slot)))
                 throw new InvalidDataException("Invalid or duplicate module registration.");
             modules[r.Module] = r.Version;
-            if (r.IsBot)
+            if (r.IsElimination)
+            {
+                if (slots.Count != 1 || r.Module != "openwarfare.outcome" || r.Version != 1 ||
+                    r.Parameters.Length != 0 && !ValidId(r.Parameters))
+                    throw new InvalidDataException("Invalid match elimination rule.");
+            }
+            else if (r.IsBot)
             {
                 if (bot && r.Operation == "bot" || r.Parameters.Length > 128 ||
                     r.Parameters.Any(c => c is < ' ' or > '~'))
@@ -152,6 +159,13 @@ public sealed partial class GameRegistration
 
     /// <summary>Expose a named unit replacement to commands and GameplayTick.TryTransform.</summary>
     public void AddTransformation(ActorTransformation recipe) => Owner.Behaviors.Add(_id, _version, recipe);
+
+    /// <summary>Register an optional YAML victory rule. Only one concrete occurrence may be active.</summary>
+    public void AddVictoryCondition<T>(string name, Func<MechanicContext, T, VictoryCondition> compile) where T : class, new()
+    {
+        ArgumentNullException.ThrowIfNull(compile);
+        Owner.Declarations.Register<T>(_id, _version, name, null, victory: compile);
+    }
 
     /// <summary>Register reusable data in the manifest's Mechanics sources.</summary>
     public void AddDeclaration<T>(string name) where T : class, new() =>

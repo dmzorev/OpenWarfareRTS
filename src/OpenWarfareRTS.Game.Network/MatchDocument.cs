@@ -63,6 +63,36 @@ public sealed record MatchDocument(MatchSetupOptions Options, MatchRecipe? Recip
     public string Write()
     {
         var recipe = Recipe ?? throw new InvalidOperationException("Legacy settings are read-only.");
+        ValidateLayout(recipe, Options.Seats, Options.Local, Options.Delay, Options.ColorSeed);
+        return Encode(recipe);
+    }
+
+    private static MatchSetupOptions ValidateLayout(MatchRecipe recipe, MatchSeat[] layout, bool local, int delay, ulong colorSeed)
+    {
+        if (recipe.Authority != CommandAuthority.Players || layout == null || layout.Length != recipe.Seats.Count ||
+            !local && recipe.StartSetId is null)
+            throw new InvalidDataException("Invalid lobby authority, layout or map kind.");
+        var seats = new MatchSeat[layout.Length];
+        for (int i = 0; i < seats.Length; i++)
+        {
+            var seat = recipe.Seats[i];
+            if (layout[i] == null || seat.PlayerId != i + 1 || local && seat.Bot != null ||
+                layout[i].Controller != Controller(seat))
+                throw new InvalidDataException($"Invalid lobby seat or controller at layout[{i}].");
+            seats[i] = new(Controller(seat), layout[i].Start, seat.Team, layout[i].Color, seat.Faction?.Id);
+        }
+        try
+        {
+            return MatchSetupOptions.Validate(new(recipe.MapId, recipe.StartSetId ?? "", (int)recipe.Fog,
+                delay, recipe.TickRate, seats, recipe.SpeedPerTick, recipe.Vision.FogVisibilityHoldTicks,
+                recipe.GameplayFingerprint, recipe.StartSetFingerprint, recipe.EffectiveContentFingerprint,
+                local, colorSeed, recipe.Vision.ColoredRadar, recipe.Vision.RadarStyle), localDuel: true);
+        }
+        catch (ArgumentException e) { throw new InvalidDataException("Invalid lobby settings.", e); }
+    }
+
+    private string Encode(MatchRecipe recipe)
+    {
         using var buffer = new MemoryStream();
         using var w = new Utf8JsonWriter(buffer);
         w.WriteStartObject();
@@ -104,23 +134,17 @@ public sealed record MatchDocument(MatchSetupOptions Options, MatchRecipe? Recip
             var recipe = MatchRecipe.Read(Encoding.UTF8.GetBytes(root.GetProperty("recipe").GetRawText()));
             var layout = root.GetProperty("layout");
             bool local = root.GetProperty("local").GetBoolean();
-            if (recipe.Authority != CommandAuthority.Players || layout.GetArrayLength() != recipe.Seats.Count ||
-                !local && recipe.StartSetId is null)
-                throw new InvalidDataException("Invalid lobby authority, layout or map kind.");
+            if (layout.GetArrayLength() != recipe.Seats.Count) throw new InvalidDataException("Invalid lobby layout.");
             var seats = recipe.Seats.Select((seat, i) =>
             {
                 var row = layout[i];
-                if (seat.PlayerId != i + 1 || row.GetArrayLength() != 2 || local && seat.Bot != null)
-                    throw new InvalidDataException("Invalid lobby seat.");
-                return new MatchSeat(Controller(seat), row[0].GetInt32(), seat.Team, row[1].GetInt32(), seat.Faction?.Id);
+                if (row.GetArrayLength() != 2) throw new InvalidDataException("Invalid lobby seat.");
+                return new MatchSeat(Controller(seat), row[0].GetInt32(), Color: row[1].GetInt32());
             }).ToArray();
-            var options = MatchSetupOptions.Validate(new(recipe.MapId, recipe.StartSetId ?? "", (int)recipe.Fog,
-                root.GetProperty("delay").GetInt32(), recipe.TickRate, seats, recipe.SpeedPerTick,
-                recipe.Vision.FogVisibilityHoldTicks, recipe.GameplayFingerprint, recipe.StartSetFingerprint,
-                recipe.EffectiveContentFingerprint, local, root.GetProperty("colorSeed").GetUInt64(),
-                recipe.Vision.ColoredRadar, recipe.Vision.RadarStyle));
+            var options = ValidateLayout(recipe, seats, local, root.GetProperty("delay").GetInt32(),
+                root.GetProperty("colorSeed").GetUInt64());
             var document = new MatchDocument(options, recipe);
-            if (document.Write() != data) throw new InvalidDataException("Noncanonical lobby document.");
+            if (document.Encode(recipe) != data) throw new InvalidDataException("Noncanonical lobby document.");
             return document;
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or ArgumentException)

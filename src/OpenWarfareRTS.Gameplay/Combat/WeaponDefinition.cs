@@ -17,6 +17,11 @@ public sealed record WeaponDefinition
     public const int MaximumRange = WorldPosition.MaximumExtent;
     public const int MaximumTravelLimit = 2 * MaximumRange;
     public string Id { get; }
+    public IReadOnlyList<WeaponBonus> Bonuses { get; }
+    private readonly int _rangeIncrease;
+    internal bool ModifiesRange { get; }
+    internal int SearchRadius(int range) => _rangeIncrease == 0 ? range :
+        WeaponModifiers.Scale(range, _rangeIncrease, MaximumRange);
     public InterceptableProjectile? Interceptable { get; }
     public bool TrackRadar { get; }
     public byte? RequiredTerrain { get; }
@@ -66,7 +71,7 @@ public sealed record WeaponDefinition
         int? trajectoryHeight = null, bool? homing = null, int scatterRadius = 0, int launchFan = 0,
         int minRange = 0, bool consumesSource = false, IReadOnlyDictionary<string, int>? modifiers = null,
         InterceptableProjectile? interceptable = null, bool trackRadar = false, byte? requiredTerrain = null,
-        int verticalLaunchTicks = 0, bool seeksOnTerrain = false, bool bowLaunch = false, int strafeLength = 0)
+        int verticalLaunchTicks = 0, bool seeksOnTerrain = false, bool bowLaunch = false, int strafeLength = 0, IEnumerable<WeaponBonus>? bonuses = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         Targets = targets ?? TargetCategories.Ground; ExcludedTargets = excludedTargets;
@@ -98,7 +103,20 @@ public sealed record WeaponDefinition
             throw new ArgumentOutOfRangeException(nameof(minRange), $"Minimum range must be in 0..{range}.");
         if (acquireRange < range || acquireRange > MaximumRange)
             throw new ArgumentOutOfRangeException(nameof(acquireRange), $"Acquisition range must be in {range}..{MaximumRange}.");
-        int travel = travelLimit ?? Math.Max(16384, 2 * range);
+        var rules = bonuses?.OrderBy(b => b.Id, StringComparer.Ordinal).ToArray() ?? [];
+        if (rules.Length > 32 || rules.Length != 0 && effect != WeaponEffect.Damage)
+            throw new ArgumentException("At most 32 bonuses are supported on damage weapons.");
+        for (int i = 0; i < rules.Length; i++)
+        {
+            var bonus = rules[i];
+            bonus.Validate();
+            if (i > 0 && bonus.Id == rules[i - 1].Id) throw new ArgumentException("Duplicate weapon bonus " + bonus.Id);
+            ModifiesRange |= bonus.RangePercent != 100;
+            _rangeIncrease += Math.Max(0, bonus.RangePercent - 100);
+        }
+        Bonuses = Array.AsReadOnly(rules);
+        // Keep explicit fuel limits independent. Default projectiles must reach boosted targets.
+        int travel = travelLimit ?? Math.Max(16384, 2 * SearchRadius(range));
         if (travel < range || travel > MaximumTravelLimit)
             throw new ArgumentOutOfRangeException(nameof(travelLimit), $"Projectile travel limit must be in {range}..{MaximumTravelLimit}.");
         if (damage is < 0 or > 1000000 || damage == 0 && passengerDamage == 0 && effect != WeaponEffect.Designate ||
@@ -154,8 +172,8 @@ public sealed record WeaponDefinition
 
     public bool CanAttackContact(SensorDisplay level) => Effect != WeaponEffect.Repair && level >= MinimumContact;
 
-    public bool MatchesContactType(UnitDefinition? type) => type is null ||
-        type.Destruction != DestructionPolicy.Invulnerable && CanTarget(type.Flight?.Categories ?? type.TargetCategories) &&
+    public bool MatchesContactType(UnitDefinition? type, bool orbital = false) => type is null ||
+        type.Destruction != DestructionPolicy.Invulnerable && CanTarget(orbital ? TargetCategories.Orbital : type.Flight?.Categories ?? type.TargetCategories) &&
         Modifier(type.Armor) > 0;
 
     private static readonly TargetCategories Air = new(["air"]);
@@ -168,26 +186,36 @@ public sealed record WeaponDefinition
     public bool CanAttackContact(ContactKnowledge contact)
     {
         if (!CanAttackContact(contact.Level)) return false;
+        if (contact.Orbital) return CanTarget(TargetCategories.Orbital);
         if (contact.Class == ContactClass.Munition) return TrackRadar && CanTarget(Munition);
         if (TrackRadar && !contact.Airborne) return false;
         // Exact types are checked against the catalog by MatchesContactType.
         if (contact.UnitType.HasValue) return true;
-        return CanTarget(contact.Class switch
-        {
-            ContactClass.UnknownAir or ContactClass.Aircraft => Air,
-            ContactClass.AirDrone => AirDrone,
-            ContactClass.Helicopter => Helicopter,
-            ContactClass.Plane => Plane,
-            ContactClass.Ship => Ship,
-            _ => TargetCategories.Ground
-        });
+        return CanTarget(ContactCategories(contact.Class));
     }
 
+    internal static TargetCategories ContactCategories(ContactClass category) => category switch
+    {
+        ContactClass.Orbital or ContactClass.UnknownOrbital => TargetCategories.Orbital,
+        ContactClass.Munition => Munition,
+        ContactClass.UnknownAir or ContactClass.Aircraft => Air,
+        ContactClass.AirDrone => AirDrone,
+        ContactClass.Helicopter => Helicopter,
+        ContactClass.Plane => Plane,
+        ContactClass.Ship => Ship,
+        _ => TargetCategories.Ground
+    };
+
     public bool CanDesignateContact(ContactKnowledge mark) =>
-        mark.Class != ContactClass.Munition && CanAttackContact(mark) && (!mark.Airborne || CanTarget(Air));
+        mark.Class != ContactClass.Munition && CanAttackContact(mark) && (!mark.Airborne || CanTarget(mark.Orbital ? TargetCategories.Orbital : Air));
 
     public void WriteState(BinaryWriter writer)
     {
+        if (Bonuses.Count > 0)
+        {
+            writer.Write(-62); writer.Write(Bonuses.Count);
+            foreach (var bonus in Bonuses) bonus.Write(writer);
+        }
         if (RequiredTerrain is byte terrain) { writer.Write(-39); writer.Write(terrain); }
         if (TrackRadar) writer.Write(-36);
         if (Interceptable is { } shot)

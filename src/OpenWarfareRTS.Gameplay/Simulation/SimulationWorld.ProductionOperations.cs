@@ -26,7 +26,13 @@ public sealed partial class SimulationWorld
     Entity IProductionWorld.GetEntity(EntityId id) => _entityHandles[_indices[id]];
     bool IProductionWorld.IsConstructing(Entity actor) => IsConstructing(actor);
     bool IProductionWorld.IsUpgrading(Entity actor) => IsUpgrading(actor);
-    bool IProductionWorld.ProductEnabled(Entity actor, int product) => TypeOf(actor).ProductEnabled(product, CompletedUpgrade(actor));
+    bool IProductionWorld.ProductEnabled(Entity actor, int product)
+    {
+        if (!TypeOf(actor).ProductEnabled(product, CompletedUpgrade(actor))) return false;
+        if (!_mechanics.Buildings.HasRequirements) return true;
+        var access = _economy.Access(actor.Get<OwnershipState>().Owner, ExistingStorage);
+        return access.MissingBuilding(_buildRecipes[actor.Get<EntityIdentity>().Type, product].UnitType) == null;
+    }
     GameplayConditions IProductionWorld.ReadConditions(UnitDefinition type, uint owner) => ReadConditions(type, owner);
     void IProductionWorld.RebuildMotionIndex() => RebuildMotionIndex();
 

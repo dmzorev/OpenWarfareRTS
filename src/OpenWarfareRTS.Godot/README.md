@@ -8,7 +8,7 @@
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="OpenWarfareRTS.Godot" Version="0.1.0-preview.15" />
+  <PackageReference Include="OpenWarfareRTS.Godot" Version="0.1.0-preview.20" />
 </ItemGroup>
 ```
 
@@ -21,7 +21,7 @@ NuGet сам подключит [файл сборки](OpenWarfareRTS.Godot.tar
 <Import Project="$(OpenWarfareRoot)/src/OpenWarfareRTS.Godot/OpenWarfareRTS.Godot.targets" />
 ```
 
-В OpenWarfareSDK3D и HyperverseFrontierWarfare уже настроены оба варианта. По умолчанию используется соседний checkout движка. Для перехода на пакеты задайте в окружении `OpenWarfareVersion=0.1.0-preview.15` и `RestoreAdditionalProjectSources` с абсолютным путём к каталогу пакетов. При повторной упаковке той же версии используйте новый каталог `NUGET_PACKAGES`, чтобы NuGet не взял предыдущую сборку. Скрипты сверки с headless в обоих проектах требуют исходников CLI.
+В OpenWarfareSDK, OpenWarfareSDK3D и HyperverseFrontierWarfare уже настроены оба варианта. По умолчанию используется соседний checkout движка. Для перехода на пакеты задайте в окружении `OpenWarfareVersion=0.1.0-preview.20` и `RestoreAdditionalProjectSources` с абсолютным путём к каталогу пакетов. При повторной упаковке той же версии используйте новый каталог `NUGET_PACKAGES`, чтобы NuGet не взял предыдущую сборку. Скрипты сверки с headless через стандартный CLI требуют исходников движка.
 
 ## Первый матч
 
@@ -47,6 +47,19 @@ var session = match.StartLocal();
 [PlanarCamera](Runtime/PlanarCamera.cs) доступна из DLL в пространстве имён `OpenWarfareRTS.Godot.Controls`. Для плоской карты используйте `PlanarCamera.GroundPoint`, для высоты в клетках — `GodotMap.SurfaceHeight(grid, cell)`. В SDK3D выбор по лучу на склоне остаётся в Board. [ImpactMaterials](Runtime/ImpactMaterials.cs) даёт звуку и визуальным эффектам единый выбор материала поверхности.
 
 Варианты запуска, замены и обёртки планировщика и производства регистрируются в [модуле игры](../OpenWarfareRTS.Game/README.md). Настройки отображения не входят в игровой хеш.
+
+## Сдача и итоги
+
+[MatchResults](Runtime/MatchResults.cs) доступен в `OpenWarfareRTS.Godot`. Родитель владеет слоем интерфейса. Передавайте состояние из текущего кадра, включая кадры после перемотки.
+
+```csharp
+var results = new MatchResults(this,
+    player => session.SubmitForPlayer(player, WorldCommand.Surrender()), Restart);
+// При обработке кадра
+results.Update(frame.Match, localPlayer, frame.TickRate);
+```
+
+`Restart` должен освободить предыдущую сессию, сбросить представление, вызвать `results.Reset()` и создать новую сессию. При смене сцены новый слой создаётся вместе с ней. Для наблюдателя передавайте номер 0, а для режима просмотра задайте `surrender: null`. Пропускайте игровой ввод, пока `results.Modal` активно. Для локализации своей причины победы передайте `formatReason`. Необязательные действия `watch` и `exit` добавляют кнопки повтора и возврата в меню.
 
 ## Кнопки действий
 
@@ -189,3 +202,15 @@ _events.Clear();
 После смены путей или отключения модуля уберите из проекта его старые генерируемые копии. Каталоги `Shared` выделите под генерируемые файлы и исключите из Git. Во время сборки MSBuild обновляет скрипты с путями `res://` и компилирует остальные исходники модуля в сборке игры. Не редактируйте копии и не меняйте пути у существующих сцен без переноса ссылок. Сборка из исходников читает часть узлов и графики из `sandbox`. В пакет эти файлы и [уведомления о лицензиях](../../ASSET-LICENSE.md) входят напрямую.
 
 Для своей сети добавьте `OpenWarfareRTS.Network`. Адаптер `OpenWarfareRTS.Game.Network` нужен для формата лобби изометрического полигона и его повторов. В Hyperverse собственные правила лобби. Примеры независимых проверок — [локальная запись и повтор](../../tests/PackageConsumer/Program.cs) и [сборка Godot](../../tests/GodotPackageConsumer/GodotPackageConsumer.csproj).
+
+## Слоты локального матча
+
+[LocalSaveControls](Runtime/LocalSaveControls.cs) связывает [API сохранения](../OpenWarfareRTS.Game/README.md#сохранение-локального-матча) с окном Godot. Создайте объект один раз на сцену. Передайте ему узел, функцию доступа к текущей локальной сессии и обработчик замены.
+
+```csharp
+_saves = new LocalSaveControls(this, () => _session, StartMatch);
+```
+
+В обработчике ввода вызовите `if (_saves.HandleKey(input)) return;` перед игровыми действиями. Из `_Process` вызывайте `_saves.Update(frame.Tick)` для уведомлений и автоматической записи раз в 120 игровых секунд. Для собственных кнопок предусмотрены `Save()`, `Load()` и `Load(automatic: true)`. Пути привязаны к `MatchRecipe.Digest`, по умолчанию в `user://saves`. Тестам задайте отдельный `directory`.
+
+Обработчик `StartMatch(LocalMatchSession loaded)` принимает уже проверенную сессию, очищает старую презентацию и освобождает предыдущую сессию. Для полной смены сцены доступен `LocalSaveControls.ReloadScene`. [Пример в sandbox3d](../../sandbox3d/Sandbox3D.cs). Во время повтора и сетевой игры функция доступа должна возвращать `null`.

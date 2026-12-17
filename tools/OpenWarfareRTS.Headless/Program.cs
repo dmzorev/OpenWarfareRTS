@@ -251,8 +251,7 @@ try
     }
     if (prepared is not null && !coarseCorridors && !globalRoutes)
     {
-        using var world = prepared.CreateWorld(workers);
-        Console.WriteLine("OPENRTS_SIMULATION:" + JsonSerializer.Serialize(DiagnosticScenario.Run(world, ticks, [])));
+        Console.WriteLine("OPENRTS_SIMULATION:" + JsonSerializer.Serialize(prepared.RunHeadless(ticks, workers: workers)));
         return 0;
     }
     if (simulate)

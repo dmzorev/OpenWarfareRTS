@@ -17,10 +17,11 @@ internal static class TransformationChecks
         new("upgrade", "yard", "advanced")
     ];
 
-    private static SimulationWorld World(int workers = 1, IEndOfTickRule? rule = null) =>
+    private static SimulationWorld World(int workers = 1, IEndOfTickRule? rule = null, VictorySetup? victory = null) =>
         SimulationWorld.CreateWithMechanics(new()
         {
             Transformations = Recipes,
+            Victory = victory,
             EndOfTick = rule is null ? null : new("tests.transform", 1, () => rule)
         },
         [
@@ -53,6 +54,21 @@ internal static class TransformationChecks
 
     public static void Run(Action<string, Action> test)
     {
+        test("Victory: deploying and packing a headquarters preserves the role across replacement", () =>
+        {
+            using var world = World(victory: GameModuleChecks.Objective(5, 0, 1));
+            var mobile = world.AddInitialUnit(0, Start, 1);
+            world.AddInitialUnit(0, new(14336, 14336), 2);
+            world.Step([Order(world, mobile, "deploy", Site, 1)]);
+            var yard = UntilEvent(world, WorldEventKind.ActorTransformed).TargetEntity;
+            UntilEvent(world, WorldEventKind.TransformationCompleted);
+            world.Step([Order(world, yard, "pack", new(11264, 8704))]);
+            var packed = UntilEvent(world, WorldEventKind.ActorTransformed).TargetEntity;
+            NavigationChecks.Check(!world.IsFinished && packed != mobile, "Temporary replacement loss.");
+            world.Step([new(world.Tick + 1, 0, 1, CommandKind.Destroy, packed)]);
+            NavigationChecks.Check(world.Match!.Outcome?.WinningPlayer == 2, "Lost mobile form still counted.");
+        });
+
         test("Transformation: drive, clear friendly and neutral bodies, animate and pack with a follow-up move", () =>
         {
             using var world = World();

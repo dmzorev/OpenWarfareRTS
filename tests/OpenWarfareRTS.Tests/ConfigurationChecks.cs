@@ -191,6 +191,16 @@ internal static class ConfigurationChecks
                 "Match: {DefaultMap: a.yaml, Maps: [{Path: a.yaml, Title: A}, {Path: a.yaml, Title: B}]}"
             }) ExpectContent(() => GameSettings.Load([new("settings.yaml", text)]), "settings.yaml:");
         });
+        test("Configuration: water draft is inherited visual metadata", () =>
+        {
+            UnitCatalog Read(string draft) => UnitCatalog.Load([new("draft.yaml",
+                $"^boat: {{Health: {{HP: 100}}, Presentation: {{Model: boat{draft}}}}}\nboat: {{Inherits: ^boat}}")]);
+            var dry = Read("");
+            var wet = Read(", WaterDraft: 0.23");
+            Check(dry.Presentations[0].WaterDraft == 0 && wet.Presentations[0].WaterDraft == .23 &&
+                dry.Summary == wet.Summary, "Visual draft must not affect gameplay.");
+            ExpectContent(() => Read(", WaterDraft: -0.1"), "draft.yaml:");
+        });
         test("Configuration: sensor range YAML controls defaults and owner policy", () =>
         {
             var settings = GameSettings.Load([new("ranges.yaml", """

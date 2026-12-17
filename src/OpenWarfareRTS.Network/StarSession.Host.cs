@@ -423,7 +423,7 @@ public sealed partial class StarSession
                     for (uint p = 1; p <= count; p++)
                     {
                         if (slots[p - 1].Controller == SlotController.Ai && !pending[p - 1].ContainsKey(target))
-                            pending[p - 1][target] = _planAi!(world, p).ToArray();
+                            pending[p - 1][target] = world.Match?.IsActive(p) == false ? [] : _planAi!(world, p).ToArray();
                         else if (p == 1 && !pending[0].ContainsKey(target)) pending[0][target] = Collect();
                     }
                     prepared = world.Tick; blockedAt = clock.Elapsed.TotalMilliseconds;
@@ -465,6 +465,9 @@ public sealed partial class StarSession
                         if (p != 1 && slots[p - 1].Controller == SlotController.Human) input = peers[p].Inbox.Take(tick);
                         else if (slots[p - 1].Controller != SlotController.None) pending[p - 1].Remove(tick, out input!);
                     }
+                    // Consume sealed input to keep the transport window contiguous, but never commit
+                    // a previously buffered command for a seat that has since been eliminated.
+                    if (world.Match?.IsActive(p) == false) input = [];
                     var stamped = (input ?? []).Select(c => c.WithStamp(tick, p, checked(++sequences[p - 1]))).ToArray();
                     frames.Add(Wire.Batch(State.Match, p, tick, stamped)); commands.AddRange(stamped);
                 }
@@ -473,14 +476,15 @@ public sealed partial class StarSession
                 string hash = world.Report().StateHash; hashes[tick] = hash;
                 frames.Add(StarProtocol.Check(StarProtocol.Hash, tick, hash));
                 foreach (var frame in frames) { log!.Write(frame); Broadcast(frame); }
-                Publish(world);
+                if (!world.IsFinished) Publish(world);
                 long verified = peers.Where(p => p.Key <= 8).Select(p => p.Value.Ack).DefaultIfEmpty(tick).Min();
                 foreach (long old in hashes.Keys.Where(t => t <= verified).ToArray()) hashes.Remove(old);
                 Volatile.Write(ref _statistics, new(tick, verified, waiting, null,
                     peers.Values.Select(p => p.Pipe.SendHighWater).DefaultIfEmpty().Max(), peers.Values.Select(p => p.Pipe.ReceiveHighWater).DefaultIfEmpty().Max(), clock.Elapsed.TotalMilliseconds));
                 double period = 1000.0 / Descriptor.TickRate;
                 nextDue = Math.Max(nextDue + period, clock.Elapsed.TotalMilliseconds);
-                if (Descriptor.EndTick != 0 && tick >= Descriptor.EndTick) { phase = MatchPhase.Finished; Change("Достигнут конечный тик"); }
+                if (world.IsFinished) { phase = MatchPhase.Finished; Change("Матч завершён"); }
+                else if (Descriptor.EndTick != 0 && tick >= Descriptor.EndTick) { phase = MatchPhase.Finished; Change("Достигнут конечный тик"); }
             }
             byte[] final = StarProtocol.Check(StarProtocol.Finish, world.Tick, world.Report().StateHash); log!.Write(final);
             // No successful footer until every retained peer confirms the terminal hash.
@@ -491,7 +495,9 @@ public sealed partial class StarSession
                 Send(pair.Key, pair.Value, [StarProtocol.Complete]);
                 try { pair.Value.Pipe.Flush(pair.Key > 8 ? TimeSpan.FromMilliseconds(100) : null); } catch (Exception e) when (pair.Key > 8 && PeerFailure(e)) { }
             }
-            log.Complete(); return world.Report();
+            log.Complete();
+            if (world.IsFinished) Publish(world);
+            return world.Report();
         }
         finally
         {

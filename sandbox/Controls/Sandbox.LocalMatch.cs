@@ -35,15 +35,16 @@ public partial class Sandbox
             : inputs.WithBotProfile(ReadMapSource(_manifest.Settings.Match.AiConfig), _aiProfileId);
     }
 
-    private string? LocalAiUnavailable(GameMap map, StartingSet set)
+    private string? LocalAiUnavailable(GameMap map, StartingSet set, MatchSeat human, MatchSeat bot)
     {
         if (map.Slots.Count < 2) return Loc.Text("lobby.ai-requires-at-least-two-starting");
         try
         {
-            // Skirmish grants every side the same set. Recheck the actual seats and alliances on launch.
+            // Probe this pair of starts. Preparation checks the full list and alliances at launch.
             var result = _game.Prepare(BotInputs(map, set), new()
             {
-                Seed = 1, Seats = [Seat.Human(1, map.Slots[0]), Seat.Bot(2, map.Slots[1])]
+                Seed = 1, Seats = [Seat.Human(1, map.Slots[human.Start]) with { FactionId = human.FactionId },
+                    Seat.Bot(2, map.Slots[bot.Start]) with { FactionId = bot.FactionId }]
             });
             return result.Value is null ? ExplainLocalError(result.Diagnostics[0]) : null;
         }
@@ -61,14 +62,19 @@ public partial class Sandbox
         _ => error.Message
     };
 
+    private MatchRequest SkirmishRules(MatchInputs inputs, MatchRequest request) =>
+        !_game.Declarations.HasVictory && request.HasOpponents && inputs.StartSet?.Headquarters is { } type
+            ? request with { Headquarters = type } : request;
+
     private PreparedMatch PrepareLocal(MatchSetupOptions options)
     {
         var (projection, path) = _setupMaps[options.Map];
         var set = _setupSets[options.Mode];
         bool hasBots = options.Seats.Any(s => s.Controller == SlotController.Ai);
         var inputs = hasBots ? BotInputs(projection.Map, set) : _game.FromCompiled(projection, set, path);
-        var result = _game.Prepare(inputs, MatchDocument.Request(options, inputs.Map,
-            authority: hasBots ? CommandAuthority.Players : CommandAuthority.LocalSandbox));
+        var request = MatchDocument.Request(options, inputs.Map,
+            authority: hasBots ? CommandAuthority.Players : CommandAuthority.LocalSandbox);
+        var result = _game.Prepare(inputs, SkirmishRules(inputs, request));
         return result.Value ?? throw new InvalidDataException(ExplainLocalError(result.Diagnostics[0]));
     }
 }

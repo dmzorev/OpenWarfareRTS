@@ -97,6 +97,12 @@ public partial class Sandbox
             _matchSetup.CancelNetwork += () => { if (_session?.Network is not null || _session?.Replay is not null) MatchSetupFailed(new OperationCanceledException(Loc.Text("lobby.connection-canceled")), true); };
         }
         CreateMenu();
+        if (_afterMatch is { } next)
+        {
+            _afterMatch = null;
+            if (next.Journal != null) _openReplayPath = next.Journal;
+            else _matchSetup!.OpenRematch(next.Settings);
+        }
         if (_activeManifestPath == ContentRoot + "isometric/game.yaml" &&
             !_verifyMatchSetup && !_verifyNetwork && _verifyReplayPath is null && _openReplayPath is null)
         {

@@ -62,6 +62,7 @@ public sealed class MatchJournal : IDisposable
                 if (input.ReadByte() != -1) throw new InvalidDataException("Trailing journal data.");
                 return world.Report();
             }
+            if (world.IsFinished) throw new InvalidDataException("Journal continues after the match outcome.");
             if (descriptor.EndTick != 0 && tick > descriptor.EndTick) throw new InvalidDataException("Journal exceeds end tick.");
             var commands = new List<WorldCommand>();
             for (uint player = 1; player <= 2; player++)

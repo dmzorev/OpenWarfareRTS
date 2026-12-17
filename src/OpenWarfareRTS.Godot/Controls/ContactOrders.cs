@@ -133,8 +133,8 @@ internal sealed class ContactOrders(IOrderView view, OrderTargets targets)
         for (int i = 0; i < type.Weapons.Count; i++)
         {
             var mount = type.Weapons[i];
-            if (mount.Weapon.Effect == WeaponEffect.Damage && mount.Weapon.MatchesContactType(view.Catalog.Units[known]) &&
-                !mount.Weapon.CanAttackContact(contact) && type.MountEnabled(i, actor.Upgrade, actor.Submergence.Depth >= 0.75f) &&
+            if (mount.Weapon.Effect == WeaponEffect.Damage && mount.Weapon.MatchesContactType(view.Catalog.Units[known], contact.Orbital) &&
+                !mount.Weapon.CanAttackContact(contact) && type.MountEnabled(i, actor) &&
                 targets.Enabled(actor, mount)) return true;
         }
         return false;
@@ -162,8 +162,8 @@ internal sealed class ContactOrders(IOrderView view, OrderTargets targets)
         {
             var mount = type.Weapons[i];
             var weapon = mount.Weapon;
-            if (!weapon.MatchesContactType(contact.UnitType is int known ? view.Catalog.Units[known] : null) ||
-                !weapon.CanAttackContact(contact) || !type.MountEnabled(i, actor.Upgrade, actor.Submergence.Depth >= 0.75f) ||
+            if (!weapon.MatchesContactType(contact.UnitType is int known ? view.Catalog.Units[known] : null, contact.Orbital) ||
+                !weapon.CanAttackContact(contact) || !type.MountEnabled(i, actor) ||
                 (passenger ? !mount.FireFromTransport : !targets.Enabled(actor, mount))) continue;
             if (weapon.Effect == WeaponEffect.Designate)
             {

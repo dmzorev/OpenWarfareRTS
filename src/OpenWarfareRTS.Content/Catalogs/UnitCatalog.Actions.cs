@@ -35,7 +35,9 @@ public sealed partial class UnitCatalog
         public string? WorkingState { get; set; }
         public string? ExitAnimation { get; set; }
         [Range(1, 1000000)] public int ExitAnimationTicks { get; set; } = 40;
-        public TaskQueueDefinition Compile(string id) => Exit.Length == 2 ? new(id, Capacity, Payment, new(Exit[0], Exit[1]), ExitSearchRadius, WorkingState, ExitAnimation, ExitAnimationTicks) : throw new ArgumentException("Exit requires two world coordinates.");
+        [Range(0, 1000000)] public int DeliveryTicks { get; set; }
+        public string? DeliveryAircraft { get; set; }
+        public TaskQueueDefinition Compile(string id) => Exit.Length == 2 ? new(id, Capacity, Payment, new(Exit[0], Exit[1]), ExitSearchRadius, WorkingState, ExitAnimation, ExitAnimationTicks, DeliveryTicks, DeliveryAircraft) : throw new ArgumentException("Exit requires two world coordinates.");
     }
     private sealed class ActionsOptions
     {
@@ -58,6 +60,8 @@ public sealed partial class UnitCatalog
         public string? Submerge { get; set; }
         public int? SubmergeTicks { get; set; }
         public bool ActiveSonar { get; set; }
+        public int? LowerAltitude { get; set; }
+        public bool OrbitalCruise { get; set; }
         public string? Deploy { get; set; }
         public string? Unit { get; set; }
         public string? Queue { get; set; }
@@ -134,10 +138,11 @@ public sealed partial class UnitCatalog
             int kinds = (action.Mount is not null ? 1 : 0) + (action.Unit is not null ? 1 : 0) +
                 (action.Capture ? 1 : 0) + (action.Build ? 1 : 0) + (action.Harvest ? 1 : 0) +
                 (action.Recon is not null ? 1 : 0) + (action.Submerge is not null ? 1 : 0) +
-                (action.ActiveSonar ? 1 : 0) + (action.Deploy is not null ? 1 : 0);
+                (action.LowerAltitude.HasValue ? 1 : 0) + (action.ActiveSonar ? 1 : 0) + (action.Deploy is not null ? 1 : 0);
             if (string.IsNullOrWhiteSpace(name) || kinds != 1) throw new ArgumentException("An action requires exactly one kind.");
             if ((action.AmmoPool is not null || action.AmmoCost != 1) && action.Recon is null && action.Submerge is null && !action.ActiveSonar)
                 throw new ArgumentException("Only instant abilities use AmmoPool directly. Configure weapon costs on the mount.");
+            if (action.OrbitalCruise && !action.LowerAltitude.HasValue) throw new ArgumentException("OrbitalCruise requires LowerAltitude.");
             if (action.SubmergeTicks.HasValue && action.Submerge is null) throw new ArgumentException("SubmergeTicks requires Submerge.");
             if (action.Unit is null && (action.OnSite || action.InitialHealthPercent is not null)) throw new ArgumentException("OnSite and InitialHealthPercent require a construction product.");
             if (action.Capture || action.Build || action.Harvest)
@@ -167,6 +172,13 @@ public sealed partial class UnitCatalog
                     throw new ArgumentException("Submerge requires a terrain catalog and takes no targets.");
                 abilities.Add(new(name, "", Kind: AbilityKind.Submerge, DurationTicks: action.SubmergeTicks ?? 24,
                     SubmergeTerrain: locomotion.TerrainIndex(terrain), AmmoPool: action.AmmoPool, AmmoCost: action.AmmoCost));
+            }
+            if (action.LowerAltitude is int lower)
+            {
+                if (action.GroundTarget || action.AutoCast || action.Queue is not null || action.Ticks is not null ||
+                    action.Cost is not null || action.PlacementRadius is not null)
+                    throw new ArgumentException("LowerAltitude takes no targets or production settings.");
+                abilities.Add(new(name, "", Kind: AbilityKind.ChangeAltitude) { LowerAltitude = lower, OrbitalCruise = action.OrbitalCruise });
             }
             if (action.ActiveSonar)
             {

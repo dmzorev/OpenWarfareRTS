@@ -183,7 +183,8 @@ public sealed class FogWorldView
     public void ResetTimeline() { _tick = -1; _trail?.ResetTimeline(); }
     public void Apply(FrameExchange.FrameLease frame, FogDisplayStyle style = FogDisplayStyle.Circles, double delta = 0)
     {
-        Node.Visible = frame.FogCellSize > 0;
+        // Viewer zero is the unfiltered observer. Its arrays contain grids for every side.
+        Node.Visible = frame.Viewer != 0 && frame.FogCellSize > 0;
         if (!Node.Visible)
         {
             foreach (var scenery in SceneryMaterials) scenery.SetShaderParameter("fog_grid", Vector3.Zero);

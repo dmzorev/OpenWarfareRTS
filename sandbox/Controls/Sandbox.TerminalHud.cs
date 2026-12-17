@@ -113,7 +113,8 @@ public partial class Sandbox
 
     private void AddMatchMenu()
     {
-        _menu = new MatchMenu(_matchText, this, _terminal!.Theme, ToggleMatchMenu, controls => AddSettingsControls(controls, RefreshMatchLanguage));
+        _menu = new MatchMenu(_matchText, this, _terminal!.Theme, ToggleMatchMenu, controls => AddSettingsControls(controls, RefreshMatchLanguage),
+            () => _session?.Local is { IsFinished: false } ? _saves : null);
         _rtsPanels.Add(_menu.Root);
         var menu = _menu.Menu;
         menu.AddChild(_matchText.Button("menu.developer-console", "@key(diagnostics)", () => { ToggleMatchMenu(); _diagnostics!.Visible = !_diagnostics.Visible; }));

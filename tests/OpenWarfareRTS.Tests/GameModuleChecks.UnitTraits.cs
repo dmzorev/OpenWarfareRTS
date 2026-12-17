@@ -146,6 +146,33 @@ internal static partial class GameModuleChecks
         NavigationChecks.Reject<InvalidDataException>(() => oversized.CaptureSnapshot());
     }
 
+    internal static void SaveDuringCapture()
+    {
+        var game = Signals([]);
+        var inputs = SignalMap(game, true);
+        var match = game.Prepare(inputs, MatchRequest.ForMap(inputs.Map, 41) with { Authority = CommandAuthority.LocalSandbox }).Require();
+        var actors = match.Placement.InitialActors;
+        var station = actors.Single(a => a.Owner == 0).Actor;
+        var worker = actors.Single(a => inputs.Map.Catalog.Units[a.Type].Id == "engineer").Actor;
+        var hashes = new List<string>();
+        bool capturing = false;
+        using var live = match.StartLocal(new(StartPaused: true, ObserveTick: world =>
+        {
+            if (world.Tick == 1) capturing = NavigationChecks.Poses(world).Any(p => p.Order.CaptureProgress > 0);
+            hashes.Add(world.Report().StateHash);
+        }));
+        live.Submit(new WorldCommand(0, 0, 0, CommandKind.CaptureTarget, worker, TargetEntity: station));
+        LocalMatchChecks.Advance(live, 1);
+        NavigationChecks.Check(capturing, "Expected capture in progress.");
+        var saved = LocalMatchSave.Read(live.CaptureAsync().GetAwaiter().GetResult().Write());
+        LocalMatchChecks.Advance(live, 500);
+        var restored = new List<string>();
+        using var copy = match.ResumeLocal(saved, new(Realtime: false, EndTick: 501,
+            ObserveTick: w => restored.Add(w.Report().StateHash)));
+        copy.Completion.WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
+        NavigationChecks.Check(restored.SequenceEqual(hashes.Skip(1)), "Capture or custom traits changed after loading.");
+    }
+
     private static void TraitRecovery()
     {
         var log = new List<string>();

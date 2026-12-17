@@ -41,7 +41,7 @@ internal sealed class ObservedOrders(OrderSystem orders)
             if (known.Team is uint team && orders.Actors.AreAllied(owner, team)) return false;
             if (orders.Weapons.HasContactWeapon(index, known)) kind = UnitActionKind.AttackContact;
             else if (kind != UnitActionKind.Attack || known.UnitType is not int type || !orders.Actors.TypeOf(actor).Movable ||
-                orders.Weapons.OrderWeapon(index)?.MatchesContactType(orders.Actors.TypeAt(type)) != true) return false;
+                orders.Weapons.OrderWeapon(index)?.MatchesContactType(orders.Actors.TypeAt(type), known.Orbital) != true) return false;
         }
         else
         {

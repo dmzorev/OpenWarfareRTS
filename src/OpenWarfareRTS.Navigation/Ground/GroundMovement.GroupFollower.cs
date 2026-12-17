@@ -106,6 +106,7 @@ public sealed partial class GroundMovement
 
         private bool TryExchangeGoals(int requesterIndex, int blockerIndex)
         {
+            const int exchangeDelay = 16;
             var requester = _entityHandles[requesterIndex];
             ref var requesterSpatial = ref requester.Get<SpatialState>();
             ref var requesterNavigation = ref requester.Get<NavigationAgentState>();
@@ -114,12 +115,31 @@ public sealed partial class GroundMovement
             ref var blockerSpatial = ref blocker.Get<SpatialState>();
             ref var blockerNavigation = ref blocker.Get<NavigationAgentState>();
             ref var blockerMotion = ref blocker.Get<MotionState>();
-            if (!requesterNavigation.GroupMember || !blockerNavigation.GroupMember || !_state._rules.SameOwner(requester, blocker) || requesterNavigation.OrderGroup != blockerNavigation.OrderGroup || blockerNavigation.YieldFor.Value != 0 || requesterNavigation.WaitTicks < 16) return false;
+            if (!requesterNavigation.GroupMember || !blockerNavigation.GroupMember || !_state._rules.SameOwner(requester, blocker) ||
+                requesterNavigation.OrderGroup != blockerNavigation.OrderGroup || blockerNavigation.YieldFor.Value != 0 ||
+                requesterNavigation.WaitTicks < exchangeDelay) return false;
             if (_lower is not null && RoutePlanner(requester) != RoutePlanner(blocker)) return false;
             long oldCost = DistanceSquared(requesterSpatial.Position, requesterMotion.Target) + DistanceSquared(blockerSpatial.Position, blockerMotion.Target);
             long newCost = DistanceSquared(requesterSpatial.Position, blockerMotion.Target) + DistanceSquared(blockerSpatial.Position, requesterMotion.Target);
             if (newCost >= oldCost || !StopAllowed(requester, blockerMotion.Target) || !ClearTerrain(requesterIndex, requesterSpatial.Position, blockerMotion.Target) ||
                 !StopAllowed(blocker, requesterMotion.Target) || !ClearTerrain(blockerIndex, blockerSpatial.Position, requesterMotion.Target)) return false;
+            // A cheaper swap can pull a parked vehicle into a third member's stalled approach.
+            // Give the normal detour and yield logic one progress window before moving that slot.
+            if (_state.Recovery != RecoveryMode.ImmediateExchange && !blockerMotion.Moving &&
+                requesterNavigation.WaitTicks < exchangeDelay + ProgressWindowTicks &&
+                _state._profiles[blocker.Get<EntityIdentity>().Type].Locomotor.Drive is { PivotTurnRate: > 0 })
+            {
+                var exit = MovementMath.StepTowards(blockerSpatial.Position, requesterMotion.Target, MotionIndex.BodyRadius);
+                if (!_motion.ClearMove(blocker.Get<EntityIdentity>().Id, exit, out var third) &&
+                    third != requester.Get<EntityIdentity>().Id && _indices.TryGetValue(third, out int ahead))
+                {
+                    var other = _entityHandles[ahead];
+                    ref var agent = ref other.Get<NavigationAgentState>();
+                    if (agent.GroupMember && agent.OrderGroup == requesterNavigation.OrderGroup && agent.WaitTicks > 0 &&
+                        Tick - agent.LastProgressTick <= ProgressWindowTicks && other.Get<MotionState>().Moving &&
+                        _state._rules.SameOwner(requester, other)) return false;
+                }
+            }
             ExchangeGroupGoals(requesterIndex, blockerIndex);
             return true;
         }

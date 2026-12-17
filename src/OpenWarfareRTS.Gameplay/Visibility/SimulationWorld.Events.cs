@@ -7,6 +7,8 @@ public sealed partial class SimulationWorld
 {
     private void EmitEvent(WorldEvent value)
     {
+        if (_totals != null && value.Kind is WorldEventKind.Produced or WorldEventKind.Destroyed or WorldEventKind.OwnerChanged)
+            CountMatchEvent(value);
         if (value.Kind == WorldEventKind.ConstructionCompleted && IsTransitEndpoint(value.Entity)) _transitTopology++;
         var players = ObservationPlayers;
         if (players.Count != 0)

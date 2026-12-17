@@ -29,6 +29,7 @@ public sealed partial class SimulationWorld
     bool IGroundMovementRules.UsesLowerRoute(Entity actor) => RoutePlanner(actor) == _underpassNavigation;
     bool IGroundMovementRules.CanYield(Entity requester, Entity blocker) =>
         _types[blocker.Get<EntityIdentity>().Type].Movable && !UpgradeImmobilizes(blocker) && !IsTransformationLocked(blocker) &&
+        blocker.Get<OrderState>() is not { HasOrder: true, ActiveOrder.Kind: UnitActionKind.HoldPosition } &&
         requester.Get<OwnershipState>().Owner == blocker.Get<OwnershipState>().Owner;
     bool IGroundMovementRules.SameOwner(Entity first, Entity second) =>
         first.Get<OwnershipState>().Owner == second.Get<OwnershipState>().Owner;

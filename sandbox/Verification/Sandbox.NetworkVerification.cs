@@ -331,10 +331,31 @@ public partial class Sandbox
             frame.Tick >= _networkInputTick + (_networkVerifyNet3 ? 30 : 16))
         {
             _networkVerifyLeaving = true;
-            if (_networkVerifyRole == "host") network.Stop();
+            if (_networkVerifyRole == "host")
+            {
+                if (_networkVerifyReconnect)
+                {
+                    foreach (string action in new[] { "MatchAction", "ConfirmSurrender" })
+                    {
+                        if (FindChild(action, owned: false) is not Button button || !button.IsVisibleInTree())
+                            throw new InvalidOperationException("Missing surrender control " + action);
+                        button.EmitSignal(Button.SignalName.Pressed);
+                    }
+                }
+                else network.Stop();
+            }
         }
         if (network.Completion.IsCompletedSuccessfully)
         {
+            if (_networkVerifyReconnect)
+            {
+                if (frame.Match?.Outcome == null && frame.Tick < network.Completion.Result.Tick) return;
+                if (frame.Match?.Outcome is not { Reason: "surrender", WinningPlayer: 2 } ||
+                    frame.Match.Statistics?.Players[0].Surrendered != true ||
+                    FindChild("MatchStatistics", owned: false) == null)
+                    throw new InvalidOperationException("Final match screen missing after reconnect.");
+                GD.Print("OPENRTS_SURRENDER:passed");
+            }
             if (_networkVerifyMapId is not null && _mapMatch?.Map.Id != _networkVerifyMapId)
                 throw new InvalidOperationException("Verification did not play the requested map.");
             if (network.Latencies.Count == 0 || _networkLabel?.Text.Contains("RTT", StringComparison.Ordinal) != true)

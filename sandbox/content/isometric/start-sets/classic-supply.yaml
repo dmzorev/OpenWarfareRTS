@@ -1,0 +1,9 @@
+version: 1
+id: classic-supply
+credits: 4900
+headquarters: supply-center
+units:
+  - { type: supply-center, offset: [0, 0] }
+  - { type: construction-engineer, offset: [3584, 3072] }
+  - { type: supply-truck, offset: [4608, 3072] }
+  - { type: rifleman, offset: [2560, 3072] }

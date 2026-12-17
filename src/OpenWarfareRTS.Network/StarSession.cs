@@ -196,12 +196,17 @@ public sealed partial class StarSession : IDisposable
         if (Interlocked.Increment(ref _requestCount) > 32) { Interlocked.Decrement(ref _requestCount); throw new InvalidOperationException("Control queue full."); }
         _requests.Enqueue(frame);
     }
+    private volatile MatchProgress? _progress;
     public long Submit(WorldCommand command)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         var state = State; RequirePlayer();
         if (Completion.IsCompleted || state.Phase is MatchPhase.Lobby or MatchPhase.Finished ||
             state.Slots[(int)Player - 1].Controller != SlotController.Human) throw new InvalidOperationException("Player is not active.");
+        var progress = _progress;
+        if (progress?.Outcome != null || progress?.IsActive(Player) == false ||
+            command.Kind == CommandKind.Surrender && progress?.CanSurrender != true)
+            throw new InvalidOperationException("The seat is not participating in an active match.");
         _ = Wire.Batch(Guid.Empty, Player, 1, [command.WithStamp(1, Player, 1)]);
         if (Interlocked.Increment(ref _pending) > 256) { Interlocked.Decrement(ref _pending); throw new InvalidOperationException("Input queue full."); }
         _input.Enqueue(command); return Interlocked.Increment(ref _ticket);
@@ -219,7 +224,14 @@ public sealed partial class StarSession : IDisposable
     }
     private void Publish(SimulationWorld world)
     {
-        if (Frames.TryPublish(world)) { Interlocked.Exchange(ref _tick, world.Tick); Interlocked.Exchange(ref _timestamp, Stopwatch.GetTimestamp()); }
+        _progress = world.Match;
+        bool published = Frames.TryPublish(world);
+        while (!published && world.IsFinished && !_stop.IsCancellationRequested)
+        {
+            _stop.Token.WaitHandle.WaitOne(1);
+            published = Frames.TryPublish(world);
+        }
+        if (published) { Interlocked.Exchange(ref _tick, world.Tick); Interlocked.Exchange(ref _timestamp, Stopwatch.GetTimestamp()); }
         foreach (var e in world.Events)
         {
             if (Interlocked.Increment(ref _eventCount) > 65536) throw new InvalidOperationException("Event backlog exceeded.");

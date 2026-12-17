@@ -13,7 +13,7 @@ OpenWarfare RTS — C#-движок для desktop RTS с независимой
 | [Content](../src/OpenWarfareRTS.Content/) | Компиляция YAML в типизированные каталоги Gameplay, Navigation и AI. Компиляция карт через `MapCompiler`. Чтение YAML использует DeclarativeContent. |
 | [Game](../src/OpenWarfareRTS.Game/) | Сборка игры и подготовка матча поверх Content, Gameplay и AI. [Регистрация расширений C#](../src/OpenWarfareRTS.Game/README.md). В рецепте хранятся места, правила и параметры ботов. Каждый локальный запуск создаёт мир и планировщики заново. [Контракт и этапы перехода](research/release-1.0/game-builder.md). |
 | [Network](../src/OpenWarfareRTS.Network/) | Прямой lockstep поверх Gameplay, лобби, повторы, восстановление и переподключение. Каталог матчей — отдельный сервис. |
-| [Game.Network](../src/OpenWarfareRTS.Game.Network/) | [Адаптер лобби](../src/OpenWarfareRTS.Game.Network/MatchDocument.cs) для MatchRecipe v1/v2, старых журналов v2–v5 и CLI Replay. Зависит от Game и Network. |
+| [Game.Network](../src/OpenWarfareRTS.Game.Network/) | [Адаптер лобби](../src/OpenWarfareRTS.Game.Network/MatchDocument.cs) для MatchRecipe v1–v3, лобби v6, старых журналов v2–v5 и CLI Replay. Зависит от Game и Network. |
 | [Godot](../src/OpenWarfareRTS.Godot/README.md) | Провайдер ресурсов и координаты маркеров в DLL. Отдельно подключаются скрипты карт, отображения и управления. Библиотека зависит от Game и GodotSharp. |
 | [Sandbox](../sandbox/) и [Sandbox3D](../sandbox3d/) | Сцены, выбор игры и настройка матча. [Изометрия](../sandbox/Controls/Sandbox.LocalMatch.cs), [авторские карты](../sandbox3d/Sandbox3DMap.cs) и [встроенный матч](../sandbox3d/BaseMatchScenario.cs) используют PreparedMatch. Сетевой адаптер подключает только изометрия. |
 | [Samples](../src/OpenWarfareRTS.Samples/) | Лабораторные сценарии, проверки и проба редактора из `sandbox/Scenarios`. Сборка общая для потребителей репозитория и исключена из SDK. |
@@ -26,6 +26,8 @@ OpenWarfare RTS — C#-движок для desktop RTS с независимой
 [Core](../src/OpenWarfareRTS.Core/Simulation/Simulation.cs) принимает пакет команд на следующий фиксированный тик. [SimulationWorld](../src/OpenWarfareRTS.Gameplay/Simulation/SimulationWorld.cs) применяет правила и задаёт порядок фаз. Движение и обзор обновляются перед боем, производство выполняется после боя, затем публикуется кадр. Пауза и скорость воспроизведения меняют реальное расписание тиков.
 
 У каждой изменяемой величины один владелец. Состояние юнитов хранится в компонентах Frent, а структуры вроде пространственных индексов производны. Domain `EntityId` сохраняет порядок команд, разрешения конфликтов, хеша и публикации. Порядок внутренних слотов ECS и завершения рабочих задач исключён из игровых решений. Последовательное выполнение служит проверкой параллельных фаз. [Фиксированный тик](decisions/002-simulation.md) · [Интеграция ECS](decisions/019-ecs-integration.md) · [Сменные механики](decisions/027-registered-transport-and-construction.md)
+
+При активном [условии победы](../src/OpenWarfareRTS.Game/README.md#условия-победы) мир после последней фазы тика и синхронизации видимости одновременно проверяет всех оставшихся участников. [MatchProgress](../src/OpenWarfareRTS.Gameplay/Simulation/Victory.cs) хранит выбывание и итог. Итог входит в хеш, снимок, кадр и отчёт, а событие отмечает переход. Локальная сессия прекращает шаги и планирование на этом тике. Сам по себе конец записи или лимит исполнения не означает победу.
 
 ## Карта и навигация
 

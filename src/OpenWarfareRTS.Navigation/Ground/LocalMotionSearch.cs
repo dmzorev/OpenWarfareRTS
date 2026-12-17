@@ -14,7 +14,7 @@ internal sealed class LocalMotionSearch
     private NavigationGrid? _upper, _lower;
 
     private readonly record struct SearchKey(EntityId Actor, NavigationGrid Grid, Locomotor? Locomotor, BodyShape Body,
-        WorldPosition Start, WorldPosition Goal, WorldPosition? YieldFor, BodyShape? RequesterBody, bool SeparateElevations, bool WideDetour);
+        WorldPosition Start, WorldPosition Goal, WorldPosition? YieldFor, BodyShape? RequesterBody, bool SeparateElevations, int Sample);
 
     private sealed class FailedSearch
     {
@@ -26,11 +26,12 @@ internal sealed class LocalMotionSearch
 
     internal int Attempts { get; private set; }
     internal int Searches { get; private set; }
+    internal int ExpandedNodes { get; private set; }
     internal int ReusedFailures { get; private set; }
 
     internal void BeginTick(NavigationGrid upper, NavigationGrid? lower)
     {
-        Attempts = Searches = ReusedFailures = 0;
+        Attempts = Searches = ReusedFailures = ExpandedNodes = 0;
         if (ReferenceEquals(_upper, upper) && ReferenceEquals(_lower, lower)) return;
         _upper = upper; _lower = lower;
         // Keep the buffers, but release all references to the previous terrain.
@@ -39,7 +40,7 @@ internal sealed class LocalMotionSearch
     }
 
     internal int Find(NavigationGrid grid, MotionIndex bodies, EntityId id, WorldPosition start, WorldPosition goal,
-        Span<WorldPosition> path, WorldPosition? yieldFor = null, Locomotor? locomotor = null, BodyShape? requesterBody = null, bool wideDetour = false)
+        Span<WorldPosition> path, WorldPosition? yieldFor = null, Locomotor? locomotor = null, BodyShape? requesterBody = null, int sample = MotionIndex.BodyRadius)
     {
         // Even a cheap rejection uses a scheduled attempt so cold and warm worlds behave alike.
         Attempts++;
@@ -48,7 +49,7 @@ internal sealed class LocalMotionSearch
         if (!yieldFor.HasValue && !bodies.ClearSegment(token, goal, goal)) return 0;
         var body = bodies.Shape(token);
         var key = new SearchKey(id, grid, locomotor, body, start, yieldFor.HasValue ? default : goal,
-            yieldFor, requesterBody, bodies.SeparateElevations, wideDetour);
+            yieldFor, requesterBody, bodies.SeparateElevations, sample);
         int slot = (int)(id.Value % (FailureSlots / 2)) * 2 + (yieldFor.HasValue ? 1 : 0);
         var failure = _failures[slot];
         if (failure is not null && failure.Key == key &&
@@ -60,7 +61,7 @@ internal sealed class LocalMotionSearch
         }
 
         Searches++;
-        int length = Search(grid, bodies, token, body, start, goal, path, yieldFor, locomotor, requesterBody, wideDetour, out var region);
+        int length = Search(grid, bodies, token, body, start, goal, path, yieldFor, locomotor, requesterBody, sample, out var region);
         if (length != 0) return length;
         int count = bodies.CopyCollisionWindow(token, region, _collisionWindow);
         if (count < 0) return 0;
@@ -76,11 +77,10 @@ internal sealed class LocalMotionSearch
     }
 
     private int Search(NavigationGrid grid, MotionIndex bodies, MotionIndex.BodyToken token, BodyShape body, WorldPosition start,
-        WorldPosition goal, Span<WorldPosition> path, WorldPosition? yieldFor, Locomotor? locomotor, BodyShape? requesterBody, bool wideDetour, out WorldBox region)
+        WorldPosition goal, Span<WorldPosition> path, WorldPosition? yieldFor, Locomotor? locomotor, BodyShape? requesterBody, int sample, out WorldBox region)
     {
         region = default;
-        // Extend the reach without adding nodes or relaxing the swept checks on each edge.
-        int sample = wideDetour ? 2 * MotionIndex.BodyRadius : MotionIndex.BodyRadius;
+        // The spacing changes the reach, never the node budget or the swept checks.
         int minX = start.X, maxX = start.X, minY = start.Y, maxY = start.Y;
         Array.Fill(_parents, -2);
         int origin = Radius * Side + Radius, head = 0, tail = 1;
@@ -97,12 +97,13 @@ internal sealed class LocalMotionSearch
         while (pending is null ? head < tail : pending.Count > 0)
         {
             int node;
-            if (pending is null) node = _queue[head++];
+            if (pending is null) node = _queue[head];
             else
             {
                 pending.TryDequeue(out node, out var priority);
                 if (priority.Cost != _costs[node]) continue;
             }
+            head++; // Count expanded nodes in both search modes, excluding stale queue entries.
             var point = Position(node);
             minX = Math.Min(minX, point.X); maxX = Math.Max(maxX, point.X);
             minY = Math.Min(minY, point.Y); maxY = Math.Max(maxY, point.Y);
@@ -123,6 +124,7 @@ internal sealed class LocalMotionSearch
                 int length = _depth[node], cursor = node;
                 for (int i = length - 1; i >= 0; i--) { path[i] = Position(cursor); cursor = _parents[cursor]; }
                 if (yieldFor is null && point != goal) path[length++] = goal;
+                ExpandedNodes += head;
                 return length;
             }
             if (_depth[node] >= PathCapacity - 1) continue;
@@ -149,6 +151,7 @@ internal sealed class LocalMotionSearch
                 _parents[next] = node; _depth[next] = _depth[node] + 1;
             }
         }
+        ExpandedNodes += head;
         // Each edge probe goes at most one sample from a visited node. Ordinary detours can also test a segment to the horizon.
         region = yieldFor.HasValue
             ? new(minX - sample, minY - sample, maxX + sample, maxY + sample)

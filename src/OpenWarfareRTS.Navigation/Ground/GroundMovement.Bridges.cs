@@ -28,7 +28,9 @@ public sealed partial class GroundMovement
     {
         foreach (var (id, gate) in _bridgePassages)
         {
-            if (!gate.HasAdmission) continue;
+            // New wide gates add snapshot fields even while idle. Distinguish the scenario
+            // from older worlds without these fields before reading the runtime payload.
+            if (!gate.HasAdmission && !gate.IsWideBridge) continue;
             writer.Write(-48);
             writer.Write(id);
             gate.WriteState(writer);

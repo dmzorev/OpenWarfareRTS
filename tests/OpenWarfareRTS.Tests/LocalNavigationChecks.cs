@@ -6,6 +6,39 @@ internal static class LocalNavigationChecks
 {
     public static void Run(Action<string, Action> test)
     {
+        test("LOCAL Stone Gates: a parked vehicle yields and reclaims its slot after snapshot restore", VerifyStoneTraffic);
+        test("LOCAL Stone Gates: mirrored and offset convoys fill their original slots", () =>
+        {
+            var runs = ReliefNavigationScenario.StoneRuns.ToDictionary(run => run.Name);
+            NavigationChecks.Check(runs.Count == 72, "Expected six sizes, two directions and six destinations.");
+            foreach (var name in new[] { "stone-west-24-far-north", "stone-east-48-near-north" })
+            {
+                var run = runs[name];
+                var f = ReliefNavigationScenario.Create(river: false, flat: false, drive: true, headOn: false, 4, false, run);
+                using var world = f.World;
+                var grid = world.NavigationGrid!;
+                var goal = f.Moves.Single().Position;
+                NavigationChecks.Check(goal.X / grid.CellSize == (run.Westbound ? 3 : 49) && goal.Y / grid.CellSize == 9,
+                    $"Unexpected destination for {name}.");
+                world.Step(f.Moves);
+                var slots = Poses(world).Select(p => p.Order.Destination).ToHashSet();
+                while (world.Tick < 2100 && world.MovingCount > 0) world.Step();
+                NavigationChecks.Check(world.MovingCount == 0 && slots.Count == run.Count && slots.SetEquals(Poses(world).Select(p => p.Current)),
+                    $"Convoy failed to occupy its original slots in {name}.");
+            }
+        });
+        test("LOCAL River Bend: opposing vehicles cross the elevated span twice after snapshot restore", VerifyRiverTraffic);
+        test("LOCAL River Bend: one convoy keeps its unobstructed crossing time", () =>
+        {
+            var f = ReliefNavigationScenario.Create(river: true, flat: false, drive: true, headOn: false, 4, false);
+            using var world = f.World;
+            world.Step(f.Moves);
+            var slots = Poses(world).Where(p => p.Id != f.Bridge).Select(p => p.Order.Destination).ToHashSet();
+            while (world.Tick < 846 && world.MovingCount > 0) world.Step();
+            NavigationChecks.Check(slots.Count == 24 && world.MovingCount == 0 &&
+                slots.SetEquals(Poses(world).Where(p => p.Id != f.Bridge).Select(p => p.Current)),
+                "One-way traffic was delayed or lost a destination.");
+        });
         test("LOCAL 1000 crowded members all clear the diagnostic wall and fill the destination", () =>
         {
             var catalog = UnitCatalog.Load([new("unit", "unit: {Health: {HP: 100}}")]);
@@ -214,5 +247,81 @@ internal static class LocalNavigationChecks
             var poses = Poses(world).OrderBy(p => p.Id.Value).ToArray();
             NavigationChecks.Check(poses[1].Current.X - poses[0].Current.X == 1024 && poses[2].Current.Y - poses[0].Current.Y == 1024 && poses[1].Current.X == 7 * 1024 + 512, "Independent clamping collapsed or flipped slots");
         });
+    }
+
+    private static void VerifyStoneTraffic()
+    {
+        static ReliefNavigationScenario.Fixture Create(int workers, bool reverse) =>
+            ReliefNavigationScenario.Create(river: false, flat: false, drive: true, headOn: false, workers, reverse);
+        var f = Create(4, false);
+        using var world = f.World;
+        world.Step(f.Moves);
+        var slots = Poses(world).Select(p => p.Order.Destination).ToHashSet();
+        while (world.Tick < 1000) world.Step();
+
+        // Follow the parked vehicle that makes room for the last row. Its slot must survive the yield.
+        var parked = f.Groups[0][19];
+        WorldPosition Position() => Poses(world).Single(p => p.Id == parked).Current;
+        var home = Position();
+        NavigationChecks.Check(slots.Contains(home), "Expected a vehicle on a group slot.");
+        int yields = 0;
+        while (world.Tick < 1024)
+        {
+            world.Step();
+            yields += world.NavigationYields;
+        }
+        NavigationChecks.Check(yields > 0 && Position() != home, "Expected a temporary retreat from the occupied slot.");
+        using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), () => Create(1, true).World);
+        while (world.Tick < 2000 && world.MovingCount > 0)
+        {
+            world.Step();
+            restored.Step();
+            NavigationChecks.Check(world.Report() == restored.Report() && world.Events.SequenceEqual(restored.Events),
+                $"Stone Gates traffic diverged at tick {world.Tick}.");
+        }
+        NavigationChecks.Check(Position() == home, "The yielding vehicle did not reclaim its slot.");
+        NavigationChecks.Check(world.MovingCount == 0 && slots.Count == 24 && slots.SetEquals(Poses(world).Select(p => p.Current)),
+            "The convoy failed to occupy its original 24 slots.");
+    }
+
+    private static void VerifyRiverTraffic()
+    {
+        static ReliefNavigationScenario.Fixture Create(int workers, bool reverse) =>
+            ReliefNavigationScenario.Create(river: true, flat: false, drive: true, headOn: true, workers, reverse);
+        var f = Create(4, false);
+        using var world = f.World;
+        world.Step(f.Moves);
+        var slots = Targets();
+        while (world.Tick < 240) world.Step();
+        NavigationChecks.Check(Poses(world).Any(p => world.BridgeSupportOf(p.Id) == f.Bridge), "Expected live traffic on the deck.");
+        using var restored = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), () => Create(1, true).World);
+        while (world.Tick < 2000) Step([]);
+        CheckArrival();
+        Step([f.Moves[0] with { Tick = 2001, Sequence = 3, Position = f.Moves[1].Position },
+              f.Moves[1] with { Tick = 2001, Sequence = 4, Position = f.Moves[0].Position }]);
+        slots = Targets();
+        while (world.Tick < 5000 && world.MovingCount > 0) Step([]);
+        CheckArrival();
+
+        void Step(WorldCommand[] commands)
+        {
+            world.Step(commands);
+            restored.Step(commands);
+            NavigationChecks.Check(world.Report() == restored.Report() && world.Events.SequenceEqual(restored.Events),
+                $"Elevated bridge traffic diverged at tick {world.Tick}.");
+        }
+        HashSet<WorldPosition>[] Targets()
+        {
+            var poses = Poses(world).ToDictionary(p => p.Id);
+            return f.Groups.Select(group => group.Select(id => poses[id].Order.Destination).ToHashSet()).ToArray();
+        }
+        void CheckArrival()
+        {
+            var poses = Poses(world).ToDictionary(p => p.Id);
+            NavigationChecks.Check(world.MovingCount == 0, $"Traffic stalled at tick {world.Tick}.");
+            for (int i = 0; i < slots.Length; i++)
+                NavigationChecks.Check(slots[i].Count == f.Groups[i].Length && slots[i].SetEquals(f.Groups[i].Select(id => poses[id].Current)),
+                    $"Group {i} did not occupy its own original slots.");
+        }
     }
 }

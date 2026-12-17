@@ -26,8 +26,48 @@ internal static partial class GameModuleChecks
         }
     }
 
+    private sealed class VersionedPlanner(int version) : ISavableSkirmishPlanner
+    {
+        private long _counter;
+        public string Diagnostics => _counter.ToString();
+        public WorldCommand[] Plan(SimulationWorld world) { _counter++; return []; }
+        public int StateVersion => version;
+        public void WriteState(BinaryWriter writer, SimulationWorld world) => writer.Write(_counter);
+        public void ReadState(BinaryReader reader, SimulationWorld world) => _counter = reader.ReadInt64();
+    }
+
+    private static void PlannerSave()
+    {
+        int version = 1;
+        var mod = new Module("planner", r => r.ReplaceBot(_ => new VersionedPlanner(version)));
+        var game = Builder().AddModule(mod).Build(Manifest());
+        var inputs = game.LoadDefaultMatch().WithDefaultBotProfile();
+        var request = new MatchRequest { Seed = 1, Seats = [Seat.Human(1, "red"), Seat.Bot(2, "blue")] };
+        var match = game.Prepare(inputs, request).Require();
+        using var session = match.StartLocal(new(StartPaused: true));
+        LocalMatchChecks.Advance(session, 3);
+        var path = Path.GetTempFileName();
+        try
+        {
+            session.SaveAsync(path).GetAwaiter().GetResult();
+            var saved = LocalMatchSave.ReadFile(path);
+            version = 2;
+            using var invalid = match.ResumeLocal(saved, new(StartPaused: true));
+            NavigationChecks.Reject<InvalidDataException>(() => invalid.Ready.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult());
+            version = 0;
+            using var unsupported = match.StartLocal(new(StartPaused: true));
+            NavigationChecks.Reject<NotSupportedException>(() => unsupported.SaveAsync(path).GetAwaiter().GetResult());
+            version = 1;
+            using var restored = match.ResumeLocal(LocalMatchSave.ReadFile(path), new(StartPaused: true));
+            LocalMatchChecks.Advance(restored, 1);
+            NavigationChecks.Check(restored.Bots.Single().Diagnostics == "4", "Planner data lost after incompatible save or load.");
+        }
+        finally { File.Delete(path); }
+    }
+
     public static void Run(Action<string, Action> test)
     {
+        test("Local save: versioned custom planner and failed replacement", PlannerSave);
         test("Game modules: builder lifetime, preset isolation and v1 compatibility", Lifetime);
         test("Game modules: production replacement, decorators and strict recipe v2", Production);
         test("Game modules: custom YAML validation, schema and isolated data", Declarations);
@@ -41,6 +81,7 @@ internal static partial class GameModuleChecks
         test("Game modules: custom orders, action readiness, activation and queue snapshots", ActionQueue);
         test("Game modules: action authority, presentation identity and validation", ActionAuthority);
         test("Game modules: custom action visibility and mixed ownership", ActionVisibility);
+        test("Game modules: input modes and shortcuts validate the returned action", ReturnedAction);
         test("Game modules: input state, cursor, selection, queue and compatibility", InputModes);
         test("Game modules: input registration and binding validation", InputRegistration);
         test("Game modules: context priority, hotkeys, readiness and replay", ContextOrders);
@@ -52,6 +93,11 @@ internal static partial class GameModuleChecks
         test("Game modules: output validation, projection identity and recovery", OutputRecovery);
         test("Game modules: widget and effect registration, ordering and local identity", Presentation);
         test("Game modules: planner lifecycle, authority, playback and handover", Bots);
+        test("Victory: simultaneous headquarters losses, journal, frames and restore", VictoryDraw);
+        test("Victory: surrender, statistics, neutrality and rematch", VictorySurrender);
+        test("Victory: teams, sparse players and elimination restore", VictoryTeams);
+        test("Victory: requirement validation, multiple objectives and identity", VictoryValidation);
+        test("Victory: custom condition, last phase, paused session and cancellation", VictoryExtension);
     }
 
     private static GameBuilder Builder() => GameBuilder.Standard("modules");
@@ -442,6 +488,8 @@ internal static partial class GameModuleChecks
         NavigationChecks.Reject<InvalidDataException>(() => playback.StartLocal());
         using var replay = playback.CreateWorld();
         NavigationChecks.Check(DiagnosticScenario.Run(replay, 60, session.GetCommandLog()) == report, "Playback required the planner.");
+        using var unsupported = match.StartLocal(new(StartPaused: true));
+        NavigationChecks.Reject<NotSupportedException>(() => unsupported.CaptureAsync().GetAwaiter().GetResult());
         var invalid = Builder().AddModule(new Module("invalid", r => r.ReplaceBot(_ => new Planner("foreign")))).Build(manifest);
         NavigationChecks.Reject<InvalidOperationException>(() => invalid.Prepare(inputs, request).Require().CreateBot(2).Plan(world));
     }

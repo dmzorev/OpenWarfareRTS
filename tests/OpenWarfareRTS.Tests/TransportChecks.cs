@@ -10,6 +10,22 @@ internal static class TransportChecks
 
     public static void Run(Action<string, Action> test)
     {
+        test("Victory: surrender neutralizes transport and boarded passengers together", () =>
+        {
+            var types = new UnitDefinition[] { new("bus", 100, transport: new(["infantry"], 2)),
+                new("infantry", 100, passenger: Infantry) };
+            using var world = SimulationWorld.CreateWithMechanics(new() { Victory = GameModuleChecks.Objective(2, 0) },
+                types, 16384, 16384, navigationGrid: new(16, 16));
+            var bus = world.AddInitialUnit(0, new(5632, 5632), 1);
+            var passenger = world.AddInitialUnit(1, new(4608, 5632), 1);
+            world.AddInitialUnit(0, new(12288, 12288), 2);
+            world.Step([new(1, 1, 1, CommandKind.Enter, passenger, TargetEntity: bus)]);
+            world.Step([WorldCommand.Surrender().WithStamp(2, 1, 2)]);
+            var poses = Poses(world);
+            NavigationChecks.Check(poses.Single(p => p.Id == passenger).Carrier == bus &&
+                poses.Count(p => p.Presentation.Owner == 0) == 2, "Cargo or carrier retained the defeated owner.");
+        });
+
         test("Transport: blocked unloading preserves cargo and a pinned frame until the exit opens", () =>
         {
             var blocked = from y in Enumerable.Range(0, 12)

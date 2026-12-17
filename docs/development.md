@@ -66,15 +66,17 @@ python3 tools/update_test_content.py
 
 ## Сравнение прогонов и замеры
 
+Для `--navigation` ниже выбран фиксированный изометрический каталог. [С этапа 16](verification/stage-16.md) стенд принимает и смешанный каталог по умолчанию, отбирая подходящие наземные типы. Сравнивайте результаты с одним и тем же каталогом.
+
 ```sh
 ./tools/dev.sh headless --simulate --count=10000 --ticks=64
 ./tools/dev.sh run --verify-simulation --count=10000 --ticks=64
-./tools/dev.sh run --navigation --workers=4
-./tools/dev.sh headless --navigation --workers=1 --count=10000 --ticks=64
+./tools/dev.sh run --mod=res://content/test/isometric/game.yaml --navigation --workers=4
+./tools/dev.sh headless --mod=res://content/test/isometric/game.yaml --navigation --workers=1 --count=10000 --ticks=64
 ./tools/dev.sh headless --production --ticks=160
 ./tools/dev.sh run --verify-actions
 ./tools/dev.sh benchmark --count=10000 --ticks=128
-./tools/dev.sh benchmark --navigation --workers=4 --count=10000 --ticks=128
+./tools/dev.sh benchmark --mod=res://content/test/isometric/game.yaml --navigation --workers=4 --count=10000 --ticks=128
 ./tools/dev.sh benchmark --size-benchmark --count=10000 --ticks=128 --workers=1
 ```
 
@@ -83,7 +85,7 @@ python3 tools/update_test_content.py
 Опциональный L2 включается через `GameplayMechanics.UseGlobalRoutes`. На полигоне `--navigation` его включает `--navigation-l2` в Godot и Headless. Headless также принимает флаг для запуска карты. Сравнение гоняет одинаковые штатные команды в двух мирах. Параметр `--ticks` меняет горизонт, `=case` выбирает один сценарий.
 
 ```sh
-./tools/dev.sh run --navigation --navigation-l2 --workers=4
+./tools/dev.sh run --mod=res://content/test/isometric/game.yaml --navigation --navigation-l2 --workers=4
 ./tools/dev.sh benchmark --navigation-l2-compare --workers=4
 ./tools/dev.sh benchmark --navigation-l2-compare=group-wall-256 --workers=1 --reverse-jobs
 ```

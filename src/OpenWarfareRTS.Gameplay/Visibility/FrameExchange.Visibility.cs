@@ -72,7 +72,7 @@ public sealed partial class FrameExchange
         int player = Array.IndexOf(source.FogPlayers, viewer), cells = source.FogColumns * source.FogRows;
         ulong bit = player < 0 ? 0 : 1ul << player;
         var circles = source.VisionSources.Take(source.VisionSourceCount).Where(s => s.Owner == viewer).ToArray();
-        var result = new Slot { VisionSources = circles, VisionSourceCount = circles.Length, Tick = source.Tick, Timestamp = source.Timestamp, TickRate = source.TickRate,
+        var result = new Slot { Match = source.Match, VisionSources = circles, VisionSourceCount = circles.Length, Tick = source.Tick, Timestamp = source.Timestamp, TickRate = source.TickRate,
             Contacts = player >= 0 && source.RestrictLiveFields ? source.PlayerContacts[player] : null,
             Grid = source.Grid, BaseGrid = source.BaseGrid, FogColumns = source.FogColumns, FogRows = source.FogRows,
             FogCellSize = source.FogCellSize, FogHoldTicks = source.FogHoldTicks, FogWidth = source.FogWidth, FogDepth = source.FogDepth,
@@ -178,7 +178,7 @@ public sealed partial class FrameExchange
         result.ProjectileCount = result.Projectiles.Length;
         result.Tasks = source.Tasks.Take(source.TaskCount).Where(t => own.Contains(t.Producer)).ToArray(); result.TaskCount = result.Tasks.Length;
         result.Projects = source.Projects.Take(source.ProjectCount).Where(p => p.Owner == viewer).ToArray(); result.ProjectCount = result.Projects.Length;
-        result.Players = source.Players.Take(source.PlayerCount).Select(p => p.Id == viewer ? p : p with { Credits = 0, EnergyProduced = 0, EnergyConsumed = 0 }).ToArray(); result.PlayerCount = result.Players.Length;
+        result.Players = source.Players.Take(source.PlayerCount).Select(p => p.Id == viewer ? p : p with { Credits = 0, EnergyProduced = 0, EnergyConsumed = 0, Production = default }).ToArray(); result.PlayerCount = result.Players.Length;
         result.Traits = source.Traits?.ForViewer(viewer, exposed ?? visible);
         return result;
         static FacingDirection Direction(FacingDirection d)

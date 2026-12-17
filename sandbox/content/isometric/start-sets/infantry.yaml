@@ -1,6 +1,7 @@
 version: 1
 id: infantry
 credits: 5000
+headquarters: crane
 units:
   - { type: crane, offset: [512, 512] }
   - { type: rifleman, offset: [3584, 3072] }

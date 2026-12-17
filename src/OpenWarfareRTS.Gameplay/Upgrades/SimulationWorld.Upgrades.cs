@@ -28,6 +28,11 @@ public sealed partial class SimulationWorld
     private int ActiveMounts(Entity actor)
     {
         var type = TypeOf(actor);
+        if (type.OrbitalCruise)
+        {
+            var flight = actor.Get<FlightState>();
+            if (!type.FlightWeaponsEnabled(flight.Descent, flight.LowerFlight)) return 0;
+        }
         int enabled = type.EnabledMounts(CompletedUpgrade(actor));
         if (IsSubmerged(actor))
             for (int i = 0; i < type.Weapons.Count; i++)

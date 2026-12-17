@@ -3,10 +3,13 @@ using OpenWarfareRTS.Content;
 using OpenWarfareRTS.Core;
 using OpenWarfareRTS.Game;
 
-internal static class LocalMatchChecks
+internal static partial class LocalMatchChecks
 {
     public static void Run(Action<string, Action> test)
     {
+        test("Local save: capture and custom traits", GameModuleChecks.SaveDuringCapture);
+        test("Local save: pending input, active AI, 500 ticks and replay", ContinueLocal);
+        test("Local save: corruption, incompatible planners and atomic slots", SaveFailures);
         test("Local match: custom set, profile binding, restart and command playback", Restart);
         test("Local match: check actual starting units only for bot seats", Compatibility);
         test("Local match: map profile, allied bots, gaps and 4/8 player maps", Maps);

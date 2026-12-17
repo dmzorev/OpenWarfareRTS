@@ -29,14 +29,14 @@ public sealed partial class SimulationWorld
     private bool IsAircraft(Entity actor) => actor.Has<FlightState>();
     private bool Airborne(Entity actor) => IsAircraft(actor) && !OnMobileAirbase(actor) &&
         actor.Get<SpatialState>().Position.Elevation > GroundHeight(actor.Get<SpatialState>().Position) + 256;
-    private bool GroundContact(Entity actor) => !IsAircraft(actor) || !OnMobileAirbase(actor) &&
+    private bool GroundContact(Entity actor) => !IsAircraft(actor) || actor.Get<FlightState>().Delivery == null && !OnMobileAirbase(actor) &&
         actor.Get<SpatialState>().Position.Elevation <= GroundHeight(actor.Get<SpatialState>().Position) + FlightGroundContactHeight;
     private bool OnMobileAirbase(Entity actor) => actor.Get<FlightState>() is
         { Phase: FlightPhase.Servicing or FlightPhase.Landed, Base: var id } &&
         id != default && TryGetEntity(id, out var host) && TypeOf(host).Movable;
     private int GroundHeight(WorldPosition point) => GroundPosition(point, 0).Elevation;
     private TargetCategories CategoriesOf(Entity actor) => IsSubmerged(actor) ? TargetCategories.Submerged :
-        Airborne(actor) ? TypeOf(actor).Flight!.Categories : TypeOf(actor).TargetCategories;
+        Airborne(actor) ? TypeOf(actor).AirborneCategories(actor.Get<FlightState>().Descent) : TypeOf(actor).TargetCategories;
     private bool FlightPlacementAllowed(UnitDefinition type, WorldPosition point, uint owner)
     {
         InitializeFlightTerrain();
@@ -358,6 +358,11 @@ public sealed partial class SimulationWorld
             StepCancellation.ThrowIfCancellationRequested();
             if (InTransit(id) || IsDockedDrone(id)) continue;
             var actor = _entityHandles[_indices[id]]; var f = actor.Get<FlightState>();
+            if (f.Delivery is { } delivery)
+            {
+                FlyDelivery(actor, f, delivery);
+                continue;
+            }
             ref var motion = ref actor.Get<MotionState>(); motion.Moving = f.MovementRequested;
             if (!f.ReturnRequested && _droneControllers.TryGetValue(id, out var escort))
             {
@@ -600,6 +605,13 @@ public sealed partial class SimulationWorld
             ? aimed.Get<SpatialState>().Position : null;
         var separation = AirSeparation(actor);
         var flight = definition.Motion;
+        // Move the set point, not the pose. Relief avoidance may temporarily lift the aircraft
+        // without reversing a mode change or cancelling the current horizontal order.
+        if (type.AltitudeSpan > 0)
+        {
+            f.Descent = AirMovement.Approach(f.Descent, f.LowerFlight ? type.AltitudeSpan : 0, flight.VerticalSpeed);
+            flight = flight with { CruiseAltitude = flight.CruiseAltitude - f.Descent };
+        }
         // Change only the requested clearance. Relief following still controls the actual descent and pull-up.
         if (definition.AttackAltitude is int dive && strike is { } point && f.ExitPoint == default &&
             FlightFiringArc(actor, point))

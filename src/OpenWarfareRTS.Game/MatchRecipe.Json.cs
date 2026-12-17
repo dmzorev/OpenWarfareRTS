@@ -10,7 +10,9 @@ public sealed partial class MatchRecipe
     public const int FormatVersion = 1;
     public const int ExtendedFormatVersion = 2;
     public const int FactionFormatVersion = 3;
-    public int Version => Seats.Any(s => s.Faction != null) ? FactionFormatVersion : Rules.Count == 0 ? FormatVersion : ExtendedFormatVersion;
+    public const int PlayerStartFormatVersion = 4;
+    public int Version => Seats.Any(s => s.Faction?.StartSetId != null) ? PlayerStartFormatVersion :
+        Seats.Any(s => s.Faction != null) ? FactionFormatVersion : Rules.Count == 0 ? FormatVersion : ExtendedFormatVersion;
     public const int MaximumBytes = 16384;
     public string Digest => Convert.ToHexString(SHA256.HashData(Write()));
 
@@ -18,6 +20,18 @@ public sealed partial class MatchRecipe
     public byte[] Write()
     {
         using var buffer = new MemoryStream();
+        WriteTo(buffer);
+        return buffer.ToArray();
+    }
+
+    internal void EnsureWritable()
+    {
+        using var buffer = new MemoryStream();
+        WriteTo(buffer);
+    }
+
+    private void WriteTo(MemoryStream buffer)
+    {
         using var w = new Utf8JsonWriter(buffer);
         w.WriteStartObject();
         w.WriteNumber("version", Version);
@@ -62,6 +76,11 @@ public sealed partial class MatchRecipe
             {
                 w.WriteString("faction", faction.Id);
                 w.WriteString("factionHash", faction.Fingerprint);
+                if (faction.StartSetId != null)
+                {
+                    w.WriteString("playerSet", faction.StartSetId);
+                    w.WriteString("playerSetHash", faction.StartSetFingerprint);
+                }
             }
             if (seat.Bot is { } bot)
             {
@@ -85,7 +104,6 @@ public sealed partial class MatchRecipe
         w.WriteEndObject();
         w.Flush();
         if (buffer.Length > MaximumBytes) throw new InvalidDataException("Match recipe exceeds 16384 bytes.");
-        return buffer.ToArray();
 
         void Point(string name, WorldPosition p)
         {
@@ -138,9 +156,9 @@ public sealed partial class MatchRecipe
             return new(p[0].GetInt32(), p[1].GetInt32(), p[2].GetInt32());
         }
         int version = root.GetProperty("version").GetInt32();
-        Check(version is FormatVersion or ExtendedFormatVersion or FactionFormatVersion, "version");
+        Check(version is FormatVersion or ExtendedFormatVersion or FactionFormatVersion or PlayerStartFormatVersion, "version");
         MatchRule[] rules = [];
-        if (version == ExtendedFormatVersion || version == FactionFormatVersion && root.TryGetProperty("rules", out _))
+        if (version == ExtendedFormatVersion || version >= FactionFormatVersion && root.TryGetProperty("rules", out _))
         {
             var entries = root.GetProperty("rules");
             Check(entries.GetArrayLength() is > 0 and <= MatchRule.Limit, "rules");
@@ -201,7 +219,10 @@ public sealed partial class MatchRecipe
             {
                 var id = Text(s, "faction");
                 Check(start != null && !fixedMap && MatchRule.ValidId(id) && id.Length <= 64, "faction");
-                faction = new(id, Hash(s, "factionHash"));
+                Check(id != OpenWarfareRTS.Content.LobbySettings.RandomFaction, "faction");
+                faction = s.TryGetProperty("playerSet", out _)
+                    ? new(id, Hash(s, "factionHash"), Text(s, "playerSet"), Hash(s, "playerSetHash"))
+                    : new(id, Hash(s, "factionHash"));
             }
             seats.Add(new(player, start, team, name, bot, faction));
         }

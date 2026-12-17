@@ -22,11 +22,14 @@ public static class NavigationScenario
         bool coarseCorridors = false, bool globalRoutes = false)
     {
         // The initial rows have one cell between centers.
-        int[] movableTypes = Enumerable.Range(0, catalog.Units.Count)
-            .Where(t => catalog.Units[t] is { Movable: true, Flight: null, Body: { HalfWidth: < 512, HalfHeight: < 512 } })
-            .ToArray();
-        if (movableTypes.Length == 0) throw new ArgumentException("The navigation fixture requires a movable unit that fits inside a cell.", nameof(catalog));
         var grid = Grid(count);
+        // Every start is a cell center on the same flat ground, clear of the wall.
+        var start = grid.Center(grid.Index(new(4, 4)));
+        int[] movableTypes = Enumerable.Range(0, catalog.Units.Count)
+            .Where(t => catalog.Units[t] is { Movable: true, Flight: null, Body: { HalfWidth: < 512, HalfHeight: < 512 } } unit &&
+                TerrainGeometry.CanStop(grid, start, unit.Body, unit.Locomotor))
+            .ToArray();
+        if (movableTypes.Length == 0) throw new ArgumentException("The navigation fixture requires a movable ground unit that fits inside a cell and can stop on the initial terrain.", nameof(catalog));
         var world = SimulationWorld.CreateWithMechanics(new() { UseCoarseCorridors = coarseCorridors, UseGlobalRoutes = globalRoutes },
             catalog.Units, grid.Width * 1024, grid.Height * 1024, seed: 12345,
             initialCapacity: count, navigationGrid: grid, navigationWorkers: workers, fieldsPerTick: 4,

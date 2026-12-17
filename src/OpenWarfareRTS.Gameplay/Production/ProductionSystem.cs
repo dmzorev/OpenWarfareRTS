@@ -223,11 +223,36 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
 
     private void RejectAction(EntityId id = default, uint issuer = 0) => world.Emit(new(world.Tick, WorldEventKind.ActionUnavailable, id, Owner: issuer));
 
-    private void FinishTask(Entity actor, List<ProductionTask> tasks, ProductionTask task, EntityId created)
+    internal void LoseDelivery(DeliveryFlight flight, EntityId carrier)
+    {
+        if (!world.TryGetEntity(flight.Terminal, out var actor) || !TryGetProducer(actor, out var producer)) return;
+        var tasks = producer.Queues[flight.Queue];
+        if (tasks.Count == 0 || tasks[0].Id != flight.Order) return;
+        Dequeue(actor, tasks, tasks[0]);
+        // The supplier was already paid. Never refund a lost load or publish Produced.
+        world.Emit(new(world.Tick, WorldEventKind.TaskCancelled, flight.Terminal, TargetEntity: carrier));
+    }
+
+    private int Travel(Entity actor, TaskQueueDefinition queue)
+    {
+        if (queue.DeliveryAircraft is null) return queue.DeliveryTicks;
+        var pad = actor.Get<SpatialState>().Position;
+        var edge = DeliveryFlight.Nearest(pad, world.Width, world.Depth);
+        int distance = Math.Abs(pad.X - edge.X) + Math.Abs(pad.Y - edge.Y);
+        int speed = types[recipes.Carrier(queue)].Flight!.Speed;
+        return queue.DeliveryTicks + Math.Max(75, (distance + speed - 1) / speed);
+    }
+
+    private void Dequeue(Entity actor, List<ProductionTask> tasks, ProductionTask task)
     {
         tasks.RemoveAt(0);
-        if (task.Repeat)
+        if (task.Repeat && world.ProductEnabled(actor, task.Product))
             tasks.Add(new(checked(_nextTaskId++), task.Product, true) { Payer = actor.Get<OwnershipState>().Owner });
+    }
+
+    private void FinishTask(Entity actor, List<ProductionTask> tasks, ProductionTask task, EntityId created)
+    {
+        Dequeue(actor, tasks, task);
         world.Emit(new(world.Tick, WorldEventKind.Produced, actor.Get<EntityIdentity>().Id, TargetEntity: created));
     }
 
@@ -239,7 +264,8 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
         foreach (var id in ProducerOrder(storage))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!world.TryGetEntity(id, out var actor) || world.IsConstructing(actor) || world.IsUpgrading(actor)) continue;
+            if (!world.TryGetEntity(id, out var actor) || world.IsConstructing(actor)) continue;
+            bool upgrading = world.IsUpgrading(actor);
             int typeIndex = actor.Get<EntityIdentity>().Type;
             var type = types[typeIndex];
             var producer = actor.Get<ProducerState>();
@@ -250,10 +276,12 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
                 var tasks = producer.Queues[q];
                 if (tasks.Count == 0) continue;
                 var task = tasks[0];
-                var recipe = recipes[typeIndex, task.Product];
+                var recipe = recipes.ForPlayer(owner, typeIndex, task.Product);
                 var settings = type.TaskQueues[q];
+                // Upgrades suspend fabrication, but a dispatched carrier keeps flying.
+                if (upgrading && (settings.DeliveryAircraft == null || task.Progress < recipe.Build.Ticks)) continue;
                 bool newlyReady = !task.Ready;
-                if (!task.Ready && !AdvanceTask(id, task, recipe.Build, settings.Payment, type, owner)) continue;
+                if (!task.Ready && !AdvanceTask(id, q, task, recipe.Build, settings, Travel(actor, settings), type, owner)) continue;
                 if (recipe.Build.Kind == ProductionKind.PlaceBuilding || completed == 32) continue;
                 if (!rebuilt)
                 {
@@ -299,7 +327,24 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
         }
     }
 
-    private bool AdvanceTask(EntityId id, ProductionTask task, BuildDefinition build, PaymentPolicy payment, UnitDefinition type, uint owner)
+    private bool AdvanceTask(EntityId id, int index, ProductionTask task, BuildDefinition build, TaskQueueDefinition queue, int travel, UnitDefinition type, uint owner)
+    {
+        // Progress is the single serialized clock for both phases. Only fabrication
+        // uses production rates and payment. A blocked exit never restarts delivery.
+        if (task.Progress < build.Ticks)
+        {
+            if (!Fabricate(task, build, queue.Payment, type, owner)) return false;
+            if (queue.DeliveryAircraft != null)
+                world.DispatchAircraft(id, index, task.Id, recipes.Carrier(queue), travel);
+        }
+        else task.Progress++;
+        if (task.Progress < build.Ticks + travel) return false;
+        task.Ready = true;
+        world.Emit(new(world.Tick, WorldEventKind.ProductionReady, id));
+        return true;
+    }
+
+    private bool Fabricate(ProductionTask task, BuildDefinition build, PaymentPolicy payment, UnitDefinition type, uint owner)
     {
         bool lowPower = (world.ReadConditions(type, owner) & GameplayConditions.LowPower) != 0;
         var rate = rateRule?.Rate(lowPower) ?? (lowPower ? ProductionRate.Half : ProductionRate.Normal);
@@ -321,10 +366,7 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
         task.Paid = due;
         task.Progress = progress;
         task.Remainder = work % 2;
-        if (task.Progress < build.Ticks) return false;
-        task.Ready = true;
-        world.Emit(new(world.Tick, WorldEventKind.ProductionReady, id));
-        return true;
+        return task.Progress == build.Ticks;
     }
 
     internal static (bool HasRally, WorldPosition Rally, EntityId RallyTarget) Project(Entity actor, UnitDefinition type, ref uint states)
@@ -361,9 +403,10 @@ internal sealed partial class ProductionSystem(IProductionWorld world, UnitDefin
                 foreach (var task in queues[q])
                 {
                     var recipe = recipes.ForPlayer(actor.Get<OwnershipState>().Owner, type, task.Product);
+                    int travel = Travel(actor, types[type].TaskQueues[q]);
                     destination[at++] = new(id, q, task.Id, task.Product, recipe.UnitType, task.Progress,
-                        recipe.Build.Ticks, recipe.Build.Cost, task.Repeat, task.Ready)
-                    { Payer = task.Payer, UnpaidCost = recipe.Build.Cost - task.Paid };
+                        recipe.Build.Ticks + travel, recipe.Build.Cost, task.Repeat, task.Ready)
+                    { DeliveryTicks = travel, Payer = task.Payer, UnpaidCost = recipe.Build.Cost - task.Paid };
                 }
         }
     }

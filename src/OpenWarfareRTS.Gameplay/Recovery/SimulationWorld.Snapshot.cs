@@ -18,7 +18,10 @@ public sealed partial class SimulationWorld
         RequireCompletedBoundary(); CheckSnapshotMechanics();
         string hash = Report().StateHash;
         _snapshotOrigin ??= hash;
-        int extensionVersion = _types.Any(type => type.Ammo is not null || type.Flight is not null) ? 32 :
+        int extensionVersion = _types.Any(t => t.Weapons.Any(m => m.Weapon.Bonuses.Count != 0)) ? 35 :
+            _types.Any(type => type.AltitudeSpan > 0) ? 34 :
+            _aircraft.Any(id => _entityHandles[_indices[id]].Get<FlightState>().Delivery != null) ? 33 :
+            _types.Any(type => type.Ammo is not null || type.Flight is not null) ? 32 :
             _sensors is not null ? 30 : HasAnchoredGroupState() ? 28 : _types.Any(type => type.Weapons.Any(mount => mount.Outlets is { Count: > 0 })) ? 27 :
             _types.Any(type => type.Locomotor.Drive.HasValue) ? DriveSnapshotVersion() :
             _projectiles.Any(shot => shot.LaunchSubmergence != 0) ? 24 :
@@ -60,7 +63,7 @@ public sealed partial class SimulationWorld
         if (!reader.ReadBytes(13).AsSpan().SequenceEqual(new byte[] { 12, (byte)'O', (byte)'R', (byte)'T', (byte)'S', (byte)'-', (byte)'R', (byte)'U', (byte)'N', (byte)'T', (byte)'I', (byte)'M', (byte)'E' }))
             throw new InvalidDataException("Unknown runtime snapshot format.");
         int version = reader.ReadInt32();
-        if (version is < 1 or > 32) throw new InvalidDataException("Unknown runtime snapshot format.");
+        if (version is < 1 or > 35) throw new InvalidDataException("Unknown runtime snapshot format.");
         int length = reader.ReadInt32(); byte[] digest = reader.ReadBytes(32);
         if (length < 130 || length > MaximumSnapshotBytes || length != stream.Length - stream.Position ||
             !CryptographicOperations.FixedTimeEquals(digest, SHA256.HashData(snapshot[^length..])))
@@ -114,6 +117,7 @@ public sealed partial class SimulationWorld
         a.Fields(this, "_orderGroupSequence", "_restrictPlayerCommands", "_nextProjectileId");
         if (orderVersion >= 18) a.Fields(this, "_reconFields", "_reconCooldowns");
         _groundMovement.SnapshotGroup(a);
+        if (_mechanics.Victory != null) SnapshotVictory(a);
         a.Fields(this, "_teams", "_fieldDeployment", "_transformations");
         _economy.Snapshot(a); _production.Snapshot(a); _capture?.Snapshot(a); a.Custom(_endOfTick); _construction?.Snapshot(a); _transport?.Snapshot(a);
         var actors = a.Reading ? [] : _entityHandles.AsSpan(0, Count).ToArray().OrderBy(e => e.Get<EntityIdentity>().Id.Value).ToArray();
@@ -240,6 +244,11 @@ public sealed partial class SimulationWorld
             if (version >= 4) shot.LaunchAnchor = a.Value(shot.LaunchAnchor);
             if (version >= 11) { shot.Health = a.Value(shot.Health); shot.InterceptTarget = a.Value(shot.InterceptTarget); }
             if (orderVersion >= 16) shot.Forced = a.Value(shot.Forced);
+            if (orderVersion >= 35)
+            {
+                shot.DamageOverride = a.Value(shot.DamageOverride);
+                if (shot.DamageOverride is < 0 or > 10_000_000) throw new InvalidDataException("Invalid projectile damage.");
+            }
             if (orderVersion >= 24) shot.LaunchSubmergence = a.Value(shot.LaunchSubmergence);
             if (a.Reading)
             {
@@ -365,14 +374,20 @@ public sealed partial class SimulationWorld
             "MovementRequested", "RunwayReserved", "TaxiToParking", "BoardingRevision", "WorkTarget", "WorkStart", "WorkAnchor",
             "WorkingTick", "LandingPoint", "ExitPoint", "RequestTick", "RetryTick"];
         if (serviceResume) flight = [.. flight, "ServiceResume"];
-        a.LayoutOmitting<FlightState>(new[] { "ServiceResume" }.Except(flight).ToArray(), flight);
+        if (orderVersion >= 33)
+        {
+            a.Layout<DeliveryFlight>("Terminal", "Order", "Queue", "Origin", "Pad", "Duration", "Time", "Heading");
+            flight = [.. flight, "Delivery"];
+        }
+        if (orderVersion >= 34) flight = [.. flight, "LowerFlight", "Descent"];
+        a.LayoutOmitting<FlightState>(new[] { "ServiceResume", "Delivery", "LowerFlight", "Descent" }.Except(flight).ToArray(), flight);
         a.Layout<TruckState>("Automatic", "Returning", "Mine", "Depot", "Station", "Cargo", "Arrival"); a.Layout<MineState>("Remaining");
         a.Layout<LaneState>("Active", "Direction", "Admitted", "LastTruck", "Started", "LastDirection");
         a.Layout<ContainerState>("Production", "Loader", "Loading", "Expires");
         a.Layout<UpgradeState>("Completed", "Project", "Work", "Support", "Payer");
         a.Layout<ProjectileDeparture>("Tick", "Source", "Origin", "BodyFacing", "MountFacing");
         a.Layout<ProjectileLaunch>("Origin", "Distance", "Observers");
-        a.LayoutOmitting<ProjectileState>(["Weapon", "Departure", "FanDirection", "LaunchAnchor", "Health", "InterceptTarget", "Forced", "LaunchSubmergence"], "Id", "BornTick", "Source", "Target", "Owner", "UnitType", "Mount", "Remaining", "InitialDistance", "Previous", "Position", "Destination", "Hover", "LaunchElevation");
+        a.LayoutOmitting<ProjectileState>(["Weapon", "Departure", "FanDirection", "LaunchAnchor", "Health", "InterceptTarget", "Forced", "LaunchSubmergence", "DamageOverride"], "Id", "BornTick", "Source", "Target", "Owner", "UnitType", "Mount", "Remaining", "InitialDistance", "Previous", "Position", "Destination", "Hover", "LaunchElevation");
         a.Layout<TransformationClip>("Animation", "Ticks", "Facing"); a.Layout<TransformationRecipe>("Target", "Before", "After", "AllowRotation");
         a.Layout<PendingTransformation>("Recipe", "Position", "Turns", "MoveAfter", "Phase", "UntilTick", "LastProgress", "NextClearance", "LastPosition");
     }

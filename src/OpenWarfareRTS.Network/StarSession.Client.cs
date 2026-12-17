@@ -29,8 +29,8 @@ public sealed partial class StarSession
         void Seal()
         {
             long target = world.Tick + Descriptor.InputDelay;
-            if (Player == 0 || sealedTick == target || State.Slots[(int)Player - 1].Controller != SlotController.Human) return;
-            var commands = Collect().Select(c => c.WithStamp(target, Player, checked(++sentSequence))).ToArray();
+            if (world.IsFinished || Player == 0 || sealedTick == target || State.Slots[(int)Player - 1].Controller != SlotController.Human) return;
+            var commands = (world.Match?.IsActive(Player) == false ? Array.Empty<WorldCommand>() : Collect()).Select(c => c.WithStamp(target, Player, checked(++sentSequence))).ToArray();
             pipe.Send(Wire.Batch(State.Match, Player, target, commands)); sealedTick = target;
         }
         void PumpRequests()
@@ -183,7 +183,7 @@ public sealed partial class StarSession
                         if (log is not null) { Seal(); if (world.Tick == 0) Publish(world); }
                         break;
                     case StarProtocol.Turn:
-                        if (log is null || finishing) throw new InvalidDataException("Unexpected turn.");
+                        if (log is null || finishing || world.IsFinished) throw new InvalidDataException("Unexpected turn.");
                         long tick = StarProtocol.ReadTurn(frame, world.Tick + 1, State);
                         if (Descriptor.EndTick != 0 && tick > Descriptor.EndTick) throw new InvalidDataException("End tick exceeded.");
                         var records = new List<byte[]> { frame }; var commands = new List<WorldCommand>();
@@ -200,7 +200,8 @@ public sealed partial class StarSession
                         if (hash != check.Hash) throw new DesyncException(tick, hash, check.Hash);
                         foreach (var record in records) log.Write(record);
                         if (Player != 0 && tick % Descriptor.HashInterval == 0) pipe.Send(StarProtocol.Check(StarProtocol.Hash, tick, hash));
-                        Publish(world); Seal(); lastTurn = clock.Elapsed.TotalMilliseconds;
+                        if (!world.IsFinished) { Publish(world); Seal(); }
+                        lastTurn = clock.Elapsed.TotalMilliseconds;
                         Volatile.Write(ref _statistics, new(tick, tick, 0, null, pipe.SendHighWater, pipe.ReceiveHighWater, clock.Elapsed.TotalMilliseconds));
                         break;
                     case StarProtocol.Finish:
@@ -212,7 +213,9 @@ public sealed partial class StarSession
                         if (Player != 0) { pipe.Send(StarProtocol.Check(StarProtocol.Ack, world.Tick, final.Hash)); pipe.Flush(); } break;
                     case StarProtocol.Complete:
                         if (frame.Length != 1 || !finishing) throw new InvalidDataException("Premature completion.");
-                        log!.Complete(); return world.Report();
+                        log!.Complete();
+                        if (world.IsFinished) Publish(world);
+                        return world.Report();
                     default: throw new InvalidDataException("Unknown coordinator message.");
                 }
             }

@@ -6,7 +6,7 @@ public enum SensorDisplay : byte
     Contact, Classified, Affiliated, Identified, Visible,
     Model = Visible // Legacy detector definitions use Display: Model.
 }
-public enum ContactClass : byte { Unknown, Infantry, Vehicle, Aircraft, Building, Munition, Ship, AirDrone, Helicopter, Plane, UnknownAir }
+public enum ContactClass : byte { Unknown, Infantry, Vehicle, Aircraft, Building, Munition, Ship, AirDrone, Helicopter, Plane, UnknownAir, Orbital, UnknownOrbital }
 
 [Flags]
 public enum LiveObservationFields : byte
@@ -179,7 +179,7 @@ public readonly record struct ContactKnowledge(long Id, WorldPosition Position, 
             if (mount.Id != ability.Mount) continue;
             var weapon = mount.Weapon;
             return (weapon.Effect == Combat.WeaponEffect.Repair ? Team == owner : !allied) &&
-                weapon.CanTarget(target.Flight?.Categories ?? target.TargetCategories) && weapon.Modifier(target.Armor) > 0;
+                weapon.CanTarget(Orbital ? TargetCategories.Orbital : target.Flight?.Categories ?? target.TargetCategories) && weapon.Modifier(target.Armor) > 0;
         }
         return false;
     }
@@ -189,9 +189,10 @@ public readonly record struct ContactKnowledge(long Id, WorldPosition Position, 
     public bool ShowsModel => UnitType.HasValue && (RadarStyle == ContactDisplayStyle.IdentifiedModels ||
         RadarStyle == ContactDisplayStyle.BuildingModels && Class == ContactClass.Building);
     public bool IdentifiedBySensor { get; init; }
-    public bool Airborne => Class is ContactClass.UnknownAir or ContactClass.Aircraft or ContactClass.AirDrone
+    public bool Orbital => Class is ContactClass.Orbital or ContactClass.UnknownOrbital;
+    public bool Airborne => Orbital || Class is ContactClass.UnknownAir or ContactClass.Aircraft or ContactClass.AirDrone
         or ContactClass.Helicopter or ContactClass.Plane;
-    public bool Anonymous => Class is ContactClass.Unknown or ContactClass.UnknownAir;
+    public bool Anonymous => Class is ContactClass.Unknown or ContactClass.UnknownAir or ContactClass.UnknownOrbital;
     public SensorDisplay Level => Anonymous ? SensorDisplay.Contact :
         ShowsModel || UnitType.HasValue && (Class == ContactClass.Building || IdentifiedBySensor) ? SensorDisplay.Identified :
         Team.HasValue ? SensorDisplay.Affiliated : SensorDisplay.Classified;

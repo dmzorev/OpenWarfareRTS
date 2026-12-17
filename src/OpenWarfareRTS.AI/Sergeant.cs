@@ -4,7 +4,7 @@ using OpenWarfareRTS.Core.Presentation;
 
 namespace OpenWarfareRTS.AI;
 
-internal sealed class Sergeant(AiSergeant definition, IEnumerable<EntityPose> members, SergeantStrategy strategy)
+internal sealed partial class Sergeant(AiSergeant definition, IEnumerable<EntityPose> members, SergeantStrategy strategy)
 {
     private ISergeantStrategy _strategy = CreateStrategy(strategy);
     private SergeantStrategy _strategyName = strategy;
@@ -86,11 +86,16 @@ internal readonly record struct SergeantSituation(long Tick, WorldPosition Rally
 
 internal interface ISergeantStrategy
 {
+    void WriteState(BinaryWriter writer);
+    void ReadState(BinaryReader reader);
     SergeantOrder Plan(SergeantSituation situation, IReadOnlyList<EntityPose> members, IReadOnlyList<AiMember> roster);
 }
 
 internal sealed class GuardStrategy : ISergeantStrategy
 {
+    public void WriteState(BinaryWriter writer) { }
+    public void ReadState(BinaryReader reader) { }
+
     public SergeantOrder Plan(SergeantSituation situation, IReadOnlyList<EntityPose> members, IReadOnlyList<AiMember> roster) =>
         situation.RallyOrder(members);
 }
@@ -100,6 +105,18 @@ internal sealed class AssaultStrategy : ISergeantStrategy
     private long _lastProgress, _retryAt;
     private long _distance, _enemyHealth;
     private bool _attacking;
+
+    public void WriteState(BinaryWriter writer)
+    {
+        writer.Write(_lastProgress); writer.Write(_retryAt);
+        writer.Write(_distance); writer.Write(_enemyHealth); writer.Write(_attacking);
+    }
+
+    public void ReadState(BinaryReader reader)
+    {
+        _lastProgress = reader.ReadInt64(); _retryAt = reader.ReadInt64();
+        _distance = reader.ReadInt64(); _enemyHealth = reader.ReadInt64(); _attacking = reader.ReadBoolean();
+    }
 
     public SergeantOrder Plan(SergeantSituation situation, IReadOnlyList<EntityPose> members, IReadOnlyList<AiMember> roster)
     {
@@ -140,6 +157,18 @@ internal sealed class PatrolStrategy : ISergeantStrategy
 {
     private bool _outbound;
     private long? _started;
+
+    public void WriteState(BinaryWriter writer)
+    {
+        writer.Write(_outbound); writer.Write(_started ?? -1);
+    }
+
+    public void ReadState(BinaryReader reader)
+    {
+        _outbound = reader.ReadBoolean();
+        long started = reader.ReadInt64();
+        _started = started == -1 ? null : started;
+    }
 
     public SergeantOrder Plan(SergeantSituation situation, IReadOnlyList<EntityPose> members, IReadOnlyList<AiMember> roster)
     {

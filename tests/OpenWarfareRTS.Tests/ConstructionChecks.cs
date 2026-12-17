@@ -48,6 +48,20 @@ internal static class ConstructionChecks
 
     public static void Run(Action<string, Action> test)
     {
+        test("Victory: an unfinished foundation cannot replace a completed headquarters", () =>
+        {
+            var types = Types();
+            using var world = SimulationWorld.CreateWithMechanics(new() { Victory = GameModuleChecks.Objective(types.Length, 1) },
+                types, 24576, 16384, navigationGrid: new(24, 16), players: [new(1, "Blue", 500), new(2, "Red", 500)]);
+            var yard = world.AddInitialUnit(2, new(4096, 8192), 1);
+            var initial = world.AddInitialUnit(1, new(4096, 4096), 1);
+            world.AddInitialUnit(1, new(16384, 8192), 2);
+            world.Step([new(1, 0, 1, CommandKind.PlanConstruction, yard, Site, Action: "power")]);
+            NavigationChecks.Check(Pose(world, new(4)).Construction.Active, "Missing foundation.");
+            world.Step([new(2, 0, 1, CommandKind.Destroy, initial)]);
+            NavigationChecks.Check(world.Match!.Outcome?.WinningPlayer == 2, "Foundation counted as a headquarters.");
+        });
+
         test("Construction: engineers can build live helipads and units may cross them", () =>
         {
             foreach (string mode in new[] { "isometric", "topdown" })

@@ -65,7 +65,7 @@ internal sealed class ActionAvailability
                     });
             if (actor.TerrainStranded || type.Economy?.DisableWeapons == true && LowPower(actor.Presentation.Owner) ||
                 Mounted(type, actor, ability) is not { } mount ||
-                !type.MountEnabled(mount.Mount, actor.Upgrade, actor.Submergence.Depth >= 0.75f)) return null;
+                !type.MountEnabled(mount.Mount, actor)) return null;
             return new(actor, mount, type.Weapons[mount.Mount].Weapon);
         }
         return null;

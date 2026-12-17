@@ -41,6 +41,7 @@ internal static class Consumer
         typeof(OpenWarfareRTS.Godot.Audio.CombatAudio),
 #endif
 #if Full
+        typeof(OpenWarfareRTS.Godot.Authoring.OpenRtsWater),
         typeof(OpenWarfareRTS.Samples.RiggerVerification),
 #endif
     ];

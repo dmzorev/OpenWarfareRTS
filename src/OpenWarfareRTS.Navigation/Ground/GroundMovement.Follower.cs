@@ -37,6 +37,12 @@ public sealed partial class GroundMovement
                 PrepareWeightedRoutes(lower, token);
             }
             if (useBridges) PrepareBridgePassages(token);
+            var reservation = _state.Reservation;
+            if (reservation is not null)
+            {
+                _state.Reservation = null;
+                if (!TryPrepareReservation(reservation)) reservation = null;
+            }
             if (!_state.GroupTranslating && _state.ObserveNavigationForecast is not null) CaptureNavigationForecast(bulk: false);
             long movementStarted = _navigation.ObserveWeightedRoute is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
             int driveSearches = 0;
@@ -85,7 +91,8 @@ public sealed partial class GroundMovement
                     maneuver = entityMotion.Maneuver = default;
                 }
                 WorldPosition waypoint;
-                if (maneuver.Active) waypoint = entityMotion.Target;
+                if (reservation?.For(entityIdentity.Id) is { } reserved) waypoint = reserved.Waypoint;
+                else if (maneuver.Active) waypoint = entityMotion.Target;
                 else if (entityNavigation.YieldFor.Value != 0)
                 {
                     if (Tick >= entityNavigation.YieldDeadline)
@@ -269,6 +276,14 @@ public sealed partial class GroundMovement
                 EntityId blockedBy = default;
                 var body = terrain ? _motion.Resolve(entityIdentity.Id) : default;
                 bool clear = terrain && _motion.ClearMove(body, next, out blockedBy);
+                if (reservation is not null && reservation.MustWait(entityIdentity.Id, next, type.Body, clear, blockedBy, Tick))
+                {
+                    // This actor keeps its own route and cannot swap goals with,
+                    // or start another yield for, a scheduled participant.
+                    entityMotion.MovementRemainder = remainder;
+                    _state.NavigationWaitingCount++;
+                    continue;
+                }
                 if (!clear && passageGate is { ClearsApproaches: true } && blockedBy.Value != 0 &&
                     Tick - entityNavigation.LastProgressTick > ProgressWindowTicks && (Tick + entityIdentity.Id.Value) % 8 == 0 &&
                     _state._localSearch.Attempts < LocalSearchBudget && _indices.TryGetValue(blockedBy, out int approachBlocker) &&
@@ -383,7 +398,8 @@ public sealed partial class GroundMovement
                             ? entityMotion.Target : MovementMath.StepTowards(entitySpatial.Position, waypoint, reach);
                     }
                     entityNavigation.PathLength = _state._localSearch.Find(grid, _motion, entityIdentity.Id, entitySpatial.Position,
-                        horizon, Path(index), locomotor: PhysicalProfile(index), wideDetour: wideDetour);
+                        horizon, Path(index), locomotor: PhysicalProfile(index),
+                        sample: wideDetour ? 2 * MotionIndex.BodyRadius : LocalSample(entity));
                     entityNavigation.PathCursor = 0;
                     if (entityNavigation.PathLength == 0 && blocker >= 0 && _state._localSearch.Attempts < LocalSearchBudget) TryYield(index, blocker);
                 }
@@ -552,6 +568,8 @@ public sealed partial class GroundMovement
             ref var blockerMotion = ref blocker.Get<MotionState>();
             if (!_state._rules.CanYield(requester, blocker) || blockerNavigation.YieldFor.Value != 0 || IsFollowing(requesterIndex, blockerIndex) ||
                 !requesterNavigation.GroupMember && requesterMotion.Target == blockerSpatial.Position) return;
+            if (_state.Recovery is RecoveryMode.Retreat or RecoveryMode.Refill or RecoveryMode.Fine &&
+                TryRecover(requesterIndex, blockerIndex)) return;
             if (blockerMotion.Moving && blockerIdentity.Id.Value < requesterIdentity.Id.Value) return;
             BeginYield(requesterIndex, blockerIndex);
         }
@@ -576,13 +594,21 @@ public sealed partial class GroundMovement
             var requester = _entityHandles[requesterIndex];
             var requesterIdentity = requester.Get<EntityIdentity>();
             var blocker = _entityHandles[blockerIndex];
+            int length = _state._localSearch.Find(RoutePlanner(blocker).Grid, _motion, blocker.Get<EntityIdentity>().Id,
+                blocker.Get<SpatialState>().Position, blocker.Get<MotionState>().Target, Path(blockerIndex),
+                requester.Get<SpatialState>().Position, PhysicalProfile(blockerIndex), _state._profiles[requesterIdentity.Type].Body,
+                sample: LocalSample(requester));
+            if (length == 0) return false;
+            return StartYield(requesterIdentity, blockerIndex, length);
+        }
+
+        private bool StartYield(EntityIdentity requesterIdentity, int blockerIndex, int length)
+        {
+            var blocker = _entityHandles[blockerIndex];
             var blockerIdentity = blocker.Get<EntityIdentity>();
             ref var blockerSpatial = ref blocker.Get<SpatialState>();
             ref var blockerNavigation = ref blocker.Get<NavigationAgentState>();
             ref var blockerMotion = ref blocker.Get<MotionState>();
-            int length = _state._localSearch.Find(RoutePlanner(blocker).Grid, _motion, blocker.Get<EntityIdentity>().Id, blockerSpatial.Position, blockerMotion.Target,
-                Path(blockerIndex), requester.Get<SpatialState>().Position, PhysicalProfile(blockerIndex), _state._profiles[requesterIdentity.Type].Body);
-            if (length == 0) return false;
             _state.ObserveLocalNavigation?.Invoke(new(LocalNavigationEventKind.YieldStarted, requesterIdentity.Id, blockerIdentity.Id, blockerMotion.Moving));
             blockerNavigation.YieldFor = requesterIdentity.Id; blockerNavigation.YieldDeadline = Tick + 128;
             blockerNavigation.PathLength = length; blockerNavigation.PathCursor = 0;

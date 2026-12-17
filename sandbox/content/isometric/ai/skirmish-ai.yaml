@@ -185,3 +185,8 @@ coastal-skirmish:
   Recipes:
     naval-shipyard: { Producer: construction-engineer, Action: site-naval-shipyard }
   BlockedGoalTicks: 1750
+
+classic-skirmish:
+  Inherits: combined-arms-skirmish
+  CreditReserve: 200
+  BuildingPriorities: { factory: 30 }

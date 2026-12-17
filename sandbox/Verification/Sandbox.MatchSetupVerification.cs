@@ -54,6 +54,9 @@ public partial class Sandbox
         if (_manifest.Settings.Lobby.Factions.Length >= 2)
         {
             var faction = FindOption("Faction1");
+            Choose(faction, _manifest.Settings.Lobby.Factions.Length);
+            CheckSkirmish(_manifest.Settings.Lobby.Factions.Any(f => f.Id == _matchSetup.Options.Seats[0].FactionId),
+                "Random selection did not resolve to a playable side.");
             Choose(faction, 1);
             CheckSkirmish(_matchSetup.Options.Seats[0].FactionId == _manifest.Settings.Lobby.Factions[1].Id,
                 "The lobby did not record the selected faction.");

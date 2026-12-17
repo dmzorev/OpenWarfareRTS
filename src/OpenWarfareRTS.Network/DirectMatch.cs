@@ -113,7 +113,8 @@ public static class DirectMatch
             if (check.Tick < 1 || check.Tick > world.Tick + window) throw new InvalidDataException("Hash outside bounded window.");
             if (check.Kind == 6)
             {
-                if (check.Tick != stopTick || remoteFinish is not null || nextRemoteHash != (stopTick / descriptor.HashInterval + 1) * descriptor.HashInterval) throw new InvalidDataException("Unexpected final hash.");
+                if ((check.Tick != stopTick && (world.Match == null || check.Tick > stopTick || check.Tick <= world.Tick)) ||
+                    remoteFinish is not null || nextRemoteHash != (check.Tick / descriptor.HashInterval + 1) * descriptor.HashInterval) throw new InvalidDataException("Unexpected final hash.");
                 remoteFinish = check.Tick; remoteFinishHash = check.Hash; return;
             }
             if (check.Tick == verified && check.Hash == verifiedHash) return;
@@ -191,7 +192,11 @@ public static class DirectMatch
                     localHashes.Add(tick, hash); VerifyHashes();
                     pipeline.Send(Checkpoint(4, tick, hash));
                 }
-                status?.Invoke("Игра"); afterTick?.Invoke(world);
+                if (world.IsFinished) stopTick = world.Tick;
+                if (remoteFinish == world.Tick && world.Tick != stopTick)
+                    throw new InvalidDataException("Peer finished before the local outcome.");
+                status?.Invoke("Игра");
+                if (!world.IsFinished) afterTick?.Invoke(world);
                 double? latency = sealedAt.Remove(tick, out var stamp) ? System.Diagnostics.Stopwatch.GetElapsedTime(stamp, appliedAt).TotalMilliseconds : null;
                 observe?.Invoke(new(tick, verified, waited, latency, pipeline.SendHighWater, pipeline.ReceiveHighWater, Milliseconds(started)));
             }
@@ -203,7 +208,9 @@ public static class DirectMatch
             pipeline.Send(Checkpoint(7, world.Tick, finalHash));
             pipeline.Flush();
             AwaitFinalAck();
-            log.Complete(); return world.Report();
+            log.Complete();
+            if (world.IsFinished) afterTick?.Invoke(world);
+            return world.Report();
             void AwaitFinalAck()
             {
                 long began = System.Diagnostics.Stopwatch.GetTimestamp();

@@ -1,6 +1,6 @@
 # Предлагаемый SDK для игр и модов
 
-[Обзор и приоритеты](README.md) · [GameBuilder и MatchRecipe](game-builder.md) · [Основания и проверки](evidence.md)
+[Предложение 1.0](README.md) · [Что уже работает](status-after-15.md) · [План](roadmap.md) · [GameBuilder и MatchRecipe](game-builder.md) · [Основания и проверки](evidence.md)
 
 Здесь описан проект интерфейсов. В текущей сборке доступны [подготовка и сериализация матча](game-builder.md#действующий-api) и [модули Godot из локальных пакетов](../../../src/OpenWarfareRTS.Godot/README.md). Примеры показывают желаемый опыт автора.
 

@@ -21,7 +21,8 @@ internal sealed class MatchMenu
     private readonly VBoxContainer _settings = new();
     private readonly Action<VBoxContainer> _populate;
 
-    internal MatchMenu(MatchText text, Node parent, Theme theme, Action resume, Action<VBoxContainer> populate)
+    internal MatchMenu(MatchText text, Node parent, Theme theme, Action resume, Action<VBoxContainer> populate,
+        Func<LocalSaveControls?>? saves = null)
     {
         _populate = populate;
         var layer = new CanvasLayer { Layer = 30 };
@@ -40,6 +41,26 @@ internal sealed class MatchMenu
         var settingsButton = text.Button("settings.open-settings", "settings.controls-and-display", () => ShowSettings(true));
         settingsButton.Name = "MatchSettings";
         Menu.AddChild(settingsButton);
+        if (saves != null)
+        {
+            var slots = new VBoxContainer { Visible = false };
+            Menu.AddChild(slots);
+            void Slot(string name, string label, string tip, Action<LocalSaveControls> run)
+            {
+                var button = text.Button(label, tip, () =>
+                {
+                    if (saves() is not { Busy: false } controls) return;
+                    resume();
+                    run(controls);
+                });
+                button.Name = name;
+                slots.AddChild(button);
+            }
+            Slot("QuickSave", "menu.quick-save", "Ctrl+F5", c => c.Save());
+            Slot("QuickLoad", "menu.quick-load", "Ctrl+F9", c => c.Load());
+            Slot("LoadAutosave", "menu.load-autosave", "Ctrl+Shift+F9", c => c.Load(true));
+            Root.VisibilityChanged += () => slots.Visible = Root.Visible && saves() != null;
+        }
 
         VBoxContainer AddPage(string name, string title, int width, out ScrollContainer page)
         {

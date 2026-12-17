@@ -20,6 +20,7 @@ public sealed class GameDefinition
     private readonly GameExtensions _extensions;
     private readonly ContentFiles _files;
     private readonly GameSettings _settings;
+    private readonly Dictionary<string, StartingSet> _factionSets;
     /// <summary>Installed rules in execution order. A match with no bots omits planner rules from its recipe.</summary>
     public IReadOnlyList<MatchRule> Rules { get; }
     public GameDeclarations Declarations => _extensions.Declarations;
@@ -37,6 +38,8 @@ public sealed class GameDefinition
         Catalog = catalog;
         _files = manifest.Files;
         _settings = manifest.Settings;
+        _factionSets = Lobby.Factions.SelectMany(f => f.StartingSets.Values).Distinct(StringComparer.Ordinal)
+            .ToDictionary(path => path, path => StartingSet.Load(_files.Read(path)), StringComparer.Ordinal);
     }
 
     public MatchRequest CreateRequest<T>(MatchPreset<T> preset, GameMap map, T options)
@@ -88,7 +91,8 @@ public sealed class GameDefinition
         if (map.Map.IsSkirmish != (set is not null))
             throw new ArgumentException(map.Map.IsSkirmish ? "Select a starting set." : "Fixed placements do not accept a starting set.", nameof(set));
         var settings = _settings.Match;
-        var factions = Lobby.Factions.ToDictionary(f => f.Id, f => new Faction(f, map.Map.Catalog));
+        var factions = Lobby.Factions.ToDictionary(f => f.Id, f => new Faction(f, map.Map.Catalog,
+            set != null && f.StartingSets.TryGetValue(set.Id, out var path) ? _factionSets[path] : null));
         return new(map, set, _files, settings.AiConfig, factions, mapPath is null ? settings.AiProfile : settings.AiProfileFor(mapPath));
     }
 
@@ -137,6 +141,8 @@ public sealed class GameDefinition
             FactionRecipe? faction = null;
             if (seat.FactionId is { } id)
             {
+                if (id == LobbySettings.RandomFaction && inputs.Factions.Count > 0)
+                    id = Lobby.RollFaction(request.Seed, seat.PlayerId);
                 if (!inputs.Map.IsSkirmish || seat.StartId == null || !inputs.Factions.TryGetValue(id, out var selected))
                     return MatchResult.Error("seat.faction.invalid", $"Seats[{i}].FactionId", $"Unavailable faction '{id}'.");
                 faction = selected.Recipe;
@@ -161,8 +167,9 @@ public sealed class GameDefinition
             string field = $"Seats[{index}].Bot";
             if (!inputs.Map.IsSkirmish || seat.PlayerId == 1)
                 return MatchResult.Error("ai.seat.invalid", field, "Local AI requires a skirmish seat after player 1.");
-            if (!inputs.TryProfile(selection.ProfileId, selection.FactionId, out var profile))
-                return MatchResult.Error("ai.profile.missing", field, $"Load AI profile '{selection.ProfileId ?? inputs.DefaultProfileId}' before preparation.");
+            string profileId = selection.ProfileId ?? inputs.ProfileFor(seat.Faction?.Id);
+            if (!inputs.TryProfile(profileId, seat.Faction?.Id, out var profile))
+                return MatchResult.Error("ai.profile.missing", field, $"Load AI profile '{profileId}' before preparation.");
             var issue = profile.Definition.CheckStart(plan.InitialUnitTypes(seat.PlayerId));
             if (issue is not null)
                 return MatchResult.Error(issue.RequiresEngineer ? "ai.engineer.missing" : "ai.producer.missing", field,
@@ -187,9 +194,19 @@ public sealed class GameDefinition
             catch (ArgumentException error) { return MatchResult.Error("ai.route.invalid", field, error.Message); }
         }
         stop.ThrowIfCancellationRequested();
-        var recipe = new MatchRecipe(Id, inputs, request.Seed, tickRate, speed, request.Authority, fog, vision, seats,
-            seats.Any(s => s.Bot != null) ? _extensions.Rules : _extensions.SimulationRules);
-        return new(new PreparedMatch(plan, recipe, inputs, _extensions));
+        var rules = seats.Any(s => s.Bot != null) ? _extensions.Rules : _extensions.SimulationRules;
+        if (request.Headquarters != null || _extensions.Declarations.HasVictory)
+        {
+            if (request.Headquarters != null && (!MatchRule.ValidId(request.Headquarters) || _extensions.Declarations.HasVictory))
+                return MatchResult.Error("victory.invalid", "Headquarters", "Choose one valid headquarters type or a manifest rule.");
+            if (rules.Length >= MatchRule.Limit || rules.Any(r => r.Module == "openwarfare.outcome"))
+                return MatchResult.Error("victory.invalid", "Rules", "Reserve a rule slot and the openwarfare.outcome module ID.");
+            rules = [new("openwarfare.outcome", 1, "elimination", request.Headquarters ?? ""), .. rules];
+        }
+        var recipe = new MatchRecipe(Id, inputs, request.Seed, tickRate, speed, request.Authority, fog, vision, seats, rules);
+        try { recipe.EnsureWritable(); }
+        catch (InvalidDataException e) { return MatchResult.Error("recipe.too-large", "Recipe", e.Message); }
+        return Finish(plan, recipe, inputs);
     }
 
     /// <summary>Recreate the recorded plan exactly. Never fill gaps from current defaults or reopen files.</summary>
@@ -199,7 +216,8 @@ public sealed class GameDefinition
         ArgumentNullException.ThrowIfNull(recipe);
         stop.ThrowIfCancellationRequested();
         if (recipe.GameId != Id) return Mismatch("game", nameof(recipe.GameId), recipe.GameId, Id);
-        if (!recipe.Rules.Where(r => !r.IsBot).SequenceEqual(_extensions.SimulationRules))
+        if (!recipe.Rules.Where(r => !r.IsBot && !r.IsElimination).SequenceEqual(_extensions.SimulationRules) ||
+            recipe.Rules.FirstOrDefault() is { IsElimination: true } rule && (rule.Parameters.Length == 0) != _extensions.Declarations.HasVictory)
             return MatchResult.Error("rules.mismatch", nameof(recipe.Rules), "Installed simulation rules differ from the recording.");
         if (recipe.ContentFingerprint != ContentFingerprint)
             return Mismatch("content", nameof(recipe.ContentFingerprint), recipe.ContentFingerprint, ContentFingerprint);
@@ -232,7 +250,18 @@ public sealed class GameDefinition
                 return MatchResult.Error("ai.route.invalid", "Seats", $"Invalid bot route for '{slot}'.");
         }
         var plan = Plan(inputs, recipe.Seats, recipe.Seed, stop, out var failure);
-        return plan is null ? failure! : new(new PreparedMatch(plan, recipe, inputs, _extensions));
+        return plan is null ? failure! : Finish(plan, recipe, inputs);
+    }
+
+    private MatchResult Finish(MapMatch plan, MatchRecipe recipe, MatchInputs inputs)
+    {
+        VictorySetup? victory;
+        try { victory = _extensions.Declarations.PrepareVictory(plan, recipe); }
+        catch (Exception error) when (error is InvalidDataException or ArgumentException)
+        {
+            return MatchResult.Error("victory.invalid", "Mechanics", error.Message);
+        }
+        return new(new PreparedMatch(plan, recipe, inputs, _extensions, victory));
     }
 
     private static MatchResult Mismatch(string code, string field, string? expected, string? actual) =>
@@ -245,7 +274,9 @@ public sealed class GameDefinition
             s => new PlayerDefinition(s.PlayerId, s.WorldName!), StringComparer.Ordinal);
         try
         {
-            var plan = inputs.Map.Prepare(assignments, inputs.StartSet, seed, Faction.Resolve(seats, inputs));
+            var sets = seats.Where(s => s.Faction?.StartSetId != null).ToDictionary(s => s.PlayerId,
+                s => inputs.Factions[s.Faction!.Id].StartSet!);
+            var plan = inputs.Map.Prepare(assignments, inputs.StartSet, seed, Faction.Resolve(seats, inputs), sets);
             stop.ThrowIfCancellationRequested();
             failure = null;
             return plan;

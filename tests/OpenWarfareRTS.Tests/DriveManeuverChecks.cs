@@ -11,6 +11,7 @@ internal static class DriveManeuverChecks
     {
         test("Drive maneuver: chassis turn and reverse with their original terrain access in both catalogs", VerifyChassis);
         test("Drive maneuver: the 3D engineer waits in a pocket until an APC passes in a one-cell lane", () => VerifyVehicleYield(1));
+        test("Drive maneuver: a 3D engineer on HoldPosition yields only after Stop", () => VerifyVehicleYield(1, hold: true));
         test("Drive maneuver: oversized vehicles yield in a two-cell lane", () => VerifyVehicleYield(2));
         test("Drive maneuver: vehicle and ship U-turn widths survive a snapshot on open terrain", VerifyStartTurns);
         test("Drive maneuver: a blocked return to the route rules out a start arc", VerifyBlockedExit);
@@ -72,7 +73,7 @@ internal static class DriveManeuverChecks
         }
     }
 
-    private static void VerifyVehicleYield(int width)
+    private static void VerifyVehicleYield(int width, bool hold = false)
     {
         var catalog = GameManifest.Load("sandbox3d/game.yaml").LoadUnits();
         var units = catalog.Units.ToList();
@@ -97,7 +98,21 @@ internal static class DriveManeuverChecks
         var goal = Lane(12);
         var builder = world.AddInitialUnit(units.FindIndex(u => u.Id == "match-engineer"), home, 1);
         var apc = world.AddInitialUnit(units.FindIndex(u => u.Id == "match-apc"), Lane(2), 1);
-        world.Step([new(1, 0, 1, CommandKind.Move, apc, goal)]);
+        var move = new WorldCommand(1, 0, 1, CommandKind.Move, apc, goal);
+        if (hold)
+        {
+            world.Step([move, new(1, 0, 2, CommandKind.HoldPosition, builder)]);
+            while (world.Tick < 96)
+            {
+                world.Step();
+                var guard = Pose(world, builder);
+                NavigationChecks.Check(guard.Current == home && guard.Order.Kind == UnitActionKind.HoldPosition,
+                    $"The engineer left its held post at tick {world.Tick}: {guard.Current}, {guard.Order.Kind}.");
+            }
+            NavigationChecks.Check(Pose(world, apc).Current.X < home.X, "The APC passed a held one-cell lane.");
+            world.Step([new(world.Tick + 1, 0, 3, CommandKind.Stop, builder)]);
+        }
+        else world.Step([move]);
         bool yielded = false;
         while (world.Tick < 240 && world.MovingCount > 0)
         {

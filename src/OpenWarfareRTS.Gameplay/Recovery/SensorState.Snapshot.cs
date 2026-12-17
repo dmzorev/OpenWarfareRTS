@@ -6,7 +6,9 @@ internal sealed partial class SensorState
     internal void Snapshot(RuntimeArchive a, int version)
     {
         a.Layout<Concealment>("Channel", "Counter", "Terrain"); a.Layout<Grant>("Token", "ExpiresAt", "Signature", "Suppress", "Concealment");
-        a.Layout<Key>("Player", "Entity"); a.Layout<Observation>("Display", "Fields");
+        a.Layout<Key>("Player", "Entity");
+        if (version >= 35) a.Layout<Observation>("Display", "Fields", "Radar");
+        else a.LayoutOmitting<Observation>(["Radar"], "Display", "Fields");
         string[] fields = ["Id", "Position", "UnitType", "ObservedTick", "IdentifiedTick", "Class"];
         if (version >= 30) a.LayoutOmitting<ContactKnowledge>(["MemoryId", "IdentifiedBySensor", "RadarStyle"], [.. fields, "Team"]);
         else a.LayoutOmitting<ContactKnowledge>(["Team", "MemoryId", "IdentifiedBySensor", "RadarStyle"], fields);

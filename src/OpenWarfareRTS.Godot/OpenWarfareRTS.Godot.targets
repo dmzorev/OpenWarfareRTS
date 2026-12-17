@@ -12,6 +12,8 @@
   </ItemGroup>
   <ItemGroup Condition="'$(OpenWarfareMapScripts)' != ''">
     <_OwMapScripts Include="@(_OwMapNodes);$(_OwGodot)Authoring/*.cs" />
+    <_OwMapScripts Include="$(_OwGodot)Authoring/3D/*.cs" Condition="'$(OpenWarfareRendering)' == '3D'" />
+    <_OwMapShaders Include="$(_OwGodot)Authoring/3D/*.gdshaderinc" Condition="'$(OpenWarfareRendering)' == '3D'" />
     <Compile Remove="$(OpenWarfareMapScripts)/*.cs" />
     <Compile Include="@(_OwMapScripts->'$(OpenWarfareMapScripts)/%(Filename)%(Extension)')" />
   </ItemGroup>
@@ -36,6 +38,14 @@
     <Compile Include="$(_OwGodot)Rendering/*.cs;$(_OwGodot)Authoring/*.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(OpenWarfareRendering)' == '3D'">
+    <Compile Include="$(_OwGodot)Rendering/ShoreWake.cs" Link="Rendering/ShoreWake.cs" />
+    <Compile Include="$(_OwGodot)Rendering/GrassContacts.cs" Link="Rendering/GrassContacts.cs" />
+    <Compile Include="$(_OwGodot)Rendering/GroundTracks.cs" Link="Rendering/GroundTracks.cs" />
+    <Compile Include="$(_OwGodot)Rendering/GroundSpray.cs" Link="Rendering/GroundSpray.cs" />
+    <Compile Include="$(_OwGodot)Rendering/GroundSprayView.cs" Link="Rendering/GroundSprayView.cs" />
+    <Compile Include="$(_OwGodot)Rendering/GroundTrackView.cs" Link="Rendering/GroundTrackView.cs" />
+    <Compile Include="$(_OwGodot)Rendering/GrassContactView.cs" Link="Rendering/GrassContactView.cs" />
+    <Compile Include="$(_OwGodot)Rendering/ShoreField.cs;$(_OwGodot)Rendering/RiverbedPattern.cs;$(_OwGodot)Rendering/WaterEffects.cs;$(_OwGodot)Rendering/WaterReflections.cs" Link="Rendering/%(Filename)%(Extension)" />
     <Compile Include="$(_OwGodot)Rendering/RiggerWork.cs;$(_OwGodot)Rendering/TerrainSurface.cs;$(_OwGodot)Rendering/ColoredMeshBatch.cs;$(_OwGodot)Rendering/FiringEffectsView*.cs;$(_OwGodot)Rendering/RocketSmokeView.cs;$(_OwGodot)Rendering/BattleDamageView.cs;$(_OwGodot)Rendering/BridgeArtwork.cs" Link="Rendering/%(Filename)%(Extension)" />
     <Compile Include="$(_OwGodot)Rendering/TeamPaint.cs;$(_OwGodot)Rendering/AircraftBank.cs;$(_OwGodot)Rendering/ProjectileMesh.cs;$(_OwGodot)Rendering/BattleTracesView.cs" Link="Rendering/%(Filename)%(Extension)" />
     <Compile Include="$(_OwGodot)Rendering/FogWorldView.cs;$(_OwGodot)Rendering/SoftFogMask.cs;$(_OwGodot)Rendering/TemporalSight.cs" Link="Rendering/%(Filename)%(Extension)" />
@@ -51,5 +61,6 @@
            Text="OpenWarfareAudio must be true or false." />
     <Copy SourceFiles="@(_OwControls)" DestinationFolder="$(OpenWarfareControls)" SkipUnchangedFiles="true" Condition="'@(_OwControls)' != ''" />
     <Copy SourceFiles="@(_OwMapScripts)" DestinationFolder="$(OpenWarfareMapScripts)" SkipUnchangedFiles="true" Condition="'@(_OwMapScripts)' != ''" />
+    <Copy SourceFiles="@(_OwMapShaders)" DestinationFolder="$(OpenWarfareMapScripts)" SkipUnchangedFiles="true" Condition="'@(_OwMapShaders)' != ''" />
   </Target>
 </Project>

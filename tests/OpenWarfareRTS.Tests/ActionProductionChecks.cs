@@ -6,15 +6,30 @@ using static NavigationChecks;
 internal static class ActionProductionChecks
 {
     private static FootprintDefinition Stamp() => new(2, 2, [new(0, 0, new(false)), new(1, 0, new(false)), new(0, 1, new(false)), new(1, 1, new(false))]);
-    private static SimulationWorld Factory(int workers = 1, bool reverse = false, int capacity = 20, NavigationGrid? grid = null, WorldPosition? exit = null, int search = 2048, int duration = 3)
+    private static SimulationWorld Factory(int workers = 1, bool reverse = false, int capacity = 20, NavigationGrid? grid = null, WorldPosition? exit = null, int search = 2048, int duration = 3, int delivery = 0)
     {
         UnitDefinition[] types = [new("factory", 500, ["idle"], movable: false, footprint: Stamp(), states: ["working"],
-            taskQueues: [new("units", capacity, exit: exit ?? new(0, 2048), exitSearchRadius: search, workingState: "working"), new("buildings", capacity, workingState: "working")],
+            taskQueues: [new("units", capacity, exit: exit ?? new(0, 2048), exitSearchRadius: search, workingState: "working", deliveryTicks: delivery), new("buildings", capacity, workingState: "working")],
             products: [new("u", "unit", "units"), new("b", "building", "buildings")]),
             new("unit", 100, body: BodyShape.Circle(128), build: new(duration, 20)),
             new("building", 500, ["idle"], movable: false, footprint: Stamp(), build: new(3, 80, ProductionKind.PlaceBuilding))];
         var w = new SimulationWorld(types, 20480, 16384, navigationGrid: grid ?? new(20, 16), navigationWorkers: workers, reverseNavigationJobs: reverse, players: [new(1, "blue", 10000), new(2, "red", 10000)]);
         w.AddInitialUnit(0, new(4096, 4096), 1); return w;
+    }
+    private static SimulationWorld AirFactory(bool defended = false)
+    {
+        UnitDefinition[] types = [
+            new("terminal", 500, ["idle"], movable: false, footprint: Stamp(),
+                taskQueues: [new("vehicles", deliveryTicks: 200, deliveryAircraft: "shuttle")],
+                products: [new("u", "unit", "vehicles")]),
+            new("unit", 100, body: BodyShape.Circle(128), build: new(2, 20)),
+            new("shuttle", 100, body: BodyShape.Circle(256), flight: new()),
+            new("guard", 100, ["idle", "move", "fire"], weapon: new(8192, 8192, 100, 8, 0, targets: new(["air"])))];
+        var world = new SimulationWorld(types, 20480, 16384, navigationGrid: new(20, 16),
+            players: [new(1, "blue", 10000), new(2, "red", 10000)]);
+        world.AddInitialUnit(0, new(4096, 7168), 1);
+        if (defended) world.AddInitialUnit(3, new(2048, 4096), 2);
+        return world;
     }
     private static TaskPose[] Tasks(SimulationWorld w) { var result = new TaskPose[w.TaskCount]; w.CopyTaskPoses(result); return result; }
     private static WorldCommand Enqueue(SimulationWorld w, string action = "u", int amount = 1, bool repeat = false, EntitySet? recipients = null) => new(w.Tick + 1, 0, 1, CommandKind.EnqueueTask, new(1), Action: action, Amount: amount, Repeat: repeat, Recipients: recipients);
@@ -32,6 +47,9 @@ internal static class ActionProductionChecks
         {
             string yaml = "u: {Health: {HP: 10}, Buildable: {Ticks: 10, Cost: 7}}\nf: {Health: {HP: 10}, TaskQueues: {Queues: {production: {Capacity: 5}}}, Actions: {Buttons: {u: {Unit: u, Cost: 3, Label: Train, Hotkey: A}}}}";
             var a = UnitCatalog.Load([new("a", yaml)]); var b = UnitCatalog.Load([new("b", yaml.Replace("Train, Hotkey: A", "Build, Hotkey: Q"))]);
+            var delayed = UnitCatalog.Load([new("delayed", yaml.Replace("Capacity: 5", "Capacity: 5, DeliveryTicks: 7"))]);
+            NavigationChecks.Check(delayed.Summary != a.Summary && delayed.Units[0].TaskQueues[0].DeliveryTicks == 7,
+                "The delivery interval must affect the gameplay fingerprint");
             var named = UnitCatalog.Load([new("named", yaml.Replace("Hotkey: A", "Shortcut: train-unit"))]);
             var automatic = UnitCatalog.Load([new("slot", yaml.Replace(", Hotkey: A", ""))]);
             NavigationChecks.Check(named.Summary == a.Summary && automatic.Summary == a.Summary &&
@@ -155,6 +173,87 @@ internal static class ActionProductionChecks
             var tasks = Tasks(w); NavigationChecks.Check(tasks.Length == 2 && tasks[0].Id != first && tasks[1].Id > tasks[0].Id, "Repeat lost its place or was not renewed");
             w.Step([new(4, 0, 1, CommandKind.CancelTasks, new(1), Action: "u", Repeat: true, Amount: 1)]); NavigationChecks.Check(w.TaskCount == 1, "Single cancel removed the stack");
             w.Step([new(5, 0, 1, CommandKind.CancelTasks, new(1), Action: "u", Repeat: true, Amount: int.MaxValue)]); NavigationChecks.Check(w.TaskCount == 0, "Cancel all failed");
+        });
+        test("Production: an intercepted delivery loses only its paid order", () =>
+        {
+            using var world = AirFactory(defended: true);
+            world.Step([Enqueue(world, amount: 2)]);
+            int hits = 0, deliveries = 0;
+            while (world.Tick < 700)
+            {
+                world.Step();
+                foreach (var e in world.Events)
+                {
+                    if (e.Kind == WorldEventKind.Destroyed && e.UnitType == 2) hits++;
+                    if (e.Kind == WorldEventKind.Produced) deliveries++;
+                }
+            }
+            NavigationChecks.Check(hits == 2 && deliveries == 0 && world.Count == 2 && world.TaskCount == 0,
+                $"Intercepted {hits}, released {deliveries}, actors {world.Count}, tasks {world.TaskCount}");
+        });
+        test("Production: delivery flight restores, turns and relinquishes its load at the gate", () =>
+        {
+            using var world = AirFactory();
+            world.Step([Enqueue(world, amount: 2)]);
+            world.Step();
+            var ship = Poses(world).Single(p => p.UnitType == 2);
+            NavigationChecks.Check(ship.Current.X == 256 && ship.Current.Y == 7168 && ship.Flight.Airborne &&
+                ship.Presentation.BodyFacing.X > 0, "Not entering from the nearest edge");
+            while (world.Tick < 103) world.Step();
+            using var copy = SimulationWorld.RestoreSnapshot(world.CaptureSnapshot(), () => AirFactory());
+            foreach (var w in new[] { world, copy })
+            {
+                while (w.Tick < 277) w.Step();
+                var landed = Poses(w).Single(p => p.Id == ship.Id);
+                NavigationChecks.Check(landed.Current == new WorldPosition(4096, 7168) &&
+                    landed.Presentation.BodyFacing.Y < 0 && Poses(w).Count(p => p.UnitType == 1) == 1,
+                    "Delivery missed its gate");
+                w.Step();
+                w.Step([new(w.Tick + 1, 0, 1, CommandKind.Destroy, ship.Id)]);
+                NavigationChecks.Check(w.TaskCount == 1 && Poses(w).Any(p => p.UnitType == 1),
+                    "Empty ship took out a different order");
+                var next = Poses(w).Single(p => p.UnitType == 2);
+                while (Tasks(w)[0].Progress < Tasks(w)[0].Duration - 1) w.Step();
+                w.Step([new(w.Tick + 1, 0, 1, CommandKind.Destroy, next.Id)]);
+                NavigationChecks.Check(w.TaskCount == 0 && Poses(w).Count(p => p.UnitType == 1) == 1,
+                    "Destruction on handoff tick must precede production");
+            }
+            NavigationChecks.Check(world.Report().StateHash == copy.Report().StateHash, "Flight diverged after restore");
+        });
+        test("Production: delivery reserves the queue and restores in flight", () =>
+        {
+            using var w = Factory(delivery: 4);
+            w.Step([Enqueue(w, amount: 2)]);
+            while (w.Tick < 5) w.Step();
+            var tasks = Tasks(w);
+            NavigationChecks.Check(w.Count == 1 && tasks[0] is { Progress: 5, Duration: 7, Ready: false, UnpaidCost: 0 } &&
+                tasks[1].Progress == 0, "Early delivery or overlapping orders");
+            using var restored = SimulationWorld.RestoreSnapshot(w.CaptureSnapshot(), () => Factory(delivery: 4));
+            foreach (var world in new[] { w, restored })
+            {
+                world.Step();
+                NavigationChecks.Check(world.Count == 1, "The vehicle appeared before delivery");
+                world.Step();
+                NavigationChecks.Check(world.Count == 2 && Tasks(world).Single().Id == tasks[1].Id &&
+                    world.Events.ToArray().Count(e => e.Kind == WorldEventKind.Produced) == 1, "Missing or duplicate release");
+            }
+        });
+        test("Production: delivered cargo waits at a blocked exit and cancellation prevents spawn", () =>
+        {
+            var grid = new NavigationGrid(20, 16, blocked: [new(4, 6)]);
+            using var w = Factory(grid: grid, exit: new(512, 2560), search: 0, duration: 1, delivery: 3);
+            w.Step([Enqueue(w, amount: 2)]);
+            w.Step();
+            w.Step();
+            NavigationChecks.Check(!Tasks(w)[0].Ready, "Cargo arrived early");
+            w.Step();
+            NavigationChecks.Check(Tasks(w)[0] is { Progress: 4, Ready: true } && w.Count == 1, "Blocked cargo missing");
+            w.Step([new(5, 0, 1, CommandKind.UnblockCell, Position: new(4608, 6656))]);
+            NavigationChecks.Check(w.Count == 2 && w.TaskCount == 1, "A new trip started on exit retry");
+            w.Step();
+            w.Step([new(7, 0, 1, CommandKind.CancelTasks, new(1), Action: "u")]);
+            for (int i = 0; i < 6; i++) w.Step();
+            NavigationChecks.Check(w.Count == 2 && w.TaskCount == 0, "Cancelled flight left a vehicle");
         });
         test("Production: blocked exits retain the completed task and retry without overlap", () =>
         {

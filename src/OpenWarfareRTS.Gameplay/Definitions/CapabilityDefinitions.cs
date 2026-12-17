@@ -113,8 +113,17 @@ public sealed record ArmamentDefinition
         if (skills.Length > 8 || skills.Any(a => string.IsNullOrWhiteSpace(a.Id) || a.Id.Length > 128 || (a.Kind == AbilityKind.Weapon && !mounts.Any(m => m.Id == a.Mount))) ||
             skills.Select(a => a.Id).Distinct(StringComparer.Ordinal).Count() != skills.Length || skills.Where(a => a.Kind == AbilityKind.Weapon).Select(a => a.Mount).Distinct(StringComparer.Ordinal).Count() != skills.Count(a => a.Kind == AbilityKind.Weapon))
             throw new ArgumentException("Abilities require unique IDs, known distinct mounts and bounded counts.");
+        if (skills.Count(a => a.Kind == AbilityKind.ChangeAltitude) > 1)
+            throw new ArgumentException("Only one pair of flight levels is supported.");
         foreach (var a in skills)
         {
+            if (a.Kind == AbilityKind.ChangeAltitude)
+            {
+                if (a.GroundTarget || a.AutoCast || a.Mount != "" || a.LowerAltitude is null or <= SimulationWorld.FlightGroundContactHeight)
+                    throw new ArgumentException("ChangeAltitude requires a lower flight level and takes no targets.");
+                continue;
+            }
+            if (a.LowerAltitude.HasValue || a.OrbitalCruise) throw new ArgumentException("Flight levels require a change altitude ability.");
             if (a.Kind == AbilityKind.Submerge)
             {
                 if (a.GroundTarget || a.AutoCast || a.Mount != "" || !a.SubmergeTerrain.HasValue || a.DurationTicks is < 1 or > 1000)
@@ -155,8 +164,8 @@ public sealed record ArmamentDefinition
             if (a.GroundTarget && (w.Effect == WeaponEffect.Repair || w.Projectile == ProjectileKind.Missile || w.SplashRadius == 0))
                 throw new ArgumentException("Ground abilities require splash and cannot repair or home.");
         }
-        if (skills.Where(a => a.Kind is AbilityKind.Build or AbilityKind.Harvest or AbilityKind.Submerge or AbilityKind.ActiveSonar).GroupBy(a => a.Kind).Any(group => group.Count() > 1))
-            throw new ArgumentException("Only one ability of each construction, supply or submerge kind is supported.");
+        if (skills.Where(a => a.Kind is AbilityKind.Build or AbilityKind.Harvest or AbilityKind.Submerge or AbilityKind.ActiveSonar or AbilityKind.ChangeAltitude).GroupBy(a => a.Kind).Any(group => group.Count() > 1))
+            throw new ArgumentException("Only one ability of each construction, supply, flight or submerge kind is supported.");
         Weapons = Array.AsReadOnly(mounts); Abilities = Array.AsReadOnly(skills);
     }
 }

@@ -2,6 +2,8 @@
 
 Дата: 2026-11-04. Статус: реализовано. Заменяет минимальный hitscan-контракт из решения 010. [Исследование референсов](../research/weapons-and-projectiles/README.md).
 
+Настройка дальности, разброса, урона и перезарядки по состоянию стрелка и цели описана в [руководстве по условным бонусам](../weapon-bonuses.md).
+
 ## Границы
 
 Core получает неизменяемые `WeaponDefinition` и `WeaponMountDefinition`, броню и возможность движения юнита. Ни имён игровых юнитов, ни Godot-ресурсов, ни YAML в Core нет. `WeaponCatalog` загружает именованные определения; `UnitCatalog` связывает их с именованными mounts, анимациями и `FireWhileMoving`. Конкретный баланс — `sandbox/content/weapons.yaml` и `units.yaml`.

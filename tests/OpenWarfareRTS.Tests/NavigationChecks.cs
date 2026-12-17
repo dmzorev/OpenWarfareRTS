@@ -45,6 +45,22 @@ internal static class NavigationChecks
 
     public static void Run(Action<string, Action> test, Action<string, Action> stress)
     {
+        test("Navigation fixture: mixed terrain profiles and no ground units", () =>
+        {
+            var terrain = LocomotionCatalog.Load([new("terrain", """
+                land: {Terrain: {Default: true}}
+                water: {Terrain: {}}
+                wheels: {Locomotor: {Terrain: {land: {}}}}
+                naval: {Locomotor: {Terrain: {land: {Traverse: false}, water: {}}}}
+                """)]);
+            const string boat = "boat: {Health: {HP: 100}, Movement: {Locomotor: naval}}";
+            const string car = "car: {Health: {HP: 100}, Movement: {Locomotor: wheels}}";
+            var mixed = UnitCatalog.Load([new("units", boat + "\n" + car)], terrain);
+            using var world = NavigationScenario.Create(mixed, 6);
+            Check(world.Count == 6 && Poses(world).All(p => mixed.Units[p.UnitType].Id == "car"), "Invalid diagnostic placement.");
+            var water = UnitCatalog.Load([new("units", boat)], terrain);
+            Reject<ArgumentException>(() => NavigationScenario.Create(water, 6));
+        });
         test("Navigation maps are immutable, versioned and bounded", () =>
         {
             var original = new NavigationGrid(8, 5);

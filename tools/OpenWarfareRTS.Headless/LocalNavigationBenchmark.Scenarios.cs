@@ -6,12 +6,19 @@ internal static partial class LocalNavigationBenchmark
     private static readonly string[] Cases =
     [
         "mixed-terrain", "bridge-one-way", "bridge-head-on", "bridge-late-wave", "bridge-repeated-waves",
-        "base-clear", "base-blocked", "base-bypass", "base-detour",
+        "base-clear", "base-blocked", "base-bypass", "base-detour", "base-hold",
         "supply-light", "supply-only", "supply-traffic", "supply-detour", "supply-wide",
         "crossing-simultaneous", "crossing-staggered", "crossing-parallel",
         "merge-minority-alone", "merge-main-alone", "merge-competing",
         "exit-clear", "exit-spillback", "passing-no-bay", "passing-bay", "passing-bay-scripted"
     ];
+
+    private static readonly string[] ReliefCases =
+        ["stone-3d", "stone-flat", "stone-no-drive", "river-3d", "river-flat", "river-no-drive",
+         "river-head-on-3d", "river-head-on-flat", "river-head-on-no-drive", "river-head-on-unmanaged",
+         "stone-rows", "river-rows", "river-return"];
+    private static readonly Dictionary<string, ReliefNavigationScenario.StoneRun> StoneCases =
+        ReliefNavigationScenario.StoneRuns.ToDictionary(run => run.Name);
 
     private sealed record Leg(string Name, EntityId[] Members, int Tick, WorldPosition Goal, int Until = int.MaxValue);
     private sealed record Passage(int Left, int Right, int X, int MainMinY, int MainMaxY);
@@ -19,22 +26,43 @@ internal static partial class LocalNavigationBenchmark
     private sealed record Logistics(EntityId Depot, EntityId[] Mines, EntityId[][] TrucksByMine);
     private sealed record Scenario(SimulationWorld World, UnitDefinition[] Types, int Ticks, Passage Passage,
         WorldCommand[] Commands, Leg[] Legs, GuardLine? Guards = null, Logistics? Supply = null,
-        EntityId ExitBlocker = default, int LateWaveCount = 0, WorldBox? Bypass = null);
+        EntityId ExitBlocker = default, int LateWaveCount = 0, WorldBox? Bypass = null, EntityId Bridge = default);
 
     private static Scenario Create(string name, int workers, bool reverseJobs, bool mapBridge = false) => name switch
     {
+        _ when StoneCases.TryGetValue(name, out var run) => Relief(name, workers, reverseJobs, run),
+        _ when ReliefCases.Contains(name) => Relief(name, workers, reverseJobs),
         "mixed-terrain" => Mixed(workers, reverseJobs),
         "bridge-one-way" or "bridge-head-on" => Bridge(name == "bridge-head-on", workers, reverseJobs, mapBridge),
         "bridge-late-wave" or "bridge-repeated-waves" => LateBridgeWave(name == "bridge-repeated-waves", workers, reverseJobs, mapBridge),
-        "base-clear" or "base-blocked" or "base-bypass" or "base-detour" => Base(name, workers, reverseJobs),
+        "base-clear" or "base-blocked" or "base-bypass" or "base-detour" or "base-hold" => Base(name, workers, reverseJobs),
         "supply-light" or "supply-only" or "supply-traffic" or "supply-detour" or "supply-wide" => Supply(name, workers, reverseJobs),
         "crossing-simultaneous" or "crossing-staggered" => Crossing(name == "crossing-staggered", workers, reverseJobs),
         "crossing-parallel" => ParallelTraffic(workers, reverseJobs),
         "merge-minority-alone" or "merge-main-alone" or "merge-competing" => Merge(name, workers, reverseJobs),
         "exit-clear" or "exit-spillback" => Exit(name == "exit-spillback", workers, reverseJobs, mapBridge),
         "passing-no-bay" or "passing-bay" or "passing-bay-scripted" => Passing(name, workers, reverseJobs),
-        _ => throw new ArgumentException($"Unknown local navigation case '{name}'. Cases: {string.Join(", ", Cases)}.")
+        _ => throw new ArgumentException($"Unknown local navigation case '{name}'. Cases: {string.Join(", ", Cases)}, map-bridges, relief, stone-sweep, stone-immediate, stone-retreat, stone-refill, stone-recovery, stone-chain, stone-local, stone-repeat, stone-row, stone-cancel, stone-local-side, {string.Join(", ", ReliefCases)}.")
     };
+
+    private static Scenario Relief(string name, int workers, bool reverse, ReliefNavigationScenario.StoneRun? stone = null)
+    {
+        bool river = name.StartsWith("river-", StringComparison.Ordinal);
+        var f = ReliefNavigationScenario.Create(river, name.EndsWith("-flat", StringComparison.Ordinal),
+            !name.EndsWith("-no-drive", StringComparison.Ordinal), name.Contains("head-on") || name == "river-return", workers, reverse, stone);
+        var grid = f.World.NavigationGrid!;
+        var passage = f.Deck is { } deck ? Gate(grid, deck.X, deck.X + deck.Columns, deck.Y, deck.Y + deck.Rows)
+            : Gate(grid, 23, 34, 9, 14);
+        var legs = f.Groups.Select((ids, i) => new Leg(f.Moves[i].Position.X >= passage.X ? "east" : "west", ids, 1, f.Moves[i].Position)).ToArray();
+        if (name == "river-return")
+        {
+            var back = legs.Select((leg, i) => new Leg("return-" + legs[1 - i].Name, leg.Members, 2001, legs[1 - i].Goal)).ToArray();
+            return new(f.World, f.Types, 5000, passage,
+                [.. f.Moves, .. back.Select((leg, i) => f.Moves[i] with { Tick = leg.Tick, Sequence = 3 + i, Position = leg.Goal })],
+                [.. legs.Select(leg => leg with { Until = 2000 }), .. back], Bridge: f.Bridge);
+        }
+        return new(f.World, f.Types, stone.HasValue ? 6000 : 2000, passage, f.Moves, legs, Bridge: f.Bridge);
+    }
 
     private static Scenario Mixed(int workers, bool reverseJobs)
     {
@@ -105,7 +133,8 @@ internal static partial class LocalNavigationBenchmark
     private static Scenario Base(string name, int workers, bool reverseJobs)
     {
         bool withGuards = name != "base-clear";
-        var grid = Barrier(78, 38, 1024, 16, 56, 17, 18, name != "base-blocked" ? (29, 35) : null,
+        bool hasBypass = name is not ("base-blocked" or "base-hold");
+        var grid = Barrier(78, 38, 1024, 16, 56, 17, 18, hasBypass ? (29, 35) : null,
             name == "base-detour");
         UnitDefinition[] types = [new("unit", 100), new("guard", 100)];
         var world = CreateWorld(grid, types, workers, reverseJobs);
@@ -117,8 +146,12 @@ internal static partial class LocalNavigationBenchmark
             members[i] = world.AddInitialUnit(0, Center(grid, 4 + i % 8, 15 + i / 8), 1);
         var leg = new Leg("through-base", members, 1, Center(grid, 66, 17));
         var alley = Gate(grid, 16, 56, 17, 18);
-        WorldBox? bypass = name == "base-blocked" ? null : new(alley.Left, 29 * grid.CellSize, alley.Right, 35 * grid.CellSize);
-        return new(world, types, 1280, alley, [Move(leg, 1)], [leg], new(alley.Left, alley.Right, guards), Bypass: bypass);
+        WorldBox? bypass = hasBypass ? new(alley.Left, 29 * grid.CellSize, alley.Right, 35 * grid.CellSize) : null;
+        WorldCommand[] orders = name == "base-hold"
+            ? [Move(leg, 1), new(1, 0, 2, CommandKind.HoldPosition, Recipients: new(guards)),
+                new(161, 0, 3, CommandKind.Stop, Recipients: new(guards))]
+            : [Move(leg, 1)];
+        return new(world, types, 1280, alley, orders, [leg], new(alley.Left, alley.Right, guards), Bypass: bypass);
     }
 
     private static Scenario Supply(string name, int workers, bool reverseJobs)

@@ -19,7 +19,7 @@ internal sealed class BridgeArtwork(Texture2D atlas, FogWorldView? fog)
     private readonly Material _rubble = Material(fog, atlas, cutout: true);
     private readonly Vector2 _atlasSize = atlas.GetSize();
 
-    public Node3D[] Build(MapBridgeDeck deck, float level, bool underpass = false)
+    public Node3D[] Build(MapBridgeDeck deck, float level, bool underpass = false, WaterEffects? water = null)
     {
         Node3D[] states =
         [
@@ -48,6 +48,11 @@ internal sealed class BridgeArtwork(Texture2D atlas, FogWorldView? fog)
             states[0].AddChild(Instance(suspension));
             states[1].AddChild(Instance(suspension));
         }
+        if (underpass && water?.Reflections is { } mirror)
+        {
+            mirror.Span(states[0]);
+            mirror.Span(states[1]);
+        }
         return states;
 
         Mesh Suspension()
@@ -60,6 +65,13 @@ internal sealed class BridgeArtwork(Texture2D atlas, FogWorldView? fog)
             float tower = top + Math.Clamp(deck.Length * 0.22f, 1.4f, 4.6f);
             float saddle = top + 0.42f;
             float inset = rail * 0.5f;
+            if (underpass && water != null)
+            {
+                Vector3[] feet = [Point(first, inset, 0), Point(first, deck.Width - inset, 0),
+                    Point(last, inset, 0), Point(last, deck.Width - inset, 0)];
+                water.AddPiers(states[0], feet, rail * .8f);
+                water.AddPiers(states[1], feet, rail * .8f);
+            }
             foreach (float along in new[] { first, last })
             {
                 Beam(Point(along, inset, -0.3f), Point(along, inset, tower + 0.24f), rail * 0.8f, steel);

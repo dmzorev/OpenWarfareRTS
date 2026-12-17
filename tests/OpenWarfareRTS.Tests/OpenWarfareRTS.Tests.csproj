@@ -2,6 +2,12 @@
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><IsPackable>false</IsPackable></PropertyGroup>
   <ItemGroup>
     <Compile Include="../../sandbox3d/BaseMatchScenario.cs" Link="Scenarios/BaseMatchScenario.cs" />
+    <Compile Include="../../src/OpenWarfareRTS.Godot/Rendering/ShoreField.cs" Link="Rendering/ShoreField.cs" />
+    <Compile Include="../../src/OpenWarfareRTS.Godot/Rendering/ShoreWake.cs" Link="Rendering/ShoreWake.cs" />
+    <Compile Include="../../src/OpenWarfareRTS.Godot/Rendering/GrassContacts.cs" Link="Rendering/GrassContacts.cs" />
+    <Compile Include="../../src/OpenWarfareRTS.Godot/Rendering/GroundTracks.cs" Link="Rendering/GroundTracks.cs" />
+    <Compile Include="../../src/OpenWarfareRTS.Godot/Rendering/GroundSpray.cs" Link="Rendering/GroundSpray.cs" />
+    <Compile Include="../../src/OpenWarfareRTS.Godot/Rendering/RiverbedPattern.cs" Link="Rendering/RiverbedPattern.cs" />
     <ProjectReference Include="../../src/OpenWarfareRTS.Samples/OpenWarfareRTS.Samples.csproj" />
   </ItemGroup>
 </Project>

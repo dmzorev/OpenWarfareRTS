@@ -1,6 +1,9 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text.Json;
 using OpenWarfareRTS.Core;
+using RecoveryMode = OpenWarfareRTS.Core.Navigation.GroundMovement.RecoveryMode;
 
 internal static partial class LocalNavigationBenchmark
 {
@@ -8,13 +11,69 @@ internal static partial class LocalNavigationBenchmark
     private const int SupplyBatchSize = 16;
     private static readonly string[] AdmissionCases =
         ["bridge-one-way", "bridge-head-on", "bridge-late-wave", "bridge-repeated-waves", "exit-spillback", "supply-only", "supply-traffic",
-            "base-clear", "base-blocked", "base-bypass", "base-detour"];
+            "base-clear", "base-blocked", "base-bypass", "base-detour", "base-hold"];
     private static readonly string[] MapBridgeCases =
         ["bridge-one-way", "bridge-head-on", "bridge-late-wave", "bridge-repeated-waves", "exit-spillback"];
+
+    private const int StoneCheckpoint = 3000;
+    private const int ChainCheckpoint = 4000;
+    private const int StableBlockTicks = 128;
+    private const int RecoveryWindow = 512;
+    private static readonly Dictionary<string, RecoveryMode> StoneModes = new()
+    {
+        ["stone-sweep"] = RecoveryMode.Normal,
+        ["stone-immediate"] = RecoveryMode.ImmediateExchange,
+        ["stone-retreat"] = RecoveryMode.Retreat,
+        ["stone-refill"] = RecoveryMode.Refill,
+        ["stone-recovery"] = RecoveryMode.Fine,
+        ["stone-chain"] = RecoveryMode.Chain,
+        ["stone-local"] = RecoveryMode.LocalChain,
+        ["stone-repeat"] = RecoveryMode.RepeatChain,
+        ["stone-row"] = RecoveryMode.RowChain
+    };
 
     public static void Run(string selected, int? ticks, int workers, bool reverseJobs, int forecastMinGroup, int? passageBatch)
     {
         bool admission = passageBatch.HasValue;
+        if (!admission && selected.StartsWith("stone-", StringComparison.Ordinal))
+        {
+            if (selected == "stone-cancel")
+            {
+                foreach (var probe in Enum.GetValues<Interruption>())
+                    RunCase(InterruptionCase, ticks, workers, reverseJobs, forecastMinGroup, null, RecoveryMode.RowChain, probe: probe);
+                return;
+            }
+            if (selected == "stone-local-side")
+            {
+                const string fixture = "stone-west-24-far-center";
+                var side = new SideTraffic();
+                RunCase(fixture, ticks, workers, reverseJobs, forecastMinGroup, null, RecoveryMode.Fine, side);
+                RunCase(fixture, ticks, workers, reverseJobs, forecastMinGroup, null, RecoveryMode.LocalChain, side);
+                return;
+            }
+            foreach (var (prefix, mode) in StoneModes)
+            {
+                if (selected == prefix)
+                {
+                    foreach (var run in ReliefNavigationScenario.StoneRuns)
+                        RunCase(run.Name, ticks, workers, reverseJobs, forecastMinGroup, null, mode);
+                    return;
+                }
+                if (selected.StartsWith(prefix + "-", StringComparison.Ordinal) &&
+                    StoneCases.TryGetValue("stone" + selected[prefix.Length..], out var single))
+                {
+                    RunCase(single.Name, ticks, workers, reverseJobs, forecastMinGroup, null, mode);
+                    return;
+                }
+            }
+        }
+        if (forecastMinGroup > 0 && (selected == "relief" || selected.StartsWith("river-", StringComparison.Ordinal)))
+            throw new ArgumentException("The forecast observer supports a single surface. Run the river cases without --navigation-local-forecast.");
+        if (selected == "relief" && !admission)
+        {
+            foreach (var name in ReliefCases) RunCase(name, ticks, workers, reverseJobs, forecastMinGroup, null);
+            return;
+        }
         if (selected == "map-bridges" && !admission)
         {
             foreach (var name in MapBridgeCases) RunCase("map-" + name, ticks, workers, reverseJobs, forecastMinGroup, null);
@@ -26,12 +85,20 @@ internal static partial class LocalNavigationBenchmark
             RunCase(name, ticks, workers, reverseJobs, forecastMinGroup, passageBatch);
     }
 
-    private static void RunCase(string name, int? tickLimit, int workers, bool reverseJobs, int forecastMinGroup, int? requestedBatch)
+    private static void RunCase(string name, int? tickLimit, int workers, bool reverseJobs, int forecastMinGroup, int? requestedBatch,
+        RecoveryMode mode = RecoveryMode.Normal, SideTraffic? side = null, Interruption? probe = null)
     {
         bool mapBridge = name.StartsWith("map-", StringComparison.Ordinal) && MapBridgeCases.Contains(name[4..]);
         var scenario = Create(mapBridge ? name[4..] : name, workers, reverseJobs, mapBridge);
         using var world = scenario.World;
         var passage = scenario.Passage;
+        if (scenario.Bridge != default)
+        {
+            if (name == "river-head-on-unmanaged")
+                world.NavigationMovementDiagnostics.SetBridgePassageOpen(scenario.Bridge, false);
+            else mapBridge = true;
+        }
+        world.NavigationMovementDiagnostics.AssignByRow = name.EndsWith("-rows", StringComparison.Ordinal);
         bool clearApproaches = scenario.Supply is not null;
         int passageBatch = requestedBatch is > 0 ? requestedBatch.Value :
             clearApproaches ? SupplyBatchSize : PassageAdmission.DefaultBatchSize;
@@ -42,7 +109,7 @@ internal static partial class LocalNavigationBenchmark
             ? new PassageAdmission(passageBounds, world.NavigationGrid!.CellSize, passageBatch, clearApproaches) : null;
         world.NavigationMovementDiagnostics.PassageGate = gate;
         world.NavigationMovementDiagnostics.BaseAlley = alley;
-        if (mapBridge) gate = world.NavigationMovementDiagnostics.BridgePassages.SingleOrDefault();
+        if (mapBridge) gate = world.NavigationMovementDiagnostics.BridgePassages.Single();
         int ticks = tickLimit ?? scenario.Ticks;
         var poses = new EntityPose[world.Count];
         world.CopyPoses(poses);
@@ -60,6 +127,7 @@ internal static partial class LocalNavigationBenchmark
                 foreach (var wave in lateWaves) wave.Observe(actor, entered, (int)world.Tick);
             };
         var journal = scenario.Commands.OrderBy(command => command.Tick).ThenBy(command => command.Sequence).ToArray();
+        if (side is not null) journal = [.. journal, side.Command(world.NavigationGrid!)];
         var supply = scenario.Supply is { } logistics ? new SupplyProgress(logistics, poses, poseIndices) : null;
         var guards = scenario.Guards is { } line ? new GuardProgress(line, poses, poseIndices) : null;
         var players = new PlayerPose[world.PlayerCount];
@@ -67,6 +135,17 @@ internal static partial class LocalNavigationBenchmark
         var forecast = forecastMinGroup > 0 ? new LocalNavigationForecast(forecastMinGroup, ticks, poseIndices) : null;
         if (forecast is not null) world.NavigationMovementDiagnostics.ObserveNavigationForecast = forecast.Observe;
 
+        bool stone = StoneCases.ContainsKey(name);
+        var movement = world.NavigationMovementDiagnostics;
+        if (mode == RecoveryMode.ImmediateExchange) movement.Recovery = mode;
+        HashSet<WorldPosition>? slots = null;
+        object? checkpoint = null;
+        ChainPlan? chain = null, firstPlan = null;
+        int retryTick = 0;
+        bool useChain = mode is RecoveryMode.Chain or RecoveryMode.LocalChain or RecoveryMode.RepeatChain or RecoveryMode.RowChain;
+        long planningTicks = 0, peakPlanning = 0, peakCombined = 0;
+        long retryPlanning = 0, peakRetry = 0;
+        using var trace = ReliefCases.Contains(name) || stone ? new ReliefTrace(poses.Length) : null;
         var conflicts = new Dictionary<(string Actor, string Other), Conflict>();
         int waypointWaits = 0, terrainBlocks = 0;
         world.NavigationMovementDiagnostics.ObserveLocalNavigation = entry =>
@@ -85,6 +164,7 @@ internal static partial class LocalNavigationBenchmark
             }
             else
             {
+                trace?.Blocked(poseIndices[entry.Actor], entry.Other, (int)world.Tick);
                 conflict.Blocks++;
                 forecast?.Blocked(entry.Actor);
                 conflict.FirstBlockTick ??= world.Tick;
@@ -109,9 +189,60 @@ internal static partial class LocalNavigationBenchmark
             while (cursor < journal.Length && journal[cursor].Tick == tick) cursor++;
             var commands = journal.AsSpan(first, cursor - first);
             int previousDirection = gate?.ActiveDirection ?? 0;
+            // Give stranded vehicles one intervention window. Let normal motion finish
+            // the manoeuvre and expose any new deadlock or repeated exchange.
+            if (stone && mode != RecoveryMode.ImmediateExchange)
+            {
+                if (tick == StoneCheckpoint + 1) movement.Recovery = useChain ? RecoveryMode.Fine : mode;
+                if (tick == StoneCheckpoint + RecoveryWindow + 1) movement.Recovery = RecoveryMode.Normal;
+            }
+            long slice = 0;
+            bool scheduled = (tick == ChainCheckpoint + 1 || tick == retryTick) && world.MovingCount > 0;
+            if (useChain && (scheduled || chain is { Planning: true }))
+            {
+                long start = Stopwatch.GetTimestamp();
+                // Wait for the released convoy to settle before sampling fresh
+                // dependencies. Only a completed first plan can arm a retry.
+                int readyAt = tick == retryTick ? trace!.LastMovement + StableBlockTicks + 1 : 0;
+                if (readyAt > tick) retryTick = readyAt;
+                else if (scheduled)
+                {
+                    chain = new ChainPlan(world.NavigationGrid!, mode != RecoveryMode.Chain,
+                        tick == retryTick ? scenario.Ticks : null, tick == retryTick && mode == RecoveryMode.RowChain);
+                    firstPlan ??= chain;
+                    chain.Start(world, scenario.Types, poses, trace!.BlockedEdges(tick - 1, poseIndices));
+                }
+                if (chain is { Planning: true }) chain.PlanTick(world, poses);
+                slice = Stopwatch.GetTimestamp() - start;
+                planningTicks += slice;
+                if (retryTick != 0)
+                {
+                    retryPlanning += slice;
+                    peakRetry = Math.Max(peakRetry, slice);
+                }
+                peakPlanning = Math.Max(peakPlanning, slice);
+            }
+            if (side is not null && tick == ChainCheckpoint)
+                side.ReplaceSlot(world, slots!, commands[0].Position);
+            bool reserved = chain is { Executing: true };
+            if (probe is { } test && reserved && chain != firstPlan)
+            {
+                movement.ObserveLocalNavigation = null;
+                CheckInterruption(test, scenario, chain!, ticks, workers, reverseJobs);
+                return;
+            }
+            chain?.Issue(world);
             long before = Stopwatch.GetTimestamp();
             world.Step(commands);
             durations[tick - 1] = Stopwatch.GetTimestamp() - before;
+            if (chain is not null)
+            {
+                peakCombined = Math.Max(peakCombined, slice + durations[tick - 1]);
+                chain.CheckStep(world);
+
+                if (mode is RecoveryMode.RepeatChain or RecoveryMode.RowChain && reserved && !chain.Executing && chain.Cancellation is null && chain == firstPlan && world.MovingCount > 0)
+                    retryTick = tick + StableBlockTicks + 1;
+            }
 
             foreach (var entry in world.Events)
             {
@@ -139,6 +270,20 @@ internal static partial class LocalNavigationBenchmark
             world.CopyPoses(poses);
             forecast?.ObserveResult(tick, world.NavigationMovementDiagnostics.NavigationForecastTicks, poses);
             CheckSweeps(world, scenario.Types, poses);
+            trace?.Read(world, poses);
+            if (side is not null && tick >= ChainCheckpoint)
+                side.Observe(poses[poseIndices[side.Actor]], tick, mode, reserved, chain);
+            if (stone)
+            {
+                if (tick == 1) slots = poses.Select(p => p.Order.Destination).ToHashSet();
+                if (tick == StoneCheckpoint)
+                    checkpoint = new { Tick = tick, world.Report().StateHash, world.MovingCount, Pairs = trace!.Pairs(tick, poseIndices) };
+                if (tick == ticks)
+                    foreach (var pose in poses)
+                        if (!world.TryReadNavigationProgress(pose.Id, out var position, out var goal, out var moving) ||
+                            !slots!.Remove(goal) || !moving && position != goal)
+                            throw new InvalidOperationException($"Invalid final slot for {pose.Id} in {name}.");
+            }
             if (exitBlocker >= 0) CheckBlockedExit(scenario, poses, exitBlocker);
             if (checkBridgeDirection) CheckBridgeDirection(scenario, poses, previousDirection, gate!.ActiveDirection);
             if (alley is not null) guards!.CheckAlleyEntry(world, scenario.Types, poses, passage);
@@ -146,21 +291,52 @@ internal static partial class LocalNavigationBenchmark
             foreach (var leg in legs)
                 if (tick >= leg.Leg.Tick && tick <= leg.Leg.Until) leg.Read(world, poses, scenario.Passage, tick);
             guards?.Read(poses);
+            if (name == "base-hold" && tick <= 160 && guards!.Moved)
+                throw new InvalidOperationException($"HoldPosition guard moved at tick {tick}.");
             if (supply is not null)
             {
                 world.CopyPlayers(players);
                 supply.Read(poses, scenario.Passage, players.Single(p => p.Id == 1).Credits, tick);
             }
         }
+        if (probe is not null) throw new InvalidOperationException("The joint manoeuvre did not start.");
         if (conflicts.Values.Sum(c => c.Yields) != yields)
             throw new InvalidOperationException("Observed yields differ from the simulation counter.");
 
         var ordered = durations.Order().ToArray();
+        var times = new Dictionary<string, double>
+        {
+            ["first"] = Milliseconds(durations[0]),
+            ["p50"] = Milliseconds(Percentile(ordered, 50)),
+            ["p95"] = Milliseconds(Percentile(ordered, 95)),
+            ["max"] = Milliseconds(ordered[^1])
+        };
+        if (side is not null && mode == RecoveryMode.LocalChain && ticks >= ChainCheckpoint + 1600)
+            side.Verify();
+        chain?.Dispose();
+        if (chain is not null)
+        {
+            times["chainPlanning"] = Milliseconds(planningTicks);
+            if (retryTick != 0)
+            {
+                times["retryPlanning"] = Milliseconds(retryPlanning);
+                times["peakRetry"] = Milliseconds(peakRetry);
+            }
+            times["peakPlanning"] = Milliseconds(peakPlanning);
+            times["peakWithStep"] = Milliseconds(peakCombined);
+        }
+        var retry = chain is not null && chain != firstPlan
+            ? new { Start = retryTick, chain.BudgetExhausted, chain.TooLate, Plan = chain.Result() } : null;
         var result = new
         {
             Case = name, Ticks = ticks, Workers = workers, ReverseJobs = reverseJobs, world.TickRate,
             CellSize = world.NavigationGrid!.CellSize, Actors = poses.Length,
             Groups = legs.Select(leg => leg.Result(ticks)),
+            Relief = trace?.Result(world, poses, stone ? new
+            {
+                Mode = mode.ToString(), Checkpoint = checkpoint, Pairs = trace!.Pairs(ticks, poseIndices),
+                movement.Retreats, movement.Refills
+            } : null, firstPlan?.Result(), retry),
             Guards = guards?.Result(world.NavigationGrid.CellSize),
             Supply = supply?.Result(poses),
             Forecast = forecast?.Result(),
@@ -180,11 +356,7 @@ internal static partial class LocalNavigationBenchmark
                         entry.Value.Yields, entry.Value.MovingYields
                     })
             },
-            StepMilliseconds = new
-            {
-                First = Milliseconds(durations[0]), P50 = Milliseconds(Percentile(ordered, 50)),
-                P95 = Milliseconds(Percentile(ordered, 95)), Max = Milliseconds(ordered[^1])
-            },
+            StepMilliseconds = times,
             world.Report().StateHash
         };
         Console.WriteLine($"OPENRTS_NAVIGATION_LOCAL {JsonSerializer.Serialize(result, Json)}");
@@ -205,7 +377,7 @@ internal static partial class LocalNavigationBenchmark
         return false;
     }
 
-    // Each fixture is a flat ground test. Stamped stations participate through terrain geometry.
+    // Only the upper surface carries traffic in these fixtures. Stamped stations participate through terrain geometry.
     private static void CheckSweeps(SimulationWorld world, UnitDefinition[] types, EntityPose[] poses)
     {
         var grid = world.NavigationGrid!;
@@ -426,6 +598,88 @@ internal static partial class LocalNavigationBenchmark
         }
     }
 
+    // Compare the complete planar trajectory across different surfaces. The world hash includes the map.
+    private sealed class ReliefTrace(int count) : IDisposable
+    {
+        private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        private readonly byte[] _frame = new byte[count * 12];
+        private readonly int[] _lastStep = new int[count], _lastBlock = new int[count];
+        private readonly int[] _sameBlocker = new int[count];
+        private readonly EntityId[] _blocker = new EntityId[count];
+
+        public int LastMovement => _lastStep.Max();
+
+        public void Blocked(int index, EntityId other, int tick)
+        {
+            _sameBlocker[index] = _lastBlock[index] == tick - 1 && _blocker[index] == other ? _sameBlocker[index] + 1 : 1;
+            _blocker[index] = other;
+            _lastBlock[index] = tick;
+        }
+
+        public Dictionary<EntityId, EntityId> BlockedEdges(int tick, Dictionary<EntityId, int> indices)
+        {
+            var edges = new Dictionary<EntityId, EntityId>();
+            foreach (var (id, i) in indices)
+                if (_lastBlock[i] == tick && _sameBlocker[i] >= StableBlockTicks && tick - _lastStep[i] >= StableBlockTicks)
+                    edges.Add(id, _blocker[i]);
+            return edges;
+        }
+
+        // Count only concurrent, uninterrupted reciprocal body conflicts, once per pair.
+        public object[] Pairs(int tick, Dictionary<EntityId, int> indices)
+        {
+            var pairs = new List<object>();
+            foreach (var (id, i) in indices.OrderBy(p => p.Key.Value))
+            {
+                var other = _blocker[i];
+                if (id.Value >= other.Value || _lastBlock[i] != tick || !indices.TryGetValue(other, out int j) ||
+                    _lastBlock[j] != tick || _blocker[j] != id) continue;
+                int duration = Math.Min(Math.Min(_sameBlocker[i], _sameBlocker[j]), tick - Math.Max(_lastStep[i], _lastStep[j]));
+                if (duration >= StableBlockTicks) pairs.Add(new { First = id.Value, Second = other.Value, Ticks = duration });
+            }
+            return pairs.ToArray();
+        }
+
+        public void Read(SimulationWorld world, EntityPose[] poses)
+        {
+            var grid = world.NavigationGrid!;
+            for (int i = 0; i < poses.Length; i++)
+            {
+                ref readonly var pose = ref poses[i];
+                var point = pose.Current;
+                if (point.Elevation != grid.SurfaceElevationAt(point))
+                    throw new InvalidOperationException($"Actor {pose.Id} left the surface at tick {world.Tick}.");
+                if (point != pose.Previous) _lastStep[i] = (int)world.Tick;
+                var bytes = _frame.AsSpan(i * 12);
+                BinaryPrimitives.WriteUInt32LittleEndian(bytes, pose.Id.Value);
+                BinaryPrimitives.WriteInt32LittleEndian(bytes[4..], point.X);
+                BinaryPrimitives.WriteInt32LittleEndian(bytes[8..], point.Y);
+            }
+            _hash.AppendData(_frame);
+        }
+
+        public object Result(SimulationWorld world, EntityPose[] poses, object? stone, object? chain, object? retry)
+        {
+            var stalls = new List<object>();
+            for (int i = 0; i < poses.Length; i++)
+            {
+                var id = poses[i].Id;
+                if (world.Tick - _lastStep[i] < 32 ||
+                    !world.TryReadNavigationProgress(id, out var position, out var target, out bool moving) || !moving) continue;
+                stalls.Add(new { Actor = id.Value, Position = position, Target = target, StationaryTicks = world.Tick - _lastStep[i],
+                    LastBodyBlocker = _lastBlock[i] > _lastStep[i] ? _blocker[i].Value : (uint?)null,
+                    LastBlockTick = _lastBlock[i] > _lastStep[i] ? _lastBlock[i] : (int?)null });
+            }
+            var planarHash = Convert.ToHexString(_hash.GetHashAndReset());
+            if (retry is not null) return new { PlanarHash = planarHash, Stalls = stalls, Stone = stone, Chain = chain, Retry = retry };
+            if (chain is not null) return new { PlanarHash = planarHash, Stalls = stalls, Stone = stone, Chain = chain };
+            if (stone is not null) return new { PlanarHash = planarHash, Stalls = stalls, Stone = stone };
+            return new { PlanarHash = planarHash, Stalls = stalls };
+        }
+
+        public void Dispose() => _hash.Dispose();
+    }
+
     private sealed class GuardProgress(GuardLine line, EntityPose[] initial, Dictionary<EntityId, int> indices)
     {
         private readonly int[] _indices = line.Members.Select(id => indices[id]).ToArray();
@@ -433,6 +687,8 @@ internal static partial class LocalNavigationBenchmark
         private readonly double[] _displacements = new double[line.Members.Length];
         private readonly bool[] _cleared = new bool[line.Members.Length];
         private readonly bool[] _atPost = new bool[line.Members.Length];
+
+        public bool Moved => _displacements.Any(distance => distance > 0);
 
         public void Read(EntityPose[] poses)
         {

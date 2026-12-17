@@ -10,6 +10,7 @@ import tempfile
 parser = argparse.ArgumentParser()
 parser.add_argument('godot')
 parser.add_argument('--visible', action='store_true')
+parser.add_argument('--surrender', action='store_true', help='Reconnect the guest and finish by host surrender')
 parser.add_argument('--output', type=Path)
 parser.add_argument('--map', help='Use a compiled skirmish map or scene-map bundle')
 args = parser.parse_args()
@@ -18,6 +19,8 @@ output = (args.output or Path(tempfile.mkdtemp(prefix='openrts-replay-'))).resol
 output.mkdir(parents=True, exist_ok=True)
 with (output / 'record.log').open('w') as log:
     network = [sys.executable, str(root / 'tools/verify_network.py'), args.godot, '--host-fog-hold=7', '--output=' + str(output / 'match')]
+    if args.surrender:
+        network += ['--reconnect']
     if args.map:
         network += ['--map=' + args.map]
     subprocess.run(network,
@@ -39,7 +42,8 @@ if args.visible:
 with (output / 'replay.log').open('w') as log:
     result = subprocess.run(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, timeout=45)
 text = (output / 'replay.log').read_text(encoding='utf-8')
-if result.returncode or 'OPENRTS_REPLAY_PASS:' not in text:
+if result.returncode or 'OPENRTS_REPLAY_PASS:' not in text or any(
+        line.startswith(('ERROR:', 'SCRIPT ERROR:')) for line in text.splitlines()):
     raise RuntimeError('Godot replay failed:\n' + text)
 expected = next(line.split(':', 1)[1] for line in host.splitlines() if line.startswith('OPENRTS_NETWORK_PASS:'))
 if f'OPENRTS_REPLAY_PASS:{expected}' not in text:
@@ -49,6 +53,11 @@ if args.map:
     headless += ['--map=' + args.map]
 result = subprocess.run(headless, cwd=root, capture_output=True, text=True, check=True, timeout=30)
 report = next(json.loads(line.split(':', 1)[1]) for line in result.stdout.splitlines() if line.startswith('OPENRTS_REPLAY:'))
+if args.surrender:
+    result = report['Outcome']
+    if (result['Tick'] != report['Tick'] or result['Reason'] != 'surrender' or result['WinningPlayer'] != 2 or
+            not report['Statistics']['Players'][0]['Surrendered']):
+        raise RuntimeError('Missing surrender or wrong winner in the final replay report')
 if report['StateHash'] != expected:
     raise RuntimeError('Headless final replay hash differs from the network match')
 print('PASS Godot replay: embedded recipe, pause/step/speed, seek both directions, player POV, read-only commands, final hash')

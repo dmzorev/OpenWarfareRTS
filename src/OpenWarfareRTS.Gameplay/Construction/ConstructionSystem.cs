@@ -70,6 +70,12 @@ internal sealed partial class ConstructionSystem
             world.Emit(new(world.Tick, WorldEventKind.ActionUnavailable, default, Owner: command.Issuer));
     }
 
+    internal void CancelPlayer(uint player)
+    {
+        if (_constructionProjects.TryGetValue(player, out var projects))
+            foreach (var project in projects.Values.ToArray()) RemoveProject(project, cancelled: true);
+    }
+
     private bool Cancel(uint owner, EntityId target)
     {
         if (!_constructionProjects.TryGetValue(owner, out var projects) || !projects.TryGetValue(target.Value, out var project))

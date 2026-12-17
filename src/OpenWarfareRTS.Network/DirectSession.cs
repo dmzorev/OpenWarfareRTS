@@ -95,10 +95,15 @@ public sealed class DirectSession : IDisposable
         catch (OperationCanceledException) when (_stop.IsCancellationRequested) { _completion.TrySetCanceled(_stop.Token); }
         catch (Exception e) { Volatile.Write(ref _status, e.Message); _completion.TrySetException(e); }
     }
+    private volatile MatchProgress? _progress;
     public long Submit(WorldCommand command)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         if (Completion.IsCompleted || Volatile.Read(ref _leave) != 0) throw new InvalidOperationException("Матч завершён.");
+        var progress = _progress;
+        if (progress?.Outcome != null || progress?.IsActive(Player) == false ||
+            command.Kind == CommandKind.Surrender && progress?.CanSurrender != true)
+            throw new InvalidOperationException("The seat is not participating in an active match.");
         _ = Wire.Batch(Guid.Empty, Player, 1, [command.WithStamp(1, Player, 1)]);
         if (Interlocked.Increment(ref _pending) > 256) { Interlocked.Decrement(ref _pending); throw new InvalidOperationException("Очередь сетевого ввода заполнена."); }
         _input.Enqueue(command); return Interlocked.Increment(ref _sequence);
@@ -117,7 +122,14 @@ public sealed class DirectSession : IDisposable
     }
     private void Publish(SimulationWorld world)
     {
-        if (Frames.TryPublish(world)) { Interlocked.Exchange(ref _tick, world.Tick); Interlocked.Exchange(ref _timestamp, Stopwatch.GetTimestamp()); }
+        _progress = world.Match;
+        bool published = Frames.TryPublish(world);
+        while (!published && world.IsFinished && !_stop.IsCancellationRequested)
+        {
+            _stop.Token.WaitHandle.WaitOne(1);
+            published = Frames.TryPublish(world);
+        }
+        if (published) { Interlocked.Exchange(ref _tick, world.Tick); Interlocked.Exchange(ref _timestamp, Stopwatch.GetTimestamp()); }
         foreach (var e in world.Events)
         {
             if (Interlocked.Increment(ref _eventCount) > 65536) throw new InvalidOperationException("Event backlog exceeded.");

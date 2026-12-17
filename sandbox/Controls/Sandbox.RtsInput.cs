@@ -75,7 +75,7 @@ public partial class Sandbox : IOrderView
     private void UpdateRtsCursorVisibility()
     {
         if (_rtsOverlay is null) return;
-        bool show = _matchMenu?.Visible != true && GetWindow().HasFocus() && Playfield().HasPoint(_pointer);
+        bool show = _results?.Modal != true && _matchMenu?.Visible != true && GetWindow().HasFocus() && Playfield().HasPoint(_pointer);
         _rtsOverlay.ShowCursor = show;
         var mode = show ? Input.MouseModeEnum.Hidden : Input.MouseModeEnum.Visible;
         if (Input.MouseMode != mode) Input.MouseMode = mode;
@@ -172,7 +172,7 @@ public partial class Sandbox : IOrderView
     private bool OnScreen(EntityPose pose) => Playfield().HasPoint(Screen(pose));
     private bool Controls(uint owner)
     {
-        if (_session?.Replay is not null) return false;
+        if (_localPlayback || _session?.Replay is not null || _progress?.Outcome != null || _progress?.IsActive(owner) == false) return false;
         if (_recordPlaytest) return owner == 1 && _session?.Completion.IsCompleted == false;
         if (_networkMode != 0)
             return _session?.Network is { Player: > 0 } n && !n.Completion.IsCompleted &&
@@ -479,8 +479,9 @@ public partial class Sandbox : IOrderView
 
     public override void _Input(InputEvent input)
     {
-        if (HotkeyEditor.Handle(input, GetViewport())) return;
+        if (_results?.Modal == true || HotkeyEditor.Handle(input, GetViewport())) return;
         if (!_showcase || _matchSetup is not null) return;
+        if (_saves?.HandleKey(input) == true) return;
         if (_matchMenu?.Visible == false && _session?.Network != null && _matchChat?.HandleInput(input) == true)
         {
             _pointerDown = false;

@@ -68,6 +68,7 @@ public sealed class GameplayMechanics
     public IReadOnlyList<GameplayRegistration<ICargoTransferMode>> CargoTransfers { get; init; } = [];
     public GameplayRegistration<IConstructionMechanic>? Construction { get; init; } = BuiltInConstruction;
     public GameplayRegistration<IEndOfTickRule>? EndOfTick { get; init; }
+    public VictorySetup? Victory { get; init; }
     public IReadOnlyList<UnitTraitFactory> UnitTraits { get; init; } = [];
     public IReadOnlyDictionary<string, EventDefinition> Events { get; init; } = new Dictionary<string, EventDefinition>();
     public UnitCommandSet? UnitCommands { get; init; }

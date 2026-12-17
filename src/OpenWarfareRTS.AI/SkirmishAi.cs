@@ -13,7 +13,7 @@ public interface ISkirmishPlanner
 }
 
 /// <summary>Skirmish policy for an exclusively controlled player. Call once per completed world tick.</summary>
-public sealed class SkirmishAi : ISkirmishPlanner
+public sealed partial class SkirmishAi : ISavableSkirmishPlanner
 {
     public const int PolicyVersion = 8;
 
@@ -116,12 +116,14 @@ public sealed class SkirmishAi : ISkirmishPlanner
     private long PlanProduction(SimulationWorld world, EntityPose[] own, bool tactics)
     {
         long unpaidTasks = _tasks.Where(t => t.Payer == _player).Sum(t => (long)t.UnpaidCost);
-        long credits = _players.First(p => p.Id == _player).Credits - _profile.CreditReserve - unpaidTasks -
+        var player = _players.First(p => p.Id == _player);
+        long credits = player.Credits - _profile.CreditReserve - unpaidTasks -
             _projects.Where(p => p.Owner == _player).Sum(p => (long)p.UnpaidCost);
         var plannedQueues = new HashSet<(EntityId, int)>();
         var plannedUpgrades = new HashSet<EntityId>();
         bool IssueProduction(AiRecipe recipe)
         {
+            if (player.Production.MissingBuilding(recipe.ProductType) != null) return false;
             foreach (var producer in own)
             {
                 if (producer.UnitType != recipe.ProducerType || producer.Construction.Active) continue;

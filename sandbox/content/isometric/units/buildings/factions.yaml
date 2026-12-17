@@ -5,3 +5,8 @@ classic-barracks:
 classic-factory:
   Inherits: factory
   Presentation: { Model: classic-factory }
+
+classic-rifleman:
+  Inherits: rifleman
+  Health: { HP: 115 }
+  Presentation: { Name: Гвардеец }

@@ -122,12 +122,12 @@ public sealed class MotionIndex(int maximumStep)
                 }
             }
     }
-    internal bool ClearSegment(BodyToken token, WorldPosition from, WorldPosition to)
+    internal bool ClearSegment(BodyToken token, WorldPosition from, WorldPosition to, EntityId ignore = default)
     {
         int index = token.Index;
         var shape = BodyAt(token).Shape; QuerySlots(from, to, Math.Max(shape.HalfWidth, shape.HalfHeight), _candidates);
         foreach (int other in _candidates)
-            if (other != index && HeightsOverlap(from, to, _bodies[other].End, _bodies[other].End) &&
+            if (other != index && _bodies[other].Id != ignore && HeightsOverlap(from, to, _bodies[other].End, _bodies[other].End) &&
                 BodyGeometry.Overlap(from, to, shape, _bodies[other].End, _bodies[other].End, _bodies[other].Shape)) return false;
         return true;
     }

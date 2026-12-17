@@ -11,6 +11,7 @@ internal sealed partial class EconomySystem
     {
         internal readonly uint Id = definition.Id;
         internal readonly string Name = definition.Name;
+        internal ulong Unlocked;
         internal long Credits = definition.Credits, Produced, Consumed;
     }
 
@@ -22,10 +23,12 @@ internal sealed partial class EconomySystem
     private readonly SortedDictionary<uint, Account> _players = new();
     private readonly object _storageGate;
     private readonly Predicate<Entity> _isConstructing;
+    private readonly BuildingVariants _products;
     private bool _powerDirty = true;
 
-    internal EconomySystem(IEnumerable<PlayerDefinition>? players, object storageGate, Predicate<Entity> isConstructing)
+    internal EconomySystem(IEnumerable<PlayerDefinition>? players, object storageGate, Predicate<Entity> isConstructing, BuildingVariants products)
     {
+        _products = products;
         _storageGate = storageGate;
         _isConstructing = isConstructing;
         _players.Add(0, new(new(0, "Нейтральный")));
@@ -109,7 +112,11 @@ internal sealed partial class EconomySystem
     private void UpdatePower(World? storage)
     {
         if (!_powerDirty) return;
-        foreach (var player in _players.Values) player.Produced = player.Consumed = 0;
+        foreach (var player in _players.Values)
+        {
+            player.Produced = player.Consumed = 0;
+            player.Unlocked = 0;
+        }
         if (storage is not null)
         {
             lock (_storageGate)
@@ -117,7 +124,11 @@ internal sealed partial class EconomySystem
                 foreach (var (entity, definition, ownership) in storage.Query<EntityDefinition, OwnershipState>().WithEntities())
                 {
                     uint owner = ownership.Value.Owner;
-                    if (owner == 0 || definition.Value.Economy is not { } settings || _isConstructing(entity)) continue;
+                    if (owner == 0) continue;
+                    // The same spawn, completion, capture and destruction changes invalidate both projections.
+                    if (_products.HasRequirements && definition.Value.Spatial?.Footprint != null && !_isConstructing(entity))
+                        Player(owner).Unlocked |= _products.Unlocks(owner, entity.Get<EntityIdentity>().Type);
+                    if (definition.Value.Economy is not { } settings || _isConstructing(entity)) continue;
                     var player = Player(owner);
                     if (settings.Energy >= 0) player.Produced += settings.Energy;
                     else player.Consumed -= settings.Energy;
@@ -127,13 +138,21 @@ internal sealed partial class EconomySystem
         _powerDirty = false;
     }
 
+    internal ProductionAccess Access(uint owner, World? storage)
+    {
+        if (!_products.HasRequirements || owner == 0) return default;
+        UpdatePower(storage);
+        return new(_products, owner, _players[owner].Unlocked);
+    }
+
     internal void CopyPlayers(Span<PlayerPose> destination, World? storage)
     {
         UpdatePower(storage);
         if (destination.Length < _players.Count) throw new ArgumentException("Destination is too small.");
         int i = 0;
         foreach (var player in _players.Values)
-            destination[i++] = new(player.Id, player.Name, player.Credits, player.Produced, player.Consumed);
+            destination[i++] = new(player.Id, player.Name, player.Credits, player.Produced, player.Consumed)
+                { Production = Access(player.Id, storage) };
     }
 
     internal void WritePlayers(BinaryWriter writer, World? storage)

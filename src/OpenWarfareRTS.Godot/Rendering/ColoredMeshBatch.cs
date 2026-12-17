@@ -7,12 +7,14 @@ internal sealed class ColoredMeshBatch
     internal readonly MultiMeshInstance3D Node;
     private float[] _buffer = [];
     private int _count;
-    internal ColoredMeshBatch(Mesh mesh, string name, Material? material = null, bool preserveMaterials = false)
+    internal ColoredMeshBatch(Mesh mesh, string name, Material? material = null, bool preserveMaterials = false,
+        bool customData = false)
     {
         if (!preserveMaterials)
             mesh.SurfaceSetMaterial(0, material ?? new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
                 VertexColorUseAsAlbedo = true, Transparency = BaseMaterial3D.TransparencyEnum.Alpha });
-        Node = new() { Name = name, Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = mesh } };
+        Node = new() { Name = name, Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            UseColors = !customData, UseCustomData = customData, Mesh = mesh } };
     }
     internal void Clear() => _count = 0;
     internal void Add(Vector3 position, Vector3 size, float angle, Color color) =>
