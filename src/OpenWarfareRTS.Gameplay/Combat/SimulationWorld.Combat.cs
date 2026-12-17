@@ -24,7 +24,7 @@ public sealed partial class SimulationWorld
         var source = _entityHandles[index];
         var systems = Systems(source.Get<EntityIdentity>().Id);
         if (systems != null && !systems.CanFire(weapon.Id, id, RadarLevel(source.Get<OwnershipState>().Owner, id), Tick)) return false;
-        if (_mechanics.Orbits is { Surface: { } surface } field && TypeOf(source).Id == surface.Unit &&
+        if (CurrentOrbits is { Surface: { } surface } field && TypeOf(source).Id == surface.Unit &&
             (systems?.RequiresLowOrbit(weapon.Id) ?? true) && !field.CanDock(_entityHandles[target].Get<SpatialState>().Position)) return false;
         if (_droneControllers.Count != 0 && IsAircraft(source) &&
             _droneControllers.TryGetValue(source.Get<EntityIdentity>().Id, out var link) &&
@@ -135,6 +135,9 @@ public sealed partial class SimulationWorld
         }
         if (weapon.ModifiesRange) range = ModifiersFor(index, weapon, target, rangeOnly: true).Range(range);
         long distance = WeaponDistance(index, target, weapon, out var from, out var to, out bool spatial, out distanceSquared, sourcePosition);
+        if (Horizons is { } field && weapon.Id != field.IndirectWeapon &&
+            (field.Blocks(sourcePosition ?? _entityHandles[index].Get<SpatialState>().Position,
+                _entityHandles[target].Get<SpatialState>().Position) || field.Blocks(from,to))) return false;
         if (weapon.SeeksOnTerrain)
             return distanceSquared <= (long)range * range &&
                 PointOnWeaponTerrain(from, weapon.RequiredTerrain!.Value) &&
@@ -166,7 +169,7 @@ public sealed partial class SimulationWorld
             return ProjectileDistanceSquared(from, to, spatial);
         }
         horizontalSquared = WeaponContacts(TypeOf(source), origin, target, out from, out to);
-        spatial = (!weapon.HasFlightProfile || _mechanics.Orbits != null) && (_mechanics.SpatialMovement && weapon.SpatialTrajectory ||
+        spatial = (!weapon.HasFlightProfile || CurrentOrbits != null) && (_mechanics.SpatialMovement && weapon.SpatialTrajectory ||
             TracesCliffRelief(weapon) || (IsAircraft(source) || IsAircraft(other)) &&
             !(weapon.Effect == WeaponEffect.Repair && TypeOf(source).Flight is { Mode: FlightMode.Hover }));
         long dz = spatial ? (long)from.Elevation - to.Elevation : 0;
@@ -666,6 +669,7 @@ public sealed partial class SimulationWorld
                                         ? SpatialInterpolate(muzzle, impactPoint, fraction)
                                         : Interpolate(muzzle, impactPoint, fraction);
                                 }
+                                if (terrainHit && Horizons != null) fired = fired with { Position = impactPoint, TargetEntity = default };
                                 if (weapon.Effect == WeaponEffect.Damage && !weapon.ConsumesSource)
                                     fired = fired with { Impact = CaptureImpact(impactPoint, hit, terrainHit) };
                                 EmitEvent(fired);
@@ -675,7 +679,12 @@ public sealed partial class SimulationWorld
                             else
                             {
                                 EmitEvent(fired);
-                                Launch(origin, radarAircraft >= 0 ? radarAircraft : target, mountIndex, weapon, muzzle, impactPoint,
+                                int guidedTarget = radarAircraft >= 0 ? radarAircraft : target;
+                                // A classified track can guide a missile without revealing the unit in the viewer's frame.
+                                if (shotContact is { Class: ContactClass.Ship } mark && Horizons?.IndirectWeapon == weapon.Id &&
+                                    ResolveContact(entityOwnership.Owner,mark.Id,out _,out var trackedShip) &&
+                                    _indices.TryGetValue(trackedShip,out int trackedIndex)) guidedTarget = trackedIndex;
+                                Launch(origin, guidedTarget, mountIndex, weapon, muzzle, impactPoint,
                                     entityIdentity.Type, hover, departure, fan, _events[^1].Visibility?.Entities ?? 0, intercept,
                                     forced: forceFire && !ground, damageOverride: damage == weapon.Damage ? null : damage,
                                     passengerOverride: passengerOverride, gunner: stored && _combatExperience != null ? entityIdentity.Id : default);

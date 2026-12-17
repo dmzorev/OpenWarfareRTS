@@ -121,7 +121,8 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 if (mechanics.TerrainOccludesFog && navigationGrid is null)
                     throw new ArgumentException("Terrain fog requires a navigation grid.", nameof(navigationGrid));
                 _fog = new(width, depth, viewers, mechanics.FogCellSize!.Value, mechanics.OptimizeFogGroups, mechanics.FogMode,
-                    mechanics.FogVisibilityHoldTicks, mechanics.TerrainOccludesFog ? TerrainSight(navigationGrid!, mechanics.DownhillVision) : null);
+                    mechanics.FogVisibilityHoldTicks, Horizons != null ? (source,x,y) => Horizons!.MapVisibility(source,x,y) :
+                        mechanics.TerrainOccludesFog ? TerrainSight(navigationGrid!, mechanics.DownhillVision) : null);
             }
             // Trusted diagnostic worlds without observers do not maintain player knowledge.
             if (hasSensors && viewers.Length > 0) _sensors = new(_types, viewers);
@@ -227,10 +228,15 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         _conditionGrants?.Expire(Tick + 1);
         _sensors?.Expire(Tick + 1);
         RebuildMotionIndex();
+        // Commands refer to the last published positions. Validate and project
+        // their destinations in that frame before carrying them into the next.
+        _applyingOrbitalCommands = CurrentOrbits is { Dynamic: true };
     }
 
     protected override void Update(CancellationToken cancellationToken)
     {
+        _applyingOrbitalCommands = false;
+        if (CurrentOrbits is { Dynamic: true } field) AdvanceOrbitalFrame(field);
         RunPhase(GameplayPhase.AfterCommands);
         AdvanceRecon();
         CapturePreviousFacings();
@@ -829,6 +835,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         { EmitEvent(new(Tick, WorldEventKind.NoRoute, entityIdentity.Id, position, entityIdentity.Type)); return false; }
         var target = (_mechanics.SpatialMovement && _types[entityIdentity.Type].Locomotor.Drive is null) || _underpassNavigation is not null
             ? position : GroundPosition(position, entitySpatial.Position.Elevation);
+        if (Horizons is { } field) target = field.Accessible(target);
         if (requireMove && target == entitySpatial.Position) return false;
         if (pursuitMap is not null && _groundMovement.TryRetargetPursuit(entity, target, pursuitMap, projectedFrom, StepCancellation)) return true;
         GroundMovement.SetTarget(entity, target, _navigation);
@@ -853,6 +860,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         if (_types[unitType].Flight is not null) InitializeFlightTerrain();
         else if (_navigation?.Grid is { } grid && (grid.HasSlopedSurface || grid.HasCliffs))
             position = GroundPosition(position, position.Elevation);
+        if (Horizons is { } field) position = field.Accessible(position);
         if (id.Value == 0) id = AllocateEntityId();
         Frent.Entity state;
         var type = _types[unitType].WithRotation(quarterTurns);

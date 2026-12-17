@@ -221,7 +221,7 @@ public sealed partial class SimulationWorld
                     var to = target.Get<SpatialState>().Position;
                     long dx = (long)from.X - to.X, dy = (long)from.Y - to.Y;
                     if (dx * dx + dy * dy > rangeSquared ||
-                        BridgeOccludes(from, to) ||
+                        BridgeOccludes(from, to) || Horizons?.Blocks(from,to) == true ||
                         detector.Channel == sensors.Optical && !InOpticalCoverage(sensors.Players[player], target) ||
                         !SignatureDetected(sensors, target, detector.Signature, detector.Channel, detector.Counters))
                         continue;

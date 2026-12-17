@@ -21,6 +21,8 @@ public interface IGroundMovementRules
     bool CanCoordinate(Entity requester, Entity other) => SameOwner(requester, other);
     bool CanPark(Entity requester, Entity blocker) => false;
     bool HasReservations { get; }
+    WorldPosition AdvanceSpatial(WorldPosition from, WorldPosition target, int speed) =>
+        MovementMath.SpatialStep(from, target, speed);
     int SpatialSpeedFactor(WorldPosition position) => 1024;
     bool IsOnMap(Entity actor);
     bool UsesLowerRoute(Entity actor);
@@ -329,7 +331,7 @@ public sealed partial class GroundMovement(MovementProfile[] profiles, IGroundMo
             factor = Math.Max(1, (int)((long)factor * _rules.SpatialSpeedFactor(spatial.Position) / 1024));
         if (factor != 1024) speed = SpeedBudget(speed, factor, ref motion.MovementRemainder);
         var from = spatial.Position;
-        var next = speed <= 0 ? from : spatialMovement ? SpatialStep(from, motion.Target, speed) : StepTowards(from, motion.Target, speed);
+        var next = speed <= 0 ? from : spatialMovement ? _rules.AdvanceSpatial(from, motion.Target, speed) : StepTowards(from, motion.Target, speed);
         if (_siteMovementClear?.Invoke(from, next, profile.Body) != false) spatial.Position = next;
         motion.Moving = spatial.Position != motion.Target;
     }

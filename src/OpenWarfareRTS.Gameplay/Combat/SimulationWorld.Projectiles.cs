@@ -20,6 +20,7 @@ public sealed partial class SimulationWorld
         // A transport is the physical source. Only its passenger receives experience.
         public EntityId Gunner;
         public WorldPosition Previous, Position, Destination;
+        public WorldPosition GravityVelocity, GravityOffset;
         public WeaponDefinition Weapon;
         public HoverEndpoints Hover;
         public int LaunchElevation;
@@ -137,15 +138,15 @@ public sealed partial class SimulationWorld
                 reindex = true;
                 if (shot.Health == 0) continue;
             }
-            shot.Previous = shot.Position;
+            if (CurrentOrbits is not { Dynamic: true } || shot.BornTick == Tick) shot.Previous = shot.Position;
             if (shot.BornTick == Tick) { _projectiles[write++] = shot; continue; }
-            if (!UpdateProjectileAim(ref shot)) { Expire(shot); continue; }
+            if (!UpdateProjectileAim(ref shot,out bool guided)) { Expire(shot); continue; }
             bool spatial = weapon.SpatialTrajectory || _underpassNavigation is not null;
-            var next = ProjectileStep(shot);
+            var next = ProjectileStep(ref shot,guided);
             // Round distance upwards so rounding cannot extend a missile's fuel budget.
             shot.Remaining -= Math.Max(1, ProjectileTravel(shot.Position, next, spatial));
             // shortcut: wall effects use the segment start; calculate exact entry when impact placement matters.
-            bool traceTerrain = weapon.HasFlightProfile || TracesCliffRelief(weapon) || _underpassNavigation is not null || weapon.RequiredTerrain.HasValue;
+            bool traceTerrain = Horizons != null || weapon.HasFlightProfile || TracesCliffRelief(weapon) || _underpassNavigation is not null || weapon.RequiredTerrain.HasValue;
             if (!traceTerrain && CombatTerrain() is { } grid &&
                 !(spatial ? SpatialTerrainClear(shot.Position, next) : TerrainGeometry.Clear(grid, shot.Position, next, 0)))
             { Hit(shot, default, shot.Position, terrainHit: true); continue; }
@@ -160,7 +161,7 @@ public sealed partial class SimulationWorld
             if (hit.Value != 0 && fraction <= 65536)
             { Hit(shot, hit, spatial ? SpatialInterpolate(shot.Position, next, fraction) : Interpolate(shot.Position, next, fraction)); continue; }
             shot.Position = next;
-            if (shot.Position == shot.Destination)
+            if (shot.Position == Shift(shot.Destination,shot.GravityOffset))
             {
                 EntityId bridge = IsBridge(shot.Target) && (weapon.ScatterRadius == 0 ||
                     DistanceSquared(shot.Position, TargetContact(_indices[shot.Target], shot.Position)) <= (long)weapon.SplashRadius * weapon.SplashRadius)
@@ -203,17 +204,30 @@ public sealed partial class SimulationWorld
         return new(point, Terrain: grid.TerrainAt(point));
     }
 
-    private bool UpdateProjectileAim(ref ProjectileState shot)
+    private bool UpdateProjectileAim(ref ProjectileState shot,out bool guided)
     {
+        guided = false;
         if (!shot.Weapon.Homing || shot.Target == default) return true;
+        // Losing the spotter leaves the missile with its last fix. Do not query
+        // a hidden ship's live pose or infer its destruction from the guidance.
+        if (Horizons != null && !IsVisible(shot.Owner,shot.Target) && RadarLevel(shot.Owner,shot.Target) == 0)
+            return true;
         if (!_indices.TryGetValue(shot.Target, out int target) || !IsOnMap(_entityHandles[target])) return false;
         if (shot.Forced && !IsVisible(shot.Owner, shot.Target)) return true;
         if (shot.Weapon.TrackRadar && !IsVisible(shot.Owner, shot.Target) &&
             !RadarTracksAircraft(shot.Owner, shot.Target, shot.Weapon.MinimumContact)) return false;
+        guided = true;
         int launchTicks = shot.Weapon is { HasFlightProfile: true, ScatterRadius: 0, LaunchFan: 0 }
             ? Math.Max(HomingLaunchTicks, shot.Weapon.VerticalLaunchTicks) : shot.Weapon.VerticalLaunchTicks + HomingLaunchTicks;
         if (Tick - shot.BornTick <= launchTicks) return true;
         var entity = _entityHandles[target];
+        // Aim through the centre of a tracked ship. Rounding the nearest point to
+        // its moving rim can leave the terminal step just outside the hit volume.
+        if (Horizons?.IndirectWeapon == shot.Weapon.Id)
+        {
+            shot.Destination = entity.Get<SpatialState>().Position;
+            return true;
+        }
         var aim = TargetContact(target, shot.Position);
         if (!IsBridge(shot.Target)) aim = aim with { Elevation = entity.Get<SpatialState>().Position.Elevation };
         shot.Destination = WeaponPoint(aim, shot.Weapon, Airborne(entity));
@@ -226,7 +240,44 @@ public sealed partial class SimulationWorld
 
     private static int HeadingDifference(int from, int to) => ((to - from + 512) & 1023) - 512;
 
-    private WorldPosition ProjectileStep(ProjectileState shot)
+    private static WorldPosition Shift(WorldPosition point, WorldPosition delta) =>
+        new(point.X+delta.X,point.Y+delta.Y,point.Elevation+delta.Elevation);
+
+    private WorldPosition ProjectileStep(ref ProjectileState shot, bool guided)
+    {
+        if (Horizons is not { ProjectileGravity: true } field || !shot.Weapon.SpatialTrajectory)
+            return FlightStep(shot);
+
+        // A free round follows the original firing solution plus accumulated drift.
+        // Feeding the displaced position back into FlightStep would give even a
+        // railgun round automatic course correction on every tick.
+        var nominal = shot;
+        if (guided) shot.GravityOffset = default;
+        else
+        {
+            var offset = shot.GravityOffset;
+            nominal.Position = new(shot.Position.X-offset.X,shot.Position.Y-offset.Y,shot.Position.Elevation-offset.Elevation);
+        }
+        var planned = FlightStep(nominal);
+        var pull = field.ProjectileAcceleration(shot.Position);
+        var velocity = Shift(shot.GravityVelocity,pull);
+        const int scale = OrbitalField.GravityScale;
+        int speed = shot.Weapon.ProjectileSpeed;
+        // Guidance trims accumulated drift over the cruise leg and counters the
+        // full pull in the last few ticks. Loss of contact removes this thrust.
+        int trim = guided ? Math.Min(15,ProjectileTravel(shot.Position,shot.Destination,true)/speed) : 16;
+        int limit = Math.Min(speed,4096)*scale/3;
+        int Steer(int v) => Math.Clamp(v*trim/16,-limit,limit);
+        velocity = shot.GravityVelocity = new(Steer(velocity.X),Steer(velocity.Y),Steer(velocity.Elevation));
+        int Round(int v) => (v + Math.Sign(v)*scale/2)/scale;
+        var displacement = new WorldPosition(Round(velocity.X),Round(velocity.Y),Round(velocity.Elevation));
+        var next = Shift(Shift(planned,shot.GravityOffset),displacement);
+        if (!guided) shot.GravityOffset = Shift(shot.GravityOffset,displacement);
+        // Gravity costs real travel distance. Never trace past the remaining range.
+        return SpatialStep(shot.Position,next,shot.Remaining);
+    }
+
+    private WorldPosition FlightStep(ProjectileState shot)
     {
         var weapon = shot.Weapon;
         long age = Tick - shot.BornTick - weapon.VerticalLaunchTicks;
@@ -236,6 +287,18 @@ public sealed partial class SimulationWorld
             return shot.Position with { Elevation = shot.LaunchElevation + (int)(rise * (Tick - shot.BornTick) / weapon.VerticalLaunchTicks) };
         }
         int budget = Math.Min(shot.Remaining, weapon.ProjectileSpeed);
+        // Retain the normal ballistic profile in open space. Near either globe the
+        // upward lift could drive a shot from the lower hemisphere into the surface.
+        if (Horizons is { } field && weapon.Id == field.IndirectWeapon &&
+            (!field.ClearsProfile(shot.LaunchAnchor?.Origin ?? shot.Position,shot.Destination,weapon.TrajectoryHeight)
+                || field.Blocks(shot.Position,shot.Destination)))
+        {
+            // Fly the curved leg at the same speed and fuel cost as the terminal leg.
+            // Aim at the actual hull, even if its near edge lies inside ship clearance.
+            var aim = field.Blocks(shot.Position,shot.Destination)
+                ? field.Course(shot.Position,field.Accessible(shot.Destination)) : shot.Destination;
+            return SpatialStep(shot.Position,aim,budget);
+        }
         var facing = shot.FanDirection != default ? shot.FanDirection : shot.Departure.MountFacing;
         if (weapon.BowLaunch && Tick - shot.BornTick <= 2 && facing != default)
         {
@@ -395,6 +458,11 @@ public sealed partial class SimulationWorld
             writer.Write(shot.UnitType); writer.Write(shot.Mount); writer.Write(shot.Remaining); writer.Write(shot.InitialDistance);
             writer.Write(shot.Position.X); writer.Write(shot.Position.Y); writer.Write(shot.Position.Elevation);
             writer.Write(shot.Destination.X); writer.Write(shot.Destination.Y); writer.Write(shot.Destination.Elevation);
+            if (_mechanics.Orbits is { ProjectileGravity: true })
+            {
+                writer.Write(shot.GravityVelocity.X); writer.Write(shot.GravityVelocity.Y); writer.Write(shot.GravityVelocity.Elevation);
+                writer.Write(shot.GravityOffset.X); writer.Write(shot.GravityOffset.Y); writer.Write(shot.GravityOffset.Elevation);
+            }
             if (shot.Weapon.HasFlightProfile || shot.Weapon.VerticalLaunchTicks != 0) writer.Write(shot.LaunchElevation);
             if (shot.Weapon.LaunchFan > 0 || shot.Weapon.BowLaunch) { writer.Write(shot.FanDirection.X); writer.Write(shot.FanDirection.Y); }
             if (shot.Weapon.Interceptable is not null) writer.Write(shot.Health);

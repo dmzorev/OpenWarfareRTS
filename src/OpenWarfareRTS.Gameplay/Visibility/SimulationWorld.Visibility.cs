@@ -13,6 +13,21 @@ public sealed partial class SimulationWorld
     private List<VisionSource> _visionSources = [], _nextVisionSources = [];
     private readonly Dictionary<uint, HashSet<EntityId>> _commandVision = [];
     public FogOfWar? Fog => _fog;
+    private OrbitalField? _orbitalFrame, _fogFrame;
+    private bool _applyingOrbitalCommands;
+    private OrbitalField? CurrentOrbits
+    {
+        get
+        {
+            var rules = _mechanics.Orbits;
+            if (rules is not { Dynamic: true }) return rules;
+            if (!_applyingOrbitalCommands && _orbitalFrame?.Tick != Tick) _orbitalFrame = rules.AtTick(Tick);
+            return _orbitalFrame;
+        }
+    }
+    internal OrbitalField? Horizons => CurrentOrbits is { Spherical: true } orbits ? orbits : null;
+    private bool PointVisible(uint viewer, WorldPosition point) => _fog is null ||
+        (Horizons?.Observed(viewer,point,VisionSources) ?? (_fog.At(viewer,point) == CellVisibility.Visible));
     public ReadOnlySpan<VisionSource> VisionSources => CollectionsMarshal.AsSpan(_visionSources);
 
     /// <summary>Refresh on the simulation owner thread, including after initial placement.</summary>
@@ -37,14 +52,16 @@ public sealed partial class SimulationWorld
             var p = e.Get<SpatialState>().Position;
             _nextVisionSources.Add(new(e.Get<EntityIdentity>().Id, e.Get<OwnershipState>().Owner, p.X, p.Y, type.VisionRadius)
             {
-                SightElevation = _mechanics.TerrainOccludesFog ? SightPoint(e, p).Elevation : null
+                SightElevation = Horizons != null ? p.Elevation : _mechanics.TerrainOccludesFog ? SightPoint(e, p).Elevation : null
             });
         }
         foreach (var field in _reconFields)
             _nextVisionSources.Add(new(field.Id, field.Owner, field.Position.X, field.Position.Y, field.Radius));
-        if (CollectionsMarshal.AsSpan(_visionSources).SequenceEqual(CollectionsMarshal.AsSpan(_nextVisionSources))) return;
+        var moved = Horizons is { Dynamic: true } current && current != _fogFrame ? current : null;
+        if (moved == null && CollectionsMarshal.AsSpan(_visionSources).SequenceEqual(CollectionsMarshal.AsSpan(_nextVisionSources))) return;
+        _fogFrame = Horizons;
         (_visionSources, _nextVisionSources) = (_nextVisionSources, _visionSources);
-        _fog.Update(CollectionsMarshal.AsSpan(_visionSources), cancellationToken);
+        _fog.Update(CollectionsMarshal.AsSpan(_visionSources), cancellationToken, moved);
     }
 
     private static Func<VisionSource, int, int, bool> TerrainSight(NavigationGrid grid, bool downhill) => (source, x, y) =>
@@ -74,6 +91,7 @@ public sealed partial class SimulationWorld
     {
         if (_fog is null) return true;
         var p = e.Get<SpatialState>().Position;
+        if (Horizons != null) return PointVisible(viewer,p);
         if (_bridgeDecks.TryGetValue(e.Get<EntityIdentity>().Id.Value, out var bridge))
         {
             if (_fog.At(viewer, p) == CellVisibility.Visible) return true;

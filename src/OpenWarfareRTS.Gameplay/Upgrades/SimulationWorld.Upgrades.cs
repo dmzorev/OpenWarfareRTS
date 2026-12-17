@@ -32,7 +32,7 @@ public sealed partial class SimulationWorld
     public void AddInitialSurfaceEquipment(EntityId site, string equipment)
     {
         ThrowIfDisposed();
-        if (Tick != 0 || !TryGetEntity(site, out var actor) || TypeOf(actor).Id != _mechanics.Orbits?.Surface?.Unit)
+        if (Tick != 0 || !TryGetEntity(site, out var actor) || TypeOf(actor).Id != CurrentOrbits?.Surface?.Unit)
             throw new InvalidOperationException("Expected a surface base during scenario setup.");
         var type = TypeOf(actor);
         int slot = type.UpgradeIndex(equipment);
@@ -45,7 +45,7 @@ public sealed partial class SimulationWorld
 
     internal bool ResolveSurfaceAction(EntityId ship, EntityId site, string? equipment)
     {
-        if (_mechanics.Orbits is not { Surface: { } surface } field ||
+        if (CurrentOrbits is not { Surface: { } surface } field ||
             !TryGetEntity(ship, out var attacker) || !IsOnMap(attacker) || !TypeOf(attacker).Movable ||
             !field.CanDock(attacker.Get<SpatialState>().Position) ||
             !TryGetEntity(site, out var actor) || !IsOnMap(actor) || TypeOf(actor).Id != surface.Unit) return false;
@@ -62,7 +62,7 @@ public sealed partial class SimulationWorld
 
     internal bool RemoveInstallation(EntityId site, string equipment, uint attacker)
     {
-        if (attacker == 0 || !TryGetEntity(site, out var actor) || TypeOf(actor).Id != _mechanics.Orbits?.Surface?.Unit ||
+        if (attacker == 0 || !TryGetEntity(site, out var actor) || TypeOf(actor).Id != CurrentOrbits?.Surface?.Unit ||
             AreAllied(attacker, actor.Get<OwnershipState>().Owner) || !HasEquipment(actor, equipment)) return false;
         var type = TypeOf(actor);
         int slot = type.UpgradeIndex(equipment);

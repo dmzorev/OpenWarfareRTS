@@ -58,7 +58,7 @@ public sealed partial class SimulationWorld
 
         var type = TypeOf(drone);
         var point = ClampEscortPoint(EscortPosition(host), type);
-        bool orbital = _mechanics.Orbits != null && EscortProfile(host)!.Role == DroneEscortRole.Supply;
+        bool orbital = CurrentOrbits != null && EscortProfile(host)!.Role == DroneEscortRole.Supply;
         if (!orbital)
         {
             int altitude = Math.Max(EscortReloadAltitude, point.Elevation - GroundHeight(point) + 128);
@@ -90,7 +90,7 @@ public sealed partial class SimulationWorld
             point = ClampEscortPoint(point with { X = point.X + lane, Y = point.Y - lane }, type);
         }
         ref var spatial = ref drone.Get<SpatialState>();
-        spatial.Position = SpatialStep(spatial.Position, point, type.Flight!.Speed);
+        spatial.Position = CurrentOrbits!.Step(spatial.Position, point, type.Flight!.Speed);
         if (returning && spatial.Position == point && profile.Deployment != DroneDeployment.Airborne)
             DockDrone(index, drone, point, profile.ReloadTicks);
         return true;

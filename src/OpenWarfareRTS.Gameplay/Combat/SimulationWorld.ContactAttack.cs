@@ -112,9 +112,11 @@ public sealed partial class SimulationWorld
         }
         var muzzle = WeaponMuzzle(ObjectGeometry.ClosestPoint(TypeOf(actor), from, point) with { Elevation = from.Elevation },
             weapon, Airborne(actor));
+        if (Horizons is { } field && weapon.Id != field.IndirectWeapon && (field.Blocks(from,point) || field.Blocks(muzzle,point)))
+        { tooClose = false; return false; }
         if (BridgeOccludes(from, point)) { tooClose = false; return false; }
         if (!weapon.HasFlightProfile) point = ContactWeaponPoint(point, weapon);
-        bool spatial = !weapon.HasFlightProfile && (weapon.SpatialTrajectory || IsAircraft(actor) || contact is { Airborne: true } || _underpassNavigation is not null);
+        bool spatial = (Horizons != null || !weapon.HasFlightProfile) && (weapon.SpatialTrajectory || IsAircraft(actor) || contact is { Airborne: true } || _underpassNavigation is not null);
         long distance = ProjectileDistanceSquared(muzzle, point, spatial);
         tooClose = weapon.BelowMinimum(distance);
         return !tooClose && distance <= (long)range * range &&

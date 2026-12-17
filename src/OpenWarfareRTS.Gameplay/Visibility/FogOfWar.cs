@@ -92,7 +92,10 @@ public sealed partial class FogOfWar
     /// <summary>Number of effective contributors (merged groups when optimized), not necessarily individual actors.</summary>
     public int Coverage(uint player, int cell) => (uint)cell < CellCount && _slots.TryGetValue(player, out int slot) ? _coverage[slot * CellCount + cell] : 0;
 
-    public void Update(ReadOnlySpan<VisionSource> sources, CancellationToken cancellationToken = default)
+    public void Update(ReadOnlySpan<VisionSource> sources, CancellationToken cancellationToken = default) =>
+        Update(sources,cancellationToken,null);
+
+    internal void Update(ReadOnlySpan<VisionSource> sources, CancellationToken cancellationToken, OrbitalField? moved)
     {
         RasterizedSources = GroupCacheHits = 0;
         if (OptimizeGroups) { UpdateGroups(sources, cancellationToken); return; }
@@ -108,7 +111,10 @@ public sealed partial class FogOfWar
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!_next.TryGetValue(id, out var next)) Change(old, default, false, cancellationToken);
-            else if (old != next)
+            // A stationary observer can acquire or lose sight when a globe crosses its view.
+            // Rebuild missing terrain spans at the restored tick before the first displacement.
+            else if (old != next || moved != null && old.SightElevation.HasValue &&
+                (!_terrainStrips!.ContainsKey(id) || moved.HorizonChanged(old)))
             {
                 if (old.Owner == next.Owner) Change(old, next, true, cancellationToken);
                 else { Change(old, default, false, cancellationToken); Change(default, next, false, cancellationToken); }

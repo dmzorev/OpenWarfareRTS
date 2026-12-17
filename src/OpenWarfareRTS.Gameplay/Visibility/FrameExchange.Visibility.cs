@@ -8,6 +8,7 @@ public sealed partial class FrameExchange
     {
         var players = world.ObservationPlayers;
         slot.RestrictLiveFields = world.UsesSensors;
+        slot.Horizons = world.Horizons;
         slot.FogPlayers = players.ToArray();
         if (world.Fog is not { } fog)
         {
@@ -153,8 +154,9 @@ public sealed partial class FrameExchange
         }
         foreach (var cooldown in source.AbilityCooldowns)
             if (own.Contains(cooldown.Actor)) result.AbilityCooldowns.Add(cooldown);
-        bool At(WorldPosition p) => player >= 0 && (source.FogCellSize == 0 || p.X >= 0 && p.X < source.FogWidth && p.Y >= 0 && p.Y < source.FogDepth &&
-            result.FogStates[p.Y / source.FogCellSize * source.FogColumns + p.X / source.FogCellSize] == CellVisibility.Visible);
+        bool At(WorldPosition p) => player >= 0 && (source.FogCellSize == 0 ||
+            (source.Horizons?.Observed(viewer,p,circles) ?? (p.X >= 0 && p.X < source.FogWidth && p.Y >= 0 && p.Y < source.FogDepth &&
+            result.FogStates[p.Y / source.FogCellSize * source.FogColumns + p.X / source.FogCellSize] == CellVisibility.Visible)));
         result.Poses = poses.ToArray(); result.Count = poses.Count; result.Weapons = weapons.ToArray(); result.WeaponCount = weapons.Count;
         result.Projectiles = source.Projectiles.Take(source.ProjectileCount).Where(p => At(p.Current)).Select(p =>
         {

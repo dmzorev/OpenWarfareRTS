@@ -41,6 +41,7 @@ public sealed partial class FrameExchange(bool projectLaunchAim)
         public bool RestrictLiveFields;
         public List<OpenWarfareRTS.Core.Visibility.ContactPose>[] PlayerContacts = [];
         public List<OpenWarfareRTS.Core.Visibility.ContactPose>? Contacts;
+        public OrbitalField? Horizons;
         public OpenWarfareRTS.Core.Visibility.VisionSource[] VisionSources = [];
         public int VisionSourceCount;
         public uint[] FogPlayers = [];

@@ -38,7 +38,8 @@ public sealed partial class SimulationWorld
             var shot = _projectiles[(int)token.Value - 1];
             var profile = shot.Weapon.Interceptable!;
             if (!sensors.Names.TryGetValue(profile.RadarSignature, out int signature) || signature != detector.Signature ||
-                AreAllied(sensors.Players[slot], shot.Owner) || DistanceSquared(from, shot.Position) > (long)detector.Range * detector.Range ||
+                AreAllied(sensors.Players[slot], shot.Owner) || ProjectileDistanceSquared(from, shot.Position,Horizons != null) > (long)detector.Range * detector.Range ||
+                Horizons?.Blocks(from,shot.Position) == true ||
                 BridgeOccludes(from, shot.Position) || FieldSuppresses(shot.Owner, shot.Position, "radar", false)) continue;
             _projectileRadar[shot.Id] = _projectileRadar.GetValueOrDefault(shot.Id) | (1UL << slot);
         }
@@ -65,7 +66,7 @@ public sealed partial class SimulationWorld
     private bool ObservesMunition(uint owner, ProjectileState shot)
     {
         int slot = _sensors?.PlayerSlot(owner) ?? -1;
-        return (_fog is null || _fog.At(owner, shot.Position) == CellVisibility.Visible) ||
+        return PointVisible(owner,shot.Position) ||
             (slot >= 0 && (_projectileRadar.GetValueOrDefault(shot.Id) & (1UL << slot)) != 0);
     }
 
@@ -127,14 +128,17 @@ public sealed partial class SimulationWorld
             StepCancellation.ThrowIfCancellationRequested();
             var shot = _projectiles[i];
             if (shot.InterceptTarget == 0 || shot.BornTick == Tick) continue;
-            shot.Previous = shot.Position;
+            if (CurrentOrbits is not { Dynamic: true } || shot.BornTick == Tick) shot.Previous = shot.Position;
             if (!_interceptableShots.TryGetValue(shot.InterceptTarget, out int target) ||
                 _projectiles[target].Health == 0 || !ObservesMunition(shot.Owner, _projectiles[target]))
             { shot.Remaining = 0; _projectiles[i] = shot; continue; }
             var victim = _projectiles[target];
-            var victimNext = victim.BornTick == Tick || !UpdateProjectileAim(ref victim) ? victim.Position : ProjectileStep(victim);
+            // Predict on a copy: several interceptors can test the same missile before it advances.
+            var prediction = victim;
+            var victimNext = victim.BornTick == Tick || !UpdateProjectileAim(ref prediction,out bool guided)
+                ? victim.Position : ProjectileStep(ref prediction,guided);
             shot.Destination = victimNext;
-            var next = ProjectileStep(shot);
+            var next = ProjectileStep(ref shot,guided:true);
             int radius = victim.Weapon.Interceptable!.Radius;
             var relativeStart = new WorldPosition(shot.Position.X - victim.Position.X, shot.Position.Y - victim.Position.Y, shot.Position.Elevation - victim.Position.Elevation);
             var relativeEnd = new WorldPosition(next.X - victimNext.X, next.Y - victimNext.Y, next.Elevation - victimNext.Elevation);

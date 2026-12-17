@@ -24,7 +24,9 @@ public sealed partial class SimulationWorld
             _movementOrder.AsSpan(0, Count), _indices, Tick, SpeedPerTick, token);
     }
 
-    int IGroundMovementRules.SpatialSpeedFactor(WorldPosition position) => _mechanics.Orbits?.SpeedFactor(position) ?? 1024;
+    WorldPosition IGroundMovementRules.AdvanceSpatial(WorldPosition from, WorldPosition target, int speed) =>
+        CurrentOrbits?.Step(from,target,speed) ?? Geometry.MovementMath.SpatialStep(from,target,speed);
+    int IGroundMovementRules.SpatialSpeedFactor(WorldPosition position) => CurrentOrbits?.SpeedFactor(position) ?? 1024;
     bool IGroundMovementRules.HasReservations => _construction?.HasReservations == true;
     bool IGroundMovementRules.IsOnMap(Entity actor) => IsOnMap(actor);
     bool IGroundMovementRules.UsesLowerRoute(Entity actor) => RoutePlanner(actor) == _underpassNavigation;

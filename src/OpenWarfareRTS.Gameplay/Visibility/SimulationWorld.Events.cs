@@ -28,9 +28,9 @@ public sealed partial class SimulationWorld
                 bool entity = IsVisible(player, value.Entity) || value.Kind == WorldEventKind.OwnerChanged && value.PreviousOwner == player, target = IsVisible(player, value.TargetEntity);
                 if (entity) entities |= bit;
                 if (target) targets |= bit;
-                bool location = _fog is null || _fog.At(player, value.Position) == CellVisibility.Visible;
+                bool location = PointVisible(player,value.Position);
                 if (value.Impact is { } impact &&
-                    (_fog is null || (impact.Position == value.Position ? location : _fog.At(player, impact.Position) == CellVisibility.Visible)) &&
+                    (_fog is null || (impact.Position == value.Position ? location : PointVisible(player,impact.Position))) &&
                     (impact.Entity == default || (impact.Entity == value.TargetEntity ? target : IsVisible(player, impact.Entity))))
                     impacts |= bit;
                 if (UsesSensors && (value.Kind is WorldEventKind.Damaged or WorldEventKind.Repaired) &&

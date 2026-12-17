@@ -56,7 +56,7 @@ public sealed partial class SimulationWorld
 
     // Ground poses give the support height. Fire from inside the existing ground hit volume.
     private WorldPosition WeaponPoint(WorldPosition point, WeaponDefinition weapon, bool airborne = false) =>
-        !airborne && (weapon.HasFlightProfile || TracesCliffRelief(weapon) || _underpassNavigation is not null)
+        Horizons == null && !airborne && (weapon.HasFlightProfile || TracesCliffRelief(weapon) || _underpassNavigation is not null)
         ? point with { Elevation = point.Elevation + 128 } : point;
 
     private WorldPosition WeaponMuzzle(WorldPosition point, WeaponDefinition weapon, bool airborne)
@@ -91,6 +91,7 @@ public sealed partial class SimulationWorld
 
     private int SpatialTerrainHit(WorldPosition from, WorldPosition to, bool profile = false, byte? requiredTerrain = null)
     {
+        if (Horizons is { } field) return field.FirstHit(from,to);
         if (CombatTerrain() is not { } grid) return requiredTerrain.HasValue ? 0 : 65537;
         if (Math.Min(from.X, to.X) < 0 || Math.Min(from.Y, to.Y) < 0 || Math.Max(from.X, to.X) >= Width || Math.Max(from.Y, to.Y) >= Depth) return 0;
         bool relief = grid.HasCliffs || profile || _underpassNavigation is not null || requiredTerrain.HasValue;

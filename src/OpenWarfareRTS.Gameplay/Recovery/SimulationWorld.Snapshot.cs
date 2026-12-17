@@ -18,7 +18,8 @@ public sealed partial class SimulationWorld
         RequireCompletedBoundary(); CheckSnapshotMechanics();
         string hash = Report().StateHash;
         _snapshotOrigin ??= hash;
-        int extensionVersion = _types.Any(t => t.Veterancy != null || t.Definition.DamageModifiers.Length != 0) ? 36 :
+        int extensionVersion = _mechanics.Orbits is { ProjectileGravity: true } ? 37 :
+            _types.Any(t => t.Veterancy != null || t.Definition.DamageModifiers.Length != 0) ? 36 :
             _types.Any(t => t.Weapons.Any(m => m.Weapon.Bonuses.Count != 0)) ? 35 :
             _types.Any(type => type.AltitudeSpan > 0) ? 34 :
             _aircraft.Any(id => _entityHandles[_indices[id]].Get<FlightState>().Delivery != null) ? 33 :
@@ -64,7 +65,7 @@ public sealed partial class SimulationWorld
         if (!reader.ReadBytes(13).AsSpan().SequenceEqual(new byte[] { 12, (byte)'O', (byte)'R', (byte)'T', (byte)'S', (byte)'-', (byte)'R', (byte)'U', (byte)'N', (byte)'T', (byte)'I', (byte)'M', (byte)'E' }))
             throw new InvalidDataException("Unknown runtime snapshot format.");
         int version = reader.ReadInt32();
-        if (version is < 1 or > 36) throw new InvalidDataException("Unknown runtime snapshot format.");
+        if (version is < 1 or > 37) throw new InvalidDataException("Unknown runtime snapshot format.");
         int length = reader.ReadInt32(); byte[] digest = reader.ReadBytes(32);
         if (length < 130 || length > MaximumSnapshotBytes || length != stream.Length - stream.Position ||
             !CryptographicOperations.FixedTimeEquals(digest, SHA256.HashData(snapshot[^length..])))
@@ -76,6 +77,8 @@ public sealed partial class SimulationWorld
         try
         {
             world = createWorld(); world.RequireCompletedBoundary(); world.CheckSnapshotMechanics();
+            if ((version >= 37) != (world._mechanics.Orbits is { ProjectileGravity: true }))
+                throw new InvalidDataException("Snapshot projectile gravity mismatch.");
             if (version < 36 && world._types.Any(t => t.Veterancy != null || t.Definition.DamageModifiers.Length != 0))
                 throw new InvalidDataException("Snapshot predates veterancy.");
             if (version < 32 && world._types.Any(type => type.Ammo is not null || type.Flight is not null))
@@ -264,6 +267,11 @@ public sealed partial class SimulationWorld
                 shot.PassengerOverride = a.Value(shot.PassengerOverride);
                 if (shot.PassengerOverride is < 0 or > 10_000_000) throw new InvalidDataException("Invalid passenger damage.");
             }
+            if (orderVersion >= 37)
+            {
+                shot.GravityVelocity = a.Value(shot.GravityVelocity);
+                shot.GravityOffset = a.Value(shot.GravityOffset);
+            }
             if (orderVersion >= 24) shot.LaunchSubmergence = a.Value(shot.LaunchSubmergence);
             if (a.Reading)
             {
@@ -402,7 +410,7 @@ public sealed partial class SimulationWorld
         a.Layout<UpgradeState>("Completed", "Project", "Work", "Support", "Payer");
         a.Layout<ProjectileDeparture>("Tick", "Source", "Origin", "BodyFacing", "MountFacing");
         a.Layout<ProjectileLaunch>("Origin", "Distance", "Observers");
-        a.LayoutOmitting<ProjectileState>(["Weapon", "Departure", "FanDirection", "LaunchAnchor", "Health", "InterceptTarget", "Forced", "LaunchSubmergence", "DamageOverride", "PassengerOverride", "Gunner"], "Id", "BornTick", "Source", "Target", "Owner", "UnitType", "Mount", "Remaining", "InitialDistance", "Previous", "Position", "Destination", "Hover", "LaunchElevation");
+        a.LayoutOmitting<ProjectileState>(["GravityVelocity", "GravityOffset", "Weapon", "Departure", "FanDirection", "LaunchAnchor", "Health", "InterceptTarget", "Forced", "LaunchSubmergence", "DamageOverride", "PassengerOverride", "Gunner"], "Id", "BornTick", "Source", "Target", "Owner", "UnitType", "Mount", "Remaining", "InitialDistance", "Previous", "Position", "Destination", "Hover", "LaunchElevation");
         a.Layout<TransformationClip>("Animation", "Ticks", "Facing"); a.Layout<TransformationRecipe>("Target", "Before", "After", "AllowRotation");
         a.Layout<PendingTransformation>("Recipe", "Position", "Turns", "MoveAfter", "Phase", "UntilTick", "LastProgress", "NextClearance", "LastPosition");
     }
