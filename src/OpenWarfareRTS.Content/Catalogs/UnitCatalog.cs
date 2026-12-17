@@ -82,6 +82,9 @@ public sealed partial class UnitCatalog
             .Register<TransitOptions>("Transit", (_, _, options) => options)
             .Register<VisionOptions>("Vision", (_, _, options) => options)
             .Register<SensorOptions>("Sensors", (_, _, options) => options)
+            .Register<VeterancyOptions>("Veterancy", (_, _, options) => options)
+            .Register<ExperienceOptions>("Experience", (_, _, options) => options, multiple: true, requires: ["Veterancy"])
+            .Register<DamageModifierOptions>("DamageModifier", (_, _, options) => options, multiple: true)
             .Register<TerrainConditionOptions>("TerrainConditions", (_, _, options) => options)
             .Register<HealthOptions>("Health", (_, _, options) => options, required: true)
             .Register<EconomyOptions>("Economy", (_, _, options) => options)
@@ -215,11 +218,14 @@ public sealed partial class UnitCatalog
                         throw new ArgumentException("Selected action and production hotkeys must be unique within a type.");
                 var upgrades = (traits.All<UpgradesOptions>().SingleOrDefault()?.Variants ?? new()).Concat(newUpgrades)
                     .Select(p => p.Value.Compile(p.Key));
+                var levels = traits.All<VeterancyOptions>().SingleOrDefault();
                 units[i] = new(id, health.HP, visual?.Animations, visual?.States, profile, weapons: mounts, armor: health.Armor ?? armor.Default, movable: movement?.Enabled ?? stamp is null, body: shape, footprint: stamp, abilities: abilities, taskQueues: queues, products: products, build: build, economy: traits.All<EconomyOptions>().SingleOrDefault()?.Compile(), capturable: traits.All<CapturableOptions>().SingleOrDefault()?.Compile(), destruction: health.Destruction, passenger: traits.All<PassengerOptions>().SingleOrDefault()?.Compile(), transport: traits.All<TransportOptions>().SingleOrDefault()?.Compile(), constructionRange: traits.All<BuilderOptions>().SingleOrDefault()?.Range ?? 0, supply: traits.All<SupplyOptions>().SingleOrDefault()?.Compile(), upgrades: upgrades, targetCategories: new TargetCategories(traits.All<TargetOptions>().SingleOrDefault()?.Categories ?? ["ground"]), flight: flight?.Compile(), airbase: traits.All<AirbaseOptions>().SingleOrDefault()?.Compile(), visionRadius: traits.All<VisionOptions>().SingleOrDefault()?.Radius ?? 0, sensors: traits.All<SensorOptions>().SingleOrDefault()?.Compile(locomotion), workInterval: traits.All<BuilderOptions>().SingleOrDefault()?.WorkInterval ?? 1, transit: traits.All<TransitOptions>().SingleOrDefault()?.Compile(),
                     terrainConditions: traits.All<TerrainConditionOptions>().SingleOrDefault()?.Compile(locomotion), conditionalStates: visual?.CompileStates(), droneEscort: traits.All<DroneEscortOptions>().SingleOrDefault()?.Compile(), guardRadius: traits.All<GuardOptions>().SingleOrDefault()?.Radius, turnRate: movement?.TurnRate ?? 0,
                     ammo: legacy ? new AmmoDefinition(new AmmoPoolDefinition("main", flight!.Ammo)) : ammo?.Compile(),
                     onAmmoDepleted: depletion?.Action ?? (legacy ? AmmoDepletion.ReturnAndResume : AmmoDepletion.None),
-                    ammoSupplier: traits.All<AmmoSupplierOptions>().SingleOrDefault()?.Compile());
+                    ammoSupplier: traits.All<AmmoSupplierOptions>().SingleOrDefault()?.Compile(),
+                    veterancy: levels == null ? null : new(levels.Levels, traits.All<ExperienceOptions>().Select(r => r.Rule())),
+                    damageModifiers: traits.All<DamageModifierOptions>().Select(m => new DamageModifier(m.Dealt, m.Received, m.Compile())));
                 var ranges = visual?.Ranges ?? [];
                 foreach (var range in ranges) range.Validate();
                 bindings[i] = new(id, visual?.Model, visual?.Name ?? id, Array.AsReadOnly(buttons), visual?.Selectable ?? true,
@@ -314,6 +320,26 @@ public sealed partial class UnitCatalog
         public Dictionary<string, string[]> Grants { get; set; } = new();
         public TerrainConditionDefinition Compile(LocomotionCatalog? locomotion) => new(Grants.Select(pair =>
             new KeyValuePair<byte, string[]>((locomotion ?? throw new ArgumentException("Terrain conditions require a terrain catalog.")).TerrainIndex(pair.Key), pair.Value)));
+    }
+
+    private sealed class VeterancyOptions
+    {
+        public Dictionary<string, int> Levels { get; set; } = new();
+    }
+
+    private sealed class ExperienceOptions
+    {
+        public ExperienceSource? On { get; set; }
+        public int Amount { get; set; } = 1;
+        public int Every { get; set; } = 1;
+        public string? Ability { get; set; }
+        public ExperienceRule Rule() => new(On ?? throw new ArgumentException("Experience requires On."), Amount, Every, Ability);
+    }
+
+    private sealed class DamageModifierOptions : ConditionOptions
+    {
+        public int Dealt { get; set; } = 100;
+        public int Received { get; set; } = 100;
     }
 
     private class ConditionOptions

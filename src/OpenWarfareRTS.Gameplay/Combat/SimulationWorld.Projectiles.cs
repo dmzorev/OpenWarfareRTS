@@ -16,7 +16,9 @@ public sealed partial class SimulationWorld
         public uint Owner;
         public int UnitType, Mount, Remaining, InitialDistance;
         public int Health;
-        public int? DamageOverride;
+        public int? DamageOverride, PassengerOverride;
+        // A transport is the physical source. Only its passenger receives experience.
+        public EntityId Gunner;
         public WorldPosition Previous, Position, Destination;
         public WeaponDefinition Weapon;
         public HoverEndpoints Hover;
@@ -87,7 +89,7 @@ public sealed partial class SimulationWorld
 
     private void Launch(int source, int target, int mount, WeaponDefinition weapon, WorldPosition muzzle, WorldPosition destination,
         int weaponUnitType, HoverEndpoints hover, ProjectileDeparture departure, FacingDirection fan, ulong observers,
-        long interceptTarget = 0, bool forced = false, int? damageOverride = null)
+        long interceptTarget = 0, bool forced = false, int? damageOverride = null, int? passengerOverride = null, EntityId gunner = default)
     {
         var actor = _entityHandles[source];
         byte launchSubmergence = 0;
@@ -97,6 +99,7 @@ public sealed partial class SimulationWorld
             launchSubmergence = (byte)(dive.DepthAt(Tick) * byte.MaxValue / dive.Duration);
         }
         _projectiles.Add(new() { Id = checked(_nextProjectileId++), BornTick = Tick, Source = actor.Get<EntityIdentity>().Id,
+            Gunner = gunner, PassengerOverride = passengerOverride,
             DamageOverride = damageOverride, InterceptTarget = interceptTarget, Health = weapon.Interceptable?.Health ?? 0, Forced = forced,
             Target = target < 0 ? default : _entityHandles[target].Get<EntityIdentity>().Id,
             Owner = actor.Get<OwnershipState>().Owner, UnitType = weaponUnitType, Mount = mount, Previous = muzzle, Position = muzzle,
@@ -181,7 +184,8 @@ public sealed partial class SimulationWorld
             EmitEvent(new(Tick, WorldEventKind.ProjectileImpact, shot.Source, point, shot.UnitType, TargetEntity: target,
                 Mount: shot.Mount, SourcePosition: shot.Previous, ProjectileId: shot.Id)
                 { Hover = hover, Impact = CaptureImpact(point, target, terrainHit) });
-            Impact(shot.Weapon, shot.Owner, target, point, shot.Source, shot.Previous, forcedTarget: shot.Forced ? shot.Target : default, damageOverride: shot.DamageOverride);
+            Impact(shot.Weapon, shot.Owner, target, point, shot.Source, shot.Previous, forcedTarget: shot.Forced ? shot.Target : default, damageOverride: shot.DamageOverride,
+                passengerOverride: shot.PassengerOverride, gunner: shot.Gunner);
         }
         void Expire(ProjectileState shot) => EmitEvent(new(Tick, WorldEventKind.ProjectileExpired, shot.Source, shot.Position, shot.UnitType, Mount: shot.Mount, ProjectileId: shot.Id));
     }
@@ -396,6 +400,8 @@ public sealed partial class SimulationWorld
             if (shot.Weapon.Interceptable is not null) writer.Write(shot.Health);
             if (shot.Weapon.TrackRadar) writer.Write(shot.InterceptTarget);
             if (shot.DamageOverride is int damage) { writer.Write(-63); writer.Write(damage); }
+            if (shot.Gunner != default) { writer.Write(-92); writer.Write(shot.Gunner.Value); }
+            if (shot.PassengerOverride is int passenger) { writer.Write(-93); writer.Write(passenger); }
             if (shot.Forced) writer.Write(-44);
             if (shot.Weapon.Homing && Tick - shot.BornTick <=
                 HomingLaunchTicks + (shot.Weapon.HasFlightProfile ? 0 : shot.Weapon.VerticalLaunchTicks))

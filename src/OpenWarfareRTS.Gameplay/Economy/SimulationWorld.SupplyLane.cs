@@ -28,6 +28,7 @@ public sealed partial class SimulationWorld
 
     private readonly record struct LaneGeometry(WorldPosition Center, int X, int Y, int Half, int Cell, int Pickup)
     {
+        public int QueueReach => Half + 6 * Cell;
         public int Along(WorldPosition p) => (p.X - Center.X) * X + (p.Y - Center.Y) * Y;
         public int Across(WorldPosition p) => (p.Y - Center.Y) * X - (p.X - Center.X) * Y;
         public WorldPosition Point(int offset) => Center with { X = Center.X + X * offset, Y = Center.Y + Y * offset };
@@ -75,7 +76,7 @@ public sealed partial class SimulationWorld
         queuedAhead = false;
         if (_motion == null || Math.Abs(lane.Across(position)) > lane.Cell / 3) return int.MaxValue;
         int distance = lane.Along(position) * side;
-        if (distance > lane.Half + 6 * lane.Cell) return int.MaxValue;
+        if (distance > lane.QueueReach) return int.MaxValue;
         int closest = int.MaxValue;
         _motion.Query(position, lane.Point(lane.Pickup), lane.Cell / 2, _laneNeighbors);
         var station = actor.Get<TruckState>().Station;

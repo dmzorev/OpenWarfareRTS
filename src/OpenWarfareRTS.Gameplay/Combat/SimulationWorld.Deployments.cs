@@ -66,6 +66,7 @@ public sealed partial class SimulationWorld
             bool placed = StopAllowed(type, order.Position) &&
                 (_motion ?? _combatIndex)?.ClearPlacement(order.Position, out _, _types[type].Body) != false &&
                 _economy.Spend(owner, action.Cost);
+            if (placed) AbilityExperience(source, action.Id);
             FinishDeployment(index, placed);
             if (placed) SpawnFromRule(type, GroundPosition(order.Position, order.Position.Elevation), owner);
         }

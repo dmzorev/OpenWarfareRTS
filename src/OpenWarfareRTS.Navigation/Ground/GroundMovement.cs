@@ -9,8 +9,17 @@ public readonly record struct MovementProfile(Locomotor Locomotor, bool Aircraft
     internal BodyShape Body => Locomotor.Body;
 }
 
+public enum RegularTraffic : byte { None, Patrol, EmptyTruck, LoadedTruck }
+public readonly record struct ServiceLine(uint Owner, EntityId Mine, EntityId Depot);
+public readonly record struct RegularLeg(WorldPosition First, WorldPosition Second, bool Reverse, uint Owner);
+
 public interface IGroundMovementRules
 {
+    RegularTraffic Traffic(Entity actor) => RegularTraffic.None;
+    ServiceLine Line(Entity truck) => default;
+    RegularLeg? ScheduledLeg(Entity actor) => null;
+    bool CanCoordinate(Entity requester, Entity other) => SameOwner(requester, other);
+    bool CanPark(Entity requester, Entity blocker) => false;
     bool HasReservations { get; }
     int SpatialSpeedFactor(WorldPosition position) => 1024;
     bool IsOnMap(Entity actor);

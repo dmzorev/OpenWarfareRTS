@@ -1,0 +1,2 @@
+infantry-support:
+  Reinforcements: { Tick: 75, Player: 1, From: tank, Unit: rocketeer, Count: 3 }

@@ -239,7 +239,7 @@ internal sealed partial class ConstructionSystem
                 project.LastAttempt = _world.Tick;
                 if (!TryStartConstruction(project, out foundation)) continue;
             }
-            if (TypeOf(actor).WorksAt(_world.Tick, id)) AdvanceConstruction(foundation, conditions);
+            if (TypeOf(actor).WorksAt(_world.Tick, id)) AdvanceConstruction(actor, foundation, conditions);
         }
         foreach (var id in _idleBuilders)
         {
@@ -270,7 +270,7 @@ internal sealed partial class ConstructionSystem
             {
                 if (type.Flight is not null || type.DroneEscort?.Role == DroneEscortRole.Engineering)
                     _world.IssueOrder(id, new(UnitActionKind.Build, default, foundation.Get<EntityIdentity>().Id), queued: false);
-                else if (type.WorksAt(_world.Tick, id)) AdvanceConstruction(foundation, _world.ReadConditions(actor));
+                else if (type.WorksAt(_world.Tick, id)) AdvanceConstruction(actor, foundation, _world.ReadConditions(actor));
                 continue;
             }
             if (!type.Movable || (_world.Tick + id.Value) % 8 != 0) continue;
@@ -398,7 +398,7 @@ internal sealed partial class ConstructionSystem
         return true;
     }
 
-    private void AdvanceConstruction(Entity actor, GameplayConditions conditions)
+    private void AdvanceConstruction(Entity builder, Entity actor, GameplayConditions conditions)
     {
         var type = TypeOf(actor);
         ref var health = ref actor.Get<HealthState>().Current;
@@ -408,6 +408,7 @@ internal sealed partial class ConstructionSystem
         health = step.Health;
         if (!step.Complete) return;
         _world.CompleteFoundation(actor, _clearFoundation);
+        ExperienceState.CompleteWork(builder, AbilityKind.Build);
         _foundationCount--;
         var identity = actor.Get<EntityIdentity>();
         _world.Emit(new(_world.Tick, WorldEventKind.ConstructionCompleted, identity.Id, actor.Get<SpatialState>().Position, identity.Type, Owner: actor.Get<OwnershipState>().Owner));

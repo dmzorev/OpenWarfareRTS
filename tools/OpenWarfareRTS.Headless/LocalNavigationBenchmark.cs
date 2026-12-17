@@ -104,6 +104,18 @@ internal static partial class LocalNavigationBenchmark
             foreach (var name in ReliefCases) RunCase(name, ticks, workers, reverseJobs, forecastMinGroup, null);
             return;
         }
+        if (!admission && LayoutModes.ContainsKey(selected))
+        {
+            foreach (var layout in SupplyLayout.Cases(selected))
+                RunCase(layout.Name, ticks ?? 7200, workers, reverseJobs, forecastMinGroup, null, layout: layout);
+            return;
+        }
+        if (selected == "supply-shifts" && !admission)
+        {
+            foreach (var name in DetourShifts.Keys)
+                RunCase(name, ticks, workers, reverseJobs, forecastMinGroup, null);
+            return;
+        }
         if (selected == "map-bridges" && !admission)
         {
             foreach (var name in MapBridgeCases) RunCase("map-" + name, ticks, workers, reverseJobs, forecastMinGroup, null);
@@ -116,10 +128,12 @@ internal static partial class LocalNavigationBenchmark
     }
 
     private static void RunCase(string name, int? tickLimit, int workers, bool reverseJobs, int forecastMinGroup, int? requestedBatch,
-        RecoveryMode mode = RecoveryMode.Automatic, SideTraffic? side = null, Interruption? probe = null, TrafficTrial? trial = null, WaveTrial? waves = null, TrafficPattern? pattern = null)
+        RecoveryMode mode = RecoveryMode.Automatic, SideTraffic? side = null, Interruption? probe = null, TrafficTrial? trial = null, WaveTrial? waves = null, TrafficPattern? pattern = null,
+        SupplyLayout? layout = null)
     {
         bool mapBridge = name.StartsWith("map-", StringComparison.Ordinal) && MapBridgeCases.Contains(name[4..]);
-        var scenario = pattern?.Scenario(workers, reverseJobs) ?? Create(mapBridge ? name[4..] : name, workers, reverseJobs, mapBridge);
+        var scenario = layout is not null ? Supply("supply-detour", workers, reverseJobs, layout.Shift, layout)
+            : pattern?.Scenario(workers, reverseJobs) ?? Create(mapBridge ? name[4..] : name, workers, reverseJobs, mapBridge);
         using var world = scenario.World;
         var passage = scenario.Passage;
         if (scenario.Bridge != default)
@@ -167,6 +181,8 @@ internal static partial class LocalNavigationBenchmark
 
         bool stone = StoneCases.ContainsKey(name);
         var movement = world.NavigationMovementDiagnostics;
+        var yards = layout is null ? null : legs.Select(l => new YardProgress(l.Leg, poseIndices, world.NavigationGrid!.CellSize)).ToArray();
+        if (layout is not null) movement.TurnClearing = LayoutModes[layout.Mode];
         if (stone) movement.Recovery = mode is RecoveryMode.Automatic or RecoveryMode.ImmediateExchange ? mode : RecoveryMode.Normal;
         var zone = stone && side is null ? new ArrivalZone(scenario.Legs[0].Goal, world.NavigationGrid!.CellSize, poses.Length) : null;
         if (zone is not null) movement.LocalSearchDiagnostics.MeasureSearch = true;
@@ -269,13 +285,13 @@ internal static partial class LocalNavigationBenchmark
             }
             chain?.Issue(world);
             traffic?.Issue(world, scenario.Types, poses, ticks);
-            long bytes = zone is null ? 0 : GC.GetAllocatedBytesForCurrentThread();
+            long bytes = zone is null && supply is null ? 0 : GC.GetAllocatedBytesForCurrentThread();
             long before = Stopwatch.GetTimestamp();
             world.Step(commands);
             durations[tick - 1] = Stopwatch.GetTimestamp() - before;
+            if (zone is not null || supply is not null) allocated += GC.GetAllocatedBytesForCurrentThread() - bytes;
             if (zone is not null)
             {
-                allocated += GC.GetAllocatedBytesForCurrentThread() - bytes;
                 searchNodes += movement.LocalSearchDiagnostics.ExpandedNodes;
                 if (tick == 1)
                 {
@@ -343,6 +359,8 @@ internal static partial class LocalNavigationBenchmark
             if (ShareCellWhileMoving(world.NavigationGrid!, poses, movingTypesByCell)) sharedCellTicks++;
             foreach (var leg in legs)
                 if (tick >= leg.Leg.Tick && tick <= leg.Leg.Until) leg.Read(world, poses, scenario.Passage, tick);
+            if (yards is not null && tick <= StandardSupplyTicks)
+                foreach (var yard in yards) yard.Read(poses, tick);
             guards?.Read(poses);
             if (name == "base-hold" && tick <= 160 && guards!.Moved)
                 throw new InvalidOperationException($"HoldPosition guard moved at tick {tick}.");
@@ -364,9 +382,9 @@ internal static partial class LocalNavigationBenchmark
             ["p95"] = Milliseconds(Percentile(ordered, 95)),
             ["max"] = Milliseconds(ordered[^1])
         };
+        if (zone is not null || supply is not null) times["total"] = Milliseconds(durations.Sum());
         if (zone is not null)
         {
-            times["total"] = Milliseconds(durations.Sum());
             times["initialRoutes"] = initialRoutes;
             times["laterRoutes"] = laterRoutes;
             times["localSearch"] = Milliseconds(movement.LocalSearchDiagnostics.SearchTicks);
@@ -401,7 +419,7 @@ internal static partial class LocalNavigationBenchmark
                 SearchNodes = searchNodes, Zone = zone?.Result()
             } : null, firstPlan?.Result(), retry),
             Guards = guards?.Result(world.NavigationGrid.CellSize),
-            Supply = supply?.Result(poses, ticks, world.TickRate),
+            Supply = supply?.Result(poses, ticks, world.TickRate, world),
             Forecast = forecast?.Result(),
             PassageAdmission = gate is null ? null : new { BatchSize = passageBatch, WaitTicks = admissionWaits, ExitWaitTicks = exitWaits, DirectionChanges = turns },
             LateWave = lateWave?.Result(ticks, gate is not null),
@@ -422,7 +440,14 @@ internal static partial class LocalNavigationBenchmark
             AllocatedStepBytesOnThread = allocated, StepMilliseconds = times,
             world.Report().StateHash
         };
-        Console.WriteLine($"OPENRTS_NAVIGATION_LOCAL {JsonSerializer.Serialize(result, Json)}");
+        if (layout is not null)
+        {
+            var row = JsonSerializer.SerializeToNode(result, Json)!.AsObject();
+            row["layout"] = JsonSerializer.SerializeToNode(layout, Json);
+            row["yards"] = JsonSerializer.SerializeToNode(yards!.Select(y => y.Result()), Json);
+            Console.WriteLine($"OPENRTS_NAVIGATION_LOCAL {row.ToJsonString()}");
+        }
+        else Console.WriteLine($"OPENRTS_NAVIGATION_LOCAL {JsonSerializer.Serialize(result, Json)}");
     }
 
     private static double Milliseconds(long duration) => duration * 1000.0 / Stopwatch.Frequency;
@@ -561,8 +586,8 @@ internal static partial class LocalNavigationBenchmark
     // The centerline identifies the chosen passage even when the unit later turns back.
     private static bool TryCross(EntityPose pose, Passage passage, out bool eastbound, out bool main)
     {
-        var from = pose.Previous;
-        var to = pose.Current;
+        var from = passage.Project(pose.Previous);
+        var to = passage.Project(pose.Current);
         eastbound = to.X >= passage.X;
         main = false;
         if ((from.X >= passage.X) == eastbound) return false;
@@ -585,22 +610,23 @@ internal static partial class LocalNavigationBenchmark
 
         public void Start(EntityPose[] poses, Passage passage)
         {
-            bool eastbound = Leg.Goal.X >= passage.X;
-            _alreadyOnDestinationSide = _indices.Count(index => (poses[index].Current.X >= passage.X) == eastbound);
+            bool eastbound = passage.Project(Leg.Goal).X >= passage.X;
+            _alreadyOnDestinationSide = _indices.Count(index => (passage.Project(poses[index].Current).X >= passage.X) == eastbound);
         }
 
         public void Read(SimulationWorld world, EntityPose[] poses, Passage passage, int tick)
         {
-            bool eastbound = Leg.Goal.X >= passage.X;
+            bool eastbound = passage.Project(Leg.Goal).X >= passage.X;
             int entry = eastbound ? passage.Left : passage.Right;
             int exit = eastbound ? passage.Right : passage.Left;
             int elapsed = tick - Leg.Tick + 1;
             for (int i = 0; i < _indices.Length; i++)
             {
                 var pose = poses[_indices[i]];
-                bool arrived = (pose.Current.X >= passage.X) == eastbound &&
+                int previous = passage.Project(pose.Previous).X, current = passage.Project(pose.Current).X;
+                bool arrived = (current >= passage.X) == eastbound &&
                     world.TryReadNavigationProgress(pose.Id, out var position, out var target, out bool moving) &&
-                    position == target && !moving && (target.X >= passage.X) == eastbound;
+                    position == target && !moving && (passage.Project(target).X >= passage.X) == eastbound;
                 if (pose.Previous != pose.Current)
                 {
                     if (_firstStep[i] == 0) _firstStep[i] = elapsed;
@@ -611,8 +637,8 @@ internal static partial class LocalNavigationBenchmark
                     if (_firstCrossing[i] == 0) _firstCrossing[i] = elapsed;
                     _passages[i] |= main ? Main : Detour;
                 }
-                if ((pose.Previous.X >= entry) != eastbound && (pose.Current.X >= entry) == eastbound) _passages[i] |= Entered;
-                if ((_passages[i] & Exited) == 0 && (pose.Previous.X >= exit) != eastbound && (pose.Current.X >= exit) == eastbound)
+                if ((previous >= entry) != eastbound && (current >= entry) == eastbound) _passages[i] |= Entered;
+                if ((_passages[i] & Exited) == 0 && (previous >= exit) != eastbound && (current >= exit) == eastbound)
                 {
                     _passages[i] |= Exited;
                     _firstExitTick ??= tick;

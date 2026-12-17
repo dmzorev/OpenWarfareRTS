@@ -9,4 +9,12 @@ classic-factory:
 classic-rifleman:
   Inherits: rifleman
   Health: { HP: 115 }
+  Veterancy:
+    Levels: { Veteran: 50, Elite: 150, Hero: 300 }
+  Experience@damage: { On: Damage, Every: 2 }
+  Experience@kill: { On: Kill, Amount: 30 }
+  Experience@grenade: { On: Ability, Ability: grenade, Amount: 5 }
+  DamageModifier@veteran: { RequiresCondition: [Veteran], Dealt: 110, Received: 95 }
+  DamageModifier@elite: { RequiresCondition: [Elite], UnlessCondition: [Hero], Dealt: 110, Received: 95 }
+  DamageModifier@hero: { RequiresCondition: [Hero], Dealt: 125, Received: 85 }
   Presentation: { Name: Гвардеец }

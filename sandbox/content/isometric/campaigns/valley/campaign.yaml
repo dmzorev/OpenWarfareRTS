@@ -1,0 +1,31 @@
+Campaign:
+  Title: campaign.valley
+  Description: campaign.valley-description
+  Variables:
+    difficulty:
+      Title: campaign.difficulty
+      Default: normal
+      Choices: { normal: campaign.normal, hard: campaign.hard }
+    support:
+      Title: campaign.support
+      Default: armor
+      Choices: { armor: campaign.armor, infantry: campaign.infantry }
+  Missions:
+    - Id: ford
+      Title: campaign.ford
+      Briefing: campaign.ford-briefing
+      Map: isometric/campaigns/valley/ford.yaml
+      Headquarters: tank
+      Scripts:
+        - { Path: isometric/campaigns/valley/armor.yaml, When: { support: armor } }
+        - { Path: isometric/campaigns/valley/infantry.yaml, When: { support: infantry } }
+        - { Path: isometric/campaigns/valley/reserves.yaml, When: { difficulty: hard } }
+    - Id: pass
+      Title: campaign.pass
+      Briefing: campaign.pass-briefing
+      Map: isometric/campaigns/valley/pass.yaml
+      Headquarters: tank
+      Scripts:
+        - { Path: isometric/campaigns/valley/armor.yaml, When: { support: armor } }
+        - { Path: isometric/campaigns/valley/infantry.yaml, When: { support: infantry } }
+        - { Path: isometric/campaigns/valley/reserves.yaml, When: { difficulty: hard } }

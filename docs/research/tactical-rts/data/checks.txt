@@ -1,0 +1,127 @@
+PASS Ammo: named pools and costs compile and reject invalid bindings
+PASS Ammo: shared ground ability and mount only pay for successful actions
+PASS Ammo: interrupting a paid burst cannot transfer its remaining shots to another order
+PASS Ammo: only the owner observes inventory and a live request
+PASS Ammo: field service can dispatch a truck or send a client to the depot and resume
+PASS Ammo: last paid burst survives a snapshot and supply waits for its last shot
+PASS Ammo: ReturnAndStay clears the route and leaves the rearmed aircraft parked
+7 OpenWarfare RTS checks passed; 0 failed.
+PASS Fog: downhill sight skips the ridge only for lower points and survives restore
+PASS Fog: terrain blocks cells and live models, and restored coverage preserves exploration
+PASS Fog: capture progress reaches visible neutral and enemy buildings without selection or hidden-state leaks
+PASS Fog: incremental coverage equals exact full reference including clipped cells
+PASS Fog: overlaps, owner changes, subcell movement, zero radius and bounds
+PASS Fog: content validation and gameplay fingerprint include vision
+PASS Fog: lifecycle, command snapshot, filtered frames and old leases
+PASS Fog: order guides break the chain at concealed targets and keep enemy queues private
+PASS Fog: targeting ignores hidden nearest and cancels a hidden windup
+PASS Fog: footprint visibility uses targetable sparse parts and wide arithmetic
+PASS Fog: worker parity, journal replay and event redaction
+PASS Fog: grouped unions and translated phase caches equal individual coverage
+PASS Fog: map modes preserve gameplay and visible mode skips all fields
+PASS Fog: retained cells expire without moving sources and fade in copied frames
+PASS Fog: retention refreshes on reentry, respects batch unions and hashes future expiration
+PASS Fog: event audience survives loss of vision and removal
+16 OpenWarfare RTS checks passed; 0 failed.
+PASS Force Fire: ground fire repeats through cooldown in every stance until Move replaces it
+PASS Force Fire: a selected ally takes damage and allied splash bystanders stay protected
+PASS Force Fire: hitscan ground fire damages an enemy crossing the firing line and keeps aiming at the point
+PASS Force Fire: tracks the moving enemy, then releases the queued order on target death
+PASS Force Fire: a ground target respects minimum range and fires after withdrawal
+PASS Force Fire: an in-flight shot retains its selected ally through Stop and snapshot restore
+PASS Force Fire: incompatible targets cannot replace the active movement and queue
+PASS Force Fire: losing a target in fog stops a stationary weapon without revealing the target
+8 OpenWarfare RTS checks passed; 0 failed.
+PASS Sensors: an occupied civilian building gives vision until unloading
+PASS Sensors: jammer protects its owner and stealth deploys again after movement
+PASS Sensors: building memory survives hidden destruction until the whole footprint is observed
+PASS Sensors: CaptureTarget approaches building memory and rebinds on inspection
+PASS Sensors: UseAbility approaches building memory and rebinds on inspection
+PASS Sensors: remembered neutral site supports garrisoning
+PASS Sensors: remembered neutral site supports harvesting
+PASS Sensors: AttackMove keeps firing on memory until inspection, then resumes
+PASS Sensors: explicit attacks and abilities can start after hidden destruction
+PASS Sensors: anonymous tracks require an explicit order, compatible layer and threshold
+PASS Sensors: radar rules determine automatic and direct fire after restoring a track
+PASS Sensors: classified ship, drone, helicopter and airplane stay anonymous
+PASS Sensors: sandbox howitzer stops on a classified enemy building and ignores closer anonymous marks
+PASS Sensors: AttackMove acquires identified radar targets and obeys stance changes
+PASS Sensors: satellite recon stacks per radar, reveals stealth and survives snapshots
+PASS Sensors: an HQ built by the crane reveals a distant radar contact until removal
+PASS Sensors: YAML compiles profiles and affects the gameplay fingerprint
+PASS Sensors: radar continuity preserves type, while live fields are sampled per frame
+PASS Sensors: terrain and timed concealment compose on a fully visible map
+PASS Sensors: named terrain conditions gate independent concealment and animation across movement and snapshots
+PASS Sensors: contact attack checks weapon threshold and fires without an entity lock
+PASS Sensors: losing a radar contact stops attack and a launched missile holds the measured destination
+22 OpenWarfare RTS checks passed; 0 failed.
+PASS Stances: the active handler owns stance transitions and releases its queue after restore
+PASS Stances: game-local policy and replaced order survive replay and do not leak across worlds
+PASS Stances: Defend acquires around the destination immediately and keeps an intercepted enemy only within 2R
+PASS Stances: Defend falls back to weapon range and can leave the queue at a safe boundary
+PASS Stances: Defend picks a compatible mount and runs a queued order immediately after interception
+PASS Stances: Defend following a hostile actor may choose a nearer enemy and resume after combat
+PASS Stances: switching to Maintain Formation releases the pursuit and restores the route
+PASS Stances: Move and Follow fire on the move only with an eligible mount and stance
+PASS Stances: Return Fire answers a recent attacker of the guarded ally but ignores bystanders
+PASS Stances: Return Fire answers while moving and preserves the destination
+PASS Stances: Return Fire memory survives snapshots and expires after ten seconds away
+PASS Stances: Defensive returns to its Idle anchor, Aggressive stays, and Maintain Formation never pursues
+PASS Stances: Attack-Move exempts unarmed facilities in Defensive and Maintain Formation, but direct Attack ignores Hold Fire
+PASS Stances: Defend with Hold Fire still autocasts repair on the ward, unlike Follow
+14 OpenWarfare RTS checks passed; 0 failed.
+PASS Transport: blocked unloading preserves cargo and a pinned frame until the exit opens
+PASS Transport: ten infantry board six then four using queued Enter
+PASS Transport: weighted slots, targeted unload, neutral ownership and static rally
+PASS Transport: firing ports filter mounts and sniper damage spills independently of hull damage
+4 OpenWarfare RTS checks passed; 0 failed.
+PASS Victory: simultaneous headquarters losses, journal, frames and restore
+PASS Victory: surrender, statistics, neutrality and rematch
+PASS Victory: teams, sparse players and elimination restore
+PASS Victory: requirement validation, multiple objectives and identity
+PASS Victory: custom condition, last phase, paused session and cancellation
+PASS Victory: surrender neutralizes transport and boarded passengers together
+PASS Victory: capture of the final headquarters changes sides in the same tick
+PASS Victory: surrender cancels production and queued orders before the next tick
+PASS Victory: an unfinished foundation cannot replace a completed headquarters
+PASS Victory: deploying and packing a headquarters preserves the role across replacement
+10 OpenWarfare RTS checks passed; 0 failed.
+PASS Weapons: uphill arc clears the slope at the muzzle
+PASS Weapons: hitscan scatter samples each ray and can miss the ordered target
+PASS Weapons: impact contact survives a lethal shot and follows viewer visibility
+PASS Weapons: destruction uses the strongest contribution in the lethal tick
+PASS Weapons: projectile impact captures the terrain at its actual contact
+PASS Weapons: per-shot outlets rotate within a burst and across reloads
+PASS Weapons: MinRange blocks targets inside the minimum and allows the exact boundary
+PASS Weapons: an attack order withdraws from MinRange and Hold Position cancels the withdrawal
+PASS Weapons: MinRange applies to manual ground-target abilities
+PASS Weapons: YAML armor defaults to full damage and explicit zero prevents attack
+PASS Weapons: Planar scatter and salvo fan keep their sampled destinations through snapshot and target removal
+PASS Weapons: Direct scatter and salvo fan keep their sampled destinations through snapshot and target removal
+PASS Weapons: Ballistic scatter and salvo fan keep their sampled destinations through snapshot and target removal
+PASS Weapons: direct guided missiles can combine vertical launch scatter and salvo fan
+PASS Weapons: Trajectory chooses direct or planar flight and supports legacy YAML
+PASS Weapons: long-range artillery acquires and hits at the configured range
+PASS Weapons: flight profiles have different apexes, hit targets and survive snapshot restore
+PASS Weapons: a curved shot can clear terrain or impact the wall during the same flight profile
+PASS Weapons: guided ballistic and cruise missiles follow a moving target, unguided rounds keep their point
+PASS Weapons: slow spatial projectiles advance within their budget and hit diagonal targets
+PASS Weapons: named YAML mounts validate references and canonical gameplay fingerprints
+PASS Weapons: factory repairs automatically beyond engineer range
+PASS Weapons: burst intervals and reload survive interruption without replenishing shots
+PASS Weapons: cannon is delayed and a moving target can dodge the fixed impact point
+PASS Weapons: fast cannon collision chooses the first intercepted body instead of the ordered target
+PASS Weapons: swept collision detects a crossing target and static edits stop a shot
+PASS Weapons: missile follows a maneuvering target and has a bounded travel budget
+PASS Weapons: launched shots survive their source and homing handles destroyed targets
+PASS Weapons: armor matrix and circular grenade splash affect eligible targets only
+PASS Weapons: repair rejects enemies/living, heals allies, clamps HP and completes
+PASS Weapons: simultaneous lethal damage cannot be undone by repair
+PASS Weapons: independent mounts fire while maneuvering and stationary mounts cancel windup
+PASS Weapons: splash friendly fire is explicit and does not allow hostile repair
+PASS Weapons: immobile units reject move/group/yield and attack without chasing
+PASS Weapons: pinned weapon/projectile frames survive packed removal and skip publication
+PASS Weapons: canonical battle matches workers and reversed navigation scheduling
+PASS Weapons: 10000 active shooters use spatial targets and measured combat ticks
+PASS Weapons: 10000 live projectiles retain bounded spatial collision work
+38 OpenWarfare RTS checks passed; 0 failed.

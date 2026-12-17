@@ -18,6 +18,9 @@ public sealed class MatchResults
     private uint _player;
     private int _rate;
 
+    /// <summary>Campaign hosts advance intermediate victories before Update. Keep failed loads retryable.</summary>
+    public LocalSaveControls? CampaignSaves { get; init; }
+
     public bool Modal => _dialog != null && _layer.Visible;
     private string T(string ru, string en) => _english ? en : ru;
 
@@ -89,11 +92,11 @@ public sealed class MatchResults
         panel.AddChild(box);
         var actions = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         actions.AddThemeConstantOverride("separation", 10);
-        void Button(string name, string text, Action? action = null)
+        void Button(string name, string text, Action? action = null, bool close = true)
         {
             var button = new Button { Name = name, Text = text, CustomMinimumSize = new(110, 38) };
             actions.AddChild(button);
-            button.Pressed += () => { Close(); action?.Invoke(); };
+            button.Pressed += () => { if (close) Close(); action?.Invoke(); };
         }
         void Text(Control parent, string text, int size = 16, bool accent = false)
         {
@@ -119,11 +122,14 @@ public sealed class MatchResults
             var title = result.IsDraw ? T("Ничья", "Draw") :
                 (me.PlayerId == 0 ? T("Победитель", "Winner") : result.Won(_player, me.Team)
                     ? T("Победа", "Victory") : T("Поражение", "Defeat")) + "  ·  " + winner;
+            bool completed = CampaignSaves != null && result.Won(_player, me.Team);
+            if (completed) title = T("Кампания завершена", "Campaign complete");
             Text(box, title, 26, true);
             long seconds = result.Tick / _rate;
             string reason = result.Reason switch
             {
                 "surrender" => T("Сдача", "Surrender"),
+                "last-headquarters" when CampaignSaves != null => T("Цель уничтожена", "Objective destroyed"),
                 "last-headquarters" => T("Потеря штаба", "Headquarters lost"),
                 _ => _formatReason?.Invoke(result.Reason) ?? result.Reason
             };
@@ -147,9 +153,21 @@ public sealed class MatchResults
                         result.IsDraw ? "—" : result.Won(row.PlayerId, row.Team) ? T("Победа", "Won") : T("Поражение", "Lost"));
                 }
             }
-            if (_rematch != null) Button("Rematch", _network ? T("Реванш в лобби", "Rematch lobby") : T("Реванш", "Rematch"), _rematch);
-            if (_watch != null) Button("WatchJournal", T("Повтор", "Replay"), _watch);
-            Button("ReviewMap", T("Карта", "Map"));
+            if (CampaignSaves is { } saves)
+            {
+                if (!completed)
+                {
+                    if (_rematch != null) Button("RestartMission", T("Заново", "Restart"), _rematch);
+                    Button("LoadMission", T("Загрузить", "Load save"), () => saves.Load(), close: false);
+                    Button("LoadMissionAuto", T("Автосохранение", "Load autosave"), () => saves.Load(true), close: false);
+                }
+            }
+            else
+            {
+                if (_rematch != null) Button("Rematch", _network ? T("Реванш в лобби", "Rematch lobby") : T("Реванш", "Rematch"), _rematch);
+                if (_watch != null) Button("WatchJournal", T("Повтор", "Replay"), _watch);
+                Button("ReviewMap", T("Карта", "Map"));
+            }
             if (_exit != null) Button("ReturnToMenu", T("В меню", "Menu"), _exit);
         }
         box.AddChild(actions);

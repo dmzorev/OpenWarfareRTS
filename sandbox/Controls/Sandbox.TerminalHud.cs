@@ -16,6 +16,7 @@ public partial class Sandbox
     private Label? _terminalBuildTitle => _hud?.BuildTitle;
     private readonly MatchText _matchText = new();
     private MatchMenu? _menu;
+    private string? _missionHint;
     private MatchChatOverlay? _matchChat;
     private MapPingOverlay? _mapPings;
     private MatchEventLog? _eventLog;
@@ -117,6 +118,18 @@ public partial class Sandbox
             () => _session?.Local is { IsFinished: false } ? _saves : null);
         _rtsPanels.Add(_menu.Root);
         var menu = _menu.Menu;
+        if (_campaign is { } run)
+        {
+            var briefing = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+            _matchText.Bind(() =>
+            {
+                string title = Loc.Text(run.Mission.Title);
+                briefing.Text = title + "\n" + Loc.Text(run.Mission.Briefing);
+                _missionHint = Loc.Format("campaign.objective", title);
+            });
+            menu.AddChild(briefing);
+            menu.MoveChild(briefing, 0);
+        }
         menu.AddChild(_matchText.Button("menu.developer-console", "@key(diagnostics)", () => { ToggleMatchMenu(); _diagnostics!.Visible = !_diagnostics.Visible; }));
         if (_networkMode == 0 && _session?.Replay is null) menu.AddChild(_matchText.Button("menu.restart-match", "menu.reset-current-match", () => { ToggleMatchMenu(); StartSession(); }));
         if (_recordPlaytest) menu.AddChild(_matchText.Button("menu.save-replay-and-quit", "menu.record-completed-ticks", () =>
@@ -210,7 +223,8 @@ public partial class Sandbox
             }
         _hud.Notice.Text = _paused ? Loc.Text("network.paused") : _notice.Length > 0 ? NoticeText()
             : _sitePlacement is not null || _placing ? Loc.Text("menu.choose-site-to-rotate-esc-to")
-            : HasTargetingMode() && !_pointerDown ? Loc.Text("menu.select-target-esc-to-cancel") : _opponent is not null ? Loc.Text("menu.opponent-ai") : "";
+            : HasTargetingMode() && !_pointerDown ? Loc.Text("menu.select-target-esc-to-cancel")
+            : _missionHint ?? (_opponent is not null ? Loc.Text("menu.opponent-ai") : "");
         _hud.Notice.TooltipText = _hud.Notice.Text;
 
         var pose = Selected();
@@ -225,6 +239,14 @@ public partial class Sandbox
             if (_catalog.Units[selected.UnitType].Flight is not null)
                 text += $"\n{selected.Flight.Phase}";
             text += TerminalStyle.AmmoStatus(selected.Ammo);
+            if (_selection.Count == 1 && selected.Presentation.Owner == CommandOwner &&
+                _catalog.Units[selected.UnitType].Veterancy is { } veterancy)
+            {
+                var (rank, next) = veterancy.Progress(selected.Experience);
+                text += $"\n{Loc.Text("unit.xp")} {selected.Experience}";
+                if (next.HasValue) text += $"/{next.Value}";
+                if (rank != null) text += $" · {Loc.Text(rank)}";
+            }
         }
         _hud.ShowSelection(pose.HasValue, _selectedProject != default, text, pose?.Health ?? 0, max);
         UpdateHealthBars(alpha, Playfield());

@@ -218,6 +218,11 @@ def verify_local_matches(godot, headless):
         raise RuntimeError("Match setup UI failed:\n" + setup.stdout + setup.stderr)
     print("PASS match setup UI and selected map/mode/player count/start assignments", flush=True)
 
+    campaign = run([godot, "--headless", "--path", str(ROOT / "sandbox"), "--", "--verify-campaign"])
+    if "ERROR:" in campaign.stderr or "OPENRTS_CAMPAIGN_PASS:" not in campaign.stdout or "OPENRTS_CAMPAIGN_RECOVERY:" not in campaign.stdout:
+        raise RuntimeError("Campaign UI failed:\n" + campaign.stdout + campaign.stderr)
+    print("PASS campaign selection, restart, save recovery and victory transitions", flush=True)
+
     verify_local_mod(godot)
     for profile in ("infantry-skirmish", "mechanized-skirmish"):
         ai = run([godot, "--headless", "--path", str(ROOT / "sandbox"), "--", "--verify-ai-match", f"--ai-profile={profile}"])

@@ -133,6 +133,7 @@ public sealed partial class FrameExchange
                 Stance = mine ? p.Stance : default,
                 Order = mine ? p.Order with { Target = visible.Contains(p.Order.Target) || ownProjects.Contains(p.Order.Target) ? p.Order.Target : default } : default,
                 Guide = visibleGuide ? p.Guide : null,
+                Experience = mine ? p.Experience : 0,
                 Health = health ? p.Health : 0, Presentation = states ? p.Presentation : p.Presentation with { States = 0 },
                 Submergence = states ? p.Submergence : default,
                 TerrainStranded = states && p.TerrainStranded, Construction = states ? p.Construction : default,

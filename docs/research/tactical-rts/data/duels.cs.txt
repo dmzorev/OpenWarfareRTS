@@ -1,0 +1,56 @@
+using System.Diagnostics;
+using System.Text.Json;
+using OpenWarfareRTS.Core;
+using OpenWarfareRTS.Core.Combat;
+using OpenWarfareRTS.Core.Geometry;
+using OpenWarfareRTS.Core.Navigation;
+using OpenWarfareRTS.Core.Orders;
+using OpenWarfareRTS.Core.Visibility;
+
+// Одна дуэль на квадрат 8x8, расстояние до противника 2 клетки.
+foreach (int count in new[] { 128, 512, 2048, 10000 })
+foreach (bool occlude in new[] { false, true })
+{
+    const int cell = 1024;
+    int side = (int)Math.Ceiling(Math.Sqrt(count / 2)) * 8;
+    var grid = new NavigationGrid(side, side);
+    var gun = new WeaponDefinition(3*cell, 3*cell, 1, 5, windupTicks: 0);
+    using var world = SimulationWorld.CreateWithMechanics(new()
+        { FogMode = FogMode.Hidden, FogCellSize = cell, TerrainOccludesVision = occlude },
+        [new("gun", 10000, ["idle", "fire"], movable: false, visionRadius: 3*cell,
+            weapon: gun, body: BodyShape.Circle(128))],
+        side*cell, side*cell, navigationGrid: grid, initialCapacity: count,
+        players: [new(1, "Blue"), new(2, "Red")]);
+    for (int i = 0; i < count/2; i++)
+    {
+        int position = (i / (side/8)*8 + 4)*side + i % (side/8)*8 + 2;
+        world.AddInitialUnit(0, grid.Center(position), 1);
+        world.AddInitialUnit(0, grid.Center(position+2), 2);
+    }
+    var frames = new FrameExchange();
+    int shots = 0, samples = count == 10000 ? 10 : 40;
+    var step = new List<double>();
+    var publish = new List<double>();
+    var viewer = new List<double>();
+    for (int tick = -5; tick < samples; tick++)
+    {
+        long start = Stopwatch.GetTimestamp();
+        world.Step();
+        double elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        if (tick >= 0)
+            foreach (var e in world.Events) if (e.Kind == WorldEventKind.WeaponFired) shots++;
+        start = Stopwatch.GetTimestamp();
+        if (!frames.TryPublish(world)) throw new Exception("Publish");
+        double pub = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        start = Stopwatch.GetTimestamp();
+        using var lease = frames.AcquireLatest(1) ?? throw new Exception("Acquire");
+        double view = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        if (tick < 0) continue;
+        step.Add(elapsed);
+        publish.Add(pub);
+        viewer.Add(view);
+    }
+    if (shots == 0) throw new Exception("No shots");
+    Console.WriteLine(JsonSerializer.Serialize(new { count, occlude, samples, shots,
+        step, publish, viewer, world.Report().StateHash }));
+}

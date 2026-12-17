@@ -403,6 +403,7 @@ public sealed partial class SimulationWorld
                 _economy.Credit(owner, transfer);
                 truck.Cargo -= transfer;
                 if (truck.Cargo > 0) continue;
+                if (transfer > 0) ExperienceState.CompleteWork(actor, AbilityKind.Harvest);
                 SwitchSupplyLeg(ref truck);
             }
             else

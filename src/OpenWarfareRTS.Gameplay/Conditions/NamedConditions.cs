@@ -16,7 +16,7 @@ public sealed class ConditionRequirement
     }
 
     internal bool Allows(string[] active, bool submerged = false, bool activeSonar = false,
-        IOrbitalSystems? systems = null, long tick = 0, int lockLevel = 0)
+        IOrbitalSystems? systems = null, long tick = 0, int lockLevel = 0, VeterancyDefinition? ranks = null, int experience = 0)
     {
         foreach (string name in _required)
             if (!Has(name)) return false;
@@ -24,7 +24,7 @@ public sealed class ConditionRequirement
             if (Has(name)) return false;
         return true;
 
-        bool Has(string name) => systems?.HasCondition(name, tick) == true ||
+        bool Has(string name) => ranks?.HasCondition(name, experience) == true || systems?.HasCondition(name, tick) == true ||
             lockLevel >= 2 && name == "radar-2" || lockLevel >= 3 && name == "radar-3" || submerged && name == "submerged" ||
             activeSonar && name == "active-sonar" || Array.BinarySearch(active, name, StringComparer.Ordinal) >= 0;
     }
@@ -81,7 +81,8 @@ public sealed partial class SimulationWorld
     private bool AllowsCondition(Frent.Entity entity, ConditionRequirement? requirement, int lockLevel = 0) =>
         requirement is null || requirement.Allows(ReadNamedConditions(entity), IsSubmerged(entity),
             entity.Has<SubmergenceState>() && entity.Get<SubmergenceState>().ActiveSonar,
-            Systems(entity.Get<EntityIdentity>().Id), Tick, lockLevel);
+            Systems(entity.Get<EntityIdentity>().Id), Tick, lockLevel, TypeOf(entity).Veterancy,
+            TypeOf(entity).Veterancy == null ? 0 : entity.Get<ExperienceState>().Points);
 
     private string[] ReadNamedConditions(Frent.Entity entity)
     {

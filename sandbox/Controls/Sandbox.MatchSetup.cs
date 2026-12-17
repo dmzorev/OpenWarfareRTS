@@ -23,7 +23,9 @@ public partial class Sandbox
     private string? _aiProfileId;
     private bool _canHandOver;
     private BotStatus? _opponent;
-    private bool HasOpponent => _opponent is not null || _networkMode != 0;
+    private CampaignRun? _campaign;
+    private bool _changingMission;
+    private bool HasOpponent => _campaign != null || _opponent is not null || _networkMode != 0;
 
     private double _registryRetry;
     private void ListenForGameLists()
@@ -85,18 +87,30 @@ public partial class Sandbox
         {
             var maps = availableMaps.Select(item => (Loc.Text(item.Choice.Title), Loc.Text(item.Choice.Description), item.Compiled.Map)).ToArray();
             var modes = setChoices.Select((choice, i) => (Loc.Text(choice.Title), sets[i])).ToArray();
-            _matchSetup = new() { LocalRegistry = _lanRegistry, Lobby = _manifest.Settings.Lobby };
+            _matchSetup = new()
+            {
+                LocalRegistry = _lanRegistry, Lobby = _manifest.Settings.Lobby,
+                CampaignPaths = settings.Campaigns, LoadCampaign = path => Campaign.Load(_manifest.Files.Read(path)),
+                LoadMissionMap = LoadMissionMap
+            };
             AddChild(_matchSetup);
             _matchSetup.Build(TerminalTheme(), catalog.Locomotion!, maps, modes,
                 controls => AddSettingsControls(controls, RebuildMenu), LocalAiUnavailable, _manifest.Settings.Simulation.TickRate,
                 availableMaps.FindIndex(item => item.Choice.Path == settings.DefaultMap),
                 Array.FindIndex(setChoices, choice => choice.Path == settings.DefaultStartSet), _manifest.Settings.Simulation.SpeedPerTick, _fogHoldTicks, catalog.Summary.Fingerprint);
             _matchSetup.Launch += BeginMatchFromSetup;
+            _matchSetup.MissionRequested += BeginMission;
             _matchSetup.ReplayRequested += BeginReplay;
             _matchSetup.ConfigurationChanged += previous => _pendingLobbySettings = (_matchSetup.Options, previous);
             _matchSetup.CancelNetwork += () => { if (_session?.Network is not null || _session?.Replay is not null) MatchSetupFailed(new OperationCanceledException(Loc.Text("lobby.connection-canceled")), true); };
         }
         CreateMenu();
+        if (_campaign is { } mission)
+        {
+            _campaign = null; // Only a successful map selection may enter the mission.
+            _matchSetup!.OpenCampaign(mission, launch: true);
+            return;
+        }
         if (_afterMatch is { } next)
         {
             _afterMatch = null;
@@ -119,6 +133,53 @@ public partial class Sandbox
         else if (_verifyAiMatch) SelectAiVerificationMatch();
         else if (_verifySceneMapMenu) SelectSceneMapVerification();
         else if (_verifyMatchSetup) SelectVerificationMatch();
+    }
+
+    private GameMap? _previewSceneMap;
+
+    private CompiledMap LoadMissionMap(string path)
+    {
+        // Scene projections retain their bundle until launch. Drop a discarded preview.
+        if (_previewSceneMap != null) _sceneMaps.Remove(_previewSceneMap);
+        _previewSceneMap = null;
+        if (SceneMapBundle.IsPath(path))
+        {
+            var projection = LoadSceneProjection(path, _installedCatalog);
+            _previewSceneMap = projection.Map;
+            return projection;
+        }
+        var file = _manifest.Files.Read(path);
+        if (!path.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".yml", StringComparison.OrdinalIgnoreCase))
+            return MapCompiler.Load(file, _installedCatalog);
+        var source = MapSource.FromM1(file, _installedCatalog);
+        if (_manifest.ReadTerrainArtwork() is { } art)
+            source = TerrainDecoration.Apply(source, _installedCatalog, seed: 1,
+                artwork: TerrainArtwork.Load(art, _installedCatalog.Locomotion!));
+        return MapCompiler.Compile(source, _installedCatalog);
+    }
+
+    private void BeginMission(CampaignRun run, CompiledMap map)
+    {
+        if (_session != null) return;
+        try
+        {
+            _campaign = run;
+            _configuredOptions = null;
+            _networkMode = 0;
+            _fogViewer = 1;
+            var builder = GameBuilder.Standard(_game.Id).AddModule(new CampaignScenario());
+            _localMatch = run.Prepare(builder, _manifest, map);
+            _matchFogMode = _localMatch.Recipe.Fog;
+            _mapMatch = _localMatch.Placement;
+            _count = _mapMatch.UnitCount;
+            _matchSetup!.SetLaunching(true, Loc.Text("network.preparing-battlefield"));
+            StartSession();
+        }
+        catch (Exception error) when (error is ContentException or ArgumentException or IOException or InvalidDataException
+            or System.Text.Json.JsonException)
+        {
+            MatchSetupFailed(error, canRetry: true);
+        }
     }
 
     private void BeginMatchFromSetup()
@@ -261,7 +322,8 @@ public partial class Sandbox
         _networkInputs.Clear();
         _opponent = null;
         _localMatch = null;
-        bool verification = _verifyMatchSetup || _verifyNetwork || _verifyReplayPath is not null;
+        _campaign = null;
+        bool verification = _verifyCampaign || _verifyMatchSetup || _verifyNetwork || _verifyReplayPath is not null;
         if (verification || !canRetry) GD.PushError(error.ToString());
         if (verification) GetTree().Quit(1);
         else _matchSetup?.SetLaunching(!canRetry, Loc.Text("network.match-failed-to-start") + Loc.Text(error.Message));

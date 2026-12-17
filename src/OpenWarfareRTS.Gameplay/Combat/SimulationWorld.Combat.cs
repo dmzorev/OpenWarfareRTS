@@ -560,7 +560,17 @@ public sealed partial class SimulationWorld
                             if (intercept != 0 && !shotContact.HasValue && weapon.Bonuses.Count != 0)
                                 shotContact = new ContactKnowledge(MunitionContactBase + intercept, point, null, Tick, -1, ContactClass.Munition);
                             var modifiers = weapon.Bonuses.Count == 0 ? default : ModifiersFor(origin, weapon, ground ? -1 : target, shotContact);
+                            if (startsBurst && ability >= 0 && type.Veterancy != null)
+                                _combatExperience?.Add(new(entityIdentity.Id, ExperienceSource.Ability, 1, Ability: type.Abilities[ability].Id));
                             int damage = modifiers.Damage(weapon.Damage);
+                            int? passengerOverride = null;
+                            if (weapon.Effect == WeaponEffect.Damage && type.Definition.DamageModifiers.Length != 0)
+                            {
+                                int delta = DamagePercent(entity, received: false) - 100;
+                                damage = WeaponModifiers.Scale(damage, delta, 10_000_000);
+                                if (weapon.PassengerDamage > 0 && delta != 0)
+                                    passengerOverride = WeaponModifiers.Scale(weapon.PassengerDamage, delta, 10_000_000);
+                            }
                             int scatter = modifiers.Scatter(weapon.ScatterRadius);
                             state.BurstRemaining--;
                             state.ReadyTick = Tick + (state.BurstRemaining > 0 ? weapon.BurstIntervalTicks : modifiers.Reload(WeaponCooldown(entity, weapon)));
@@ -657,14 +667,15 @@ public sealed partial class SimulationWorld
                                     fired = fired with { Impact = CaptureImpact(impactPoint, hit, terrainHit) };
                                 EmitEvent(fired);
                                 Impact(weapon, entityOwnership.Owner, hit, impactPoint, entityIdentity.Id, muzzle,
-                                    forcedTarget: forceFire ? state.Target : default, damageOverride: damage);
+                                    forcedTarget: forceFire ? state.Target : default, damageOverride: damage, passengerOverride: passengerOverride);
                             }
                             else
                             {
                                 EmitEvent(fired);
                                 Launch(origin, radarAircraft >= 0 ? radarAircraft : target, mountIndex, weapon, muzzle, impactPoint,
                                     entityIdentity.Type, hover, departure, fan, _events[^1].Visibility?.Entities ?? 0, intercept,
-                                    forced: forceFire && !ground, damageOverride: damage == weapon.Damage ? null : damage);
+                                    forced: forceFire && !ground, damageOverride: damage == weapon.Damage ? null : damage,
+                                    passengerOverride: passengerOverride, gunner: stored && _combatExperience != null ? entityIdentity.Id : default);
                             }
                             if (weapon.ConsumesSource)
                             {
@@ -683,6 +694,7 @@ public sealed partial class SimulationWorld
             }
         }
         UpdateProjectiles();
+        SettleCombatExperience();
         if (_damage.Count == 0 && _healing.Count == 0) return;
         _affected.Clear(); _affected.AddRange(_damage.Keys);
         foreach (var id in _healing.Keys) if (!_damage.ContainsKey(id)) _affected.Add(id);
@@ -737,8 +749,9 @@ public sealed partial class SimulationWorld
         if (_dead.Count > 0 || _disabledTransports.Count > 0) RebuildMotionIndex();
     }
     private void Impact(WeaponDefinition weapon, uint owner, EntityId target, WorldPosition position, EntityId source, WorldPosition approach,
-        EntityId forcedTarget = default, int? damageOverride = null)
+        EntityId forcedTarget = default, int? damageOverride = null, int? passengerOverride = null, EntityId gunner = default)
     {
+        var shooter = gunner == default ? source : gunner;
         bool directBridge = IsBridge(target);
         if (weapon.SplashRadius == 0) { ApplyEffect(target); return; }
         if (directBridge) ApplyEffect(target);
@@ -771,9 +784,17 @@ public sealed partial class SimulationWorld
             int modifier = weapon.Modifier(_types[entityIdentity.Type].Armor);
             if (modifier == 0) return;
             long value = (long)(damageOverride ?? weapon.Damage) * modifier / 100;
+            if (!repair && _types[entityIdentity.Type].Definition.DamageModifiers.Length != 0)
+                value = value * DamagePercent(entity, received: true) / 100;
             if (value > 0)
             {
-                if (repair) _healing[id] = _healing.GetValueOrDefault(id) + value;
+                if (repair)
+                {
+                    long prior = _healing.GetValueOrDefault(id);
+                    if (_combatExperience != null && allied && owner != 0 && TryGetEntity(source, out var healer) && healer.Has<ExperienceState>())
+                        _combatExperience.Add(new(source, ExperienceSource.Healing, (int)Math.Min(int.MaxValue, value), id, prior));
+                    _healing[id] = prior + value;
+                }
                 else
                 {
                     var pending = _damage.GetValueOrDefault(id);
@@ -786,18 +807,26 @@ public sealed partial class SimulationWorld
                         var direction = new FacingDirection(Math.Sign(center.X - from.X), Math.Sign(center.Y - from.Y));
                         largest = new(value, weapon.Projectile, direct, direction, direct ? position : null);
                     }
+                    if (_combatExperience != null) CreditDamage(shooter, entity, owner, pending.Total, value);
                     _damage[id] = new(pending.Total + value, largest);
                     if (!allied && owner != 0 && entityOwnership.Owner != 0) _stances.RememberAttack(entity, source);
                 }
             }
-            if (weapon.PassengerDamage == 0 || _transport is null) return;
-            int remaining = weapon.PassengerDamage;
+            int remaining = passengerOverride ?? weapon.PassengerDamage;
+            if (remaining == 0 || _transport is null) return;
             foreach (var occupant in _transport.Passengers(entity))
             {
                 var pending = _damage.GetValueOrDefault(occupant);
                 int health = _entityHandles[_indices[occupant]].Get<HealthState>().Current;
                 int dealt = (int)Math.Min(remaining, Math.Max(0, health - pending.Total));
-                if (dealt > 0) _damage[occupant] = pending with { Total = pending.Total + dealt };
+                if (dealt > 0)
+                {
+                    var passenger = _entityHandles[_indices[occupant]];
+                    int taken = TypeOf(passenger).Definition.DamageModifiers.Length == 0 ? dealt :
+                        Math.Min(health - (int)pending.Total, (int)((long)dealt * DamagePercent(passenger, received: true) / 100));
+                    if (_combatExperience != null) CreditDamage(shooter, passenger, owner, pending.Total, taken);
+                    _damage[occupant] = pending with { Total = pending.Total + taken };
+                }
                 remaining -= dealt;
                 if (!weapon.PassengerDamageSpill || remaining == 0) break;
             }

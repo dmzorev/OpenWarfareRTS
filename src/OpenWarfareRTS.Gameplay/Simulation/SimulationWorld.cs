@@ -81,6 +81,9 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         _types = unitTypes.ToArray();
         if (_types.Length == 0 || _types.Any(t => t is null) || _types.Select(t => t.Id).Distinct(StringComparer.Ordinal).Count() != _types.Length)
             throw new ArgumentException("Unit definitions must be nonempty, nonnull and uniquely named.", nameof(unitTypes));
+        _passiveExperience = _types.Any(t => t.Veterancy?.Passive == true);
+        if (_types.Any(t => t.Veterancy?.Rules.Any(r => r.On is ExperienceSource.Damage or ExperienceSource.Kill or
+            ExperienceSource.Healing or ExperienceSource.Ability) == true)) _combatExperience = [];
         CompileEscortTypes();
         CompileSupplyDrops();
         _mechanics = mechanics;
@@ -246,6 +249,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         if (phaseStart != 0) NavigationPhaseTicks = Stopwatch.GetTimestamp() - phaseStart;
         UpdateFlights();
         AdvanceTransit();
+        AdvanceExperience();
         RunPhase(GameplayPhase.AfterMovement);
         SynchronizeVisibility(cancellationToken);
         ForgetHiddenTargets();
@@ -464,6 +468,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                         EscortDesignationWeapon(entity, requireDeployed: true) is not null,
                     EscortReturning = _escortSorties.Count != 0 && _escortSorties.TryGetValue(entityIdentity.Id, out var sortie) &&
                         sortie.Phase is SortiePhase.Returning or SortiePhase.Reloading,
+                    Experience = type.Veterancy == null ? 0 : entity.Get<ExperienceState>().Points,
                     Ammo = type.Ammo is null ? default : ReadAmmo(entity),
                     Flight = IsAircraft(entity) ? entity.Get<FlightState>().Snapshot(!docked && Airborne(entity)) : default };
             if (pendingGuides is not null && (entityOrders.PendingOrders is { Count: > 0 } ||
@@ -547,6 +552,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 WriteUpgrade(writer, entity);
                 _unitTraits?.WriteState(writer, entityIdentity.Id, entityIdentity.Type);
                 if (IsAircraft(entity)) entity.Get<FlightState>().Write(writer);
+                if (_types[entityIdentity.Type].Veterancy != null) entity.Get<ExperienceState>().Write(writer);
                 if (_types[entityIdentity.Type].Ammo is not null)
                 {
                     entity.Get<AmmoState>().Write(writer);
@@ -872,6 +878,7 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
                 foreach (ref var mount in state.Get<CombatState>().Weapons.AsSpan())
                     mount.Facing = mount.PreviousFacing = facing;
             }
+            if (type.Veterancy != null) state.Add(new ExperienceState(type.Veterancy));
             InitializeAmmo(state, type, id);
             InitializeFlight(state, type, id);
             if (type.Abilities.FirstOrDefault(ability => ability.Kind == AbilityKind.Submerge) is { } dive)

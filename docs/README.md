@@ -4,6 +4,7 @@
 
 - [Сборка, тесты и замеры](development.md)
 - [Создание и запуск карт](map-authoring.md)
+- [Ветеранство и модификаторы урона](veterancy.md) · [Состояния от местности](terrain-conditions.md) · [Бонусы оружия](weapon-bonuses.md)
 - [Игровые полигоны и управление](sandbox.md)
 - [Сеть и повторы](../src/OpenWarfareRTS.Network/README.md)
 - [Подготовка, происхождение и лицензии графики](assets/README.md) · [Генератор переходов рельефа](../tools/prepare_terrain_transitions.md)

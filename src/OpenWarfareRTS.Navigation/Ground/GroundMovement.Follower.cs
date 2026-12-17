@@ -29,6 +29,8 @@ public sealed partial class GroundMovement
                 _state._bulkAllowed = false;
                 if (markedPassage is not null) PreparePassage(markedPassage);
             }
+            _state._scheduled.Clear();
+            if (markedPassage is null) PrepareRegularRoutes(token);
             if (_navigation.UsesWeightedRoutes) PrepareWeightedRoutes(_navigation, token);
             else { PrepareGroupRoutes(token); PreparePointRoutes(token); }
             if (_lower is { } lower)
@@ -36,6 +38,8 @@ public sealed partial class GroundMovement
                 lower.ResetGroupMetrics();
                 PrepareWeightedRoutes(lower, token);
             }
+            PrepareExits(token);
+            ReserveRightOfWay();
             if (useBridges) PrepareBridgePassages(token);
             var reservation = _state.Reservation;
             if (reservation is not null)
@@ -64,6 +68,13 @@ public sealed partial class GroundMovement
                 if (!entityMotion.Moving || _state._handled[index])
                 {
                     if (maneuver.Active) entityMotion.Maneuver = default;
+                    continue;
+                }
+                if (_state._scheduled.Count > 0 && _state._trafficHold[index])
+                {
+                    entityMotion.Maneuver = default;
+                    _state.RegularTrafficHolds++;
+                    _state.NavigationWaitingCount++;
                     continue;
                 }
                 var grid = RoutePlanner(entity).Grid;
@@ -139,13 +150,24 @@ public sealed partial class GroundMovement
                 {
                     if (entitySpatial.Position == entityMotion.Target) { entityMotion.Moving = false; entityNavigation.WaitTicks = 0; continue; }
                     bool detouring = alley is { Phase: AlleyRecovery.Stage.Detour } && InAlleyCohort(entity, alley);
-                    if (!(detouring ? TryAlleyDetour(index, alley!, out waypoint) : TryWaypoint(index, out waypoint)))
+                    WorldPosition via = default;
+                    bool bypass = !detouring && _state._exitCount > 0 && reservation is null && entityNavigation.GroupMember &&
+                        !type.Aircraft && !drive.HasValue && entityNavigation.PathCursor == entityNavigation.PathLength &&
+                        entityNavigation.Route is { Crossings: null } &&
+                        TryDepotBypass(index, entitySpatial.Position, entityMotion.Target, out via);
+                    if (!(detouring ? TryAlleyDetour(index, alley!, out waypoint) : TryWaypoint(index, out waypoint, bypass)))
                     {
                         _state.ObserveLocalNavigation?.Invoke(new(LocalNavigationEventKind.WaypointWait, entityIdentity.Id));
                         _state.NavigationWaitingCount++;
                         continue;
                     }
-                    if (entityNavigation.PathCursor < entityNavigation.PathLength) waypoint = Path(index)[entityNavigation.PathCursor];
+                    if (bypass)
+                    {
+                        waypoint = via;
+                        entityNavigation.Route!.HasWaypoint = false;
+                        _state.DepotBypassSteps++;
+                    }
+                    else if (entityNavigation.PathCursor < entityNavigation.PathLength) waypoint = Path(index)[entityNavigation.PathCursor];
                 }
                 if (passageGate is { ClearsApproaches: true } && entityNavigation.YieldFor.Value == 0 &&
                     !type.Aircraft && type.Body.Kind != BodyKind.None &&
@@ -252,6 +274,15 @@ public sealed partial class GroundMovement
                     _state.NavigationWaitingCount++;
                     continue;
                 }
+                if (_state._exitCount > 0 && reservation is null && !type.Aircraft && !drive.HasValue && type.Body.Kind != BodyKind.None &&
+                    entityNavigation.YieldFor == default && (_state._sharedLine[index] || entityNavigation.GroupMember) &&
+                    HoldForExit(index, entitySpatial.Position, ref next, entityMotion.Target, type.Body))
+                {
+                    _state.ExitHolds++;
+                    entityMotion.MovementRemainder = remainder;
+                    _state.NavigationWaitingCount++;
+                    continue;
+                }
                 int entry = 0, mouthEntry = 0;
                 bool held = false;
                 if (passageGate is not null && !type.Aircraft && type.Body.Kind != BodyKind.None)
@@ -309,6 +340,22 @@ public sealed partial class GroundMovement
                     entry = mouthEntry = 0;
                     clear = true;
                 }
+                if (!clear && terrain && passageGate is null && !drive.HasValue && !bridgeStep &&
+                    (_state._scheduled.Count > 0 && _state._sharedLine[index] ||
+                        _state._exitCount > 0 && !type.Aircraft && entityNavigation.GroupMember && NearPassage(index, entitySpatial.Position)) &&
+                    (entityNavigation.WaitTicks >= ProgressWindowTicks ||
+                        reservation is null && entityNavigation.GroupMember && entityNavigation.WaitTicks >= ProgressWindowTicks / 4 &&
+                        AtCrowdedEntrance(index, entitySpatial.Position)) && entityNavigation.YieldFor == default &&
+                    _indices.TryGetValue(blockedBy, out int stopped) && _state._rules.SameOwner(entity, _entityHandles[stopped]) &&
+                    TryLeaveQueue(index, body, next, out var aside))
+                {
+                    if (entityNavigation.WaitTicks < ProgressWindowTicks) _state.EarlyTurnSteps++;
+                    _state.RegularQueueExits++;
+                    next = aside;
+                    entityNavigation.PathCursor = entityNavigation.PathLength = 0;
+                    if (entityNavigation.Route is { } resumedRoute) resumedRoute.HasWaypoint = false;
+                    clear = true;
+                }
                 if (clear)
                 {
                     if (entry != 0) passageGate!.Entered(entityIdentity.Id);
@@ -360,6 +407,15 @@ public sealed partial class GroundMovement
                     if (entityMotion.Maneuver.Active) { _state.NavigationWaitingCount++; continue; }
                 }
                 entityNavigation.WaitTicks = Math.Min(1024, entityNavigation.WaitTicks + 1);
+                // Keep a short queue on its route while the outlet drains. A sidestep is still available after one window.
+                if (_state._exitCount > 0 && terrain && blocker >= 0 && !drive.HasValue && !type.Aircraft &&
+                    entityNavigation.YieldFor == default && entityNavigation.WaitTicks <= 2 * ProgressWindowTicks &&
+                    (_state._sharedLine[index] || entityNavigation.GroupMember) && NearPassage(index, entitySpatial.Position) &&
+                    _state._rules.SameOwner(entity, _entityHandles[blocker]))
+                {
+                    _state.NavigationWaitingCount++;
+                    continue;
+                }
                 if (entityNavigation.YieldFor.Value == 0 && entityNavigation.WaitTicks >= 4 && entityNavigation.PathCursor == entityNavigation.PathLength &&
                     entityNavigation.Route is { } blockedRoute)
                 {
@@ -495,16 +551,25 @@ public sealed partial class GroundMovement
             }
         }
 
-        private bool TryWaypoint(int index, out WorldPosition waypoint)
+        private bool TryWaypoint(int index, out WorldPosition waypoint, bool bypass = false)
         {
             var entity = _entityHandles[index];
             ref var entitySpatial = ref entity.Get<SpatialState>();
             ref var entityNavigation = ref entity.Get<NavigationAgentState>(); var grid = RoutePlanner(entity).Grid;
             waypoint = default;
             if (entityNavigation.Route is not { } route || route.Revision != grid.Revision) return false;
+            // While bypassing, only verify that the convoy can still rejoin the current route.
+            if (bypass && !route.HasWaypoint && route.Cursor < route.Points.Length &&
+                ClearTerrain(index, entitySpatial.Position, route.Points[route.Cursor]))
+            {
+                waypoint = route.Points[route.Cursor];
+                return true;
+            }
             if (route.HasWaypoint && entitySpatial.Position != route.Waypoint) { waypoint = route.Waypoint; return true; }
             if (route.HasWaypoint) route.Cursor++;
             int last = route.Points.Length - 1;
+            if (_state._scheduled.Count > 0 && _state._sharedLine[index] && route.Crossings is null)
+                last = Math.Min(last, route.Cursor + 5);
             if (route.Crossings is { Length: > 0 } crossings)
             {
                 int next = Array.BinarySearch(crossings, route.Cursor);

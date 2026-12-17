@@ -1,0 +1,2 @@
+enemy-reserves:
+  Reinforcements: { Tick: 100, Player: 2, From: tank, Unit: tank }

@@ -13,8 +13,8 @@ public sealed partial class MatchSetupPreview : Control
         _texture = TerminalMinimap.CreateTerrainTexture(map.Grid, terrain);
         var worldSize = new Vector2(map.Grid.Width, map.Grid.Height) * map.Grid.CellSize;
         Vector2 Normalize(OpenWarfareRTS.Core.WorldPosition p) => new Vector2(p.X, p.Y) / worldSize;
-        _assigned = new int[map.Slots.Count];
-        _points = map.Slots.Select(slot => Normalize(map.StartPosition(slot))).ToArray();
+        _points = map.IsSkirmish ? map.Slots.Select(slot => Normalize(map.StartPosition(slot))).ToArray() : [];
+        _assigned = new int[_points.Length];
         _objects = map.ObjectPositions.Select(Normalize).ToArray();
         QueueRedraw();
     }

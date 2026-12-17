@@ -106,6 +106,7 @@ public partial class Sandbox : Node3D
                 if (arg.StartsWith("--replay-start-set=", StringComparison.Ordinal)) { _replaySetPath = arg[19..]; continue; }
                 if (arg == "--record-playtest") { _recordPlaytest = true; continue; }
                 if (arg == "--managed-playtest") continue;
+                if (arg == "--verify-campaign") { _verifyCampaign = true; continue; }
                 if (arg == "--verify-menu") { _verifyMenu = true; continue; }
                 if (arg.StartsWith("--menu-captures=", StringComparison.Ordinal)) { _menuCaptures = arg[16..]; continue; }
                 if (arg == "--network-net3") { _networkVerifyNet3 = true; continue; }
@@ -270,6 +271,7 @@ public partial class Sandbox : Node3D
             if (showSetup)
             {
                 OpenMatchSetup(_catalog);
+                if (_verifyCampaign) _ = VerifyCampaignFlow();
                 return;
             }
             if (_skirmish || mapPath is not null)
@@ -320,7 +322,7 @@ public partial class Sandbox : Node3D
         catch (Exception error)
         {
             GD.PushError(error.ToString());
-            if (_managedPlaytest || checkBundles || _verifyMenu || _verifyNetwork || _verifyReplayPath is not null || verify || verifyDrive || _verifySimulation || _verifyControls || _verifySkirmish || _verifyActions || _verifyMatchSetup || _verifyRamps || _verifyBridges || _verifyUnderpass) GetTree().Quit(1);
+            if (_verifyCampaign || _managedPlaytest || checkBundles || _verifyMenu || _verifyNetwork || _verifyReplayPath is not null || verify || verifyDrive || _verifySimulation || _verifyControls || _verifySkirmish || _verifyActions || _verifyMatchSetup || _verifyRamps || _verifyBridges || _verifyUnderpass) GetTree().Quit(1);
             else AddOverlay(Loc.Text("menu.content-loading-error") + error.Message);
         }
     }
@@ -506,7 +508,7 @@ public partial class Sandbox : Node3D
                 PlaybackSpeed: _verifySimulation ? 1 : _playbackSpeed, StartPaused: !_verifySimulation && (_paused || _matchSetup is not null)));
             if (!_verifySimulation)
                 _saves ??= new(this, () => _session?.Local, loaded => StartSession(restored: loaded), Loc.English,
-                    _verifyMenu ? "user://verify-saves" : "user://saves");
+                    _verifyCampaign ? "res://.godot/verify-campaign" : _verifyMenu ? "user://verify-saves" : "user://saves");
             _opponent = session.Bots.FirstOrDefault();
             _session = new SandboxSession(session);
             return;
@@ -589,8 +591,19 @@ public partial class Sandbox : Node3D
             if (_progress != null && _startedFromSetup && (_progress.Outcome == null || completed || _session.Replay != null))
             {
                 bool replay = _session.Replay != null;
+                if (_campaign != null && CampaignRun.Won(_progress) && _campaign.Next is { } next)
+                {
+                    if (!_changingMission)
+                    {
+                        _changingMission = true;
+                        // Release the frame and finish this scene callback before replacing the map.
+                        Callable.From(() => LocalSaveControls.ReloadScene(this, scene => scene._campaign = next)).CallDeferred();
+                    }
+                    return;
+                }
                 _results ??= new(this, replay ? null : Surrender, replay ? null : Rematch,
-                    replay ? null : WatchJournal, ReturnToMenu, _networkMode != 0, Loc.English);
+                    replay || _campaign != null ? null : WatchJournal, ReturnToMenu, _networkMode != 0, Loc.English)
+                    { CampaignSaves = _campaign == null ? null : _saves };
                 _results.Update(_progress, replay || _localPlayback ? 0 : _networkMode != 0 ? _networkPlayer : CommandOwner,
                     frame.TickRate, _matchMenu?.Visible != true, Loc.English);
             }
@@ -788,7 +801,7 @@ public partial class Sandbox : Node3D
             _session = null;
             bool verifyReconnect = _verifyNetwork && _networkVerifyReconnect && _networkVerifyRole == "join" && !_networkReconnectAttempted &&
                 _networkResume is not null && error is System.IO.IOException;
-            if (_managedPlaytest || (_verifyNetwork && !verifyReconnect) || _verifyReplayPath is not null || _verifySimulation || _verifyControls || _verifySkirmish || _verifyActions || _verifyMatchSetup || _verifyRamps || _verifyBridges || _verifyUnderpass) GetTree().Quit(1);
+            if (_verifyCampaign || _managedPlaytest || (_verifyNetwork && !verifyReconnect) || _verifyReplayPath is not null || _verifySimulation || _verifyControls || _verifySkirmish || _verifyActions || _verifyMatchSetup || _verifyRamps || _verifyBridges || _verifyUnderpass) GetTree().Quit(1);
             else if (replayFailed) ShowNetworkFailure(error.Message, Loc.Text("hud.replay-error"));
             else if (_networkMode != 0) ShowNetworkFailure(error.Message);
             else if (_label is not null)

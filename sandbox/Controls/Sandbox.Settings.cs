@@ -19,7 +19,7 @@ public partial class Sandbox
     private OptionButton? _fogStyleOption;
     private CheckButton? _fullscreenButton;
 
-    private bool IsSettingsCheck => _verifySkirmish || _verifyMatchSetup || _verifyMenu || _jammingScenario && _verifySimulation;
+    private bool IsSettingsCheck => _verifySkirmish || _verifyMatchSetup || _verifyMenu || _verifyCampaign || _jammingScenario && _verifySimulation;
 
     private void LoadTerminalSettings(bool loadView)
     {

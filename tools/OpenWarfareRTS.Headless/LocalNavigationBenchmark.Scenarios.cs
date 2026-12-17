@@ -7,11 +7,17 @@ internal static partial class LocalNavigationBenchmark
     [
         "mixed-terrain", "bridge-one-way", "bridge-head-on", "bridge-late-wave", "bridge-repeated-waves",
         "base-clear", "base-blocked", "base-bypass", "base-detour", "base-hold",
-        "supply-light", "supply-only", "supply-traffic", "supply-detour", "supply-wide",
+        "supply-light", "supply-only", "supply-traffic", "supply-detour", "supply-wide", "supply-three",
         "crossing-simultaneous", "crossing-staggered", "crossing-parallel",
         "merge-minority-alone", "merge-main-alone", "merge-competing",
         "exit-clear", "exit-spillback", "passing-no-bay", "passing-bay", "passing-bay-scripted"
     ];
+
+    private static readonly Dictionary<string, int> DetourShifts = new()
+    {
+        ["supply-detour-32"] = -32, ["supply-detour-16"] = -16, ["supply-detour"] = 0,
+        ["supply-detour+16"] = 16, ["supply-detour+32"] = 32
+    };
 
     private static readonly string[] ReliefCases =
         ["stone-3d", "stone-flat", "stone-no-drive", "river-3d", "river-flat", "river-no-drive",
@@ -21,7 +27,11 @@ internal static partial class LocalNavigationBenchmark
         ReliefNavigationScenario.StoneRuns.ToDictionary(run => run.Name);
 
     private sealed record Leg(string Name, EntityId[] Members, int Tick, WorldPosition Goal, int Until = int.MaxValue);
-    private sealed record Passage(int Left, int Right, int X, int MainMinY, int MainMaxY);
+    private sealed record Passage(int Left, int Right, int X, int MainMinY, int MainMaxY, int RotatedWidth = 0)
+    {
+        // Report all crossings in the original road coordinates, including the rotated fixture.
+        public WorldPosition Project(WorldPosition p) => RotatedWidth == 0 ? p : new(p.Y, RotatedWidth - p.X);
+    }
     private sealed record GuardLine(int Left, int Right, EntityId[] Members);
     private sealed record Logistics(EntityId Depot, EntityId[] Mines, EntityId[][] TrucksByMine);
     private sealed record Scenario(SimulationWorld World, UnitDefinition[] Types, int Ticks, Passage Passage,
@@ -36,13 +46,14 @@ internal static partial class LocalNavigationBenchmark
         "bridge-one-way" or "bridge-head-on" => Bridge(name == "bridge-head-on", workers, reverseJobs, mapBridge),
         "bridge-late-wave" or "bridge-repeated-waves" => LateBridgeWave(name == "bridge-repeated-waves", workers, reverseJobs, mapBridge),
         "base-clear" or "base-blocked" or "base-bypass" or "base-detour" or "base-hold" => Base(name, workers, reverseJobs),
-        "supply-light" or "supply-only" or "supply-traffic" or "supply-detour" or "supply-wide" => Supply(name, workers, reverseJobs),
+        _ when DetourShifts.TryGetValue(name, out var shift) => Supply("supply-detour", workers, reverseJobs, shift),
+        "supply-light" or "supply-only" or "supply-traffic" or "supply-wide" or "supply-three" => Supply(name, workers, reverseJobs),
         "crossing-simultaneous" or "crossing-staggered" => Crossing(name == "crossing-staggered", workers, reverseJobs),
         "crossing-parallel" => ParallelTraffic(workers, reverseJobs),
         "merge-minority-alone" or "merge-main-alone" or "merge-competing" => Merge(name, workers, reverseJobs),
         "exit-clear" or "exit-spillback" => Exit(name == "exit-spillback", workers, reverseJobs, mapBridge),
         "passing-no-bay" or "passing-bay" or "passing-bay-scripted" => Passing(name, workers, reverseJobs),
-        _ => throw new ArgumentException($"Unknown local navigation case '{name}'. Cases: {string.Join(", ", Cases)}, map-bridges, relief, stone-game, stone-sweep, stone-immediate, stone-retreat, stone-refill, stone-recovery, stone-chain, stone-local, stone-repeat, stone-row, stone-cancel, stone-resume, stone-waves, stone-window, stone-irregular, stone-reactive, stone-stress, stone-stress-reactive, stone-local-side, {string.Join(", ", ReliefCases)}.")
+        _ => throw new ArgumentException($"Unknown local navigation case '{name}'. Cases: {string.Join(", ", Cases)}, supply-shifts, {string.Join(", ", LayoutModes.Keys)}, map-bridges, relief, stone-game, stone-sweep, stone-immediate, stone-retreat, stone-refill, stone-recovery, stone-chain, stone-local, stone-repeat, stone-row, stone-cancel, stone-resume, stone-waves, stone-window, stone-irregular, stone-reactive, stone-stress, stone-stress-reactive, stone-local-side, {string.Join(", ", ReliefCases)}.")
     };
 
     private static Scenario Relief(string name, int workers, bool reverse, ReliefNavigationScenario.StoneRun? stone = null, int trafficSpeed = 0)
@@ -154,17 +165,22 @@ internal static partial class LocalNavigationBenchmark
         return new(world, types, 1280, alley, orders, [leg], new(alley.Left, alley.Right, guards), Bypass: bypass);
     }
 
-    private static Scenario Supply(string name, int workers, bool reverseJobs)
+    private static Scenario Supply(string name, int workers, bool reverseJobs, int shift = 0, SupplyLayout? layout = null)
     {
         const int cellSize = 1536;
         int mainStart = name == "supply-wide" ? 16 : 19;
         int mainEnd = name == "supply-wide" ? 23 : 20;
-        var grid = Barrier(64, 42, cellSize, 23, 37, mainStart, mainEnd, (30, 34), name == "supply-detour");
+        var road = layout?.Road ?? new Road("lower");
+        var grid = Barrier(64, 42, cellSize, 23, road.End, mainStart, mainEnd, (road.Low, road.High),
+            name == "supply-detour" && !road.MainOpen, road.Rotate);
+        WorldPosition Site(int x, int y) => road.Rotate ? new((42 - y) * cellSize, x * cellSize) : new(x * cellSize, y * cellSize);
+        WorldPosition Cell(int x, int y) => road.Rotate ? Center(grid, 41 - y, x) : Center(grid, x, y);
+        var truckBody = road.Rotate ? BodyShape.Box(384, 320) : BodyShape.Box(320, 384);
         var dock = new FootprintDefinition(2, 2,
             [new(0, 0, new(false)), new(1, 0, new(false)), new(0, 1, new(false)), new(1, 1, new(false))], cellSize);
         UnitDefinition[] types =
         [
-            new("truck", 100, body: BodyShape.Box(320, 384), supply: new(SupplyRole.Truck, 24),
+            new("truck", 100, body: truckBody, supply: new(SupplyRole.Truck, 24),
                 abilities: [new("harvest", "", AutoCast: true, Kind: AbilityKind.Harvest)]),
             new("unit", 100),
             new("depot", 100, movable: false, footprint: dock, supply: new(SupplyRole.Depot)),
@@ -172,48 +188,52 @@ internal static partial class LocalNavigationBenchmark
                 supply: new(SupplyRole.Mine, 100000))
         ];
         var world = CreateWorld(grid, types, workers, reverseJobs);
-        var depot = world.AddInitialUnit(2, new(15 * cellSize, 20 * cellSize), 1);
+        var location = layout?.Depot ?? new GridCell(15, 20);
+        var depot = world.AddInitialUnit(2, Site(location.X, location.Y), 1);
         EntityId[] mines =
         [
-            world.AddInitialUnit(3, new(48 * cellSize, 18 * cellSize)),
-            world.AddInitialUnit(3, new(48 * cellSize, 21 * cellSize))
+            world.AddInitialUnit(3, Site(48, 18)),
+            world.AddInitialUnit(3, Site(48, 21))
         ];
 
-        int fleetPerMine = name == "supply-light" ? 1 : 12;
-        EntityId[][] trucks = [new EntityId[fleetPerMine], new EntityId[fleetPerMine]];
+        if (name == "supply-three")
+            mines = [.. mines, world.AddInitialUnit(3, Site(48, 24))];
+        int fleetPerMine = layout?.Trucks / 2 ?? (name == "supply-light" ? 1 : name == "supply-three" ? 8 : 12);
+        EntityId[][] trucks = mines.Select(_ => new EntityId[fleetPerMine]).ToArray();
         for (int i = 0; i < fleetPerMine; i++)
         for (int m = 0; m < mines.Length; m++)
         {
-            var start = i < 5 ? Center(grid, 50 + i * 2, 18 + m * 3) : Center(grid, 5 + i - 5, 15 + m * 7);
+            var start = i < 5 ? Cell(50 + i * 2, 18 + m * 3) : Cell(i, 15 + m * 7);
             trucks[m][i] = world.AddInitialUnit(0, start, 1);
         }
         var commands = new List<WorldCommand>();
         for (int i = 0; i < mines.Length; i++)
             commands.Add(new(1, 0, i + 1, CommandKind.UseAbility, TargetEntity: mines[i], Recipients: new EntitySet(trucks[i]), Action: "harvest"));
-        commands.Add(new(1, 0, 3, CommandKind.UseAbility, TargetEntity: depot, Recipients: new EntitySet(trucks.SelectMany(t => t)), Action: "harvest"));
+        commands.Add(new(1, 0, mines.Length + 1, CommandKind.UseAbility, TargetEntity: depot, Recipients: new EntitySet(trucks.SelectMany(t => t)), Action: "harvest"));
 
         var legs = new List<Leg>();
-        if (name is not ("supply-light" or "supply-only"))
+        if (name is not ("supply-light" or "supply-only" or "supply-three"))
         {
             var west = new EntityId[16];
             var east = new EntityId[16];
             for (int i = 0; i < west.Length; i++)
             {
-                west[i] = world.AddInitialUnit(1, Center(grid, 8 + 2 * (i % 4), 8 + 2 * (i / 4)), 1);
-                east[i] = world.AddInitialUnit(1, Center(grid, 53 + 2 * (i % 4), 25 + 2 * (i / 4)), 1);
+                west[i] = world.AddInitialUnit(1, Cell(8 + 2 * (i % 4), 8 + 2 * (i / 4)), 1);
+                east[i] = world.AddInitialUnit(1, Cell(53 + 2 * (i % 4), 25 + 2 * (i / 4)), 1);
             }
-            int[] dates = [24, 800, 1576];
+            int[] dates = [24, 800 + shift, 1576 + shift];
             for (int i = 0; i < dates.Length; i++)
             {
                 int end = i + 1 < dates.Length ? dates[i + 1] - 1 : int.MaxValue;
-                var westYard = Center(grid, 10, 10);
-                var eastYard = Center(grid, 56, 29);
+                var westYard = Cell(10, 10);
+                var eastYard = Cell(56, 29);
                 legs.Add(new($"convoy-west-{i + 1}", west, dates[i], i % 2 == 0 ? eastYard : westYard, end));
                 legs.Add(new($"convoy-east-{i + 1}", east, dates[i], i % 2 == 0 ? westYard : eastYard, end));
             }
             commands.AddRange(legs.Select((leg, i) => Move(leg, i + 4)));
         }
-        return new(world, types, StandardSupplyTicks, Gate(grid, 23, 37, mainStart, mainEnd), commands.ToArray(), legs.ToArray(),
+        var passage = Gate(grid, 23, road.End, mainStart, mainEnd) with { RotatedWidth = road.Rotate ? grid.Width * cellSize : 0 };
+        return new(world, types, StandardSupplyTicks, passage, commands.ToArray(), legs.ToArray(),
             Supply: new(depot, mines, trucks));
     }
 
@@ -247,7 +267,7 @@ internal static partial class LocalNavigationBenchmark
             mainStart * grid.CellSize, mainEnd * grid.CellSize);
 
     private static NavigationGrid Barrier(int width, int height, int cellSize, int left, int right,
-        int mainStart, int mainEnd, (int Start, int End)? bypass = null, bool closeMain = false)
+        int mainStart, int mainEnd, (int Start, int End)? bypass = null, bool closeMain = false, bool rotate = false)
     {
         var blocked = new List<GridCell>();
         for (int y = 0; y < height; y++)
@@ -255,8 +275,8 @@ internal static partial class LocalNavigationBenchmark
         {
             bool main = y >= mainStart && y < mainEnd && (!closeMain || x != left + 4);
             bool alternate = bypass is { } other && y >= other.Start && y < other.End;
-            if (!main && !alternate) blocked.Add(new(x, y));
+            if (!main && !alternate) blocked.Add(rotate ? new(height - 1 - y, x) : new(x, y));
         }
-        return new(width, height, blocked, cellSize);
+        return rotate ? new(height, width, blocked, cellSize) : new(width, height, blocked, cellSize);
     }
 }

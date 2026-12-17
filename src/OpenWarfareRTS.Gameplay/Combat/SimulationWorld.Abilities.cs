@@ -65,6 +65,7 @@ public sealed partial class SimulationWorld
                         else if (eOrders.ActiveOrder.Kind == UnitActionKind.AttackMove)
                             _orders.Combat.ResumeAttackMove(i);
                     }
+                    AbilityExperience(e, action.Id);
                     issuedOrder = true;
                 }
                 continue;
@@ -74,6 +75,7 @@ public sealed partial class SimulationWorld
                 if (!toggling && command.TargetEntity == default && TryToggleSubmergence(e, action.SubmergeTerrain!.Value))
                 {
                     ammo?.TrySpend(action.AmmoPool!, action.AmmoCost);
+                    AbilityExperience(e, action.Id);
                     issuedOrder = true;
                 }
                 continue;
@@ -85,6 +87,7 @@ public sealed partial class SimulationWorld
                     ref var dive = ref e.Get<SubmergenceState>();
                     ammo?.TrySpend(action.AmmoPool!, action.AmmoCost);
                     dive.ActiveSonar = !dive.ActiveSonar;
+                    AbilityExperience(e, action.Id);
                     issuedOrder = true;
                 }
                 continue;
@@ -99,6 +102,7 @@ public sealed partial class SimulationWorld
                 if (!toggling && command.TargetEntity == default && TryRecon(eIdentity.Id, eOwnership.Owner, ability, action, command.Position))
                 {
                     ammo?.TrySpend(action.AmmoPool!, action.AmmoCost);
+                    AbilityExperience(e, action.Id);
                     return;
                 }
                 continue;

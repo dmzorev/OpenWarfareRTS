@@ -57,7 +57,7 @@ internal static partial class LocalNavigationBenchmark
             }
         }
 
-        public object Result(EntityPose[] poses, int ticks, int tickRate)
+        public object Result(EntityPose[] poses, int ticks, int tickRate, SimulationWorld world)
         {
             var trucks = _trucks.SelectMany(group => group).ToArray();
             var mines = _trucks.Select((group, i) => new
@@ -65,12 +65,17 @@ internal static partial class LocalNavigationBenchmark
                 Mine = i + 1, Trucks = group.Length, Extracted = _initialStock[i] - poses[_mines[i]].Supply.Amount,
                 Cargo = group.Sum(truck => truck.Cargo), FullLoads = group.Sum(truck => truck.FullLoads),
                 FullUnloads = group.Sum(truck => truck.Deliveries), TrucksDelivered = group.Count(truck => truck.Delivered > 0),
+                MinUnloads = group.Min(truck => truck.Deliveries), MaxUnloads = group.Max(truck => truck.Deliveries),
                 Credits = group.Sum(truck => truck.Delivered)
             }).ToArray();
             if (mines.Any(mine => mine.Extracted != mine.Credits + mine.Cargo) || _credits != mines.Sum(mine => mine.Credits))
                 throw new InvalidOperationException("Extracted stock differs from delivered credits plus cargo.");
             return new
             {
+                world.NavigationMovementDiagnostics.RegularRouteJoins, world.NavigationMovementDiagnostics.RegularTrafficHolds,
+                world.NavigationMovementDiagnostics.RegularParkingMoves, world.NavigationMovementDiagnostics.RegularQueueExits,
+                world.NavigationMovementDiagnostics.ExitHolds, world.NavigationMovementDiagnostics.ExitGuards,
+                world.NavigationMovementDiagnostics.DepotBypassSteps, world.NavigationMovementDiagnostics.EarlyTurnSteps,
                 Credits = _credits, CreditsPerSecond = (double)_credits * tickRate / ticks, FirstCreditTick = _firstCreditTick, LastUnloadTick = _lastUnloadTick, Mines = mines,
                 CreditsAfterStandardHorizon = _credits - _creditsAtStandardHorizon, UnloadsAfterStandardHorizon = _unloadsAfterStandardHorizon,
                 MainEastbound = trucks.Sum(truck => truck.Main[0]), MainWestbound = trucks.Sum(truck => truck.Main[1]),

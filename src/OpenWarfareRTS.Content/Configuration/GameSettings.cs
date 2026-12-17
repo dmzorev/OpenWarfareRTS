@@ -17,6 +17,7 @@ public sealed class MatchSettings
     [MinLength(1)] public string DefaultStartSet { get; init; } = DefaultStartingSetPath;
     [MinLength(1)] public string AiConfig { get; init; } = "isometric/ai/skirmish-ai.yaml";
     [MinLength(1)] public string AiProfile { get; init; } = "infantry-skirmish";
+    public string[] Campaigns { get; init; } = [];
     public MatchChoice[] Maps { get; init; } = [];
     public MatchChoice[] StartingSets { get; init; } = [];
 
@@ -51,6 +52,7 @@ public sealed record GameSettings(SimulationSettings Simulation, MatchSettings M
             Presentation = Read<PresentationSettings>("Presentation")
         };
         foreach (string path in new[] { result.Match.DefaultMap, result.Match.DefaultStartSet, result.Match.AiConfig }
+            .Concat(result.Match.Campaigns)
             .Concat(result.Match.Maps.Select(choice => choice.Path)).Concat(result.Match.StartingSets.Select(choice => choice.Path)))
         {
             try { ContentFiles.Normalize(path); }

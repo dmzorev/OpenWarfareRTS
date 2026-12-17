@@ -21,6 +21,8 @@ public readonly record struct EntityPose(EntityId Id, int UnitType, WorldPositio
     EntityPresentation Presentation = default, OrderSnapshot Order = default, int Health = 0, int WeaponOffset = 0, int WeaponCount = 0, bool TerrainStranded = false, bool HasRally = false, WorldPosition Rally = default, EntityId Carrier = default, ConstructionProgress Construction = default, bool AutoBuild = false, SupplyPose Supply = default, UpgradePose Upgrade = default, CaptureTargetProgress Capture = default)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Experience { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public ulong ReadyActions { get; init; }
     [JsonIgnore]
     public OrderGuide? Guide { get; init; }

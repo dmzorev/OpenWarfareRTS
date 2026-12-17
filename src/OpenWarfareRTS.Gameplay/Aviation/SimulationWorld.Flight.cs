@@ -681,7 +681,12 @@ public sealed partial class SimulationWorld
             bool ready = ReloadAtStation(actor, service.ReloadTicks);
             ref var health = ref actor.Get<HealthState>();
             int before = health.Current; health.Current = Math.Min(TypeOf(actor).MaxHealth, health.Current + service.RepairPerTick);
-            if (health.Current != before) EmitEvent(new(Tick, WorldEventKind.Repaired, id, actor.Get<SpatialState>().Position, actor.Get<EntityIdentity>().Type, Amount: health.Current - before));
+            if (health.Current != before)
+            {
+                if (TypeOf(provider).Veterancy is { } veterancy)
+                    provider.Get<ExperienceState>().Earn(veterancy, ExperienceSource.Healing, health.Current - before);
+                EmitEvent(new(Tick, WorldEventKind.Repaired, id, actor.Get<SpatialState>().Position, actor.Get<EntityIdentity>().Type, Amount: health.Current - before));
+            }
             if (ready && (service.RepairPerTick == 0 || health.Current == TypeOf(actor).MaxHealth))
             {
                 f.ReturnRequested = false; f.Phase = FlightPhase.Landed; f.ExitPoint = default;

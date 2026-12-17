@@ -442,5 +442,12 @@ public sealed partial class MatchSetupScreen : CanvasLayer
         }
         RefreshControls();
     }
-    public void SetLaunching(bool busy, string message) { _busy = busy; _status.Text = message; if (_page == "replays") _replayMessage.Text = message; RefreshControls(); }
+    public void SetLaunching(bool busy, string message)
+    {
+        _busy = busy;
+        _status.Text = message;
+        if (_page == "replays") _replayMessage.Text = message;
+        if (_page == "missions") { _missionStatus!.Text = message; _startMission!.Disabled = busy; }
+        RefreshControls();
+    }
 }

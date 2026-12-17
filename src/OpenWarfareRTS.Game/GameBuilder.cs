@@ -1,3 +1,4 @@
+using DeclarativeContent;
 using OpenWarfareRTS.Content;
 
 namespace OpenWarfareRTS.Game;
@@ -29,7 +30,11 @@ public sealed class GameBuilder
         return this;
     }
 
-    public GameDefinition Build(GameManifest manifest, CancellationToken stop = default)
+    public GameDefinition Build(GameManifest manifest, CancellationToken stop = default) =>
+        BuildWithScripts(manifest, [], stop);
+
+    internal GameDefinition BuildWithScripts(GameManifest manifest, IReadOnlyList<ContentSource> scripts,
+        CancellationToken stop)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         if (_built) throw new InvalidOperationException("This game has already been built.");
@@ -45,7 +50,7 @@ public sealed class GameBuilder
         }
         stop.ThrowIfCancellationRequested();
         var catalog = extensions.UnitTraits == null ? manifest.LoadUnits() : manifest.LoadUnitsWithTraits(extensions.UnitTraits);
-        var resolved = extensions.Build(manifest.Mechanics, catalog.Traits);
+        var resolved = extensions.Build(scripts.Count == 0 ? manifest.Mechanics : [.. manifest.Mechanics, .. scripts], catalog.Traits);
         stop.ThrowIfCancellationRequested();
         return new(_gameId, manifest, catalog, resolved);
     }

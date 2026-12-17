@@ -13,6 +13,8 @@ public sealed record EntityDefinition
     public AmmoDefinition? Ammo { get; }
     public AmmoDepletion OnAmmoDepleted { get; }
     public AmmoSupplierDefinition? AmmoSupplier { get; }
+    public VeterancyDefinition? Veterancy { get; }
+    internal DamageModifier[] DamageModifiers { get; }
     public FlightDefinition? Flight { get; }
     public AirbaseDefinition? Airbase { get; }
     public DroneEscortDefinition? DroneEscort { get; }
@@ -37,13 +39,14 @@ public sealed record EntityDefinition
         var health = Health ?? throw new InvalidOperationException("A health variant requires a Health capability.");
         return new(id, new(maxHealth, health.Armor, health.Destruction), Spatial, Presentation, Armament,
             Production, Build, Economy, Capturable, Passenger, Transport, ConstructionRange, Supply, Upgrades,
-            TargetCategories, Flight, Airbase, VisionRadius, Sensors, WorkInterval, Transit, TerrainConditions, DroneEscort, GuardRadius, Ammo, OnAmmoDepleted, AmmoSupplier);
+            TargetCategories, Flight, Airbase, VisionRadius, Sensors, WorkInterval, Transit, TerrainConditions, DroneEscort, GuardRadius, Ammo, OnAmmoDepleted, AmmoSupplier, Veterancy, DamageModifiers);
     }
 
     public EntityDefinition(string id, HealthDefinition? health = null, SpatialDefinition? spatial = null,
         PresentationDefinition? presentation = null, ArmamentDefinition? armament = null,
         ProducerDefinition? production = null, BuildDefinition? build = null, EconomyDefinition? economy = null, CapturableDefinition? capturable = null, PassengerDefinition? passenger = null, TransportDefinition? transport = null, int constructionRange = 0, SupplyDefinition? supply = null, IEnumerable<UpgradeDefinition>? upgrades = null, TargetCategories? targetCategories = null, FlightDefinition? flight = null, AirbaseDefinition? airbase = null, int visionRadius = 0, SensorDefinition? sensors = null, int workInterval = 1, TransitDefinition? transit = null, TerrainConditionDefinition? terrainConditions = null, DroneEscortDefinition? droneEscort = null, int? guardRadius = null,
-        AmmoDefinition? ammo = null, AmmoDepletion onAmmoDepleted = AmmoDepletion.None, AmmoSupplierDefinition? ammoSupplier = null)
+        AmmoDefinition? ammo = null, AmmoDepletion onAmmoDepleted = AmmoDepletion.None, AmmoSupplierDefinition? ammoSupplier = null,
+        VeterancyDefinition? veterancy = null, IEnumerable<DamageModifier>? damageModifiers = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         if (visionRadius < 0 || visionRadius > WorldPosition.MaximumExtent || visionRadius > 0 && spatial is null) throw new ArgumentOutOfRangeException(nameof(visionRadius));
@@ -55,6 +58,13 @@ public sealed record EntityDefinition
         Sensors = sensors;
         if (terrainConditions is not null && spatial is null) throw new ArgumentException("Terrain conditions require spatial capability.", nameof(terrainConditions));
         TerrainConditions = terrainConditions;
+        Veterancy = veterancy;
+        DamageModifiers = damageModifiers?.ToArray() ?? [];
+        if (DamageModifiers.Length > 32 || DamageModifiers.Any(m => m.Dealt is < 0 or > 1000 || m.Received is < 0 or > 1000))
+            throw new ArgumentException("Expected up to 32 damage modifiers with percentages in 0..1000.");
+        if (veterancy != null && veterancy.Rules.Any(r => r.Ability != null &&
+            armament?.Abilities.Any(a => a.Id == r.Ability) != true))
+            throw new ArgumentException("Experience refers to an unknown ability.");
         if (droneEscort is not null && spatial is null) throw new ArgumentException("Drone escorts require a spatial controller.", nameof(droneEscort));
         DroneEscort = droneEscort;
         if (guardRadius is < 0 or > WorldPosition.MaximumExtent) throw new ArgumentOutOfRangeException(nameof(guardRadius));

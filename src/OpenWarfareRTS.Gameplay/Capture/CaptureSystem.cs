@@ -83,6 +83,7 @@ internal sealed partial class CaptureSystem(ICaptureWorld world, ICaptureMechani
                 world.Halt(actorId);
                 order.OrderPhase = OrderPhase.Engaging;
                 world.ChangeOwner(targetId, actor.Owner);
+                ExperienceState.CompleteWork(entity, AbilityKind.Capture);
                 _mechanic.Reset(entity);
                 order.HasOrder = false;
                 order.OrderPhase = OrderPhase.Idle;

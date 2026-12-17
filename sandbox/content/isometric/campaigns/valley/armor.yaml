@@ -1,0 +1,2 @@
+armored-support:
+  Reinforcements: { Tick: 75, Player: 1, From: tank, Unit: apc-rocket }

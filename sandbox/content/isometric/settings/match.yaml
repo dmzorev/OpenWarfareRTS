@@ -3,6 +3,7 @@ Match:
   DefaultStartSet: isometric/start-sets/supply.yaml
   AiConfig: isometric/ai/skirmish-ai.yaml
   AiProfile: combined-arms-skirmish
+  Campaigns: [isometric/campaigns/valley/campaign.yaml]
   Maps:
     - Path: isometric/maps/skirmish.mapsource.json
       Title: Долина

@@ -1,0 +1,16 @@
+campaign.heading: Campaigns
+campaign.missions: Missions
+campaign.start: Start mission
+campaign.valley: Valley Road
+campaign.valley-description: Lead your armor across the river and clear the mountain pass in two missions.
+campaign.difficulty: Difficulty
+campaign.normal: Normal
+campaign.hard: Hard · extra enemy tank
+campaign.support: Reinforcements
+campaign.armor: Rocket APC
+campaign.infantry: Three rocketeers
+campaign.ford: The Crossing
+campaign.ford-briefing: "An enemy tank guards the road on the far bank. Cross at the wide crossing or flank the guards via the northern ford.\n\nDestroy all enemy tanks. Keep at least one of your tanks alive. Reinforcements will join your lead tank after three seconds."
+campaign.pass: Twin Passes
+campaign.pass-briefing: "Enemy armor holds the eastern junction. The central ridge is impassable. Take the northern or southern road and protect your tanks from rocketeers.\n\nDestroy all enemy tanks and keep at least one of yours alive. Reinforcements will join your lead tank after three seconds."
+campaign.objective: "{0} · Esc for briefing"

@@ -18,7 +18,8 @@ public sealed partial class SimulationWorld
         RequireCompletedBoundary(); CheckSnapshotMechanics();
         string hash = Report().StateHash;
         _snapshotOrigin ??= hash;
-        int extensionVersion = _types.Any(t => t.Weapons.Any(m => m.Weapon.Bonuses.Count != 0)) ? 35 :
+        int extensionVersion = _types.Any(t => t.Veterancy != null || t.Definition.DamageModifiers.Length != 0) ? 36 :
+            _types.Any(t => t.Weapons.Any(m => m.Weapon.Bonuses.Count != 0)) ? 35 :
             _types.Any(type => type.AltitudeSpan > 0) ? 34 :
             _aircraft.Any(id => _entityHandles[_indices[id]].Get<FlightState>().Delivery != null) ? 33 :
             _types.Any(type => type.Ammo is not null || type.Flight is not null) ? 32 :
@@ -63,7 +64,7 @@ public sealed partial class SimulationWorld
         if (!reader.ReadBytes(13).AsSpan().SequenceEqual(new byte[] { 12, (byte)'O', (byte)'R', (byte)'T', (byte)'S', (byte)'-', (byte)'R', (byte)'U', (byte)'N', (byte)'T', (byte)'I', (byte)'M', (byte)'E' }))
             throw new InvalidDataException("Unknown runtime snapshot format.");
         int version = reader.ReadInt32();
-        if (version is < 1 or > 35) throw new InvalidDataException("Unknown runtime snapshot format.");
+        if (version is < 1 or > 36) throw new InvalidDataException("Unknown runtime snapshot format.");
         int length = reader.ReadInt32(); byte[] digest = reader.ReadBytes(32);
         if (length < 130 || length > MaximumSnapshotBytes || length != stream.Length - stream.Position ||
             !CryptographicOperations.FixedTimeEquals(digest, SHA256.HashData(snapshot[^length..])))
@@ -75,6 +76,8 @@ public sealed partial class SimulationWorld
         try
         {
             world = createWorld(); world.RequireCompletedBoundary(); world.CheckSnapshotMechanics();
+            if (version < 36 && world._types.Any(t => t.Veterancy != null || t.Definition.DamageModifiers.Length != 0))
+                throw new InvalidDataException("Snapshot predates veterancy.");
             if (version < 32 && world._types.Any(type => type.Ammo is not null || type.Flight is not null))
                 throw new InvalidDataException("This snapshot predates independent inventories and flight state.");
             if (world.Tick != 0 || world.Report().StateHash != origin) throw new InvalidDataException("Snapshot scenario, content or rules mismatch.");
@@ -180,6 +183,12 @@ public sealed partial class SimulationWorld
             }
             a.Component<PresentationState>(entity); a.Component<OwnershipState>(entity); a.Component<ProducerState>(entity);
             a.Component<FlightState>(entity);
+            if (_types[identity.Type].Veterancy is { } veterancy)
+            {
+                ref var experience = ref entity.Get<ExperienceState>();
+                if (a.Reading) experience.Read(a.Reader!, veterancy);
+                else experience.Write(a.Writer!);
+            }
             if (entity.Has<AmmoState>())
             {
                 entity.Get<AmmoState>().Archive(a);
@@ -248,6 +257,12 @@ public sealed partial class SimulationWorld
             {
                 shot.DamageOverride = a.Value(shot.DamageOverride);
                 if (shot.DamageOverride is < 0 or > 10_000_000) throw new InvalidDataException("Invalid projectile damage.");
+            }
+            if (orderVersion >= 36)
+            {
+                shot.Gunner = a.Value(shot.Gunner);
+                shot.PassengerOverride = a.Value(shot.PassengerOverride);
+                if (shot.PassengerOverride is < 0 or > 10_000_000) throw new InvalidDataException("Invalid passenger damage.");
             }
             if (orderVersion >= 24) shot.LaunchSubmergence = a.Value(shot.LaunchSubmergence);
             if (a.Reading)
@@ -387,7 +402,7 @@ public sealed partial class SimulationWorld
         a.Layout<UpgradeState>("Completed", "Project", "Work", "Support", "Payer");
         a.Layout<ProjectileDeparture>("Tick", "Source", "Origin", "BodyFacing", "MountFacing");
         a.Layout<ProjectileLaunch>("Origin", "Distance", "Observers");
-        a.LayoutOmitting<ProjectileState>(["Weapon", "Departure", "FanDirection", "LaunchAnchor", "Health", "InterceptTarget", "Forced", "LaunchSubmergence", "DamageOverride"], "Id", "BornTick", "Source", "Target", "Owner", "UnitType", "Mount", "Remaining", "InitialDistance", "Previous", "Position", "Destination", "Hover", "LaunchElevation");
+        a.LayoutOmitting<ProjectileState>(["Weapon", "Departure", "FanDirection", "LaunchAnchor", "Health", "InterceptTarget", "Forced", "LaunchSubmergence", "DamageOverride", "PassengerOverride", "Gunner"], "Id", "BornTick", "Source", "Target", "Owner", "UnitType", "Mount", "Remaining", "InitialDistance", "Previous", "Position", "Destination", "Hover", "LaunchElevation");
         a.Layout<TransformationClip>("Animation", "Ticks", "Facing"); a.Layout<TransformationRecipe>("Target", "Before", "After", "AllowRotation");
         a.Layout<PendingTransformation>("Recipe", "Position", "Turns", "MoveAfter", "Phase", "UntilTick", "LastProgress", "NextClearance", "LastPosition");
     }

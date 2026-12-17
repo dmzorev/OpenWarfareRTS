@@ -135,6 +135,14 @@ public partial class Sandbox
                 CheckSkirmish(ReferenceEquals(_modelCatalog!.Models[id].Parts, _modelCatalog.Models[alternative].Parts),
                     "The match did not load the model override for " + id);
         }
+        if (_localMatch!.Recipe.Seats[0].Faction?.Id == "classic")
+        {
+            var guard = poses.Single(p => p.Presentation.Owner == 1 && _catalog!.Units[p.UnitType].Id == "classic-rifleman");
+            _selection.Change([guard.Id], OpenWarfareRTS.Godot.Controls.SelectionChange.Replace);
+            RefreshSelection();
+            UpdateTerminal(frame, 1);
+            CheckSkirmish(_hud!.Selection.Text.Contains("0/51"), "The guard's card lost its first XP target.");
+        }
         GD.Print("OPENRTS_MATCH_SETUP:PASS maps, mode, player count, start exchange and scene launch");
         _verificationDone = true;
         GetTree().Quit();

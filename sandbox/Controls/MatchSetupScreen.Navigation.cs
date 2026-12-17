@@ -57,6 +57,7 @@ public sealed partial class MatchSetupScreen
     }
     private void Back(string key)
     {
+        if (key == "missions") { if (!_busy) ShowPage("campaigns"); return; }
         if (key == "settings" && !HotkeyEditor.ConfirmLeave(() => Back(key))) return;
         if (key == "create") { _pendingBrowserAction = null; _directoryCancellation?.Cancel(); ShowPage("browser"); return; }
         if (key == "maps" || key == "advanced") { ShowPage("lobby"); return; }
@@ -73,6 +74,11 @@ public sealed partial class MatchSetupScreen
         column.AddThemeConstantOverride("separation", 9);
         var title = new Label { Text = "OPENWARFARE\nRTS" }; title.AddThemeFontSizeOverride("font_size", 47); column.AddChild(title);
         column.AddChild(new HSeparator());
+        if (CampaignPaths.Count > 0)
+        {
+            column.AddChild(Button(Loc.Text("campaign.heading"), () => ShowPage("campaigns"), "MainCampaigns"));
+            BuildCampaigns();
+        }
         column.AddChild(Button(Loc.Text("lobby.skirmish"), OpenSkirmish, "MainSkirmish"));
         column.AddChild(Button(Loc.Text("menu.multiplayer"), () => ShowPage("browser"), "MainMultiplayer"));
         column.AddChild(Button(Loc.Text("menu.replays"), () => ShowPage("replays"), "MainReplays"));

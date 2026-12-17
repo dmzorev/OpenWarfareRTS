@@ -14,6 +14,7 @@ public sealed record UnitDefinition
     public AmmoDefinition? Ammo => Definition.Ammo;
     public AmmoDepletion OnAmmoDepleted => Definition.OnAmmoDepleted;
     public AmmoSupplierDefinition? AmmoSupplier => Definition.AmmoSupplier;
+    public VeterancyDefinition? Veterancy => Definition.Veterancy;
     public FlightDefinition? Flight => Definition.Flight;
     public int AltitudeSpan { get; }
     public bool OrbitalCruise { get; }
@@ -142,18 +143,20 @@ public sealed record UnitDefinition
     }
 
     public UnitDefinition(string id, int maxHealth, IEnumerable<string>? animations = null, IEnumerable<string>? states = null, Locomotor? locomotor = null, WeaponDefinition? weapon = null, IEnumerable<WeaponMountDefinition>? weapons = null, string? armor = null, bool movable = true, BodyShape? body = null, FootprintDefinition? footprint = null, IEnumerable<AbilityDefinition>? abilities = null, IEnumerable<TaskQueueDefinition>? taskQueues = null, IEnumerable<ProductionDefinition>? products = null, BuildDefinition? build = null, EconomyDefinition? economy = null, CapturableDefinition? capturable = null, DestructionPolicy destruction = DestructionPolicy.Destroy, PassengerDefinition? passenger = null, TransportDefinition? transport = null, int constructionRange = 0, SupplyDefinition? supply = null, IEnumerable<UpgradeDefinition>? upgrades = null, TargetCategories? targetCategories = null, FlightDefinition? flight = null, AirbaseDefinition? airbase = null, int visionRadius = 0, SensorDefinition? sensors = null, int workInterval = 1, TransitDefinition? transit = null, TerrainConditionDefinition? terrainConditions = null, IEnumerable<ConditionalPresentation>? conditionalStates = null, DroneEscortDefinition? droneEscort = null, int? guardRadius = null, int turnRate = 0,
-        AmmoDefinition? ammo = null, AmmoDepletion onAmmoDepleted = AmmoDepletion.None, AmmoSupplierDefinition? ammoSupplier = null)
-        : this(Compose(id, maxHealth, animations, states, locomotor, weapon, weapons, armor, movable, body, footprint, abilities, taskQueues, products, build, economy, capturable, destruction, passenger, transport, constructionRange, supply, upgrades, targetCategories, flight, airbase, visionRadius, sensors, workInterval, transit, terrainConditions, conditionalStates, droneEscort, guardRadius, turnRate, ammo, onAmmoDepleted, ammoSupplier)) { }
+        AmmoDefinition? ammo = null, AmmoDepletion onAmmoDepleted = AmmoDepletion.None, AmmoSupplierDefinition? ammoSupplier = null,
+        VeterancyDefinition? veterancy = null, IEnumerable<DamageModifier>? damageModifiers = null)
+        : this(Compose(id, maxHealth, animations, states, locomotor, weapon, weapons, armor, movable, body, footprint, abilities, taskQueues, products, build, economy, capturable, destruction, passenger, transport, constructionRange, supply, upgrades, targetCategories, flight, airbase, visionRadius, sensors, workInterval, transit, terrainConditions, conditionalStates, droneEscort, guardRadius, turnRate, ammo, onAmmoDepleted, ammoSupplier, veterancy, damageModifiers)) { }
 
     private static EntityDefinition Compose(string id, int maxHealth, IEnumerable<string>? animations, IEnumerable<string>? states,
         Locomotor? locomotor, WeaponDefinition? weapon, IEnumerable<WeaponMountDefinition>? weapons, string? armor, bool movable,
         BodyShape? body, FootprintDefinition? footprint, IEnumerable<AbilityDefinition>? abilities,
         IEnumerable<TaskQueueDefinition>? taskQueues, IEnumerable<ProductionDefinition>? products, BuildDefinition? build, EconomyDefinition? economy, CapturableDefinition? capturable, DestructionPolicy destruction, PassengerDefinition? passenger, TransportDefinition? transport, int constructionRange, SupplyDefinition? supply, IEnumerable<UpgradeDefinition>? upgrades, TargetCategories? targetCategories, FlightDefinition? flight, AirbaseDefinition? airbase, int visionRadius, SensorDefinition? sensors, int workInterval, TransitDefinition? transit, TerrainConditionDefinition? terrainConditions, IEnumerable<ConditionalPresentation>? conditionalStates, DroneEscortDefinition? droneEscort, int? guardRadius, int turnRate,
-        AmmoDefinition? ammo, AmmoDepletion onAmmoDepleted, AmmoSupplierDefinition? ammoSupplier)
+        AmmoDefinition? ammo, AmmoDepletion onAmmoDepleted, AmmoSupplierDefinition? ammoSupplier,
+        VeterancyDefinition? veterancy, IEnumerable<DamageModifier>? damageModifiers)
     {
         if (weapon is not null && weapons is not null) throw new ArgumentException("Use either a single weapon or mounts.");
         return new(id, new(maxHealth, armor, destruction), new(locomotor, movable, body, footprint, turnRate), new(animations, states, conditionalStates),
-            new(weapons ?? (weapon is null ? [] : [new WeaponMountDefinition("main", weapon)]), abilities), new(taskQueues, products), build, economy, capturable, passenger, transport, constructionRange, supply, upgrades, targetCategories, flight, airbase, visionRadius, sensors, workInterval, transit, terrainConditions, droneEscort, guardRadius, ammo, onAmmoDepleted, ammoSupplier);
+            new(weapons ?? (weapon is null ? [] : [new WeaponMountDefinition("main", weapon)]), abilities), new(taskQueues, products), build, economy, capturable, passenger, transport, constructionRange, supply, upgrades, targetCategories, flight, airbase, visionRadius, sensors, workInterval, transit, terrainConditions, droneEscort, guardRadius, ammo, onAmmoDepleted, ammoSupplier, veterancy, damageModifiers);
     }
 
     public void WriteState(BinaryWriter writer)
@@ -200,6 +203,17 @@ public sealed record UnitDefinition
             writer.Write(-59); writer.Write(Ammo.Pools.Count);
             foreach (var pool in Ammo.Pools) { writer.Write(pool.Id); writer.Write(pool.Capacity); }
             writer.Write((int)OnAmmoDepleted);
+        }
+        if (Veterancy != null) { writer.Write(-90); Veterancy.Write(writer); }
+        if (Definition.DamageModifiers.Length != 0)
+        {
+            writer.Write(-91);
+            writer.Write(Definition.DamageModifiers.Length);
+            foreach (var modifier in Definition.DamageModifiers)
+            {
+                writer.Write(modifier.Dealt); writer.Write(modifier.Received);
+                writer.Write(modifier.Condition != null); modifier.Condition?.Write(writer);
+            }
         }
         if (AmmoSupplier is { } supplier)
         { writer.Write(-60); writer.Write(supplier.Radius); writer.Write(supplier.IntervalTicks); writer.Write(supplier.Amount); writer.Write(supplier.ResponseRadius); }

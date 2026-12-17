@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(EngineRoot)/tools/OpenWarfareRTS.Headless/bin/Release/net10.0/OpenWarfareRTS.*.dll" />
+    <Reference Include="$(EngineRoot)/tools/OpenWarfareRTS.Headless/bin/Release/net10.0/Frent.dll" />
+  </ItemGroup>
+</Project>
