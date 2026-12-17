@@ -7,6 +7,9 @@ namespace OpenWarfareRTS.Core;
 public interface IOrbitalSystems : IUnitTrait
 {
     bool Autonomous { get; }
+    // A deployed craft may take ordinary orders until recovery starts.
+    bool CarrierCraft => Autonomous;
+    bool RequiresAttackOrder => false;
     bool Offline(long tick);
     bool RadarDisabled(long tick);
     bool HasCondition(string name, long tick);
@@ -23,7 +26,8 @@ public readonly ref partial struct GameplayTick
     public WorldPosition? Incoming(EntityId id, int radius) => _world.Incoming(id, radius);
     public EntityId AttackTarget(EntityId id) => _world.AttackTarget(id);
     public int Ammo(EntityId id, string pool) => _world.TryGetAmmo(id, out var ammo) ? ammo.Remaining(pool) : 0;
-    public EntityId LaunchCraft(EntityId source, int type) => StructuralWorld.LaunchCraft(source, type);
+    public EntityId LaunchCraft(EntityId source, int type, int offsetX = 0, int offsetY = 0) =>
+        StructuralWorld.LaunchCraft(source, type, offsetX, offsetY);
     public void RecoverCraft(EntityId craft) => StructuralWorld.RecoverCraft(craft);
     public void FlyCraft(EntityId craft, WorldPosition destination, int speed)
     {
@@ -100,16 +104,20 @@ public sealed partial class SimulationWorld
         return point;
     }
 
-    internal EntityId LaunchCraft(EntityId source, int type)
+    internal EntityId LaunchCraft(EntityId source, int type, int offsetX, int offsetY)
     {
         if (_mechanics.Orbits == null || !OrbitalPosition(source, out var point) || Offline(source) ||
             !TryGetGameplayOwner(source, out uint owner) || owner == 0 || !_types[type].Movable) return default;
-        return SpawnFromRule(type, point, owner);
+        return SpawnFromRule(type, point with
+        {
+            X = (int)Math.Clamp((long)point.X + offsetX, 0, Width - 1),
+            Y = (int)Math.Clamp((long)point.Y + offsetY, 0, Depth - 1)
+        }, owner);
     }
 
     internal void RecoverCraft(EntityId craft)
     {
-        if (Systems(craft)?.Autonomous == true) DestroyIndex(_indices[craft], wreck: false);
+        if (Systems(craft)?.CarrierCraft == true) DestroyIndex(_indices[craft], wreck: false);
     }
 
     internal void FlyCraft(EntityId craft, WorldPosition destination, int speed)
@@ -122,7 +130,7 @@ public sealed partial class SimulationWorld
 
     internal bool Board(EntityId craft, EntityId target)
     {
-        if (Systems(craft)?.Autonomous != true || Systems(target) is not { Autonomous: false } ||
+        if (Systems(craft)?.Autonomous != true || Systems(target) is not { CarrierCraft: false } ||
             !TryGetGameplayOwner(craft, out uint owner) || !TryGetGameplayOwner(target, out uint other) ||
             owner == 0 || other == 0 || AreAllied(owner, other) || !TypeOf(_entityHandles[_indices[target]]).Movable) return false;
         ChangeOwner(_indices[target], owner);

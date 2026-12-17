@@ -230,6 +230,7 @@ public sealed partial class SimulationWorld
         if (range == 0) return -1;
         var position = origin.Get<SpatialState>().Position;
         var identity = origin.Get<EntityIdentity>();
+        if (Systems(identity.Id)?.RequiresAttackOrder == true) return -1;
         var type = TypeOf(origin);
         int x = type.Footprint?.HalfWidth ?? type.Body.HalfWidth, y = type.Footprint?.HalfHeight ?? type.Body.HalfHeight;
         if (escort != default)
@@ -338,7 +339,9 @@ public sealed partial class SimulationWorld
             ref var entityMotion = ref carrier.Get<MotionState>();
             bool canFireInFlight = FlightCanFire(entity) &&
                 (!OrderTraits.IsAmbushDrone(type) || !entity.Get<FlightState>().LandRequested);
-            bool weaponsDisabled = Offline(entityIdentity.Id) || WeaponsDisabled(entityIdentity.Id) ||
+            var systems = Systems(entityIdentity.Id);
+            bool weaponsDisabled = systems?.Offline(Tick) == true || WeaponsDisabled(entityIdentity.Id) ||
+                systems?.RequiresAttackOrder == true && !(entityOrders.HasOrder && entityOrders.ActiveOrder.Kind == UnitActionKind.Attack) ||
                 sourceType.DisableWeaponsOnLowPower && ReadConditions(sourceType, entityOwnership.Owner).HasFlag(GameplayConditions.LowPower);
             entityCombat.WeaponReadyTick = 0;
             for (int mountIndex = 0; mountIndex < type.Weapons.Count; mountIndex++)
@@ -547,7 +550,7 @@ public sealed partial class SimulationWorld
                         { state.ChargingTarget = state.Target; state.FireAtTick = Tick + (state.BurstRemaining == 0 ? weapon.WindupTicks : 0); }
                         if (Tick >= state.FireAtTick)
                         {
-                            if (ground && Systems(entityIdentity.Id) is { } systems && !systems.CanFire(weapon.Id, default, 0, Tick)) continue;
+                            if (ground && systems != null && !systems.CanFire(weapon.Id, default, 0, Tick)) continue;
                             bool startsBurst = state.BurstRemaining == 0;
                             if (startsBurst) state.BurstRemaining = weapon.Burst;
                             if (!prepaid && mount.AmmoPool is { } debit)
