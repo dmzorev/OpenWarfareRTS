@@ -11,7 +11,7 @@ public partial class Sandbox3D
     private void UpdateOrderLines(FrameExchange.FrameLease frame)
     {
         var lines = _overlay.Orders;
-        lines.Begin(_selection.InputRevision, frame.Tick, Input.IsPhysicalKeyPressed(Key.Shift));
+        lines.Begin(_selection.InputRevision, frame.Tick, !_warfareEmbedded && Input.IsPhysicalKeyPressed(Key.Shift));
         if (lines.Observing)
             foreach (var id in _selection.Ids)
                 if (_actors.TryGetValue(id, out var source) && source.Owner == _player)

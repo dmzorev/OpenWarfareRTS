@@ -51,6 +51,9 @@ public sealed partial class StarSession : IDisposable
     public string Fingerprint { get; }
     public string JournalPath { get; }
     public MatchDescriptor Descriptor => Volatile.Read(ref _descriptor);
+    public StarSessionProfile Profile { get; }
+    internal int HelloVersion => Profile == StarSessionProfile.DebugLan ? DebugLanProtocolVersion : ProtocolVersion;
+    public const int DebugLanProtocolVersion = 0x57460001;
     public NetworkTickSample? Statistics => Volatile.Read(ref _statistics);
 
     public StarSession(bool host, string address, int port, string? fingerprint, MatchDescriptor descriptor,
@@ -63,7 +66,29 @@ public sealed partial class StarSession : IDisposable
         Func<string, uint, int, string?>? applyLobbyColor = null,
         Func<string, uint, LobbyChoice, string?>? applyLobbyChoice = null,
         IReadOnlyCollection<string>? lobbyContentHashes = null, string? playerName = null)
+        : this(StarSessionProfile.Standard, host, address, port, fingerprint, descriptor, createWorld, journalPath,
+            playerCount, player, aiPlayers, planAi, timeout, lobbySettings, prepareSettings, closedPlayers, resumeCredential,
+            admissionPolicy, admission, accountIdentity, endpoints, password, requestSeat, applyLobbyColor, applyLobbyChoice,
+            lobbyContentHashes, playerName)
+    { }
+
+    public StarSession(StarSessionProfile profile, bool host, string address, int port, string? fingerprint, MatchDescriptor descriptor,
+        Func<SimulationWorld> createWorld, string journalPath, int playerCount = 2, uint player = 2,
+        IReadOnlyList<uint>? aiPlayers = null, Func<SimulationWorld, uint, IReadOnlyList<WorldCommand>>? planAi = null,
+        TimeSpan? timeout = null, string lobbySettings = "",
+        Func<string, (MatchDescriptor Descriptor, SimulationWorld World)>? prepareSettings = null,
+        IReadOnlyList<uint>? closedPlayers = null, MatchResumeCredential? resumeCredential = null, MatchAdmissionPolicy? admissionPolicy = null,
+        MatchJoinGrant? admission = null, DirectoryIdentity? accountIdentity = null, IReadOnlyList<MatchEndpoint>? endpoints = null, string password = "", bool requestSeat = false,
+        Func<string, uint, int, string?>? applyLobbyColor = null,
+        Func<string, uint, LobbyChoice, string?>? applyLobbyChoice = null,
+        IReadOnlyCollection<string>? lobbyContentHashes = null, string? playerName = null)
     {
+        if (!Enum.IsDefined(profile)) throw new ArgumentOutOfRangeException(nameof(profile));
+        if (profile == StarSessionProfile.DebugLan && (password.Length < 24 || admissionPolicy is not null || admission is not null ||
+            endpoints is not null || !System.Net.IPAddress.TryParse(address, out var ip) ||
+            ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || ip.Equals(System.Net.IPAddress.Any)))
+            throw new ArgumentException("Debug LAN requires a specific IPv4 address and a private run password.");
+        Profile = profile;
         if (password.Length > 64 || password.Any(char.IsControl)) throw new ArgumentException("Пароль матча — до 64 символов.");
         if (requestSeat && (host || player == 0 || resumeCredential is not null || admission is not null))
             throw new ArgumentException("Новое место запрашивает только подключающийся игрок.");

@@ -68,7 +68,7 @@ internal static class StarChecks
             return world;
         }
         internal Match(Func<SimulationWorld, uint, IReadOnlyList<WorldCommand>>? ai = null, string password = "",
-            IReadOnlyDictionary<uint, uint>? teams = null, PreparedMatch? prepared = null)
+            IReadOnlyDictionary<uint, uint>? teams = null, PreparedMatch? prepared = null, StarSessionProfile profile = StarSessionProfile.Standard)
         {
             _teams = teams;
             _prepared = prepared;
@@ -77,15 +77,16 @@ internal static class StarChecks
                 ContentHash = prepared.Recipe.ContentFingerprint, ScenarioHash = prepared.Recipe.Digest
             };
             System.IO.Directory.CreateDirectory(Directory);
-            Host = new(true, "127.0.0.1", Port, null, _descriptor, () => CreateWorld(), Path.Combine(Directory, "1.journal"),
+            Host = new(profile, true, "127.0.0.1", Port, null, _descriptor, () => CreateWorld(), Path.Combine(Directory, "1.journal"),
                 playerCount: 4, aiPlayers: [4], planAi: ai ?? ((_, _) => []), password: password);
             Sessions.Add(Host);
             // The listener is started before the owner's lobby publication.
             Wait(() => Host.Status.StartsWith("Лобби", StringComparison.Ordinal), Host);
         }
-        internal StarSession Join(uint player, string? pin = null, int? relayPort = null, MatchResumeCredential? resume = null, string password = "")
+        internal StarSession Join(uint player, string? pin = null, int? relayPort = null, MatchResumeCredential? resume = null,
+            string password = "", StarSessionProfile profile = StarSessionProfile.Standard)
         {
-            var session = new StarSession(false, "127.0.0.1", relayPort ?? Port, pin ?? Host.Fingerprint, _descriptor, () => CreateWorld(2),
+            var session = new StarSession(profile, false, "127.0.0.1", relayPort ?? Port, pin ?? Host.Fingerprint, _descriptor, () => CreateWorld(2),
                 Path.Combine(Directory, player + (resume is null ? "" : "-resume-" + Guid.NewGuid().ToString("N")) + ".journal"), playerCount: 4, player: player,
                 planAi: (_, _) => throw new Exception("A client attempted to run AI"), resumeCredential: resume, password: password);
             Sessions.Add(session); return session;
@@ -270,6 +271,19 @@ internal static class StarChecks
             using var match = new Match(); using var old = new RawPeer(match, 3, protocol: 4);
             Wait(() => match.Host.Status.StartsWith("Подключение отклонено", StringComparison.Ordinal), match.Host);
             Check(!match.Host.State.Slots[2].Connected && match.Host.State.Phase == MatchPhase.Lobby && !match.Host.Completion.IsCompleted);
+        });
+        test("Debug LAN and standard matches reject each other's clients before slot admission", () => {
+            const string password = "test-password-for-debug-lan";
+            foreach (var profile in new[] { StarSessionProfile.Standard, StarSessionProfile.DebugLan })
+            {
+                var other = profile == StarSessionProfile.Standard ? StarSessionProfile.DebugLan : StarSessionProfile.Standard;
+                using var match = new Match(profile: profile, password: password);
+                var guest = match.Join(2, profile: other, password: password);
+                Wait(() => guest.Completion.IsCompleted, match.Host);
+                Check(guest.Completion.Exception?.InnerException is InvalidDataException error &&
+                      error.Message.Contains("профиль", StringComparison.Ordinal), guest.Status);
+                Check(!match.Host.State.Slots[1].Connected && match.Host.State.Phase == MatchPhase.Lobby);
+            }
         });
         test("NET3 allied chat and map pings reach only teammates and sender, even on pause", () => {
             using var match = new Match(teams: new Dictionary<uint, uint> { [2] = 1, [3] = 1 });

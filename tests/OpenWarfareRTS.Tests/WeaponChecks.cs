@@ -12,6 +12,60 @@ internal static class WeaponChecks
     private static WeaponPose[] Mounts(SimulationWorld world) { var poses = new WeaponPose[world.WeaponCount]; world.CopyWeaponPoses(poses); return poses; }
     public static void Run(Action<string, Action> test)
     {
+        test("Weapons: subunit cylinder validates, fingerprints and clips continuous sweeps", () =>
+        {
+            NavigationChecks.Reject<ArgumentOutOfRangeException>(() => BodyShape.Circle(0));
+            NavigationChecks.Reject<ArgumentOutOfRangeException>(() => BodyShape.Cylinder(0, 1));
+            NavigationChecks.Reject<ArgumentOutOfRangeException>(() => BodyShape.Cylinder(1, 0));
+            NavigationChecks.Check(BodyShape.Circle(1).HalfWidth == 1, "Single-unit circle rejected.");
+            static UnitCatalog Load(int h) => UnitCatalog.Load([new("unit", "tiny: {Health: {HP: 100}, Body: {RadiusSubunits: 640, HalfHeightSubunits: " + h + "}}")]);
+            var catalog = Load(128);
+            var shape = catalog.Units.Single().Body;
+            NavigationChecks.Check(shape == BodyShape.Cylinder(640, 128) && shape.HalfWidth == 3 &&
+                catalog.Summary.Fingerprint != Load(129).Summary.Fingerprint, "Precision lost on load or in fingerprint.");
+            int Sweep(WorldPosition a, WorldPosition b) => BodyGeometry.HitCylinderFraction(a,b,shape);
+            NavigationChecks.Check(Sweep(new(-5,0),new(5,0)) == 16384 && Sweep(new(0,0,-1),new(0,0,1)) == 16384 &&
+                Sweep(default,default) == 0 && Sweep(new(-5,3),new(5,3)) > 65536 &&
+                Sweep(new(-5,0,1),new(5,0,1)) > 65536 && Sweep(new(-5,0,-2),new(5,0,1)) < 65536 &&
+                Sweep(new(-5,0,-6),new(5,0,1)) > 65536, "Incorrect radial or vertical bounds.");
+            NavigationChecks.Check(BodyGeometry.HitCylinderFraction(new(-700001,1),new(700000,1),BodyShape.Cylinder(256,1)) <= 65536 &&
+                BodyGeometry.HitCylinderFraction(new(-700001,1),new(700000,1),BodyShape.Cylinder(255,1)) > 65536,
+                "A fast tangency between time samples was lost.");
+        });
+        test("Weapons: subunit cylinder hitscan and cannon respect radius and height", () =>
+        {
+            foreach (var projectile in new[] { ProjectileKind.Hitscan, ProjectileKind.Cannon })
+            {
+                int Fire(int lateral, int altitude)
+                {
+                    var weapon = new WeaponDefinition(8192,8192,25,100,0,projectile:projectile,
+                        projectileSpeed:2048,spatialTrajectory:true);
+                    using var w = new SimulationWorld([Armed("gun",weapon),
+                        new("tiny",100,body:BodyShape.Cylinder(640,128))],16384,8192);
+                    var gun = w.AddInitialUnit(0,new(1024,2048),1);
+                    w.AddInitialUnit(1,new(4096,2048+lateral,altitude),2);
+                    w.Step([new(1,0,1,CommandKind.ForceFire,gun,Position:new(7168,2048))]);
+                    for (int i=0;i<5;i++) w.Step();
+                    return Pose(w,2).Health;
+                }
+                NavigationChecks.Check(Fire(2,0)==75 && Fire(3,0)==100 && Fire(0,1)==100, $"False {projectile} contact.");
+            }
+        });
+        test("Weapons: subunit cylinder crosses a shell between ticks", () =>
+        {
+            var weapon = new WeaponDefinition(8192, 8192, 25, 100, 0,
+                projectile: ProjectileKind.Cannon, projectileSpeed: 2048, spatialTrajectory: true);
+            using var world = SimulationWorld.CreateWithMechanics(new GameplayMechanics { SpatialMovement = true },
+                [Armed("gun", weapon), new("tiny", 100, body: BodyShape.Cylinder(640, 128))],
+                16384, 8192, speedPerTick: 128);
+            var gun = world.AddInitialUnit(0, new(1024, 2048), 1);
+            var ship = world.AddInitialUnit(1, new(2304, 2048, -64), 2);
+            world.Step([new(1, 0, 1, CommandKind.ForceFire, gun, Position: new(7168, 2048))]);
+            world.Step([new(2, 1, 1, CommandKind.Move, ship, Position: new(2304, 2048, 64))]);
+            var moved = Pose(world, 2);
+            NavigationChecks.Check(moved.Current.Elevation == 64 && moved.Health == 75,
+                $"Missed crossing at mid-tick: {moved.Current} hp={moved.Health}.");
+        });
         test("Weapons: uphill arc clears the slope at the muzzle", () =>
         {
             const int size = 1024, width = 12, depth = 8, rise = 312, crest = 6;

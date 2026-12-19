@@ -223,7 +223,7 @@ public sealed partial class SimulationWorld
         var entity = _entityHandles[target];
         // Aim through the centre of a tracked ship. Rounding the nearest point to
         // its moving rim can leave the terminal step just outside the hit volume.
-        if (Horizons?.IndirectWeapon == shot.Weapon.Id)
+        if (Horizons?.IndirectWeapon == shot.Weapon.Id || shot.Weapon.SpatialTrajectory && TypeOf(entity).Body.IsCylinder)
         {
             shot.Destination = entity.Get<SpatialState>().Position;
             return true;
@@ -262,7 +262,7 @@ public sealed partial class SimulationWorld
         var pull = field.ProjectileAcceleration(shot.Position);
         var velocity = Shift(shot.GravityVelocity,pull);
         const int scale = OrbitalField.GravityScale;
-        int speed = shot.Weapon.ProjectileSpeed;
+        int speed = FlightSpeed(shot);
         // Guidance trims accumulated drift over the cruise leg and counters the
         // full pull in the last few ticks. Loss of contact removes this thrust.
         int trim = guided ? Math.Min(15,ProjectileTravel(shot.Position,shot.Destination,true)/speed) : 16;
@@ -277,6 +277,19 @@ public sealed partial class SimulationWorld
         return SpatialStep(shot.Position,next,shot.Remaining);
     }
 
+    private OrbitalThrust? MissileDrive(in ProjectileState shot) =>
+        shot.Weapon is { Projectile: ProjectileKind.Missile, SpatialTrajectory: true }
+            ? CurrentOrbits?.Propulsion?.Missile : null;
+
+    // Age is part of the projectile snapshot. No second velocity state is
+    // needed for a guided round that accelerates all the way to impact.
+    private int FlightSpeed(in ProjectileState shot)
+    {
+        if (MissileDrive(shot) is not { } drive) return shot.Weapon.ProjectileSpeed;
+        long age = Math.Max(1,Tick-shot.BornTick-shot.Weapon.VerticalLaunchTicks);
+        return (int)Math.Max(1,Math.Min(drive.Speed,age*drive.Acceleration)/OrbitalThrust.Scale);
+    }
+
     private WorldPosition FlightStep(ProjectileState shot)
     {
         var weapon = shot.Weapon;
@@ -286,7 +299,7 @@ public sealed partial class SimulationWorld
             int rise = VerticalLaunchHeight(weapon);
             return shot.Position with { Elevation = shot.LaunchElevation + (int)(rise * (Tick - shot.BornTick) / weapon.VerticalLaunchTicks) };
         }
-        int budget = Math.Min(shot.Remaining, weapon.ProjectileSpeed);
+        int budget = Math.Min(shot.Remaining, FlightSpeed(shot));
         // Retain the normal ballistic profile in open space. Near either globe the
         // upward lift could drive a shot from the lower hemisphere into the surface.
         if (Horizons is { } field && weapon.Id == field.IndirectWeapon &&
@@ -329,7 +342,7 @@ public sealed partial class SimulationWorld
                 Math.Clamp(shot.Position.Y + direction.Y * budget / 65536, 0, Depth - 1),
                 shot.Position.Elevation + (weapon.SpatialTrajectory && nearGround ? Math.Min(96, budget / 3) : 0));
         }
-        if (weapon.HasFlightProfile) return ProfileStep(shot, shot.Remaining);
+        if (weapon.HasFlightProfile) return ProfileStep(shot, MissileDrive(shot) == null ? shot.Remaining : budget);
         bool spatial = weapon.SpatialTrajectory || _underpassNavigation is not null;
         var next = spatial ? SpatialStep(shot.Position, shot.Destination, budget) : StepTowards(shot.Position, shot.Destination, budget);
         if (weapon.LaunchFan == 0 || age > 6 || next == shot.Destination) return next;
@@ -410,7 +423,8 @@ public sealed partial class SimulationWorld
                     Weight(previousTravel), Weight(travelled))
                 {
                     ProfileProgress = shot.Weapon.HasFlightProfile
-                        ? Math.Clamp((Tick - shot.BornTick - shot.Weapon.VerticalLaunchTicks) / (float)ProfileFlightTicks(shot), 0, 1)
+                        ? MissileDrive(shot) is { } drive ? PoweredProgress(shot,drive)/65536f
+                            : Math.Clamp((Tick - shot.BornTick - shot.Weapon.VerticalLaunchTicks) / (float)ProfileFlightTicks(shot), 0, 1)
                         : 0,
                     LaunchTangent = shot.Weapon.Trajectory == ProjectileTrajectory.Arc ||
                                     shot.Weapon is { Projectile: ProjectileKind.Cannon, Trajectory: ProjectileTrajectory.Direct }

@@ -8,6 +8,7 @@ namespace OpenWarfareRTS.Core;
 /// <summary>Game-owned flight and equipment policy. The world still owns movement, combat and inventories.</summary>
 public interface IOrbitalSystems : IUnitTrait
 {
+    OrbitalMotor? Motor => null;
     bool Autonomous { get; }
     // A deployed craft may take ordinary orders until recovery starts.
     bool CarrierCraft => Autonomous;
@@ -110,7 +111,7 @@ public sealed partial class SimulationWorld
         if (Horizons is not { } field || !TryGetEntity(id,out var actor) || !IsOnMap(actor)) return null;
         ref var spatial = ref actor.Get<SpatialState>();
         ref var motion = ref actor.Get<MotionState>();
-        if (motion.Moving || field.Carry(spatial.Previous) != spatial.Position) return null;
+        if (motion.Moving || Systems(id)?.Motor?.Moving == true || field.Carry(spatial.Previous) != spatial.Position) return null;
         bool surface = TypeOf(actor).Id == field.Surface?.Unit;
         foreach (var well in field.Wells)
         {
@@ -198,6 +199,11 @@ public sealed partial class SimulationWorld
         ref var state = ref _entityHandles[_indices[craft]].Get<SpatialState>();
         var goal = destination with
         { X = Math.Clamp(destination.X, 0, Width - 1), Y = Math.Clamp(destination.Y, 0, Depth - 1) };
+        if (CurrentOrbits is { Propulsion: not null } orbits && Systems(craft)?.Motor is { } motor)
+        {
+            state.Position = motor.Step(orbits,state.Position,goal,false,Width,Depth,out _);
+            return;
+        }
         if (CurrentOrbits is { Spherical: true } field)
             speed = Math.Max(1, speed * field.SpeedFactor(state.Position) / 1024);
         state.Position = CurrentOrbits?.Step(state.Position,goal,speed)

@@ -16,7 +16,7 @@ public partial class Sandbox3D
     private float _edgeSpeed = 0.5f;
     private FogDisplayStyle _fogStyle = FogDisplayStyle.Soft;
     private const string SettingsPath = "user://terminal.cfg";
-    private bool UseSettingsFile => !_verify && !_verifyBase && !_verifyAi && DisplayServer.GetName() != "headless";
+    private bool UseSettingsFile => !_verify && !_verifyBase && !_verifyAi && !_warfareEmbedded && DisplayServer.GetName() != "headless";
 
     private CanvasLayer ShowMatchSetup(BaseMatchScenario match, Action start)
     {

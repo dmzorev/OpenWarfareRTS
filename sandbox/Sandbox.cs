@@ -96,6 +96,9 @@ public partial class Sandbox : Node3D
                 { _bridgeSections = sections; bridgeSectionsSpecified = true; continue; }
                 if (arg.StartsWith("--lan-test=", StringComparison.Ordinal)) { _networkVerifyLan = arg[11..]; continue; }
                 if (arg.StartsWith("--directory-test=", StringComparison.Ordinal)) { _networkVerifyDirectoryUrl = arg[17..]; continue; }
+                if (arg.StartsWith("--debug-network-smoke=", StringComparison.Ordinal)) { _networkSmokeOutput = arg["--debug-network-smoke=".Length..]; continue; }
+                if (arg.StartsWith("--debug-lan-run=", StringComparison.Ordinal)) { _networkDebugLanRun = arg["--debug-lan-run=".Length..]; continue; }
+                if (arg.StartsWith("--debug-lan-bind=", StringComparison.Ordinal)) { _networkDebugLanBind = arg["--debug-lan-bind=".Length..]; continue; }
                 if (arg.StartsWith("--verify-network=", StringComparison.Ordinal)) { _verifyNetwork = true; _networkVerifyRole = arg[17..]; continue; }
                 if (arg.StartsWith("--network-port=", StringComparison.Ordinal)) { _networkVerifyPort = int.Parse(arg[15..]); continue; }
                 if (arg.StartsWith("--network-map=", StringComparison.Ordinal)) { _networkVerifyMapPath = arg[14..]; continue; }
@@ -189,6 +192,7 @@ public partial class Sandbox : Node3D
             });
             if (_networkVerifyMapPath is not null && !_verifyNetwork)
                 throw new ArgumentException("--network-map is a network verification option.");
+            ValidateNetworkSmoke();
             if (localPlaytest is not null && (mapPath is null || startSetPath is not null || _skirmish || mapPath == AviationScenario.Map))
                 throw new ArgumentException("Local playtest requires its compiled map and uses its validated starting set.");
             bool droneSensorLab = mapPath == MapScenario.DroneMap && _sensorScenario && !_verifySensors;
@@ -322,7 +326,7 @@ public partial class Sandbox : Node3D
         catch (Exception error)
         {
             GD.PushError(error.ToString());
-            if (_verifyCampaign || _managedPlaytest || checkBundles || _verifyMenu || _verifyNetwork || _verifyReplayPath is not null || verify || verifyDrive || _verifySimulation || _verifyControls || _verifySkirmish || _verifyActions || _verifyMatchSetup || _verifyRamps || _verifyBridges || _verifyUnderpass) GetTree().Quit(1);
+            if (_verifyCampaign || _managedPlaytest || checkBundles || _verifyMenu || _verifyNetwork || _networkSmokeOutput is not null || _verifyReplayPath is not null || verify || verifyDrive || _verifySimulation || _verifyControls || _verifySkirmish || _verifyActions || _verifyMatchSetup || _verifyRamps || _verifyBridges || _verifyUnderpass) GetTree().Quit(1);
             else AddOverlay(Loc.Text("menu.content-loading-error") + error.Message);
         }
     }
@@ -543,7 +547,7 @@ public partial class Sandbox : Node3D
 
     public override void _Process(double delta)
     {
-        if (_networkAdvertiser is not null && _lanRegistry is null && (_registryRetry -= delta) <= 0) ListenForGameLists();
+        if (_networkSmokeOutput is null && _networkAdvertiser is not null && _lanRegistry is null && (_registryRetry -= delta) <= 0) ListenForGameLists();
         if (_playtestStop?.IsCompleted == true)
         {
             try
@@ -646,6 +650,7 @@ public partial class Sandbox : Node3D
             if (_camera is { } camera) _combatAudio?.BeginFrame(camera, Playfield(), frame.Tick, frame.TickRate);
             while (_session.TryReadEvent(out var value))
             {
+                if (_networkSmokeOutput is not null) ObserveNetworkSmoke(value);
                 if (PlayerFog) { if (value.ForViewer(_fogViewer) is not { } filtered) continue; value = filtered; }
                 _eventLog?.Accept(value, _fogViewer, _catalog!, frame.TickRate);
                 _combatAudio?.Accept(value);

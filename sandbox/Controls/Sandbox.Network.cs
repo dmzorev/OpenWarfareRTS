@@ -140,7 +140,7 @@ public partial class Sandbox
 
     private void StartNetworkSession()
     {
-        var path = NewJournalPath();
+        var path = _networkSmokeOutput is { } output ? Path.Combine(output, _networkVerifyRole + ".journal") : NewJournalPath();
         var initial = _networkDocument!;
         bool host = _networkMode == 1;
         var seats = initial.Recipe!.Seats;
@@ -176,7 +176,14 @@ public partial class Sandbox
             _networkLobby = new(setup.NetworkGameName, setup.AdvertiseHost, setup.MatchPassword,
                 setup.NetworkMode == 1 ? setup.PublicationSources() : [], setup.SelectedEndpoints, setup.RequestSeat);
         var lobby = _networkLobby ?? throw new InvalidOperationException(Loc.Text("network.missing-connection-settings"));
-        var network = new StarSession(host, _networkAddress, _networkPort, _networkPin, initial.Describe(),
+        if (_networkSmokeOutput is not null && _networkDebugLanRun is null && (_networkAddress != "127.0.0.1" || _networkPort != _networkVerifyPort ||
+            !host && (lobby.Endpoints is null || lobby.Endpoints.Any(endpoint =>
+                endpoint.Kind != MatchEndpointKind.Direct || endpoint.Address != "127.0.0.1" || endpoint.Port != _networkVerifyPort))))
+            throw new InvalidDataException("Debug network smoke can only use its assigned loopback match endpoint.");
+        if (_networkDebugLanRun is not null && (_networkPort != _networkVerifyPort || host && _networkAddress != _networkDebugLanBind))
+            throw new InvalidDataException("Debug LAN smoke can only use its assigned match port and host bind address.");
+        var network = new StarSession(_networkDebugLanRun is null ? StarSessionProfile.Standard : StarSessionProfile.DebugLan,
+            host, _networkAddress, _networkPort, _networkPin, initial.Describe(),
             () => Create(initial), path, playerCount: _networkCapacity, player: _networkPlayer,
             aiPlayers: host ? seats.Where(s => s.Bot != null).Select(s => s.PlayerId).ToArray() : null,
             planAi: host ? Plan : null, lobbySettings: initial.Write(), prepareSettings: Prepare,
@@ -188,10 +195,10 @@ public partial class Sandbox
         ClosePublications();
         string Map() => MatchDocument.Read(network.LobbySettings).Options.Map;
         System.Threading.Volatile.Write(ref _advertisement, network.IsHost ? () => LanGames.Advertisement(network, _networkPort, lobby.Name, Map) : null);
-        if (network.IsHost)
+        if (network.IsHost && _networkDebugLanRun is null)
         {
             var sources = lobby.Sources.AsEnumerable();
-            if (_lanRegistry is null) sources = sources.Append(("http://127.0.0.1:17773", "127.0.0.1"));
+            if (_lanRegistry is null && _networkSmokeOutput is null) sources = sources.Append(("http://127.0.0.1:17773", "127.0.0.1"));
             foreach (var (url, peer) in sources.Distinct())
             {
                 var client = new MatchDirectoryClient(url, Loc.Text("lobby.player"));

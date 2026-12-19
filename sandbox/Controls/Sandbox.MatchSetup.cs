@@ -71,9 +71,14 @@ public partial class Sandbox
         var sets = setChoices.Select(choice => Set(choice.Path)).ToArray();
         _setupMaps = availableMaps.ToDictionary(item => item.Compiled.Map.Id, item => (item.Compiled, item.Choice.Path));
         _setupSets = sets.ToDictionary(set => set.Id);
-        try { _networkAdvertiser ??= new OpenWarfareRTS.Network.LanGames(() => System.Threading.Volatile.Read(ref _advertisement)?.Invoke()); }
-        catch (System.Net.Sockets.SocketException error) { GD.PushWarning("LAN discovery: " + error.Message); }
-        ListenForGameLists();
+        if (_networkSmokeOutput is null)
+        {
+            try { _networkAdvertiser ??= new OpenWarfareRTS.Network.LanGames(() => System.Threading.Volatile.Read(ref _advertisement)?.Invoke()); }
+            catch (System.Net.Sockets.SocketException error) { GD.PushWarning("LAN discovery: " + error.Message); }
+            ListenForGameLists();
+        }
+        else if (_networkDebugLanRun is not null && _networkVerifyRole == "host")
+            _networkAdvertiser ??= new(StarSessionProfile.DebugLan, () => System.Threading.Volatile.Read(ref _advertisement)?.Invoke());
         // A language change only rebuilds menu controls. Keep the compiled maps and the live background.
         void RebuildMenu()
         {
@@ -90,6 +95,8 @@ public partial class Sandbox
             _matchSetup = new()
             {
                 LocalRegistry = _lanRegistry, Lobby = _manifest.Settings.Lobby,
+                IsolatedDirectory = _networkSmokeOutput is null ? null : _networkVerifyDirectoryUrl,
+                DebugLanTitle = NetworkDebugLanTitle, DebugLanBind = _networkDebugLanBind,
                 CampaignPaths = settings.Campaigns, LoadCampaign = path => Campaign.Load(_manifest.Files.Read(path)),
                 LoadMissionMap = LoadMissionMap
             };
@@ -267,8 +274,14 @@ public partial class Sandbox
             _matchSetup.UpdateNetworkLobby(network);
             if (_verifyNetwork && network.State.Match != Guid.Empty && network.State.Phase == OpenWarfareRTS.Network.MatchPhase.Lobby)
             {
+                if (_networkSmokeOutput is not null && !_networkSmokeJoined)
+                {
+                    _networkSmokeJoined = true;
+                    ReportNetworkSmoke(network.IsHost ? "lobby_created" : "joined", new { match = network.State.Match, player = network.Player });
+                }
                 VerifyDirectoryCapacities(network);
-                if (_networkVerifyLan != null && (!VerifyLobbyNames(network) || network.Player == 2 && !VerifyGuestChoices(network))) return;
+                if (_networkVerifyLan != null && _networkDebugLanRun is null &&
+                    (!VerifyLobbyNames(network) || network.Player == 2 && !VerifyGuestChoices(network))) return;
                 if (network.Player != 0 && _networkReadyRevision != network.State.Revision) { network.Ready(network.State.Revision); _networkReadyRevision = network.State.Revision; }
                 if (network.IsHost && network.State.Spectators == _networkVerifySpectators && network.State.Slots.All(p => p.Controller != OpenWarfareRTS.Network.SlotController.Human || p.Connected && p.Ready)) network.Start();
             }

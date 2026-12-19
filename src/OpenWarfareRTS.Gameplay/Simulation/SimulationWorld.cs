@@ -836,9 +836,11 @@ public sealed partial class SimulationWorld : Simulation<WorldCommand, WorldEven
         var target = (_mechanics.SpatialMovement && _types[entityIdentity.Type].Locomotor.Drive is null) || _underpassNavigation is not null
             ? position : GroundPosition(position, entitySpatial.Position.Elevation);
         if (Horizons is { } field) target = field.Accessible(target);
-        if (requireMove && target == entitySpatial.Position) return false;
+        bool returning = target == entitySpatial.Position && Systems(entityIdentity.Id)?.Motor?.Moving == true;
+        if (requireMove && target == entitySpatial.Position && !returning) return false;
         if (pursuitMap is not null && _groundMovement.TryRetargetPursuit(entity, target, pursuitMap, projectedFrom, StepCancellation)) return true;
         GroundMovement.SetTarget(entity, target, _navigation);
+        if (returning) entity.Get<MotionState>().Moving = true;
         return true;
     }
 

@@ -17,10 +17,56 @@ public partial class Sandbox
     }
     private bool _verifyNetwork;
     private string? _networkVerifyDirectoryUrl, _networkVerifyLan;
+    private string? _networkSmokeOutput, _networkSmokePassword;
+    private string? _networkDebugLanRun, _networkDebugLanBind;
+    private string? NetworkDebugLanTitle => _networkDebugLanRun is { } run ? "Warfare smoke " + run : null;
+    private EntityId _networkSmokeProducer;
+    private bool _networkSmokeApplied, _networkSmokeJoined;
     private System.Threading.Tasks.Task? _directoryCapacityFixtures;
+
+    private void ValidateNetworkSmoke()
+    {
+        if (_networkSmokeOutput is null)
+        {
+            if (_networkDebugLanRun is not null || _networkDebugLanBind is not null)
+                throw new ArgumentException("Debug LAN requires --debug-network-smoke.");
+            return;
+        }
+        if (!_verifyNetwork || _networkVerifyRole is not ("host" or "join") ||
+            _networkVerifyNet3 || _networkVerifyReconnect || _networkVerifySpectators != 0 ||
+            !Path.IsPathFullyQualified(_networkSmokeOutput) || !Directory.Exists(_networkSmokeOutput))
+            throw new ArgumentException("Debug network smoke requires a host or join role and an existing absolute artifact directory.");
+        if (_networkDebugLanRun is not null)
+        {
+            if (!Guid.TryParseExact(_networkDebugLanRun, "N", out _) || _networkVerifyLan != "auto" ||
+                _networkVerifyDirectoryUrl is not null || (_networkVerifyRole == "host") != (_networkDebugLanBind is not null))
+                throw new ArgumentException("Debug LAN requires a run ID, broadcast search and an explicit host bind address.");
+        }
+        else if (_networkVerifyLan is not null || _networkDebugLanBind is not null ||
+            !Uri.TryCreate(_networkVerifyDirectoryUrl, UriKind.Absolute, out var url) ||
+            url.Scheme != "http" || url.Host != "127.0.0.1" || url.AbsolutePath != "/" ||
+            url.UserInfo.Length != 0 || url.Query.Length != 0 || url.Fragment.Length != 0)
+            throw new ArgumentException("Debug directory smoke requires a local HTTP directory.");
+        _networkSmokePassword = System.Environment.GetEnvironmentVariable("OPENRTS_NETWORK_SMOKE_PASSWORD");
+        if (_networkSmokePassword is not { Length: >= 24 and <= 64 } || _networkSmokePassword.Any(char.IsControl))
+            throw new ArgumentException("Debug network smoke requires a password from the launcher.");
+    }
+
+    private void ReportNetworkSmoke(string stage, object details) => GD.Print("OPENRTS_NETWORK_SMOKE:" +
+        System.Text.Json.JsonSerializer.Serialize(new { stage, details }));
+
+    private void ObserveNetworkSmoke(WorldEvent value)
+    {
+        if (_networkSmokeProducer == default || _networkSmokeApplied || value.Kind != WorldEventKind.TaskAdded ||
+            value.Entity != _networkSmokeProducer) return;
+        _networkSmokeApplied = true;
+        ReportNetworkSmoke("command_applied", new { player = _session!.Network!.Player, tick = value.Tick });
+    }
+
     private void VerifyDirectoryCapacities(OpenWarfareRTS.Network.StarSession network)
     {
-        if (_networkVerifyDirectoryUrl is null || !network.IsHost || _publications.FirstOrDefault().Publication?.Status.StartsWith("Игра опубликована", StringComparison.Ordinal) != true) return;
+        if (_networkSmokeOutput is not null || _networkVerifyDirectoryUrl is null || !network.IsHost ||
+            _publications.FirstOrDefault().Publication?.Status.StartsWith("Игра опубликована", StringComparison.Ordinal) != true) return;
         _directoryCapacityFixtures ??= Publish();
         if (_directoryCapacityFixtures.IsFaulted) { GD.PushError(_directoryCapacityFixtures.Exception!.ToString()); GetTree().Quit(1); }
         async System.Threading.Tasks.Task Publish()
@@ -109,7 +155,7 @@ public partial class Sandbox
             var button = (OptionButton)_matchSetup!.FindChild(name, owned: false);
             button.Select(value); button.EmitSignal(OptionButton.SignalName.ItemSelected, value);
         }
-        if (_networkVerifyLan != null)
+        if (_networkVerifyLan != null && _networkDebugLanRun is null)
         {
             var field = (LineEdit)_matchSetup!.FindChild("PlayerName", owned: false);
             field.Text = _networkVerifyRole == "host" ? "Север" : "Юг";
@@ -134,8 +180,8 @@ public partial class Sandbox
             if (_networkVerifyRole == "host")
             {
                 ((Button)_matchSetup.FindChild("CreateGame", owned: false)).EmitSignal(Button.SignalName.Pressed);
-                Choose("Team1", 2);
-                ((LineEdit)_matchSetup.FindChild("CreatePassword", owned: false)).Text = "verify-lan";
+                if (_networkDebugLanRun is null) Choose("Team1", 2);
+                ((LineEdit)_matchSetup.FindChild("CreatePassword", owned: false)).Text = _networkSmokePassword ?? "verify-lan";
                 ((Button)_matchSetup.FindChild("ConfirmCreate", owned: false)).EmitSignal(Button.SignalName.Pressed);
             }
             else _ = VerifyLanJoin();
@@ -147,6 +193,8 @@ public partial class Sandbox
             if (_networkVerifyRole == "host")
             {
                 ((Button)_matchSetup.FindChild("CreateGame", owned: false)).EmitSignal(Button.SignalName.Pressed);
+                if (_networkSmokePassword is { } password)
+                    ((LineEdit)_matchSetup.FindChild("CreatePassword", owned: false)).Text = password;
                 ((Button)_matchSetup.FindChild("ConfirmCreate", owned: false)).EmitSignal(Button.SignalName.Pressed);
             }
             else _ = VerifyDirectoryJoin();
@@ -173,12 +221,14 @@ public partial class Sandbox
                 if (clock.Elapsed.TotalSeconds > 20) throw new TimeoutException("Не найден матч по адресу.");
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             }
+            if (_networkDebugLanRun is not null) ReportNetworkSmoke("listed", new { source = "lan", title = NetworkDebugLanTitle });
             ((Button)screen.FindChild(join, owned: false)).EmitSignal(Button.SignalName.Pressed);
             var dialog = (ConfirmationDialog)screen.FindChild("JoinPasswordDialog", owned: false);
             if (!dialog.Visible) throw new InvalidOperationException("Не запрошен пароль.");
-            ((LineEdit)screen.FindChild("JoinPassword", owned: false)).Text = "verify-lan";
+            ((LineEdit)screen.FindChild("JoinPassword", owned: false)).Text = _networkSmokePassword ?? "verify-lan";
             dialog.EmitSignal(ConfirmationDialog.SignalName.Confirmed);
             GD.Print("OPENRTS_LAN_JOIN:" + screen.NetworkAddress);
+            if (_networkDebugLanRun is not null) ReportNetworkSmoke("join_requested", new { port = screen.NetworkPort, address = screen.NetworkAddress });
         }
         catch (Exception error) { GD.PushError(error.ToString()); GetTree().Quit(1); }
     }
@@ -191,17 +241,33 @@ public partial class Sandbox
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (true)
             {
-                if (clock.Elapsed.TotalSeconds > 20) throw new TimeoutException("Directory UI did not list the hosted game and capacity fixtures");
+                if (clock.Elapsed.TotalSeconds > 20) throw new TimeoutException("Directory UI did not list the hosted game.");
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-                var unsupported = new[] { "DirectoryUnsupportedJoin2", "DirectoryUnsupportedWatch2" }
-                    .Select(name => _matchSetup.FindChild(name, owned: false) as Button).ToArray();
-                if (unsupported.Any(b => b is null)) continue;
-                if (unsupported.Any(b => !b!.Disabled)) throw new InvalidOperationException("Unsupported lobby capacity can be joined or watched.");
+                if (_networkSmokeOutput is null)
+                {
+                    var unsupported = new[] { "DirectoryUnsupportedJoin2", "DirectoryUnsupportedWatch2" }
+                        .Select(name => _matchSetup.FindChild(name, owned: false) as Button).ToArray();
+                    if (unsupported.Any(b => b is null)) continue;
+                    if (unsupported.Any(b => !b!.Disabled)) throw new InvalidOperationException("Unsupported lobby capacity can be joined or watched.");
+                }
                 if (_matchSetup.FindChild("DirectoryJoinMatch", owned: false) is Button { Disabled: false } join)
                 {
-                    GD.Print("OPENRTS_DIRECTORY_CAPACITY:2 disabled, 8 enabled");
-                    if (_capturePath is not null && DisplayServer.GetName() != "headless") await CaptureNetworkFrame(_capturePath + ".directory.png");
-                    ((Button)_matchSetup.FindChild("DirectoryJoinMatch", owned: false)).EmitSignal(Button.SignalName.Pressed);
+                    if (_networkSmokeOutput is null) GD.Print("OPENRTS_DIRECTORY_CAPACITY:2 disabled, 8 enabled");
+                    else ReportNetworkSmoke("listed", new { source = _networkVerifyDirectoryUrl });
+                    if (_capturePath is not null && DisplayServer.GetName() != "headless")
+                    {
+                        await CaptureNetworkFrame(_capturePath + ".directory.png");
+                        join = (Button)_matchSetup.FindChild("DirectoryJoinMatch", owned: false);
+                    }
+                    join.EmitSignal(Button.SignalName.Pressed);
+                    if (_networkSmokePassword is { } password)
+                    {
+                        var dialog = (ConfirmationDialog)_matchSetup.FindChild("JoinPasswordDialog", owned: false);
+                        if (!dialog.Visible) throw new InvalidOperationException("The debug lobby did not request its run password.");
+                        ((LineEdit)_matchSetup.FindChild("JoinPassword", owned: false)).Text = password;
+                        dialog.EmitSignal(ConfirmationDialog.SignalName.Confirmed);
+                        ReportNetworkSmoke("join_requested", new { port = _matchSetup.NetworkPort });
+                    }
                     GD.Print("OPENRTS_DIRECTORY_UI_JOIN:requested"); return;
                 }
             }
@@ -249,19 +315,25 @@ public partial class Sandbox
             _session.Submit(CommandKind.SetRally, actor.Current, actor.Id);
             _session.Submit(CommandKind.Stop, entity: actor.Id);
             var producer = frame.Poses.ToArray().FirstOrDefault(p => p.Presentation.Owner == network.Player && _catalog!.Units[p.UnitType].Products.Count > 0);
+            if (_networkSmokeOutput is not null)
+            {
+                if (producer.Id == default) throw new InvalidOperationException("The smoke-test player has no producer.");
+                _networkSmokeProducer = producer.Id;
+                ReportNetworkSmoke("playing", new { match = network.State.Match, player = network.Player, tick = frame.Tick });
+            }
             if (producer.Id.Value != 0)
                 _session.Submit(CommandKind.EnqueueTask, entity: producer.Id, action: _catalog!.Units[producer.UnitType].Products[0].Id);
             _networkInputTick = frame.Tick;
             // Exercise the real panel with the local base selected.
             _selected = actor.Id; RefreshSelection(); UpdateCommandPanel(frame);
             _networkVerifyIssued = true;
-            if (_networkVerifyLan != null) VerifyMatchChat(network.IsHost ? "К мосту" : "На месте", network.IsHost);
+            if (_networkVerifyLan != null && _networkDebugLanRun is null) VerifyMatchChat(network.IsHost ? "К мосту" : "На месте", network.IsHost);
             GD.Print($"OPENRTS_NETWORK_INPUT:{network.Player}");
             }
         }
-        if (!_networkVerifyMenu && frame.Tick >= _networkInputTick + 4)
+        if (!_networkVerifyMenu && frame.Tick >= _networkInputTick + 4 && (_networkSmokeOutput is null || _networkSmokeApplied))
         {
-            if (_networkVerifyLan != null)
+            if (_networkVerifyLan != null && _networkDebugLanRun is null)
             {
                 string messages = ((Label)FindChild("MatchMessages", owned: false)).Text;
                 if (!messages.Contains("[Союзники] Север: К мосту") || !messages.Contains("Юг: На месте")) return;
@@ -363,6 +435,8 @@ public partial class Sandbox
             using var log = File.OpenRead(network.JournalPath);
             var replay = OpenWarfareRTS.Network.StarJournal.Replay(log, network.Descriptor, () => BindLobby(_networkDocument!).CreateWorld(_workers));
             if (replay != network.Completion.Result) throw new InvalidOperationException("Godot match replay differs.");
+            if (_networkSmokeOutput is not null)
+                ReportNetworkSmoke("finished", new { match = network.State.Match, player = network.Player, tick = replay.Tick, hash = replay.StateHash, map = _mapMatch!.Map.Id });
             GD.Print("OPENRTS_NETWORK_JOURNAL:" + network.JournalPath);
             GD.Print($"OPENRTS_NETWORK_MAP:{_mapMatch!.Map.Id}:{_mapMatch.Map.GameplayFingerprint}");
             GD.Print("OPENRTS_NETWORK_PASS:" + network.Completion.Result.StateHash);

@@ -13,6 +13,7 @@ public sealed class DirectoryListing : IDisposable
         Func<string> map, bool privateGame = false, MatchEndpoint? relay = null, string? peerAddress = null)
     {
         if (!host.IsHost) throw new ArgumentException("A player-host is required.");
+        if (host.Profile != StarSessionProfile.Standard) throw new ArgumentException("The catalogue requires a standard match.", nameof(host));
         if (privateGame) throw new ArgumentException("Скрытые игры больше не публикуются.");
         if (publicAddress is not null) DirectoryValidation.Endpoint(new(MatchEndpointKind.Direct, publicAddress, publicPort));
         if (relay is not null) DirectoryValidation.Endpoint(relay);

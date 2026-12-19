@@ -52,7 +52,13 @@ public sealed partial class MatchSetupScreen
         if (key == "replays") RefreshReplays();
         if (key == "browser")
         {
-            try { _browser ??= new LanGames(); BrowseDirectory(); } catch (System.Net.Sockets.SocketException error) { _gameStatus.Text = Loc.Text("menu.search-unavailable") + error.Message; }
+            try
+            {
+                if (IsolatedDirectory is null)
+                    _browser ??= new LanGames(DebugLanTitle is null ? StarSessionProfile.Standard : StarSessionProfile.DebugLan);
+                BrowseDirectory();
+            }
+            catch (System.Net.Sockets.SocketException error) { _gameStatus.Text = Loc.Text("menu.search-unavailable") + error.Message; }
         }
     }
     private void Back(string key)
@@ -145,10 +151,11 @@ public sealed partial class MatchSetupScreen
         _gameStatus = new Label { Modulate = new("#b5bc93") }; box.AddChild(_gameStatus);
         var actions = new HBoxContainer(); box.AddChild(actions);
         actions.AddChild(Button(Loc.Text("network.refresh"), BrowseDirectory, "RefreshGames"));
-        actions.AddChild(Button(Loc.Text("network.find-lan-games"), FindLocalGames, "FindLan"));
+        if (IsolatedDirectory is null) actions.AddChild(Button(Loc.Text("network.find-lan-games"), FindLocalGames, "FindLan"));
         actions.AddChild(Button(Loc.Text("network.host-game"), () => { _roomPassword.Clear(); ShowPage("create"); }, "CreateGame"));
 
         var create = Page("create", Loc.Text("network.host-game")); Field(create, Loc.Text("network.name"), _gameName);
+        if (DebugLanTitle is { } title) { _gameName.Text = title; _gameName.Editable = false; }
         Field(create, Loc.Text("network.password"), _roomPassword); create.AddChild(Button(Loc.Text("network.create"), CreateNetworkGame, "ConfirmCreate"));
         _root.AddChild(_passwordDialog); _passwordDialog.AddChild(_passwordEntry);
         _passwordDialog.Confirmed += () => { _joinPassword = _passwordEntry.Text; _passwordEntry.Clear(); var action = _afterPassword; _afterPassword = null; action?.Invoke(); };
@@ -167,7 +174,7 @@ public sealed partial class MatchSetupScreen
         _network.Select(host ? 1 : 2); _busy = false; _networkSession = null; _shownState = null; _lastSettings = "";
         if (host)
         {
-            _address.Text = "0.0.0.0";
+            _address.Text = DebugLanBind ?? (IsolatedDirectory is null ? "0.0.0.0" : "127.0.0.1");
             NetworkCapacity = MapScenario.MaximumPlayers;
         }
         ConfigureLobby();
@@ -212,7 +219,9 @@ public sealed partial class MatchSetupScreen
             .DistinctBy(g => (g.Fingerprint, g.Port)).Where(g => !listed.Contains(g.Match));
         foreach (var game in lan)
         {
-            bool compatible = MatchSetupOptions.SupportsSeatCount(game.Capacity) && game.Protocol == StarSession.ProtocolVersion &&
+            if (DebugLanTitle is { } title && game.Title != title) continue;
+            int protocol = DebugLanTitle is null ? StarSession.ProtocolVersion : StarSession.DebugLanProtocolVersion;
+            bool compatible = MatchSetupOptions.SupportsSeatCount(game.Capacity) && game.Protocol == protocol &&
                 (game.Rules is null || game.Rules == MatchDocument.Rules) && (game.Content is null || game.Content == _directoryContent);
             AddGameRow(game.Title, game.Map, game.Players, game.OpenSlots, game.Spectators, game.PasswordRequired, compatible ? PhaseLabel(game.Phase) : Loc.Text("network.incompatible-game-or-content-version"),
                 compatible && game.Phase == MatchPhase.Lobby, compatible && game.Spectators < 8 && game.Phase is MatchPhase.Lobby or MatchPhase.Paused, watch => {

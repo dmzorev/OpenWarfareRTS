@@ -21,10 +21,11 @@ public sealed class LanGames : IDisposable
         if (!host.IsHost || host.Completion.IsCompleted || state.Phase == MatchPhase.Finished) return null;
         var available = state.Slots.Where(s => s.Controller == SlotController.Human && !s.Connected).Select(s => s.Player).ToArray();
         return new("", port, title, map(), state.Slots.Count(s => s.Connected), available.Length, state.Spectators,
-            host.Fingerprint, available, host.PasswordRequired, state.Match, state.Slots.Count, StarSession.ProtocolVersion,
+            host.Fingerprint, available, host.PasswordRequired, state.Match, state.Slots.Count, host.HelloVersion,
             host.Descriptor.Rules, host.Descriptor.ContentHash, state.Phase);
     }
     public const int DiscoveryPort = 17772;
+    public const int DebugDiscoveryPort = 17774;
     private static readonly byte[] Query = Encoding.ASCII.GetBytes("OpenRTS-LAN-1");
     private static readonly byte[] Empty = Encoding.ASCII.GetBytes("OpenRTS-LAN-EMPTY");
     private readonly UdpClient _udp;
@@ -40,12 +41,19 @@ public sealed class LanGames : IDisposable
         .OrderBy(g => g.Game.Title, StringComparer.Ordinal).Select(g => g.Game).ToArray();
 
     public LanGames(Func<LanGame?>? advertise = null, IPAddress? destination = null)
+        : this(StarSessionProfile.Standard, advertise, destination) { }
+
+    public LanGames(StarSessionProfile profile, Func<LanGame?>? advertise = null, IPAddress? destination = null)
     {
+        if (!Enum.IsDefined(profile)) throw new ArgumentOutOfRangeException(nameof(profile));
+        bool debugLan = profile == StarSessionProfile.DebugLan;
+        int discoveryPort = debugLan ? DebugDiscoveryPort : DiscoveryPort;
+        bool MatchesProfile(LanGame game) => (game.Protocol == StarSession.DebugLanProtocolVersion) == debugLan;
         _udp = new UdpClient(AddressFamily.InterNetwork) { EnableBroadcast = true };
         try
         {
             if (advertise is not null) _udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-            _udp.Client.Bind(new IPEndPoint(IPAddress.Any, advertise is null ? 0 : DiscoveryPort));
+            _udp.Client.Bind(new IPEndPoint(IPAddress.Any, advertise is null ? 0 : discoveryPort));
         }
         catch { _udp.Dispose(); throw; }
         _receive = Task.Run(async () => {
@@ -60,15 +68,16 @@ public sealed class LanGames : IDisposable
                         if (!packet.Buffer.AsSpan().SequenceEqual(Query)) continue;
                         if (Stopwatch.GetElapsedTime(rateAt).TotalSeconds >= 1) { rateAt = Stopwatch.GetTimestamp(); replies = 0; }
                         if (++replies > 32) continue;
-                        byte[] data = advertise() is { } game ? JsonSerializer.SerializeToUtf8Bytes(game) : Empty;
+                        byte[] data = advertise() is { } game && MatchesProfile(game) ? JsonSerializer.SerializeToUtf8Bytes(game) : Empty;
                         if (data.Length <= 2048) await _udp.SendAsync(data, packet.RemoteEndPoint, _stop.Token);
                     }
-                    else if (packet.RemoteEndPoint.Port == DiscoveryPort && packet.Buffer.AsSpan().SequenceEqual(Empty))
+                    else if (packet.RemoteEndPoint.Port == discoveryPort && packet.Buffer.AsSpan().SequenceEqual(Empty))
                     {
                         foreach (var old in _idle.Where(p => Stopwatch.GetElapsedTime(p.Value).TotalSeconds >= 6)) _idle.TryRemove(old.Key, out _);
                         if (_idle.Count < 64 || _idle.ContainsKey(packet.RemoteEndPoint.Address)) _idle[packet.RemoteEndPoint.Address] = Stopwatch.GetTimestamp();
                     }
-                    else if (packet.RemoteEndPoint.Port == DiscoveryPort && Decode(packet) is { } game)
+                    else if (packet.RemoteEndPoint.Port == discoveryPort && Decode(packet) is { } game &&
+                        MatchesProfile(game))
                     {
                         foreach (var old in _games.Where(g => Stopwatch.GetElapsedTime(g.Value.Seen).TotalSeconds >= 6)) _games.TryRemove(old.Key, out _);
                         var key = new IPEndPoint(packet.RemoteEndPoint.Address, game.Port);
@@ -87,7 +96,7 @@ public sealed class LanGames : IDisposable
                 {
                     foreach (var address in destination is null ? BroadcastAddresses() : [destination])
                     {
-                        try { await _udp.SendAsync(Query, new IPEndPoint(address, DiscoveryPort), _stop.Token); }
+                        try { await _udp.SendAsync(Query, new IPEndPoint(address, discoveryPort), _stop.Token); }
                         catch (SocketException) { /* One inactive interface must not stop the other searches. */ }
                     }
                     await _refresh.WaitAsync(1500, _stop.Token);

@@ -4,6 +4,7 @@ using OpenWarfareRTS.Godot.Rendering;
 using OpenWarfareRTS.Godot;
 using Godot;
 using OpenWarfareRTS.Godot.Audio;
+using OpenWarfareRTS.Godot.Automation;
 using OpenWarfareRTS.Godot.Authoring;
 using DeclarativeContent;
 using OpenWarfareRTS.Content;
@@ -66,6 +67,7 @@ public partial class Sandbox3D : Node3D
         try
         {
             var args = OS.GetCmdlineUserArgs();
+            string? automationSocket = WarfareMcpHost.SocketPath(args);
             string? mapPath = args.SingleOrDefault(arg => arg.StartsWith("--map=", StringComparison.Ordinal))?[6..];
             bool reportMap = args.Contains("--verify-map");
             FogMode? requestedFog = args.SingleOrDefault(a => a.StartsWith("--fog=", StringComparison.Ordinal)) switch
@@ -103,6 +105,9 @@ public partial class Sandbox3D : Node3D
                 throw new ArgumentException("--map cannot be combined with a built-in scenario.");
             bool baseMatch = !driveLab && (_verifyBase || !_verify && !_ridgeCombat && !damageLab && !wreckLab && !destructionLab && !firingLab && !rocketLab &&
                 !_gunnerLab && !args.Contains("--terrain-lab"));
+            if (automationSocket is not null && (!baseMatch || reportMap || _verifyBase || _verifyAi))
+                throw new ArgumentException("Warfare-MCP requires a playable local match.");
+            _warfareEmbedded = automationSocket is not null && DisplayServer.GetName() == "embedded";
             if (aiMatch && (!baseMatch || reportMap || _verifyBase))
                 throw new ArgumentException("Skirmish AI requires a base match.");
             var bundle = mapPath is null ? null : SceneMapBundle.Read(Sandbox3DMap.Read(mapPath));
@@ -391,7 +396,7 @@ public partial class Sandbox3D : Node3D
                 airStrikeLab ? TerrainScenario.AirStrikeCommands :
                 interceptionLab ? TerrainScenario.InterceptionCommands : dropLab ? TerrainScenario.DropCommands :
                 rocketLab ? TerrainScenario.RocketCommands : null;
-            if (_restore == null && _fogView is not null && requestedFog is null && downhill is null && !_verifyBase && !_verifyAi && DisplayServer.GetName() != "headless" &&
+            if (_restore == null && _fogView is not null && requestedFog is null && downhill is null && !_verifyBase && !_verifyAi && automationSocket is null && DisplayServer.GetName() != "headless" &&
                 !args.Contains("--colored-radar") && !args.Contains("--standard-radar"))
                 ShowMatchSetup(_baseMatch!, StartSession);
             else
@@ -399,6 +404,7 @@ public partial class Sandbox3D : Node3D
                 if (_restore == null && _baseMatch is not null) _baseMatch.ColoredRadar = args.Contains("--colored-radar");
                 StartSession();
             }
+            if (automationSocket is not null) _warfareMcp = new(automationSocket, RegisterWarfareTools());
 
             PreparedMatch PrepareMap()
             {
@@ -458,9 +464,10 @@ public partial class Sandbox3D : Node3D
         try
         {
             if (_session.Completion.IsCompleted) _session.Completion.GetAwaiter().GetResult();
+            if (_warfarePresentedTick >= 0) _warfareMcp?.Process();
             if (MenuOpen) return;
             bool verifying = _verify || _verifyBase || _verifyAi;
-            if (!verifying) PanCamera(delta);
+            if (!verifying && !_warfareEmbedded) PanCamera(delta);
             using var frame = _session.Frames.AcquireLatest(ObservationViewer);
             if (frame is null) return;
             _saves?.Update(frame.Tick);
@@ -484,7 +491,8 @@ public partial class Sandbox3D : Node3D
             }
             _combatAudio?.FinishFrame(frame.Projectiles, frame.Poses, frame.Weapons);
             PresentObservation(frame, alpha, delta);
-            if (!verifying)
+            if (_warfareMcp is not null) _warfarePresentedTick = frame.Tick;
+            if (!verifying && !_warfareEmbedded)
             {
                 UpdateCommandCursor(delta);
                 if (_overlay.ShowCursor) AddTargetArea();
@@ -649,6 +657,7 @@ public partial class Sandbox3D : Node3D
 
     public override void _ExitTree()
     {
+        _warfareMcp?.Dispose();
         GetWindow().FocusExited -= CancelCameraInput;
         if (_overlay is { ShowCursor: true }) Input.MouseMode = Input.MouseModeEnum.Visible;
         _restore?.Session.Dispose();

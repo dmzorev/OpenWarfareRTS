@@ -1,4 +1,5 @@
 using Frent;
+using OpenWarfareRTS.Core.Orders;
 using OpenWarfareRTS.Core.Simulation;
 
 namespace OpenWarfareRTS.Core;
@@ -34,6 +35,16 @@ public sealed partial class SimulationWorld
     private int CountMoving()
     {
         int count = 0;
+        if (CurrentOrbits?.Propulsion != null)
+        {
+            for (int i=0;i<Count;i++)
+            {
+                var actor = _entityHandles[i];
+                if (IsOnMap(actor) && (actor.Get<MotionState>().Moving ||
+                    Systems(actor.Get<EntityIdentity>().Id)?.Motor?.Moving == true)) count++;
+            }
+            return count;
+        }
         if (ExistingStorage is not null)
             lock (StorageGate)
             {
@@ -53,5 +64,31 @@ public sealed partial class SimulationWorld
         return count;
     }
 
-    private void UpdateDirectMovement() => _groundMovement.StepDirect(ExistingStorage, SpeedPerTick, _mechanics.SpatialMovement, Width, Depth);
+    private void UpdateDirectMovement()
+    {
+        if (CurrentOrbits is not { Propulsion: not null } field)
+        {
+            _groundMovement.StepDirect(ExistingStorage, SpeedPerTick, _mechanics.SpatialMovement, Width, Depth);
+            return;
+        }
+        for (int i=0;i<Count;i++)
+        {
+            var actor = _entityHandles[i];
+            if (!IsOnMap(actor) || Systems(actor.Get<EntityIdentity>().Id) is not { Motor: { } motor, Autonomous: false }) continue;
+            ref var motion = ref actor.Get<MotionState>();
+            if (!motion.Moving && !motor.Moving) continue;
+            ref var spatial = ref actor.Get<SpatialState>();
+            ref var orders = ref actor.Get<OrderState>();
+            // Stop and Hold are issued as TryMove(current position). They have
+            // no return point, unlike an explicit Move to that same coordinate.
+            if (orders.ActiveOrder.Kind is UnitActionKind.Stop or UnitActionKind.HoldPosition)
+                motion.Moving = false;
+            bool through = orders.HasOrder && orders.ActiveOrder.Kind == UnitActionKind.Move &&
+                orders.PendingOrders is { Count: > 0 } queue && queue.Peek().Kind == UnitActionKind.Move;
+            spatial.Position = motor.Step(field,spatial.Position,motion.Moving ? motion.Target : null,
+                through,Width,Depth,out bool arrived);
+            if (arrived) motion.Moving = false;
+            if (!motion.Moving) motion.Target = spatial.Position;
+        }
+    }
 }

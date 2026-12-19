@@ -179,7 +179,12 @@ public sealed partial class UnitCatalog
             {
                 BodyShape? shape = body is null ? null : body.Kind switch
                 {
-                    BodyKind.Circle => BodyShape.Circle(body.Radius),
+                    BodyKind.Circle when body.RadiusSubunits.HasValue && body.HalfHeightSubunits.HasValue &&
+                        !body.Radius.HasValue && footprint is null =>
+                        BodyShape.Cylinder(body.RadiusSubunits.Value, body.HalfHeightSubunits.Value),
+                    _ when body.RadiusSubunits.HasValue || body.HalfHeightSubunits.HasValue =>
+                        throw new ArgumentException("A cylinder requires RadiusSubunits and HalfHeightSubunits on a circle without Radius or footprint."),
+                    BodyKind.Circle => BodyShape.Circle(body.Radius ?? 256),
                     BodyKind.Box when body.HalfSize.Length == 2 => BodyShape.Box(body.HalfSize[0], body.HalfSize[1]),
                     BodyKind.None when movement?.Enabled == false => BodyShape.None,
                     _ => throw new ArgumentException("Body requires Circle/Box with valid dimensions or None on an immobile object.")
@@ -444,7 +449,14 @@ public sealed partial class UnitCatalog
         public OpenWarfareRTS.Core.Transport.CargoTransferSettings Compile() => new(Mode, Ticks, VerticalSpeed);
     }
     private sealed class CapturableOptions { public int? Ticks { get; set; } public CapturableDefinition Compile() => new(Ticks); }
-    private sealed class BodyOptions { public BodyKind Kind { get; set; } = BodyKind.Circle; public int Radius { get; set; } = 256; public int[] HalfSize { get; set; } = [256, 256]; }
+    private sealed class BodyOptions
+    {
+        public BodyKind Kind { get; set; } = BodyKind.Circle;
+        public int? Radius { get; set; }
+        public int? RadiusSubunits { get; set; }
+        public int? HalfHeightSubunits { get; set; }
+        public int[] HalfSize { get; set; } = [256, 256];
+    }
     private sealed class FootprintOptions
     {
         public int CellSize { get; set; } = 1024;

@@ -41,8 +41,8 @@ public sealed partial class StarSession
     }
     private sealed record HelloData(uint Player, int Count, string Digest, string Hash, string Rules, string Content,
         MatchResumeCredential? Resume, string? Ticket, string Name);
-    private static HelloData ReadHello(byte[] frame) => Wire.Unpack(frame, r => {
-        if (r.ReadByte() != StarProtocol.Hello || r.ReadInt32() != StarProtocol.Version) throw new InvalidDataException("Несовместимая версия сетевого протокола.");
+    private HelloData ReadHello(byte[] frame) => Wire.Unpack(frame, r => {
+        if (r.ReadByte() != StarProtocol.Hello || r.ReadInt32() != HelloVersion) throw new InvalidDataException("Несовместимая версия или профиль сетевого протокола.");
         uint player = r.ReadUInt32(); int count = r.ReadInt32();
         string digest = Wire.Text(r), hash = Wire.Text(r), rules = Wire.Text(r), content = Wire.Text(r);
         byte flag = r.ReadByte(); if (flag > 1) throw new InvalidDataException("Invalid credential flag.");

@@ -49,6 +49,7 @@ public readonly record struct LobbyChoice(LobbyField Field, int Value = 0, strin
 }
 
 public enum MatchPhase : byte { Lobby, Playing, Paused, Finished }
+public enum StarSessionProfile : byte { Standard, DebugLan }
 public enum SlotController : byte { Human, Ai, None }
 public sealed record MatchSlot(uint Player, SlotController Controller, bool Connected, bool Ready)
 {

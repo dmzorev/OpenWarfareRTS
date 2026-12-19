@@ -10,19 +10,30 @@ public readonly record struct GravityWell(int X, int Y, int Radius, int PeakDrag
     public int SolidRadius { get; init; }
     // Surface acceleration, in 1/256 of a simulation distance unit per tick squared.
     public int SurfaceGravity { get; init; }
-    public WorldPosition Center => new(X,Y);
+    public OrbitalTrack? Track { get; init; }
+    internal bool Moving => OrbitTicks > 0 || Track != null;
+    public int Elevation { get; private init; }
+    public WorldPosition Center => new(X,Y,Elevation);
     public int RotationTicks { get; init; }
     public WorldPosition OrbitFocus { get; init; }
     public int OrbitTicks { get; init; }
     public WorldPosition Offset { get; private init; }
     public WorldPosition PreviousCenter { get; private init; }
 
-    public WorldPosition Local(WorldPosition p) => new(p.X-Offset.X,p.Y-Offset.Y,p.Elevation);
-    public WorldPosition World(WorldPosition p) => new(p.X+Offset.X,p.Y+Offset.Y,p.Elevation);
+    public WorldPosition Local(WorldPosition p) => new(p.X-Offset.X,p.Y-Offset.Y,p.Elevation-Offset.Elevation);
+    public WorldPosition World(WorldPosition p) => new(p.X+Offset.X,p.Y+Offset.Y,p.Elevation+Offset.Elevation);
 
     // Spin and revolution are independent. Evaluate both from the scenario epoch.
     public GravityWell AtTick(long tick)
     {
+        if (Track != null)
+        {
+            var next = Track.At(tick);
+            var initial = Track.At(0);
+            return this with { X = next.X, Y = next.Y, Elevation = next.Elevation,
+                Offset = new(next.X-initial.X,next.Y-initial.Y,next.Elevation-initial.Elevation),
+                PreviousCenter = tick == 0 ? initial : Track.At(tick-1) };
+        }
         if (OrbitTicks == 0) return this;
         var reference = Local(Center);
         var pivot = new GravityWell(OrbitFocus.X,OrbitFocus.Y,0,0) { RotationTicks = OrbitTicks };
@@ -34,7 +45,7 @@ public readonly record struct GravityWell(int X, int Y, int Radius, int PeakDrag
 
     internal bool ContainsPrevious(WorldPosition p)
     {
-        long x = p.X-PreviousCenter.X, y = p.Y-PreviousCenter.Y, z = p.Elevation;
+        long x = p.X-PreviousCenter.X, y = p.Y-PreviousCenter.Y, z = p.Elevation-PreviousCenter.Elevation;
         return x*x+y*y+z*z <= (long)Radius*Radius;
     }
     public int SyncMin { get; init; }
@@ -43,7 +54,7 @@ public readonly record struct GravityWell(int X, int Y, int Radius, int PeakDrag
     public bool Synchronous(WorldPosition p)
     {
         if (RotationTicks == 0) return false;
-        long x = p.X-X, y = p.Y-Y, z = p.Elevation;
+        long x = p.X-X, y = p.Y-Y, z = p.Elevation-Elevation;
         long d = x*x+y*y+z*z, inner = SolidRadius+SyncMin, outer = SolidRadius+SyncMax;
         return d >= inner*inner && d <= outer*outer;
     }
@@ -74,6 +85,7 @@ public sealed class OrbitalField
     private readonly GravityWell[] _wells;
     /// <summary>Optional surface installations. Their weapons only engage low targets.</summary>
     public sealed record SurfaceBase(string Unit, string MineEquipment);
+    public OrbitalPropulsion? Propulsion { get; init; }
     public SurfaceBase? Surface { get; init; }
     // A common minimum centre altitude leaves room for hulls on the flight shell.
     public int Clearance { get; init; }
@@ -86,10 +98,13 @@ public sealed class OrbitalField
         LowCeiling = lowCeiling;
         _wells = wells.ToArray();
         ProjectileGravity = _wells.Any(w => w.SurfaceGravity > 0);
-        Dynamic = _wells.Any(w => w.OrbitTicks > 0);
+        Dynamic = _wells.Any(w => w.Moving);
+        for (int i=0;i<_wells.Length;i++)
+            if (_wells[i].Track != null) _wells[i] = _wells[i].AtTick(0);
         Spherical = _wells.Any(w => w.SolidRadius > 0);
         foreach (var well in _wells)
             if (well.SurfaceGravity is < 0 or > 1024 || well.SurfaceGravity > 0 && well.SolidRadius <= 0 ||
+                well.Track != null && (well.OrbitTicks != 0 || well.SolidRadius == 0) ||
                 well.OrbitTicks < 0 || well.OrbitTicks > 0 && (well.SolidRadius <= 0 ||
                     well.OrbitFocus.Elevation != 0 || well.OrbitFocus == well.Center) ||
                 well.RotationTicks < 0 || well.RotationTicks > 0 && (well.SolidRadius == 0 ||
@@ -108,6 +123,7 @@ public sealed class OrbitalField
     private OrbitalField(OrbitalField source,long tick)
     {
         ProjectileGravity = source.ProjectileGravity;
+        Propulsion = source.Propulsion;
         (Tick,Dynamic,Spherical) = (tick,source.Dynamic,source.Spherical);
         (LowCeiling,Clearance,Surface,IndirectWeapon) =
             (source.LowCeiling,source.Clearance,source.Surface,source.IndirectWeapon);
@@ -121,9 +137,9 @@ public sealed class OrbitalField
     internal WorldPosition Carry(WorldPosition point)
     {
         foreach (var well in _wells)
-            if (well.OrbitTicks > 0 && well.ContainsPrevious(point))
+            if (well.Moving && well.ContainsPrevious(point))
                 return new(point.X + well.X-well.PreviousCenter.X,
-                    point.Y + well.Y-well.PreviousCenter.Y,point.Elevation);
+                    point.Y + well.Y-well.PreviousCenter.Y,point.Elevation+well.Elevation-well.PreviousCenter.Elevation);
         return point;
     }
 
@@ -136,8 +152,8 @@ public sealed class OrbitalField
     }
 
     private static long Square(long x) => x*x;
-    private static long Distance2(WorldPosition p, GravityWell w) =>
-        Square((long)p.X-w.X) + Square((long)p.Y-w.Y) + Square(p.Elevation);
+    private static long Distance2(WorldPosition p, in GravityWell w) =>
+        Square((long)p.X-w.X) + Square((long)p.Y-w.Y) + Square((long)p.Elevation-w.Elevation);
 
     // The true surface blocks sensors and direct fire. Neither the gravity well nor
     // the navigation margin obscures a ray. A tangent ray just clears the surface.
@@ -152,12 +168,15 @@ public sealed class OrbitalField
         long dx = (long)to.X-from.X, dy = (long)to.Y-from.Y, dz = (long)to.Elevation-from.Elevation;
         long length = Square(dx)+Square(dy)+Square(dz);
         int first = 65537;
-        foreach (var w in _wells)
+        foreach (ref readonly var w in Wells)
         {
             long radius = (long)w.SolidRadius + padding;
+            // Minimap rays share a horizontal plane. Reject moons entirely
+            // above or below it before the segment/sphere intersection test.
+            if (dz == 0 && Math.Abs((long)from.Elevation-w.Elevation) >= radius) continue;
             long margin = Distance2(from,w)-Square(radius);
             if (margin < 0) return 0;
-            long dot = ((long)w.X-from.X)*dx + ((long)w.Y-from.Y)*dy - from.Elevation*dz;
+            long dot = ((long)w.X-from.X)*dx + ((long)w.Y-from.Y)*dy + ((long)w.Elevation-from.Elevation)*dz;
             if (dot <= 0) continue;
             if (dot >= length ? Distance2(to,w) >= Square(radius) :
                 (Int128)margin*length >= (Int128)dot*dot) continue;
@@ -183,9 +202,13 @@ public sealed class OrbitalField
     {
         foreach (var well in _wells)
         {
-            if (well.OrbitTicks == 0) continue;
+            if (!well.Moving || well.Center == well.PreviousCenter) continue;
             long reach = (long)source.Radius+well.SolidRadius;
-            bool Near(WorldPosition p) => Square((long)source.X-p.X)+Square((long)source.Y-p.Y) <= reach*reach;
+            // Only invalidate the horizontal slice if the old or the new
+            // silhouette can reach it. Live observation still uses a 3D ray.
+            bool Near(WorldPosition p) =>
+                Math.Abs((long)(source.SightElevation ?? 0)-p.Elevation) < well.SolidRadius &&
+                Square((long)source.X-p.X)+Square((long)source.Y-p.Y) <= reach*reach;
             if (Near(well.Center) || Near(well.PreviousCenter)) return true;
         }
         return false;
@@ -229,7 +252,7 @@ public sealed class OrbitalField
             strongest = strength;
             long distance = (long)IntegerMath.SquareRoot((ulong)d2);
             int Component(long axis) => (int)((axis*strength + Math.Sign(axis)*distance/2)/distance);
-            acceleration = new(Component(well.X-position.X),Component(well.Y-position.Y),Component(-position.Elevation));
+            acceleration = new(Component(well.X-position.X),Component(well.Y-position.Y),Component(well.Elevation-position.Elevation));
         }
         return acceleration;
     }
@@ -258,13 +281,13 @@ public sealed class OrbitalField
             int radius = w.SolidRadius + Clearance;
             long d2 = Distance2(p,w);
             if (d2 >= Square(radius)) continue;
-            if (d2 == 0) return new(w.X,w.Y,radius);
-            long x = p.X-w.X, y = p.Y-w.Y, z = p.Elevation;
+            if (d2 == 0) return new(w.X,w.Y,w.Elevation+radius);
+            long x = p.X-w.X, y = p.Y-w.Y, z = p.Elevation-w.Elevation;
             // Keep fractional precision even for targets only a few raw units from the centre.
             if (d2 < 1L << 30) { x <<= 16; y <<= 16; z <<= 16; d2 <<= 32; }
             long d = (long)IntegerMath.SquareRoot((ulong)d2);
             long length = radius + 2;
-            return new(w.X + (int)(x*length/d),w.Y + (int)(y*length/d),(int)(z*length/d));
+            return new(w.X + (int)(x*length/d),w.Y + (int)(y*length/d),w.Elevation+(int)(z*length/d));
         }
         return p;
     }
@@ -281,7 +304,7 @@ public sealed class OrbitalField
         GravityWell obstacle = default;
         foreach (var w in _wells)
         {
-            long along = (w.X-from.X)*dx + (w.Y-from.Y)*dy - from.Elevation*dz;
+            long along = (w.X-from.X)*dx + (w.Y-from.Y)*dy + ((long)w.Elevation-from.Elevation)*dz;
             if (along <= 0 || along >= length2 || along >= nearest) continue;
             long margin = Distance2(from,w)-Square((long)w.SolidRadius+Clearance);
             if ((Int128)margin*length2 >= (Int128)along*along) continue;
@@ -290,7 +313,7 @@ public sealed class OrbitalField
         }
         if (nearest == long.MaxValue) return goal;
 
-        long x = from.X-obstacle.X, y = from.Y-obstacle.Y, z = from.Elevation;
+        long x = from.X-obstacle.X, y = from.Y-obstacle.Y, z = from.Elevation-obstacle.Elevation;
         long d2 = Square(x)+Square(y)+Square(z);
         long d = (long)IntegerMath.SquareRoot((ulong)d2);
         // Remove the inward component of the course. For an antipodal order prefer
@@ -306,7 +329,7 @@ public sealed class OrbitalField
         long side = Math.Max(WorldPosition.UnitsPerCell*3,
             (long)IntegerMath.SquareRoot((ulong)(Square(radius)-Square(radial))));
         int Offset(long axis,long turn) => (int)(axis*radial/d + turn*side/tangent);
-        return new(obstacle.X+Offset(x,tx),obstacle.Y+Offset(y,ty),Offset(z,tz));
+        return new(obstacle.X+Offset(x,tx),obstacle.Y+Offset(y,ty),obstacle.Elevation+Offset(z,tz));
     }
 
     public WorldPosition Step(WorldPosition from, WorldPosition destination, int budget)
@@ -318,6 +341,11 @@ public sealed class OrbitalField
 
     internal void WriteConfiguration(BinaryWriter writer)
     {
+        if (Propulsion != null)
+        {
+            writer.Write(-66);
+            Propulsion.WriteConfiguration(writer);
+        }
         if (Surface is { } surface)
         {
             writer.Write(-59);
@@ -352,6 +380,15 @@ public sealed class OrbitalField
                     writer.Write(well.OrbitTicks);
                     writer.Write(well.OrbitFocus.X);
                     writer.Write(well.OrbitFocus.Y);
+                }
+            }
+            if (_wells.Any(w => w.Track != null))
+            {
+                writer.Write(-65);
+                foreach (var well in _wells)
+                {
+                    writer.Write(well.Track != null);
+                    well.Track?.WriteConfiguration(writer);
                 }
             }
             foreach (var well in _wells) writer.Write(well.SolidRadius);

@@ -33,9 +33,12 @@ public sealed partial class MatchSetupScreen
     private string _directoryContent = "";
     private CancellationTokenSource? _directoryCancellation;
     internal LanRegistry? LocalRegistry { get; set; }
+    internal string? IsolatedDirectory { get; init; }
+    internal string? DebugLanTitle { get; init; }
+    internal string? DebugLanBind { get; init; }
     private bool _working;
     private double _directoryRefresh;
-    public string? AdvertiseHost => _discovery.AdvertiseHost;
+    public string? AdvertiseHost => IsolatedDirectory is null ? _discovery.AdvertiseHost : "127.0.0.1";
     // NetworkLobby owns fresh publication clients independently of the browser lifetime.
     public (string Url, string? Peer)[] PublicationSources()
     {
@@ -50,6 +53,8 @@ public sealed partial class MatchSetupScreen
     public void ShowDirectoryPublication(string status) => _publicationStatus.Text = status;
     private void LoadSources()
     {
+        if (IsolatedDirectory is { } isolated) { _source.Text = isolated; _source.Editable = false; return; }
+        if (DebugLanTitle is not null) { _source.Editable = false; return; }
         string path = Godot.FileAccess.FileExists("user://network.yaml") ? "user://network.yaml" : "res://network.yaml";
         try
         {
@@ -61,7 +66,7 @@ public sealed partial class MatchSetupScreen
         }
         catch (Exception e) { _directoryStatus.Text = "network.yaml · " + e.Message; }
     }
-    private string[] SourceAddresses() => _discovery.Servers.Append(_source.Text).Select(s => s.Trim())
+    private string[] SourceAddresses() => DebugLanTitle is not null ? [] : IsolatedDirectory is { } isolated ? [isolated] : _discovery.Servers.Append(_source.Text).Select(s => s.Trim())
         .Where(s => s.Length != 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
     private static string CatalogueUrl(string source)
@@ -146,6 +151,12 @@ public sealed partial class MatchSetupScreen
         RunBrowser(async ct => {
             _directoryStatus.Text = Loc.Text("network.searching-lan"); browser.Refresh();
             await Task.Delay(400, ct);
+            if (DebugLanTitle is not null)
+            {
+                _directoryStatus.Text = "";
+                RefreshGames();
+                return;
+            }
             var addresses = browser.IdlePeers.Select(ip => ip.ToString()).Concat(browser.Games.Select(g => g.Address))
                 .Distinct().Take(32).ToArray();
             var results = new List<SearchResult>();

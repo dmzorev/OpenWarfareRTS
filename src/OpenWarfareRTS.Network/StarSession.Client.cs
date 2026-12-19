@@ -14,7 +14,7 @@ public sealed partial class StarSession
         using var connection = ConnectClient(address, port);
         var tls = connection.Tls;
         using var pipe = new PeerPipeline(tls, _timeout, _stop.Token);
-        pipe.Send(Wire.Pack(w => { w.Write(StarProtocol.Hello); w.Write(StarProtocol.Version); w.Write(_requestSeat ? StarProtocol.AnySeat : Player); w.Write(State.Slots.Count);
+        pipe.Send(Wire.Pack(w => { w.Write(StarProtocol.Hello); w.Write(HelloVersion); w.Write(_requestSeat ? StarProtocol.AnySeat : Player); w.Write(State.Slots.Count);
             Wire.Text(w, Wire.Hash(DirectMatch.Descriptor(Descriptor))); Wire.Text(w, world.Report().StateHash); Wire.Text(w, Descriptor.Rules); Wire.Text(w, Descriptor.ContentHash);
             w.Write(ResumeCredential is not null);
             if (ResumeCredential is { } credential) { byte[] data = CredentialFrame(credential); w.Write(data.Length); w.Write(data); }

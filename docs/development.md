@@ -52,6 +52,67 @@ pwsh -File .\tools\dev.ps1 scene-map-pack 'C:\Temp\openrts.pck'
 | `test --filter='Core definition rejects'` | Проверки движка с указанной подстрокой в названии, без учёта регистра. Пустой фильтр или отсутствие совпадений дают ошибку |
 | `test --verbose` | Добавляет имена успешных проверок к итогам, длительности и сообщениям об ошибках. Работает с любым режимом |
 
+## Локальный Warfare-MCP
+
+Для автоматизации `sandbox3d` соберите Stone Gates и зарегистрируйте stdio-сервер Codex из корня репозитория.
+
+```sh
+./tools/dev.sh map-build3d res://content/maps/stone-gates/StoneGates.tscn
+codex mcp add warfare -- python3 "$PWD/tools/warfare_mcp.py" -- \
+  --map=res://artifacts/maps/stone-gates.scenemap.json --fog=visible
+```
+
+При подключении launcher запускает отдельный Godot с `--warfare-mcp=<локальный сокет>`. На macOS по умолчанию работает встроенный графический режим без отдельного окна и активации приложения. Для обычного окна с мышью и клавиатурой добавьте `--windowed` перед разделителем `--`. Для запуска без графики укажите `--headless`. На Linux выберите один из этих вариантов явно. Завершение stdio-сессии закрывает запущенную игру.
+
+Флаг `--project` выбирает другой каталог с `project.godot`. Launcher получает список инструментов и ресурсов у запущенной игры. [Регистрация инструментов и данных в SDK](../src/OpenWarfareRTS.Godot/README.md#расширение-warfare-mcp-из-игры)
+
+В новой сессии Codex вызовите `match_status`, найдите `match-engineer` через `list_units` и передайте его ID в `select_unit`. Для Stone Gates отправьте `move_selected` с координатами клетки `79, 44`, передайте полученный `sequence` в `wait_for_arrival` и вызовите `capture_frame`. Координаты клеток начинаются с нуля. Кадр и журнал запуска сохраняются в `sandbox3d/artifacts/warfare-mcp`.
+
+### Локальный сетевой smoke
+
+```sh
+./tools/dev.sh verify-directory --debug-network-smoke
+```
+
+Для запуска того же сценария через Codex после сборки и импорта ресурсов зарегистрируйте отдельный профиль и в новой сессии вызовите `network_smoke`.
+
+```sh
+codex mcp add warfare-network -- python3 "$PWD/tools/warfare_mcp.py" --debug-network-smoke
+```
+
+Сценарий запускает два изометрических клиента без окон и временный каталог на `127.0.0.1`. Оба клиента используют флаг `--debug-network-smoke=<каталог артефактов>` и пароль этого прогона. Гость должен увидеть запись в браузере каталога и войти из неё. Отчёт `report.json` содержит этапы, итоговый тик и хеш, а рядом сохраняются журналы обоих клиентов. При запуске из терминала можно передать пустой каталог через `--output`. На Windows тот же сценарий запускает `pwsh -File .\tools\dev.ps1 verify-directory --debug-network-smoke`. [План Warfare-MCP](research/warfare-mcp/roadmap.md)
+
+### LAN smoke на двух машинах
+
+На обеих машинах в одной IPv4 подсети соберите одну ревизию `sandbox` и импортируйте ресурсы Godot .NET. Из корня каждого checkout выполните команды ниже, подставив путь к исполняемому файлу Godot.
+
+```sh
+dotnet build sandbox/OpenWarfareRTS.Sandbox.csproj
+godot-mono --headless --editor --path sandbox --import
+```
+
+Для гостя нужен SSH-доступ с хоста без интерактивного запроса. Создайте на хосте локальный файл `lan-smoke.json` со своим LAN-адресом, SSH-алиасом гостя и командой запуска его Python-воркера. На Windows в команде можно указать `py -3` и путь к checkout на госте. Для нестандартной установки Godot добавьте `--godot <путь>` к команде на соответствующей машине.
+
+```json
+{
+  "host_address": "192.168.1.20",
+  "match_port": 17775,
+  "guest": {
+    "ssh": "warfare-guest",
+    "command": "python3 /srv/OpenWarfare/tools/verify_lan_smoke.py --worker"
+  }
+}
+```
+
+Гостю нужны UDP broadcast до порта `17774` хоста и доступ к игровому TCP-порту `match_port`. Если этого поля нет, координатор выбирает свободный TCP-порт. Адрес TCP-сервера гость получает из результата LAN-поиска. Координатор запускает оба процесса без окон с `--debug-network-smoke` и `--debug-lan-run`, а пароль прогона передаёт воркерам через stdin. Debug-лобби использует отдельный UDP-порт и профиль подключения. Обычный и debug-клиенты отклоняются при входе в матч другого профиля.
+
+```sh
+python3 tools/verify_lan_smoke.py --inventory /path/to/lan-smoke.json
+codex mcp add warfare-lan -- python3 "$PWD/tools/warfare_mcp.py" --debug-lan-inventory /path/to/lan-smoke.json
+```
+
+В новой сессии Codex вызовите `network_lan_smoke` без аргументов. На госте достаточно SSH и воркера. `report.json` содержит машины, этапы обоих клиентов, ID матча, карту, итоговый тик и хеш. Рядом сохраняются журналы для реплея и диагностики. Для прогона двумя процессами на одном компьютере используйте `python3 tools/verify_lan_smoke.py --local-guest <LAN IPv4>`. Он также проверяет UDP-обнаружение и помечается как `single-machine`.
+
 ## Стабильный тестовый контент
 
 `sandbox/content/test` — замороженный снимок правил, карт и стартовых наборов для unit-тестов и быстрых headless-прогонов. Он не меняется вместе с игровым контентом. Unit-тесты читают его через `TestContent`, а проверки самих игровых манифестов — через `LiveContent`. Команда ниже обновляет только каталоги. Карты из `test/maps` обновляются отдельно.

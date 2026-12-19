@@ -10,19 +10,96 @@ public readonly record struct BodyShape
     public BodyKind Kind { get; }
     public int HalfWidth { get; }
     public int HalfHeight { get; }
+    // A precise cylinder has an enclosing whole-unit circle for the movement
+    // index. Projectile tests use these finer dimensions in the relative frame.
+    public const int Subunits = 256;
+    public int RadiusSubunits { get; }
+    public int HalfHeightSubunits { get; }
+    public bool IsCylinder => RadiusSubunits != 0;
     public static BodyShape Default => Circle(256);
     public static BodyShape None => default;
-    private BodyShape(BodyKind kind, int x, int y) { Kind = kind; HalfWidth = x; HalfHeight = y; }
+    private BodyShape(BodyKind kind, int x, int y, int radius = 0, int height = 0)
+    {
+        Kind = kind; HalfWidth = x; HalfHeight = y;
+        RadiusSubunits = radius; HalfHeightSubunits = height;
+    }
+    public static BodyShape Cylinder(int radiusSubunits, int halfHeightSubunits)
+    {
+        if (radiusSubunits is < 1 or > 4096 * Subunits) throw new ArgumentOutOfRangeException(nameof(radiusSubunits));
+        if (halfHeightSubunits is < 1 or > 4096 * Subunits) throw new ArgumentOutOfRangeException(nameof(halfHeightSubunits));
+        int bound = (radiusSubunits + Subunits - 1) / Subunits;
+        return new(BodyKind.Circle, bound, bound, radiusSubunits, halfHeightSubunits);
+    }
     public static BodyShape Circle(int radius)
-    { if (radius is < 16 or > 4096) throw new ArgumentOutOfRangeException(nameof(radius)); return new(BodyKind.Circle, radius, radius); }
+    { if (radius is < 1 or > 4096) throw new ArgumentOutOfRangeException(nameof(radius)); return new(BodyKind.Circle, radius, radius); }
     public static BodyShape Box(int halfWidth, int halfHeight)
     { if (halfWidth is < 16 or > 4096 || halfHeight is < 16 or > 4096) throw new ArgumentOutOfRangeException(nameof(halfWidth)); return new(BodyKind.Box, halfWidth, halfHeight); }
-    public void WriteState(BinaryWriter writer) { writer.Write((int)Kind); writer.Write(HalfWidth); writer.Write(HalfHeight); }
+    public void WriteState(BinaryWriter writer)
+    {
+        // Preserve the canonical three integers for legacy bodies.
+        writer.Write(IsCylinder ? -1 : (int)Kind);
+        writer.Write(IsCylinder ? RadiusSubunits : HalfWidth);
+        writer.Write(IsCylinder ? HalfHeightSubunits : HalfHeight);
+    }
 }
 
 /// <summary>Exact ground collision predicates for circles and axis-aligned boxes.</summary>
 public static class BodyGeometry
 {
+    /// <summary>First contact with a centred cylinder in the target's moving frame.
+    /// Only the reported time is quantized. Even a graze between samples counts.</summary>
+    public static int HitCylinderFraction(WorldPosition from, WorldPosition to, BodyShape body)
+    {
+        if (!body.IsCylinder) throw new ArgumentException("Expected a cylinder.", nameof(body));
+        const int scale = BodyShape.Subunits, one = 65536, miss = one + 1;
+        long dz = ((long)to.Elevation - from.Elevation) * scale;
+        long z = (long)from.Elevation * scale;
+        long h = body.HalfHeightSubunits, r = body.RadiusSubunits;
+        // Intersect the elevation slab first, retaining rational endpoints.
+        if (dz < 0) { dz = -dz; z = -z; }
+        if (dz == 0 && Math.Abs(z) > h) return miss;
+        long denominator = Math.Max(1, dz);
+        long enter = Math.Max(0, -h - z);
+        long exit = dz == 0 ? 1 : Math.Min(dz, h - z);
+        if (enter > exit) return miss;
+
+        long x = from.X, y = from.Y, dx = (long)to.X - x, dy = (long)to.Y - y;
+        bool Inside(long n, long d)
+        {
+            Int128 px = ((Int128)x * d + (Int128)dx * n) * scale;
+            Int128 py = ((Int128)y * d + (Int128)dy * n) * scale;
+            Int128 limit = (Int128)r * d;
+            return Int128.Abs(px) <= limit && Int128.Abs(py) <= limit &&
+                px * px + py * py <= limit * limit;
+        }
+
+        int low = (int)((enter * one + denominator - 1) / denominator);
+        if (Inside(enter, denominator)) return low;
+        Int128 length = (Int128)dx * dx + (Int128)dy * dy;
+        Int128 dot = -((Int128)x * dx + (Int128)y * dy);
+        if (dot * denominator <= length * enter) return miss;
+        int high;
+        if (dot * denominator >= length * exit)
+        {
+            if (!Inside(exit, denominator)) return miss;
+            high = (int)((exit * one + denominator - 1) / denominator);
+        }
+        else
+        {
+            // Closest approach lies strictly inside the slab.
+            Int128 cross = Int128.Abs((Int128)x * dy - (Int128)y * dx) * scale;
+            if (cross > r * (Math.Abs(dx) + Math.Abs(dy)) || cross * cross > (Int128)r * r * length) return miss;
+            high = (int)((dot * one + length - 1) / length);
+        }
+        while (low < high)
+        {
+            int mid = (low + high) / 2;
+            if (Inside(mid, one)) high = mid;
+            else low = mid + 1;
+        }
+        return low;
+    }
+
     public static bool SweptTriangle(WorldPosition from, WorldPosition to, WorldBox bounds,
         SurfaceCorner corner, BodyShape body)
     {

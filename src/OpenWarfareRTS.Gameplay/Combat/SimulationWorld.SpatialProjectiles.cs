@@ -45,6 +45,7 @@ public sealed partial class SimulationWorld
             foreach (var bounds in footprint.TargetBounds) first = Math.Min(first, SpatialBoxHit(from, to, bounds, -height, height));
             return first;
         }
+        if (type.Body.IsCylinder) return BodyGeometry.HitCylinderFraction(from, to, type.Body);
         if (type.Body.Kind == BodyKind.Box) return SpatialBoxHit(from, to, ObjectGeometry.Box(type.Body, default), -height, height);
         int low = HitFraction(from, to, default, default, type.Body.HalfWidth);
         if (low > 65536) return low;
@@ -202,6 +203,15 @@ public sealed partial class SimulationWorld
         return true;
     }
 
+    // Parameterize the arc and the visual motor by powered travel.
+    private long PoweredProgress(in ProjectileState shot, OrbitalThrust engine)
+    {
+        long ticks = Math.Max(0,Tick-shot.BornTick-shot.Weapon.VerticalLaunchTicks);
+        long ramp = Math.Min(ticks,engine.Speed/engine.Acceleration);
+        long travelled = ramp*(ramp+1)/2*engine.Acceleration + (ticks-ramp)*engine.Speed;
+        return Math.Min(65536,travelled/OrbitalThrust.Scale*65536/Math.Max(1,shot.InitialDistance));
+    }
+
     private WorldPosition ProfileStep(in ProjectileState shot, int budget)
     {
         var weapon = shot.Weapon;
@@ -214,11 +224,14 @@ public sealed partial class SimulationWorld
         int distance = (int)SquareRoot(squared);
         if ((ulong)((long)distance * distance) < squared) distance++;
         int horizontal = Math.Min(weapon.ProjectileSpeed, (distance + remainingTicks - 1) / remainingTicks);
+        var drive = MissileDrive(shot);
+        if (drive != null) horizontal = Math.Min(distance,budget);
         var next = StepTowards(shot.Position, shot.Destination, horizontal);
         if (weapon.LaunchFan > 0 && age < duration && age <= 6 && distance > horizontal)
             next = FanStep(shot, next, horizontal, age);
         const long one = 65536;
         long t = age * one / duration;
+        if (drive is { } engine) t = PoweredProgress(shot,engine);
         long height = Math.Max(0, weapon.TrajectoryHeight - rise);
         long from = shot.LaunchElevation + rise;
         long baseline = from + (shot.Destination.Elevation - from) * t / one;

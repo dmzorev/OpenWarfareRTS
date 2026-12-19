@@ -631,6 +631,10 @@ public sealed partial class SimulationWorld
                                 var victim = _entityHandles[target];
                                 impactPoint = WeaponPoint(TargetContact(target, muzzle), weapon, Airborne(victim));
                             }
+                            // A rounded point on the enclosing navigation circle may lie
+                            // outside the actual hull. Aim spatial fire through its centre.
+                            bool precise = !ground && weapon.SpatialTrajectory && TypeOf(_entityHandles[target]).Body.IsCylinder;
+                            if (precise) impactPoint = _entityHandles[target].Get<SpatialState>().Position;
                             bool traceShot = scatter > 0 || weapon.StrafeLength > 0;
                             if (traceShot)
                             {
@@ -655,7 +659,7 @@ public sealed partial class SimulationWorld
                             {
                                 var hit = state.Target;
                                 bool terrainHit = false;
-                                if (contactOrder || forceFire && ground || traceShot)
+                                if (contactOrder || forceFire && ground || traceShot || precise && weapon.Effect == WeaponEffect.Damage)
                                 {
                                     hit = TraceProjectileHit(weapon, entityIdentity.Id, entityOwnership.Owner, muzzle, impactPoint,
                                         swept: false, out int fraction, forcedTarget: forceFire ? state.Target : default);
@@ -764,13 +768,16 @@ public sealed partial class SimulationWorld
         EntityId forcedTarget = default, int? damageOverride = null, int? passengerOverride = null, EntityId gunner = default)
     {
         var shooter = gunner == default ? source : gunner;
+        // The hull may already have moved away from the contact point by
+        // the end of the tick. Never retest a swept hit against its final pose.
         bool directBridge = IsBridge(target);
+        bool directCylinder = weapon.SpatialTrajectory && TryGetEntity(target, out var struck) && TypeOf(struck).Body.IsCylinder;
         if (weapon.SplashRadius == 0) { ApplyEffect(target); return; }
-        if (directBridge) ApplyEffect(target);
+        if (directBridge || directCylinder) ApplyEffect(target);
         // shortcut: uniform splash ignores cover; add falloff/occlusion when a weapon requires them.
         (_combatIndex ?? _motion)!.Query(position, position, weapon.SplashRadius, _combatCandidates);
         foreach (var id in _combatCandidates)
-            if ((!directBridge || id != target) && _indices.TryGetValue(id, out int i) &&
+            if ((id != target || !(directBridge || directCylinder)) && _indices.TryGetValue(id, out int i) &&
                 ObjectGeometry.WithinRadius(TypeOf(_entityHandles[i]), _entityHandles[i].Get<SpatialState>().Position, position, weapon.SplashRadius) &&
                 (_underpassNavigation is null || !BridgeOccludes(position with { Elevation = position.Elevation - 128 },
                     _entityHandles[i].Get<SpatialState>().Position))) ApplyEffect(id);
@@ -789,9 +796,20 @@ public sealed partial class SimulationWorld
             else if (IsClosedCrossing(id) || id != forcedTarget &&
                 (entityOwnership.Owner == 0 && !IsRepairableCrossing(id) || !weapon.FriendlyFire && allied)) return;
             if (!WeaponAccepts(weapon, entity)) return;
-            if ((weapon.SpatialTrajectory || _underpassNavigation is not null) && (!directBridge || id != target) &&
-                Math.Abs((long)entity.Get<SpatialState>().Position.Elevation - position.Elevation) >
-                weapon.SplashRadius + (TypeOf(entity).Flight?.HalfHeight ?? 256)) return;
+            if ((weapon.SpatialTrajectory || _underpassNavigation is not null) && (id != target || !(directBridge || directCylinder)))
+            {
+                var type = TypeOf(entity);
+                var center = entity.Get<SpatialState>().Position;
+                long dz = Math.Abs((long)center.Elevation - position.Elevation);
+                if (type.Body.IsCylinder)
+                {
+                    long splash = (long)weapon.SplashRadius * BodyShape.Subunits;
+                    long radius = type.Body.RadiusSubunits + splash;
+                    if (dz * BodyShape.Subunits > type.Body.HalfHeightSubunits + splash ||
+                        (Int128)DistanceSquared(center, position) * BodyShape.Subunits * BodyShape.Subunits > (Int128)radius * radius) return;
+                }
+                else if (dz > weapon.SplashRadius + (type.Flight?.HalfHeight ?? 256)) return;
+            }
             if (_types[_entityHandles[i].Get<EntityIdentity>().Type].Destruction == DestructionPolicy.Invulnerable) return;
             int modifier = weapon.Modifier(_types[entityIdentity.Type].Armor);
             if (modifier == 0) return;
