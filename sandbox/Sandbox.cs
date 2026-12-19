@@ -62,6 +62,7 @@ public partial class Sandbox : Node3D
 
     public override void _Ready()
     {
+        if (TryStartDebugLanApi(OS.GetCmdlineUserArgs())) return;
         bool verify = Array.Exists(OS.GetCmdlineUserArgs(), a => a == "--verify");
         bool verifyDrive = OS.GetCmdlineUserArgs().Contains("--verify-drive");
         _managedPlaytest = OS.GetCmdlineUserArgs().Contains("--managed-playtest");
@@ -988,6 +989,7 @@ public partial class Sandbox : Node3D
 
     public override void _ExitTree()
     {
+        StopDebugLanApi();
         StopMenuBattle();
         ClosePublications();
         System.Threading.Volatile.Write(ref _advertisement, null); _lanRegistry?.Dispose(); _lanRegistry = null;

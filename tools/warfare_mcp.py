@@ -34,7 +34,7 @@ NETWORK_TOOLS = [
     tool("network_smoke", "Run two local Godot clients against a private loopback directory and compare their final tick and hash."),
 ]
 LAN_TOOLS = [
-    tool("network_lan_smoke", "Run a debug LAN host and the configured SSH guest, verify LAN discovery and join, and compare the final tick, hash and journals."),
+    tool("network_lan_smoke", "Run a debug LAN host and the configured guest via the game's debug API or SSH. Verify LAN discovery and join, and compare the final tick, hash and journals."),
 ]
 
 
@@ -187,7 +187,7 @@ def main():
     display.add_argument("--headless", action="store_true", help="Run without a graphics renderer")
     network = parser.add_mutually_exclusive_group()
     network.add_argument("--debug-network-smoke", action="store_true", help="Expose only the isolated local network smoke tool")
-    network.add_argument("--debug-lan-inventory", type=Path, help="Expose only the debug LAN smoke tool for this SSH inventory")
+    network.add_argument("--debug-lan-inventory", type=Path, help="Expose only the debug LAN smoke tool for this guest inventory")
     parser.add_argument("game_args", nargs=argparse.REMAINDER, help="Game arguments after --")
     args = parser.parse_args()
     binary = godot_binary(args.godot)

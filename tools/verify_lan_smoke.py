@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Run the Warfare debug LAN smoke with a local host and an SSH guest."""
+"""Run the Warfare debug LAN smoke with a local host and a debug API or SSH guest."""
 
 import argparse
 import base64
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import hashlib
 import ipaddress
 import json
 import os
@@ -12,6 +13,8 @@ import platform
 import re
 import secrets
 import socket
+import ssl
+import struct
 import subprocess
 import sys
 import tempfile
@@ -25,6 +28,7 @@ WORKER = [sys.executable, str(Path(__file__).resolve()), "--worker"]
 CLIENT_TIMEOUT = 55
 JOURNAL_LIMIT = 4 * 1024 * 1024
 LOG_LIMIT = 256 * 1024
+API_RESPONSE_LIMIT = 8 * 1024 * 1024
 
 
 def lan_address(value):
@@ -86,6 +90,57 @@ def ssh_worker(inventory):
     return ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "--", target, command]
 
 
+def api_worker(guest, inventory_dir):
+    address, separator, port = guest["api"].rpartition(":")
+    if not separator or not port.isdecimal() or not 1 <= int(port) <= 65535:
+        raise ValueError("Set guest.api to the debug guest's IPv4 address and API port.")
+    endpoint = (str(ipaddress.IPv4Address(address)), int(port))
+    fingerprint = guest["cert_sha256"]
+    if not re.fullmatch(r"[a-fA-F0-9]{64}", fingerprint):
+        raise ValueError("Set guest.cert_sha256 to the fingerprint printed by the debug API.")
+    token_file = inventory_dir / Path(guest["token_file"]).expanduser()
+    token = token_file.read_text(encoding="utf-8").strip()
+    if not re.fullmatch(r"[a-fA-F0-9]{64}", token):
+        raise ValueError("The debug API token file must contain 64 hex digits.")
+
+    def call(job):
+        return call_api_worker(endpoint, fingerprint.lower(), token, job)
+
+    return call
+
+
+def call_api_worker(endpoint, fingerprint, token, job):
+    # Pin the certificate from the guest's local console before sending credentials or job details.
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    with socket.create_connection(endpoint, timeout=5) as raw, context.wrap_socket(raw) as stream:
+        peer = hashlib.sha256(stream.getpeercert(binary_form=True)).hexdigest()
+        if not secrets.compare_digest(peer, fingerprint):
+            raise RuntimeError("The guest debug API certificate fingerprint does not match the inventory.")
+        request = json.dumps({
+            "method": "lan_smoke.join.v1", "token": token,
+            "run_id": job["run_id"], "port": job["port"], "password": job["password"],
+        }).encode("utf-8")
+        stream.settimeout(CLIENT_TIMEOUT + 8)
+        stream.sendall(struct.pack("!I", len(request)) + request)
+        with stream.makefile("rb") as reader:
+            header = reader.read(4)
+            if len(header) != 4:
+                raise RuntimeError("The guest debug API closed without a reply.")
+            (size,) = struct.unpack("!I", header)
+            if not 1 <= size <= API_RESPONSE_LIMIT:
+                raise RuntimeError("Invalid response size from the guest debug API.")
+            payload = reader.read(size)
+            if len(payload) != size:
+                raise RuntimeError("Incomplete response from the guest debug API.")
+    reply = json.loads(payload)
+    if "status" not in reply:
+        raise RuntimeError(reply["error"])
+    return reply, ""
+
+
 def call_worker(command, job):
     process = subprocess.run(
         command, input=json.dumps(job), capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -105,14 +160,15 @@ def run_smoke(args):
     output.mkdir(parents=True, exist_ok=True)
     if any(output.iterdir()):
         raise ValueError("The smoke needs an empty output directory.")
-    local = args.local_guest is not None
+    local = args.local_guest is not None or args.local_api
     run_id = uuid.uuid4().hex
     report = {
         "passed": False, "mode": "single-machine" if local else "two-machines",
         "run_id": run_id, "peers": {}, "workers": {},
     }
     try:
-        inventory = {"host_address": args.local_guest} if local else json.loads(args.inventory.read_text(encoding="utf-8"))
+        inventory = ({"host_address": args.local_guest} if args.local_guest is not None
+                     else json.loads(args.inventory.read_text(encoding="utf-8")))
         address = lan_address(inventory["host_address"])
         match_port = inventory.get("match_port", 0)
         if type(match_port) is not int or not 0 <= match_port <= 65535:
@@ -124,12 +180,23 @@ def run_smoke(args):
         password = secrets.token_urlsafe(24)
         job = {"run_id": run_id, "port": port, "password": password}
         host = [*WORKER, "--godot", str(godot_binary(args.godot))]
-        guest = host if local else ssh_worker(inventory)
+        if "api" in inventory.get("guest", {}):
+            guest = api_worker(inventory["guest"], args.inventory.resolve().parent)
+            report["guest_transport"] = "debug-api"
+        else:
+            if args.local_api:
+                raise ValueError("--local-api requires guest.api in the inventory.")
+            command = host if local else ssh_worker(inventory)
+            report["guest_transport"] = "local" if local else "ssh"
+
+            def guest(job):
+                return call_worker(command, job)
+
         errors = []
         with ThreadPoolExecutor(max_workers=2) as pool:
             calls = {
                 pool.submit(call_worker, host, {**job, "role": "host", "host_address": address}): "host",
-                pool.submit(call_worker, guest, {**job, "role": "join"}): "join",
+                pool.submit(guest, {**job, "role": "join"}): "join",
             }
             for future in as_completed(calls):
                 role = calls[future]
@@ -148,15 +215,19 @@ def run_smoke(args):
                     errors.append(f"{role}: {error}")
         if errors:
             raise RuntimeError("\n".join(errors))
-        if not local and report["workers"]["host"]["hostname"] == report["workers"]["join"]["hostname"]:
-            raise RuntimeError("Both workers reported the same hostname. Use distinct machines for the SSH run.")
         match = check_match(report["peers"])
         joins = {stage["stage"]: stage["details"] for stage in report["peers"]["join"]}
         if joins["listed"] != {"source": "lan", "title": f"Warfare smoke {run_id}"} or joins["join_requested"] != report["endpoint"]:
             raise RuntimeError("Guest did not select the expected lobby from LAN discovery.")
         if (output / "host.journal").read_bytes() != (output / "join.journal").read_bytes():
             raise RuntimeError("Host and guest journals differ.")
-        report.update(match, passed=True)
+        report.update(match)
+        same_host = report["workers"]["host"]["hostname"].casefold() == report["workers"]["join"]["hostname"].casefold()
+        if not local and same_host:
+            raise RuntimeError("Both workers reported the same hostname. Use distinct machines for the two-machine run.")
+        if args.local_api and not same_host:
+            raise RuntimeError("--local-api expects both participants on the same machine.")
+        report["passed"] = True
         print(f"PASS debug LAN smoke ({report['mode']}): tick {report['tick']}, hash {report['hash']}")
     except (KeyError, OSError, RuntimeError, ValueError, SystemExit) as error:
         report["error"] = str(error)
@@ -170,12 +241,15 @@ def run_smoke(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--inventory", type=Path, help="Local JSON file with host_address and the fixed SSH guest")
+    mode.add_argument("--inventory", type=Path, help="Local JSON file with host_address and the fixed debug API or SSH guest")
     mode.add_argument("--local-guest", metavar="HOST_IPV4", help="Exercise the real UDP discovery with both workers on this machine")
     mode.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--local-api", action="store_true", help="Mark an API run on one machine as single-machine")
     parser.add_argument("--godot", help="Local Godot .NET executable or macOS app bundle")
     parser.add_argument("--output", type=Path, help="Empty directory for smoke artifacts")
     args = parser.parse_args()
+    if args.local_api and not args.inventory:
+        parser.error("--local-api requires --inventory.")
     if args.worker:
         run_worker(args.godot)
         return 0
